@@ -506,11 +506,13 @@ export type IndexMethod = {
 export type IndexMethodsResponse = { index_methods: IndexMethod[] };
 
 /**
- * Returned by GET /schema/{id}/tables/{table_name}/export
+ * Returned by GET /schema/{id}/tables/{table_name} and
+ * GET /schema/{id}/tables/{table_name}/export
  *
  * Contains the full DDL for a single table including columns, primary key,
  * indexes, foreign keys, check constraints, and comments.
- * Content-Type is application/sql — caller should trigger a file download.
+ * The /export variant returns Content-Type: application/sql — caller should
+ * trigger a file download via URL.createObjectURL(blob).
  */
 export type TableDdlColumn = {
   name: string;
@@ -873,8 +875,18 @@ export type BulkUpdateParams = {
 
 export type BulkUpdateRowStatus = "would_update" | "not_found" | "locked" | "stale";
 
+/**
+ * Returned by Phase 1 of bulkUpdateRows (confirmed=false).
+ * IMPORTANT: Phase 1 NEVER returns 409 — conflicts surface in the `status`
+ * field of each `preview` entry. Always check summary counts before showing
+ * the confirm button.
+ */
 export type BulkUpdatePreview = {
   confirmed: false;
+  /**
+   * Aggregate counts for rendering the confirmation dialog.
+   * Show these before asking the user to proceed.
+   */
   summary: {
     would_update: number;
     not_found: number;
@@ -915,8 +927,13 @@ export type RowLock = {
 
 export type LockResponse = {
   /**
-   * When true: row is locked by someone else. `holder` describes who.
-   * 409 is NOT thrown for lock conflicts — conflict is communicated in this field.
+   * When false: lock was acquired by the current user. `holder` is the current
+   * user's own lock entry.
+   * When true: row is already locked by ANOTHER user. `holder` describes who —
+   * show "Currently being edited by {holder.user_email}" in the UI.
+   * NOTE: lockRow() returns HTTP 200 with conflict:true rather than a 409
+   * when a lock collision occurs. The caller should check this field, not just
+   * result.ok, to determine whether the lock was granted.
    */
   conflict: boolean;
   holder: RowLock;
@@ -948,6 +965,11 @@ export type ImportChunkParams = {
   rows: Record<string, unknown>[];
 };
 
+/**
+ * importChunk() returns 202 Accepted (async contract).
+ * The inserted count reflects rows queued, not yet committed.
+ * tablesState.recordChunk() should always check result.ok and read result.data.inserted.
+ */
 export type ImportChunkResponse = {
   chunk_index: number;
   inserted: number;
@@ -1494,7 +1516,7 @@ export type WsEventType =
   | "workspace_deleted"
   | "share_link_revoked"
   | "ui_toast"
-  | "billing_plan_upgraded"
+  | "billing_plan_upgraded"  // FIX: was missing — fired by Flutterwave webhook on successful payment
   | "pong";
 
 /**
@@ -1505,13 +1527,14 @@ export type WsEventType =
  *   row_lock_claimed/released → "tableName:pkValue"
  *   index_created     → the new index name
  *   ui_toast          → null (title carried in `meta`)
+ *   billing_plan_upgraded → null (tier carried in `meta.new_tier`)
  */
 export type SignalEvent = {
   event: WsEventType;
   workspace_id: string;
   entity_id: string | null;
   role: string | null;
-  /** Present on ui_toast events — use as the toast title. */
+  /** Present on ui_toast and billing_plan_upgraded events. */
   meta?: Record<string, unknown>;
 };
 

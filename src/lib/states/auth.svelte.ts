@@ -7,25 +7,10 @@
  * Everything else reads `authState.accessToken` for the bearer token.
  */
 
-import type { TokenPair, AccessTokenClaims, UserTier } from "$lib/api/types.js";
-
-// ─── JWT decode ───────────────────────────────────────────────────────────────
-
-function decodeJwtClaims(token: string): AccessTokenClaims | null {
-  try {
-    const payload = token.split(".")[1];
-    if (!payload) return null;
-    const decoded = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
-    return JSON.parse(decoded) as AccessTokenClaims;
-  } catch {
-    return null;
-  }
-}
-
-function isTokenExpired(claims: AccessTokenClaims): boolean {
-  // 30s buffer — refresh before actual expiry
-  return Date.now() / 1000 > claims.exp - 30;
-}
+import type { TokenPair, UserTier } from "$lib/api/types.js";
+// FIX: extracted to $lib/utils/jwt so other modules (hooks, guards) can decode
+// claims without duplicating the logic.
+import { decodeJwtClaims, isTokenExpired } from "$lib/utils/jwt.js";
 
 // ─── State ────────────────────────────────────────────────────────────────────
 

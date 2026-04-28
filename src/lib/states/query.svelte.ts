@@ -23,6 +23,7 @@
  * execute() wraps executeQuery() for standard (non-SSE) execution.
  * Use this for queries expected to return < tier row limit.
  * Use startStream() for large tables or when truncated: true is anticipated.
+ * Check queryState.isTruncated after execute() — it derives from lastResult.truncated.
  *
  * ── History ───────────────────────────────────────────────────────────────────
  * Call queryState.loadHistory(connectionId, token) on workbench mount.
@@ -104,12 +105,24 @@ export const queryState = $state({
     return queryState.session?.pid ?? null;
   },
 
+  /**
+   * FIX: was not exposed as a derived getter — components had to read
+   * queryState.lastResult?.truncated directly, making it easy to miss.
+   *
+   * True when the last execute() result was clamped to the tier row limit.
+   * When true: prompt the user to refine their query or use streaming.
+   */
+  get isTruncated(): boolean {
+    return queryState.lastResult?.truncated ?? false;
+  },
+
   // ── Non-streaming execute ──────────────────────────────────────────────────
 
   /**
    * Execute a SQL query using the standard (non-SSE) endpoint.
    * For large datasets, use startStream() instead.
    * The result is stored in queryState.lastResult.
+   * Check queryState.isTruncated after this call.
    * Returns the result directly for callers that need to inspect it immediately.
    */
   async execute(
@@ -225,7 +238,7 @@ export const queryState = $state({
             if (Array.isArray(frame.rows)) {
               // Svelte 5 proxy array mutation — vastly outperforms spreading for big arrays
               queryState.session.rows.push(...(frame.rows as Record<string, unknown>[]));
-              
+
               queryState.session.rowsReceived += typeof frame.count === "number"
                 ? frame.count
                 : (frame.rows as unknown[]).length;

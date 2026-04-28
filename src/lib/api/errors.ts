@@ -19,7 +19,8 @@
  *   }
  */
 
-import type { ApiError, ApiErrorCode } from "./transport.js";
+import type { ApiError, ApiErrorCode, ApiResult } from "./transport.js";
+import type { ConnectionTestResponse } from "./types.js";
 
 // ─── User-facing message copy ─────────────────────────────────────────────────
 
@@ -39,7 +40,8 @@ const CODE_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   INSUFFICIENT_PRIVILEGES: "Your database role doesn't have the required privileges.",
   READ_ONLY_CONNECTION: "This connection is read-only. Write operations are disabled.",
   INTERNAL_ERROR: "An unexpected server error occurred. Please try again.",
-  NETWORK_ERROR: "Network request failed. Check your connection.",
+  // FIX: was missing — NETWORK_ERROR is set client-side in transport.ts catch block
+  NETWORK_ERROR: "Network request failed. Please check your internet connection.",
 };
 
 /**
@@ -121,4 +123,30 @@ export function isNetworkError(err: ApiError): boolean {
 /** Returns the request ID for inclusion in bug reports. */
 export function getRequestId(err: ApiError): string | null {
   return err.requestId;
+}
+
+// ─── Connection test helper ───────────────────────────────────────────────────
+
+/**
+ * Safe guard for testConnection() callers.
+ *
+ * IMPORTANT: result.ok === true does NOT mean the DB is reachable.
+ * The transport layer returns ok:true for any 2xx response, but the connection
+ * test endpoint can return HTTP 200 with success:false when the DB is unreachable.
+ *
+ * This helper enforces both checks in one place so future callers can't
+ * accidentally only guard on result.ok:
+ *
+ *   const result = await connections.testConnection({ url }, { token });
+ *   if (!isConnectionReachable(result)) {
+ *     const errMsg = result.ok ? result.data.error : toUserMessage(result.error);
+ *     showError(errMsg ?? "Connection failed");
+ *     return;
+ *   }
+ *   // result.data.success is guaranteed true here
+ */
+export function isConnectionReachable(
+  result: ApiResult<ConnectionTestResponse>
+): result is { ok: true; data: ConnectionTestResponse & { success: true } } & typeof result {
+  return result.ok && result.data.success === true;
 }

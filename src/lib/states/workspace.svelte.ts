@@ -16,6 +16,8 @@ type WorkspaceState = {
   connections: ConnectionResponse[];
   currentConnectionId: string | null;
   loadingConnections: boolean;
+  /** FIX: was missing — invalidate() silently no-oped on API error. */
+  connectionsError: string | null;
 
   readonly currentConnection: ConnectionResponse | null;
   readonly isReadOnly: boolean;
@@ -36,6 +38,7 @@ export const workspaceState = $state<WorkspaceState>({
   connections: [] as ConnectionResponse[],
   currentConnectionId: null as string | null,
   loadingConnections: false,
+  connectionsError: null as string | null,
 
   // ── Derived-style getters ───────────────────────────────────────────────
 
@@ -93,14 +96,23 @@ export const workspaceState = $state<WorkspaceState>({
     }
   },
 
-  /** Refresh connections list from API. Called by WS event handler when status changes. */
+  /**
+   * Refresh connections list from API.
+   * Called by WS event handlers when connection status changes.
+   *
+   * FIX: previously silently swallowed API errors — now sets connectionsError
+   * so callers (e.g. a toast handler in the layout) can surface the failure.
+   */
   async invalidate(token: string): Promise<void> {
     workspaceState.loadingConnections = true;
+    workspaceState.connectionsError = null;
     try {
       const { connections } = await import("$lib/api/index.js");
       const result = await connections.listConnections({ token });
       if (result.ok) {
         workspaceState.setConnections(result.data.items);
+      } else {
+        workspaceState.connectionsError = result.error.error;
       }
     } finally {
       workspaceState.loadingConnections = false;

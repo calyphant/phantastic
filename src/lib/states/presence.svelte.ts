@@ -148,20 +148,19 @@ async function routeEvent(event: SignalEvent): Promise<void> {
         // update local lock state optimistically using claimLock(), which only
         // needs the entity_id and a minimal holder shape.
         //
-        // Components that need the full holder (user_email, claimed_at, ttl)
-        // should call tables.getTableLocks() themselves and update tablesState
-        // via setLocks() after the API responds.
+        // NOTE: The minimal lock entry has user_email: "" because the WS event
+        // only carries role (user_id), not the full user profile. Any UI that
+        // shows "locked by user@example.com" MUST call tables.getTableLocks()
+        // and update tablesState via setLocks() after the API responds.
+        // The optimistic entry is only used for the cell "locked" indicator.
         //
         // We intentionally do NOT call invalidateLocks() here because
-        // connectionId is unavailable in the event payload — passing undefined
-        // would silently no-op, giving the false impression that locks refresh.
+        // connectionId is unavailable in the event payload.
         const { tablesState } = await import("./tables.svelte.js");
         if (event.entity_id) {
-          // Build a minimal lock entry so the cell UI can show the "locked"
-          // state immediately, before any component makes the full API call.
           tablesState.claimLock(event.entity_id, {
             user_id: event.role ?? "unknown",
-            user_email: "",
+            user_email: "",   // blank until component calls getTableLocks()
             claimed_at: new Date().toISOString(),
             ttl: 30,
           });
@@ -208,7 +207,9 @@ async function routeEvent(event: SignalEvent): Promise<void> {
       }
       break;
 
-    // ── billing_plan_upgraded ─────────────────────────────────────────────
+    // FIX: `billing_plan_upgraded` is now in WsEventType so this case no longer
+    // needs an unsafe cast. Previously: `case "billing_plan_upgraded" as SignalEvent["event"]`
+    //
     // Fired by the Flutterwave webhook after a successful payment. Forces a
     // billing state reload so tier limits, plan badge, and feature gates all
     // reflect the new tier without requiring a page reload.

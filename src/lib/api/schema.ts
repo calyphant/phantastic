@@ -69,6 +69,7 @@ import { apiCall } from "./transport.js";
 import type { ApiResult, RequestOptions } from "./transport.js";
 import type {
   SchemaTableListResponse,
+  TableDdlExportResponse,
   SqlPreviewResponse,
   CreateTableParams,
   AddColumnParams,
@@ -91,7 +92,6 @@ import type {
   DiffAgainstCalyphParams,
   HistoryDiffParams,
   HistoryDiffResponse,
-  TableDdlExportResponse,
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
@@ -110,12 +110,18 @@ export function getIndexMethods(opts: AuthOpts) {
 
 // ─── Schema Snapshots ─────────────────────────────────────────────────────────
 
+/**
+ * Full schema snapshot for a connection.
+ * Returns the same shape as TableDdlExportResponse for each table.
+ * Prefer getTableList() for sidebar tree rendering (cheaper, list-only).
+ * Use this when you need full column/index/FK detail for all tables at once.
+ */
 export function getSchemaSnapshot(
   connectionId: string,
   schemaName = "public",
   opts: AuthOpts
-) {
-  return apiCall<unknown>(
+): Promise<ApiResult<TableDdlExportResponse[]>> {
+  return apiCall<TableDdlExportResponse[]>(
     `/schema/${connectionId}?schema_name=${schemaName}`,
     opts
   );
@@ -129,12 +135,18 @@ export function getTableList(
   return apiCall(`/schema/${connectionId}/tables?schema_name=${schemaName}`, opts);
 }
 
+/**
+ * Full detail for a single table: columns, indexes, foreign keys, constraints, DDL.
+ * Use this when opening the schema editor for a specific table.
+ * Prefer getTableList() for list rendering — this fetches the full DDL and is
+ * more expensive.
+ */
 export function getTableDetail(
   connectionId: string,
   tableName: string,
   opts: AuthOpts
-) {
-  return apiCall<unknown>(`/schema/${connectionId}/tables/${tableName}`, opts);
+): Promise<ApiResult<TableDdlExportResponse>> {
+  return apiCall<TableDdlExportResponse>(`/schema/${connectionId}/tables/${tableName}`, opts);
 }
 
 // ─── Table DDL ────────────────────────────────────────────────────────────────
@@ -576,7 +588,7 @@ export function diffAgainstCalyph(
  * Returns immediately — synchronous.
  *
  * Prefer order_index over version strings — integers are stable.
- * Set semantic: true + scratchUrl for a full migra-powered diff that catches
+ * Set semantic: true + scratch_url for a full migra-powered diff that catches
  * index changes, FK constraint diffs, and default value changes.
  */
 export function historyDiff(
