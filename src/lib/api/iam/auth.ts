@@ -1,4 +1,4 @@
-import type { ApiResult, AuthTokens } from "../types";
+import type { ApiFailure, ApiResult, AuthTokens } from "../types";
 import type { ApiClient } from "../client";
 
 export class AuthApi {
@@ -18,7 +18,11 @@ export class AuthApi {
   }
 
   verifyEmail(token: string): Promise<ApiResult<AuthTokens>> {
-    return this.client.request("/auth/verify-email", { method: "POST", body: { token } });
+    return this.client.request("/auth/verify-email", {
+      method: "POST",
+      body: { token },
+      expectedStatuses: [201],
+    });
   }
 
   resendVerification(email: string): Promise<ApiResult<{ message: string }>> {
@@ -43,6 +47,7 @@ export class AuthApi {
       method: "POST",
       body: { email },
       responseType: "void",
+      expectedStatuses: [204],
     });
   }
 
@@ -51,6 +56,52 @@ export class AuthApi {
       method: "POST",
       body: input,
       responseType: "void",
+      expectedStatuses: [204],
     });
+  }
+
+  validateEmail(email: string): { valid: boolean; errors: string[] } {
+    const errors: string[] = [];
+    if (!email.trim()) errors.push("email is required.");
+    const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (email.trim() && !looksLikeEmail) errors.push("email must be a valid email address.");
+    return { valid: errors.length === 0, errors };
+  }
+
+  validatePassword(password: string, minLength = 8): { valid: boolean; errors: string[] } {
+    const errors: string[] = [];
+    if (!password) errors.push("password is required.");
+    if (password && password.length < minLength) {
+      errors.push(`password must be at least ${minLength} characters.`);
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(
+    failure: ApiFailure
+  ):
+    | "invalid_credentials"
+    | "requires_verification"
+    | "inactive_account"
+    | "invalid_refresh_token"
+    | "token_invalid_or_expired"
+    | "rate_limited"
+    | "validation_error"
+    | "unknown" {
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
+
+    const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    if (message.includes("requires_verification") || message.includes("verify your email")) {
+      return "requires_verification";
+    }
+    if (message.includes("invalid email or password")) return "invalid_credentials";
+    if (message.includes("inactive")) return "inactive_account";
+    if (message.includes("refresh token")) return "invalid_refresh_token";
+    if (message.includes("expired") || message.includes("invalid token")) {
+      return "token_invalid_or_expired";
+    }
+
+    return "unknown";
   }
 }

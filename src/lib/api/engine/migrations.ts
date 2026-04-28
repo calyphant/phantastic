@@ -1,14 +1,35 @@
 import type { ApiClient } from "../client";
-import type { ApiResult, Migration, MigrationConflictReport } from "../types";
+import type { ApiFailure, ApiResult, Migration, MigrationConflictReport } from "../types";
+
+export interface MigrationListQuery {
+  applied?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface MigrationResolveInput {
+  strategy: "accept" | "rebase" | "skip" | "squash";
+  target_migration_id?: string | null;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  errors: string[];
+}
 
 export class MigrationsApi {
   constructor(private client: ApiClient) {}
 
-  list(
-    connectionId: string,
-    query?: { applied?: boolean; limit?: number; offset?: number }
-  ): Promise<ApiResult<Migration[]>> {
-    return this.client.request(`/migrations/${connectionId}`, { query });
+  list(connectionId: string, query?: MigrationListQuery): Promise<ApiResult<Migration[]>> {
+    const normalizedQuery = this.normalizeListQuery(query);
+    return this.client.request(`/migrations/${connectionId}`, {
+      query: normalizedQuery as
+        | Record<
+            string,
+            string | number | boolean | Array<string | number | boolean> | null | undefined
+          >
+        | undefined,
+    });
   }
 
   conflicts(connectionId: string): Promise<ApiResult<MigrationConflictReport>> {
@@ -26,7 +47,11 @@ export class MigrationsApi {
       skip_conflict_check?: boolean;
     }
   ): Promise<ApiResult<Migration>> {
-    return this.client.request(`/migrations/${connectionId}`, { method: "POST", body });
+    return this.client.request(`/migrations/${connectionId}`, {
+      method: "POST",
+      body,
+      expectedStatuses: [201],
+    });
   }
 
   get(connectionId: string, migrationId: string): Promise<ApiResult<Migration>> {
@@ -37,6 +62,7 @@ export class MigrationsApi {
     return this.client.request(`/migrations/${connectionId}/${migrationId}`, {
       method: "DELETE",
       responseType: "void",
+      expectedStatuses: [204],
     });
   }
 
@@ -60,7 +86,7 @@ export class MigrationsApi {
   resolve(
     connectionId: string,
     migrationId: string,
-    body: { strategy: "accept" | "rebase" | "skip" | "squash"; target_migration_id?: string | null }
+    body: MigrationResolveInput
   ): Promise<ApiResult<Migration>> {
     return this.client.request(`/migrations/${connectionId}/${migrationId}/resolve`, {
       method: "POST",
@@ -80,5 +106,85 @@ export class MigrationsApi {
     migrationId: string
   ): Promise<ApiResult<{ filename: string; content: string }>> {
     return this.client.request(`/migrations/${connectionId}/${migrationId}/export`);
+  }
+
+  validateListQuery(query?: MigrationListQuery): ValidationResult {
+    const errors: string[] = [];
+    if (!query) return { valid: true, errors };
+
+    if (query.limit != null && (query.limit < 1 || query.limit > 500)) {
+      errors.push("limit must be between 1 and 500.");
+    }
+
+    if (query.offset != null && query.offset < 0) {
+      errors.push("offset must be zero or greater.");
+    }
+
+    return { valid: errors.length === 0, errors };
+  }
+
+  validateResolveInput(input: MigrationResolveInput): ValidationResult {
+    const errors: string[] = [];
+    const requiresTarget = input.strategy === "rebase" || input.strategy === "squash";
+
+    if (requiresTarget && !input.target_migration_id) {
+      errors.push("target_migration_id is required for rebase and squash strategies.");
+    }
+
+    if (!requiresTarget && input.target_migration_id) {
+      errors.push("target_migration_id should be omitted for accept and skip strategies.");
+    }
+
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(
+    failure: ApiFailure
+  ):
+    | "insufficient_privileges"
+    | "conflict_blocking"
+    | "syntax_invalid"
+    | "already_applied"
+    | "rollback_not_allowed"
+    | "not_found"
+    | "execution_failed"
+    | "invalid_request"
+    | "unknown" {
+    if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 403) return "insufficient_privileges";
+    if (failure.meta.status === 500) return "execution_failed";
+
+    if (failure.meta.status === 400) {
+      const message =
+        `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+      if (message.includes("conflict")) return "conflict_blocking";
+      if (message.includes("syntax")) return "syntax_invalid";
+      if (message.includes("already applied")) return "already_applied";
+      if (
+        message.includes("rollback") ||
+        message.includes("down sql") ||
+        message.includes("not applied")
+      ) {
+        return "rollback_not_allowed";
+      }
+      return "invalid_request";
+    }
+
+    return "unknown";
+  }
+
+  classifyMigrationState(migration: Migration): "success" | "warning" | "error" {
+    if (migration.error) return "error";
+    if (!migration.syntax_valid || migration.has_conflict) return "warning";
+    return "success";
+  }
+
+  private normalizeListQuery(query?: MigrationListQuery): MigrationListQuery | undefined {
+    if (!query) return undefined;
+
+    const normalized: MigrationListQuery = { ...query };
+    if (normalized.limit != null) normalized.limit = Math.min(Math.max(normalized.limit, 1), 500);
+    if (normalized.offset != null) normalized.offset = Math.max(normalized.offset, 0);
+    return normalized;
   }
 }

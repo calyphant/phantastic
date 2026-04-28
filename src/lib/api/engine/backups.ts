@@ -1,5 +1,12 @@
 import type { ApiClient } from "../client";
-import type { ApiResult, AsyncJob, BackupRecord, BackupSchedule, SchemaDiffResult } from "../types";
+import type {
+  ApiFailure,
+  ApiResult,
+  BackupRecord,
+  BackupRestoreJob,
+  BackupSchedule,
+  SchemaDiffResult,
+} from "../types";
 
 export class BackupsApi {
   constructor(private client: ApiClient) {}
@@ -36,19 +43,16 @@ export class BackupsApi {
       per_row_overrides?: Record<string, unknown> | null;
     }
   ) {
-    return this.client.request<AsyncJob<Record<string, unknown>>>(
-      `/backups/${connectionId}/${backupId}/restore`,
-      {
-        method: "POST",
-        body,
-      }
-    );
+    return this.client.request<BackupRestoreJob>(`/backups/${connectionId}/${backupId}/restore`, {
+      method: "POST",
+      body,
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
+    });
   }
 
   restoreStatus(jobId: string) {
-    return this.client.request<AsyncJob<Record<string, unknown>>>(
-      `/backups/restore/${jobId}/status`
-    );
+    return this.client.request<BackupRestoreJob>(`/backups/restore/${jobId}/status`);
   }
 
   download(connectionId: string, backupId: string, part = 1) {
@@ -81,6 +85,7 @@ export class BackupsApi {
     return this.client.request<BackupSchedule>(`/backups/${connectionId}/schedule`, {
       method: "POST",
       body,
+      expectedStatuses: [201],
     });
   }
 
@@ -93,5 +98,24 @@ export class BackupsApi {
       method: "DELETE",
       responseType: "void",
     });
+  }
+
+  classifyFailure(
+    failure: ApiFailure
+  ):
+    | "invalid_request"
+    | "storage_limit"
+    | "concurrent_backup"
+    | "concurrent_job_limit"
+    | "tier_forbidden"
+    | "not_found"
+    | "unknown" {
+    if (failure.meta.status === 400) return "invalid_request";
+    if (failure.meta.status === 402) return "storage_limit";
+    if (failure.meta.status === 403) return "tier_forbidden";
+    if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 409) return "concurrent_backup";
+    if (failure.meta.status === 429) return "concurrent_job_limit";
+    return "unknown";
   }
 }
