@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageProps } from './$types';
   import Spinner from '$lib/components/Spinner.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
   import { authState } from '$lib/states/auth.svelte';
   import { workspaceState } from '$lib/states/workspace.svelte';
   import { pushToast } from '$lib/states/notifications.svelte';
@@ -23,7 +24,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) load(); });
+  $effect(() => {
+    if (!connectionId) {
+      overview = null;
+      loading = false;
+      return;
+    }
+    loading = true;
+    void load();
+  });
 </script>
 
 <svelte:head><title>Monitoring — {data.workspace.name}</title></svelte:head>
@@ -32,7 +41,9 @@
   <h1 style="font-size:1.375rem;font-weight:700;color:var(--text-primary);margin:0 0 4px;">Monitoring</h1>
   <p style="font-size:0.8125rem;color:var(--text-secondary);margin:0 0 24px;">Database health and performance metrics.</p>
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to view monitoring metrics." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if overview}
     {#if !overview.monitoring_available}

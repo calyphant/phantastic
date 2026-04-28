@@ -93,6 +93,13 @@
     border-radius: var(--radius-md, 6px);
     transition: all 0.12s ease;
   }
+  .ws-nav-link-button {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
   .ws-nav-link:hover {
     color: var(--text-primary, #e0e0e0);
     background: var(--surface-hover, rgba(255, 255, 255, 0.04));
@@ -171,6 +178,7 @@
 
 <script lang="ts">
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
   import type { Snippet } from "svelte";
   import { authState } from "$lib/states/auth.svelte";
   import { workspaceState } from "$lib/states/workspace.svelte";
@@ -246,12 +254,14 @@
       onTerminated: (code) => {
         if (code === 4001) {
           pushToast({ level: "error", title: "Session expired", body: "Please sign in again." });
+          void goto("/login");
         } else if (code === 4003) {
           pushToast({
             level: "error",
             title: "Access revoked",
             body: "You no longer have access to this workspace.",
           });
+          void goto("/workspaces");
         }
       },
     });
@@ -513,10 +523,10 @@
           <p class="ws-nav-empty">No connections yet</p>
         {:else}
           {#each workspaceState.connections as conn (conn.id)}
-            <a
-              href="{workspaceBase}/connections/{conn.id}"
-              class="ws-nav-link ws-nav-connection"
-              class:active={$page.url.pathname.includes(conn.id)}
+            <button
+              type="button"
+              class="ws-nav-link ws-nav-link-button ws-nav-connection"
+              class:active={workspaceState.currentConnectionId === conn.id}
               onclick={() => {
                 workspaceState.currentConnectionId = conn.id;
                 if (authState.accessToken) {
@@ -526,7 +536,7 @@
             >
               <StatusPill status={conn.status} />
               <span class="ws-nav-conn-name">{conn.name}</span>
-            </a>
+            </button>
           {/each}
         {/if}
         <a href="{workspaceBase}/connections/new" class="ws-nav-link ws-nav-add">

@@ -3,6 +3,7 @@
   import { page } from '$app/stores';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
   import { authState } from '$lib/states/auth.svelte';
   import { workspaceState } from '$lib/states/workspace.svelte';
   import { pushToast } from '$lib/states/notifications.svelte';
@@ -32,7 +33,17 @@
     } else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadRows(); });
+  $effect(() => {
+    if (!connectionId) {
+      rows = [];
+      columns = [];
+      total = 0;
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadRows();
+  });
 
   const totalPages = $derived(Math.max(1, Math.ceil(total / pageSize)));
 </script>
@@ -48,7 +59,9 @@
     <a href="/{data.workspace.id}/schema/{tableName}"><Button variant="secondary" size="sm">Schema</Button></a>
   </div>
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to view table rows." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if rows.length === 0}
     <div style="text-align:center;padding:48px;color:var(--text-muted);font-size:0.8125rem;">No rows in this table.</div>

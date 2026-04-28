@@ -15,7 +15,7 @@
   const workspaceBase = $derived(`/${data.workspace.id}`);
 
   let queries = $state<SavedQuery[]>([]);
-  let loading = $state(true);
+  let loading = $state(false);
 
   async function loadQueries() {
     if (!connectionId || !authState.accessToken) return;
@@ -26,7 +26,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadQueries(); });
+  $effect(() => {
+    if (!connectionId) {
+      queries = [];
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadQueries();
+  });
 
   async function deleteQuery(id: string) {
     if (!connectionId || !authState.accessToken) return;
@@ -47,7 +55,9 @@
     <a href="{workspaceBase}/queries/new"><Button variant="primary" size="sm">New query</Button></a>
   </div>
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to view saved queries." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if queries.length === 0}
     <EmptyState title="No saved queries" description="Write and save SQL queries to access them later.">

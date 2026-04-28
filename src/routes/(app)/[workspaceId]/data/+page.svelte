@@ -14,7 +14,7 @@
   const workspaceBase = $derived(`/${data.workspace.id}`);
 
   let tableList = $state<TableListResponse | null>(null);
-  let loading = $state(true);
+  let loading = $state(false);
   let search = $state('');
 
   async function loadTables() {
@@ -26,7 +26,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadTables(); });
+  $effect(() => {
+    if (!connectionId) {
+      tableList = null;
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadTables();
+  });
 
   const filtered = $derived(
     (tableList?.tables ?? []).filter((t: TableSummary) => !search || t.table_name.toLowerCase().includes(search.toLowerCase()))
@@ -41,7 +49,9 @@
 
   <input type="text" bind:value={search} placeholder="Search tables…" style="width:100%;max-width:360px;padding:8px 12px;font-size:0.8125rem;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);outline:none;margin-bottom:16px;" />
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to browse data." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if filtered.length === 0}
     <EmptyState title="No tables found" description={search ? 'Try a different search.' : 'No tables in this connection.'} />
