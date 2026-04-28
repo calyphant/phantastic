@@ -8,7 +8,7 @@
  * ensureDetail() when a user explicitly expands or opens a table.
  */
 
-import { SvelteSet } from 'svelte/reactivity';
+// import { SvelteSet } from 'svelte/reactivity';
 import type { SchemaTableDetail, SchemaTableSummary } from "$lib/api/types.js";
 
 function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
@@ -66,14 +66,14 @@ export const schemaState = $state({
 
       if (result.ok) {
         const nextTables = result.data.tables;
-        const validNames = new SvelteSet(nextTables.map((table) => table.name));
-
+        // const validNames = new SvelteSet(nextTables.map((table) => table.name));
+        const validNames = new Set(nextTables.map((table) => table.name));
         schemaState.tables = nextTables;
         schemaState.details = Object.fromEntries(
           Object.entries(schemaState.details).filter(([tableName]) => validNames.has(tableName))
         );
         schemaState.detailLoading = Object.fromEntries(
-          Object.entries(schemaState.detailLoading).filter(([tableName]) =>
+          Object.entries(schemaState.d/schemaetailLoading).filter(([tableName]) =>
             validNames.has(tableName)
           )
         );

@@ -144,10 +144,12 @@
 </style>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import Button from "$lib/components/Button.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Spinner from "$lib/components/Spinner.svelte";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
+  import Skeleton from "$lib/components/Skeleton.svelte";
   import { authState } from "$lib/states/auth.svelte";
   import { schemaState } from "$lib/states/schema.svelte";
   import { workspaceState } from "$lib/states/workspace.svelte";
@@ -157,7 +159,6 @@
   import type { SqlPreviewResponse, TableKind, WorkspaceSummary } from "$lib/api/types";
 
   let { data }: { data: { workspace: WorkspaceSummary } } = $props();
-
   const connectionId = $derived(workspaceState.currentConnectionId);
   const isReadOnly = $derived(workspaceState.isReadOnly);
   const workspaceBase = $derived(`/${data.workspace.id}`);
@@ -175,39 +176,29 @@
   let dropPreview = $state<SqlPreviewResponse | null>(null);
   let dropping = $state(false);
 
-  // ── FIX: Track the last loaded context to detect real changes ──────────────
-  // The old $effect read schemaState reactive properties (loading, tables) inside
-  // the effect body, causing schemaState.load() to trigger its own re-run
-  // → infinite polling loop. We now guard with explicit previous-value tracking
-  // so the effect only fires when connectionId, accessToken, or schemaFilter
-  // genuinely changes — not when schemaState mutates internally.
   let _lastLoadedKey = $state<string | null>(null);
 
   $effect(() => {
+    // Register Reactive Dependencies
     const conn = connectionId;
     const token = authState.accessToken;
     const filterVal = schemaFilter;
 
     if (!conn || !token) return;
 
-    // Build a stable key from the things that should actually trigger a reload.
-    // schemaState properties are intentionally NOT read here — reading them
-    // would re-subscribe this effect to schemaState mutations, recreating the loop.
     const key = `${conn}::${filterVal}`;
-    if (key === _lastLoadedKey) return;
 
-    _lastLoadedKey = key;
+    // Svelte will ignore all state reads/mutations occurring inside this block.
+    untrack(() => {
+      if (key === _lastLoadedKey) return;
+      _lastLoadedKey = key;
 
-    // Configure the state before loading so ensureDetail calls that happen
-    // immediately after (e.g. from already-expanded tables) use the right context.
-    schemaState.configure(conn, token, filterVal);
-    void schemaState.load(conn, token, filterVal);
+      schemaState.configure(conn, token, filterVal);
+      void schemaState.load(conn, token, filterVal);
+    });
   });
 
   // ── Lazy-load details for already-expanded tables after a schema refresh ───
-  // This effect is intentionally narrow: it only reads expandedTables and the
-  // detail/loading maps — it does NOT call schemaState.load(), so it cannot
-  // contribute to the polling loop.
   $effect(() => {
     const conn = connectionId;
     const token = authState.accessToken;
@@ -224,7 +215,6 @@
   $effect(() => {
     const validNames = new Set(schemaState.tables.map((t) => t.name));
     const next = expandedTables.filter((n) => validNames.has(n));
-    // Only update if something was actually pruned to avoid a no-op mutation.
     if (next.length !== expandedTables.length) {
       expandedTables = next;
     }
@@ -319,10 +309,7 @@
 <svelte:head><title>Schema — {data.workspace.name} — Calyphant</title></svelte:head>
 
 <div class="ws-schema">
-  <div
-    class="ws-page-header"
-    style="display:flex;justify-content:space-between;align-items:flex-start;"
-  >
+  <div class="ws-page-header" style="display:flex;justify-content:space-between;align-items:flex-start;">
     <div>
       <h1>Schema</h1>
       <p>Tables, views, and materialized views in your database.</p>
@@ -331,9 +318,7 @@
       <Button variant="secondary" size="sm" onclick={exportSchema}>Export SQL</Button>
       <a href="{workspaceBase}/schema/diff"><Button variant="secondary" size="sm">Diff</Button></a>
       {#if !isReadOnly}
-        <Button variant="primary" size="sm" onclick={() => (_showCreate = true)}
-          >Create table</Button
-        >
+        <Button variant="primary" size="sm" onclick={() => (_showCreate = true)}>Create table</Button>
       {/if}
     </div>
   </div>
@@ -371,7 +356,31 @@
   </div>
 
   {#if schemaState.loading}
-    <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+      <div style="display:grid;grid-template-columns:40px minmax(0,1fr) 120px 100px 100px 40px;padding:8px 16px;border-bottom:1px solid var(--border);">
+        <span></span>
+        <Skeleton width="40px" height="14px" />
+        <Skeleton width="30px" height="14px" />
+        <Skeleton width="50px" height="14px" />
+        <Skeleton width="60px" height="14px" />
+        <span></span>
+      </div>
+      {#each Array.from({ length: 6 }) as _, i (i)}
+        <div style="display:grid;grid-template-columns:40px minmax(0,1fr) 120px 100px 100px 40px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border);">
+          <div style="display:flex;justify-content:center;">
+            <Skeleton width="14px" height="14px" rounded="rounded-full" />
+          </div>
+          <div style="min-width:0;display:flex;flex-direction:column;gap:6px;">
+            <Skeleton width="140px" height="16px" />
+            <Skeleton width="80px" height="12px" />
+          </div>
+          <Skeleton width="60px" height="14px" />
+          <Skeleton width="20px" height="14px" />
+          <Skeleton width="40px" height="14px" />
+          <span></span>
+        </div>
+      {/each}
+    </div>
   {:else if schemaState.error}
     <EmptyState title="Schema unavailable" description={schemaState.error} />
   {:else if filteredTables.length === 0}
@@ -380,12 +389,8 @@
       description={search ? "Try a different search term." : "This schema has no tables yet."}
     />
   {:else}
-    <div
-      style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;"
-    >
-      <div
-        style="display:grid;grid-template-columns:40px minmax(0,1fr) 120px 100px 100px 40px;padding:8px 16px;font-size:0.6875rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;border-bottom:1px solid var(--border);"
-      >
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+      <div style="display:grid;grid-template-columns:40px minmax(0,1fr) 120px 100px 100px 40px;padding:8px 16px;font-size:0.6875rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;border-bottom:1px solid var(--border);">
         <span></span>
         <span>Name</span>
         <span>Kind</span>
@@ -397,42 +402,28 @@
         {@const detail = schemaState.details[table.name]}
         {@const detailLoading = schemaState.detailLoading[table.name]}
         {@const detailError = schemaState.detailErrors[table.name]}
+  
         <div class="schema-table-block">
-          <div
-            style="display:grid;grid-template-columns:40px minmax(0,1fr) 120px 100px 100px 40px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border);transition:background 0.1s;"
-            class="schema-row"
-          >
+          <div class="schema-row" style="display:grid;grid-template-columns:40px minmax(0,1fr) 120px 100px 100px 40px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border);transition:background 0.1s;">
             <button
               class="expand-button"
               onclick={() => toggleTable(table.name)}
-              aria-label={isExpanded(table.name)
-                ? `Collapse ${table.name}`
-                : `Expand ${table.name}`}
+              aria-label={isExpanded(table.name) ? `Collapse ${table.name}` : `Expand ${table.name}`}
               aria-expanded={isExpanded(table.name)}
             >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                class:expanded={isExpanded(table.name)}
-              >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class:expanded={isExpanded(table.name)}>
                 <polyline points="9 18 15 12 9 6" />
               </svg>
             </button>
             <div style="min-width:0;">
-              <a
-                href="{workspaceBase}/schema/{table.name}"
-                style="font-size:0.8125rem;font-weight:600;color:var(--text-primary);text-decoration:none;"
-              >
+              <a href="{workspaceBase}/schema/{table.name}" style="font-size:0.8125rem;font-weight:600;color:var(--text-primary);text-decoration:none;">
                 {table.name}
               </a>
               {#if table.comment}
                 <p class="table-comment">{table.comment}</p>
               {/if}
             </div>
+            
             <span style="font-size:0.6875rem;color:var(--text-muted);text-transform:capitalize;">
               {table.kind.replace("_", " ")}
             </span>
@@ -449,19 +440,8 @@
               {formatRowEstimate(table.row_count_estimate)}
             </span>
             {#if !isReadOnly}
-              <button
-                onclick={() => initDrop(table.name)}
-                style="background:none;border:none;color:var(--text-muted);cursor:pointer;padding:2px;"
-                title="Drop table"
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                >
+              <button onclick={() => initDrop(table.name)} style="background:none;border:none;color:var(--text-muted);cursor:pointer;padding:2px;" title="Drop table">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6l-2 14H7L5 6" />
                 </svg>
@@ -473,8 +453,8 @@
             <div class="schema-detail">
               {#if detailLoading && !detail}
                 <div class="schema-detail-loading">
-                  <Spinner size="sm" />
-                  <span>Loading columns…</span>
+                  <Skeleton width="120px" height="14px" />
+                  <Skeleton width="80px" height="14px" />
                 </div>
               {:else if detailError}
                 <p class="schema-detail-error">{detailError}</p>
@@ -488,6 +468,7 @@
                     <span>{detail.indexes.length} indexes</span>
                   {/if}
                 </div>
+      
                 <div class="schema-column-list">
                   {#each detail.columns as column (column.name)}
                     <div class="schema-column-pill">
