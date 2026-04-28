@@ -52,6 +52,16 @@
   /* ── AI / Smart Feature Accent ── */
   --pulse: #a855f7;
   --pulse-subtle: #a855f71a;
+  --brand-border: #4f7cff4d;
+  --success-border: #22c55e40;
+  --error-border: #ef444440;
+  --warning-border: #f59e0b40;
+  --info-border: #3b82f640;
+  --pulse-border: #a855f740;
+  --dv-table-border: #6366f140;
+  --dv-column-border: #0ea5e940;
+  --dv-index-border: #a855f740;
+  --dv-relation-border: #14b8a640;
 
   /* ── Interaction ── */
   --focus-ring: #4f7cff33;
@@ -162,6 +172,14 @@
   --dv-column: #38bdf8;
   --dv-index: #c084fc;
   --dv-relation: #2dd4bf;
+  --brand-border: #5b8cff4d;
+  --error-border: #f8717140;
+  --warning-border: #fbbf2440;
+  --info-border: #60a5fa40;
+  --dv-table-border: #818cf840;
+  --dv-column-border: #38bdf840;
+  --dv-index-border: #c084fc40;
+  --dv-relation-border: #2dd4bf40;
 
   /* ── Shadows (inverted luminosity) ── */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
@@ -246,9 +264,11 @@ html:not(.dark):not(.light) {
   background: var(--text-muted);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+@supports (scrollbar-width: thin) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
 }
 
 /* ============================================================
@@ -479,6 +499,7 @@ strong {
     border-radius: var(--radius-md);
     border: 1px solid transparent;
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     text-decoration: none;
     transition:
@@ -672,59 +693,59 @@ strong {
   .badge-brand {
     background: var(--brand-subtle);
     color: var(--brand);
-    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+    border-color: var(--brand-border);
   }
 
   .badge-success {
     background: var(--success-subtle);
     color: var(--success);
-    border-color: color-mix(in srgb, var(--success) 25%, transparent);
+    border-color: var(--success-border);
   }
 
   .badge-error {
     background: var(--error-subtle);
     color: var(--error);
-    border-color: color-mix(in srgb, var(--error) 25%, transparent);
+    border-color: var(--error-border);
   }
 
   .badge-warning {
     background: var(--warning-subtle);
     color: var(--warning);
-    border-color: color-mix(in srgb, var(--warning) 25%, transparent);
+    border-color: var(--warning-border);
   }
 
   .badge-info {
     background: var(--info-subtle);
     color: var(--info);
-    border-color: color-mix(in srgb, var(--info) 25%, transparent);
+    border-color: var(--info-border);
   }
 
   .badge-pulse {
     background: var(--pulse-subtle);
     color: var(--pulse);
-    border-color: color-mix(in srgb, var(--pulse) 25%, transparent);
+    border-color: var(--pulse-border);
   }
 
   /* ── Data visual entity badges ── */
   .badge-table {
     background: color-mix(in srgb, var(--dv-table) 15%, transparent);
     color: var(--dv-table);
-    border-color: color-mix(in srgb, var(--dv-table) 25%, transparent);
+    border-color: var(--dv-table-border);
   }
   .badge-column {
     background: color-mix(in srgb, var(--dv-column) 15%, transparent);
     color: var(--dv-column);
-    border-color: color-mix(in srgb, var(--dv-column) 25%, transparent);
+    border-color: var(--dv-column-border);
   }
   .badge-index {
     background: color-mix(in srgb, var(--dv-index) 15%, transparent);
     color: var(--dv-index);
-    border-color: color-mix(in srgb, var(--dv-index) 25%, transparent);
+    border-color: var(--dv-index-border);
   }
   .badge-relation {
     background: color-mix(in srgb, var(--dv-relation) 15%, transparent);
     color: var(--dv-relation);
-    border-color: color-mix(in srgb, var(--dv-relation) 25%, transparent);
+    border-color: var(--dv-relation-border);
   }
 
   /* ── Dot indicators ── */
@@ -861,6 +882,7 @@ strong {
     display: flex;
     align-items: center;
     gap: var(--space-1);
+    -webkit-user-select: none;
     user-select: none;
     cursor: pointer;
     white-space: nowrap;
@@ -991,7 +1013,7 @@ strong {
   .status-pill-online {
     background: var(--success-subtle);
     color: var(--success);
-    border-color: color-mix(in srgb, var(--success) 25%, transparent);
+    border-color: var(--success-border);
   }
   .status-pill-offline {
     background: var(--surface-subtle);
@@ -1001,12 +1023,12 @@ strong {
   .status-pill-sleeping {
     background: var(--warning-subtle);
     color: var(--warning);
-    border-color: color-mix(in srgb, var(--warning) 25%, transparent);
+    border-color: var(--warning-border);
   }
   .status-pill-error {
     background: var(--error-subtle);
     color: var(--error);
-    border-color: color-mix(in srgb, var(--error) 25%, transparent);
+    border-color: var(--error-border);
   }
 
   /* ── Diff viewer ── */
@@ -1271,6 +1293,7 @@ strong {
   background: rgba(0, 0, 0, 0.5);
   z-index: var(--z-overlay);
   animation: fade-in var(--duration-base) var(--ease-out);
+  -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
 
@@ -1355,8 +1378,8 @@ strong {
 
 /* Prevent text selection during resize drag */
 .no-select {
-  user-select: none;
   -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Visually hidden (accessible) */
