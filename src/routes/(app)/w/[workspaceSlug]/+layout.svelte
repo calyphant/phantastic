@@ -8,6 +8,7 @@
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
+  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
   import type { LayoutData } from "./$types";
 
@@ -136,13 +137,11 @@
     },
     {
       label: "Workspace",
-      items: [
-        {
-          href: `/w/${slug}/settings/general`,
-          label: "Settings",
-          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2.8l1.3.8 1.4-.3.8 1.3 1.1.9-.3 1.4.8 1.1-.8 1.1.3 1.4-1.1.9-.8 1.3-1.4-.3-1.3.8-1.3-.8-1.4.3-.8-1.3-1.1-.9.3-1.4-.8-1.1.8-1.1-.3-1.4 1.1-.9.8-1.3 1.4.3L9 2.8z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.15" stroke="currentColor" stroke-width="1.3"/></svg>`,
-        },
-      ],
+      items: workspaceSettingsNav.map((item) => ({
+        href: workspaceSettingsHref(slug ?? "", item.segment),
+        label: item.label,
+        icon: item.icon,
+      })),
     },
   ]);
 </script>
@@ -220,8 +219,13 @@
               : ''}"
             onclick={() => (sidebarOpen = false)}
           >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
+            {#if typeof item.icon === "string"}
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html item.icon}
+            {:else}
+              {@const Icon = item.icon}
+              <Icon size={18} strokeWidth={1.6} />
+            {/if}
             <span class="ws-nav__label">{item.label}</span>
           </a>
         {/each}
