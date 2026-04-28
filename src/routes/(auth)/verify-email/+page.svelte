@@ -29,7 +29,7 @@
             countdown -= 1;
             if (countdown <= 0) {
               clearInterval(timer);
-              goto("/onboarding");
+              goto("/onboarding", { invalidateAll: true });
             }
           }, 1000);
         } else {

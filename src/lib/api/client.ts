@@ -71,6 +71,7 @@ export class ApiClient {
         headers,
         body: this.serializeBody(options.body),
         signal: options.signal,
+        credentials: "include",
       },
       options
     );
@@ -88,6 +89,7 @@ export class ApiClient {
           headers,
           body: this.serializeBody(options.body),
           signal: options.signal,
+          credentials: "include",
         },
         options
       );
