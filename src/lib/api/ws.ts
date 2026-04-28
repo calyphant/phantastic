@@ -12,14 +12,13 @@
  * 1008  Rate limited         → exponential backoff starting at ≥5s
  */
 
-import { PUBLIC_API_BASE_URL } from "$env/static/public";
+import { env } from "$env/dynamic/public";
 import type { WsClient, WsClientOptions, WsConnectionState, SignalEvent, WsCloseCode } from "./types.js";
 
 export type { WsClient, WsClientOptions, WsConnectionState };
 
-// FIX: was using import.meta.env — aligned to $env/static/public like transport.ts
-// for build-time validation and SvelteKit tree-shaking.
-const WS_BASE = (PUBLIC_API_BASE_URL ?? "")
+// Runtime PUBLIC_* env access via $env/dynamic/public.
+const WS_BASE = (env.PUBLIC_API_BASE_URL ?? "")
   .replace(/^https?/, (m: string) => (m === "https" ? "wss" : "ws"))
   .replace(/\/$/, "");
 

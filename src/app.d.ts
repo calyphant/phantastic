@@ -1,5 +1,9 @@
 declare global {
   namespace App {
+    interface PublicEnv {
+      PUBLIC_API_BASE_URL: string;
+    }
+
     interface Locals {
       accessToken: string | null;
       refreshToken: string | null;
