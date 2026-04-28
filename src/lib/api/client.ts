@@ -1,4 +1,4 @@
-import { PUBLIC_API_BASE_URL } from "$env/static/public";
+import { env } from "$env/dynamic/public";
 import type {
   ApiError,
   ApiResult,
@@ -44,12 +44,11 @@ export class ApiClient {
 
   constructor(config: ApiClientConfig = {}) {
     let base = (config.baseUrl ?? "/api/v1").replace(/\/$/, "");
+    const publicApiBaseUrl = (env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
     if (base.startsWith("/")) {
-      const publicBase = PUBLIC_API_BASE_URL.replace(/\/$/, "");
-      base = `${publicBase}${base}`;
+      base = publicApiBaseUrl ? `${publicApiBaseUrl}${base}` : base;
     } else if (!base.startsWith("http")) {
-      const publicBase = PUBLIC_API_BASE_URL.replace(/\/$/, "");
-      base = `${publicBase}/${base}`;
+      base = publicApiBaseUrl ? `${publicApiBaseUrl}/${base}` : `/${base}`;
     }
     this.baseUrl = base;
     this.getAccessToken = config.getAccessToken;

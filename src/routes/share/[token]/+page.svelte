@@ -1,206 +1,3 @@
-<!-- src/routes/share/[token]/+page.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
-
-  const token = $derived($page.params.token);
-
-  type State = "loading" | "success" | "invalid" | "expired" | "auth_required";
-
-  let viewState = $state<State>("loading");
-  let workspaceSlug = $state<string | null>(null);
-  let workspaceName = $state<string | null>(null);
-  let error = $state("");
-
-  onMount(async () => {
-    // Try to accept the share link
-    try {
-      const res = await fetch(`/api/teams/invites/${token}/accept`, {
-        method: "POST",
-        credentials: "include",
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        workspaceSlug = data.workspace_id; // We'll redirect with this
-        workspaceName = data.workspace_name || null;
-        viewState = "success";
-
-        // Refresh token with new workspace context
-        const refreshRes = await fetch("/api/auth/refresh", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: null, workspace_id: data.workspace_id }),
-          credentials: "include",
-        });
-
-        if (refreshRes.ok) {
-          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
-        } else {
-          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
-        }
-      } else if (res.status === 401) {
-        viewState = "auth_required";
-      } else {
-        const data = await res.json().catch(() => ({}));
-        const msg = (data.error ?? "").toLowerCase();
-        if (msg.includes("expired") || msg.includes("invalid")) {
-          viewState = "expired";
-        } else {
-          viewState = "invalid";
-          error = data.error ?? "This invite link is not valid.";
-        }
-      }
-    } catch {
-      viewState = "invalid";
-      error = "Something went wrong. Check your connection.";
-    }
-  });
-</script>
-
-<svelte:head>
-  <title>Workspace Invite — Calyphant</title>
-</svelte:head>
-
-<div class="shell">
-  <div class="shell__bg" aria-hidden="true">
-    <div class="blob b1"></div>
-    <div class="blob b2"></div>
-    <div class="grid-pattern"></div>
-  </div>
-
-  <div class="card">
-    {#if viewState === "loading"}
-      <div class="state">
-        <div class="spinner-lg">
-          <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-            <circle cx="20" cy="20" r="16" stroke="var(--border)" stroke-width="3" />
-            <path
-              d="M20 4a16 16 0 0 1 16 16"
-              stroke="var(--brand)"
-              stroke-width="3"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">Checking your invite…</h1>
-        <p class="state__sub">Just a second while we verify this link.</p>
-      </div>
-    {:else if viewState === "success"}
-      <div class="state">
-        <div class="icon-ring icon-ring--success">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M6 14l5 5 11-11"
-              stroke="var(--success)"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">You're in!</h1>
-        <p class="state__sub">You've joined {workspaceName || 'the workspace'}. Taking you there now…</p>
-        <div class="progress-bar">
-          <div class="progress-bar__fill"></div>
-        </div>
-      </div>
-    {:else if viewState === "auth_required"}
-      <div class="state">
-        <div class="icon-ring icon-ring--brand">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <rect
-              x="6"
-              y="13"
-              width="16"
-              height="10"
-              rx="2"
-              stroke="var(--brand)"
-              stroke-width="1.5"
-            />
-            <path
-              d="M10 13V9a4 4 0 0 1 8 0v4"
-              stroke="var(--brand)"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">Sign in first</h1>
-        <p class="state__sub">
-          You need a Calyphant account to accept this invite. Sign in or create a free account — the
-          invite will be waiting.
-        </p>
-        <div class="actions">
-          <a href="/login?redirect=/share/{token}" class="btn-primary">Sign in</a>
-          <a href="/register?redirect=/share/{token}" class="btn-outline">Create account</a>
-        </div>
-      </div>
-    {:else if viewState === "expired"}
-      <div class="state">
-        <div class="icon-ring icon-ring--warning">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <circle cx="14" cy="14" r="10" stroke="var(--warning)" stroke-width="1.5" />
-            <path
-              d="M14 9v5M14 17.5v.5"
-              stroke="var(--warning)"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">Link expired</h1>
-        <p class="state__sub">
-          This invite has expired or already been used. Ask the workspace owner to send a fresh one.
-        </p>
-        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
-      </div>
-    {:else}
-      <div class="state">
-        <div class="icon-ring icon-ring--error">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <circle cx="14" cy="14" r="10" stroke="var(--error)" stroke-width="1.5" />
-            <path
-              d="M10 10l8 8M18 10L10 18"
-              stroke="var(--error)"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">Invalid invite</h1>
-        <p class="state__sub">
-          {error || "This link doesn't look right. It may have been revoked."}
-        </p>
-        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
-      </div>
-    {/if}
-
-    <!-- Branding -->
-    <div class="card__brand">
-      <div class="brand-icon">
-        <svg width="16" height="16" viewBox="0 0 28 28" fill="none">
-          <path
-            d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-          <circle cx="14" cy="14" r="2.5" fill="white" />
-          <path
-            d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-        </svg>
-      </div>
-      <span>Calyphant</span>
-    </div>
-  </div>
-</div>
-
 <style>
   .shell {
     min-height: 100dvh;
@@ -462,3 +259,210 @@
     justify-content: center;
   }
 </style>
+
+<!-- src/routes/share/[token]/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
+  import { onMount } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
+
+  const token = $derived($page.params.token);
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  type State = "loading" | "success" | "invalid" | "expired" | "auth_required";
+
+  let viewState = $state<State>("loading");
+  let workspaceSlug = $state<string | null>(null);
+  let workspaceName = $state<string | null>(null);
+  let error = $state("");
+
+  onMount(async () => {
+    if (!token) {
+      viewState = "invalid";
+      error = "This invite link is not valid.";
+      return;
+    }
+
+    // Try to accept the share link
+    try {
+      const acceptResult = await api.iam.teams.acceptInvite(token);
+
+      if (acceptResult.ok) {
+        const data = acceptResult.data as { workspace_id: string; workspace_name?: string };
+        workspaceSlug = data.workspace_id; // We'll redirect with this
+        workspaceName = data.workspace_name || null;
+        viewState = "success";
+
+        // Refresh token with new workspace context
+        const refreshResult = await api.iam.auth.refresh({
+          refresh_token: null,
+          workspace_id: data.workspace_id,
+        });
+
+        if (refreshResult.ok) {
+          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
+        } else {
+          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
+        }
+      } else if (acceptResult.meta.status === 401) {
+        viewState = "auth_required";
+      } else {
+        const msg = (acceptResult.error.error ?? "").toLowerCase();
+        if (msg.includes("expired") || msg.includes("invalid")) {
+          viewState = "expired";
+        } else {
+          viewState = "invalid";
+          error = acceptResult.error.error ?? "This invite link is not valid.";
+        }
+      }
+    } catch {
+      viewState = "invalid";
+      error = "Something went wrong. Check your connection.";
+    }
+  });
+</script>
+
+<svelte:head>
+  <title>Workspace Invite — Calyphant</title>
+</svelte:head>
+
+<div class="shell">
+  <div class="shell__bg" aria-hidden="true">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="grid-pattern"></div>
+  </div>
+
+  <div class="card">
+    {#if viewState === "loading"}
+      <div class="state">
+        <div class="spinner-lg">
+          <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="16" stroke="var(--border)" stroke-width="3" />
+            <path
+              d="M20 4a16 16 0 0 1 16 16"
+              stroke="var(--brand)"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <h1 class="state__title">Checking your invite…</h1>
+        <p class="state__sub">Just a second while we verify this link.</p>
+      </div>
+    {:else if viewState === "success"}
+      <div class="state">
+        <div class="icon-ring icon-ring--success">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <path
+              d="M6 14l5 5 11-11"
+              stroke="var(--success)"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+        <h1 class="state__title">You're in!</h1>
+        <p class="state__sub">
+          You've joined {workspaceName || "the workspace"}. Taking you there now…
+        </p>
+        <div class="progress-bar">
+          <div class="progress-bar__fill"></div>
+        </div>
+      </div>
+    {:else if viewState === "auth_required"}
+      <div class="state">
+        <div class="icon-ring icon-ring--brand">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect
+              x="6"
+              y="13"
+              width="16"
+              height="10"
+              rx="2"
+              stroke="var(--brand)"
+              stroke-width="1.5"
+            />
+            <path
+              d="M10 13V9a4 4 0 0 1 8 0v4"
+              stroke="var(--brand)"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <h1 class="state__title">Sign in first</h1>
+        <p class="state__sub">
+          You need a Calyphant account to accept this invite. Sign in or create a free account — the
+          invite will be waiting.
+        </p>
+        <div class="actions">
+          <a href="/login?redirect=/share/{token}" class="btn-primary">Sign in</a>
+          <a href="/register?redirect=/share/{token}" class="btn-outline">Create account</a>
+        </div>
+      </div>
+    {:else if viewState === "expired"}
+      <div class="state">
+        <div class="icon-ring icon-ring--warning">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r="10" stroke="var(--warning)" stroke-width="1.5" />
+            <path
+              d="M14 9v5M14 17.5v.5"
+              stroke="var(--warning)"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <h1 class="state__title">Link expired</h1>
+        <p class="state__sub">
+          This invite has expired or already been used. Ask the workspace owner to send a fresh one.
+        </p>
+        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
+      </div>
+    {:else}
+      <div class="state">
+        <div class="icon-ring icon-ring--error">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r="10" stroke="var(--error)" stroke-width="1.5" />
+            <path
+              d="M10 10l8 8M18 10L10 18"
+              stroke="var(--error)"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <h1 class="state__title">Invalid invite</h1>
+        <p class="state__sub">
+          {error || "This link doesn't look right. It may have been revoked."}
+        </p>
+        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
+      </div>
+    {/if}
+
+    <!-- Branding -->
+    <div class="card__brand">
+      <div class="brand-icon">
+        <svg width="16" height="16" viewBox="0 0 28 28" fill="none">
+          <path
+            d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
+            stroke="white"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle cx="14" cy="14" r="2.5" fill="white" />
+          <path
+            d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
+            stroke="white"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+      </div>
+      <span>Calyphant</span>
+    </div>
+  </div>
+</div>

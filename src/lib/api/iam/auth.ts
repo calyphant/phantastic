@@ -8,6 +8,7 @@ export class AuthApi {
     email: string;
     password: string;
     full_name?: string;
+    plan?: string;
   }): Promise<ApiResult<{ message: string; requires_verification: boolean }>> {
     return this.client.request("/auth/register", {
       method: "POST",
@@ -38,8 +39,19 @@ export class AuthApi {
     return this.client.request("/auth/login", { method: "POST", body: input });
   }
 
-  refresh(input: { refresh_token: string; workspace_id?: string }): Promise<ApiResult<AuthTokens>> {
+  refresh(input: {
+    refresh_token?: string | null;
+    workspace_id?: string;
+  }): Promise<ApiResult<AuthTokens>> {
     return this.client.request("/auth/refresh", { method: "POST", body: input });
+  }
+
+  logout(): Promise<ApiResult<void>> {
+    return this.client.request("/auth/logout", {
+      method: "POST",
+      responseType: "void",
+      expectedStatuses: [200, 204],
+    });
   }
 
   forgotPassword(email: string): Promise<ApiResult<void>> {
@@ -91,7 +103,8 @@ export class AuthApi {
     if (failure.meta.status === 429) return "rate_limited";
     if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
 
-    const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    const message =
+      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
     if (message.includes("requires_verification") || message.includes("verify your email")) {
       return "requires_verification";
     }
