@@ -1,5 +1,15 @@
 import type { ApiClient } from "../client";
-import type { Tier } from "../types";
+import type {
+  AdminDiagnosticCheck,
+  AdminDiagnosticsFailureKind,
+  AdminDiagnosticsOverviewResponse,
+  AdminDiagnosticsSingleResponse,
+  ApiFailure,
+  DiagnosticStatus,
+  DiagnosticsHandshakeReport,
+  DiagnosticsHandshakeWarning,
+  Tier,
+} from "../types";
 
 export class AdminApi {
   constructor(private client: ApiClient) {}
@@ -105,6 +115,115 @@ export class AdminApi {
     });
   }
 
+  diagnosticsOverview() {
+    return this.client.request<AdminDiagnosticsOverviewResponse>("/admin/diagnostics", {
+      method: "GET",
+      expectedStatuses: [200],
+      successLevelByStatus: { 200: "success" },
+    });
+  }
+
+  diagnosticsCheck(checkId: string) {
+    return this.client.request<AdminDiagnosticsSingleResponse>(`/admin/diagnostics/${checkId}`, {
+      method: "GET",
+      expectedStatuses: [200],
+      successLevelByStatus: { 200: "success" },
+    });
+  }
+
+  validateDiagnosticsCheckId(checkId: string): { valid: boolean; errors: string[] } {
+    const errors: string[] = [];
+    if (!checkId.trim()) {
+      errors.push("check_id is required.");
+    }
+    if (checkId.length > 120) {
+      errors.push("check_id must be 120 characters or fewer.");
+    }
+    if (!/^[a-z0-9_\-]+$/i.test(checkId)) {
+      errors.push("check_id must contain only letters, numbers, underscores, or hyphens.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyDiagnosticStatus(status: DiagnosticStatus): "healthy" | "degraded" | "failing" {
+    if (status === "error") return "failing";
+    if (status === "warning") return "degraded";
+    return "healthy";
+  }
+
+  classifyDiagnosticsFailure(failure: ApiFailure): AdminDiagnosticsFailureKind {
+    if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 403) return "insufficient_privileges";
+    if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
+    return "unknown";
+  }
+
+  validateDiagnosticsOverviewHandshake(
+    payload: unknown,
+    headers?: Headers
+  ): DiagnosticsHandshakeReport {
+    const warnings: DiagnosticsHandshakeWarning[] = [];
+    const body = payload as Partial<AdminDiagnosticsOverviewResponse>;
+
+    this.validateContentType(headers, warnings, "$headers.content-type");
+
+    if (typeof body.generated_at !== "string") {
+      warnings.push({
+        code: "missing_generated_at",
+        message: "generated_at should be an ISO8601 string.",
+        path: "generated_at",
+      });
+    } else if (Number.isNaN(Date.parse(body.generated_at))) {
+      warnings.push({
+        code: "invalid_generated_at",
+        message: "generated_at must be parseable as ISO8601.",
+        path: "generated_at",
+      });
+    }
+
+    if (typeof body.overall_status !== "string") {
+      warnings.push({
+        code: "missing_overall_status",
+        message: "overall_status is required.",
+        path: "overall_status",
+      });
+    } else if (!this.isValidDiagnosticStatus(body.overall_status)) {
+      warnings.push({
+        code: "invalid_overall_status",
+        message: "overall_status must be one of success/info/warning/error.",
+        path: "overall_status",
+      });
+    }
+
+    if (!Array.isArray(body.checks)) {
+      warnings.push({
+        code: "checks_not_array",
+        message: "checks should be an array of diagnostic checks.",
+        path: "checks",
+      });
+    } else {
+      body.checks.forEach((check, index) => {
+        this.validateDiagnosticCheckHandshake(check, warnings, `checks[${index}]`);
+      });
+    }
+
+    return { valid: warnings.length === 0, warnings };
+  }
+
+  validateDiagnosticsSingleHandshake(
+    payload: unknown,
+    headers?: Headers
+  ): DiagnosticsHandshakeReport {
+    const warnings: DiagnosticsHandshakeWarning[] = [];
+    this.validateContentType(headers, warnings, "$headers.content-type");
+    this.validateDiagnosticCheckHandshake(
+      payload as Partial<AdminDiagnosticsSingleResponse>,
+      warnings,
+      "$"
+    );
+    return { valid: warnings.length === 0, warnings };
+  }
+
   validateUsersQuery(query?: {
     search?: string;
     limit?: number;
@@ -172,5 +291,96 @@ export class AdminApi {
       return "validation_error";
     }
     return "unknown";
+  }
+
+  private isValidDiagnosticStatus(status: string): status is DiagnosticStatus {
+    return status === "success" || status === "info" || status === "warning" || status === "error";
+  }
+
+  private validateContentType(
+    headers: Headers | undefined,
+    warnings: DiagnosticsHandshakeWarning[],
+    path: string
+  ) {
+    const contentType = headers?.get("content-type")?.toLowerCase();
+    if (!contentType) {
+      warnings.push({
+        code: "missing_content_type_header",
+        message: "content-type header should be present.",
+        path,
+      });
+      return;
+    }
+    if (!contentType.includes("application/json")) {
+      warnings.push({
+        code: "content_type_mismatch",
+        message: "content-type should include application/json.",
+        path,
+      });
+    }
+  }
+
+  private validateDiagnosticCheckHandshake(
+    check: Partial<AdminDiagnosticCheck> | null | undefined,
+    warnings: DiagnosticsHandshakeWarning[],
+    path: string
+  ) {
+    if (!check || typeof check !== "object") {
+      warnings.push({
+        code: "invalid_check_id",
+        message: "check payload should be an object.",
+        path,
+      });
+      return;
+    }
+
+    if (typeof check.check_id !== "string" || !check.check_id.trim()) {
+      warnings.push({
+        code: "invalid_check_id",
+        message: "check_id is required and must be a non-empty string.",
+        path: `${path}.check_id`,
+      });
+    }
+
+    if (typeof check.status !== "string" || !this.isValidDiagnosticStatus(check.status)) {
+      warnings.push({
+        code: "invalid_check_status",
+        message: "status must be one of success/info/warning/error.",
+        path: `${path}.status`,
+      });
+    }
+
+    if (typeof check.message !== "string") {
+      warnings.push({
+        code: "invalid_check_message",
+        message: "message must be a string.",
+        path: `${path}.message`,
+      });
+    }
+
+    if (typeof check.duration_ms !== "number" || !Number.isFinite(check.duration_ms) || check.duration_ms < 0) {
+      warnings.push({
+        code: "invalid_check_duration",
+        message: "duration_ms must be a finite number >= 0.",
+        path: `${path}.duration_ms`,
+      });
+    }
+
+    if (check.details == null) {
+      warnings.push({
+        code: "missing_check_details",
+        message: "details should be present even when empty.",
+        path: `${path}.details`,
+      });
+      return;
+    }
+
+    if (typeof check.details !== "object" || Array.isArray(check.details)) {
+      warnings.push({
+        code: "non_object_check_details",
+        message: "details should be a JSON object.",
+        path: `${path}.details`,
+      });
+    }
   }
 }
