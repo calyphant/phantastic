@@ -5,10 +5,20 @@
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import type { ShareLink } from "$lib/api";
+  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
   const workspace = $derived($page.data?.workspace);
   const currentUser = $derived($page.data?.user);
+  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const currentPath = $derived($page.url.pathname);
+
+  const settingsLinks = $derived(
+    workspaceSettingsNav.map((item) => ({
+      href: workspaceSettingsHref(slug, item.segment),
+      label: item.label,
+    }))
+  );
 
   // Role gate — admin+ only can manage share links
   const myRole = $derived(workspace?.role ?? "viewer");
@@ -178,6 +188,17 @@
       </button>
     {/if}
   </div>
+
+  <nav class="settings-tabs" aria-label="Workspace settings sections">
+    {#each settingsLinks as item (item.href)}
+      <a
+        href={item.href}
+        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/') ? 'settings-tab--active' : ''}"
+      >
+        {item.label}
+      </a>
+    {/each}
+  </nav>
 
   <!-- Role gate notice -->
   {#if !canManage}
@@ -482,6 +503,40 @@
   }
 
   .btn-create:hover { background: var(--brand-hover); }
+
+  /* Settings nav */
+  .settings-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-bottom: 0.25rem;
+    margin-top: -0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-tab {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
+  }
+
+  .settings-tab:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
+
+  .settings-tab--active {
+    color: var(--brand);
+    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  }
 
   .role-notice {
     display: flex;
