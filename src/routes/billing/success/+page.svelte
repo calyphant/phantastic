@@ -1,3 +1,186 @@
+<!-- src/routes/billing/success/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
+  import { onMount } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
+
+  const txRef = $derived($page.url.searchParams.get("tx_ref"));
+  const status = $derived($page.url.searchParams.get("status") ?? "successful");
+
+  let confirmed = $state(false);
+  let tier = $state<string | null>(null);
+  let countdown = $state(8);
+  let timer: ReturnType<typeof setInterval>;
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  const viewState = $derived(
+    !confirmed ? "loading" : status === "successful" ? "success" : "failed"
+  );
+
+  onMount(() => {
+    // Confirm subscription from backend
+    api.platform.billing
+      .me()
+      .then((result) => {
+        if (result.ok) {
+          tier = result.data.tier;
+        }
+        confirmed = true;
+      })
+      .catch(() => {
+        confirmed = true; // Still show success even if check fails
+      });
+
+    if (status === "successful") {
+      timer = setInterval(() => {
+        countdown -= 1;
+        if (countdown <= 0) {
+          clearInterval(timer);
+          goto("/workspaces");
+        }
+      }, 1000);
+    }
+
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  });
+
+  const tierLabel: Record<string, string> = {
+    builder: "Builder",
+    team: "Team",
+    mega_team: "Mega Team",
+    enterprise: "Enterprise",
+    explorer: "Explorer",
+  };
+</script>
+
+<svelte:head>
+  <title>Payment successful — Calyphant</title>
+</svelte:head>
+
+<div class="billing-page">
+  <div class="billing-card">
+    <div class="success-glow" aria-hidden="true"></div>
+
+    <div class="icon-wrap">
+      <div class="icon-ring">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <path
+            d="M8 16l5 5 11-11"
+            stroke="var(--success)"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+
+    <div class="content">
+      {#if viewState === "loading"}
+        <h1 class="title">Confirming payment...</h1>
+        <p class="subtitle">Please wait while we verify your transaction.</p>
+      {:else if viewState === "failed"}
+        <h1 class="title">Payment failed</h1>
+        <p class="subtitle">There was an issue processing your payment. Please try again.</p>
+      {:else}
+        <h1 class="title">You're all set!</h1>
+        {#if tier && tier !== "explorer"}
+          <p class="subtitle">
+            Your <span class="tier-badge">{tierLabel[tier] ?? tier}</span> plan is now active. Everything
+            unlocked and ready to use.
+          </p>
+        {:else}
+          <p class="subtitle">Your payment went through. Your plan has been upgraded.</p>
+        {/if}
+      {/if}
+
+      {#if txRef}
+        <div class="ref-box">
+          <span class="ref-label">Transaction ref</span>
+          <code class="ref-code">{txRef}</code>
+        </div>
+      {/if}
+
+      {#if viewState === "success"}
+        <div class="what-next">
+          <h2 class="what-next__title">What's next?</h2>
+          <ul class="what-next__list">
+            {#if tier === "builder" || tier === "mega_team" || tier === "team"}
+              <li>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                  ><path
+                    d="M2 7l3.5 3.5L12 3"
+                    stroke="var(--success)"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                Set up automated database backups
+              </li>
+            {/if}
+            {#if tier === "team" || tier === "mega_team"}
+              <li>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                  ><path
+                    d="M2 7l3.5 3.5L12 3"
+                    stroke="var(--success)"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                Invite your teammates to the workspace
+              </li>
+            {/if}
+            <li>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                ><path
+                  d="M2 7l3.5 3.5L12 3"
+                  stroke="var(--success)"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
+              Connect your first database
+            </li>
+            <li>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                ><path
+                  d="M2 7l3.5 3.5L12 3"
+                  stroke="var(--success)"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
+              Check your new plan limits in workspace settings
+            </li>
+          </ul>
+        </div>
+      {/if}
+
+      <div class="actions">
+        <a href="/workspaces" class="btn-primary"> Go to workspaces </a>
+        {#if viewState === "success"}
+          <button type="button" class="btn-ghost" onclick={() => goto("/workspaces")}>
+            Redirecting in {countdown}s...
+          </button>
+        {/if}
+      </div>
+    </div>
+
+    {#if viewState === "success"}
+      <div class="redirect-bar">
+        <div class="redirect-bar__fill" style="animation-duration: {countdown + 1}s"></div>
+      </div>
+    {/if}
+  </div>
+</div>
 <style>
   .billing-page {
     min-height: 100dvh;
@@ -262,187 +445,3 @@
     }
   }
 </style>
-
-<!-- src/routes/billing/success/+page.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-
-  const txRef = $derived($page.url.searchParams.get("tx_ref"));
-  const status = $derived($page.url.searchParams.get("status") ?? "successful");
-
-  let confirmed = $state(false);
-  let tier = $state<string | null>(null);
-  let countdown = $state(8);
-  let timer: ReturnType<typeof setInterval>;
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  const viewState = $derived(
-    !confirmed ? "loading" : status === "successful" ? "success" : "failed"
-  );
-
-  onMount(() => {
-    // Confirm subscription from backend
-    api.platform.billing
-      .me()
-      .then((result) => {
-        if (result.ok) {
-          tier = result.data.tier;
-        }
-        confirmed = true;
-      })
-      .catch(() => {
-        confirmed = true; // Still show success even if check fails
-      });
-
-    if (status === "successful") {
-      timer = setInterval(() => {
-        countdown -= 1;
-        if (countdown <= 0) {
-          clearInterval(timer);
-          goto("/workspaces");
-        }
-      }, 1000);
-    }
-
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  });
-
-  const tierLabel: Record<string, string> = {
-    builder: "Builder",
-    team: "Team",
-    mega_team: "Mega Team",
-    enterprise: "Enterprise",
-    explorer: "Explorer",
-  };
-</script>
-
-<svelte:head>
-  <title>Payment successful — Calyphant</title>
-</svelte:head>
-
-<div class="billing-page">
-  <div class="billing-card">
-    <div class="success-glow" aria-hidden="true"></div>
-
-    <div class="icon-wrap">
-      <div class="icon-ring">
-        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-          <path
-            d="M8 16l5 5 11-11"
-            stroke="var(--success)"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
-    </div>
-
-    <div class="content">
-      {#if viewState === "loading"}
-        <h1 class="title">Confirming payment...</h1>
-        <p class="subtitle">Please wait while we verify your transaction.</p>
-      {:else if viewState === "failed"}
-        <h1 class="title">Payment failed</h1>
-        <p class="subtitle">There was an issue processing your payment. Please try again.</p>
-      {:else}
-        <h1 class="title">You're all set!</h1>
-        {#if tier && tier !== "explorer"}
-          <p class="subtitle">
-            Your <span class="tier-badge">{tierLabel[tier] ?? tier}</span> plan is now active. Everything
-            unlocked and ready to use.
-          </p>
-        {:else}
-          <p class="subtitle">Your payment went through. Your plan has been upgraded.</p>
-        {/if}
-      {/if}
-
-      {#if txRef}
-        <div class="ref-box">
-          <span class="ref-label">Transaction ref</span>
-          <code class="ref-code">{txRef}</code>
-        </div>
-      {/if}
-
-      {#if viewState === "success"}
-        <div class="what-next">
-          <h2 class="what-next__title">What's next?</h2>
-          <ul class="what-next__list">
-            {#if tier === "builder" || tier === "mega_team" || tier === "team"}
-              <li>
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                  ><path
-                    d="M2 7l3.5 3.5L12 3"
-                    stroke="var(--success)"
-                    stroke-width="1.4"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /></svg
-                >
-                Set up automated database backups
-              </li>
-            {/if}
-            {#if tier === "team" || tier === "mega_team"}
-              <li>
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                  ><path
-                    d="M2 7l3.5 3.5L12 3"
-                    stroke="var(--success)"
-                    stroke-width="1.4"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /></svg
-                >
-                Invite your teammates to the workspace
-              </li>
-            {/if}
-            <li>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                ><path
-                  d="M2 7l3.5 3.5L12 3"
-                  stroke="var(--success)"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                /></svg
-              >
-              Connect your first database
-            </li>
-            <li>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                ><path
-                  d="M2 7l3.5 3.5L12 3"
-                  stroke="var(--success)"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                /></svg
-              >
-              Check your new plan limits in workspace settings
-            </li>
-          </ul>
-        </div>
-      {/if}
-
-      <div class="actions">
-        <a href="/workspaces" class="btn-primary"> Go to workspaces </a>
-        {#if viewState === "success"}
-          <button type="button" class="btn-ghost" onclick={() => goto("/workspaces")}>
-            Redirecting in {countdown}s...
-          </button>
-        {/if}
-      </div>
-    </div>
-
-    {#if viewState === "success"}
-      <div class="redirect-bar">
-        <div class="redirect-bar__fill" style="animation-duration: {countdown + 1}s"></div>
-      </div>
-    {/if}
-  </div>
-</div>

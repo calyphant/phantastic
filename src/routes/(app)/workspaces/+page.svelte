@@ -1,3 +1,282 @@
+<!-- src/routes/(app)/workspaces/+page.svelte -->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/stores";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  interface Workspace {
+    id: string;
+    name: string;
+    slug: string;
+    subdomain: string | null;
+    billing_tier: string;
+    role?: string;
+    created_at?: string;
+  }
+
+  let workspaces = $state<Workspace[]>([]);
+  let loading = $state(true);
+  let deleting = $state<string | null>(null);
+  let confirmDelete = $state<string | null>(null);
+
+  const user = $derived($page.data?.user);
+
+  async function load() {
+    loading = true;
+    try {
+      if (!user) {
+        toast.error("Please log in to continue");
+        goto("/login");
+        return;
+      }
+      const result = await api.iam.teams.listWorkspaces();
+      if (result.ok) {
+        workspaces = result.data.workspaces ?? [];
+      } else {
+        toast.error(result.error.error ?? "Couldn't load workspaces");
+      }
+    } catch {
+      toast.error("Couldn't load workspaces");
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function deleteWorkspace(id: string) {
+    deleting = id;
+    try {
+      const result = await api.iam.teams.deleteWorkspace(id);
+      if (result.ok) {
+        workspaces = workspaces.filter((w) => w.id !== id);
+        toast.success("Workspace deleted");
+        confirmDelete = null;
+      } else {
+        toast.error(result.error.error ?? "Couldn't delete workspace");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      deleting = null;
+    }
+  }
+
+  const tierColors: Record<string, string> = {
+    explorer: "var(--text-muted)",
+    builder: "var(--success)",
+    team: "var(--brand)",
+    mega_team: "var(--pulse)",
+    enterprise: "var(--warning)",
+  };
+
+  const roleIcon: Record<string, string> = {
+    owner: "👑",
+    admin: "🛡️",
+    editor: "✏️",
+    viewer: "👁️",
+  };
+
+  function relTime(iso: string) {
+    const diff = Date.now() - new Date(iso).getTime();
+    const days = Math.floor(diff / 86400000);
+    if (days === 0) return "Today";
+    if (days === 1) return "Yesterday";
+    if (days < 30) return `${days}d ago`;
+    return new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  }
+
+  onMount(load);
+</script>
+
+<svelte:head>
+  <title>Workspaces — Calyphant</title>
+</svelte:head>
+
+<div class="ws-page">
+  <div class="ws-page__head">
+    <div>
+      <h1 class="ws-page__title">Workspaces{user ? ` for ${user.name.split(" ")[0]}` : ""}</h1>
+      <p class="ws-page__sub">
+        Each workspace holds your database connections, team, and settings. Pick one to dive in.
+      </p>
+    </div>
+    <a href="/workspaces/new" class="btn-create">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+        <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+      New workspace
+    </a>
+  </div>
+
+  {#if loading}
+    <div class="ws-grid">
+      {#each { length: 3 } as _, i (i)}
+        <div class="ws-card ws-card--skeleton">
+          <div class="skeleton" style="width: 48px; height: 48px; border-radius: 12px;"></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+            <div class="skeleton" style="width: 60%; height: 14px; border-radius: 4px;"></div>
+            <div class="skeleton" style="width: 35%; height: 11px; border-radius: 4px;"></div>
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if workspaces.length === 0}
+    <div class="ws-empty">
+      <div class="ws-empty__icon">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+          <rect
+            x="4"
+            y="4"
+            width="14"
+            height="14"
+            rx="3"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+          />
+          <rect
+            x="22"
+            y="4"
+            width="14"
+            height="14"
+            rx="3"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+          />
+          <rect
+            x="4"
+            y="22"
+            width="14"
+            height="14"
+            rx="3"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+          />
+          <rect
+            x="22"
+            y="22"
+            width="14"
+            height="14"
+            rx="3"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+          />
+        </svg>
+      </div>
+      <h2 class="ws-empty__title">No workspaces yet</h2>
+      <p class="ws-empty__sub">
+        Create your first workspace to start connecting databases and working with your team.
+      </p>
+      <a href="/workspaces/new" class="btn-create">Create your first workspace</a>
+    </div>
+  {:else}
+    <div class="ws-grid">
+      {#each workspaces as ws (ws.id)}
+        <div class="ws-card" class:ws-card--confirm={confirmDelete === ws.id}>
+          {#if confirmDelete === ws.id}
+            <div class="ws-card__confirm">
+              <p class="ws-card__confirm-msg">
+                Delete <strong>{ws.name}</strong>? This removes all connections, migrations, and
+                backups inside it. Can't be undone.
+              </p>
+              <div class="ws-card__confirm-actions">
+                <button
+                  class="btn-danger-sm"
+                  onclick={() => deleteWorkspace(ws.id)}
+                  disabled={deleting === ws.id}
+                >
+                  {deleting === ws.id ? "Deleting…" : "Yes, delete"}
+                </button>
+                <button class="btn-cancel-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
+              </div>
+            </div>
+          {:else}
+            <a href="/w/{ws.slug}" class="ws-card__link">
+              <div
+                class="ws-card__icon"
+                style="background: {tierColors[ws.billing_tier] ??
+                  'var(--brand)'}20; border-color: {tierColors[ws.billing_tier] ??
+                  'var(--brand)'}40;"
+              >
+                <span
+                  class="ws-card__initial"
+                  style="color: {tierColors[ws.billing_tier] ?? 'var(--brand)'}"
+                >
+                  {ws.name[0].toUpperCase()}
+                </span>
+              </div>
+              <div class="ws-card__body">
+                <div class="ws-card__name-row">
+                  <h2 class="ws-card__name">{ws.name}</h2>
+                  <span class="ws-card__role"
+                    >{roleIcon[ws.role ?? ""] ?? ""} {ws.role ?? "member"}</span
+                  >
+                </div>
+                <p class="ws-card__meta">
+                  <span
+                    class="ws-tier"
+                    style="color: {tierColors[ws.billing_tier] ?? 'var(--text-muted)'}"
+                  >
+                    {ws.billing_tier.replace("_", " ")}
+                  </span>
+                  <span class="dot">·</span>
+                  <span>Created {ws.created_at ? relTime(ws.created_at) : "—"}</span>
+                </p>
+              </div>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="ws-card__arrow">
+                <path
+                  d="M4 8h8M8 4l4 4-4 4"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </a>
+
+            {#if ws.role === "owner" || ws.role === "admin"}
+              <button
+                class="ws-card__delete"
+                onclick={(e) => {
+                  e.preventDefault();
+                  confirmDelete = ws.id;
+                }}
+                title="Delete workspace"
+                aria-label="Delete workspace"
+              >
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                  <path
+                    d="M2 2l9 9M11 2L2 11"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            {/if}
+          {/if}
+        </div>
+      {/each}
+
+      <!-- Always show "create" card -->
+      <a href="/workspaces/new" class="ws-card ws-card--new">
+        <div class="ws-card__new-icon">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <path
+              d="M10 4v12M4 10h12"
+              stroke="var(--brand)"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <span class="ws-card__new-label">New workspace</span>
+      </a>
+    </div>
+  {/if}
+</div>
 <style>
   .ws-page {
     max-width: 900px;
@@ -349,283 +628,3 @@
     line-height: 1.55;
   }
 </style>
-
-<!-- src/routes/(app)/workspaces/+page.svelte -->
-<script lang="ts">
-  import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  interface Workspace {
-    id: string;
-    name: string;
-    slug: string;
-    subdomain: string | null;
-    billing_tier: string;
-    role?: string;
-    created_at?: string;
-  }
-
-  let workspaces = $state<Workspace[]>([]);
-  let loading = $state(true);
-  let deleting = $state<string | null>(null);
-  let confirmDelete = $state<string | null>(null);
-
-  const user = $derived($page.data?.user);
-
-  async function load() {
-    loading = true;
-    try {
-      if (!user) {
-        toast.error("Please log in to continue");
-        goto("/login");
-        return;
-      }
-      const result = await api.iam.teams.listWorkspaces();
-      if (result.ok) {
-        workspaces = result.data.workspaces ?? [];
-      } else {
-        toast.error(result.error.error ?? "Couldn't load workspaces");
-      }
-    } catch {
-      toast.error("Couldn't load workspaces");
-    } finally {
-      loading = false;
-    }
-  }
-
-  async function deleteWorkspace(id: string) {
-    deleting = id;
-    try {
-      const result = await api.iam.teams.deleteWorkspace(id);
-      if (result.ok) {
-        workspaces = workspaces.filter((w) => w.id !== id);
-        toast.success("Workspace deleted");
-        confirmDelete = null;
-      } else {
-        toast.error(result.error.error ?? "Couldn't delete workspace");
-      }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      deleting = null;
-    }
-  }
-
-  const tierColors: Record<string, string> = {
-    explorer: "var(--text-muted)",
-    builder: "var(--success)",
-    team: "var(--brand)",
-    mega_team: "var(--pulse)",
-    enterprise: "var(--warning)",
-  };
-
-  const roleIcon: Record<string, string> = {
-    owner: "👑",
-    admin: "🛡️",
-    editor: "✏️",
-    viewer: "👁️",
-  };
-
-  function relTime(iso: string) {
-    const diff = Date.now() - new Date(iso).getTime();
-    const days = Math.floor(diff / 86400000);
-    if (days === 0) return "Today";
-    if (days === 1) return "Yesterday";
-    if (days < 30) return `${days}d ago`;
-    return new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  }
-
-  onMount(load);
-</script>
-
-<svelte:head>
-  <title>Workspaces — Calyphant</title>
-</svelte:head>
-
-<div class="ws-page">
-  <div class="ws-page__head">
-    <div>
-      <h1 class="ws-page__title">Workspaces{user ? ` for ${user.name.split(" ")[0]}` : ""}</h1>
-      <p class="ws-page__sub">
-        Each workspace holds your database connections, team, and settings. Pick one to dive in.
-      </p>
-    </div>
-    <a href="/workspaces/new" class="btn-create">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-      </svg>
-      New workspace
-    </a>
-  </div>
-
-  {#if loading}
-    <div class="ws-grid">
-      {#each { length: 3 } as _, i (i)}
-        <div class="ws-card ws-card--skeleton">
-          <div class="skeleton" style="width: 48px; height: 48px; border-radius: 12px;"></div>
-          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
-            <div class="skeleton" style="width: 60%; height: 14px; border-radius: 4px;"></div>
-            <div class="skeleton" style="width: 35%; height: 11px; border-radius: 4px;"></div>
-          </div>
-        </div>
-      {/each}
-    </div>
-  {:else if workspaces.length === 0}
-    <div class="ws-empty">
-      <div class="ws-empty__icon">
-        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-          <rect
-            x="4"
-            y="4"
-            width="14"
-            height="14"
-            rx="3"
-            stroke="var(--border-strong)"
-            stroke-width="1.5"
-          />
-          <rect
-            x="22"
-            y="4"
-            width="14"
-            height="14"
-            rx="3"
-            stroke="var(--border-strong)"
-            stroke-width="1.5"
-          />
-          <rect
-            x="4"
-            y="22"
-            width="14"
-            height="14"
-            rx="3"
-            stroke="var(--border-strong)"
-            stroke-width="1.5"
-          />
-          <rect
-            x="22"
-            y="22"
-            width="14"
-            height="14"
-            rx="3"
-            stroke="var(--border-strong)"
-            stroke-width="1.5"
-          />
-        </svg>
-      </div>
-      <h2 class="ws-empty__title">No workspaces yet</h2>
-      <p class="ws-empty__sub">
-        Create your first workspace to start connecting databases and working with your team.
-      </p>
-      <a href="/workspaces/new" class="btn-create">Create your first workspace</a>
-    </div>
-  {:else}
-    <div class="ws-grid">
-      {#each workspaces as ws (ws.id)}
-        <div class="ws-card" class:ws-card--confirm={confirmDelete === ws.id}>
-          {#if confirmDelete === ws.id}
-            <div class="ws-card__confirm">
-              <p class="ws-card__confirm-msg">
-                Delete <strong>{ws.name}</strong>? This removes all connections, migrations, and
-                backups inside it. Can't be undone.
-              </p>
-              <div class="ws-card__confirm-actions">
-                <button
-                  class="btn-danger-sm"
-                  onclick={() => deleteWorkspace(ws.id)}
-                  disabled={deleting === ws.id}
-                >
-                  {deleting === ws.id ? "Deleting…" : "Yes, delete"}
-                </button>
-                <button class="btn-cancel-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
-              </div>
-            </div>
-          {:else}
-            <a href="/w/{ws.slug}" class="ws-card__link">
-              <div
-                class="ws-card__icon"
-                style="background: {tierColors[ws.billing_tier] ??
-                  'var(--brand)'}20; border-color: {tierColors[ws.billing_tier] ??
-                  'var(--brand)'}40;"
-              >
-                <span
-                  class="ws-card__initial"
-                  style="color: {tierColors[ws.billing_tier] ?? 'var(--brand)'}"
-                >
-                  {ws.name[0].toUpperCase()}
-                </span>
-              </div>
-              <div class="ws-card__body">
-                <div class="ws-card__name-row">
-                  <h2 class="ws-card__name">{ws.name}</h2>
-                  <span class="ws-card__role"
-                    >{roleIcon[ws.role ?? ""] ?? ""} {ws.role ?? "member"}</span
-                  >
-                </div>
-                <p class="ws-card__meta">
-                  <span
-                    class="ws-tier"
-                    style="color: {tierColors[ws.billing_tier] ?? 'var(--text-muted)'}"
-                  >
-                    {ws.billing_tier.replace("_", " ")}
-                  </span>
-                  <span class="dot">·</span>
-                  <span>Created {ws.created_at ? relTime(ws.created_at) : "—"}</span>
-                </p>
-              </div>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="ws-card__arrow">
-                <path
-                  d="M4 8h8M8 4l4 4-4 4"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </a>
-
-            {#if ws.role === "owner" || ws.role === "admin"}
-              <button
-                class="ws-card__delete"
-                onclick={(e) => {
-                  e.preventDefault();
-                  confirmDelete = ws.id;
-                }}
-                title="Delete workspace"
-                aria-label="Delete workspace"
-              >
-                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                  <path
-                    d="M2 2l9 9M11 2L2 11"
-                    stroke="currentColor"
-                    stroke-width="1.3"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            {/if}
-          {/if}
-        </div>
-      {/each}
-
-      <!-- Always show "create" card -->
-      <a href="/workspaces/new" class="ws-card ws-card--new">
-        <div class="ws-card__new-icon">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-            <path
-              d="M10 4v12M4 10h12"
-              stroke="var(--brand)"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <span class="ws-card__new-label">New workspace</span>
-      </a>
-    </div>
-  {/if}
-</div>

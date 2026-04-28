@@ -1,3 +1,251 @@
+<!-- src/routes/(app)/+layout.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
+  import type { Snippet } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
+  import Toaster from "$lib/components/ui/Toaster.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
+
+  let {
+    children,
+    data,
+  }: {
+    children: Snippet;
+    data: {
+      user: {
+        id: string;
+        email: string;
+        full_name: string | null;
+        tier: string;
+        is_superadmin: boolean;
+      };
+    };
+  } = $props();
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  let sidebarOpen = $state(false);
+
+  const navItems = [
+    {
+      href: "/workspaces",
+      label: "Workspaces",
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
+    },
+    {
+      href: "/notifications",
+      label: "Notifications",
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5v2.5l-1 1.5v.5h11V10l-1-1.5V6A4.5 4.5 0 0 0 8 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.5 13a1.5 1.5 0 0 0 3 0" stroke="currentColor" stroke-width="1.2"/></svg>`,
+    },
+  ];
+
+  const settingsItems = [
+    { href: "/settings/profile", label: "Profile" },
+    { href: "/settings/preferences", label: "Preferences" },
+    { href: "/settings/api-keys", label: "API Keys" },
+  ];
+
+  const isActive = (href: string) => {
+    const path = $page.url.pathname;
+    return path === href || path.startsWith(href + "/");
+  };
+
+  const initials = $derived(() => {
+    const name = data.user.full_name ?? data.user.email;
+    return name
+      .split(" ")
+      .map((n: string) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  });
+
+  const tierColors: Record<string, string> = {
+    explorer: "#6b7280",
+    builder: "#22c55e",
+    team: "#4f7cff",
+    mega_team: "#a855f7",
+    enterprise: "#f59e0b",
+  };
+
+  async function handleLogout() {
+    const result = await api.iam.auth.logout();
+    if (!result.ok) {
+      toast.error("Couldn't log out", result.error.error ?? "Please try again.");
+      return;
+    }
+    goto("/login");
+  }
+</script>
+
+<div class="app-shell">
+  <!-- Mobile overlay -->
+  {#if sidebarOpen}
+    <div class="mobile-overlay" role="presentation" onclick={() => (sidebarOpen = false)}></div>
+  {/if}
+
+  <!-- Sidebar -->
+  <aside class="sidebar" class:sidebar--open={sidebarOpen}>
+    <!-- Logo -->
+    <div class="sidebar__logo">
+      <a href="/workspaces" class="logo-link">
+        <div class="logo-icon">
+          <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
+            <path
+              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
+              stroke="white"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+            <circle cx="14" cy="14" r="2.5" fill="white" />
+            <path
+              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
+              stroke="white"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <span class="logo-name">Calyphant</span>
+      </a>
+    </div>
+
+    <div class="sidebar__body">
+      <!-- Main nav -->
+      <nav class="sidebar__nav" aria-label="Main navigation">
+        {#each navItems as item (item.href)}
+          <a
+            href={item.href}
+            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+            onclick={() => (sidebarOpen = false)}
+          >
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html item.icon}
+            {item.label}
+          </a>
+        {/each}
+      </nav>
+
+      <!-- Settings -->
+      <div class="sidebar__section">
+        <p class="nav-section-label">Settings</p>
+        {#each settingsItems as item (item.href)}
+          <a
+            href={item.href}
+            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+            onclick={() => (sidebarOpen = false)}
+          >
+            {item.label}
+          </a>
+        {/each}
+      </div>
+
+      {#if data.user.is_superadmin}
+        <div class="sidebar__section">
+          <p class="nav-section-label">Admin</p>
+          <a href="/admin/dashboard" class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}">
+            Admin panel
+          </a>
+        </div>
+      {/if}
+    </div>
+
+    <!-- User account footer -->
+    <div class="sidebar__footer">
+      <div class="user-card" data-user-id={data.user.id}>
+        <div class="user-avatar" style="background: {tierColors[data.user.tier] ?? '#6b7280'}">
+          {initials()}
+        </div>
+        <div class="user-info">
+          <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
+          <div class="user-meta">
+            <span class="tier-pill tier-pill--{data.user.tier}">{data.user.tier}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="logout-btn"
+          onclick={handleLogout}
+          title="Sign out"
+          aria-label="Sign out"
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path
+              d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main content area -->
+  <div class="main-wrap">
+    <!-- Topbar (mobile) -->
+    <header class="topbar">
+      <button
+        type="button"
+        class="topbar__toggle"
+        onclick={() => (sidebarOpen = !sidebarOpen)}
+        aria-label="Toggle sidebar"
+      >
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path
+            d="M2 5h14M2 9h14M2 13h10"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+
+      <a href="/workspaces" class="topbar__brand">
+        <div class="logo-icon logo-icon--sm">
+          <svg width="14" height="14" viewBox="0 0 28 28" fill="none">
+            <path
+              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
+              stroke="white"
+              stroke-width="2.5"
+              stroke-linecap="round"
+            />
+            <circle cx="14" cy="14" r="2.5" fill="white" />
+            <path
+              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
+              stroke="white"
+              stroke-width="2.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <span class="logo-name">Calyphant</span>
+      </a>
+
+      <div class="topbar__actions">
+        <a href="/notifications" class="topbar__icon-btn" aria-label="Notifications">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path
+              d="M9 1.5a5 5 0 0 0-5 5v3l-1.2 1.8v.7h12.4v-.7L14 9.5v-3A5 5 0 0 0 9 1.5z"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linejoin="round"
+            />
+            <path d="M7.25 15a1.75 1.75 0 0 0 3.5 0" stroke="currentColor" stroke-width="1.2" />
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <main class="main-content">
+      {@render children()}
+    </main>
+  </div>
+</div>
+
+<Toaster />
 <style>
   .app-shell {
     display: flex;
@@ -303,252 +551,3 @@
     }
   }
 </style>
-
-<!-- src/routes/(app)/+layout.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
-  import type { Snippet } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-
-  let {
-    children,
-    data,
-  }: {
-    children: Snippet;
-    data: {
-      user: {
-        id: string;
-        email: string;
-        full_name: string | null;
-        tier: string;
-        is_superadmin: boolean;
-      };
-    };
-  } = $props();
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-  let sidebarOpen = $state(false);
-
-  const navItems = [
-    {
-      href: "/workspaces",
-      label: "Workspaces",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
-    },
-    {
-      href: "/notifications",
-      label: "Notifications",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5v2.5l-1 1.5v.5h11V10l-1-1.5V6A4.5 4.5 0 0 0 8 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.5 13a1.5 1.5 0 0 0 3 0" stroke="currentColor" stroke-width="1.2"/></svg>`,
-    },
-  ];
-
-  const settingsItems = [
-    { href: "/settings/profile", label: "Profile" },
-    { href: "/settings/preferences", label: "Preferences" },
-    { href: "/settings/api-keys", label: "API Keys" },
-  ];
-
-  const isActive = (href: string) => {
-    const path = $page.url.pathname;
-    return path === href || path.startsWith(href + "/");
-  };
-
-  const initials = $derived(() => {
-    const name = data.user.full_name ?? data.user.email;
-    return name
-      .split(" ")
-      .map((n: string) => n[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase();
-  });
-
-  const tierColors: Record<string, string> = {
-    explorer: "#6b7280",
-    builder: "#22c55e",
-    team: "#4f7cff",
-    mega_team: "#a855f7",
-    enterprise: "#f59e0b",
-  };
-
-  async function handleLogout() {
-    const result = await api.iam.auth.logout();
-    if (!result.ok) {
-      toast.error("Couldn't log out", result.error.error ?? "Please try again.");
-      return;
-    }
-    goto("/login");
-  }
-</script>
-
-<div class="app-shell">
-  <!-- Mobile overlay -->
-  {#if sidebarOpen}
-    <div class="mobile-overlay" role="presentation" onclick={() => (sidebarOpen = false)}></div>
-  {/if}
-
-  <!-- Sidebar -->
-  <aside class="sidebar" class:sidebar--open={sidebarOpen}>
-    <!-- Logo -->
-    <div class="sidebar__logo">
-      <a href="/workspaces" class="logo-link">
-        <div class="logo-icon">
-          <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-              stroke="white"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-            <circle cx="14" cy="14" r="2.5" fill="white" />
-            <path
-              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-              stroke="white"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <span class="logo-name">Calyphant</span>
-      </a>
-    </div>
-
-    <div class="sidebar__body">
-      <!-- Main nav -->
-      <nav class="sidebar__nav" aria-label="Main navigation">
-        {#each navItems as item (item.href)}
-          <a
-            href={item.href}
-            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            onclick={() => (sidebarOpen = false)}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            {item.label}
-          </a>
-        {/each}
-      </nav>
-
-      <!-- Settings -->
-      <div class="sidebar__section">
-        <p class="nav-section-label">Settings</p>
-        {#each settingsItems as item (item.href)}
-          <a
-            href={item.href}
-            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            onclick={() => (sidebarOpen = false)}
-          >
-            {item.label}
-          </a>
-        {/each}
-      </div>
-
-      {#if data.user.is_superadmin}
-        <div class="sidebar__section">
-          <p class="nav-section-label">Admin</p>
-          <a href="/admin/dashboard" class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}">
-            Admin panel
-          </a>
-        </div>
-      {/if}
-    </div>
-
-    <!-- User account footer -->
-    <div class="sidebar__footer">
-      <div class="user-card" data-user-id={data.user.id}>
-        <div class="user-avatar" style="background: {tierColors[data.user.tier] ?? '#6b7280'}">
-          {initials()}
-        </div>
-        <div class="user-info">
-          <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
-          <div class="user-meta">
-            <span class="tier-pill tier-pill--{data.user.tier}">{data.user.tier}</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="logout-btn"
-          onclick={handleLogout}
-          title="Sign out"
-          aria-label="Sign out"
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path
-              d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
-      </div>
-    </div>
-  </aside>
-
-  <!-- Main content area -->
-  <div class="main-wrap">
-    <!-- Topbar (mobile) -->
-    <header class="topbar">
-      <button
-        type="button"
-        class="topbar__toggle"
-        onclick={() => (sidebarOpen = !sidebarOpen)}
-        aria-label="Toggle sidebar"
-      >
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path
-            d="M2 5h14M2 9h14M2 13h10"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
-
-      <a href="/workspaces" class="topbar__brand">
-        <div class="logo-icon logo-icon--sm">
-          <svg width="14" height="14" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-              stroke="white"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-            <circle cx="14" cy="14" r="2.5" fill="white" />
-            <path
-              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-              stroke="white"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <span class="logo-name">Calyphant</span>
-      </a>
-
-      <div class="topbar__actions">
-        <a href="/notifications" class="topbar__icon-btn" aria-label="Notifications">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <path
-              d="M9 1.5a5 5 0 0 0-5 5v3l-1.2 1.8v.7h12.4v-.7L14 9.5v-3A5 5 0 0 0 9 1.5z"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linejoin="round"
-            />
-            <path d="M7.25 15a1.75 1.75 0 0 0 3.5 0" stroke="currentColor" stroke-width="1.2" />
-          </svg>
-        </a>
-      </div>
-    </header>
-
-    <main class="main-content">
-      {@render children()}
-    </main>
-  </div>
-</div>
-
-<Toaster />

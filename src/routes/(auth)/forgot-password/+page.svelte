@@ -1,3 +1,138 @@
+<!-- src/routes/(auth)/forgot-password/+page.svelte -->
+<script lang="ts">
+  import { createCalyphantApi } from "$lib/api";
+  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  let email = $state("");
+  let loading = $state(false);
+  let done = $state(false);
+  let error = $state("");
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  async function handleSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    error = "";
+
+    if (!email.trim()) {
+      error = "Enter your email address.";
+      return;
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      error = "That doesn't look like a valid email.";
+      return;
+    }
+
+    loading = true;
+    try {
+      const result = await api.iam.auth.forgotPassword(email.trim());
+      if (!result.ok) {
+        error =
+          result.error.error ?? "Couldn't send the email. Check your connection and try again.";
+        return;
+      }
+      done = true;
+    } catch {
+      error = "Couldn't send the email. Check your connection and try again.";
+    } finally {
+      loading = false;
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>Reset your password — Calyphant</title>
+</svelte:head>
+
+<div class="card">
+  {#if done}
+    <div class="state" role="status">
+      <div class="icon-circle icon-circle--blue">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m2 7 10 7 10-7" />
+        </svg>
+      </div>
+      <h1 class="state__title">Check your email</h1>
+      <p class="state__body">
+        If <strong class="em">{email}</strong> has an account, you'll get a reset link shortly. It expires
+        in 15 minutes.
+      </p>
+      <div class="state__tips">
+        <p>No email?</p>
+        <ul>
+          <li>Check your spam or junk folder</li>
+          <li>Make sure you used the right email</li>
+          <li>Wait a minute and try again</li>
+        </ul>
+      </div>
+      <button
+        type="button"
+        class="btn-ghost-small"
+        onclick={() => {
+          done = false;
+          email = "";
+        }}
+      >
+        Try a different email
+      </button>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
+    </div>
+  {:else}
+    <div class="card__head">
+      <div class="icon-circle icon-circle--neutral">
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      </div>
+      <h1 class="card__title">Reset your password</h1>
+      <p class="card__sub">
+        Tell us your email and we'll send you a link to reset your password. It's quick — takes less
+        than a minute.
+      </p>
+    </div>
+
+    <form onsubmit={handleSubmit} class="form" novalidate>
+      <EmailInput
+        bind:value={email}
+        {error}
+        label="Your email address"
+        placeholder="the one you signed up with"
+      />
+
+      <button type="submit" class="btn-primary" disabled={loading}>
+        {#if loading}
+          <span class="spinner"></span>
+          Sending reset link…
+        {:else}
+          Send reset link
+        {/if}
+      </button>
+    </form>
+
+    <p class="card__switch">
+      Remember it now?
+      <a href="/login">Sign in</a>
+    </p>
+  {/if}
+</div>
 <style>
   .card {
     width: 100%;
@@ -214,139 +349,3 @@
     color: var(--color-accent-hover);
   }
 </style>
-
-<!-- src/routes/(auth)/forgot-password/+page.svelte -->
-<script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  let email = $state("");
-  let loading = $state(false);
-  let done = $state(false);
-  let error = $state("");
-
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  async function handleSubmit(e: SubmitEvent) {
-    e.preventDefault();
-    error = "";
-
-    if (!email.trim()) {
-      error = "Enter your email address.";
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      error = "That doesn't look like a valid email.";
-      return;
-    }
-
-    loading = true;
-    try {
-      const result = await api.iam.auth.forgotPassword(email.trim());
-      if (!result.ok) {
-        error =
-          result.error.error ?? "Couldn't send the email. Check your connection and try again.";
-        return;
-      }
-      done = true;
-    } catch {
-      error = "Couldn't send the email. Check your connection and try again.";
-    } finally {
-      loading = false;
-    }
-  }
-</script>
-
-<svelte:head>
-  <title>Reset your password — Calyphant</title>
-</svelte:head>
-
-<div class="card">
-  {#if done}
-    <div class="state" role="status">
-      <div class="icon-circle icon-circle--blue">
-        <svg
-          width="26"
-          height="26"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="m2 7 10 7 10-7" />
-        </svg>
-      </div>
-      <h1 class="state__title">Check your email</h1>
-      <p class="state__body">
-        If <strong class="em">{email}</strong> has an account, you'll get a reset link shortly. It expires
-        in 15 minutes.
-      </p>
-      <div class="state__tips">
-        <p>No email?</p>
-        <ul>
-          <li>Check your spam or junk folder</li>
-          <li>Make sure you used the right email</li>
-          <li>Wait a minute and try again</li>
-        </ul>
-      </div>
-      <button
-        type="button"
-        class="btn-ghost-small"
-        onclick={() => {
-          done = false;
-          email = "";
-        }}
-      >
-        Try a different email
-      </button>
-      <a href="/login" class="btn-ghost">Back to sign in</a>
-    </div>
-  {:else}
-    <div class="card__head">
-      <div class="icon-circle icon-circle--neutral">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-      </div>
-      <h1 class="card__title">Reset your password</h1>
-      <p class="card__sub">
-        Tell us your email and we'll send you a link to reset your password. It's quick — takes less
-        than a minute.
-      </p>
-    </div>
-
-    <form onsubmit={handleSubmit} class="form" novalidate>
-      <EmailInput
-        bind:value={email}
-        {error}
-        label="Your email address"
-        placeholder="the one you signed up with"
-      />
-
-      <button type="submit" class="btn-primary" disabled={loading}>
-        {#if loading}
-          <span class="spinner"></span>
-          Sending reset link…
-        {:else}
-          Send reset link
-        {/if}
-      </button>
-    </form>
-
-    <p class="card__switch">
-      Remember it now?
-      <a href="/login">Sign in</a>
-    </p>
-  {/if}
-</div>

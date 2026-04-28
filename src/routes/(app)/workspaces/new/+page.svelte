@@ -1,3 +1,123 @@
+<!-- src/routes/(app)/workspaces/new/+page.svelte -->
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  let name = $state("");
+  let loading = $state(false);
+  let error = $state("");
+
+  function validateName(v: string) {
+    if (!v.trim()) return "Give your workspace a name.";
+    if (v.trim().length < 2) return "Name needs at least 2 characters.";
+    if (v.trim().length > 80) return "Name must be 80 characters or fewer.";
+    return "";
+  }
+
+  async function create() {
+    const err = validateName(name);
+    if (err) {
+      error = err;
+      return;
+    }
+    error = "";
+    loading = true;
+
+    try {
+      const result = await api.iam.teams.createWorkspace(name.trim());
+      if (!result.ok) {
+        error = result.error.error ?? "Something went wrong. Try again.";
+        return;
+      }
+
+      const data = result.data;
+      toast.success("Workspace created", `"${data.name}" is ready.`);
+      goto(`/w/${data.slug}`);
+    } catch {
+      error = "Network error. Check your connection.";
+    } finally {
+      loading = false;
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>New Workspace — Calyphant</title>
+</svelte:head>
+
+<div class="new-ws-page">
+  <div class="new-ws-card">
+    <div class="new-ws-card__icon">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <rect x="2" y="2" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
+        <rect x="12" y="2" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
+        <rect x="2" y="12" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
+        <rect x="12" y="12" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
+      </svg>
+    </div>
+
+    <h1 class="new-ws-card__title">Create a workspace</h1>
+    <p class="new-ws-card__sub">
+      A workspace is your home base — it holds your database connections, your team, migrations, and
+      backups. You can create as many as your plan allows.
+    </p>
+
+    <div class="form">
+      <div class="field">
+        <label for="ws-name" class="field__label">Workspace name</label>
+        <input
+          id="ws-name"
+          type="text"
+          bind:value={name}
+          placeholder="e.g. Acme Corp, Side Project"
+          class="field__input {error ? 'field__input--error' : ''}"
+          maxlength="80"
+          onkeydown={(e) => e.key === "Enter" && create()}
+        />
+        {#if error}<p class="field__error">{error}</p>{/if}
+        <p class="field__hint">
+          This becomes part of your URL:
+          <code
+            >calyphant.com/w/{name.trim().toLowerCase().replace(/\s+/g, "-") ||
+              "your-workspace"}</code
+          >
+        </p>
+      </div>
+
+      <div class="form__actions">
+        <a href="/workspaces" class="btn-back">← Cancel</a>
+        <button class="btn-create" onclick={create} disabled={loading}>
+          {#if loading}
+            <span class="spinner"></span>
+            Creating…
+          {:else}
+            Create workspace
+          {/if}
+        </button>
+      </div>
+    </div>
+
+    <div class="feature-list">
+      {#each ["Connect unlimited databases (within your plan)", "Invite your team with role-based access", "Full migration history and one-click rollbacks", "Automated backups and schema diff tools"] as feat (feat)}
+        <div class="feature-item">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path
+              d="M2 7l3.5 3.5L12 3"
+              stroke="var(--brand)"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>{feat}</span>
+        </div>
+      {/each}
+    </div>
+  </div>
+</div>
 <style>
   .new-ws-page {
     min-height: calc(100vh - 52px);
@@ -205,124 +325,3 @@
     color: var(--text-secondary);
   }
 </style>
-
-<!-- src/routes/(app)/workspaces/new/+page.svelte -->
-<script lang="ts">
-  import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  let name = $state("");
-  let loading = $state(false);
-  let error = $state("");
-
-  function validateName(v: string) {
-    if (!v.trim()) return "Give your workspace a name.";
-    if (v.trim().length < 2) return "Name needs at least 2 characters.";
-    if (v.trim().length > 80) return "Name must be 80 characters or fewer.";
-    return "";
-  }
-
-  async function create() {
-    const err = validateName(name);
-    if (err) {
-      error = err;
-      return;
-    }
-    error = "";
-    loading = true;
-
-    try {
-      const result = await api.iam.teams.createWorkspace(name.trim());
-      if (!result.ok) {
-        error = result.error.error ?? "Something went wrong. Try again.";
-        return;
-      }
-
-      const data = result.data;
-      toast.success("Workspace created", `"${data.name}" is ready.`);
-      goto(`/w/${data.slug}`);
-    } catch {
-      error = "Network error. Check your connection.";
-    } finally {
-      loading = false;
-    }
-  }
-</script>
-
-<svelte:head>
-  <title>New Workspace — Calyphant</title>
-</svelte:head>
-
-<div class="new-ws-page">
-  <div class="new-ws-card">
-    <div class="new-ws-card__icon">
-      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-        <rect x="2" y="2" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
-        <rect x="12" y="2" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
-        <rect x="2" y="12" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
-        <rect x="12" y="12" width="8" height="8" rx="2" stroke="var(--brand)" stroke-width="1.5" />
-      </svg>
-    </div>
-
-    <h1 class="new-ws-card__title">Create a workspace</h1>
-    <p class="new-ws-card__sub">
-      A workspace is your home base — it holds your database connections, your team, migrations, and
-      backups. You can create as many as your plan allows.
-    </p>
-
-    <div class="form">
-      <div class="field">
-        <label for="ws-name" class="field__label">Workspace name</label>
-        <input
-          id="ws-name"
-          type="text"
-          bind:value={name}
-          placeholder="e.g. Acme Corp, Side Project"
-          class="field__input {error ? 'field__input--error' : ''}"
-          maxlength="80"
-          onkeydown={(e) => e.key === "Enter" && create()}
-        />
-        {#if error}<p class="field__error">{error}</p>{/if}
-        <p class="field__hint">
-          This becomes part of your URL:
-          <code
-            >calyphant.com/w/{name.trim().toLowerCase().replace(/\s+/g, "-") ||
-              "your-workspace"}</code
-          >
-        </p>
-      </div>
-
-      <div class="form__actions">
-        <a href="/workspaces" class="btn-back">← Cancel</a>
-        <button class="btn-create" onclick={create} disabled={loading}>
-          {#if loading}
-            <span class="spinner"></span>
-            Creating…
-          {:else}
-            Create workspace
-          {/if}
-        </button>
-      </div>
-    </div>
-
-    <div class="feature-list">
-      {#each ["Connect unlimited databases (within your plan)", "Invite your team with role-based access", "Full migration history and one-click rollbacks", "Automated backups and schema diff tools"] as feat (feat)}
-        <div class="feature-item">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path
-              d="M2 7l3.5 3.5L12 3"
-              stroke="var(--brand)"
-              stroke-width="1.4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span>{feat}</span>
-        </div>
-      {/each}
-    </div>
-  </div>
-</div>

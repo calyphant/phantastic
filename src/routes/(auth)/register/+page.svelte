@@ -1,3 +1,250 @@
+<!-- src/routes/(auth)/register/+page.svelte -->
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { page } from "$app/stores";
+  import { createCalyphantApi } from "$lib/api";
+  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
+  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  // Silent plan capture from ?plan= param
+  const plan = $derived($page.url.searchParams.get("plan") ?? null);
+
+  let name = $state("");
+  let email = $state("");
+  let password = $state("");
+  let loading = $state(false);
+  let done = $state(false); // Show "check inbox" state
+  let errors = $state({ name: "", email: "", password: "", form: "" });
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const pwdValid = $derived({
+    length: password.length >= 8,
+    lowercase: /[a-z]/.test(password),
+    uppercase: /[A-Z]/.test(password),
+    number: /[0-9]/.test(password),
+    symbol: /[!@#$%^&*()_+\-=[\]{}|;':",.<>?]/.test(password),
+  });
+
+  const isStrongPassword = $derived(Object.values(pwdValid).every(Boolean));
+
+  function validate(): boolean {
+    const e = { name: "", email: "", password: "", form: "" };
+    let ok = true;
+
+    if (!name.trim()) {
+      e.name = "What should we call you?";
+      ok = false;
+    } else if (name.trim().length < 2) {
+      e.name = "Name needs at least 2 characters.";
+      ok = false;
+    }
+
+    if (!email.trim()) {
+      e.email = "We need your email to create your account.";
+      ok = false;
+    } else if (!EMAIL_RE.test(email.trim())) {
+      e.email = "That doesn't look like a valid email.";
+      ok = false;
+    }
+
+    if (!password) {
+      e.password = "Pick a password to protect your account.";
+      ok = false;
+    } else if (!isStrongPassword) {
+      e.password = "Password needs to be stronger — check the requirements below.";
+      ok = false;
+    }
+
+    errors = e;
+    return ok;
+  }
+
+  async function handleSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    if (!validate()) return;
+
+    loading = true;
+    try {
+      const body: { full_name: string; email: string; password: string; plan?: string } = {
+        full_name: name.trim(),
+        email: email.trim(),
+        password,
+      };
+      if (plan) body.plan = plan;
+
+      const result = await api.iam.auth.register(body);
+      if (result.ok && result.meta.status === 202) {
+        done = true; // "check your inbox" view
+        toast.success("Registration successful", "Please check your email to verify your account.");
+        return;
+      }
+
+      if (!result.ok) {
+        if (result.meta.status === 409) {
+          errors.email = "That email is already registered. Try signing in.";
+          toast.error("Email already registered", "Taking you to sign in...");
+          setTimeout(() => goto("/login"), 2500);
+        } else {
+          errors.form = result.error.error ?? "Something went wrong. Try again.";
+          toast.error("Registration failed", errors.form);
+        }
+        return;
+      }
+
+      done = true;
+      toast.success("Registration successful", "Please check your email to verify your account.");
+    } catch {
+      errors.form = "Couldn't reach the server. Check your connection and try again.";
+    } finally {
+      loading = false;
+    }
+  }
+
+  function applyGeneratedPassword(pwd: string) {
+    password = pwd;
+  }
+</script>
+
+<svelte:head>
+  <title>Create account — Calyphant</title>
+</svelte:head>
+
+{#if done}
+  <!-- ─── Check inbox state ─── -->
+  <div class="card card--inbox">
+    <div class="inbox-icon" aria-hidden="true">
+      <svg
+        width="40"
+        height="40"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+      >
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="m2 7 10 7 10-7" />
+      </svg>
+    </div>
+    <div class="card__head">
+      <h1 class="card__title">Check your inbox</h1>
+      <p class="card__sub">
+        We just sent a verification link to
+        <strong class="email-highlight">{email}</strong>. Click it to activate your account — it's
+        good for 24 hours.
+      </p>
+    </div>
+    <div class="inbox-tips">
+      <p>No email? Check your spam folder, or:</p>
+      <a href="/resend-verification?email={encodeURIComponent(email)}" class="btn-secondary">
+        Resend verification email
+      </a>
+    </div>
+    <p class="card__switch">
+      Already verified?
+      <a href="/login">Sign in</a>
+    </p>
+  </div>
+{:else}
+  <!-- ─── Registration form ─── -->
+  <div class="card">
+    <div class="card__head">
+      <h1 class="card__title">
+        {plan ? `Start your ${plan} plan` : "Create your account"}
+      </h1>
+      <p class="card__sub">
+        {plan
+          ? "A few details and you're in."
+          : "Free forever on the starter plan. No credit card needed."}
+      </p>
+    </div>
+
+    {#if plan}
+      <div class="plan-badge">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          ><path
+            d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
+          /></svg
+        >
+        {plan.charAt(0).toUpperCase() + plan.slice(1)} plan selected
+      </div>
+    {/if}
+
+    <form onsubmit={handleSubmit} class="form" novalidate>
+      {#if errors.form}
+        <div class="form__error" role="alert">{errors.form}</div>
+      {/if}
+
+      <!-- Name -->
+      <div class="field">
+        <label for="full_name" class="field__label">Full name</label>
+        <div class="field__wrap" class:errored={!!errors.name}>
+          <span class="field__icon">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              ><circle cx="12" cy="7" r="4" /><path d="M5.5 21a8.38 8.38 0 0 1 13 0" /></svg
+            >
+          </span>
+          <input
+            id="full_name"
+            name="full_name"
+            type="text"
+            autocomplete="name"
+            placeholder="Jane Doe"
+            bind:value={name}
+            class="field__input"
+          />
+        </div>
+        {#if errors.name}<p class="field__error">{errors.name}</p>{/if}
+      </div>
+
+      <EmailInput bind:value={email} error={errors.email} />
+
+      <div class="pw-field">
+        <PasswordInput bind:value={password} error={errors.password} showStrength={true} />
+        <PasswordGenerator onapply={applyGeneratedPassword} />
+      </div>
+
+      <button type="submit" class="btn-primary" disabled={loading}>
+        {#if loading}
+          <span class="spinner"></span>
+          Creating your account…
+        {:else}
+          Create account
+          {#if plan}
+            · {plan.charAt(0).toUpperCase() + plan.slice(1)} plan
+          {/if}
+        {/if}
+      </button>
+
+      <p class="legal">
+        By signing up you agree to our
+        <a href="/terms">Terms of Service</a> and
+        <a href="/privacy">Privacy Policy</a>.
+      </p>
+    </form>
+
+    <p class="card__switch">
+      Already have an account?
+      <a href="/login">Sign in</a>
+    </p>
+  </div>
+{/if}
 <style>
   .card {
     width: 100%;
@@ -276,251 +523,3 @@
     color: var(--color-accent-hover);
   }
 </style>
-
-<!-- src/routes/(auth)/register/+page.svelte -->
-<script lang="ts">
-  import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  // Silent plan capture from ?plan= param
-  const plan = $derived($page.url.searchParams.get("plan") ?? null);
-
-  let name = $state("");
-  let email = $state("");
-  let password = $state("");
-  let loading = $state(false);
-  let done = $state(false); // Show "check inbox" state
-  let errors = $state({ name: "", email: "", password: "", form: "" });
-
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  const pwdValid = $derived({
-    length: password.length >= 8,
-    lowercase: /[a-z]/.test(password),
-    uppercase: /[A-Z]/.test(password),
-    number: /[0-9]/.test(password),
-    symbol: /[!@#$%^&*()_+\-=[\]{}|;':",.<>?]/.test(password),
-  });
-
-  const isStrongPassword = $derived(Object.values(pwdValid).every(Boolean));
-
-  function validate(): boolean {
-    const e = { name: "", email: "", password: "", form: "" };
-    let ok = true;
-
-    if (!name.trim()) {
-      e.name = "What should we call you?";
-      ok = false;
-    } else if (name.trim().length < 2) {
-      e.name = "Name needs at least 2 characters.";
-      ok = false;
-    }
-
-    if (!email.trim()) {
-      e.email = "We need your email to create your account.";
-      ok = false;
-    } else if (!EMAIL_RE.test(email.trim())) {
-      e.email = "That doesn't look like a valid email.";
-      ok = false;
-    }
-
-    if (!password) {
-      e.password = "Pick a password to protect your account.";
-      ok = false;
-    } else if (!isStrongPassword) {
-      e.password = "Password needs to be stronger — check the requirements below.";
-      ok = false;
-    }
-
-    errors = e;
-    return ok;
-  }
-
-  async function handleSubmit(e: SubmitEvent) {
-    e.preventDefault();
-    if (!validate()) return;
-
-    loading = true;
-    try {
-      const body: { full_name: string; email: string; password: string; plan?: string } = {
-        full_name: name.trim(),
-        email: email.trim(),
-        password,
-      };
-      if (plan) body.plan = plan;
-
-      const result = await api.iam.auth.register(body);
-      if (result.ok && result.meta.status === 202) {
-        done = true; // "check your inbox" view
-        toast.success("Registration successful", "Please check your email to verify your account.");
-        return;
-      }
-
-      if (!result.ok) {
-        if (result.meta.status === 409) {
-          errors.email = "That email is already registered. Try signing in.";
-          toast.error("Email already registered", "Taking you to sign in...");
-          setTimeout(() => goto("/login"), 2500);
-        } else {
-          errors.form = result.error.error ?? "Something went wrong. Try again.";
-          toast.error("Registration failed", errors.form);
-        }
-        return;
-      }
-
-      done = true;
-      toast.success("Registration successful", "Please check your email to verify your account.");
-    } catch {
-      errors.form = "Couldn't reach the server. Check your connection and try again.";
-    } finally {
-      loading = false;
-    }
-  }
-
-  function applyGeneratedPassword(pwd: string) {
-    password = pwd;
-  }
-</script>
-
-<svelte:head>
-  <title>Create account — Calyphant</title>
-</svelte:head>
-
-{#if done}
-  <!-- ─── Check inbox state ─── -->
-  <div class="card card--inbox">
-    <div class="inbox-icon" aria-hidden="true">
-      <svg
-        width="40"
-        height="40"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-      >
-        <rect x="2" y="4" width="20" height="16" rx="2" />
-        <path d="m2 7 10 7 10-7" />
-      </svg>
-    </div>
-    <div class="card__head">
-      <h1 class="card__title">Check your inbox</h1>
-      <p class="card__sub">
-        We just sent a verification link to
-        <strong class="email-highlight">{email}</strong>. Click it to activate your account — it's
-        good for 24 hours.
-      </p>
-    </div>
-    <div class="inbox-tips">
-      <p>No email? Check your spam folder, or:</p>
-      <a href="/resend-verification?email={encodeURIComponent(email)}" class="btn-secondary">
-        Resend verification email
-      </a>
-    </div>
-    <p class="card__switch">
-      Already verified?
-      <a href="/login">Sign in</a>
-    </p>
-  </div>
-{:else}
-  <!-- ─── Registration form ─── -->
-  <div class="card">
-    <div class="card__head">
-      <h1 class="card__title">
-        {plan ? `Start your ${plan} plan` : "Create your account"}
-      </h1>
-      <p class="card__sub">
-        {plan
-          ? "A few details and you're in."
-          : "Free forever on the starter plan. No credit card needed."}
-      </p>
-    </div>
-
-    {#if plan}
-      <div class="plan-badge">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          ><path
-            d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-          /></svg
-        >
-        {plan.charAt(0).toUpperCase() + plan.slice(1)} plan selected
-      </div>
-    {/if}
-
-    <form onsubmit={handleSubmit} class="form" novalidate>
-      {#if errors.form}
-        <div class="form__error" role="alert">{errors.form}</div>
-      {/if}
-
-      <!-- Name -->
-      <div class="field">
-        <label for="full_name" class="field__label">Full name</label>
-        <div class="field__wrap" class:errored={!!errors.name}>
-          <span class="field__icon">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              ><circle cx="12" cy="7" r="4" /><path d="M5.5 21a8.38 8.38 0 0 1 13 0" /></svg
-            >
-          </span>
-          <input
-            id="full_name"
-            name="full_name"
-            type="text"
-            autocomplete="name"
-            placeholder="Jane Doe"
-            bind:value={name}
-            class="field__input"
-          />
-        </div>
-        {#if errors.name}<p class="field__error">{errors.name}</p>{/if}
-      </div>
-
-      <EmailInput bind:value={email} error={errors.email} />
-
-      <div class="pw-field">
-        <PasswordInput bind:value={password} error={errors.password} showStrength={true} />
-        <PasswordGenerator onapply={applyGeneratedPassword} />
-      </div>
-
-      <button type="submit" class="btn-primary" disabled={loading}>
-        {#if loading}
-          <span class="spinner"></span>
-          Creating your account…
-        {:else}
-          Create account
-          {#if plan}
-            · {plan.charAt(0).toUpperCase() + plan.slice(1)} plan
-          {/if}
-        {/if}
-      </button>
-
-      <p class="legal">
-        By signing up you agree to our
-        <a href="/terms">Terms of Service</a> and
-        <a href="/privacy">Privacy Policy</a>.
-      </p>
-    </form>
-
-    <p class="card__switch">
-      Already have an account?
-      <a href="/login">Sign in</a>
-    </p>
-  </div>
-{/if}

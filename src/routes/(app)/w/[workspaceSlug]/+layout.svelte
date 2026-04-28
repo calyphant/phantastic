@@ -1,264 +1,3 @@
-<style>
-  .ws-shell {
-    display: flex;
-    min-height: 100dvh;
-    background: var(--bg);
-  }
-
-  .ws-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: calc(var(--z-sticky) - 1);
-    backdrop-filter: blur(2px);
-  }
-
-  .ws-sidebar {
-    width: 220px;
-    flex-shrink: 0;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    position: sticky;
-    top: 0;
-    height: 100dvh;
-    overflow: hidden;
-    z-index: var(--z-sticky);
-  }
-
-  .ws-sidebar__header {
-    padding: 0.875rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .ws-back-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    text-decoration: none;
-    transition:
-      background var(--duration-fast),
-      color var(--duration-fast);
-    flex-shrink: 0;
-  }
-
-  .ws-back-link:hover {
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-  }
-
-  .ws-identity {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    flex: 1;
-  }
-
-  .ws-avatar {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .ws-identity__info {
-    min-width: 0;
-  }
-
-  .ws-identity__name {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .ws-identity__tier {
-    font-size: 0.625rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin: 0;
-  }
-
-  .ws-nav {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0.75rem 0.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .ws-nav__section-label {
-    font-size: 0.625rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
-    padding: 0.75rem 0.625rem 0.375rem;
-    margin: 0;
-  }
-
-  .ws-nav__item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 0.625rem;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 400;
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition:
-      background var(--duration-fast),
-      color var(--duration-fast);
-  }
-
-  .ws-nav__item:hover {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-  }
-
-  .ws-nav__item--active {
-    background: var(--brand-subtle);
-    color: var(--brand);
-    font-weight: 500;
-  }
-
-  .ws-nav__item--active:hover {
-    background: var(--brand-subtle);
-    color: var(--brand);
-  }
-
-  .ws-sidebar__footer {
-    padding: 0.75rem;
-    border-top: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-
-  .ws-status {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .ws-status__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .ws-status__dot--on {
-    background: var(--success);
-    box-shadow: 0 0 0 2px var(--success-subtle);
-  }
-  .ws-status__dot--off {
-    background: var(--text-muted);
-  }
-  .ws-status__dot--err {
-    background: var(--error);
-  }
-
-  .ws-status__label {
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-  }
-
-  .ws-main {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .ws-topbar {
-    display: none;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0 1rem;
-    height: var(--topbar-h);
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    z-index: var(--z-sticky);
-    flex-shrink: 0;
-  }
-
-  .ws-topbar__menu {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-secondary);
-    padding: 6px;
-    border-radius: var(--radius-md);
-    display: flex;
-    transition: background var(--duration-fast);
-  }
-
-  .ws-topbar__menu:hover {
-    background: var(--surface-subtle);
-  }
-
-  .ws-topbar__name {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .ws-content {
-    flex: 1;
-    overflow-y: auto;
-    min-height: 0;
-  }
-
-  @media (max-width: 768px) {
-    .ws-sidebar {
-      position: fixed;
-      left: 0;
-      top: 0;
-      transform: translateX(-100%);
-      transition: transform var(--duration-slow) var(--ease-out);
-    }
-
-    .ws-sidebar--open {
-      transform: translateX(0);
-      box-shadow: var(--shadow-xl);
-    }
-
-    .ws-overlay {
-      display: block;
-    }
-    .ws-topbar {
-      display: flex;
-    }
-  }
-</style>
-
 <!-- src/routes/(app)/w/[workspaceSlug]/+layout.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
@@ -536,3 +275,263 @@
 </div>
 
 <Toaster />
+<style>
+  .ws-shell {
+    display: flex;
+    min-height: 100dvh;
+    background: var(--bg);
+  }
+
+  .ws-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: calc(var(--z-sticky) - 1);
+    backdrop-filter: blur(2px);
+  }
+
+  .ws-sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow: hidden;
+    z-index: var(--z-sticky);
+  }
+
+  .ws-sidebar__header {
+    padding: 0.875rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .ws-back-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    text-decoration: none;
+    transition:
+      background var(--duration-fast),
+      color var(--duration-fast);
+    flex-shrink: 0;
+  }
+
+  .ws-back-link:hover {
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+  }
+
+  .ws-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .ws-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--brand);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .ws-identity__info {
+    min-width: 0;
+  }
+
+  .ws-identity__name {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ws-identity__tier {
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 0;
+  }
+
+  .ws-nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.75rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ws-nav__section-label {
+    font-size: 0.625rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    padding: 0.75rem 0.625rem 0.375rem;
+    margin: 0;
+  }
+
+  .ws-nav__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0.625rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition:
+      background var(--duration-fast),
+      color var(--duration-fast);
+  }
+
+  .ws-nav__item:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+
+  .ws-nav__item--active {
+    background: var(--brand-subtle);
+    color: var(--brand);
+    font-weight: 500;
+  }
+
+  .ws-nav__item--active:hover {
+    background: var(--brand-subtle);
+    color: var(--brand);
+  }
+
+  .ws-sidebar__footer {
+    padding: 0.75rem;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .ws-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ws-status__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .ws-status__dot--on {
+    background: var(--success);
+    box-shadow: 0 0 0 2px var(--success-subtle);
+  }
+  .ws-status__dot--off {
+    background: var(--text-muted);
+  }
+  .ws-status__dot--err {
+    background: var(--error);
+  }
+
+  .ws-status__label {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+  }
+
+  .ws-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ws-topbar {
+    display: none;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0 1rem;
+    height: var(--topbar-h);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    flex-shrink: 0;
+  }
+
+  .ws-topbar__menu {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-secondary);
+    padding: 6px;
+    border-radius: var(--radius-md);
+    display: flex;
+    transition: background var(--duration-fast);
+  }
+
+  .ws-topbar__menu:hover {
+    background: var(--surface-subtle);
+  }
+
+  .ws-topbar__name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .ws-content {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  @media (max-width: 768px) {
+    .ws-sidebar {
+      position: fixed;
+      left: 0;
+      top: 0;
+      transform: translateX(-100%);
+      transition: transform var(--duration-slow) var(--ease-out);
+    }
+
+    .ws-sidebar--open {
+      transform: translateX(0);
+      box-shadow: var(--shadow-xl);
+    }
+
+    .ws-overlay {
+      display: block;
+    }
+    .ws-topbar {
+      display: flex;
+    }
+  }
+</style>

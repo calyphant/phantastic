@@ -1,3 +1,117 @@
+<!-- src/routes/(auth)/resend-verification/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { createCalyphantApi } from "$lib/api";
+  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+
+  import { untrack } from "svelte";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  // Pre-fill from URL param if coming from login or register
+  let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
+  let loading = $state(false);
+  let done = $state(false);
+  let error = $state("");
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  async function handleSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    error = "";
+
+    if (!email.trim()) {
+      error = "Enter your email address first.";
+      return;
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      error = "That doesn't look like a valid email.";
+      return;
+    }
+
+    loading = true;
+    try {
+      const result = await api.iam.auth.resendVerification(email.trim());
+      if (!result.ok) {
+        error = result.error.error ?? "Couldn't send the email. Try again in a moment.";
+        return;
+      }
+      done = true;
+    } catch {
+      error = "Couldn't send the email. Try again in a moment.";
+    } finally {
+      loading = false;
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>Resend verification — Calyphant</title>
+</svelte:head>
+
+<div class="card">
+  {#if done}
+    <div class="state" role="status">
+      <div class="icon-circle">
+        <svg
+          width="28"
+          height="28"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m2 7 10 7 10-7" />
+        </svg>
+      </div>
+      <h1 class="state__title">Email on its way</h1>
+      <p class="state__body">
+        If <strong class="em">{email}</strong> has an account, you'll get the link in the next minute
+        or two. Don't forget to check your spam folder.
+      </p>
+      <a href="/login" class="btn-ghost">← Back to sign in</a>
+    </div>
+  {:else}
+    <div class="card__head">
+      <div class="icon-circle">
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m2 7 10 7 10-7" />
+        </svg>
+      </div>
+      <h1 class="card__title">Resend verification</h1>
+      <p class="card__sub">
+        Enter your email and we'll send a fresh link. Links are valid for 24 hours.
+      </p>
+    </div>
+
+    <form onsubmit={handleSubmit} class="form" novalidate>
+      <EmailInput bind:value={email} {error} label="Your email address" />
+
+      <button type="submit" class="btn-primary" disabled={loading}>
+        {#if loading}
+          <span class="spinner"></span>
+          Sending…
+        {:else}
+          Send verification email
+        {/if}
+      </button>
+    </form>
+
+    <p class="card__switch">
+      Already verified?
+      <a href="/login">Sign in</a>
+    </p>
+  {/if}
+</div>
 <style>
   .card {
     width: 100%;
@@ -166,118 +280,3 @@
     color: var(--color-accent-hover);
   }
 </style>
-
-<!-- src/routes/(auth)/resend-verification/+page.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-
-  import { untrack } from "svelte";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  // Pre-fill from URL param if coming from login or register
-  let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
-  let loading = $state(false);
-  let done = $state(false);
-  let error = $state("");
-
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  async function handleSubmit(e: SubmitEvent) {
-    e.preventDefault();
-    error = "";
-
-    if (!email.trim()) {
-      error = "Enter your email address first.";
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      error = "That doesn't look like a valid email.";
-      return;
-    }
-
-    loading = true;
-    try {
-      const result = await api.iam.auth.resendVerification(email.trim());
-      if (!result.ok) {
-        error = result.error.error ?? "Couldn't send the email. Try again in a moment.";
-        return;
-      }
-      done = true;
-    } catch {
-      error = "Couldn't send the email. Try again in a moment.";
-    } finally {
-      loading = false;
-    }
-  }
-</script>
-
-<svelte:head>
-  <title>Resend verification — Calyphant</title>
-</svelte:head>
-
-<div class="card">
-  {#if done}
-    <div class="state" role="status">
-      <div class="icon-circle">
-        <svg
-          width="28"
-          height="28"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="m2 7 10 7 10-7" />
-        </svg>
-      </div>
-      <h1 class="state__title">Email on its way</h1>
-      <p class="state__body">
-        If <strong class="em">{email}</strong> has an account, you'll get the link in the next minute
-        or two. Don't forget to check your spam folder.
-      </p>
-      <a href="/login" class="btn-ghost">← Back to sign in</a>
-    </div>
-  {:else}
-    <div class="card__head">
-      <div class="icon-circle">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="m2 7 10 7 10-7" />
-        </svg>
-      </div>
-      <h1 class="card__title">Resend verification</h1>
-      <p class="card__sub">
-        Enter your email and we'll send a fresh link. Links are valid for 24 hours.
-      </p>
-    </div>
-
-    <form onsubmit={handleSubmit} class="form" novalidate>
-      <EmailInput bind:value={email} {error} label="Your email address" />
-
-      <button type="submit" class="btn-primary" disabled={loading}>
-        {#if loading}
-          <span class="spinner"></span>
-          Sending…
-        {:else}
-          Send verification email
-        {/if}
-      </button>
-    </form>
-
-    <p class="card__switch">
-      Already verified?
-      <a href="/login">Sign in</a>
-    </p>
-  {/if}
-</div>

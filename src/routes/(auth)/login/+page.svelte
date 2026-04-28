@@ -1,3 +1,154 @@
+<!-- src/routes/(auth)/login/+page.svelte -->
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { page } from "$app/stores";
+  import { createCalyphantApi } from "$lib/api";
+  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  // Read URL flags
+  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
+  const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
+  const justVerified = $derived($page.url.searchParams.get("verified") === "1");
+  const justReset = $derived($page.url.searchParams.get("reset") === "1");
+
+  let email = $state("");
+  let password = $state("");
+  let loading = $state(false);
+  let errors = $state({ email: "", password: "", form: "" });
+
+  async function handleSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    errors = { email: "", password: "", form: "" };
+
+    // Basic guard
+    if (!email.trim()) {
+      errors.email = "Please enter your email.";
+      return;
+    }
+    if (!password.trim()) {
+      errors.password = "Please enter your password.";
+      return;
+    }
+
+    loading = true;
+    try {
+      const result = await api.iam.auth.login({ email: email.trim(), password });
+
+      if (!result.ok) {
+        const failureType = api.iam.auth.classifyFailure(result);
+        if (failureType === "requires_verification") {
+          goto(`/login?requires_verification=1&email=${encodeURIComponent(email.trim())}`);
+          return;
+        }
+        errors.form = result.error.error ?? "Wrong email or password. Give it another try.";
+        return;
+      }
+
+      toast.success("Welcome back!", "Logging you in…");
+      goto(redirectTo);
+    } catch {
+      errors.form = "Something went wrong on our end. Try again in a moment.";
+    } finally {
+      loading = false;
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>Sign in — Calyphant</title>
+</svelte:head>
+
+<div class="card">
+  <!-- Identity mark -->
+  <div class="card__head">
+    <h1 class="card__title">Welcome back</h1>
+    <p class="card__sub">Sign in to your workspace</p>
+  </div>
+
+  <!-- Inline banners -->
+  {#if justVerified}
+    <div class="banner banner--success">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg
+      >
+      Email verified — you're good to go!
+    </div>
+  {/if}
+  {#if justReset}
+    <div class="banner banner--success">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg
+      >
+      Password updated. Sign in with your new one.
+    </div>
+  {/if}
+  {#if needsVerify}
+    <div class="banner banner--warning">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        ><path
+          d="m10.29 3.86-8.3 14.38A1 1 0 0 0 2.82 20h16.36a1 1 0 0 0 .83-1.76L11.71 3.86a1 1 0 0 0-1.42 0Z"
+        /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg
+      >
+      <span>
+        Check your inbox — we sent you a verification link.
+        <a href="/resend-verification">Didn't get it?</a>
+      </span>
+    </div>
+  {/if}
+
+  <form onsubmit={handleSubmit} class="form" novalidate>
+    {#if errors.form}
+      <div class="form__error" role="alert">{errors.form}</div>
+    {/if}
+
+    <EmailInput bind:value={email} error={errors.email} />
+
+    <div class="password-group">
+      <PasswordInput
+        bind:value={password}
+        error={errors.password}
+        label="Password"
+        autocomplete="current-password"
+        showStrength={false}
+      />
+      <a href="/forgot-password" class="forgot-link">Forgot your password?</a>
+    </div>
+
+    <button type="submit" class="btn-primary" disabled={loading}>
+      {#if loading}
+        <span class="spinner"></span>
+        Signing in…
+      {:else}
+        Sign in
+      {/if}
+    </button>
+  </form>
+
+  <p class="card__switch">
+    Don't have an account?
+    <a href="/register">Create one free</a>
+  </p>
+</div>
 <style>
   .card {
     width: 100%;
@@ -189,155 +340,3 @@
     color: var(--color-accent-hover);
   }
 </style>
-
-<!-- src/routes/(auth)/login/+page.svelte -->
-<script lang="ts">
-  import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  // Read URL flags
-  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
-  const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
-  const justVerified = $derived($page.url.searchParams.get("verified") === "1");
-  const justReset = $derived($page.url.searchParams.get("reset") === "1");
-
-  let email = $state("");
-  let password = $state("");
-  let loading = $state(false);
-  let errors = $state({ email: "", password: "", form: "" });
-
-  async function handleSubmit(e: SubmitEvent) {
-    e.preventDefault();
-    errors = { email: "", password: "", form: "" };
-
-    // Basic guard
-    if (!email.trim()) {
-      errors.email = "Please enter your email.";
-      return;
-    }
-    if (!password.trim()) {
-      errors.password = "Please enter your password.";
-      return;
-    }
-
-    loading = true;
-    try {
-      const result = await api.iam.auth.login({ email: email.trim(), password });
-
-      if (!result.ok) {
-        const failureType = api.iam.auth.classifyFailure(result);
-        if (failureType === "requires_verification") {
-          goto(`/login?requires_verification=1&email=${encodeURIComponent(email.trim())}`);
-          return;
-        }
-        errors.form = result.error.error ?? "Wrong email or password. Give it another try.";
-        return;
-      }
-
-      toast.success("Welcome back!", "Logging you in…");
-      goto(redirectTo);
-    } catch {
-      errors.form = "Something went wrong on our end. Try again in a moment.";
-    } finally {
-      loading = false;
-    }
-  }
-</script>
-
-<svelte:head>
-  <title>Sign in — Calyphant</title>
-</svelte:head>
-
-<div class="card">
-  <!-- Identity mark -->
-  <div class="card__head">
-    <h1 class="card__title">Welcome back</h1>
-    <p class="card__sub">Sign in to your workspace</p>
-  </div>
-
-  <!-- Inline banners -->
-  {#if justVerified}
-    <div class="banner banner--success">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg
-      >
-      Email verified — you're good to go!
-    </div>
-  {/if}
-  {#if justReset}
-    <div class="banner banner--success">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg
-      >
-      Password updated. Sign in with your new one.
-    </div>
-  {/if}
-  {#if needsVerify}
-    <div class="banner banner--warning">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        ><path
-          d="m10.29 3.86-8.3 14.38A1 1 0 0 0 2.82 20h16.36a1 1 0 0 0 .83-1.76L11.71 3.86a1 1 0 0 0-1.42 0Z"
-        /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg
-      >
-      <span>
-        Check your inbox — we sent you a verification link.
-        <a href="/resend-verification">Didn't get it?</a>
-      </span>
-    </div>
-  {/if}
-
-  <form onsubmit={handleSubmit} class="form" novalidate>
-    {#if errors.form}
-      <div class="form__error" role="alert">{errors.form}</div>
-    {/if}
-
-    <EmailInput bind:value={email} error={errors.email} />
-
-    <div class="password-group">
-      <PasswordInput
-        bind:value={password}
-        error={errors.password}
-        label="Password"
-        autocomplete="current-password"
-        showStrength={false}
-      />
-      <a href="/forgot-password" class="forgot-link">Forgot your password?</a>
-    </div>
-
-    <button type="submit" class="btn-primary" disabled={loading}>
-      {#if loading}
-        <span class="spinner"></span>
-        Signing in…
-      {:else}
-        Sign in
-      {/if}
-    </button>
-  </form>
-
-  <p class="card__switch">
-    Don't have an account?
-    <a href="/register">Create one free</a>
-  </p>
-</div>
