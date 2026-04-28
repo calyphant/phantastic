@@ -286,7 +286,14 @@ export class ApiClient {
       new Headers(options.headers).forEach((value, key) => headers.set(key, value));
     }
 
-    const token = this.getAccessToken?.();
+    let token = this.getAccessToken?.();
+    if (!token && typeof document !== "undefined") {
+      const match = document.cookie.match(/(?:^|;)\s*caly_access=([^;]*)/);
+      if (match) {
+        token = decodeURIComponent(match[1]);
+      }
+    }
+
     if (token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${token}`);
     }

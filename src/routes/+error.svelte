@@ -26,6 +26,6 @@
       {$page.error?.message ?? "We couldn't find what you were looking for. Let's get you back on track."}
     </p>
 
-    <a href="/" class="btn btn-primary">Go home</a>
+    <a href="/workspaces" class="btn btn-primary">Go to workspaces</a>
   </div>
 </div>

@@ -98,7 +98,7 @@
 <div class="ws-page">
   <div class="ws-page__head">
     <div>
-      <h1 class="ws-page__title">Workspaces{user ? ` for ${user.name.split(" ")[0]}` : ""}</h1>
+      <h1 class="ws-page__title">Workspaces{user?.name ? ` for ${user.name.split(" ")[0]}` : ""}</h1>
       <p class="ws-page__sub">
         Each workspace holds your database connections, team, and settings. Pick one to dive in.
       </p>
