@@ -1,7 +1,8 @@
+import type { LayoutLoad } from './$types';
+
 /**
- * Client-side layout: passes through server data.
- * Workspace state hydration happens in +layout.svelte via $effect.
+ * Client-side layout: pass through data from +layout.server.ts.
  */
-export const load = async ({ data }: { data: Record<string, unknown> }) => {
+export const load: LayoutLoad = async ({ data }) => {
   return data;
 };
