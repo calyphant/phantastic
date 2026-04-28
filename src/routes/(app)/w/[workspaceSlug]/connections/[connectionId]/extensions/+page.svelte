@@ -232,7 +232,7 @@
         class="search-input"
       />
       {#if search}
-        <button class="search-clear" onclick={() => (search = "")} type="button">
+        <button class="search-clear" onclick={() => (search = "")} aria-label="Clear search" type="button">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg>
@@ -413,8 +413,8 @@
 
 <!-- ── Superuser warning modal ── -->
 {#if superuserWarning}
-  <div class="modal-backdrop" role="presentation" onclick={() => (superuserWarning = null)}>
-    <div class="modal" role="dialog" onclick={(e) => e.stopPropagation()}>
+  <div class="modal-backdrop" role="presentation" onclick={(e) => e.currentTarget === e.target && (superuserWarning = null)}>
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
       <div class="modal__icon modal__icon--warning">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
           <path d="M12 2L21 19H3L12 2z" stroke="var(--warning)" stroke-width="1.5" stroke-linejoin="round"/>
@@ -439,8 +439,8 @@
 
 <!-- ── Enable modal ── -->
 {#if enableTarget}
-  <div class="modal-backdrop" role="presentation" onclick={() => (enableTarget = null)}>
-    <div class="modal" role="dialog" onclick={(e) => e.stopPropagation()}>
+  <div class="modal-backdrop" role="presentation" onclick={(e) => e.currentTarget === e.target && (enableTarget = null)}>
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
       <div class="modal__head">
         <div class="modal__icon modal__icon--brand">
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
@@ -493,8 +493,8 @@
 
 <!-- ── Disable modal ── -->
 {#if disableTarget}
-  <div class="modal-backdrop" role="presentation" onclick={() => (disableTarget = null)}>
-    <div class="modal" role="dialog" onclick={(e) => e.stopPropagation()}>
+  <div class="modal-backdrop" role="presentation" onclick={(e) => e.currentTarget === e.target && (disableTarget = null)}>
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
       <div class="modal__icon modal__icon--error">
         <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
           <circle cx="11" cy="11" r="9" stroke="var(--error)" stroke-width="1.4"/>
@@ -880,6 +880,7 @@
     color: var(--text-secondary);
     margin: 0;
     line-height: 1.5;
+    line-clamp: 2;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;

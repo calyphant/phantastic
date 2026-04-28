@@ -52,28 +52,51 @@
   let restrictMsg = $state("");
   let lastRefresh = $state<Date | null>(null);
 
-  async function load() {
+  async function load(options: { notify?: boolean } = {}) {
+    const { notify = true } = options;
     loading = true;
     error   = "";
+    restricted = false;
+    restrictMsg = "";
 
-    const [ovR, caR, coR] = await Promise.all([
-      api.platform.monitoring.overview(connId),
-      api.platform.monitoring.cache(connId),
-      api.platform.monitoring.connections(connId),
-    ]);
+    try {
+      const [ovR, caR, coR] = await Promise.all([
+        api.platform.monitoring.overview(connId),
+        api.platform.monitoring.cache(connId),
+        api.platform.monitoring.connections(connId),
+      ]);
 
-    if (ovR.ok) {
-      overview = ovR.data;
-      if (ovR.data.restriction_message) {
-        restricted  = true;
-        restrictMsg = ovR.data.restriction_message;
+      if (ovR.ok) {
+        overview = ovR.data;
+        if (ovR.data.restriction_message) {
+          restricted  = true;
+          restrictMsg = ovR.data.restriction_message;
+        }
+      } else {
+        error = ovR.error.error ?? "Failed to load overview.";
+        if (notify) toast.error("Monitoring overview failed", error);
       }
-    } else {
-      error = ovR.error.error ?? "Failed to load overview.";
-    }
 
-    if (caR.ok)  cache     = caR.data;
-    if (coR.ok)  connStats = coR.data;
+      if (caR.ok) {
+        cache = caR.data;
+      } else if (notify) {
+        toast.warning("Cache metrics unavailable", caR.error.error ?? "Couldn't load cache hit metrics.");
+      }
+
+      if (coR.ok) {
+        connStats = coR.data;
+      } else if (notify) {
+        toast.warning("Connection metrics unavailable", coR.error.error ?? "Couldn't load connection activity.");
+      }
+    } catch (err) {
+      error = "Failed to load monitoring data.";
+      if (notify) {
+        toast.error(
+          "Monitoring request failed",
+          err instanceof Error ? err.message : "Unexpected error while fetching monitoring data.",
+        );
+      }
+    }
 
     loading     = false;
     lastRefresh = new Date();
@@ -104,7 +127,9 @@
     return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   }
 
-  onMount(load);
+  onMount(() => {
+    void load({ notify: false });
+  });
 </script>
 
 <svelte:head>
@@ -131,7 +156,7 @@
       {#if lastRefresh}
         <span class="refresh-time">Last updated {fmtTime(lastRefresh)}</span>
       {/if}
-      <button class="btn-refresh" onclick={load} disabled={loading} type="button">
+      <button class="btn-refresh" onclick={() => load({ notify: true })} disabled={loading} type="button">
         {#if loading}
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="spin">
             <circle cx="7" cy="7" r="5.5" stroke="var(--border)" stroke-width="1.4"/>
@@ -194,7 +219,7 @@
         <path d="M16 10v6M16 20v1" stroke="var(--error)" stroke-width="1.5" stroke-linecap="round"/>
       </svg>
       <p class="error-state__title">{error}</p>
-      <button class="btn-retry" onclick={load} type="button">Retry</button>
+      <button class="btn-retry" onclick={() => load({ notify: true })} type="button">Retry</button>
     </div>
   {:else if overview}
     <!-- ── Key stats ── -->
