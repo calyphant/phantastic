@@ -168,13 +168,64 @@ export class QueryApi {
     return this.client.request(`/query/${connectionId}/cancel`, { method: "POST", body: { pid } });
   }
 
-  explain(
+  async explain(
     connectionId: string,
     body: ExplainSqlRequest
   ): Promise<
     ApiResult<{ plan: Array<Record<string, unknown>>; text_plan: string; analyzed: boolean }>
   > {
-    return this.client.request(`/query/${connectionId}/explain`, { method: "POST", body });
+    const result = await this.client.request<{
+      plan: Array<Record<string, unknown>>;
+      text_plan: string;
+      analyzed: boolean;
+    }>(`/query/${connectionId}/explain`, { method: "POST", body });
+
+    if (result.ok) return result;
+
+    const detail = this.extractDetailMessage(result.error.detail);
+    const fallback = result.error.error ?? detail ?? "EXPLAIN failed.";
+
+    if (result.meta.status === 400) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: detail
+            ? `Your SQL has an issue: ${detail}`
+            : "Your SQL has an issue. Check it and try again.",
+        },
+      };
+    }
+
+    if (result.meta.status === 503) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: detail
+            ? `Explain service is down right now: ${detail}`
+            : "Explain service is down right now. Please try again soon.",
+        },
+      };
+    }
+
+    if (result.meta.status === 401 || result.meta.status === 403 || result.meta.status === 422) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: detail ?? fallback,
+        },
+      };
+    }
+
+    return {
+      ...result,
+      error: {
+        ...result.error,
+        error: detail ?? fallback,
+      },
+    };
   }
 
   describe(connectionId: string, sql: string): Promise<ApiResult<DescribeSqlResponse>> {
@@ -293,6 +344,17 @@ export class QueryApi {
     if (message.includes("timeout") || message.includes("timed out")) return "timeout";
     if (failure.meta.status === 400 || failure.meta.status === 500) return "query_execution_failed";
     return "unknown";
+  }
+
+  private extractDetailMessage(detail: unknown): string | undefined {
+    if (typeof detail === "string" && detail.trim()) return detail.trim();
+
+    if (detail && typeof detail === "object" && "detail" in detail) {
+      const nested = (detail as { detail?: unknown }).detail;
+      if (typeof nested === "string" && nested.trim()) return nested.trim();
+    }
+
+    return undefined;
   }
 
   private normalizeHistoryQuery(query?: QueryHistoryQuery): QueryHistoryQuery | undefined {
