@@ -489,28 +489,53 @@ export interface RowLockHolder {
   ttl?: number;
 }
 
+export type ExtensionCategory =
+  | "ai"
+  | "data_types"
+  | "geospatial"
+  | "language"
+  | "monitoring"
+  | "performance"
+  | "search"
+  | "security"
+  | "time_series"
+  | "utility"
+  | "other";
+
 export interface ExtensionInfo {
   name: string;
   default_version: string | null;
   installed_version: string | null;
   installed: boolean;
   display_name: string;
-  description: string;
-  category:
-    | "ai"
-    | "data_types"
-    | "geospatial"
-    | "language"
-    | "monitoring"
-    | "performance"
-    | "search"
-    | "security"
-    | "time_series"
-    | "utility"
-    | "other";
+  description: string | null;
+  category: ExtensionCategory;
   requires_superuser: boolean;
   docs_url: string | null;
   is_curated: boolean;
+}
+
+export interface ExtensionListResponse {
+  extensions: ExtensionInfo[];
+  installed_count: number;
+  total_available: number;
+}
+
+export interface InstalledExtensionsResponse {
+  extensions: ExtensionInfo[];
+  count: number;
+}
+
+export interface AdminExtensionsRecalculateRequest {
+  force_refresh_external?: boolean;
+}
+
+export interface AdminExtensionsRecalculateResponse {
+  ok: boolean;
+  seeded_now: number;
+  total_entries: number;
+  refreshed: number;
+  force_refresh_external: boolean;
 }
 
 export interface BackupRecord {

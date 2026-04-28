@@ -4,6 +4,8 @@ import type {
   AdminDiagnosticsFailureKind,
   AdminDiagnosticsOverviewResponse,
   AdminDiagnosticsSingleResponse,
+  AdminExtensionsRecalculateRequest,
+  AdminExtensionsRecalculateResponse,
   ApiFailure,
   DiagnosticStatus,
   DiagnosticsHandshakeReport,
@@ -112,6 +114,17 @@ export class AdminApi {
   removeFlag(flagName: string, targetUserId: string) {
     return this.client.request<{ removed: true }>(`/admin/flags/${flagName}/${targetUserId}`, {
       method: "DELETE",
+    });
+  }
+
+  recalculateExtensionsCatalogue(body: AdminExtensionsRecalculateRequest = {}) {
+    return this.client.request<AdminExtensionsRecalculateResponse>("/admin/extensions/recalculate", {
+      method: "POST",
+      body: {
+        force_refresh_external: body.force_refresh_external ?? false,
+      },
+      expectedStatuses: [200],
+      successLevelByStatus: { 200: "success" },
     });
   }
 

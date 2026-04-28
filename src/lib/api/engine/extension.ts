@@ -1,5 +1,11 @@
 import type { ApiClient } from "../client";
-import type { ApiFailure, ApiResult, ExtensionInfo } from "../types";
+import type {
+  ApiFailure,
+  ApiResult,
+  ExtensionInfo,
+  ExtensionListResponse,
+  InstalledExtensionsResponse,
+} from "../types";
 
 export interface ExtensionEnableInput {
   name: string;
@@ -16,15 +22,11 @@ export class ExtensionApi {
 
   list(
     connectionId: string
-  ): Promise<
-    ApiResult<{ extensions: ExtensionInfo[]; installed_count: number; total_available: number }>
-  > {
+  ): Promise<ApiResult<ExtensionListResponse>> {
     return this.client.request(`/extensions/${connectionId}`);
   }
 
-  installed(
-    connectionId: string
-  ): Promise<ApiResult<{ extensions: ExtensionInfo[]; count: number }>> {
+  installed(connectionId: string): Promise<ApiResult<InstalledExtensionsResponse>> {
     return this.client.request(`/extensions/${connectionId}/installed`);
   }
 
