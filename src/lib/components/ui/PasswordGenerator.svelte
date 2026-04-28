@@ -107,7 +107,7 @@
     gap: 6px;
     font-size: 0.75rem;
     font-weight: 500;
-    color: #60a5fa;
+    color: var(--brand);
     background: transparent;
     border: none;
     padding: 0;
@@ -115,12 +115,12 @@
     transition: color 0.15s;
     width: fit-content;
   }
-  .gen__trigger:hover { color: #93c5fd; }
+  .gen__trigger:hover { color: var(--brand-hover); }
 
   .gen__panel {
     border-radius: 8px;
-    border: 1px solid var(--color-border, #1e293b);
-    background: var(--color-surface-raised, rgba(15,23,42,0.6));
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
     padding: 10px 12px;
     display: flex;
     flex-direction: column;
@@ -141,10 +141,10 @@
   }
 
   .gen__pwd {
-    font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
     font-weight: 500;
-    color: #e2e8f0;
+    color: var(--color-text-secondary);
     letter-spacing: 0.04em;
     user-select: all;
     word-break: break-all;
@@ -166,15 +166,15 @@
     border-radius: 6px;
     border: none;
     background: transparent;
-    color: var(--color-text-muted, #64748b);
+    color: var(--text-muted);
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
   }
   .gen__btn:hover {
-    background: rgba(255,255,255,0.07);
-    color: #f1f5f9;
+    background: var(--surface);
+    color: var(--text-primary);
   }
-  :global(.copied-icon) { color: #10b981 !important; }
+  :global(.copied-icon) { color: var(--success) !important; }
 
   .gen__apply {
     width: 100%;
@@ -185,16 +185,16 @@
     padding: 0.5rem 0.75rem;
     border-radius: 6px;
     border: none;
-    background: #3b82f6;
-    color: #fff;
+    background: var(--brand);
+    color: var(--btn-primary-text);
     font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.15s, opacity 0.15s;
   }
-  .gen__apply:hover:not(:disabled) { background: #2563eb; }
+  .gen__apply:hover:not(:disabled) { background: var(--brand-hover); }
   .gen__apply:disabled {
-    background: #10b981;
+    background: var(--success);
     cursor: default;
     opacity: 0.85;
   }

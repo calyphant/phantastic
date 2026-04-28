@@ -55,10 +55,10 @@
   }
 
   .toggle-track {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px 3px 3px;
+    position: relative;
+    display: block;
+    width: 72px;
+    height: 31px;
     border-radius: 9999px;
     border: 1.5px solid;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -79,6 +79,9 @@
   }
 
   .toggle-thumb {
+    position: absolute;
+    left: 3px;
+    top: 3px;
     width: 22px;
     height: 22px;
     border-radius: 9999px;
@@ -93,29 +96,50 @@
     box-shadow: 0 1px 4px rgba(245,158,11,0.4);
   }
   .toggle-thumb.dark {
+    left: calc(100% - 25px);
     background: #3b82f6;
     color: #fff;
     box-shadow: 0 1px 4px rgba(59,130,246,0.4);
   }
 
+  .toggle-label {
+    position: absolute;
+    left: 34px;
+    top: 50%;
+    transform: translateY(-50%);
+    line-height: 1;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .toggle-track.dark .toggle-label {
+    left: 12px;
+  }
+
   /* Small variant */
   .theme-toggle.sm .toggle-track {
-    padding: 2px 8px 2px 2px;
+    width: 66px;
+    height: 25px;
     font-size: 10px;
   }
   .theme-toggle.sm .toggle-thumb {
     width: 18px;
     height: 18px;
+    left: 2px;
+    top: 2px;
   }
-
-  .toggle-label {
-    line-height: 1;
+  .theme-toggle.sm .toggle-thumb.dark {
+    left: calc(100% - 20px);
+  }
+  .theme-toggle.sm .toggle-label {
+    left: 28px;
+  }
+  .theme-toggle.sm .toggle-track.dark .toggle-label {
+    left: 10px;
   }
 
   .theme-toggle:hover .toggle-thumb {
-    transform: scale(1.08);
+    transform: scale(1.08) translateY(0);
   }
   .theme-toggle:active .toggle-thumb {
-    transform: scale(0.94);
+    transform: scale(0.94) translateY(0);
   }
 </style>

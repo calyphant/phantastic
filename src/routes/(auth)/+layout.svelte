@@ -8,12 +8,6 @@
 </script>
 
 <svelte:head>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap"
-    rel="stylesheet"
-  />
 </svelte:head>
 
 <div class="auth-shell" data-path={$page.url.pathname}>
@@ -73,8 +67,8 @@
     --color-accent:         #3b82f6;
     --color-accent-hover:   #2563eb;
     --color-accent-subtle:  rgba(59,130,246,0.08);
-    --font-display:  'Syne', sans-serif;
-    --font-body:     'DM Sans', sans-serif;
+    --font-display:  'Geist', sans-serif;
+    --font-body:     'Inter Variable', sans-serif;
   }
 
   :global([data-theme="light"]) {
