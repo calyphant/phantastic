@@ -2,11 +2,12 @@
 import { browser } from '$app/environment';
 
 type Theme = 'light' | 'dark';
+const THEME_KEY = 'calyphant-theme';
 
 function createThemeStore() {
   const getInitial = (): Theme => {
     if (!browser) return 'dark';
-    const stored = localStorage.getItem('calyphant-theme') as Theme | null;
+    const stored = localStorage.getItem(THEME_KEY) as Theme | null;
     if (stored) return stored;
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   };
@@ -17,8 +18,9 @@ function createThemeStore() {
   function apply(t: Theme) {
     if (!browser) return;
     document.documentElement.classList.toggle('dark', t === 'dark');
+    document.documentElement.classList.toggle('light', t === 'light');
     document.documentElement.setAttribute('data-theme', t);
-    localStorage.setItem('calyphant-theme', t);
+    localStorage.setItem(THEME_KEY, t);
   }
 
   // Init on first load

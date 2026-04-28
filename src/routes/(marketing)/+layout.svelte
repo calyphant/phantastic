@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { page } from "$app/stores";
+  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
 
   let { children }: { children: Snippet } = $props();
 
@@ -53,6 +54,7 @@
 
       <!-- Desktop CTAs -->
       <div class="hidden md:flex items-center gap-2 shrink-0">
+        <ThemeToggle size="sm" />
         <a href="/login" class="btn btn-ghost btn-sm text-text-secondary hover:text-text-primary">Sign in</a>
         <a href="/register" class="btn btn-primary btn-sm px-4">Start free →</a>
       </div>
@@ -75,6 +77,9 @@
     <!-- Mobile menu -->
     {#if mobileOpen}
       <div class="md:hidden border-t border-border bg-surface px-5 py-4 flex flex-col gap-1">
+        <div class="pb-3 mb-1 border-b border-border/70 flex justify-end">
+          <ThemeToggle size="sm" />
+        </div>
         {#each navLinks as link (link.href)}
           <a
             href={link.href}
