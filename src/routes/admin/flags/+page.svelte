@@ -158,17 +158,19 @@
         </div>
 
         <div class="form-field">
-          <label class="field-label">Action</label>
+          <span class="field-label" id="action-label">Action</span>
           <div class="toggle-group">
             <button
               class="toggle-btn {enabled ? 'toggle-btn--on' : ''}"
               onclick={() => (enabled = true)}
               type="button"
+              aria-labelledby="action-label"
             >Enable</button>
             <button
               class="toggle-btn {!enabled ? 'toggle-btn--off' : ''}"
               onclick={() => (enabled = false)}
               type="button"
+              aria-labelledby="action-label"
             >Disable</button>
           </div>
         </div>

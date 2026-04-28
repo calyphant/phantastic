@@ -887,6 +887,7 @@
     margin: 0 0 2px;
     line-height: 1.3;
     overflow: hidden;
+    line-clamp: 2;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
