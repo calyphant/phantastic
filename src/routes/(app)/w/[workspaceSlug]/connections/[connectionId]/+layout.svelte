@@ -3,7 +3,9 @@
   import { page } from "$app/stores";
   import { onMount, onDestroy } from "svelte";
   import type { Snippet } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
+  import RestoredBanner from "$lib/components/ui/RestoredBanner.svelte";
+  import { createCalyphantApi, type ApiResult } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import type { LayoutData } from "./$types";
 
@@ -24,6 +26,13 @@
 
   const currentPath = $derived($page.url.pathname);
 
+  type NetworkGuardRef = {
+    reportServerError: () => void;
+  };
+
+  let guardRef = $state<NetworkGuardRef | null>(null);
+  let showRestored = $state(false);
+
   function isActive(segment: string): boolean {
     const base = `/w/${slug}/connections/${connId}`;
     if (segment === "") return currentPath === base;
@@ -34,6 +43,21 @@
   let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   let lastHeartbeat = 0;
 
+  async function guardedApiCall<T>(fn: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> {
+    try {
+      const result = await fn();
+      if (!result.ok && result.meta.status === 503) {
+        stopHeartbeat();
+        guardRef?.reportServerError();
+      }
+      return result;
+    } catch {
+      stopHeartbeat();
+      guardRef?.reportServerError();
+      return null;
+    }
+  }
+
   function startHeartbeat() {
     if (heartbeatInterval) return;
     heartbeatInterval = setInterval(async () => {
@@ -41,11 +65,7 @@
       const now = Date.now();
       if (now - lastHeartbeat < 230_000) return; // 3m50s guard
       lastHeartbeat = now;
-      try {
-        await api.engine.connections.heartbeat(connId);
-      } catch {
-        // silent — heartbeat is best-effort
-      }
+      await guardedApiCall(() => api.engine.connections.heartbeat(connId));
     }, 60_000); // check every minute, send every ~4min
   }
 
@@ -54,6 +74,24 @@
       clearInterval(heartbeatInterval);
       heartbeatInterval = null;
     }
+  }
+
+  async function handleRetry() {
+    const result = await guardedApiCall(() => api.engine.connections.get(connId));
+    if (!result) {
+      throw new Error("Connection check failed");
+    }
+
+    if (!result.ok) {
+      if (result.meta.status === 503) {
+        throw new Error("Connection still unavailable");
+      }
+      return;
+    }
+
+    lastHeartbeat = 0;
+    startHeartbeat();
+    showRestored = true;
   }
 
   onMount(() => {
@@ -160,6 +198,9 @@
   <title>{conn?.name ?? "Connection"} — Calyphant</title>
 </svelte:head>
 
+<RestoredBanner bind:visible={showRestored} />
+
+<NetworkGuard bind:this={guardRef} onRetry={handleRetry} retryLabel="Resume working">
 <div class="conn-shell">
   <!-- ── Read-only banner ── -->
   {#if isReadOnly}
@@ -277,6 +318,7 @@
     {@render children()}
   </div>
 </div>
+</NetworkGuard>
 
 <style>
   .conn-shell {
