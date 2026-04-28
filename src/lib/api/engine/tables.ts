@@ -1,27 +1,29 @@
 import type { ApiClient } from "../client";
 import type { ApiResult, RowLockHolder, TableInfo, TableRowsResponse } from "../types";
 
+export type TableFilterOperator =
+  | "eq"
+  | "neq"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "like"
+  | "ilike"
+  | "is_null"
+  | "is_not_null"
+  | "in";
+
 export interface TableQueryRequest {
-  select?: string[];
   filters?: Array<{
     column: string;
-    op:
-      | "eq"
-      | "ne"
-      | "gt"
-      | "gte"
-      | "lt"
-      | "lte"
-      | "in"
-      | "not_in"
-      | "contains"
-      | "ilike"
-      | "is_null";
+    operator: TableFilterOperator;
     value?: unknown;
   }>;
-  order_by?: Array<{ column: string; direction?: "asc" | "desc"; nulls?: "first" | "last" }>;
+  sort?: Array<{ column: string; direction?: "asc" | "desc" }>;
   limit?: number;
   offset?: number;
+  columns?: string[] | null;
 }
 
 export class TablesApi {
@@ -37,14 +39,11 @@ export class TablesApi {
     body: TableQueryRequest,
     schema_name = "public"
   ) {
-    return this.client.request<TableRowsResponse>(
-      `/tables/${connectionId}/${tableName}/rows/query`,
-      {
-        method: "POST",
-        query: { schema_name },
-        body,
-      }
-    );
+    return this.client.request<TableRowsResponse>(`/tables/${connectionId}/${tableName}/rows/query`, {
+      method: "POST",
+      query: { schema_name },
+      body,
+    });
   }
 
   streamRows(connectionId: string, tableName: string, schema_name = "public") {
@@ -54,13 +53,10 @@ export class TablesApi {
   }
 
   insertRow(connectionId: string, tableName: string, data: Record<string, unknown>) {
-    return this.client.request<Record<string, unknown>>(
-      `/tables/${connectionId}/${tableName}/rows`,
-      {
-        method: "POST",
-        body: { data },
-      }
-    );
+    return this.client.request<Record<string, unknown>>(`/tables/${connectionId}/${tableName}/rows`, {
+      method: "POST",
+      body: { data },
+    });
   }
 
   updateRow(

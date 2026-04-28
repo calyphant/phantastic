@@ -16,7 +16,10 @@ export interface ApiClientConfig {
 
 export interface RequestOptions {
   method?: HttpMethod;
-  query?: Record<string, string | number | boolean | null | undefined>;
+  query?: Record<
+    string,
+    string | number | boolean | Array<string | number | boolean> | null | undefined
+  >;
   body?: unknown;
   headers?: HeadersInit;
   signal?: AbortSignal;
@@ -170,6 +173,11 @@ export class ApiClient {
 
     Object.entries(query).forEach(([key, value]) => {
       if (value === undefined || value === null) return;
+      if (Array.isArray(value)) {
+        url.searchParams.delete(key);
+        value.forEach((entry) => url.searchParams.append(key, String(entry)));
+        return;
+      }
       url.searchParams.set(key, String(value));
     });
 

@@ -8,6 +8,13 @@ import type {
   SqlPreviewResponse,
 } from "../types";
 
+type ConfirmableQuery = {
+  schema_name?: string;
+  dry_run?: boolean;
+  confirmed?: boolean;
+  confirm_token?: string;
+};
+
 export interface CreateTableRequest {
   table_name: string;
   schema_name?: string;
@@ -16,11 +23,15 @@ export interface CreateTableRequest {
     data_type: string;
     nullable?: boolean;
     default?: string | null;
-    is_primary_key?: boolean;
+    primary_key?: boolean;
+    unique?: boolean;
+    check?: { operator: string; value?: unknown } | null;
+    references?: string | null;
     comment?: string | null;
+    vector_dimensions?: number | null;
   }>;
   if_not_exists?: boolean;
-  comment?: string | null;
+  composite_pk?: string[];
   dry_run?: boolean;
 }
 
@@ -28,12 +39,11 @@ export interface AlterColumnRequest {
   table_name: string;
   column_name: string;
   schema_name?: string;
-  rename_to?: string;
-  data_type?: string;
-  nullable?: boolean;
-  default?: string | null;
+  new_name?: string;
+  new_type?: string;
+  set_nullable?: boolean;
+  set_default?: string | null;
   drop_default?: boolean;
-  using_sql?: string;
   dry_run?: boolean;
 }
 
@@ -42,8 +52,9 @@ export interface DropColumnRequest {
   column_name: string;
   schema_name?: string;
   cascade?: boolean;
-  if_exists?: boolean;
   dry_run?: boolean;
+  confirmed?: boolean;
+  confirm_token?: string | null;
 }
 
 export class SchemaApi {
@@ -98,15 +109,10 @@ export class SchemaApi {
     });
   }
 
-  createTable(
-    connectionId: string,
-    body: CreateTableRequest
-  ): Promise<ApiResult<SqlPreviewResponse>> {
+  createTable(connectionId: string, body: CreateTableRequest): Promise<ApiResult<SqlPreviewResponse>> {
     return this.client.request(`/schema/${connectionId}/tables`, {
       method: "POST",
       body,
-      expectedStatuses: [202],
-      successLevelByStatus: { 202: "info" },
     });
   }
 
@@ -121,11 +127,7 @@ export class SchemaApi {
     );
   }
 
-  dropTable(
-    connectionId: string,
-    tableName: string,
-    query: { schema_name?: string; cascade?: boolean; if_exists?: boolean; dry_run?: boolean }
-  ) {
+  dropTable(connectionId: string, tableName: string, query: ConfirmableQuery & { cascade?: boolean }) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/tables/${tableName}`, {
       method: "DELETE",
       query,
@@ -165,16 +167,19 @@ export class SchemaApi {
     connectionId: string,
     body: {
       table_name: string;
-      index_name: string;
-      columns: string[];
       schema_name?: string;
-      method?: string;
-      unique?: boolean;
-      concurrently?: boolean;
-      where?: string | null;
-      include?: string[];
-      with_options?: Record<string, string | number | boolean>;
+      index: {
+        name: string;
+        columns: string[];
+        unique?: boolean;
+        method?: string;
+        predicate?: string | null;
+        vector_lists?: number | null;
+        vector_m?: number | null;
+        vector_ef_construction?: number | null;
+      };
       dry_run?: boolean;
+      concurrently?: boolean;
     }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes`, {
@@ -183,17 +188,7 @@ export class SchemaApi {
     });
   }
 
-  dropIndex(
-    connectionId: string,
-    indexName: string,
-    query: {
-      schema_name?: string;
-      concurrently?: boolean;
-      cascade?: boolean;
-      if_exists?: boolean;
-      dry_run?: boolean;
-    }
-  ) {
+  dropIndex(connectionId: string, indexName: string, query: ConfirmableQuery) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes/${indexName}`, {
       method: "DELETE",
       query,
@@ -203,17 +198,15 @@ export class SchemaApi {
   addForeignKey(
     connectionId: string,
     body: {
-      table_name: string;
+      table: string;
+      name: string;
       columns: string[];
-      referred_table: string;
-      referred_columns: string[];
-      schema_name?: string;
-      referred_schema?: string;
-      constraint_name?: string;
+      ref_table: string;
+      ref_columns: string[];
       on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
       on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-      deferrable?: boolean;
-      initially_deferred?: boolean;
+      schema_name?: string;
+      ref_schema?: string | null;
       dry_run?: boolean;
     }
   ) {
@@ -226,11 +219,11 @@ export class SchemaApi {
   addCheckConstraint(
     connectionId: string,
     body: {
-      table_name: string;
-      expression: string;
+      table: string;
+      name: string;
+      column_name: string;
+      constraint: { operator: string; value?: unknown };
       schema_name?: string;
-      constraint_name?: string;
-      no_inherit?: boolean;
       dry_run?: boolean;
     }
   ) {
@@ -243,10 +236,10 @@ export class SchemaApi {
   addUniqueConstraint(
     connectionId: string,
     body: {
-      table_name: string;
+      table: string;
+      name: string;
       columns: string[];
       schema_name?: string;
-      constraint_name?: string;
       dry_run?: boolean;
     }
   ) {
@@ -260,11 +253,12 @@ export class SchemaApi {
     connectionId: string,
     constraintName: string,
     body: {
-      table_name: string;
+      table: string;
       schema_name?: string;
       cascade?: boolean;
-      if_exists?: boolean;
       dry_run?: boolean;
+      confirmed?: boolean;
+      confirm_token?: string | null;
     }
   ) {
     return this.client.request<SqlPreviewResponse>(
@@ -285,10 +279,9 @@ export class SchemaApi {
   createEnum(
     connectionId: string,
     body: {
-      enum_name: string;
+      name: string;
       values: string[];
       schema_name?: string;
-      if_not_exists?: boolean;
       dry_run?: boolean;
     }
   ) {
@@ -304,9 +297,8 @@ export class SchemaApi {
     body: {
       value: string;
       schema_name?: string;
-      before?: string;
-      after?: string;
-      if_not_exists?: boolean;
+      before?: string | null;
+      after?: string | null;
       dry_run?: boolean;
     }
   ) {
@@ -330,7 +322,13 @@ export class SchemaApi {
   dropEnum(
     connectionId: string,
     enumName: string,
-    body: { schema_name?: string; if_exists?: boolean; cascade?: boolean; dry_run?: boolean }
+    body: {
+      schema_name?: string;
+      cascade?: boolean;
+      dry_run?: boolean;
+      confirmed?: boolean;
+      confirm_token?: string | null;
+    }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums/${enumName}`, {
       method: "DELETE",

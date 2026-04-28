@@ -21,6 +21,22 @@ export class ConnectionApi {
     return this.client.request("/connections/test", { method: "POST", body: { url } });
   }
 
+  async testStrict(url: string) {
+    const result = await this.test(url);
+    if (!result.ok) return result;
+    if (result.data.success) return result;
+
+    return {
+      ok: false as const,
+      level: "error" as const,
+      error: {
+        error: result.data.error ?? "Connection test failed.",
+        code: "HTTP_ERROR",
+      },
+      meta: result.meta,
+    };
+  }
+
   create(input: {
     url: string;
     name: string;
