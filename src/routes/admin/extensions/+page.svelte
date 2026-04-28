@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import type { AdminExtensionsRecalculateResponse } from "$lib/api";
 
   const api = createCalyphantApi({});
 
@@ -168,6 +169,10 @@
 
   let statsSummary = $state<{ users: number; connections: number } | null>(null);
   let statsError = $state("");
+  let forceRefreshExternal = $state(false);
+  let recalculating = $state(false);
+  let recalcError = $state("");
+  let recalcResult = $state<AdminExtensionsRecalculateResponse | null>(null);
 
   async function loadAdminStatsSummary() {
     const res = await api.platform.admin.stats();
@@ -184,6 +189,29 @@
   onMount(() => {
     loadAdminStatsSummary();
   });
+
+  async function recalculateCatalogue() {
+    recalculating = true;
+    recalcError = "";
+    const res = await api.platform.admin.recalculateExtensionsCatalogue({
+      force_refresh_external: forceRefreshExternal,
+    });
+    if (res.ok) {
+      recalcResult = res.data;
+      recalculating = false;
+      return;
+    }
+    const detail =
+      typeof res.error.detail === "string"
+        ? res.error.detail
+        : res.error.detail != null
+          ? JSON.stringify(res.error.detail)
+          : "";
+    recalcError = detail || res.error.error || "Recalculation failed.";
+    recalcResult = null;
+    recalculating = false;
+    return;
+  }
 </script>
 
 <svelte:head>
@@ -208,6 +236,39 @@
       {/if}
     </div>
   </header>
+
+  <section class="action-card">
+    <div>
+      <h2 class="action-card__title">Recalculate extension catalogue</h2>
+      <p class="action-card__sub">
+        Sync curated metadata without restarting services. Use external refresh only when operators
+        explicitly want provider metadata re-fetch.
+      </p>
+    </div>
+    <div class="action-card__controls">
+      <label class="refresh-toggle">
+        <input type="checkbox" bind:checked={forceRefreshExternal} />
+        <span>Force external metadata refresh</span>
+      </label>
+      <button class="btn-recalc" onclick={recalculateCatalogue} type="button" disabled={recalculating}>
+        {#if recalculating}
+          Recalculating…
+        {:else}
+          Recalculate now
+        {/if}
+      </button>
+    </div>
+    {#if recalcError}
+      <p class="action-card__error">{recalcError}</p>
+    {:else if recalcResult}
+      <p class="action-card__ok">
+        Seeded now: <strong>{recalcResult.seeded_now}</strong> · Total entries:
+        <strong>{recalcResult.total_entries}</strong> · Refreshed:
+        <strong>{recalcResult.refreshed}</strong> · External mode:
+        <strong>{recalcResult.force_refresh_external ? "on" : "off"}</strong>
+      </p>
+    {/if}
+  </section>
 
   <!-- Search + Category filter -->
   <div class="toolbar">
@@ -334,6 +395,65 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+  }
+
+  .action-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .action-card__title {
+    margin: 0 0 0.2rem;
+    font-size: 0.95rem;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+  .action-card__sub {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+  .action-card__controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .refresh-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+  }
+  .btn-recalc {
+    border: 1px solid var(--border-strong);
+    background: color-mix(in oklab, var(--brand) 12%, var(--surface));
+    color: var(--text-primary);
+    border-radius: var(--radius-md);
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-recalc:disabled {
+    opacity: 0.65;
+    cursor: progress;
+  }
+  .action-card__ok {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--success);
+  }
+  .action-card__error {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--error);
   }
 
   .search-wrap {

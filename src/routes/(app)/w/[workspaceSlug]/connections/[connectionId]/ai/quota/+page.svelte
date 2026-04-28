@@ -50,12 +50,12 @@
   }
 
   // ── Tier info ──
-  const tierMeta: Record<string, { label: string; color: string; requests: number | "unlimited"; description: string }> = {
+  const tierMeta: Record<string, { label: string; color: string; requests: number | "custom"; description: string }> = {
     explorer:   { label: "Explorer",   color: "var(--text-muted)",  requests: 20,          description: "Free tier — great for getting started." },
     builder:    { label: "Builder",    color: "var(--success)",     requests: 200,          description: "Solo builders & indie hackers." },
     team:       { label: "Team",       color: "var(--brand)",       requests: 1000,         description: "Small teams who ship fast." },
     mega_team:  { label: "Mega Team",  color: "var(--pulse)",       requests: 5000,         description: "Growing orgs with heavy AI usage." },
-    enterprise: { label: "Enterprise", color: "var(--warning)",     requests: "unlimited",  description: "No limits. Full power." },
+    enterprise: { label: "Enterprise", color: "var(--warning)",     requests: "custom",  description: "Custom quota. Full power." },
   };
 
   // ── Derived ──
@@ -176,8 +176,8 @@
           <div class="unlimited-display">
             <div class="unlimited-display__symbol">∞</div>
             <div class="unlimited-display__text">
-              <p class="unlimited-display__label">Unlimited requests</p>
-              <p class="unlimited-display__sub">No daily cap on your plan. Generate as much as you need.</p>
+              <p class="unlimited-display__label">Custom requests</p>
+              <p class="unlimited-display__sub">Your plan uses custom quota settings managed by your organization.</p>
             </div>
           </div>
         {:else}
@@ -316,7 +316,7 @@
                   {/if}
                 </div>
                 <span class="tier-row__requests">
-                  {meta.requests === "unlimited" ? "∞ unlimited" : `${meta.requests.toLocaleString()} / day`}
+                  {meta.requests === "custom" ? "Custom" : `${meta.requests.toLocaleString()} / day`}
                 </span>
               </div>
             {/each}

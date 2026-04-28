@@ -14,6 +14,7 @@
   let extensions     = $state<ExtensionInfo[]>([]);
   let loading        = $state(true);
   let error          = $state("");
+  let totalAvailable = $state(0);
   let search         = $state("");
   let filterCategory = $state<string>("all");
   let filterStatus   = $state<"all" | "installed" | "available">("all");
@@ -67,8 +68,15 @@
     const r = await api.engine.extensions.list(connId);
     if (r.ok) {
       extensions = r.data.extensions;
+      totalAvailable = r.data.total_available;
     } else {
-      error = r.error.error ?? "Failed to load extensions.";
+      const detail =
+        typeof r.error.detail === "string"
+          ? r.error.detail
+          : r.error.detail != null
+            ? JSON.stringify(r.error.detail)
+            : "";
+      error = detail || r.error.error || "Failed to load extensions.";
     }
     loading = false;
   }
@@ -85,7 +93,7 @@
       list = list.filter(e =>
         e.name.toLowerCase().includes(q) ||
         e.display_name.toLowerCase().includes(q) ||
-        e.description.toLowerCase().includes(q)
+        (e.description ?? "").toLowerCase().includes(q)
       );
     }
 
@@ -93,7 +101,7 @@
   });
 
   const installedCount  = $derived(extensions.filter(e => e.installed).length);
-  const availableCount  = $derived(extensions.filter(e => !e.installed).length);
+  const availableCount  = $derived(Math.max(totalAvailable - installedCount, 0));
 
   function openEnable(ext: ExtensionInfo) {
     if (ext.requires_superuser) {
