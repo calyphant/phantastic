@@ -1,4 +1,11 @@
-import type { ApiError, ApiResult, ApiSuccess, HttpMethod, ResponseMeta } from './types';
+import type {
+  ApiError,
+  ApiResult,
+  ApiSuccess,
+  HttpMethod,
+  MessageLevel,
+  ResponseMeta,
+} from "./types";
 
 export interface ApiClientConfig {
   baseUrl: string;
@@ -13,17 +20,19 @@ export interface RequestOptions {
   body?: unknown;
   headers?: HeadersInit;
   signal?: AbortSignal;
-  responseType?: 'json' | 'text' | 'blob' | 'void';
+  responseType?: "json" | "text" | "blob" | "void";
+  expectedStatuses?: number[];
+  successLevelByStatus?: Partial<Record<number, Exclude<MessageLevel, "error">>>;
 }
 
 export class ApiClient {
   private baseUrl: string;
-  private getAccessToken?: ApiClientConfig['getAccessToken'];
+  private getAccessToken?: ApiClientConfig["getAccessToken"];
   private fetchImpl: typeof fetch;
   private defaultHeaders?: HeadersInit;
 
   constructor(config: ApiClientConfig) {
-    this.baseUrl = config.baseUrl.replace(/\/$/, '');
+    this.baseUrl = config.baseUrl.replace(/\/$/, "");
     this.getAccessToken = config.getAccessToken;
     this.defaultHeaders = config.defaultHeaders;
     this.fetchImpl = config.fetchImpl ?? fetch;
@@ -36,10 +45,10 @@ export class ApiClient {
   async requestRaw(path: string, options: RequestOptions = {}): Promise<Response> {
     const { url, headers } = this.buildRequest(path, options);
     return this.fetchImpl(url, {
-      method: options.method ?? 'GET',
+      method: options.method ?? "GET",
       headers,
       body: this.serializeBody(options.body),
-      signal: options.signal
+      signal: options.signal,
     });
   }
 
@@ -47,53 +56,82 @@ export class ApiClient {
     const { url, headers } = this.buildRequest(path, options);
 
     const response = await this.fetchImpl(url, {
-      method: options.method ?? 'GET',
+      method: options.method ?? "GET",
       headers,
       body: this.serializeBody(options.body),
-      signal: options.signal
+      signal: options.signal,
     });
 
     const meta: ResponseMeta = {
       status: response.status,
-      requestId: response.headers.get('X-Request-ID') ?? undefined,
-      processTimeMs: response.headers.get('X-Process-Time') ?? undefined,
-      contentType: response.headers.get('content-type'),
-      headers: response.headers
+      requestId: response.headers.get("X-Request-ID") ?? undefined,
+      processTimeMs: response.headers.get("X-Process-Time") ?? undefined,
+      contentType: response.headers.get("content-type"),
+      headers: response.headers,
     };
 
-    if (response.ok) {
-      if (options.responseType === 'void' || response.status === 204) {
-        return { ok: true, level: 'success', data: undefined as T, meta };
+    const statusOk = options.expectedStatuses
+      ? options.expectedStatuses.includes(response.status)
+      : response.ok;
+
+    if (statusOk) {
+      if (options.responseType === "void" || response.status === 204) {
+        return {
+          ok: true,
+          level: this.resolveSuccessLevel(response.status, options),
+          data: undefined as T,
+          meta,
+        };
       }
 
-      if (options.responseType === 'text') {
-        return { ok: true, level: 'success', data: (await response.text()) as T, meta };
+      if (options.responseType === "text") {
+        return {
+          ok: true,
+          level: this.resolveSuccessLevel(response.status, options),
+          data: (await response.text()) as T,
+          meta,
+        };
       }
 
-      if (options.responseType === 'blob') {
-        return { ok: true, level: 'success', data: (await response.blob()) as T, meta };
+      if (options.responseType === "blob") {
+        return {
+          ok: true,
+          level: this.resolveSuccessLevel(response.status, options),
+          data: (await response.blob()) as T,
+          meta,
+        };
       }
 
       const data = await response.json();
-      const level: ApiSuccess<T>['level'] = response.status === 202 ? 'info' : 'success';
-      return { ok: true, level, data, meta };
+      return { ok: true, level: this.resolveSuccessLevel(response.status, options), data, meta };
     }
 
     let error: ApiError;
     try {
       error = (await response.json()) as ApiError;
     } catch {
-      error = { error: response.statusText || 'Request failed', code: 'HTTP_ERROR' };
+      error = { error: response.statusText || "Request failed", code: "HTTP_ERROR" };
     }
 
-    return { ok: false, level: 'error', error, meta };
+    return { ok: false, level: "error", error, meta };
+  }
+
+  private resolveSuccessLevel(
+    status: number,
+    options: RequestOptions
+  ): ApiSuccess<unknown>["level"] {
+    const mapped = options.successLevelByStatus?.[status];
+    if (mapped) return mapped;
+    if (status === 202) return "info";
+    if (status === 206 || status === 207) return "warning";
+    return "success";
   }
 
   private serializeBody(body: unknown): BodyInit | undefined {
     if (body == null) return undefined;
     if (body instanceof FormData) return body;
     if (body instanceof Blob) return body;
-    if (typeof body === 'string') return body;
+    if (typeof body === "string") return body;
     return JSON.stringify(body);
   }
 
@@ -101,8 +139,16 @@ export class ApiClient {
     const url = this.withQuery(path, options.query);
     const headers = new Headers(this.defaultHeaders);
 
-    if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/json');
+    if (
+      !(options.body instanceof FormData) &&
+      !headers.has("Content-Type") &&
+      options.body != null
+    ) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    if (!headers.has("Accept")) {
+      headers.set("Accept", options.responseType === "text" ? "text/plain" : "*/*");
     }
 
     if (options.headers) {
@@ -110,15 +156,15 @@ export class ApiClient {
     }
 
     const token = this.getAccessToken?.();
-    if (token && !headers.has('Authorization')) {
-      headers.set('Authorization', `Bearer ${token}`);
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
     }
 
     return { url, headers };
   }
 
-  private withQuery(path: string, query?: RequestOptions['query']): string {
-    const normalized = path.startsWith('/') ? path : `/${path}`;
+  private withQuery(path: string, query?: RequestOptions["query"]): string {
+    const normalized = path.startsWith("/") ? path : `/${path}`;
     const url = new URL(`${this.baseUrl}${normalized}`);
     if (!query) return url.toString();
 

@@ -22,6 +22,8 @@ export class BackupsApi {
     }>(`/backups/${connectionId}`, {
       method: "POST",
       body,
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
     });
   }
 

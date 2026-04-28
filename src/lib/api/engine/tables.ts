@@ -1,6 +1,29 @@
 import type { ApiClient } from "../client";
 import type { ApiResult, RowLockHolder, TableInfo, TableRowsResponse } from "../types";
 
+export interface TableQueryRequest {
+  select?: string[];
+  filters?: Array<{
+    column: string;
+    op:
+      | "eq"
+      | "ne"
+      | "gt"
+      | "gte"
+      | "lt"
+      | "lte"
+      | "in"
+      | "not_in"
+      | "contains"
+      | "ilike"
+      | "is_null";
+    value?: unknown;
+  }>;
+  order_by?: Array<{ column: string; direction?: "asc" | "desc"; nulls?: "first" | "last" }>;
+  limit?: number;
+  offset?: number;
+}
+
 export class TablesApi {
   constructor(private client: ApiClient) {}
 
@@ -11,7 +34,7 @@ export class TablesApi {
   queryRows(
     connectionId: string,
     tableName: string,
-    body: Record<string, unknown>,
+    body: TableQueryRequest,
     schema_name = "public"
   ) {
     return this.client.request<TableRowsResponse>(
@@ -201,7 +224,12 @@ export class TablesApi {
   ) {
     return this.client.request<{ chunk_index: number; inserted: number; status: "accepted" }>(
       `/tables/${connectionId}/import/chunk`,
-      { method: "POST", body }
+      {
+        method: "POST",
+        body,
+        expectedStatuses: [202],
+        successLevelByStatus: { 202: "info" },
+      }
     );
   }
 
