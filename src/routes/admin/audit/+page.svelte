@@ -330,7 +330,6 @@
   .log-row__inner:hover { background: var(--surface-subtle); }
 
   .log-time { font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); }
-  .log-action { }
   .log-resource { display: flex; align-items: center; gap: 6px; }
   .log-resource__type { font-size: 0.75rem; color: var(--text-secondary); }
   .log-resource__id { font-size: 0.6875rem; color: var(--text-muted); font-family: var(--font-mono); }

@@ -106,7 +106,7 @@
   }
 
   // ── Run single check ───────────────────────────────────────────────────────
-  async function runSingleCheck(checkId: string) {
+  async function runSingleCheck(checkId: KnownCheckId) {
     const validation = api.platform.admin.validateDiagnosticsCheckId(checkId);
     if (!validation.valid) {
       singleError = { ...singleError, [checkId]: validation.errors.join(", ") };
@@ -161,7 +161,7 @@
   }
 
   // ── Get the most relevant result for a check ───────────────────────────────
-  function getCheckDisplay(checkId: string): DiagCheck | null {
+  function getCheckDisplay(checkId: KnownCheckId): DiagCheck | null {
     return singleResults[checkId] ?? overview?.checks.find((c) => c.check_id === checkId) ?? null;
   }
 
@@ -887,6 +887,7 @@
     margin: 0 0 2px;
     line-height: 1.3;
     overflow: hidden;
+    line-clamp: 2;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
