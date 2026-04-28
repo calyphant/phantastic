@@ -52,6 +52,56 @@ export interface ResponseMeta {
 
 export type MessageLevel = "success" | "info" | "warning" | "error";
 
+export type DiagnosticStatus = MessageLevel;
+
+export interface AdminDiagnosticCheck {
+  check_id: string;
+  status: DiagnosticStatus;
+  message: string;
+  duration_ms: number;
+  details: Record<string, unknown>;
+}
+
+export interface AdminDiagnosticsOverviewResponse {
+  overall_status: DiagnosticStatus;
+  generated_at: string;
+  checks: AdminDiagnosticCheck[];
+}
+
+export interface AdminDiagnosticsSingleResponse extends AdminDiagnosticCheck {}
+
+export type AdminDiagnosticsFailureKind =
+  | "not_found"
+  | "insufficient_privileges"
+  | "validation_error"
+  | "unknown";
+
+export type DiagnosticsHandshakeWarningCode =
+  | "missing_generated_at"
+  | "invalid_generated_at"
+  | "missing_overall_status"
+  | "invalid_overall_status"
+  | "checks_not_array"
+  | "invalid_check_id"
+  | "invalid_check_status"
+  | "invalid_check_message"
+  | "invalid_check_duration"
+  | "missing_check_details"
+  | "non_object_check_details"
+  | "content_type_mismatch"
+  | "missing_content_type_header";
+
+export interface DiagnosticsHandshakeWarning {
+  code: DiagnosticsHandshakeWarningCode;
+  message: string;
+  path: string;
+}
+
+export interface DiagnosticsHandshakeReport {
+  valid: boolean;
+  warnings: DiagnosticsHandshakeWarning[];
+}
+
 export interface ApiSuccess<T> {
   ok: true;
   level: Exclude<MessageLevel, "error">;
