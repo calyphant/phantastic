@@ -1,3 +1,4 @@
+import { PUBLIC_API_BASE_URL } from "$env/static/public";
 import type {
   ApiError,
   ApiResult,
@@ -9,7 +10,7 @@ import type {
 } from "./types";
 
 export interface ApiClientConfig {
-  baseUrl: string;
+  baseUrl?: string;
   getAccessToken?: () => string | null | undefined;
   defaultHeaders?: HeadersInit;
   fetchImpl?: typeof fetch;
@@ -41,8 +42,16 @@ export class ApiClient {
   private timeoutMs?: number;
   private retryPolicy?: RetryPolicy;
 
-  constructor(config: ApiClientConfig) {
-    this.baseUrl = config.baseUrl.replace(/\/$/, "");
+  constructor(config: ApiClientConfig = {}) {
+    let base = (config.baseUrl ?? "/api/v1").replace(/\/$/, "");
+    if (base.startsWith("/")) {
+      const publicBase = PUBLIC_API_BASE_URL.replace(/\/$/, "");
+      base = `${publicBase}${base}`;
+    } else if (!base.startsWith("http")) {
+      const publicBase = PUBLIC_API_BASE_URL.replace(/\/$/, "");
+      base = `${publicBase}/${base}`;
+    }
+    this.baseUrl = base;
     this.getAccessToken = config.getAccessToken;
     this.defaultHeaders = config.defaultHeaders;
     this.fetchImpl = config.fetchImpl ?? fetch;

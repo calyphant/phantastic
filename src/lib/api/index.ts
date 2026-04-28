@@ -69,7 +69,7 @@ export function createCalyphantApi(config: ApiClientConfig) {
       },
     },
     platform: {
-      system: new SystemApi(client),
+      system: new SystemApi(new ApiClient({ ...config, baseUrl: "/" })),
       monitoring: new MonitoringApi(client),
       billing: new BillingApi(client),
       notifications: new NotificationsApi(client),

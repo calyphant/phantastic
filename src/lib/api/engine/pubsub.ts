@@ -1,3 +1,4 @@
+import { PUBLIC_API_BASE_URL } from "$env/static/public";
 import type { SignalEvent } from "../types";
 
 export interface WorkspaceSocketOptions {
@@ -190,7 +191,18 @@ export class WorkspacePubSub {
   }
 
   private buildBaseWsUrl(baseWsUrl: string): string {
-    const trimmed = baseWsUrl.replace(/\/$/, "");
+    let trimmed = baseWsUrl.replace(/\/$/, "");
+    if (trimmed.startsWith("/")) {
+      const publicBase = PUBLIC_API_BASE_URL.replace(/\/$/, "");
+      trimmed = `${publicBase}${trimmed}`;
+    } else if (!trimmed.startsWith("ws") && !trimmed.startsWith("http")) {
+      const publicBase = PUBLIC_API_BASE_URL.replace(/\/$/, "");
+      trimmed = `${publicBase}/${trimmed}`;
+    }
+    
+    // Replace http:// or https:// with ws:// or wss://
+    trimmed = trimmed.replace(/^http:\/\//i, "ws://").replace(/^https:\/\//i, "wss://");
+    
     if (/\/api\/v1$/i.test(trimmed)) return trimmed;
     return `${trimmed}/api/v1`;
   }
