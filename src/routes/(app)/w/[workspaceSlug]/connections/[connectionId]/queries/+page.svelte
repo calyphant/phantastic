@@ -10,6 +10,7 @@
     QueryHistoryItem,
     Connection,
     ExplainSqlResponse,
+    ExplainAiSqlResponse,
   } from "$lib/api";
 
   // ── API + page context ────────────────────────────────────────────────────
@@ -30,6 +31,7 @@
   let currentPid = $state<number | null>(null);
   let result = $state<QueryExecutionResult | null>(null);
   let explainResult = $state<ExplainSqlResponse | null>(null);
+  let explainAiResult = $state<ExplainAiSqlResponse | null>(null);
   let streamRows = $state<Record<string, unknown>[]>([]);
   let streamColumns = $state<string[]>([]);
   let streamDone = $state(false);
@@ -37,11 +39,16 @@
   let streamAbort = $state<AbortController | null>(null);
   let duration = $state<number | null>(null);
   let runError = $state("");
+  let activeExplainAction = $state<"db" | "ai" | null>(null);
 
   // ── Explain options ───────────────────────────────────────────────────────
   let explainAnalyze = $state(false);
   let explainBuffers = $state(false);
   let showExplainOptions = $state(true);
+  let explainAiThinking = $state(false);
+  let explainAiExpanded = $state(false);
+  let showAiPayload = $state(false);
+  let aiUnavailable = $state(false);
 
   // ── Save dialog ───────────────────────────────────────────────────────────
   let showSaveDialog = $state(false);
@@ -69,7 +76,7 @@
   let confirmClearHistory = $state(false);
 
   // ── Result view ───────────────────────────────────────────────────────────
-  type ResultTab = "table" | "json" | "explain" | "stream";
+  type ResultTab = "table" | "json" | "explain" | "explain_ai" | "stream";
   let resultTab = $state<ResultTab>("table");
   let rowLimit = $state(1000);
 
@@ -100,8 +107,10 @@
     runMode === "stream" ? streamColumns : result?.columns ?? []
   );
   const hasResult = $derived(
-    result !== null || explainResult !== null || streamRows.length > 0
+    result !== null || explainResult !== null || explainAiResult !== null || streamRows.length > 0
   );
+  const explainEligibility = $derived(api.engine.query.getExplainEligibility(sql));
+  const canRunDbExplain = $derived(explainEligibility.isDmlExplainable);
 
   // ── Run SQL ───────────────────────────────────────────────────────────────
   async function runSQL() {
@@ -110,6 +119,8 @@
     runError = "";
     result = null;
     explainResult = null;
+    explainAiResult = null;
+    showAiPayload = false;
     streamRows = [];
     streamColumns = [];
     streamDone = false;
@@ -148,6 +159,11 @@
       running = true;
       const start = Date.now();
       try {
+        if (!canRunDbExplain) {
+          runError = explainEligibility.reason ?? "DB EXPLAIN is only available for DML statements.";
+          return;
+        }
+        activeExplainAction = "db";
         const res = await api.engine.query.explain(connId, {
           sql: query,
           analyze: explainAnalyze,
@@ -163,6 +179,7 @@
       } catch {
         runError = "Network error.";
       } finally {
+        activeExplainAction = null;
         running = false;
       }
     } else if (runMode === "stream") {
@@ -220,6 +237,49 @@
     }
   }
 
+  async function runExplainWithAi() {
+    const query = sql.trim();
+    if (!query || running || streaming) return;
+    runError = "";
+    result = null;
+    explainResult = null;
+    explainAiResult = null;
+    duration = null;
+    running = true;
+    activeExplainAction = "ai";
+    const start = Date.now();
+    try {
+      const validation = api.engine.query.validateExplainAiInput({
+        sql: query,
+        use_thinking_model: explainAiThinking,
+      });
+      if (!validation.valid) {
+        runError = validation.errors.join(" ");
+        return;
+      }
+
+      const res = await api.engine.query.explainAi(connId, {
+        sql: query,
+        use_thinking_model: explainAiThinking,
+      });
+      duration = Date.now() - start;
+      if (res.ok) {
+        explainAiResult = res.data;
+        resultTab = "explain_ai";
+        aiUnavailable = false;
+        explainAiExpanded = false;
+      } else {
+        runError = res.error.error ?? "AI explain failed.";
+        aiUnavailable = res.meta.status === 503;
+      }
+    } catch {
+      runError = "Network error.";
+    } finally {
+      activeExplainAction = null;
+      running = false;
+    }
+  }
+
   async function cancelQuery() {
     if (streamAbort) {
       streamAbort.abort();
@@ -235,6 +295,7 @@
     streaming = false;
     running = false;
     currentPid = null;
+    activeExplainAction = null;
   }
 
   // ── Keyboard shortcut ─────────────────────────────────────────────────────
@@ -575,6 +636,11 @@
             {/if}
           </div>
         {/if}
+        {#if !canRunDbExplain}
+          <span class="explain-warn explain-warn--hard">
+            Native EXPLAIN disabled: {explainEligibility.reason ?? "Only DML statements are supported."}
+          </span>
+        {/if}
       {/if}
 
       <!-- Row limit (execute mode) -->
@@ -595,7 +661,13 @@
       {#if running || streaming}
         <div class="running-indicator">
           <span class="run-dot"></span>
-          {streaming ? `${streamCount} rows streamed` : "Running…"}
+          {#if streaming}
+            {streamCount} rows streamed
+          {:else if activeExplainAction === "ai"}
+            Explaining with AI…
+          {:else}
+            Running…
+          {/if}
         </div>
       {/if}
     </div>
@@ -660,6 +732,34 @@
             <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor"/>
           </svg>
           Cancel
+        </button>
+      {:else if runMode === "explain"}
+        <label class="ai-thinking-toggle" title="Use a deeper reasoning model for AI explain">
+          <input type="checkbox" bind:checked={explainAiThinking} disabled={aiUnavailable} />
+          Deeper reasoning mode
+        </label>
+        <button
+          class="btn btn-run btn-sm"
+          onclick={runSQL}
+          disabled={!sql.trim() || !canRunDbExplain}
+          title={!canRunDbExplain ? (explainEligibility.reason ?? "Only DML can be explained natively.") : "Database EXPLAIN"}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path d="M2 3h8M2 6h5M2 9h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            <path d="M9 7.5l2 1.5-2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Explain Plan
+        </button>
+        <button
+          class="btn btn-ai btn-sm"
+          onclick={runExplainWithAi}
+          disabled={!sql.trim() || aiUnavailable}
+          title={aiUnavailable ? "AI is currently unavailable" : "AI plain-English explanation"}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path d="M6 1.5l1.2 2.3 2.6.4-1.9 1.8.5 2.5L6 7.3 3.6 8.5l.5-2.5L2.2 4.2l2.6-.4L6 1.5z" fill="currentColor"/>
+          </svg>
+          Explain with AI
         </button>
       {:else}
         <button
@@ -741,12 +841,23 @@
                 JSON
               </button>
             {/if}
-            {#if runMode === "explain" && explainResult}
-              <button
-                class="result-tab result-tab--active"
-              >
-                Query Plan
-              </button>
+            {#if runMode === "explain" && (explainResult || explainAiResult)}
+              {#if explainResult}
+                <button
+                  class="result-tab {resultTab === 'explain' ? 'result-tab--active' : ''}"
+                  onclick={() => (resultTab = "explain")}
+                >
+                  Query Plan
+                </button>
+              {/if}
+              {#if explainAiResult}
+                <button
+                  class="result-tab result-tab--ai {resultTab === 'explain_ai' ? 'result-tab--active' : ''}"
+                  onclick={() => (resultTab = "explain_ai")}
+                >
+                  AI Explain
+                </button>
+              {/if}
             {/if}
             {#if runMode === "stream"}
               <button class="result-tab result-tab--active">
@@ -847,11 +958,36 @@
               <pre class="json-block">{JSON.stringify(result.rows, null, 2)}</pre>
             </div>
 
-          {:else if runMode === "explain" && explainResult}
+          {:else if resultTab === "explain" && runMode === "explain" && explainResult}
             <div class="explain-wrap">
               <div class="explain-text">
                 <pre class="explain-plan-text">{explainResult.text_plan ?? JSON.stringify(explainResult.plan, null, 2)}</pre>
               </div>
+            </div>
+
+          {:else if resultTab === "explain_ai" && runMode === "explain" && explainAiResult}
+            <div class="explain-ai">
+              <div class="explain-ai__head">
+                <span class="meta-chip meta-chip--ai">AI Explain</span>
+                {#if explainAiThinking}
+                  <span class="meta-chip">Deeper reasoning mode</span>
+                {/if}
+                <span class="meta-chip">Model: {explainAiResult.model}</span>
+                <button class="meta-btn" onclick={() => (explainAiExpanded = !explainAiExpanded)}>
+                  {explainAiExpanded ? "Collapse" : "Expand"}
+                </button>
+                {#if explainAiResult.payload}
+                  <button class="meta-btn" onclick={() => (showAiPayload = !showAiPayload)}>
+                    {showAiPayload ? "Hide debug payload" : "Show debug payload"}
+                  </button>
+                {/if}
+              </div>
+              <p class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
+                {explainAiResult.explanation}
+              </p>
+              {#if showAiPayload && explainAiResult.payload}
+                <pre class="json-block">{JSON.stringify(explainAiResult.payload, null, 2)}</pre>
+              {/if}
             </div>
 
           {:else if runMode === "stream"}
@@ -910,7 +1046,13 @@
             </svg>
           </div>
           <p>
-            {runMode === "stream" ? `Streaming rows — ${streamCount} so far` : "Running your query…"}
+            {#if runMode === "stream"}
+              Streaming rows — {streamCount} so far
+            {:else if activeExplainAction === "ai"}
+              Generating AI explanation…
+            {:else}
+              Running your query…
+            {/if}
           </p>
           <p class="running-result__sub">
             {runMode === "stream" ? "Cancel to stop." : `Times out after ${tierTimeoutSeconds()}s.`}
@@ -1207,6 +1349,14 @@
     padding-left: 0.625rem;
   }
 
+  .explain-warn--hard {
+    border-left-color: var(--warning-border);
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-sm);
+    padding: 3px 8px;
+  }
+
   /* Explain opts toggle button */
   .explain-opts-toggle {
     display: inline-flex;
@@ -1431,6 +1581,28 @@
   }
   .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
 
+  .btn-ai {
+    background: var(--info-subtle);
+    color: var(--info);
+    border-color: var(--info-border);
+    font-weight: 600;
+  }
+  .btn-ai:hover:not(:disabled) { background: color-mix(in oklab, var(--info) 15%, transparent); }
+
+  .ai-thinking-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 4px 8px;
+    background: var(--surface);
+  }
+
+  .ai-thinking-toggle input { accent-color: var(--info); }
+
   .kbd {
     font-size: 0.5625rem;
     background: rgba(255,255,255,0.2);
@@ -1553,6 +1725,7 @@
 
   .result-tab:hover { color: var(--text-primary); }
   .result-tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+  .result-tab--ai.result-tab--active { color: var(--info); border-bottom-color: var(--info); }
 
   .result-tab__count {
     font-family: var(--font-mono);
@@ -1600,6 +1773,12 @@
     background: var(--brand-subtle);
     border-color: var(--brand-border);
     color: var(--brand);
+  }
+
+  .meta-chip--ai {
+    background: var(--info-subtle);
+    border-color: var(--info-border);
+    color: var(--info);
   }
 
   .live-dot {
@@ -1738,6 +1917,38 @@
     color: var(--text-primary);
     margin: 0;
     white-space: pre;
+  }
+
+  .explain-ai {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+    overflow: auto;
+  }
+
+  .explain-ai__head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .explain-ai__text {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.7;
+    color: var(--text-primary);
+    max-height: 220px;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
+  }
+
+  .explain-ai__text--expanded {
+    max-height: none;
+    overflow: visible;
+    mask-image: none;
   }
 
   /* Stream waiting */

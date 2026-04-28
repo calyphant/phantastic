@@ -118,6 +118,23 @@ export interface ApiFailure {
 
 export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
 
+export type SqlStatementType =
+  | "select"
+  | "insert"
+  | "update"
+  | "delete"
+  | "merge"
+  | "values"
+  | "with"
+  | "ddl"
+  | "unknown";
+
+export interface ExplainEligibility {
+  statementType: SqlStatementType;
+  isDmlExplainable: boolean;
+  reason?: string;
+}
+
 export interface RetryPolicy {
   attempts?: number;
   baseDelayMs?: number;

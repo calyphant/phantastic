@@ -4,9 +4,11 @@ import type {
   ApiError,
   ApiFailure,
   ApiResult,
+  ExplainEligibility,
   QueryExecutionResult,
   QueryHistoryItem,
   SavedQuery,
+  SqlStatementType,
   SseChunkEvent,
 } from "../types";
 
@@ -30,6 +32,17 @@ export interface ExplainSqlResponse {
   plan: Record<string, unknown> | Array<Record<string, unknown>>;
   text_plan: string | null;
   analyzed: boolean;
+}
+
+export interface ExplainAiSqlRequest {
+  sql: string;
+  use_thinking_model?: boolean;
+}
+
+export interface ExplainAiSqlResponse {
+  model: string;
+  payload: Record<string, unknown> | null;
+  explanation: string;
 }
 
 export interface DescribeSqlResponse {
@@ -224,6 +237,79 @@ export class QueryApi {
     };
   }
 
+  async explainAi(
+    connectionId: string,
+    body: ExplainAiSqlRequest
+  ): Promise<ApiResult<ExplainAiSqlResponse>> {
+    const result = await this.client.request<ExplainAiSqlResponse>(`/query/${connectionId}/explain-ai`, {
+      method: "POST",
+      body,
+    });
+
+    if (result.ok) return result;
+
+    const detail = this.extractDetailMessage(result.error.detail);
+    const status = result.meta.status;
+
+    if (status === 503) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: "AI features are currently unavailable.",
+        },
+      };
+    }
+
+    if (status === 429) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: "Insufficient AI quota. Try again tomorrow or upgrade your plan.",
+        },
+      };
+    }
+
+    if (status === 404) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: "Connection not found. Reselect a valid connection and try again.",
+        },
+      };
+    }
+
+    if (status === 403) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: "You do not have access to this workspace or connection.",
+        },
+      };
+    }
+
+    if (status === 502) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          error: detail ?? "AI explanation is temporarily unavailable. Please retry.",
+        },
+      };
+    }
+
+    return {
+      ...result,
+      error: {
+        ...result.error,
+        error: detail ?? result.error.error ?? "Failed to explain SQL with AI.",
+      },
+    };
+  }
+
   describe(connectionId: string, sql: string): Promise<ApiResult<DescribeSqlResponse>> {
     return this.client.request(`/query/${connectionId}/describe`, {
       method: "POST",
@@ -304,6 +390,40 @@ export class QueryApi {
     return { valid: errors.length === 0, errors };
   }
 
+  validateExplainAiInput(input: ExplainAiSqlRequest): QueryValidationResult {
+    const errors: string[] = [];
+    const sql = input.sql?.trim() ?? "";
+    if (!sql) {
+      errors.push("sql is required.");
+    }
+    if (sql.length > 15000) {
+      errors.push("sql must be at most 15000 characters.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  getExplainEligibility(sql: string): ExplainEligibility {
+    const statementType = this.detectSqlStatementType(sql);
+    if (statementType === "unknown") {
+      return {
+        statementType,
+        isDmlExplainable: false,
+        reason: "Could not detect SQL statement type.",
+      };
+    }
+    if (statementType === "ddl") {
+      return {
+        statementType,
+        isDmlExplainable: false,
+        reason: "DB EXPLAIN is available only for DML statements.",
+      };
+    }
+    return {
+      statementType,
+      isDmlExplainable: true,
+    };
+  }
+
   classifyExecutionResult(result: QueryExecutionResult): "success" | "warning" | "error" {
     if (result.error) return "error";
     if (result.truncated) return "warning";
@@ -351,6 +471,57 @@ export class QueryApi {
     }
 
     return undefined;
+  }
+
+  private detectSqlStatementType(sql: string): SqlStatementType {
+    const normalized = this.stripLeadingSqlNoise(sql);
+    const firstWord = normalized.match(/^[a-z]+/i)?.[0]?.toLowerCase();
+    if (!firstWord) return "unknown";
+    if (["select", "insert", "update", "delete", "merge", "values", "with"].includes(firstWord)) {
+      return firstWord as SqlStatementType;
+    }
+    if (
+      [
+        "create",
+        "alter",
+        "drop",
+        "truncate",
+        "rename",
+        "comment",
+        "grant",
+        "revoke",
+        "vacuum",
+        "analyze",
+      ].includes(firstWord)
+    ) {
+      return "ddl";
+    }
+    return "unknown";
+  }
+
+  private stripLeadingSqlNoise(sql: string): string {
+    let text = sql.trimStart();
+
+    while (text.length > 0) {
+      if (text.startsWith("--")) {
+        const nextLine = text.indexOf("\n");
+        text = nextLine === -1 ? "" : text.slice(nextLine + 1).trimStart();
+        continue;
+      }
+      if (text.startsWith("/*")) {
+        const end = text.indexOf("*/");
+        if (end === -1) return "";
+        text = text.slice(end + 2).trimStart();
+        continue;
+      }
+      if (text.startsWith("(")) {
+        text = text.slice(1).trimStart();
+        continue;
+      }
+      break;
+    }
+
+    return text;
   }
 
   private normalizeHistoryQuery(query?: QueryHistoryQuery): QueryHistoryQuery | undefined {
