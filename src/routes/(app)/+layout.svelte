@@ -6,6 +6,7 @@
   import { createCalyphantApi } from "$lib/api";
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import { clearAuthTokens } from "$lib/utils/auth-cookies";
 
   let {
     children,
@@ -74,6 +75,7 @@
       toast.error("Couldn't log out", result.error.error ?? "Please try again.");
       return;
     }
+    clearAuthTokens();
     goto("/login");
   }
 </script>

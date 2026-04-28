@@ -4,6 +4,7 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { persistAuthTokens } from "$lib/utils/auth-cookies";
 
   const token = $derived($page.url.searchParams.get("token"));
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -23,6 +24,7 @@
       .verifyEmail(token)
       .then((result) => {
         if (result.ok) {
+          persistAuthTokens(result.data);
           viewState = "success";
           // Countdown redirect
           timer = setInterval(() => {
