@@ -1,19 +1,11 @@
 /**
- * src/lib/api/types.ts
- *
- * Canonical TypeScript interfaces for every request body and response shape
- * in the Calyphant API. Generated from the API reference — do not hand-edit
- * shapes; update here and let TypeScript propagate.
- *
- * Naming convention:
- *   - Response types end with `Response` or `Summary`.
- *   - Request bodies end with `Params` or `Body`.
- *   - Shared sub-shapes have no suffix.
+ * src/lib/api/types.ts  — v2
+ * Complete request/response types for every endpoint in the Calyphant API.
  */
 
-// ─── Shared Primitives ────────────────────────────────────────────────────────
+// ─── Shared ───────────────────────────────────────────────────────────────────
 
-export type ISODateString = string; // e.g. "2025-01-01T00:00:00+00:00"
+export type ISODateString = string;
 
 export type SqlPreviewResponse = {
   sql: string[];
@@ -26,7 +18,7 @@ export type SqlPreviewResponse = {
 };
 
 export type DiffChange = {
-  kind: string; // e.g. "column_added", "table_dropped"
+  kind: string;
   object_type: string;
   object_name: string;
   table_name: string | null;
@@ -52,7 +44,6 @@ export type TokenPair = {
   token_type: "bearer";
 };
 
-// JWT access token claims (decoded client-side if needed)
 export type AccessTokenClaims = {
   sub: string;
   email: string;
@@ -64,30 +55,11 @@ export type AccessTokenClaims = {
   iat: number;
 };
 
-export type LoginParams = {
-  email: string;
-  password: string;
-};
-
-export type RegisterParams = {
-  email: string;
-  password: string; // min 8 chars
-  full_name?: string;
-};
-
-export type RefreshParams = {
-  refresh_token: string;
-  workspace_id?: string; // switch workspace context
-};
-
-export type ForgotPasswordParams = {
-  email: string;
-};
-
-export type ResetPasswordParams = {
-  token: string;
-  new_password: string; // min 8 chars
-};
+export type LoginParams = { email: string; password: string };
+export type RegisterParams = { email: string; password: string; full_name?: string };
+export type RefreshParams = { refresh_token: string; workspace_id?: string };
+export type ForgotPasswordParams = { email: string };
+export type ResetPasswordParams = { token: string; new_password: string };
 
 // ─── Users ────────────────────────────────────────────────────────────────────
 
@@ -103,10 +75,7 @@ export type UserProfile = {
   created_at: ISODateString;
 };
 
-export type UpdateProfileParams = {
-  full_name?: string;
-  avatar_url?: string;
-};
+export type UpdateProfileParams = { full_name?: string; avatar_url?: string };
 
 export type UserPreferences = {
   theme: "light" | "dark" | "system";
@@ -126,33 +95,20 @@ export type UserPreferences = {
   };
 };
 
-export type UpdatePreferencesParams = {
-  updates: Partial<UserPreferences>;
-};
+export type UpdatePreferencesParams = { updates: Partial<UserPreferences> };
 
 export type ApiKey = {
   id: string;
   name: string;
-  preview: string; // e.g. "caly_abcd1234..."
+  preview: string;
   last_used_at: ISODateString | null;
   expires_at: ISODateString | null;
   created_at: ISODateString;
 };
 
-/** Only returned on creation — raw key never shown again. */
-export type CreatedApiKey = ApiKey & {
-  key: string; // "caly_<raw_key>"
-  warning: string;
-};
-
-export type ApiKeysResponse = {
-  api_keys: ApiKey[];
-};
-
-export type CreateApiKeyParams = {
-  name: string;
-  expires_at?: ISODateString | null;
-};
+export type CreatedApiKey = ApiKey & { key: string; warning: string };
+export type ApiKeysResponse = { api_keys: ApiKey[] };
+export type CreateApiKeyParams = { name: string; expires_at?: ISODateString | null };
 
 // ─── Teams & Workspaces ───────────────────────────────────────────────────────
 
@@ -168,39 +124,15 @@ export type WorkspaceSummary = {
   created_at: ISODateString;
 };
 
-export type WorkspacesResponse = {
-  workspaces: WorkspaceSummary[];
-};
+export type WorkspacesResponse = { workspaces: WorkspaceSummary[] };
+export type CreateWorkspaceParams = { name: string };
 
-export type CreateWorkspaceParams = {
-  name: string;
-};
+export type WorkspaceMember = { user_id: string; role: WorkspaceRole; joined_at: ISODateString };
+export type WorkspaceMembersResponse = { members: WorkspaceMember[] };
 
-export type WorkspaceMember = {
-  user_id: string;
-  role: WorkspaceRole;
-  joined_at: ISODateString;
-};
-
-export type WorkspaceMembersResponse = {
-  members: WorkspaceMember[];
-};
-
-export type InviteMemberParams = {
-  email: string;
-  role: WorkspaceRole;
-};
-
-export type InviteResponse = {
-  token: string;
-  email: string;
-  expires_at: ISODateString;
-};
-
-export type AcceptInviteResponse = {
-  workspace_id: string;
-  role: WorkspaceRole;
-};
+export type InviteMemberParams = { email: string; role: WorkspaceRole };
+export type InviteResponse = { token: string; email: string; expires_at: ISODateString };
+export type AcceptInviteResponse = { workspace_id: string; role: WorkspaceRole };
 
 export type ShareLink = {
   id: string;
@@ -216,22 +148,15 @@ export type ShareLink = {
 
 export type CreateShareLinkParams = {
   label: string;
-  expires_in_days?: number; // 1–365
+  expires_in_days?: number;
   max_uses?: number;
 };
 
 // ─── Connections ─────────────────────────────────────────────────────────────
 
 export type CloudProvider =
-  | "neon"
-  | "supabase"
-  | "railway"
-  | "render"
-  | "aws_rds"
-  | "google_cloud_sql"
-  | "azure"
-  | "local"
-  | "unknown";
+  | "neon" | "supabase" | "railway" | "render"
+  | "aws_rds" | "google_cloud_sql" | "azure" | "local" | "unknown";
 
 export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "degraded";
 
@@ -270,7 +195,6 @@ export type ConnectionResponse = {
   created_at: ISODateString;
 };
 
-/** `success: false` is NOT an HTTP error — check the `error` string. */
 export type ConnectionTestResponse = {
   success: boolean;
   host: string;
@@ -284,23 +208,18 @@ export type ConnectionTestResponse = {
   error: string | null;
 };
 
-export type ConnectionTestParams = {
-  url: string;
-};
-
+export type ConnectionTestParams = { url: string };
 export type CreateConnectionParams = {
   url: string;
   name: string;
   keep_alive_enabled?: boolean;
   keep_alive_interval_seconds?: number;
 };
-
 export type UpdateConnectionParams = {
   name?: string;
   keep_alive_enabled?: boolean;
   keep_alive_interval_seconds?: number;
 };
-
 export type ConnectionsListResponse = {
   items: ConnectionResponse[];
   total: number;
@@ -320,32 +239,22 @@ export type SchemaTableSummary = {
   row_count_estimate: number;
 };
 
-export type SchemaTableListResponse = {
-  tables: SchemaTableSummary[];
-  total: number;
-};
+export type SchemaTableListResponse = { tables: SchemaTableSummary[]; total: number };
 
 export type CheckOperator = ">" | "<" | ">=" | "<=" | "=" | "!=" | "IS NOT NULL" | "IS NULL";
+export type CheckConstraintDef = { operator: CheckOperator; value?: number | string };
 
-export type CheckConstraintDef = {
-  operator: CheckOperator;
-  value?: number | string;
-};
+export type ForeignKeyAction = "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
 
 export type ColumnDefinition = {
   name: string;
-  data_type: string; // see /schema/column-types for full list
+  data_type: string;
   nullable?: boolean;
   default?: string | null;
   primary_key?: boolean;
   unique?: boolean;
   check?: CheckConstraintDef | null;
-  references?: {
-    table: string;
-    column: string;
-    on_delete?: ForeignKeyAction;
-    on_update?: ForeignKeyAction;
-  } | null;
+  references?: { table: string; column: string; on_delete?: ForeignKeyAction; on_update?: ForeignKeyAction } | null;
   comment?: string | null;
   vector_dimensions?: number | null;
 };
@@ -359,13 +268,7 @@ export type CreateTableParams = {
   dry_run?: boolean;
 };
 
-export type AddColumnParams = {
-  table_name: string;
-  schema_name?: string;
-  column: ColumnDefinition;
-  dry_run?: boolean;
-};
-
+export type AddColumnParams = { table_name: string; schema_name?: string; column: ColumnDefinition; dry_run?: boolean };
 export type AlterColumnParams = {
   table_name: string;
   column_name: string;
@@ -377,7 +280,6 @@ export type AlterColumnParams = {
   drop_default?: boolean;
   dry_run?: boolean;
 };
-
 export type DropColumnParams = {
   table_name: string;
   column_name: string;
@@ -388,76 +290,41 @@ export type DropColumnParams = {
   confirm_token?: string | null;
 };
 
-export type ForeignKeyAction = "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-
 export type AddForeignKeyParams = {
-  table: string;
-  name: string;
-  columns: string[];
-  ref_table: string;
-  ref_columns: string[];
-  on_delete?: ForeignKeyAction;
-  on_update?: ForeignKeyAction;
-  schema_name?: string;
-  ref_schema?: string | null;
-  dry_run?: boolean;
+  table: string; name: string; columns: string[];
+  ref_table: string; ref_columns: string[];
+  on_delete?: ForeignKeyAction; on_update?: ForeignKeyAction;
+  schema_name?: string; ref_schema?: string | null; dry_run?: boolean;
 };
 
 export type AddCheckConstraintParams = {
-  table: string;
-  name: string;
-  column_name: string;
-  constraint: CheckConstraintDef;
-  schema_name?: string;
-  dry_run?: boolean;
+  table: string; name: string; column_name: string;
+  constraint: CheckConstraintDef; schema_name?: string; dry_run?: boolean;
 };
 
 export type AddUniqueConstraintParams = {
-  table: string;
-  name: string;
-  columns: string[];
-  schema_name?: string;
-  dry_run?: boolean;
+  table: string; name: string; columns: string[];
+  schema_name?: string; dry_run?: boolean;
 };
 
 export type DropConstraintParams = {
-  table: string;
-  schema_name?: string;
-  cascade?: boolean;
-  dry_run?: boolean;
-  confirmed?: boolean;
-  confirm_token?: string | null;
+  table: string; schema_name?: string; cascade?: boolean;
+  dry_run?: boolean; confirmed?: boolean; confirm_token?: string | null;
 };
 
 export type IndexDefinition = {
-  name: string;
-  columns: string[];
-  unique?: boolean;
-  method?: string; // btree | hash | gin | gist | hnsw | ivfflat
-  predicate?: string | null;
-  concurrently?: boolean;
-  vector_m?: number;
-  vector_ef_construction?: number;
+  name: string; columns: string[]; unique?: boolean;
+  method?: string; predicate?: string | null; concurrently?: boolean;
+  vector_m?: number; vector_ef_construction?: number;
 };
 
 export type CreateIndexParams = {
-  table_name: string;
-  schema_name?: string;
-  index: IndexDefinition;
-  dry_run?: boolean;
-  concurrently?: boolean;
+  table_name: string; schema_name?: string;
+  index: IndexDefinition; dry_run?: boolean; concurrently?: boolean;
 };
 
-export type EnumSummary = {
-  name: string;
-  schema: string;
-  values: string[];
-};
-
-export type EnumsResponse = {
-  enums: EnumSummary[];
-  total: number;
-};
+export type EnumSummary = { name: string; schema: string; values: string[] };
+export type EnumsResponse = { enums: EnumSummary[]; total: number };
 
 export type SnapshotResponse = {
   snapshot_id: string;
@@ -466,11 +333,7 @@ export type SnapshotResponse = {
   redis_available: boolean;
 };
 
-export type AutoMigrateParams = {
-  snapshot_id: string;
-  label: string;
-  schema_name?: string;
-};
+export type AutoMigrateParams = { snapshot_id: string; label: string; schema_name?: string };
 
 export type AutoMigrateResponse =
   | { created: true; migration_id: string; version: string; label: string; up_sql: string; down_sql: string | null; changes: DiffChange[]; message: string }
@@ -479,6 +342,7 @@ export type AutoMigrateResponse =
 // ─── Migrations ───────────────────────────────────────────────────────────────
 
 export type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto" | "restore";
+export type ConflictResolutionStrategy = "accept" | "rebase" | "skip" | "squash";
 
 export type Migration = {
   id: string;
@@ -500,26 +364,42 @@ export type Migration = {
   created_at: ISODateString;
 };
 
+export type MigrationConflictsResponse = {
+  pending_count: number;
+  conflicted_count: number;
+  has_divergent_heads: boolean;
+  divergent_head_versions: string[];
+  conflicts: Array<{
+    migration_id: string;
+    migration_version: string;
+    migration_label: string;
+    blocker_id: string;
+    conflict_type: string;
+    affected_objects: string[];
+  }>;
+  resolution_options: ConflictResolutionStrategy[];
+  summary: string;
+};
+
 export type CreateMigrationParams = {
   label: string;
   up_sql: string;
   down_sql?: string;
+  generated_by?: MigrationGeneratedBy;
+  skip_validation?: boolean;
+  skip_conflict_check?: boolean;
 };
 
-export type ApplyMigrationParams = {
-  dry_run?: boolean;
+export type ResolveMigrationParams = {
+  strategy: ConflictResolutionStrategy;
+  target_migration_id: string;
 };
 
-export type RollbackMigrationParams = {
-  dry_run?: boolean;
-};
+export type MigrationExportResponse = { filename: string; content: string };
 
 // ─── Query ────────────────────────────────────────────────────────────────────
 
-export type QueryExecuteParams = {
-  sql: string;
-  requested_limit?: number; // default 1000
-};
+export type QueryExecuteParams = { sql: string; requested_limit?: number };
 
 export type QueryExecuteResponse = {
   columns: string[];
@@ -530,31 +410,42 @@ export type QueryExecuteResponse = {
   error: string | null;
 };
 
-export type QueryExplainParams = {
-  sql: string;
-  analyze?: boolean;
-  format?: "TEXT" | "JSON" | "XML" | "YAML";
+export type QueryStreamParams = { sql: string; chunk_size?: number };
+
+export type QueryExplainParams = { sql: string; analyze?: boolean; buffers?: boolean };
+export type QueryExplainResponse = { plan: unknown[]; text_plan: string; analyzed: boolean };
+
+export type QueryDescribeParams = { sql: string };
+export type QueryDescribeResponse = {
+  columns: Array<{ name: string; pg_type: string; kind: "numeric" | "temporal" | "categorical"; nullable: boolean }>;
+};
+
+export type QueryHistoryItem = {
+  id: string; sql: string; duration_ms: number;
+  row_count: number; error: string | null;
+  workspace_id: string; executed_at: ISODateString;
+};
+export type QueryHistoryResponse = { history: QueryHistoryItem[] };
+
+export type SavedQuery = {
+  id: string; name: string; sql: string;
+  description: string | null; tags: string[];
+  is_public: boolean; workspace_id: string;
+};
+
+export type SaveQueryParams = {
+  name: string; sql: string;
+  description?: string; tags?: string[]; is_public?: boolean;
 };
 
 // ─── Tables (Row CRUD) ────────────────────────────────────────────────────────
 
-export type SortDirection = "asc" | "desc";
-
 export type FilterOperator =
   | "eq" | "neq" | "gt" | "gte" | "lt" | "lte"
-  | "like" | "ilike" | "is_null" | "is_not_null"
-  | "in" | "not_in" | "between";
+  | "like" | "ilike" | "is_null" | "is_not_null" | "in";
 
-export type RowFilter = {
-  column: string;
-  operator: FilterOperator;
-  value: unknown;
-};
-
-export type RowSort = {
-  column: string;
-  direction: SortDirection;
-};
+export type RowFilter = { column: string; operator: FilterOperator; value: unknown };
+export type RowSort = { column: string; direction: "asc" | "desc" };
 
 export type QueryRowsParams = {
   filters?: RowFilter[];
@@ -562,167 +453,363 @@ export type QueryRowsParams = {
   limit?: number;
   offset?: number;
   columns?: string[] | null;
-  /** Cursor-based pagination (preferred for live data). */
-  after_id?: string | number | null;
 };
 
 export type TableSummary = {
   table_name: string;
-  schema_name: string;
-  row_count_estimate: number;
-  size_pretty: string;
+  table_type: string;
+  size: string;
+  row_estimate: number;
+  column_count: number;
 };
 
-export type TableListResponse = {
-  tables: TableSummary[];
-  total: number;
-};
+export type TableListResponse = { tables: TableSummary[] };
 
 export type TableRowsResponse = {
-  columns: string[];
   rows: Record<string, unknown>[];
-  row_count: number;
-  total_estimate: number;
-  truncated: boolean;
-  next_cursor: string | null;
+  total: number;
+  columns: string[];
+  limit: number;
+  offset: number;
 };
 
-export type InsertRowParams = {
-  row: Record<string, unknown>;
-  schema_name?: string;
-};
-
+export type InsertRowParams = { data: Record<string, unknown> };
 export type UpdateRowParams = {
-  pk_values: Record<string, unknown>;
-  updates: Record<string, unknown>;
-  schema_name?: string;
+  data: Record<string, unknown>;
+  row_version?: Record<string, unknown>;
 };
 
-export type DeleteRowParams = {
-  pk_values: Record<string, unknown>;
-  schema_name?: string;
+export type BulkDeleteParams = {
+  pk_column: string;
+  pk_values: unknown[];
+  confirmed: boolean;
+  cascade?: boolean;
 };
+
+export type BulkUpdateRow = Record<string, unknown> & { __version__?: Record<string, unknown> };
+export type BulkUpdateParams = {
+  pk_column: string;
+  rows: BulkUpdateRow[];
+  confirmed: boolean;
+};
+
+export type RowLock = {
+  user_id: string;
+  user_email: string;
+  claimed_at: ISODateString;
+  ttl: number;
+};
+
+export type LockResponse = {
+  conflict: boolean;
+  holder: RowLock;
+  lock_key: string;
+  ttl: number;
+  redis_available: boolean;
+};
+
+export type TableLocksResponse = {
+  locks: Array<RowLock & { pk_value: string }>;
+};
+
+export type ImportInitParams = {
+  table_name: string;
+  schema_name?: string;
+  columns: string[];
+  total_expected_rows: number;
+};
+
+export type ImportInitResponse = {
+  import_session_id: string;
+  chunk_size_limit: number;
+  status: string;
+};
+
+export type ImportChunkParams = {
+  import_session_id: string;
+  chunk_index: number;
+  rows: Record<string, unknown>[];
+};
+
+export type TablePkResponse = { pk_column: string; columns: string[] };
 
 // ─── Extensions ──────────────────────────────────────────────────────────────
 
+export type ExtensionCategory =
+  | "ai" | "data_types" | "geospatial" | "language" | "monitoring"
+  | "performance" | "search" | "security" | "time_series" | "utility" | "other";
+
 export type Extension = {
   name: string;
-  installed_version: string | null;
+  display_name: string;
+  description: string;
   default_version: string;
+  installed_version: string | null;
   installed: boolean;
-  schema: string | null;
-  comment: string | null;
+  category: ExtensionCategory;
   requires_superuser: boolean;
+  docs_url: string | null;
+  is_curated: boolean;
 };
 
 export type ExtensionsResponse = {
   extensions: Extension[];
-  total: number;
+  installed_count: number;
+  total_available: number;
 };
 
-export type ToggleExtensionParams = {
-  schema_name?: string;
-  dry_run?: boolean;
-  cascade?: boolean;
-};
+export type EnableExtensionParams = { name: string; schema_name?: string };
+export type DisableExtensionParams = { cascade?: boolean };
 
 // ─── Backups ──────────────────────────────────────────────────────────────────
 
-export type BackupStatus = "pending" | "running" | "completed" | "failed";
+export type BackupStatus = "pending" | "running" | "completed" | "failed" | "restored";
+export type BackupFormat = "calyph" | "sql";
 
 export type Backup = {
   id: string;
-  connection_id: string;
+  label: string;
+  format: BackupFormat;
   status: BackupStatus;
-  file_name: string | null;
   size_bytes: number | null;
-  download_url: string | null;
+  part_count: number;
+  total_rows: number | null;
+  schema_version: string;
+  schema_order_index: number;
   error: string | null;
   created_at: ISODateString;
   completed_at: ISODateString | null;
 };
 
-export type BackupsListResponse = {
-  backups: Backup[];
-  total: number;
-};
+export type BackupsListResponse = { backups: Backup[] };
 
 export type CreateBackupParams = {
-  include_data?: boolean;
-  schema_name?: string;
+  label?: string;
+  format?: BackupFormat;
+  schema_only?: boolean;
+};
+
+export type RestoreJobResponse = {
+  job_id: string;
+  status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+  result: unknown | null;
+  error: string | null;
+};
+
+export type BackupSchedule = {
+  id: string;
+  connection_id: string;
+  cron: string;
+  next_run: ISODateString;
+  enabled: boolean;
+};
+
+export type CreateBackupScheduleParams = {
+  cron: string;
+  label_template?: string;
+  format?: BackupFormat;
+  schema_only?: boolean;
+};
+
+export type BackupDownloadResponse = {
+  url: string;
+  expires_in: number;
+  part: number;
+  total_parts: number;
 };
 
 // ─── Monitoring ───────────────────────────────────────────────────────────────
 
+export type MonitoringOverview = {
+  total_size: string;
+  total_bytes: number;
+  active_connections: number;
+  max_connections: number;
+  tables: number;
+  indexes: number;
+  cache_hit_ratio: number | null;
+  database_name: string;
+  pg_version: string;
+  monitoring_available: boolean;
+  restricted_features: string[];
+  restriction_message?: string;
+};
+
+export type TableStats = {
+  table_name: string;
+  total_size: string;
+  table_size: string;
+  index_size: string;
+  total_bytes: number;
+  row_estimate: number;
+  has_indexes: boolean;
+  xid_age: number;
+};
+
+export type IndexStats = {
+  index_name: string;
+  table_name: string;
+  size: string;
+  scans: number;
+  is_unique: boolean;
+  is_primary: boolean;
+  is_unused: boolean;
+};
+
 export type SlowQuery = {
   query: string;
   calls: number;
-  mean_exec_time_ms: number;
-  total_exec_time_ms: number;
+  avg_ms: number;
+  total_ms: number;
+  min_ms: number;
+  max_ms: number;
   rows: number;
+  cache_hit_pct: number;
 };
 
-export type LockInfo = {
-  pid: number;
-  query: string;
-  lock_type: string;
-  relation: string | null;
-  granted: boolean;
-  wait_duration_ms: number | null;
+export type ConnectionPoolStats = {
+  active: number;
+  idle: number;
+  idle_in_transaction: number;
+  waiting_on_lock: number;
+  total: number;
+  max_connections: number;
 };
 
-export type ActiveConnection = {
-  pid: number;
-  usename: string;
-  application_name: string;
-  state: string;
-  query: string;
-  duration_ms: number | null;
+export type IndexRecommendation = {
+  title: string;
+  reason: string;
+  impact: "high" | "medium" | "low";
+  sql: string;
+  table: string;
+  affected_queries: string[];
+};
+
+export type RecommendationsResponse = {
+  connection_id: string;
+  schema: string;
+  recommendation_count: number;
+  recommendations: IndexRecommendation[];
+};
+
+export type ApplyRecommendationParams = {
+  sql: string;
+  label: string;
+  apply_immediately?: boolean;
 };
 
 // ─── AI ───────────────────────────────────────────────────────────────────────
 
-export type AiChatMessage = {
-  role: "user" | "assistant";
-  content: string;
+export type AiStatus = {
+  available: boolean;
+  default_model: string;
+  thinking_model: string;
 };
 
-export type AiChatParams = {
-  messages: AiChatMessage[];
-  context?: {
-    schema_snapshot?: unknown;
-    current_table?: string;
-    current_sql?: string;
+export type AiQuota = {
+  tier: UserTier;
+  daily_limit: number;
+  used_today: number;
+  remaining: number;
+  unlimited: boolean;
+  resets_at: ISODateString;
+};
+
+export type AiSqlParams = { natural_language: string; use_thinking_model?: boolean };
+export type AiExplainParams = { sql: string; use_thinking_model?: boolean };
+export type AiOptimizeParams = { sql: string; use_thinking_model?: boolean };
+
+export type AiOptimizeResponse = {
+  suggestions: {
+    indexes: string[];
+    rewrites: Array<{ original: string; improved: string; reason: string }>;
+    warnings: string[];
   };
+  model_used: string;
 };
 
 // ─── Billing ─────────────────────────────────────────────────────────────────
 
+export type BillingCurrency = "NGN" | "USD";
+
+export type BillingPlanPrice = {
+  amount_minor: number;
+  display: string;
+  currency: BillingCurrency;
+};
+
 export type BillingPlan = {
   tier: UserTier;
-  name: string;
-  price_usd_month: number | null;
-  features: string[];
+  prices: Record<BillingCurrency, BillingPlanPrice>;
   limits: Record<string, number | boolean | string>;
+  features: string[];
 };
+
+export type BillingPlansResponse = {
+  supported_currencies: BillingCurrency[];
+  plans: BillingPlan[];
+};
+
+export type BillingSubscription = {
+  tier: UserTier;
+  workspace_id: string;
+  status: "active" | "cancelled" | "past_due";
+  billing_currency: BillingCurrency;
+  current_period_end: ISODateString;
+  cancelled_at: ISODateString | null;
+};
+
+export type BillingLimits = {
+  tier: UserTier;
+  limits: {
+    connections: number;
+    backups: number;
+    backup_retention_days: number;
+    workspace_members: number;
+    saved_queries: number;
+    ai_requests_per_day: number;
+    streaming_rows: number;
+    query_timeout_seconds: number;
+  };
+  features: string[];
+};
+
+export type CheckoutParams = {
+  tier: UserTier;
+  currency: BillingCurrency;
+  redirect_url: string;
+  workspace_id?: string | null;
+};
+
+export type CheckoutResponse = {
+  payment_link: string;
+  tx_ref: string;
+  amount: number;
+  amount_display: string;
+  currency: BillingCurrency;
+};
+
+export type Invoice = {
+  id: string;
+  amount_minor: number;
+  amount_display: string;
+  currency: BillingCurrency;
+  status: "successful" | "failed" | "pending";
+  tier: UserTier;
+  created_at: ISODateString;
+};
+
+export type InvoicesResponse = { invoices: Invoice[] };
 
 // ─── Notifications ────────────────────────────────────────────────────────────
 
 export type NotificationKind =
-  | "user_signup"
-  | "password_reset"
-  | "security_new_login"
-  | "team_invite_received"
-  | "team_invite_accepted"
-  | "team_role_changed"
-  | "db_connection_success"
-  | "db_connection_failed"
-  | "schema_migration_success"
-  | "schema_migration_failed"
-  | "backup_completed"
-  | "backup_failed"
-  | "billing_plan_upgraded"
-  | "platform_update";
+  | "user_signup" | "password_reset" | "security_new_login"
+  | "team_invite_received" | "team_invite_accepted" | "team_role_changed"
+  | "db_connection_success" | "db_connection_failed"
+  | "schema_migration_success" | "schema_migration_failed"
+  | "backup_completed" | "backup_failed"
+  | "billing_plan_upgraded" | "platform_update";
 
 export type Notification = {
   id: string;
@@ -743,25 +830,15 @@ export type NotificationsListParams = {
   offset?: number;
 };
 
-export type UnreadCountResponse = {
-  unread: number;
-};
+export type UnreadCountResponse = { unread: number };
 
 // ─── WebSocket ────────────────────────────────────────────────────────────────
 
 export type WsEventType =
-  | "schema_changed"
-  | "migration_applied"
-  | "migration_failed"
-  | "member_joined"
-  | "member_left"
-  | "row_lock_claimed"
-  | "row_lock_released"
-  | "index_created"
-  | "workspace_deleted"
-  | "share_link_revoked"
-  | "ui_toast"
-  | "pong";
+  | "schema_changed" | "migration_applied" | "migration_failed"
+  | "member_joined" | "member_left" | "row_lock_claimed" | "row_lock_released"
+  | "index_created" | "workspace_deleted" | "share_link_revoked"
+  | "ui_toast" | "pong";
 
 /** Every event the server pushes is a SignalEvent. */
 export type SignalEvent = {
@@ -771,10 +848,10 @@ export type SignalEvent = {
   role: string | null;
 };
 
-export type WsCloseCode =
-  | 4001 // Missing token → prompt login
-  | 4003 // Access revoked / workspace deleted → DO NOT reconnect
-  | 1008; // Rate limit exceeded → exponential backoff ≥5s
+/** Close codes that should NEVER trigger a reconnect. */
+export type WsTerminalCode = 4003;
+/** Close codes requiring exponential backoff starting at ≥5s. */
+export type WsBackoffCode = 1008;
 
 // ─── Admin ────────────────────────────────────────────────────────────────────
 
@@ -796,11 +873,7 @@ export type AdminUsersResponse = {
 };
 
 export type PlatformStats = {
-  users: {
-    total: number;
-    new_last_30_days: number;
-    by_tier: Record<UserTier, number>;
-  };
+  users: { total: number; new_last_30_days: number; by_tier: Record<UserTier, number> };
   connections: number;
   backups: number;
   migrations_applied: number;
@@ -817,9 +890,7 @@ export type AuditLogEntry = {
   created_at: ISODateString;
 };
 
-export type AuditLogsResponse = {
-  logs: AuditLogEntry[];
-};
+export type AuditLogsResponse = { logs: AuditLogEntry[] };
 
 export type FeatureFlagParams = {
   flag_name: string;
