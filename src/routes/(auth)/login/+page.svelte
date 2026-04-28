@@ -6,6 +6,7 @@
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
   import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import { persistAuthTokens } from "$lib/utils/auth-cookies";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -48,6 +49,7 @@
         return;
       }
 
+      persistAuthTokens(result.data);
       toast.success("Welcome back!", "Logging you in…");
       await goto(redirectTo, { invalidateAll: true });
     } catch {

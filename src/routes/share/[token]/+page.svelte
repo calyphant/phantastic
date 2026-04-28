@@ -4,6 +4,7 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { persistAuthTokens } from "$lib/utils/auth-cookies";
 
   const token = $derived($page.params.token);
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -39,10 +40,10 @@
         });
 
         if (refreshResult.ok) {
-          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
-        } else {
-          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
+          persistAuthTokens(refreshResult.data);
         }
+
+        setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
       } else if (acceptResult.meta.status === 401) {
         viewState = "auth_required";
       } else {
