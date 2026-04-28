@@ -1,7 +1,7 @@
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions } from "./$types";
 import { apiRequest } from "$lib/utils/api";
-import type { TokenPair } from "$lib/types/auth";
+import type { TokenPair } from "$lib/api/types";
 
 export const actions: Actions = {
   default: async ({ request, cookies, fetch }) => {

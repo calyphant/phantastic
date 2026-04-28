@@ -1,6 +1,6 @@
 import type { PageLoad } from "./$types";
 import { apiRequest } from "$lib/utils/api";
-import type { WorkspaceSummary } from "$lib/types/auth";
+import type { WorkspaceSummary } from "$lib/api/types";
 
 export const load: PageLoad = async ({ fetch, parent }) => {
   const parentData = await parent();

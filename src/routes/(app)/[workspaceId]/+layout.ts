@@ -1,7 +1,6 @@
 import { apiRequest } from "$lib/utils/api";
 import type { LayoutLoad } from "./$types";
-import type { WorkspaceSummary } from "$lib/types/auth";
-import type { ConnectionsListResponse } from "$lib/types/connections";
+import type { WorkspaceSummary, ConnectionsListResponse } from "$lib/api/types";
 
 export const load: LayoutLoad = async ({ params, fetch, parent }) => {
   const parentData = await parent();
