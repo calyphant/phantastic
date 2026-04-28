@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Spinner from '$lib/components/Spinner.svelte';
   import { authState } from '$lib/states/auth.svelte';
   import { workspaceState } from '$lib/states/workspace.svelte';
@@ -7,7 +8,7 @@
   import * as monitoring from '$lib/api/monitoring';
   import type { MonitoringOverview } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
 
   let overview = $state<MonitoringOverview | null>(null);

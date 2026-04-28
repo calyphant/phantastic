@@ -1,10 +1,11 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import StatusPill from '$lib/components/StatusPill.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Button from '$lib/components/Button.svelte';
   import type { ConnectionResponse, WorkspaceMember } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
 
   const activeCount = $derived(
     data.connections.filter((c: ConnectionResponse) => c.status === 'active').length

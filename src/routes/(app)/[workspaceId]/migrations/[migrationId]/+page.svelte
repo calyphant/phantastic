@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import { page } from '$app/stores';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -10,7 +11,7 @@
   import * as migrationsApi from '$lib/api/migrations';
   import type { Migration } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const migrationId = $derived(($page.params as Record<string, string>).migrationId);
   const connectionId = $derived(workspaceState.currentConnectionId);
 

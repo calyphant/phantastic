@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import { page } from '$app/stores';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
@@ -8,7 +9,7 @@
   import { toUserMessage } from '$lib/api/errors';
   import * as tablesApi from '$lib/api/tables';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const tableName = $derived(($page.params as Record<string, string>).tableName);
   const connectionId = $derived(workspaceState.currentConnectionId);
 

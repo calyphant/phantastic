@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import StatusPill from '$lib/components/StatusPill.svelte';
   import Button from '$lib/components/Button.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -10,7 +11,7 @@
   import * as connectionsApi from '$lib/api/connections';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
 
   // ── Add connection state ────────────────────────────────────────────────
   let showAdd = $state(false);
