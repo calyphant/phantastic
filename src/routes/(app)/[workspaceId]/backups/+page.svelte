@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -9,7 +10,7 @@
   import * as backupsApi from '$lib/api/backups';
   import type { Backup } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
 
   let backups = $state<Backup[]>([]);

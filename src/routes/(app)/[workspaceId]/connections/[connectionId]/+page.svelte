@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import { page } from '$app/stores';
   import Button from '$lib/components/Button.svelte';
   import StatusPill from '$lib/components/StatusPill.svelte';
@@ -13,7 +14,7 @@
   import * as connectionsApi from '$lib/api/connections';
   import type { ConnectionResponse } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const connId = $derived(($page.params as Record<string, string>).connectionId);
   const workspaceBase = $derived(`/${data.workspace.id}`);
 

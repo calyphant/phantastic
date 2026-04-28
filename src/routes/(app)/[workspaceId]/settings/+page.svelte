@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import { goto } from '$app/navigation';
@@ -8,7 +9,7 @@
   import * as teams from '$lib/api/teams';
   import * as billing from '$lib/api/billing';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
 
   // Workspace name — derived from data, editable via local state
   const initialName = $derived(data.workspace.name);

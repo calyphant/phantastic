@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import { goto } from '$app/navigation';
   import { authState } from '$lib/states/auth.svelte';
@@ -7,7 +8,7 @@
   import { toUserMessage, isConnectionReachable, getErrorAction } from '$lib/api/errors';
   import * as connectionsApi from '$lib/api/connections';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const workspaceBase = $derived(`/${data.workspace.id}`);
 
   let name = $state('');

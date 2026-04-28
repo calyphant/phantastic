@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { authState } from '$lib/states/auth.svelte';
@@ -8,7 +9,7 @@
   import * as extensionsApi from '$lib/api/extensions';
   import type { Extension } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
   const isReadOnly = $derived(workspaceState.isReadOnly);
 

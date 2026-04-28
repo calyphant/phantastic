@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
   import { authState } from '$lib/states/auth.svelte';
@@ -7,7 +8,7 @@
   import * as billing from '$lib/api/billing';
   import type { BillingSubscription, BillingLimits } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
 
   let subscription = $state<BillingSubscription | null>(null);
   let limits = $state<BillingLimits | null>(null);

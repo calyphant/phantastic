@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import { authState } from '$lib/states/auth.svelte';
@@ -7,7 +8,7 @@
   import * as teams from '$lib/api/teams';
   import type { WorkspaceMember, WorkspaceRole } from '$lib/api/types';
 
-  let { data }: { data: import('./$types').PageData } = $props();
+  let { data }: PageProps = $props();
   let memberOverrides = $state<WorkspaceMember[] | null>(null);
   const members = $derived(memberOverrides ?? data.members);
   let inviteEmail = $state('');
