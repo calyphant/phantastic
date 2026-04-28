@@ -35,6 +35,7 @@ import type {
   QueryHistoryResponse,
   SaveQueryParams,
   SavedQuery,
+  StreamQueryParams,
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
@@ -158,7 +159,7 @@ export function deleteSavedQuery(
 
 export async function streamQuery(
   connectionId: string,
-  params: { sql: string; chunk_size?: number },
+  params: StreamQueryParams,
   opts: AuthOpts
 ): Promise<Response> {
   const { token, fetchImpl = fetch } = opts;

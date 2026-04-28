@@ -74,6 +74,7 @@ import type {
   ImportInitResponse,
   ImportChunkParams,
   TablePkResponse,
+  ImportChunkResponse
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
@@ -280,7 +281,7 @@ export function importChunk(
   connectionId: string,
   params: ImportChunkParams,
   opts: AuthOpts
-): Promise<ApiResult<{ chunk_index: number; inserted: number; status: string }>> {
+): Promise<ApiResult<ImportChunkResponse>> {
   return apiCall(`/tables/${connectionId}/import/chunk`, { method: "POST", body: params, ...opts });
 }
 

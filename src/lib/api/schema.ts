@@ -91,6 +91,7 @@ import type {
   DiffAgainstCalyphParams,
   HistoryDiffParams,
   HistoryDiffResponse,
+  TableDdlExportResponse,
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
@@ -441,7 +442,7 @@ export function exportTableDdl(
     includeConstraints?: boolean;
     includeDrop?: boolean;
   } = {}
-) {
+): Promise<ApiResult<TableDdlExportResponse>> {
   const { schemaName = "public", includeIndexes = true, includeConstraints = true, includeDrop = false } =
     options;
   const qs = new URLSearchParams({
@@ -450,7 +451,7 @@ export function exportTableDdl(
     include_constraints: String(includeConstraints),
     include_drop: String(includeDrop),
   }).toString();
-  return apiCall<unknown>(`/schema/${connectionId}/tables/${tableName}/export?${qs}`, opts);
+  return apiCall<TableDdlExportResponse>(`/schema/${connectionId}/tables/${tableName}/export?${qs}`, opts);
 }
 
 // ─── Schema Intelligence ──────────────────────────────────────────────────────

@@ -521,9 +521,11 @@ export type TableDdlColumn = {
 };
 
 export type TableDdlExportResponse = {
-  table_name: string;
-  schema_name: string;
-  ddl: string;
+  table: string;
+  schema: string;
+  kind: TableKind;
+  row_count_estimate: number;
+  sql: string;
   columns: TableDdlColumn[];
   primary_key: string[];
   indexes: Array<{
@@ -885,6 +887,8 @@ export type BulkUpdatePreview = {
     current: Record<string, unknown>;
     proposed: Record<string, unknown>;
     changes: Record<string, { from: unknown; to: unknown }>;
+    lock_holder: RowLock | null;
+    stale_conflicts: unknown[];
   }>;
 };
 
@@ -1488,6 +1492,7 @@ export type WsEventType =
   | "workspace_deleted"
   | "share_link_revoked"
   | "ui_toast"
+  | "billing_plan_upgraded"
   | "pong";
 
 /**

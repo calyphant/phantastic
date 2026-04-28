@@ -20,7 +20,7 @@ const WS_BASE = (import.meta.env.PUBLIC_API_BASE_URL ?? "")
   .replace(/^https?/, (m: string) => (m === "https" ? "wss" : "ws"))
   .replace(/\/$/, "");
 
-const CLOSE_CODE_NO_RECONNECT = new Set([4003]);
+const CLOSE_CODE_NO_RECONNECT = new Set([4001, 4003]);
 const CLOSE_CODE_RATE_LIMITED = 1008;
 const MIN_BACKOFF_RATE_LIMITED_MS = 5000;
 const BASE_BACKOFF_MS = 1000;
