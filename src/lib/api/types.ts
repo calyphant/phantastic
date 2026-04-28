@@ -1,24 +1,38 @@
 export type UUID = string;
 export type ISODateTime = string;
 
-export type Tier = 'explorer' | 'builder' | 'team' | 'mega_team' | 'enterprise';
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export type ApiContentType =
+  | "application/json"
+  | "text/plain"
+  | "text/event-stream"
+  | "application/octet-stream";
+
+export interface ApiResponseHeaders {
+  "X-Request-ID"?: string;
+  "X-Process-Time"?: string;
+  "Content-Type"?: string;
+}
+
+export type AuthMode = "api_key" | "jwt_access_token" | "share_link_token";
+
+export type Tier = "explorer" | "builder" | "team" | "mega_team" | "enterprise";
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface ApiError {
   error: string;
   code:
-    | 'VALIDATION_ERROR'
-    | 'NOT_FOUND'
-    | 'FORBIDDEN'
-    | 'UNAUTHENTICATED'
-    | 'CONFLICT'
-    | 'TIER_LIMIT_EXCEEDED'
-    | 'RATE_LIMITED'
-    | 'DATABASE_UNREACHABLE'
-    | 'INTERNAL_ERROR'
-    | 'READ_ONLY_CONNECTION'
-    | 'INSUFFICIENT_PRIVILEGES'
-    | 'HTTP_ERROR'
+    | "VALIDATION_ERROR"
+    | "NOT_FOUND"
+    | "FORBIDDEN"
+    | "UNAUTHENTICATED"
+    | "CONFLICT"
+    | "TIER_LIMIT_EXCEEDED"
+    | "RATE_LIMITED"
+    | "DATABASE_UNREACHABLE"
+    | "INTERNAL_ERROR"
+    | "READ_ONLY_CONNECTION"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "HTTP_ERROR"
     | string;
   detail?: unknown;
   request_id?: UUID;
@@ -32,18 +46,18 @@ export interface ResponseMeta {
   headers: Headers;
 }
 
-export type MessageLevel = 'success' | 'info' | 'warning' | 'error';
+export type MessageLevel = "success" | "info" | "warning" | "error";
 
 export interface ApiSuccess<T> {
   ok: true;
-  level: Exclude<MessageLevel, 'error'>;
+  level: Exclude<MessageLevel, "error">;
   data: T;
   meta: ResponseMeta;
 }
 
 export interface ApiFailure {
   ok: false;
-  level: 'error';
+  level: "error";
   error: ApiError;
   meta: ResponseMeta;
 }
@@ -53,7 +67,7 @@ export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
 export interface AuthTokens {
   access_token: string;
   refresh_token: string;
-  token_type: 'bearer';
+  token_type: "bearer";
 }
 
 export interface PaginatedResponse<T> {
@@ -85,7 +99,7 @@ export interface NotificationSettings {
 }
 
 export interface UserPreferences {
-  theme: 'light' | 'dark' | 'system';
+  theme: "light" | "dark" | "system";
   default_schema: string;
   query_limit: number;
   auto_save_queries: boolean;
@@ -110,7 +124,7 @@ export interface ApiKeyCreated {
   warning: string;
 }
 
-export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'viewer';
+export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
 
 export interface Workspace {
   id: UUID;
@@ -133,7 +147,7 @@ export interface ShareLink {
   token: string;
   label: string;
   share_url: string;
-  role: 'viewer';
+  role: "viewer";
   expires_at: ISODateTime | null;
   max_uses: number | null;
   use_count: number;
@@ -141,15 +155,15 @@ export interface ShareLink {
 }
 
 export type CloudProvider =
-  | 'neon'
-  | 'supabase'
-  | 'railway'
-  | 'render'
-  | 'aws_rds'
-  | 'google_cloud_sql'
-  | 'azure'
-  | 'local'
-  | 'unknown';
+  | "neon"
+  | "supabase"
+  | "railway"
+  | "render"
+  | "aws_rds"
+  | "google_cloud_sql"
+  | "azure"
+  | "local"
+  | "unknown";
 
 export interface ConnectionCapabilities {
   has_pgvector?: boolean;
@@ -197,7 +211,7 @@ export interface SqlPreviewResponse {
   extensions_required?: string[];
 }
 
-export type JobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'TIMEOUT' | 'FAILED';
+export type JobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "TIMEOUT" | "FAILED";
 
 export interface AsyncJob<T> {
   job_id: UUID;
@@ -229,7 +243,7 @@ export interface SchemaDiffResult {
 export interface SchemaTableSummary {
   name: string;
   schema: string;
-  kind: 'table' | 'view' | 'materialized_view';
+  kind: "table" | "view" | "materialized_view";
   row_count_estimate: number;
   comment: string | null;
 }
@@ -267,7 +281,7 @@ export interface SchemaIndex {
 export interface SchemaTableDetails {
   name: string;
   schema: string;
-  kind: 'table' | 'view' | 'materialized_view';
+  kind: "table" | "view" | "materialized_view";
   columns: SchemaColumn[];
   primary_key: string[];
   foreign_keys: SchemaForeignKey[];
@@ -292,7 +306,7 @@ export interface Migration {
   rolled_back_at: ISODateTime | null;
   error: string | null;
   order_index: number;
-  generated_by: 'manual' | 'diff' | 'ai' | 'auto' | 'restore';
+  generated_by: "manual" | "diff" | "ai" | "auto" | "restore";
   syntax_valid: boolean;
   has_conflict: boolean;
   conflict_report: MigrationConflictReport | null;
@@ -315,7 +329,7 @@ export interface MigrationConflictReport {
     affected_objects: string[];
     description: string;
   }>;
-  resolution_options: Array<'accept' | 'rebase' | 'skip' | 'squash'>;
+  resolution_options: Array<"accept" | "rebase" | "skip" | "squash">;
   summary: string;
 }
 
@@ -380,17 +394,17 @@ export interface ExtensionInfo {
   display_name: string;
   description: string;
   category:
-    | 'ai'
-    | 'data_types'
-    | 'geospatial'
-    | 'language'
-    | 'monitoring'
-    | 'performance'
-    | 'search'
-    | 'security'
-    | 'time_series'
-    | 'utility'
-    | 'other';
+    | "ai"
+    | "data_types"
+    | "geospatial"
+    | "language"
+    | "monitoring"
+    | "performance"
+    | "search"
+    | "security"
+    | "time_series"
+    | "utility"
+    | "other";
   requires_superuser: boolean;
   docs_url: string | null;
   is_curated: boolean;
@@ -399,8 +413,8 @@ export interface ExtensionInfo {
 export interface BackupRecord {
   id: UUID;
   label: string;
-  format: 'calyph' | 'sql';
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'restored';
+  format: "calyph" | "sql";
+  status: "pending" | "running" | "completed" | "failed" | "restored";
   size_bytes: number | null;
   part_count: number;
   total_rows: number | null;
@@ -416,7 +430,7 @@ export interface BackupSchedule {
   connection_id?: UUID;
   cron: string;
   label_template: string;
-  format: 'calyph' | 'sql';
+  format: "calyph" | "sql";
   schema_only: boolean;
   enabled: boolean;
   next_run: ISODateTime;
@@ -427,12 +441,12 @@ export interface BackupSchedule {
 export interface PlanPrice {
   amount_minor: number;
   display: string;
-  currency: 'NGN' | 'USD';
+  currency: "NGN" | "USD";
 }
 
 export interface BillingPlan {
   tier: Tier;
-  prices: Record<'NGN' | 'USD', PlanPrice>;
+  prices: Record<"NGN" | "USD", PlanPrice>;
   limits: Record<string, number>;
   features: string[];
 }
@@ -450,7 +464,7 @@ export interface PlatformNotification {
 }
 
 export interface SseChunkEvent {
-  type?: 'meta' | 'chunk' | 'done' | 'error';
+  type?: "meta" | "chunk" | "done" | "error";
   chunk?: number;
   columns?: string[];
   rows?: Record<string, unknown>[];

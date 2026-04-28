@@ -8,6 +8,44 @@ import type {
   SqlPreviewResponse,
 } from "../types";
 
+export interface CreateTableRequest {
+  table_name: string;
+  schema_name?: string;
+  columns: Array<{
+    name: string;
+    data_type: string;
+    nullable?: boolean;
+    default?: string | null;
+    is_primary_key?: boolean;
+    comment?: string | null;
+  }>;
+  if_not_exists?: boolean;
+  comment?: string | null;
+  dry_run?: boolean;
+}
+
+export interface AlterColumnRequest {
+  table_name: string;
+  column_name: string;
+  schema_name?: string;
+  rename_to?: string;
+  data_type?: string;
+  nullable?: boolean;
+  default?: string | null;
+  drop_default?: boolean;
+  using_sql?: string;
+  dry_run?: boolean;
+}
+
+export interface DropColumnRequest {
+  table_name: string;
+  column_name: string;
+  schema_name?: string;
+  cascade?: boolean;
+  if_exists?: boolean;
+  dry_run?: boolean;
+}
+
 export class SchemaApi {
   constructor(private client: ApiClient) {}
 
@@ -36,25 +74,21 @@ export class SchemaApi {
     }>("/schema/index-methods");
   }
 
-  snapshot(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      snapshot_id: string;
-      captured_at: string;
-      table_count: number;
-      redis_available: boolean;
-    }>(`/schema/${connectionId}/snapshot`, { method: "POST", query: { schema_name } });
-  }
-
   get(connectionId: string, schema_name = "public") {
-    return this.client.request<Record<string, unknown>>(`/schema/${connectionId}`, {
-      query: { schema_name },
-    });
+    return this.client.request<{ schema_name: string; tables: SchemaTableSummary[] }>(
+      `/schema/${connectionId}`,
+      {
+        query: { schema_name },
+      }
+    );
   }
 
   listTables(connectionId: string, schema_name = "public") {
     return this.client.request<{ tables: SchemaTableSummary[]; total: number }>(
       `/schema/${connectionId}/tables`,
-      { query: { schema_name } }
+      {
+        query: { schema_name },
+      }
     );
   }
 
@@ -66,9 +100,14 @@ export class SchemaApi {
 
   createTable(
     connectionId: string,
-    body: Record<string, unknown>
+    body: CreateTableRequest
   ): Promise<ApiResult<SqlPreviewResponse>> {
-    return this.client.request(`/schema/${connectionId}/tables`, { method: "POST", body });
+    return this.client.request(`/schema/${connectionId}/tables`, {
+      method: "POST",
+      body,
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
+    });
   }
 
   renameTable(
@@ -85,7 +124,7 @@ export class SchemaApi {
   dropTable(
     connectionId: string,
     tableName: string,
-    query: Record<string, string | boolean | undefined>
+    query: { schema_name?: string; cascade?: boolean; if_exists?: boolean; dry_run?: boolean }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/tables/${tableName}`, {
       method: "DELETE",
@@ -93,28 +132,51 @@ export class SchemaApi {
     });
   }
 
-  addColumn(connectionId: string, body: Record<string, unknown>) {
+  addColumn(
+    connectionId: string,
+    body: {
+      table_name: string;
+      schema_name?: string;
+      column: CreateTableRequest["columns"][number];
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
       method: "POST",
       body,
     });
   }
 
-  alterColumn(connectionId: string, body: Record<string, unknown>) {
+  alterColumn(connectionId: string, body: AlterColumnRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
       method: "PATCH",
       body,
     });
   }
 
-  dropColumn(connectionId: string, body: Record<string, unknown>) {
+  dropColumn(connectionId: string, body: DropColumnRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
       method: "DELETE",
       body,
     });
   }
 
-  createIndex(connectionId: string, body: Record<string, unknown>) {
+  createIndex(
+    connectionId: string,
+    body: {
+      table_name: string;
+      index_name: string;
+      columns: string[];
+      schema_name?: string;
+      method?: string;
+      unique?: boolean;
+      concurrently?: boolean;
+      where?: string | null;
+      include?: string[];
+      with_options?: Record<string, string | number | boolean>;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes`, {
       method: "POST",
       body,
@@ -124,7 +186,13 @@ export class SchemaApi {
   dropIndex(
     connectionId: string,
     indexName: string,
-    query: Record<string, string | boolean | undefined>
+    query: {
+      schema_name?: string;
+      concurrently?: boolean;
+      cascade?: boolean;
+      if_exists?: boolean;
+      dry_run?: boolean;
+    }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes/${indexName}`, {
       method: "DELETE",
@@ -132,28 +200,73 @@ export class SchemaApi {
     });
   }
 
-  addForeignKey(connectionId: string, body: Record<string, unknown>) {
+  addForeignKey(
+    connectionId: string,
+    body: {
+      table_name: string;
+      columns: string[];
+      referred_table: string;
+      referred_columns: string[];
+      schema_name?: string;
+      referred_schema?: string;
+      constraint_name?: string;
+      on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+      on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+      deferrable?: boolean;
+      initially_deferred?: boolean;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/fk`, {
       method: "POST",
       body,
     });
   }
 
-  addCheckConstraint(connectionId: string, body: Record<string, unknown>) {
+  addCheckConstraint(
+    connectionId: string,
+    body: {
+      table_name: string;
+      expression: string;
+      schema_name?: string;
+      constraint_name?: string;
+      no_inherit?: boolean;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/check`, {
       method: "POST",
       body,
     });
   }
 
-  addUniqueConstraint(connectionId: string, body: Record<string, unknown>) {
+  addUniqueConstraint(
+    connectionId: string,
+    body: {
+      table_name: string;
+      columns: string[];
+      schema_name?: string;
+      constraint_name?: string;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/unique`, {
       method: "POST",
       body,
     });
   }
 
-  dropConstraint(connectionId: string, constraintName: string, body: Record<string, unknown>) {
+  dropConstraint(
+    connectionId: string,
+    constraintName: string,
+    body: {
+      table_name: string;
+      schema_name?: string;
+      cascade?: boolean;
+      if_exists?: boolean;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/constraints/${constraintName}`,
       { method: "DELETE", body }
@@ -164,31 +277,61 @@ export class SchemaApi {
     return this.client.request<{
       enums: Array<{ name: string; schema: string; values: string[] }>;
       total: number;
-    }>(`/schema/${connectionId}/enums`, { query: { schema_name } });
+    }>(`/schema/${connectionId}/enums`, {
+      query: { schema_name },
+    });
   }
 
-  createEnum(connectionId: string, body: Record<string, unknown>) {
+  createEnum(
+    connectionId: string,
+    body: {
+      enum_name: string;
+      values: string[];
+      schema_name?: string;
+      if_not_exists?: boolean;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums`, {
       method: "POST",
       body,
     });
   }
 
-  addEnumValue(connectionId: string, enumName: string, body: Record<string, unknown>) {
+  addEnumValue(
+    connectionId: string,
+    enumName: string,
+    body: {
+      value: string;
+      schema_name?: string;
+      before?: string;
+      after?: string;
+      if_not_exists?: boolean;
+      dry_run?: boolean;
+    }
+  ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/enums/${enumName}/values`,
       { method: "POST", body }
     );
   }
 
-  renameEnumValue(connectionId: string, enumName: string, body: Record<string, unknown>) {
+  renameEnumValue(
+    connectionId: string,
+    enumName: string,
+    body: { old_value: string; new_value: string; schema_name?: string; dry_run?: boolean }
+  ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/enums/${enumName}/values`,
       { method: "PATCH", body }
     );
   }
 
-  dropEnum(connectionId: string, enumName: string, body: Record<string, unknown>) {
+  dropEnum(
+    connectionId: string,
+    enumName: string,
+    body: { schema_name?: string; if_exists?: boolean; cascade?: boolean; dry_run?: boolean }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums/${enumName}`, {
       method: "DELETE",
       body,
@@ -222,6 +365,8 @@ export class SchemaApi {
     return this.client.request<AsyncJob<SchemaDiffResult>>("/schema/diff", {
       method: "POST",
       body,
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
     });
   }
 
@@ -238,6 +383,8 @@ export class SchemaApi {
       {
         method: "POST",
         body,
+        expectedStatuses: [202],
+        successLevelByStatus: { 202: "info" },
       }
     );
   }
@@ -248,6 +395,9 @@ export class SchemaApi {
       {
         method: "POST",
         body: formData,
+        headers: { Accept: "application/json" },
+        expectedStatuses: [202],
+        successLevelByStatus: { 202: "info" },
       }
     );
   }
@@ -275,6 +425,18 @@ export class SchemaApi {
     );
   }
 
+  snapshot(connectionId: string, schema_name = "public") {
+    return this.client.request<{
+      snapshot_id: string;
+      captured_at: string;
+      table_count: number;
+      redis_available: boolean;
+    }>(`/schema/${connectionId}/snapshot`, {
+      method: "POST",
+      query: { schema_name },
+    });
+  }
+
   autoMigrate(
     connectionId: string,
     body: { snapshot_id: string; label: string; schema_name?: string }
@@ -293,10 +455,7 @@ export class SchemaApi {
         is_destructive: boolean;
       }>;
       message: string;
-    }>(`/schema/${connectionId}/auto-migrate`, {
-      method: "POST",
-      body,
-    });
+    }>(`/schema/${connectionId}/auto-migrate`, { method: "POST", body });
   }
 
   historyDiff(
@@ -317,9 +476,6 @@ export class SchemaApi {
       down_sql: string;
       has_destructive_changes: boolean;
       summary: string;
-    }>(`/schema/${connectionId}/history-diff`, {
-      method: "POST",
-      body,
-    });
+    }>(`/schema/${connectionId}/history-diff`, { method: "POST", body });
   }
 }

@@ -60,7 +60,11 @@ export class ConnectionApi {
   }
 
   heartbeat(connectionId: string): Promise<ApiResult<{ status: "acknowledged" }>> {
-    return this.client.request(`/connections/${connectionId}/heartbeat`, { method: "POST" });
+    return this.client.request(`/connections/${connectionId}/heartbeat`, {
+      method: "POST",
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
+    });
   }
 
   refresh(connectionId: string): Promise<ApiResult<Connection>> {

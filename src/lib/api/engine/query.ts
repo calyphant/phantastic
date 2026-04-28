@@ -1,17 +1,39 @@
 import type { ApiClient } from "../client";
 import type { ApiResult, QueryExecutionResult, QueryHistoryItem, SavedQuery } from "../types";
 
+export interface ExecuteSqlRequest {
+  sql: string;
+  requested_limit?: number;
+}
+
+export interface StreamSqlRequest {
+  sql: string;
+  chunk_size?: number;
+}
+
+export interface ExplainSqlRequest {
+  sql: string;
+  analyze?: boolean;
+  buffers?: boolean;
+}
+
+export interface DescribeSqlResponse {
+  columns: Array<{
+    name: string;
+    pg_type: string;
+    kind: "numeric" | "temporal" | "categorical";
+    nullable: boolean;
+  }>;
+}
+
 export class QueryApi {
   constructor(private client: ApiClient) {}
 
-  execute(
-    connectionId: string,
-    body: { sql: string; requested_limit?: number }
-  ): Promise<ApiResult<QueryExecutionResult>> {
+  execute(connectionId: string, body: ExecuteSqlRequest): Promise<ApiResult<QueryExecutionResult>> {
     return this.client.request(`/query/${connectionId}/execute`, { method: "POST", body });
   }
 
-  stream(connectionId: string, body: { sql: string; chunk_size?: number }): Promise<Response> {
+  stream(connectionId: string, body: StreamSqlRequest): Promise<Response> {
     return this.client.requestRaw(`/query/${connectionId}/stream`, { method: "POST", body });
   }
 
@@ -24,24 +46,14 @@ export class QueryApi {
 
   explain(
     connectionId: string,
-    body: { sql: string; analyze?: boolean; buffers?: boolean }
-  ): Promise<ApiResult<{ plan: unknown[]; text_plan: string; analyzed: boolean }>> {
+    body: ExplainSqlRequest
+  ): Promise<
+    ApiResult<{ plan: Array<Record<string, unknown>>; text_plan: string; analyzed: boolean }>
+  > {
     return this.client.request(`/query/${connectionId}/explain`, { method: "POST", body });
   }
 
-  describe(
-    connectionId: string,
-    sql: string
-  ): Promise<
-    ApiResult<{
-      columns: Array<{
-        name: string;
-        pg_type: string;
-        kind: "numeric" | "temporal" | "categorical";
-        nullable: boolean;
-      }>;
-    }>
-  > {
+  describe(connectionId: string, sql: string): Promise<ApiResult<DescribeSqlResponse>> {
     return this.client.request(`/query/${connectionId}/describe`, {
       method: "POST",
       body: { sql },

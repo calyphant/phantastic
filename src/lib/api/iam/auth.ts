@@ -9,7 +9,12 @@ export class AuthApi {
     password: string;
     full_name?: string;
   }): Promise<ApiResult<{ message: string; requires_verification: boolean }>> {
-    return this.client.request("/auth/register", { method: "POST", body: input });
+    return this.client.request("/auth/register", {
+      method: "POST",
+      body: input,
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
+    });
   }
 
   verifyEmail(token: string): Promise<ApiResult<AuthTokens>> {
@@ -17,7 +22,12 @@ export class AuthApi {
   }
 
   resendVerification(email: string): Promise<ApiResult<{ message: string }>> {
-    return this.client.request("/auth/resend-verification", { method: "POST", body: { email } });
+    return this.client.request("/auth/resend-verification", {
+      method: "POST",
+      body: { email },
+      expectedStatuses: [202],
+      successLevelByStatus: { 202: "info" },
+    });
   }
 
   login(input: { email: string; password: string }): Promise<ApiResult<AuthTokens>> {
