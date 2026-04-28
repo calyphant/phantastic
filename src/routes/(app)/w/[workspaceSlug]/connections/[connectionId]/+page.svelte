@@ -510,15 +510,29 @@
             <span class="keepalive-row__sub">Next ping in ~{Math.max(0, 5 - Math.floor((Date.now() - new Date(conn.last_connected_at).getTime()) / 60000))} min</span>
           {/if}
         </div>
-        <label class="toggle-switch" title={savingKeepAlive ? "Saving…" : "Toggle keep-alive"}>
-          <input
-            type="checkbox"
-            checked={keepAlive}
-            onchange={toggleKeepAlive}
-            disabled={savingKeepAlive}
-          />
-          <span class="toggle-track"></span>
-        </label>
+        <button
+          type="button"
+          class="ka-toggle"
+          class:ka-toggle--on={keepAlive}
+          title={savingKeepAlive ? "Saving…" : "Toggle keep-alive"}
+          aria-label="Toggle keep-alive"
+          aria-checked={keepAlive}
+          role="switch"
+          onclick={toggleKeepAlive}
+          disabled={savingKeepAlive}
+        >
+          <span class="ka-toggle__icon ka-toggle__icon--off" aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+              <path d="M2.2 2.2l6.6 6.6M8.8 2.2l-6.6 6.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="ka-toggle__icon ka-toggle__icon--on" aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+              <path d="M2 5.8 4.2 8 9 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="ka-toggle__thumb" aria-hidden="true"></span>
+        </button>
       </div>
     </div>
 
@@ -1166,55 +1180,98 @@
   }
 
   /* Toggle switch */
-  .toggle-switch {
+  .ka-toggle {
     position: relative;
-    display: inline-block;
-    width: 40px;
-    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 56px;
+    height: 30px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in oklab, var(--border-strong) 88%, white);
+    background:
+      radial-gradient(circle at 22% 50%, color-mix(in oklab, var(--text-muted) 16%, transparent) 0 10px, transparent 11px),
+      var(--surface-elevated);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--surface) 78%, white), var(--shadow-xs);
     cursor: pointer;
     flex-shrink: 0;
+    transition: border-color 0.2s, background 0.25s ease, box-shadow 0.2s;
   }
 
-  .toggle-switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-    position: absolute;
+  .ka-toggle:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--brand) 40%, var(--border-strong));
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--surface) 80%, white),
+      0 0 0 2px color-mix(in oklab, var(--brand) 10%, transparent),
+      var(--shadow-xs);
   }
 
-  .toggle-track {
-    position: absolute;
-    inset: 0;
-    border-radius: 999px;
-    background: var(--border);
-    border: 1px solid var(--border-strong);
-    transition: background 0.2s, border-color 0.2s;
+  .ka-toggle:focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--surface) 80%, white),
+      0 0 0 2px color-mix(in oklab, var(--brand) 35%, transparent),
+      var(--shadow-xs);
   }
 
-  .toggle-track::after {
-    content: "";
+  .ka-toggle:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  .ka-toggle__icon {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 11px;
+    height: 11px;
+    color: var(--text-muted);
+    transition: color 0.2s, opacity 0.2s;
+  }
+
+  .ka-toggle__icon--on { opacity: 0.35; }
+  .ka-toggle__icon--off { opacity: 1; }
+
+  .ka-toggle__thumb {
     position: absolute;
     left: 2px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--surface);
-    box-shadow: var(--shadow-xs);
-    transition: left 0.2s;
+    top: 2px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--surface) 90%, white);
+    border: 1px solid color-mix(in oklab, var(--border) 80%, white);
+    box-shadow:
+      0 1px 2px color-mix(in oklab, black 15%, transparent),
+      inset 0 1px 0 color-mix(in oklab, white 65%, transparent);
+    transition: transform 0.24s ease, border-color 0.2s, background 0.2s;
   }
 
-  .toggle-switch input:checked + .toggle-track {
-    background: var(--brand);
-    border-color: var(--brand);
+  .ka-toggle--on {
+    border-color: color-mix(in oklab, var(--brand) 70%, var(--border-strong));
+    background:
+      radial-gradient(circle at 78% 50%, color-mix(in oklab, var(--brand) 23%, transparent) 0 11px, transparent 12px),
+      color-mix(in oklab, var(--brand) 16%, var(--surface-elevated));
   }
 
-  .toggle-switch input:checked + .toggle-track::after {
-    left: calc(100% - 18px);
+  .ka-toggle--on .ka-toggle__thumb {
+    transform: translateX(26px);
+    border-color: color-mix(in oklab, var(--brand) 55%, var(--border));
+    background: color-mix(in oklab, var(--brand) 18%, var(--surface));
   }
 
-  .toggle-switch input:disabled + .toggle-track { opacity: 0.5; cursor: not-allowed; }
+  .ka-toggle--on .ka-toggle__icon--off {
+    opacity: 0.35;
+    color: color-mix(in oklab, var(--text-muted) 75%, var(--brand));
+  }
+
+  .ka-toggle--on .ka-toggle__icon--on {
+    opacity: 1;
+    color: color-mix(in oklab, var(--brand) 75%, white);
+  }
 
   /* ── Quick links ── */
   .quicklinks {
