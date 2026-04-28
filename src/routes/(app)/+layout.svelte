@@ -134,7 +134,7 @@
         type="button"
         class="sidebar__collapse-btn"
         aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        data-tooltip={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
         onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -156,7 +156,6 @@
           <a
             href={item.href}
             class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            title={item.label}
             data-tooltip={item.label}
             onclick={() => (sidebarOpen = false)}
           >
@@ -174,7 +173,6 @@
           <a
             href={item.href}
             class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            title={item.label}
             data-tooltip={item.label}
             onclick={() => (sidebarOpen = false)}
           >
@@ -191,7 +189,7 @@
           <a
             href="/admin/dashboard"
             class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}"
-            title="Admin panel"
+            data-tooltip="Admin panel"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.2" />
@@ -222,7 +220,7 @@
           type="button"
           class="logout-btn"
           onclick={handleLogout}
-          title="Sign out"
+          data-tooltip="Sign out"
           aria-label="Sign out"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -332,6 +330,7 @@
 
   .sidebar--collapsed {
     width: 72px;
+    overflow: visible;
   }
 
   .sidebar__logo {
@@ -678,6 +677,7 @@
 
   .sidebar--collapsed .sidebar__body {
     padding-inline: 0.4rem;
+    overflow: visible;
   }
 
   .sidebar--collapsed .nav-item {
@@ -687,6 +687,12 @@
     padding: 0.45rem;
   }
 
+  .sidebar--collapsed .sidebar__collapse-btn {
+    position: relative;
+  }
+
+  .sidebar--collapsed .sidebar__collapse-btn::after,
+  .sidebar--collapsed .logout-btn::after,
   .sidebar--collapsed .nav-item::after {
     content: attr(data-tooltip);
     position: absolute;
@@ -708,6 +714,8 @@
     z-index: var(--z-tooltip);
   }
 
+  .sidebar--collapsed .sidebar__collapse-btn:hover::after,
+  .sidebar--collapsed .logout-btn:hover::after,
   .sidebar--collapsed .nav-item:hover::after {
     opacity: 1;
     transform: translateY(-50%) translateX(0);
