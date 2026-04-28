@@ -11,7 +11,7 @@
   const conn = $derived($page.data?.connection as Connection | undefined);
   const connId = $derived($page.data?.connectionId as string);
   const slug = $derived($page.data?.workspaceSlug as string);
-  const backupId = $derived($page.params.backupId as string);
+  const backupId = $derived(($page.params as Record<string, string>).backupId);
   const user = $derived($page.data?.user);
 
   // ── State ──
@@ -39,7 +39,6 @@
   // ── Download state ──
   let downloading = $state(false);
   let downloadPart = $state(1);
-  let totalParts = $state(1);
 
   // ── Confirm dialogs ──
   let showRestoreConfirm = $state(false);
@@ -182,13 +181,17 @@
     showPhase2Confirm = false;
   }
 
+  async function goToBackups() {
+    await goto(`/w/${slug}/connections/${connId}/backups`);
+  }
+
   // ── Download ──
   async function downloadBackup(part = 1) {
     downloading = true;
     try {
       const res = await api.engine.backups.download(connId, backupId, part);
       if (res.ok) {
-        totalParts = res.data.total_parts;
+        const totalParts = res.data.total_parts;
         const a = document.createElement("a");
         a.href = res.data.url;
         a.download = "";
@@ -196,7 +199,7 @@
         document.body.appendChild(a);
         a.click();
         a.remove();
-        toast.success("Download started", `Part ${part} of ${res.data.total_parts}`);
+        toast.success("Download started", `Part ${part} of ${totalParts}`);
       } else if (res.meta.status === 402) {
         toast.error("Bandwidth limit reached", "Upgrade your plan to download more.");
       } else {
@@ -520,7 +523,7 @@
             <p class="restore-panel__sub">Two steps: scan first, then apply.</p>
           </div>
           {#if restorePhase !== "phase2_loading" && restorePhase !== "phase2_done"}
-            <button class="restore-panel__cancel" onclick={resetRestore}>
+            <button class="restore-panel__cancel" onclick={resetRestore} aria-label="Cancel restore wizard" title="Cancel restore wizard">
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                 <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
               </svg>
@@ -672,7 +675,7 @@
                 {/if}
               </div>
             {/if}
-            <button class="btn-outline" onclick={resetRestore}>Done</button>
+            <button class="btn-outline" onclick={goToBackups}>Done</button>
           </div>
         {/if}
       </div>

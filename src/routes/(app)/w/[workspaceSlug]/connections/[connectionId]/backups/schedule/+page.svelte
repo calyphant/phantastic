@@ -89,7 +89,6 @@
   // ── Human-readable summary ──
   const cronHuman = $derived((): string => {
     const h = hourOpts.find(o => o.v === hour)?.l ?? hour;
-    const m = minuteOpts.find(o => o.v === minute)?.l ?? `at :${minute}`;
     const d = dayOfMonthOpts.find(o => o.v === dayOfMonth)?.l ?? `day ${dayOfMonth}`;
     const mo = monthOpts.find(o => o.v === month)?.l ?? month;
     const dw = dowOpts.find(o => o.v === dayOfWeek)?.l ?? dayOfWeek;
@@ -140,15 +139,6 @@
   ];
 
   // ── Next run estimate (rough client-side) ──
-  const nextRunEstimate = $derived((): string => {
-    // Give user a rough idea — real next_run comes from server after save
-    if (schedule?.next_run) return new Date(schedule.next_run).toLocaleString("en-US", {
-      weekday: "short", month: "short", day: "numeric",
-      hour: "2-digit", minute: "2-digit",
-    });
-    return "Will be calculated after saving";
-  });
-
   function fmtDate(iso: string | null | undefined): string {
     if (!iso) return "—";
     return new Date(iso).toLocaleDateString("en-US", {
@@ -371,7 +361,7 @@
               ["📦", "Both formats", "Calyphant format or plain SQL"],
               ["🧱", "Schema-only backups", "Structure without the data"],
               ["🏷️", "Label templates", "Auto-named with date/time"],
-            ] as [icon, title, desc]}
+            ] as [icon, title, desc] (title)}
               <div class="feature-item">
                 <span class="feature-item__icon">{icon}</span>
                 <div>
@@ -500,7 +490,7 @@
                   type="text"
                   class="option-input"
                   bind:value={labelTpl}
-                  placeholder="Scheduled backup {date}"
+                  placeholder={"Scheduled backup {date}"}
                   maxlength="80"
                 />
                 <p class="option-field__preview">
@@ -515,7 +505,7 @@
                   {#each ([
                     ["calyph", "Calyphant (.calyph)", "Compressed, fast restore"],
                     ["sql",    "Plain SQL (.sql)",    "Human-readable"],
-                  ] as const) as [val, lbl, desc]}
+                  ] as const) as [val, lbl, desc] (val)}
                     <label class="format-btn {format === val ? 'format-btn--active' : ''}">
                       <input type="radio" bind:group={format} value={val} class="sr-only"/>
                       <span class="format-btn__name">{lbl}</span>
@@ -526,21 +516,28 @@
               </div>
 
               <!-- Schema only -->
-              <label class="check-row">
-                <div class="check-box" class:check-box--checked={schemaOnly} onclick={() => (schemaOnly = !schemaOnly)} role="checkbox" aria-checked={schemaOnly} tabindex="0">
+              <div class="check-row">
+                <button
+                  type="button"
+                  class="check-box"
+                  class:check-box--checked={schemaOnly}
+                  onclick={() => (schemaOnly = !schemaOnly)}
+                  aria-pressed={schemaOnly}
+                  aria-label="Toggle schema only backups"
+                >
                   {#if schemaOnly}
                     <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                       <path d="M2 5l2.5 2.5L8 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                   {/if}
-                </div>
+                </button>
                 <div class="check-row__text">
                   <span class="check-row__label">Schema only</span>
                   <span class="check-row__desc">
                     Skip the data — just back up the structure. Much smaller files, great for tracking schema changes.
                   </span>
                 </div>
-              </label>
+              </div>
             </div>
           </div>
 
@@ -650,7 +647,7 @@
                 ["{time}", "Current time", "02:00"],
                 ["{datetime}", "Date + time", "2025-01-15_02-00"],
                 ["{db}", "Database name", "myapp_prod"],
-              ] as [token, desc, ex]}
+              ] as [token, desc, ex] (token)}
                 <div class="token-row">
                   <code class="token-row__token">{token}</code>
                   <div class="token-row__info">
