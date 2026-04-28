@@ -63,6 +63,7 @@ export * as billing from "./billing.js";
 export * as backups from "./backups.js";
 export * as monitoring from "./monitoring.js";
 export * as extensions from "./extensions.js";
+export * as system from "./system.js";
 
 // Re-export core transport types so callers don't need to dig into transport.ts
 export type {
