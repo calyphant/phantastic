@@ -177,12 +177,6 @@
   }
 
   // Extensions installed
-  const hasVector = $derived(conn?.capabilities?.has_pgvector === true);
-  const hasPostGIS = $derived(conn?.capabilities?.has_postgis === true);
-  const hasTrgm = $derived(conn?.capabilities?.has_pg_trgm === true);
-  const hasUuid = $derived(conn?.capabilities?.has_uuid_ossp === true);
-  const hasStatStatements = $derived(conn?.capabilities?.has_pg_stat_statements === true);
-
   const installedExtensions = $derived(conn?.capabilities?.extensions ?? []);
 
   onMount(() => {
@@ -464,27 +458,31 @@
       </div>
 
       <div class="extensions-grid">
-        {#each [
-          { id: "pgvector", label: "pgvector", desc: "Vector similarity search & AI embeddings", active: hasVector, color: "var(--pulse)" },
-          { id: "postgis", label: "PostGIS", desc: "Geospatial data types and functions", active: hasPostGIS, color: "var(--info)" },
-          { id: "pg_trgm", label: "pg_trgm", desc: "Fuzzy text search and similarity matching", active: hasTrgm, color: "var(--success)" },
-          { id: "uuid-ossp", label: "uuid-ossp", desc: "UUID generation functions", active: hasUuid, color: "var(--brand)" },
-          { id: "pg_stat_statements", label: "pg_stat_statements", desc: "Query performance tracking for monitoring", active: hasStatStatements, color: "var(--warning)" },
-        ] as ext (ext.id)}
-          <div class="ext-item" class:ext-item--active={ext.active} style="--ec: {ext.color}">
-            <div class="ext-item__dot"></div>
-            <div class="ext-item__info">
-              <span class="ext-item__name">{ext.label}</span>
-              <span class="ext-item__desc">{ext.desc}</span>
-            </div>
-            <span class="ext-item__status">{ext.active ? "Installed" : "Not installed"}</span>
+        {#if installedExtensions.length === 0}
+          <div class="ext-empty">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M8 1.5L14.5 5v6L8 14.5 1.5 11V5L8 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+            <span>No extensions installed yet.</span>
+            <a href="/w/{slug}/connections/{connId}/extensions">Browse available →</a>
           </div>
-        {/each}
+        {:else}
+          {#each installedExtensions.slice(0, 6) as extName (extName)}
+            <div class="ext-item ext-item--active" style="--ec: var(--brand)">
+              <div class="ext-item__dot"></div>
+              <div class="ext-item__info">
+                <span class="ext-item__name">{extName}</span>
+              </div>
+              <span class="ext-item__status">Installed</span>
+            </div>
+          {/each}
+        {/if}
       </div>
 
-      {#if installedExtensions.length > 5}
+      {#if installedExtensions.length > 6}
         <p class="ext-more">
-          +{installedExtensions.length - 5} more extensions installed.
+          +{installedExtensions.length - 6} more installed.
           <a href="/w/{slug}/connections/{connId}/extensions">View all →</a>
         </p>
       {/if}
@@ -1120,15 +1118,6 @@
 
   .ext-item--active .ext-item__name { color: var(--ec); }
 
-  .ext-item__desc {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: block;
-  }
-
   .ext-item__status {
     font-size: 0.6875rem;
     font-weight: 500;
@@ -1151,6 +1140,24 @@
   }
 
   .ext-more a { color: var(--brand); text-decoration: none; }
+
+  .ext-empty {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 1rem 1.25rem;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  .ext-empty a {
+    color: var(--brand);
+    text-decoration: none;
+    margin-left: auto;
+    font-weight: 500;
+  }
+
+  .ext-empty a:hover { color: var(--brand-hover); }
 
   /* ── Keep-alive ── */
   .keepalive-row {
@@ -1488,4 +1495,6 @@
     .quicklink:nth-last-child(n) { border-bottom: 1px solid var(--border); }
     .quicklink:last-child { border-bottom: none; }
   }
+
+  
 </style>

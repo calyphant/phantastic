@@ -29,6 +29,9 @@
   let disableCascade = $state(false);
   let disabling      = $state(false);
 
+  // ── Detail panel ──
+  let detailExt      = $state<ExtensionInfo | null>(null);
+
   // ── Superuser warning ──
   let superuserWarning = $state<ExtensionInfo | null>(null);
 
@@ -309,7 +312,14 @@
     <div class="ext-grid">
       {#each filtered() as ext (ext.name)}
         {@const color = categoryColors[ext.category] ?? "#6b7280"}
-        <div class="ext-card" class:ext-card--installed={ext.installed}>
+        <div
+          class="ext-card"
+          class:ext-card--installed={ext.installed}
+          role="button"
+          tabindex="0"
+          onclick={() => (detailExt = ext)}
+          onkeydown={(e) => e.key === 'Enter' && (detailExt = ext)}
+        >
           <!-- Top row: icon + status -->
           <div class="ext-card__top">
             <div class="ext-icon" style="--ec: {color}">
@@ -416,6 +426,135 @@
         </div>
       {/each}
     </div>
+  {/if}
+
+  <!-- ── Detail slide-in panel (desktop only) ── -->
+  {#if detailExt}
+    <!-- Glassmorphism backdrop -->
+    <div
+      class="detail-backdrop"
+      role="presentation"
+      onclick={() => (detailExt = null)}
+    ></div>
+
+    <aside class="detail-panel" aria-label="Extension details">
+      <button
+        class="detail-close"
+        onclick={() => (detailExt = null)}
+        aria-label="Close"
+        type="button"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+      </button>
+
+      {#if detailExt}
+        {@const color = categoryColors[detailExt.category] ?? "#6b7280"}
+
+      <div class="dp-icon" style="--ec: {color}">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <path d="M11 1.5L20 6v10L11 20.5 2 16V6L11 1.5z" stroke="var(--ec)" stroke-width="1.4" stroke-linejoin="round"/>
+          <circle cx="11" cy="11" r="3" stroke="var(--ec)" stroke-width="1.4"/>
+        </svg>
+      </div>
+
+      <div class="dp-head">
+        <h2 class="dp-title">{detailExt.display_name}</h2>
+        <code class="dp-slug">{detailExt.name}</code>
+      </div>
+
+      <div class="dp-badges">
+        {#if detailExt.installed}
+          <span class="badge-installed">
+            <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
+              <path d="M1.5 4.5l2 2 4-4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Installed
+          </span>
+        {/if}
+        <span class="cat-label" style="--cc: {color}">{detailExt.category.replace("_", " ")}</span>
+        {#if detailExt.requires_superuser}
+          <span class="badge-super">superuser</span>
+        {/if}
+        {#if !detailExt.is_curated}
+          <span class="badge-uncurated">community</span>
+        {/if}
+      </div>
+
+      {#if detailExt.description}
+        <p class="dp-desc">{detailExt.description}</p>
+      {/if}
+
+      <div class="dp-rows">
+        <div class="dp-row">
+          <span class="dp-row__label">Default version</span>
+          <span class="dp-row__val">{detailExt.default_version ?? "—"}</span>
+        </div>
+        {#if detailExt.installed_version}
+          <div class="dp-row">
+            <span class="dp-row__label">Installed version</span>
+            <span class="dp-row__val">{detailExt.installed_version}</span>
+          </div>
+        {/if}
+        <div class="dp-row">
+          <span class="dp-row__label">Superuser required</span>
+          <span class="dp-row__val">
+            <span class="bool-chip" class:bool-chip--yes={!detailExt.requires_superuser} class:bool-chip--no={detailExt.requires_superuser}>
+              {detailExt.requires_superuser ? "Yes" : "No"}
+            </span>
+          </span>
+        </div>
+        <div class="dp-row">
+          <span class="dp-row__label">Curated metadata</span>
+          <span class="dp-row__val">
+            <span class="bool-chip" class:bool-chip--yes={detailExt.is_curated} class:bool-chip--no={!detailExt.is_curated}>
+              {detailExt.is_curated ? "Yes" : "Community"}
+            </span>
+          </span>
+        </div>
+      </div>
+
+      {#if detailExt.docs_url}
+        <a href={detailExt.docs_url} target="_blank" rel="noopener" class="dp-docs-btn">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 2h10M2 5.5h10M2 9h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          View documentation
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="margin-left:auto">
+            <path d="M3 9l6-6M9 3H5M9 3v4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </a>
+      {/if}
+
+      <div class="dp-actions">
+        {#if detailExt.installed}
+          <button
+            class="btn-disable"
+            style="width: 100%; justify-content: center;"
+            onclick={() => { openDisable(detailExt!); detailExt = null; }}
+            disabled={isReadOnly}
+            type="button"
+          >
+            Remove extension
+          </button>
+        {:else}
+          <button
+            class="btn-enable"
+            style="width: 100%; justify-content: center;"
+            onclick={() => { openEnable(detailExt!); detailExt = null; }}
+            disabled={isReadOnly}
+            type="button"
+          >
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+              <path d="M6.5 1v10M2 6.5l4.5 4.5 4.5-4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Install extension
+          </button>
+        {/if}
+      </div>
+      {/if}
+    </aside>
   {/if}
 </div>
 
@@ -1240,6 +1379,202 @@
     border-radius: 50%;
     animation: spin 0.6s linear infinite;
     flex-shrink: 0;
+  }
+
+  /* ── Detail panel ── */
+  .detail-backdrop {
+    display: none;
+  }
+
+  .detail-panel {
+    display: none;
+  }
+
+  @media (min-width: 769px) {
+    .detail-backdrop {
+      display: block;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px) saturate(1.1);
+      -webkit-backdrop-filter: blur(6px) saturate(1.1);
+      z-index: 40;
+      animation: fade-in 0.18s ease both;
+    }
+
+    .detail-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 1.125rem;
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100dvh;
+      width: 320px;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      box-shadow: var(--shadow-xl);
+      z-index: 41;
+      padding: 1.5rem 1.25rem;
+      overflow-y: auto;
+      animation: panel-slide-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes panel-slide-in {
+      from { transform: translateX(100%); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+  }
+
+  .detail-close {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.12s, border-color 0.12s;
+  }
+
+  .detail-close:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+
+  .dp-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--ec) 12%, transparent);
+    border: 1px solid color-mix(in oklab, var(--ec) 25%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .dp-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .dp-title {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+    font-family: var(--font-mono);
+    letter-spacing: -0.02em;
+  }
+
+  .dp-slug {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+    width: fit-content;
+  }
+
+  .dp-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .dp-desc {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  .dp-rows {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .dp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    gap: 0.5rem;
+  }
+
+  .dp-row:last-child { border-bottom: none; }
+
+  .dp-row__label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .dp-row__val {
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+  }
+
+  .dp-docs-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.625rem 0.875rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: border-color 0.12s, color 0.12s;
+  }
+
+  .dp-docs-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .dp-actions {
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .bool-chip {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid;
+  }
+
+  .bool-chip--yes {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+
+  .bool-chip--no {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
   }
 
   @keyframes spin { to { transform: rotate(360deg); } }
