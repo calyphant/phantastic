@@ -22,6 +22,9 @@ import type {
   TokenPair,
   LoginParams,
   RegisterParams,
+  RegisterResponse,
+  VerifyEmailParams,
+  ResendVerificationParams,
   RefreshParams,
   ForgotPasswordParams,
   ResetPasswordParams,
@@ -29,20 +32,38 @@ import type {
 
 type FetchOption = Pick<RequestOptions, "fetchImpl">;
 
-/** Register a new user. Returns 409 if email already exists. */
+/** * Register a new user into the Redis Waiting Room. 
+ * Always returns 202 Success to prevent user enumeration. 
+ */
 export function register(
   params: RegisterParams,
   opts: FetchOption = {}
-): Promise<ApiResult<TokenPair>> {
+): Promise<ApiResult<RegisterResponse>> {
   return apiCall("/auth/register", { method: "POST", body: params, ...opts });
 }
 
-/** Authenticate with email + password. */
+/** Authenticate with email + password. Traps unverified users with 403. */
 export function login(
   params: LoginParams,
   opts: FetchOption = {}
 ): Promise<ApiResult<TokenPair>> {
   return apiCall("/auth/login", { method: "POST", body: params, ...opts });
+}
+
+/** Verify email magic link token and receive JWTs. */
+export function verifyEmail(
+  params: VerifyEmailParams,
+  opts: FetchOption = {}
+): Promise<ApiResult<TokenPair>> {
+  return apiCall("/auth/verify-email", { method: "POST", body: params, ...opts });
+}
+
+/** Resend the verification email. Max 3/hour. */
+export function resendVerification(
+  params: ResendVerificationParams,
+  opts: FetchOption = {}
+): Promise<ApiResult<undefined>> {
+  return apiCall("/auth/resend-verification", { method: "POST", body: params, ...opts });
 }
 
 /**

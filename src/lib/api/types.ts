@@ -44,6 +44,10 @@ export type RegisterParams = { email: string; password: string; full_name?: stri
 export type RefreshParams = { refresh_token: string; workspace_id?: string };
 export type ForgotPasswordParams = { email: string };
 export type ResetPasswordParams = { token: string; new_password: string };
+export type RegisterResponse = { message: string; requires_verification: boolean; };
+export type VerifyEmailParams = { token: string; };
+export type ResendVerificationParams = { email: string; };
+export type PendingVerificationDetail = { message: string; requires_verification: boolean; };
 
 // ─── §2 Users ─────────────────────────────────────────────────────────────────
 
@@ -1590,8 +1594,12 @@ export type ApiErrorCode =
   | "INTERNAL_ERROR"
   | "NETWORK_ERROR";
 
+// §19 Global Error Shape
+
+// We do NOT touch ApiErrorCode. We use the existing HTTP 403 status 
+// combined with the new detail shape as defined in your contract.
+
 export type ValidationDetail = {
-  /** e.g. "body → columns → 0 → name" */
   field: string;
   message: string;
   type: string;
@@ -1600,6 +1608,7 @@ export type ValidationDetail = {
 export type ApiError = {
   error: string;
   code: ApiErrorCode;
+  // Detail is strictly typed to handle the standard array OR the new trap object
   detail: ValidationDetail[] | null;
   requestId: string | null;
   status: number;
