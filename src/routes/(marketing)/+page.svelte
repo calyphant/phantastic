@@ -122,7 +122,7 @@
   </div>
 
   <!-- Glow -->
-  <div class="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] rounded-full opacity-[0.12]"
+  <div class="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-200 h-100 rounded-full opacity-[0.12]"
     style="background: radial-gradient(ellipse at center, #4f7cff 0%, transparent 70%);">
   </div>
 
@@ -181,7 +181,7 @@
       </div>
 
       <!-- Fake dashboard layout -->
-      <div class="grid md:grid-cols-[220px_1fr] min-h-[380px] bg-bg">
+      <div class="grid md:grid-cols-[220px_1fr] min-h-95 bg-bg">
         <!-- Sidebar -->
         <div class="border-r border-border p-3 hidden md:block bg-surface">
           <div class="text-xs text-text-muted font-semibold uppercase tracking-wider px-2 py-1.5 mb-1">Connections</div>
