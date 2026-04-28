@@ -10,12 +10,11 @@
  * - 202 = async job started. Caller should start polling.
  *
  * ── Env import ────────────────────────────────────────────────────────────────
- * Uses $env/static/public (SvelteKit canonical) — NOT import.meta.env.
- * These are equivalent at runtime but $env/static/public is tree-shaken by
- * SvelteKit's Vite plugin and validated at build time. Always prefer it.
+ * Uses $env/dynamic/public to read PUBLIC_API_BASE_URL at runtime.
+ * This keeps API base URL configurable across environments.
  */
 
-import { PUBLIC_API_BASE_URL } from "$env/static/public";
+import { env } from "$env/dynamic/public";
 import type {
   ApiResult,
   ApiOk,
@@ -44,7 +43,7 @@ export type RequestOptions<B = unknown> = {
 
 // ─── Core ─────────────────────────────────────────────────────────────────────
 
-const BASE = (PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "") + "/api/v1";
+const BASE = (env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "") + "/api/v1";
 
 function generateRequestId(): string {
   return crypto.randomUUID();
