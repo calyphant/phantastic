@@ -60,6 +60,21 @@
     startHeartbeat();
   });
 
+  // Watch for status changes to notify user
+  let lastToastStatus = $state<string | null>(null);
+  $effect(() => {
+    const currentStatus = conn?.status;
+    if ((currentStatus === "error" || currentStatus === "unreachable") && currentStatus !== lastToastStatus) {
+      toast.error(
+        `Connection ${currentStatus}`,
+        `Database "${conn.name}" is currently ${currentStatus}. Check your credentials or network.`
+      );
+      lastToastStatus = currentStatus;
+    } else if (currentStatus === "active") {
+      lastToastStatus = null;
+    }
+  });
+
   onDestroy(() => {
     stopHeartbeat();
   });

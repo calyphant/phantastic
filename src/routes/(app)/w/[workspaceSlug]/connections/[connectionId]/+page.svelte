@@ -20,10 +20,17 @@
   let confirmDelete = $state(false);
   let deleting = $state(false);
   let editingName = $state(false);
-  let nameInput = $state(conn?.name ?? "");
+  let nameInput = $state("");
   let savingName = $state(false);
-  let keepAlive = $state(conn?.keep_alive_enabled ?? false);
+  let keepAlive = $state(false);
   let savingKeepAlive = $state(false);
+
+  $effect(() => {
+    if (conn) {
+      if (!editingName) nameInput = conn.name;
+      keepAlive = conn.keep_alive_enabled;
+    }
+  });
 
   // Derived helpers
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
@@ -187,6 +194,10 @@
     if (e.key === "Enter") saveName();
     if (e.key === "Escape") { editingName = false; nameInput = conn?.name ?? ""; }
   }
+
+  function focus(node: HTMLInputElement) {
+    node.focus();
+  }
 </script>
 
 <div class="overview-page">
@@ -303,7 +314,7 @@
                 class="name-input"
                 onkeydown={handleNameKey}
                 maxlength="80"
-                autofocus
+                use:focus
               />
               <button class="name-save-btn" onclick={saveName} disabled={savingName}>
                 {savingName ? "Saving…" : "Save"}
@@ -333,7 +344,12 @@
         <div class="detail-row">
           <span class="detail-row__label">PostgreSQL</span>
           <span class="detail-row__val">
-            {conn?.pg_version ?? "Unknown"}
+            {#if conn?.pg_version}
+              <span class="pg-version-main">v{pgMajor(conn.pg_version)}</span>
+              <span class="pg-version-full">({conn.pg_version.split(" ")[1] ?? conn.pg_version})</span>
+            {:else}
+              Unknown
+            {/if}
           </span>
         </div>
 
@@ -402,6 +418,23 @@
             <div class="missing-roles">
               {#each missingRoles as role (role)}
                 <code class="role-chip">{role}</code>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if privilegeWarnings.length > 0}
+          <div class="detail-row detail-row--col">
+            <span class="detail-row__label">Warnings</span>
+            <div class="priv-warnings-list">
+              {#each privilegeWarnings as warning (warning)}
+                <div class="priv-warning-item">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <path d="M6 1.5L10.5 10H1.5L6 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+                    <path d="M6 4.5v2.5M6 8.5v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                  </svg>
+                  <span>{warning}</span>
+                </div>
               {/each}
             </div>
           </div>
@@ -1352,6 +1385,31 @@
   }
 
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  .pg-version-main { font-weight: 700; color: var(--text-primary); margin-right: 4px; }
+  .pg-version-full { color: var(--text-muted); font-size: 0.75rem; }
+
+  .priv-warnings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .priv-warning-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0.625rem 0.875rem;
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .priv-warning-item svg { flex-shrink: 0; color: var(--warning); margin-top: 1px; }
 
   /* ── Responsive ── */
   @media (max-width: 900px) {
