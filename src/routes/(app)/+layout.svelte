@@ -304,7 +304,8 @@
 <style>
   .app-shell {
     display: flex;
-    min-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
     background: var(--bg);
   }
 
@@ -533,6 +534,7 @@
   .main-wrap {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
   }

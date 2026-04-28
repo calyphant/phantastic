@@ -309,7 +309,8 @@
 <style>
   .ws-shell {
     display: flex;
-    min-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
     background: var(--bg);
   }
 
@@ -527,10 +528,11 @@
   .ws-main {
     flex: 1;
     min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
   }
-
   .ws-topbar {
     display: none;
     align-items: center;

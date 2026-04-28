@@ -391,9 +391,9 @@
           </div>
 
           <!-- Actions -->
-          <div class="ext-card__actions">
+          <div class="ext-card__actions" role="presentation" onclick={(e) => e.stopPropagation()}>
             {#if ext.docs_url}
-              <a href={ext.docs_url} target="_blank" rel="noopener" class="btn-docs">
+              <a href={ext.docs_url} target="_blank" rel="noopener" class="btn-docs" onclick={(e) => e.stopPropagation()}>
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                   <path d="M2 2h8M2 5h8M2 8h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
                 </svg>
@@ -910,6 +910,7 @@
     border-radius: var(--radius-xl);
     padding: 1.25rem;
     display: flex;
+    cursor: pointer;
     flex-direction: column;
     gap: 0.75rem;
     transition: border-color 0.15s, box-shadow 0.15s;

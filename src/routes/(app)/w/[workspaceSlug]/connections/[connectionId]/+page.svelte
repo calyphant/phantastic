@@ -468,7 +468,8 @@
             <a href="/w/{slug}/connections/{connId}/extensions">Browse available →</a>
           </div>
         {:else}
-          {#each installedExtensions.slice(0, 6) as extName (extName)}
+          {#each installedExtensions.slice(0, 6) as ext (typeof ext === 'string' ? ext : (ext as {name: string}).name)}
+            {@const extName = typeof ext === 'string' ? ext : (ext as {name: string}).name}
             <div class="ext-item ext-item--active" style="--ec: var(--brand)">
               <div class="ext-item__dot"></div>
               <div class="ext-item__info">
