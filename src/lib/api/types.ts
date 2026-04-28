@@ -1,0 +1,470 @@
+export type UUID = string;
+export type ISODateTime = string;
+
+export type Tier = 'explorer' | 'builder' | 'team' | 'mega_team' | 'enterprise';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface ApiError {
+  error: string;
+  code:
+    | 'VALIDATION_ERROR'
+    | 'NOT_FOUND'
+    | 'FORBIDDEN'
+    | 'UNAUTHENTICATED'
+    | 'CONFLICT'
+    | 'TIER_LIMIT_EXCEEDED'
+    | 'RATE_LIMITED'
+    | 'DATABASE_UNREACHABLE'
+    | 'INTERNAL_ERROR'
+    | 'READ_ONLY_CONNECTION'
+    | 'INSUFFICIENT_PRIVILEGES'
+    | 'HTTP_ERROR'
+    | string;
+  detail?: unknown;
+  request_id?: UUID;
+}
+
+export interface ResponseMeta {
+  status: number;
+  requestId?: string;
+  processTimeMs?: string;
+  contentType?: string | null;
+  headers: Headers;
+}
+
+export type MessageLevel = 'success' | 'info' | 'warning' | 'error';
+
+export interface ApiSuccess<T> {
+  ok: true;
+  level: Exclude<MessageLevel, 'error'>;
+  data: T;
+  meta: ResponseMeta;
+}
+
+export interface ApiFailure {
+  ok: false;
+  level: 'error';
+  error: ApiError;
+  meta: ResponseMeta;
+}
+
+export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
+
+export interface AuthTokens {
+  access_token: string;
+  refresh_token: string;
+  token_type: 'bearer';
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface UserProfile {
+  id: UUID;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  tier: Tier;
+  is_verified: boolean;
+  created_at: ISODateTime;
+}
+
+export interface NotificationSettings {
+  email: boolean;
+  in_app: boolean;
+  security_alerts: boolean;
+  team_activity: boolean;
+  schema_migrations: boolean;
+  backup_alerts: boolean;
+  billing_alerts: boolean;
+  platform_updates: boolean;
+}
+
+export interface UserPreferences {
+  theme: 'light' | 'dark' | 'system';
+  default_schema: string;
+  query_limit: number;
+  auto_save_queries: boolean;
+  show_row_counts: boolean;
+  notifications: NotificationSettings;
+}
+
+export interface ApiKeyPreview {
+  id: UUID;
+  name: string;
+  preview: string;
+  last_used_at: ISODateTime | null;
+  expires_at: ISODateTime | null;
+  created_at: ISODateTime;
+}
+
+export interface ApiKeyCreated {
+  id: UUID;
+  name: string;
+  key: string;
+  preview: string;
+  warning: string;
+}
+
+export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'viewer';
+
+export interface Workspace {
+  id: UUID;
+  name: string;
+  slug: string;
+  subdomain: string | null;
+  billing_tier: Tier;
+  role?: WorkspaceRole;
+  created_at?: ISODateTime;
+}
+
+export interface WorkspaceMember {
+  user_id: UUID;
+  role: WorkspaceRole;
+  joined_at: ISODateTime;
+}
+
+export interface ShareLink {
+  id: UUID;
+  token: string;
+  label: string;
+  share_url: string;
+  role: 'viewer';
+  expires_at: ISODateTime | null;
+  max_uses: number | null;
+  use_count: number;
+  created_at: ISODateTime;
+}
+
+export type CloudProvider =
+  | 'neon'
+  | 'supabase'
+  | 'railway'
+  | 'render'
+  | 'aws_rds'
+  | 'google_cloud_sql'
+  | 'azure'
+  | 'local'
+  | 'unknown';
+
+export interface ConnectionCapabilities {
+  has_pgvector?: boolean;
+  has_postgis?: boolean;
+  has_pg_trgm?: boolean;
+  has_uuid_ossp?: boolean;
+  has_pg_stat_statements?: boolean;
+  extensions?: string[];
+  privileges?: {
+    is_read_only: boolean;
+    can_create_schema: boolean;
+    can_manage_extensions: boolean;
+    can_read_stats: boolean;
+    current_role: string;
+    missing_roles: string[];
+    privilege_warnings: string[];
+  };
+}
+
+export interface Connection {
+  id: UUID;
+  workspace_id: UUID;
+  name: string;
+  slug: string;
+  host: string;
+  port: number;
+  database: string;
+  pg_version: string;
+  cloud_provider: CloudProvider;
+  status: string;
+  last_connected_at: ISODateTime | null;
+  keep_alive_enabled: boolean;
+  keep_alive_interval_seconds: number;
+  capabilities: ConnectionCapabilities;
+  created_at: ISODateTime;
+}
+
+export interface SqlPreviewResponse {
+  sql: string[];
+  dry_run: boolean;
+  error?: string | null;
+  requires_confirmation?: boolean;
+  confirm_token?: string | null;
+  message?: string;
+  extensions_required?: string[];
+}
+
+export type JobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'TIMEOUT' | 'FAILED';
+
+export interface AsyncJob<T> {
+  job_id: UUID;
+  status: JobStatus;
+  result: T | null;
+  error: string | null;
+}
+
+export interface SchemaDiffChange {
+  kind: string;
+  object_type: string;
+  object_name: string;
+  table_name: string | null;
+  detail?: string | null;
+  is_destructive: boolean;
+  sql?: string;
+}
+
+export interface SchemaDiffResult {
+  source_label: string;
+  target_label: string;
+  changes: SchemaDiffChange[];
+  sql: string;
+  has_destructive_changes: boolean;
+  summary: string;
+  diff_source: string;
+}
+
+export interface SchemaTableSummary {
+  name: string;
+  schema: string;
+  kind: 'table' | 'view' | 'materialized_view';
+  row_count_estimate: number;
+  comment: string | null;
+}
+
+export interface SchemaColumn {
+  name: string;
+  data_type: string;
+  nullable: boolean;
+  default: string | null;
+  is_primary_key: boolean;
+  comment: string | null;
+  is_array: boolean;
+  element_type: string | null;
+}
+
+export interface SchemaForeignKey {
+  name: string;
+  columns: string[];
+  referred_schema: string;
+  referred_table: string;
+  referred_columns: string[];
+  on_delete: string;
+  on_update: string;
+}
+
+export interface SchemaIndex {
+  name: string;
+  columns: string[];
+  unique: boolean;
+  partial: boolean;
+  predicate: string | null;
+  method: string;
+}
+
+export interface SchemaTableDetails {
+  name: string;
+  schema: string;
+  kind: 'table' | 'view' | 'materialized_view';
+  columns: SchemaColumn[];
+  primary_key: string[];
+  foreign_keys: SchemaForeignKey[];
+  indexes: SchemaIndex[];
+  unique_constraints: Array<{ name: string; columns: string[] }>;
+  check_constraints: Array<{ name: string; expression: string }>;
+  row_count_estimate: number;
+  comment: string | null;
+  view_definition: string | null;
+}
+
+export interface Migration {
+  id: UUID;
+  connection_id: UUID;
+  version: string;
+  label: string;
+  checksum: string;
+  up_sql: string;
+  down_sql: string | null;
+  applied: boolean;
+  applied_at: ISODateTime | null;
+  rolled_back_at: ISODateTime | null;
+  error: string | null;
+  order_index: number;
+  generated_by: 'manual' | 'diff' | 'ai' | 'auto' | 'restore';
+  syntax_valid: boolean;
+  has_conflict: boolean;
+  conflict_report: MigrationConflictReport | null;
+  created_at: ISODateTime;
+}
+
+export interface MigrationConflictReport {
+  pending_count: number;
+  conflicted_count: number;
+  has_divergent_heads: boolean;
+  divergent_head_versions: string[];
+  conflicts: Array<{
+    migration_id: UUID;
+    migration_version: string;
+    migration_label: string;
+    blocker_id: UUID;
+    blocker_version: string;
+    blocker_label: string;
+    conflict_type: string;
+    affected_objects: string[];
+    description: string;
+  }>;
+  resolution_options: Array<'accept' | 'rebase' | 'skip' | 'squash'>;
+  summary: string;
+}
+
+export interface QueryExecutionResult {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  row_count: number;
+  truncated: boolean;
+  duration_ms: number;
+  error: string | null;
+}
+
+export interface QueryHistoryItem {
+  id: UUID;
+  sql: string;
+  duration_ms: number;
+  row_count: number;
+  error: string | null;
+  workspace_id: UUID;
+  executed_at: ISODateTime;
+}
+
+export interface SavedQuery {
+  id: UUID;
+  name: string;
+  description: string | null;
+  sql: string;
+  tags: string[];
+  is_public: boolean;
+  workspace_id: UUID;
+  created_at: ISODateTime;
+}
+
+export interface TableInfo {
+  table_name: string;
+  table_type: string;
+  size: string;
+  row_estimate: number;
+  column_count: number;
+}
+
+export interface TableRowsResponse {
+  rows: Record<string, unknown>[];
+  total: number;
+  columns: string[];
+  limit: number;
+  offset: number;
+}
+
+export interface RowLockHolder {
+  user_id: UUID;
+  user_email: string;
+  claimed_at: ISODateTime;
+  ttl?: number;
+}
+
+export interface ExtensionInfo {
+  name: string;
+  default_version: string | null;
+  installed_version: string | null;
+  installed: boolean;
+  display_name: string;
+  description: string;
+  category:
+    | 'ai'
+    | 'data_types'
+    | 'geospatial'
+    | 'language'
+    | 'monitoring'
+    | 'performance'
+    | 'search'
+    | 'security'
+    | 'time_series'
+    | 'utility'
+    | 'other';
+  requires_superuser: boolean;
+  docs_url: string | null;
+  is_curated: boolean;
+}
+
+export interface BackupRecord {
+  id: UUID;
+  label: string;
+  format: 'calyph' | 'sql';
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'restored';
+  size_bytes: number | null;
+  part_count: number;
+  total_rows: number | null;
+  schema_version: string | null;
+  schema_order_index: number | null;
+  error: string | null;
+  created_at: ISODateTime;
+  completed_at: ISODateTime | null;
+}
+
+export interface BackupSchedule {
+  id: UUID;
+  connection_id?: UUID;
+  cron: string;
+  label_template: string;
+  format: 'calyph' | 'sql';
+  schema_only: boolean;
+  enabled: boolean;
+  next_run: ISODateTime;
+  last_run?: ISODateTime | null;
+  last_backup_id?: UUID | null;
+}
+
+export interface PlanPrice {
+  amount_minor: number;
+  display: string;
+  currency: 'NGN' | 'USD';
+}
+
+export interface BillingPlan {
+  tier: Tier;
+  prices: Record<'NGN' | 'USD', PlanPrice>;
+  limits: Record<string, number>;
+  features: string[];
+}
+
+export interface PlatformNotification {
+  id: UUID;
+  kind: string;
+  title: string;
+  body: string;
+  action_url: string | null;
+  read: boolean;
+  is_pinned: boolean;
+  created_at: ISODateTime;
+  deleted_at: ISODateTime | null;
+}
+
+export interface SseChunkEvent {
+  type?: 'meta' | 'chunk' | 'done' | 'error';
+  chunk?: number;
+  columns?: string[];
+  rows?: Record<string, unknown>[];
+  count?: number;
+  done?: boolean;
+  error?: string;
+  pid?: number;
+  text?: string;
+}
+
+export interface SignalEvent {
+  event: string;
+  workspace_id: UUID;
+  entity_id?: string;
+  role?: string;
+  [key: string]: unknown;
+}
