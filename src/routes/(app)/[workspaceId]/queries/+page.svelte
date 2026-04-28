@@ -9,7 +9,7 @@
   import * as queryApi from '$lib/api/query';
   import type { SavedQuery } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
   const workspaceBase = $derived(`/${data.workspace.id}`);
 

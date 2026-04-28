@@ -10,7 +10,7 @@
   import * as connectionsApi from '$lib/api/connections';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
 
   // ── Add connection state ────────────────────────────────────────────────
   let showAdd = $state(false);

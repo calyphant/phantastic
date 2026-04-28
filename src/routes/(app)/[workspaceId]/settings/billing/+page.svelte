@@ -7,7 +7,7 @@
   import * as billing from '$lib/api/billing';
   import type { BillingSubscription, BillingLimits } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
 
   let subscription = $state<BillingSubscription | null>(null);
   let limits = $state<BillingLimits | null>(null);

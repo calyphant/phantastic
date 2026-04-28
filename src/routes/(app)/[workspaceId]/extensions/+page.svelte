@@ -8,7 +8,7 @@
   import * as extensionsApi from '$lib/api/extensions';
   import type { Extension } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
   const isReadOnly = $derived(workspaceState.isReadOnly);
 

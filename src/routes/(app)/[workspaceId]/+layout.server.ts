@@ -1,4 +1,4 @@
-import type { ServerLoadEvent } from '@sveltejs/kit';
+import type { LayoutServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import * as teams from '$lib/api/teams';
 import * as connections from '$lib/api/connections';
@@ -10,7 +10,7 @@ import type { WorkspaceSummary } from '$lib/api/types';
  * 2. Fetches the workspace's connections list.
  * 3. Passes workspace context + connections down to all child routes.
  */
-export const load = async ({ params, parent, fetch }: ServerLoadEvent) => {
+export const load: LayoutServerLoad = async ({ params, parent, fetch }) => {
   const { user, accessToken, workspaces } = await parent();
   const workspaceId = params.workspaceId as string;
 

@@ -7,7 +7,7 @@
   import * as monitoring from '$lib/api/monitoring';
   import type { MonitoringOverview } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
 
   let overview = $state<MonitoringOverview | null>(null);

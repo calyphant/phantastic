@@ -8,7 +8,7 @@
   import * as schema from '$lib/api/schema';
   import type { SyncDiffResponse } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
   let targetId = $state('');
   let diffResult = $state<SyncDiffResponse | null>(null);

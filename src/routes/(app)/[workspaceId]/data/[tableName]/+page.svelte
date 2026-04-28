@@ -8,7 +8,7 @@
   import { toUserMessage } from '$lib/api/errors';
   import * as tablesApi from '$lib/api/tables';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const tableName = $derived(($page.params as Record<string, string>).tableName);
   const connectionId = $derived(workspaceState.currentConnectionId);
 

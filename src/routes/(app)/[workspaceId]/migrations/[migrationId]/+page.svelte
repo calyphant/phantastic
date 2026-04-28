@@ -10,7 +10,7 @@
   import * as migrationsApi from '$lib/api/migrations';
   import type { Migration } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const migrationId = $derived(($page.params as Record<string, string>).migrationId);
   const connectionId = $derived(workspaceState.currentConnectionId);
 

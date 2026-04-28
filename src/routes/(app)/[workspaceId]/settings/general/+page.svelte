@@ -7,7 +7,7 @@
   import { toUserMessage } from '$lib/api/errors';
   import * as teams from '$lib/api/teams';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
 
   const initialName = $derived(data.workspace.name);
   const initialSub = $derived(data.workspace.subdomain ?? '');

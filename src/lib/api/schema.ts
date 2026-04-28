@@ -69,6 +69,7 @@ import { apiCall } from "./transport.js";
 import type { ApiResult, RequestOptions } from "./transport.js";
 import type {
   SchemaTableListResponse,
+  SchemaTableDetail,
   TableDdlExportResponse,
   SqlPreviewResponse,
   CreateTableParams,
@@ -132,21 +133,27 @@ export function getTableList(
   schemaName = "public",
   opts: AuthOpts
 ): Promise<ApiResult<SchemaTableListResponse>> {
-  return apiCall(`/schema/${connectionId}/tables?schema_name=${schemaName}`, opts);
+  const qs = new URLSearchParams({ schema_name: schemaName }).toString();
+  return apiCall<SchemaTableListResponse>(`/schema/${connectionId}/tables?${qs}`, opts);
 }
 
 /**
- * Full detail for a single table: columns, indexes, foreign keys, constraints, DDL.
+ * Full detail for a single table: columns, indexes, foreign keys, and constraints.
  * Use this when opening the schema editor for a specific table.
- * Prefer getTableList() for list rendering — this fetches the full DDL and is
- * more expensive.
+ * Prefer getTableList() for list rendering — this must only run on explicit
+ * user interaction (expand/open a table).
  */
 export function getTableDetail(
   connectionId: string,
   tableName: string,
-  opts: AuthOpts
-): Promise<ApiResult<TableDdlExportResponse>> {
-  return apiCall<TableDdlExportResponse>(`/schema/${connectionId}/tables/${tableName}`, opts);
+  opts: AuthOpts,
+  schemaName = "public"
+): Promise<ApiResult<SchemaTableDetail>> {
+  const qs = new URLSearchParams({ schema_name: schemaName }).toString();
+  return apiCall<SchemaTableDetail>(
+    `/schema/${connectionId}/tables/${encodeURIComponent(tableName)}?${qs}`,
+    opts
+  );
 }
 
 // ─── Table DDL ────────────────────────────────────────────────────────────────
@@ -191,8 +198,13 @@ export function dropTable(
     confirmToken?: string;
   } = {}
 ): Promise<ApiResult<SqlPreviewResponse>> {
-  const { schemaName = "public", cascade = false, dryRun = false, confirmed = false, confirmToken } =
-    options;
+  const {
+    schemaName = "public",
+    cascade = false,
+    dryRun = false,
+    confirmed = false,
+    confirmToken,
+  } = options;
   const qs = new URLSearchParams({
     schema_name: schemaName,
     cascade: String(cascade),
@@ -346,7 +358,13 @@ export function createEnum(
 export function addEnumValue(
   connectionId: string,
   enumName: string,
-  params: { value: string; after?: string | null; before?: string | null; schema_name?: string; dry_run?: boolean },
+  params: {
+    value: string;
+    after?: string | null;
+    before?: string | null;
+    schema_name?: string;
+    dry_run?: boolean;
+  },
   opts: AuthOpts
 ): Promise<ApiResult<SqlPreviewResponse>> {
   return apiCall(`/schema/${connectionId}/enums/${enumName}/values`, {
@@ -416,14 +434,11 @@ export function setColumnComment(
   schemaName = "public",
   dryRun = false
 ): Promise<ApiResult<SqlPreviewResponse>> {
-  return apiCall(
-    `/schema/${connectionId}/tables/${tableName}/columns/${columnName}/comment`,
-    {
-      method: "PUT",
-      body: { comment, schema_name: schemaName, dry_run: dryRun },
-      ...opts,
-    }
-  );
+  return apiCall(`/schema/${connectionId}/tables/${tableName}/columns/${columnName}/comment`, {
+    method: "PUT",
+    body: { comment, schema_name: schemaName, dry_run: dryRun },
+    ...opts,
+  });
 }
 
 // ─── Schema Export ────────────────────────────────────────────────────────────
@@ -438,10 +453,10 @@ export function exportSchema(
   schemaName = "public",
   opts: AuthOpts
 ): Promise<ApiResult<Blob>> {
-  return apiCall(
-    `/schema/${connectionId}/export?schema_name=${schemaName}`,
-    { responseType: "blob", ...opts }
-  );
+  return apiCall(`/schema/${connectionId}/export?schema_name=${schemaName}`, {
+    responseType: "blob",
+    ...opts,
+  });
 }
 
 export function exportTableDdl(
@@ -455,15 +470,22 @@ export function exportTableDdl(
     includeDrop?: boolean;
   } = {}
 ): Promise<ApiResult<TableDdlExportResponse>> {
-  const { schemaName = "public", includeIndexes = true, includeConstraints = true, includeDrop = false } =
-    options;
+  const {
+    schemaName = "public",
+    includeIndexes = true,
+    includeConstraints = true,
+    includeDrop = false,
+  } = options;
   const qs = new URLSearchParams({
     schema_name: schemaName,
     include_indexes: String(includeIndexes),
     include_constraints: String(includeConstraints),
     include_drop: String(includeDrop),
   }).toString();
-  return apiCall<TableDdlExportResponse>(`/schema/${connectionId}/tables/${tableName}/export?${qs}`, opts);
+  return apiCall<TableDdlExportResponse>(
+    `/schema/${connectionId}/tables/${tableName}/export?${qs}`,
+    opts
+  );
 }
 
 // ─── Schema Intelligence ──────────────────────────────────────────────────────
@@ -479,10 +501,10 @@ export function captureSnapshot(
   schemaName = "public",
   opts: AuthOpts
 ): Promise<ApiResult<SnapshotResponse>> {
-  return apiCall(
-    `/schema/${connectionId}/snapshot?schema_name=${schemaName}`,
-    { method: "POST", ...opts }
-  );
+  return apiCall(`/schema/${connectionId}/snapshot?schema_name=${schemaName}`, {
+    method: "POST",
+    ...opts,
+  });
 }
 
 /**

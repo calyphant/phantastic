@@ -7,7 +7,7 @@
   import { toUserMessage, isConnectionReachable, getErrorAction } from '$lib/api/errors';
   import * as connectionsApi from '$lib/api/connections';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const workspaceBase = $derived(`/${data.workspace.id}`);
 
   let name = $state('');

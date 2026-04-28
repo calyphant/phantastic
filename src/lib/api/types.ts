@@ -44,10 +44,10 @@ export type RegisterParams = { email: string; password: string; full_name?: stri
 export type RefreshParams = { refresh_token: string; workspace_id?: string };
 export type ForgotPasswordParams = { email: string };
 export type ResetPasswordParams = { token: string; new_password: string };
-export type RegisterResponse = { message: string; requires_verification: boolean; };
-export type VerifyEmailParams = { token: string; };
-export type ResendVerificationParams = { email: string; };
-export type PendingVerificationDetail = { message: string; requires_verification: boolean; };
+export type RegisterResponse = { message: string; requires_verification: boolean };
+export type VerifyEmailParams = { token: string };
+export type ResendVerificationParams = { email: string };
+export type PendingVerificationDetail = { message: string; requires_verification: boolean };
 
 // ─── §2 Users ─────────────────────────────────────────────────────────────────
 
@@ -165,8 +165,15 @@ export type CreateShareLinkParams = {
 // ─── §4 Connections ───────────────────────────────────────────────────────────
 
 export type CloudProvider =
-  | "neon" | "supabase" | "railway" | "render"
-  | "aws_rds" | "google_cloud_sql" | "azure" | "local" | "unknown";
+  | "neon"
+  | "supabase"
+  | "railway"
+  | "render"
+  | "aws_rds"
+  | "google_cloud_sql"
+  | "azure"
+  | "local"
+  | "unknown";
 
 /**
  * active    — reachable and responding
@@ -273,14 +280,53 @@ export type SchemaTableSummary = {
   name: string;
   schema: string;
   kind: TableKind;
-  column_count: number;
-  row_count_estimate: number;
+  row_count_estimate: number | null;
+  comment: string | null;
 };
 
 export type SchemaTableListResponse = { tables: SchemaTableSummary[]; total: number };
 
-export type CheckOperator =
-  | ">" | "<" | ">=" | "<=" | "=" | "!=" | "IS NOT NULL" | "IS NULL";
+export type SchemaTableDetailColumn = {
+  name: string;
+  data_type: string;
+  nullable: boolean;
+  default: string | null;
+  is_primary_key: boolean;
+  is_array: boolean;
+  element_type: string | null;
+  comment: string | null;
+};
+
+export type SchemaTableDetail = {
+  name: string;
+  schema: string;
+  kind: TableKind;
+  row_count_estimate: number | null;
+  comment: string | null;
+  columns: SchemaTableDetailColumn[];
+  primary_key: string[];
+  indexes: Array<{
+    name: string;
+    columns: string[];
+    unique: boolean;
+    partial: boolean;
+    predicate: string | null;
+    method: string;
+  }>;
+  foreign_keys: Array<{
+    name: string;
+    columns: string[];
+    ref_table: string;
+    ref_columns: string[];
+    on_delete: string;
+    on_update: string;
+  }>;
+  check_constraints: Array<{ name: string; expression: string }>;
+  unique_constraints: Array<{ name: string; columns: string[] }>;
+  view_definition: string | null;
+};
+
+export type CheckOperator = ">" | "<" | ">=" | "<=" | "=" | "!=" | "IS NOT NULL" | "IS NULL";
 
 export type CheckConstraintDef = {
   operator: CheckOperator;
@@ -799,8 +845,17 @@ export type StreamQueryParams = {
 // ─── §9 Tables (Row CRUD) ─────────────────────────────────────────────────────
 
 export type FilterOperator =
-  | "eq" | "neq" | "gt" | "gte" | "lt" | "lte"
-  | "like" | "ilike" | "is_null" | "is_not_null" | "in";
+  | "eq"
+  | "neq"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "like"
+  | "ilike"
+  | "is_null"
+  | "is_not_null"
+  | "in";
 
 export type RowFilter = { column: string; operator: FilterOperator; value: unknown };
 export type RowSort = { column: string; direction: "asc" | "desc" };
@@ -910,7 +965,6 @@ export type BulkUpdatePreview = {
   }>;
 };
 
-
 export type UndoRowResponse = {
   undone: boolean;
   pk_column: string;
@@ -999,8 +1053,17 @@ export type TableStreamEvent = TableStreamChunk | TableStreamDone | TableStreamE
 // ─── §10 Extensions ───────────────────────────────────────────────────────────
 
 export type ExtensionCategory =
-  | "ai" | "data_types" | "geospatial" | "language" | "monitoring"
-  | "performance" | "search" | "security" | "time_series" | "utility" | "other";
+  | "ai"
+  | "data_types"
+  | "geospatial"
+  | "language"
+  | "monitoring"
+  | "performance"
+  | "search"
+  | "security"
+  | "time_series"
+  | "utility"
+  | "other";
 
 export type Extension = {
   name: string;
@@ -1073,11 +1136,14 @@ export type RestorePhase1Result = {
   phase: 1;
   restore_session_id: string;
   has_conflicts: boolean;
-  conflict_report: Record<string, {
-    new_rows: number;
-    conflicting_count: number;
-    conflicting_pks: unknown[];
-  }> | null;
+  conflict_report: Record<
+    string,
+    {
+      new_rows: number;
+      conflicting_count: number;
+      conflicting_pks: unknown[];
+    }
+  > | null;
   message: string;
 };
 
@@ -1417,12 +1483,20 @@ export type ContactSalesResponse = {
 // ─── §15 Notifications ────────────────────────────────────────────────────────
 
 export type NotificationKind =
-  | "user_signup" | "password_reset" | "security_new_login"
-  | "team_invite_received" | "team_invite_accepted" | "team_role_changed"
-  | "db_connection_success" | "db_connection_failed"
-  | "schema_migration_success" | "schema_migration_failed"
-  | "backup_completed" | "backup_failed"
-  | "billing_plan_upgraded" | "platform_update";
+  | "user_signup"
+  | "password_reset"
+  | "security_new_login"
+  | "team_invite_received"
+  | "team_invite_accepted"
+  | "team_role_changed"
+  | "db_connection_success"
+  | "db_connection_failed"
+  | "schema_migration_success"
+  | "schema_migration_failed"
+  | "backup_completed"
+  | "backup_failed"
+  | "billing_plan_upgraded"
+  | "platform_update";
 
 export type Notification = {
   id: string;
@@ -1520,7 +1594,7 @@ export type WsEventType =
   | "workspace_deleted"
   | "share_link_revoked"
   | "ui_toast"
-  | "billing_plan_upgraded"  // FIX: was missing — fired by Flutterwave webhook on successful payment
+  | "billing_plan_upgraded" // FIX: was missing — fired by Flutterwave webhook on successful payment
   | "pong";
 
 /**
@@ -1596,7 +1670,7 @@ export type ApiErrorCode =
 
 // §19 Global Error Shape
 
-// We do NOT touch ApiErrorCode. We use the existing HTTP 403 status 
+// We do NOT touch ApiErrorCode. We use the existing HTTP 403 status
 // combined with the new detail shape as defined in your contract.
 
 export type ValidationDetail = {

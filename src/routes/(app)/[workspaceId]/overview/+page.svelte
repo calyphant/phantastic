@@ -4,7 +4,7 @@
   import Button from '$lib/components/Button.svelte';
   import type { ConnectionResponse, WorkspaceMember } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
 
   const activeCount = $derived(
     data.connections.filter((c: ConnectionResponse) => c.status === 'active').length

@@ -8,7 +8,7 @@
   import * as migrationsApi from '$lib/api/migrations';
   import type { Migration } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
   const workspaceBase = $derived(`/${data.workspace.id}`);
 

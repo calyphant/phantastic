@@ -7,7 +7,8 @@
   import * as ai from '$lib/api/ai';
   import type { AiQuota } from '$lib/api/types';
 
-  let { data } = $props();
+  import type { PageData } from './$types';
+  let { data }: { data: PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
 
   let prompt = $state('');

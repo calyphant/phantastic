@@ -9,7 +9,7 @@
   import * as backupsApi from '$lib/api/backups';
   import type { Backup } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connectionId = $derived(workspaceState.currentConnectionId);
 
   let backups = $state<Backup[]>([]);

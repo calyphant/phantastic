@@ -7,7 +7,7 @@
   import * as teams from '$lib/api/teams';
   import type { WorkspaceMember, WorkspaceRole } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   let memberOverrides = $state<WorkspaceMember[] | null>(null);
   const members = $derived(memberOverrides ?? data.members);
 

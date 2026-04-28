@@ -8,7 +8,7 @@
   import { toUserMessage } from '$lib/api/errors';
   import * as queryApi from '$lib/api/query';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const queryId = $derived(($page.params as Record<string, string>).queryId);
   const connectionId = $derived(workspaceState.currentConnectionId);
 

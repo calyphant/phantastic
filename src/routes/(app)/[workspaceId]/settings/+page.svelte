@@ -8,7 +8,7 @@
   import * as teams from '$lib/api/teams';
   import * as billing from '$lib/api/billing';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
 
   // Workspace name — derived from data, editable via local state
   const initialName = $derived(data.workspace.name);

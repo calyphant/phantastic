@@ -13,7 +13,7 @@
   import * as connectionsApi from '$lib/api/connections';
   import type { ConnectionResponse } from '$lib/api/types';
 
-  let { data } = $props();
+  let { data }: { data: import('./$types').PageData } = $props();
   const connId = $derived(($page.params as Record<string, string>).connectionId);
   const workspaceBase = $derived(`/${data.workspace.id}`);
 
