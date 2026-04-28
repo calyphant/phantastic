@@ -46,7 +46,12 @@
   async function guardedApiCall<T>(fn: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> {
     try {
       const result = await fn();
-      if (!result.ok && result.meta.status === 503) {
+      if (
+        !result.ok &&
+        (result.meta.status === 503 ||
+          result.meta.status === 0 ||
+          result.error.code === "TRANSPORT_ERROR")
+      ) {
         stopHeartbeat();
         guardRef?.reportServerError();
       }
@@ -83,10 +88,7 @@
     }
 
     if (!result.ok) {
-      if (result.meta.status === 503) {
-        throw new Error("Connection still unavailable");
-      }
-      return;
+      throw new Error("Connection still unavailable");
     }
 
     lastHeartbeat = 0;
