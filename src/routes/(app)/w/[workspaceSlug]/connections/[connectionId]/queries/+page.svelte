@@ -1,0 +1,2321 @@
+<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/queries/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { onMount, onDestroy } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+  import type {
+    QueryExecutionResult,
+    SavedQuery,
+    QueryHistoryItem,
+    Connection,
+  } from "$lib/api";
+
+  // ── API + page context ────────────────────────────────────────────────────
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const conn = $derived($page.data?.connection as Connection | undefined);
+  const slug = $derived($page.data?.workspaceSlug as string | undefined);
+  const connId = $derived($page.data?.connectionId as string);
+
+  // ── Editor state ──────────────────────────────────────────────────────────
+  let sql = $state("-- Write your SQL here.\n-- Ctrl+Enter to run.\n\nSELECT * FROM ");
+  let editorEl = $state<HTMLTextAreaElement | undefined>(undefined);
+
+  // ── Execution state ───────────────────────────────────────────────────────
+  type RunMode = "execute" | "explain" | "stream";
+  let runMode = $state<RunMode>("execute");
+  let running = $state(false);
+  let streaming = $state(false);
+  let currentPid = $state<number | null>(null);
+  let result = $state<QueryExecutionResult | null>(null);
+  let explainResult = $state<{ plan: Array<Record<string, unknown>>; text_plan: string; analyzed: boolean } | null>(null);
+  let streamRows = $state<Record<string, unknown>[]>([]);
+  let streamColumns = $state<string[]>([]);
+  let streamDone = $state(false);
+  let streamCount = $state(0);
+  let streamAbort = $state<AbortController | null>(null);
+  let duration = $state<number | null>(null);
+  let runError = $state("");
+
+  // ── Explain options ───────────────────────────────────────────────────────
+  let explainAnalyze = $state(false);
+  let explainBuffers = $state(false);
+  let showExplainOptions = $state(true);
+
+  // ── Save dialog ───────────────────────────────────────────────────────────
+  let showSaveDialog = $state(false);
+  let saveName = $state("");
+  let saveDesc = $state("");
+  let saving = $state(false);
+  let saveNameEl = $state<HTMLInputElement | undefined>(undefined);
+
+  $effect(() => {
+    if (showSaveDialog) {
+      // Defer so the element is mounted before we focus
+      setTimeout(() => saveNameEl?.focus(), 0);
+    }
+  });
+
+  // ── Panels (saved / history) ──────────────────────────────────────────────
+  let savedPanel = $state(false);
+  let historyPanel = $state(false);
+  let savedQueries = $state<SavedQuery[]>([]);
+  let historyItems = $state<QueryHistoryItem[]>([]);
+  let loadingSaved = $state(false);
+  let loadingHistory = $state(false);
+  let deletingSaved = $state<string | null>(null);
+  let clearingHistory = $state(false);
+  let confirmClearHistory = $state(false);
+
+  // ── Result view ───────────────────────────────────────────────────────────
+  type ResultTab = "table" | "json" | "explain" | "stream";
+  let resultTab = $state<ResultTab>("table");
+  let rowLimit = $state(1000);
+
+  // ── Save name query (quick-name field that pre-fills the save dialog) ───────
+  let saveQueryName = $state("");
+
+  // ── Append dialog (when importing from saved/history with existing content) ─
+  let appendDialog = $state<{ source: "saved" | "history"; sql: string; name: string } | null>(null);
+
+  // ── Derived ───────────────────────────────────────────────────────────────
+  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const tierTimeoutSeconds = $derived(() => {
+    const tier = ($page.data?.user?.tier ?? "explorer") as string;
+    const map: Record<string, number> = {
+      explorer: 60,
+      builder: 180,
+      team: 300,
+      mega_team: 600,
+      enterprise: 1200,
+    };
+    return map[tier] ?? 60;
+  });
+
+  const resultRows = $derived(
+    runMode === "stream" ? streamRows : result?.rows ?? []
+  );
+  const resultColumns = $derived(
+    runMode === "stream" ? streamColumns : result?.columns ?? []
+  );
+  const hasResult = $derived(
+    result !== null || explainResult !== null || streamRows.length > 0
+  );
+
+  // ── Run SQL ───────────────────────────────────────────────────────────────
+  async function runSQL() {
+    const query = sql.trim();
+    if (!query || running || streaming) return;
+    runError = "";
+    result = null;
+    explainResult = null;
+    streamRows = [];
+    streamColumns = [];
+    streamDone = false;
+    streamCount = 0;
+    duration = null;
+
+    if (runMode === "execute") {
+      running = true;
+      const start = Date.now();
+      try {
+        const res = await api.engine.query.execute(connId, {
+          sql: query,
+          requested_limit: rowLimit,
+        });
+        duration = Date.now() - start;
+        if (res.ok) {
+          result = res.data;
+          resultTab = "table";
+          if (res.data.error) {
+            runError = res.data.error;
+          } else if (res.data.truncated) {
+            toast.warning("Results truncated", `Showing first ${res.data.row_count} rows. Add LIMIT to control this.`);
+          }
+        } else {
+          runError = res.error.error ?? "Query failed.";
+          if (res.meta.status === 429) {
+            toast.error("Rate limited", "Slow down a bit.");
+          }
+        }
+      } catch {
+        runError = "Network error. Check your connection.";
+      } finally {
+        running = false;
+      }
+    } else if (runMode === "explain") {
+      running = true;
+      const start = Date.now();
+      try {
+        const res = await api.engine.query.explain(connId, {
+          sql: query,
+          analyze: explainAnalyze,
+          buffers: explainBuffers,
+        });
+        duration = Date.now() - start;
+        if (res.ok) {
+          explainResult = res.data;
+          resultTab = "explain";
+        } else {
+          runError = res.error.error ?? "EXPLAIN failed.";
+        }
+      } catch {
+        runError = "Network error.";
+      } finally {
+        running = false;
+      }
+    } else if (runMode === "stream") {
+      streaming = true;
+      currentPid = null;
+      resultTab = "stream";
+      const abort = new AbortController();
+      streamAbort = abort;
+      try {
+        const streamResult = await api.engine.query.streamEvents(connId, {
+          sql: query,
+          chunk_size: 500,
+        }, { signal: abort.signal });
+
+        if (!streamResult.ok) {
+          runError = streamResult.error.error ?? "Stream failed.";
+          streaming = false;
+          streamAbort = null;
+          return;
+        }
+
+        for await (const event of streamResult.stream) {
+          if (abort.signal.aborted) break;
+
+          if ("type" in event) {
+            if (event.type === "meta" && "pid" in event) {
+              currentPid = event.pid as number;
+            } else if (event.type === "chunk") {
+              if (event.columns && streamColumns.length === 0) streamColumns = event.columns;
+              if (event.rows) {
+                streamRows = [...streamRows, ...event.rows];
+                streamCount += event.rows.length;
+              }
+            } else if (event.type === "done") {
+              streamDone = true;
+            } else if (event.type === "error") {
+              runError = event.error ?? "Stream error.";
+            }
+          } else if ("chunk" in event && "rows" in event) {
+            streamRows = [...streamRows, ...(event.rows as Record<string, unknown>[])];
+            streamCount += (event.rows as unknown[]).length;
+          } else if ("done" in event && event.done) {
+            streamDone = true;
+          }
+        }
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+          runError = err instanceof Error ? err.message : "Stream failed.";
+        }
+      } finally {
+        streaming = false;
+        streamAbort = null;
+        currentPid = null;
+      }
+    }
+  }
+
+  async function cancelQuery() {
+    if (streamAbort) {
+      streamAbort.abort();
+    }
+    if (currentPid) {
+      try {
+        await api.engine.query.cancel(connId, currentPid);
+        toast.info("Query cancelled");
+      } catch {
+        // silent
+      }
+    }
+    streaming = false;
+    running = false;
+    currentPid = null;
+  }
+
+  // ── Keyboard shortcut ─────────────────────────────────────────────────────
+  function handleEditorKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      runSQL();
+    }
+    // Tab inserts spaces
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const el = e.target as HTMLTextAreaElement;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      sql = sql.slice(0, start) + "  " + sql.slice(end);
+      // Need to wait for DOM update
+      setTimeout(() => {
+        el.selectionStart = el.selectionEnd = start + 2;
+      }, 0);
+    }
+  }
+
+  // ── Save query ────────────────────────────────────────────────────────────
+  async function saveQuery() {
+    if (!saveName.trim()) return;
+    saving = true;
+    try {
+      const res = await api.engine.query.save(connId, {
+        name: saveName.trim(),
+        sql: sql.trim(),
+        description: saveDesc.trim() || undefined,
+      });
+      if (res.ok) {
+        toast.success("Query saved", saveName.trim());
+        showSaveDialog = false;
+        saveName = "";
+        saveDesc = "";
+        if (savedPanel) loadSaved();
+      } else {
+        toast.error("Couldn't save query", res.error.error ?? "");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      saving = false;
+    }
+  }
+
+  // ── Load saved queries ────────────────────────────────────────────────────
+  async function loadSaved() {
+    loadingSaved = true;
+    try {
+      const res = await api.engine.query.saved(connId);
+      if (res.ok) savedQueries = res.data.saved ?? [];
+    } catch {
+      // silent
+    } finally {
+      loadingSaved = false;
+    }
+  }
+
+  async function deleteSaved(id: string) {
+    deletingSaved = id;
+    try {
+      const res = await api.engine.query.deleteSaved(connId, id);
+      if (res.ok) {
+        savedQueries = savedQueries.filter((q) => q.id !== id);
+        toast.success("Query deleted");
+      } else {
+        toast.error("Couldn't delete", res.error.error ?? "");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      deletingSaved = null;
+    }
+  }
+
+  // ── Load history ──────────────────────────────────────────────────────────
+  async function loadHistory() {
+    loadingHistory = true;
+    try {
+      const res = await api.engine.query.history(connId, { limit: 50 });
+      if (res.ok) historyItems = res.data.history ?? [];
+    } catch {
+      // silent
+    } finally {
+      loadingHistory = false;
+    }
+  }
+
+  async function clearHistory() {
+    clearingHistory = true;
+    try {
+      const res = await api.engine.query.clearHistory(connId);
+      if (res.ok) {
+        historyItems = [];
+        confirmClearHistory = false;
+        toast.success("History cleared");
+      } else {
+        toast.error("Couldn't clear history", res.error.error ?? "");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      clearingHistory = false;
+    }
+  }
+
+  // ── Import query into editor ───────────────────────────────────────────────
+  function importSQL(importedSql: string, name: string, source: "saved" | "history") {
+    if (!sql.trim() || sql.trim().startsWith("--")) {
+      // Editor is empty-ish — just replace
+      sql = importedSql;
+      closePanels();
+      return;
+    }
+    // Ask user what to do
+    appendDialog = { source, sql: importedSql, name };
+  }
+
+  function doReplace() {
+    if (!appendDialog) return;
+    sql = appendDialog.sql;
+    appendDialog = null;
+    closePanels();
+  }
+
+  function doAppend() {
+    if (!appendDialog) return;
+    sql = sql.trimEnd() + "\n\n" + appendDialog.sql;
+    appendDialog = null;
+    closePanels();
+  }
+
+  function closePanels() {
+    savedPanel = false;
+    historyPanel = false;
+  }
+
+  // ── Toggle panels ─────────────────────────────────────────────────────────
+  function toggleSaved() {
+    if (historyPanel) historyPanel = false;
+    savedPanel = !savedPanel;
+    if (savedPanel) loadSaved();
+  }
+
+  function toggleHistory() {
+    if (savedPanel) savedPanel = false;
+    historyPanel = !historyPanel;
+    if (historyPanel) loadHistory();
+  }
+
+  // ── Format helpers ────────────────────────────────────────────────────────
+  function fmtMs(ms: number): string {
+    if (ms < 1000) return `${ms}ms`;
+    return `${(ms / 1000).toFixed(2)}s`;
+  }
+
+  function fmtDate(iso: string): string {
+    try {
+      return new Date(iso).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return iso;
+    }
+  }
+
+  function cellDisplay(val: unknown): string {
+    if (val === null || val === undefined) return "NULL";
+    if (typeof val === "object") return JSON.stringify(val);
+    return String(val);
+  }
+
+  function isNull(val: unknown): boolean {
+    return val === null || val === undefined;
+  }
+
+  function truncateSQL(s: string, max = 80): string {
+    const clean = s.replace(/\s+/g, " ").trim();
+    return clean.length > max ? clean.slice(0, max) + "…" : clean;
+  }
+
+  // ── Cleanup ───────────────────────────────────────────────────────────────
+  onDestroy(() => {
+    if (streamAbort) streamAbort.abort();
+  });
+
+  onMount(() => {
+    // Focus editor
+    editorEl?.focus();
+  });
+</script>
+
+<svelte:head>
+  <title>Queries — {conn?.name ?? "Connection"}{slug ? ` · ${slug}` : ""}</title>
+</svelte:head>
+
+<!-- ── Append/Replace dialog ── -->
+{#if appendDialog}
+  <div class="overlay" role="dialog" aria-modal="true" aria-label="Import query">
+    <div class="dialog dialog--sm">
+      <div class="dialog__head">
+        <h3 class="dialog__title">Import "{appendDialog.name}"</h3>
+      </div>
+      <div class="dialog__body">
+        <p class="dialog__desc">
+          You've already got something in the editor. What do you want to do?
+        </p>
+      </div>
+      <div class="dialog__footer">
+        <button class="btn btn-danger-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
+        <button class="btn btn-secondary" onclick={doAppend}>Append to bottom</button>
+        <button class="btn btn-primary" onclick={doReplace}>Replace editor</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- ── Save dialog ── -->
+{#if showSaveDialog}
+  <div class="overlay" role="dialog" aria-modal="true" aria-label="Save query">
+    <div class="dialog dialog--sm">
+      <div class="dialog__head">
+        <h3 class="dialog__title">Save query</h3>
+        <button class="icon-close" aria-label="Close" onclick={() => (showSaveDialog = false)}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dialog__body">
+        <div class="field">
+          <label class="field__label" for="save-name">Query name</label>
+          <input
+            id="save-name"
+            type="text"
+            bind:this={saveNameEl}
+            bind:value={saveName}
+            placeholder="e.g. Active users last 30 days"
+            class="field__input"
+            onkeydown={(e) => { if (e.key === "Enter") saveQuery(); }}
+          />
+        </div>
+        <div class="field" style="margin-top: 0.875rem;">
+          <label class="field__label" for="save-desc">Description (optional)</label>
+          <textarea
+            id="save-desc"
+            bind:value={saveDesc}
+            placeholder="What does this query do?"
+            class="field__textarea"
+            rows="2"
+          ></textarea>
+        </div>
+        <div class="sql-preview">
+          <code>{truncateSQL(sql, 160)}</code>
+        </div>
+      </div>
+      <div class="dialog__footer">
+        <button class="btn btn-ghost-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
+        <button class="btn btn-primary" onclick={saveQuery} disabled={saving || !saveName.trim()}>
+          {saving ? "Saving…" : "Save query"}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- ── Main layout ── -->
+<div class="qp">
+
+  <!-- ── TOP BAR ── -->
+  <div class="qp__topbar">
+    <div class="qp__topbar-left">
+      <!-- Run mode tabs -->
+      <div class="mode-tabs">
+        {#each (["execute", "explain", "stream"] as RunMode[]) as mode (mode)}
+          <button
+            class="mode-tab {runMode === mode ? 'mode-tab--active' : ''}"
+            onclick={() => { runMode = mode; if (mode === "explain") showExplainOptions = false; }}
+          >
+            {#if mode === "execute"}
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M3 2.5l6 3.5-6 3.5V2.5z" fill="currentColor"/>
+              </svg>
+              Run
+            {:else if mode === "explain"}
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M2 3h8M2 6h5M2 9h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                <path d="M9 7.5l2 1.5-2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Explain
+            {:else}
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M1 6l3-3 2 2 2-4 3 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Stream
+            {/if}
+          </button>
+        {/each}
+      </div>
+
+      <!-- Explain options (only shown when in explain mode) -->
+      {#if runMode === "explain"}
+        <button
+          class="explain-opts-toggle {showExplainOptions ? 'explain-opts-toggle--active' : ''}"
+          onclick={() => (showExplainOptions = !showExplainOptions)}
+          title="Toggle explain options"
+          aria-expanded={showExplainOptions}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M6 3.5v1.5M6 7v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          Options
+        </button>
+        {#if showExplainOptions}
+          <div class="explain-opts">
+            <label class="check-label">
+              <input type="checkbox" bind:checked={explainAnalyze}/>
+              ANALYZE
+            </label>
+            <label class="check-label">
+              <input type="checkbox" bind:checked={explainBuffers} disabled={!explainAnalyze}/>
+              BUFFERS
+            </label>
+            {#if explainAnalyze}
+              <span class="explain-warn">Runs the query on real data</span>
+            {/if}
+          </div>
+        {/if}
+      {/if}
+
+      <!-- Row limit (execute mode) -->
+      {#if runMode === "execute"}
+        <div class="limit-row">
+          <label class="limit-label" for="row-limit">Limit</label>
+          <select id="row-limit" class="limit-select" bind:value={rowLimit}>
+            <option value={100}>100</option>
+            <option value={500}>500</option>
+            <option value={1000}>1,000</option>
+            <option value={5000}>5,000</option>
+            <option value={10000}>10,000</option>
+          </select>
+          <span class="limit-label">rows</span>
+        </div>
+      {/if}
+
+      {#if running || streaming}
+        <div class="running-indicator">
+          <span class="run-dot"></span>
+          {streaming ? `${streamCount} rows streamed` : "Running…"}
+        </div>
+      {/if}
+    </div>
+
+    <div class="qp__topbar-right">
+      <!-- Timeout badge -->
+      <span class="timeout-badge" title="Your plan's query timeout">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+          <circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1"/>
+          <path d="M5 3v2.5l1.5 1" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+        </svg>
+        {tierTimeoutSeconds()}s timeout
+      </span>
+
+      <!-- Panel toggles -->
+      <button
+        class="panel-toggle {historyPanel ? 'panel-toggle--active' : ''}"
+        onclick={toggleHistory}
+        title="Query history"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M7 4v3.5L9 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+        History
+      </button>
+
+      <button
+        class="panel-toggle {savedPanel ? 'panel-toggle--active' : ''}"
+        onclick={toggleSaved}
+        title="Saved queries"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M2 2h10v10l-5-3-5 3V2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+        </svg>
+        Saved
+      </button>
+
+      <!-- Quick name + Save button -->
+      <input
+        type="text"
+        class="quick-name-input"
+        bind:value={saveQueryName}
+        placeholder="Query name…"
+        aria-label="Query name for saving"
+      />
+      <button
+        class="btn btn-secondary btn-sm"
+        onclick={() => { showSaveDialog = true; saveName = saveQueryName; saveDesc = ""; }}
+        disabled={!sql.trim()}
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <path d="M2 2h8v8l-4-2.5L2 10V2z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+        </svg>
+        Save
+      </button>
+
+      <!-- Run / Cancel -->
+      {#if running || streaming}
+        <button class="btn btn-danger btn-sm" onclick={cancelQuery}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor"/>
+          </svg>
+          Cancel
+        </button>
+      {:else}
+        <button
+          class="btn btn-run btn-sm"
+          onclick={runSQL}
+          disabled={!sql.trim()}
+          title="Ctrl+Enter"
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path d="M2 2l8 4-8 4V2z" fill="currentColor"/>
+          </svg>
+          {runMode === "execute" ? "Run" : runMode === "explain" ? "Explain" : "Stream"}
+          <span class="kbd">⌘↵</span>
+        </button>
+      {/if}
+    </div>
+  </div>
+
+  <!-- ── MAIN BODY: editor + results + panels ── -->
+  <div class="qp__body" class:qp__body--with-panel={savedPanel || historyPanel}>
+
+    <!-- ── EDITOR + RESULTS ── -->
+    <div class="qp__editor-area">
+
+      <!-- Editor -->
+      <div class="editor-wrap">
+        <div class="editor-gutter" aria-hidden="true">
+          {#each sql.split("\n") as _, i (i)}
+            <span class="gutter-num">{i + 1}</span>
+          {/each}
+        </div>
+        <textarea
+          bind:this={editorEl}
+          bind:value={sql}
+          class="editor-ta"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          onkeydown={handleEditorKey}
+          placeholder="-- Write your SQL here&#10;-- Ctrl+Enter or Cmd+Enter to run"
+          aria-label="SQL editor"
+        ></textarea>
+      </div>
+
+      <!-- ── RESULTS AREA ── -->
+      {#if runError}
+        <div class="result-error">
+          <div class="result-error__icon">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle cx="8" cy="8" r="6.5" stroke="var(--error)" stroke-width="1.3"/>
+              <path d="M8 5v3.5M8 10.5v.5" stroke="var(--error)" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="result-error__body">
+            <p class="result-error__title">Query error</p>
+            <pre class="result-error__msg">{runError}</pre>
+          </div>
+        </div>
+      {/if}
+
+      {#if hasResult}
+        <!-- Result tabs + meta bar -->
+        <div class="result-bar">
+          <div class="result-tabs">
+            {#if runMode !== "explain" && runMode !== "stream"}
+              <button
+                class="result-tab {resultTab === 'table' ? 'result-tab--active' : ''}"
+                onclick={() => (resultTab = "table")}
+              >
+                Table
+                {#if result?.row_count !== undefined}
+                  <span class="result-tab__count">{result.row_count}</span>
+                {/if}
+              </button>
+              <button
+                class="result-tab {resultTab === 'json' ? 'result-tab--active' : ''}"
+                onclick={() => (resultTab = "json")}
+              >
+                JSON
+              </button>
+            {/if}
+            {#if runMode === "explain" && explainResult}
+              <button
+                class="result-tab result-tab--active"
+              >
+                Query Plan
+              </button>
+            {/if}
+            {#if runMode === "stream"}
+              <button class="result-tab result-tab--active">
+                Stream
+                {#if streamCount > 0}
+                  <span class="result-tab__count">{streamCount}</span>
+                {/if}
+              </button>
+            {/if}
+          </div>
+
+          <div class="result-meta">
+            {#if duration !== null}
+              <span class="meta-chip">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1"/>
+                  <path d="M5 3v2L6.5 6.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                {fmtMs(duration)}
+              </span>
+            {/if}
+            {#if result?.truncated}
+              <span class="meta-chip meta-chip--warn">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path d="M5 1L9 9H1L5 1z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>
+                  <path d="M5 4v2M5 7.5v.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                Truncated to {result.row_count}
+              </span>
+            {/if}
+            {#if streamDone}
+              <span class="meta-chip meta-chip--ok">Done</span>
+            {:else if streaming}
+              <span class="meta-chip meta-chip--live">
+                <span class="live-dot"></span>
+                Live
+              </span>
+            {/if}
+
+            {#if (resultTab === "table" || runMode === "stream") && resultColumns.length > 0}
+              <span class="meta-chip">
+                {resultColumns.length} col{resultColumns.length !== 1 ? "s" : ""}
+              </span>
+            {/if}
+
+            <!-- Copy JSON -->
+            {#if resultTab === "json" && result}
+              <button
+                class="meta-btn"
+                onclick={() => {
+                  navigator.clipboard.writeText(JSON.stringify(result?.rows, null, 2));
+                  toast.success("Copied JSON");
+                }}
+              >
+                Copy JSON
+              </button>
+            {/if}
+          </div>
+        </div>
+
+        <!-- Result content -->
+        <div class="result-content">
+          {#if resultTab === "table" && resultColumns.length > 0}
+            <div class="result-table-wrap">
+              <table class="result-table">
+                <thead>
+                  <tr>
+                    <th class="row-num-head">#</th>
+                    {#each resultColumns as col (col)}
+                      <th>{col}</th>
+                    {/each}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each resultRows as row, rowIdx (rowIdx)}
+                    <tr>
+                      <td class="row-num">{rowIdx + 1}</td>
+                      {#each resultColumns as col (col)}
+                        <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+              {#if resultRows.length === 0 && !running}
+                <div class="table-empty">
+                  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                    <rect x="3" y="3" width="22" height="22" rx="2" stroke="var(--border-strong)" stroke-width="1.3"/>
+                    <path d="M3 9h22" stroke="var(--border-strong)" stroke-width="1.3"/>
+                  </svg>
+                  <p>No rows returned.</p>
+                </div>
+              {/if}
+            </div>
+
+          {:else if resultTab === "json" && result}
+            <div class="json-wrap">
+              <pre class="json-block">{JSON.stringify(result.rows, null, 2)}</pre>
+            </div>
+
+          {:else if runMode === "explain" && explainResult}
+            <div class="explain-wrap">
+              <div class="explain-text">
+                <pre class="explain-plan-text">{explainResult.text_plan}</pre>
+              </div>
+            </div>
+
+          {:else if runMode === "stream"}
+            {#if streamColumns.length > 0}
+              <div class="result-table-wrap">
+                <table class="result-table">
+                  <thead>
+                    <tr>
+                      <th class="row-num-head">#</th>
+                      {#each streamColumns as col (col)}
+                        <th>{col}</th>
+                      {/each}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each streamRows as row, rowIdx (rowIdx)}
+                      <tr>
+                        <td class="row-num">{rowIdx + 1}</td>
+                        {#each streamColumns as col (col)}
+                          <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
+                        {/each}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else if streaming}
+              <div class="stream-waiting">
+                <div class="stream-waiting__pulse"></div>
+                <p>Waiting for data…</p>
+              </div>
+            {/if}
+          {/if}
+        </div>
+
+      {:else if !runError && !running && !streaming}
+        <!-- Empty state: no results yet -->
+        <div class="empty-result">
+          <div class="empty-result__hint">
+            <span class="hint-key">Ctrl</span>
+            <span class="hint-plus">+</span>
+            <span class="hint-key">Enter</span>
+            <span class="hint-text">to run</span>
+          </div>
+          <p class="empty-result__sub">
+            Results show up here. Try <code>SELECT * FROM your_table LIMIT 10;</code>
+          </p>
+        </div>
+
+      {:else if running || streaming}
+        <div class="running-result">
+          <div class="running-result__spinner">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" class="spin">
+              <circle cx="16" cy="16" r="13" stroke="var(--border)" stroke-width="2.5"/>
+              <path d="M16 3a13 13 0 0 1 13 13" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <p>
+            {runMode === "stream" ? `Streaming rows — ${streamCount} so far` : "Running your query…"}
+          </p>
+          <p class="running-result__sub">
+            {runMode === "stream" ? "Cancel to stop." : `Times out after ${tierTimeoutSeconds()}s.`}
+          </p>
+        </div>
+      {/if}
+    </div>
+
+    <!-- ── SAVED PANEL ── -->
+    {#if savedPanel}
+      <aside class="side-panel" aria-label="Saved queries">
+        <div class="side-panel__head">
+          <h2 class="side-panel__title">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M2 2h10v10l-5-3-5 3V2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            </svg>
+            Saved queries
+          </h2>
+          <button class="side-panel__close" aria-label="Close" onclick={() => (savedPanel = false)}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="side-panel__body">
+          {#if loadingSaved}
+            <div class="panel-loading">
+              {#each { length: 4 } as _, i (i)}
+                <div class="panel-skel">
+                  <div class="skel" style="width: 70%; height: 13px; border-radius: 4px;"></div>
+                  <div class="skel" style="width: 90%; height: 10px; border-radius: 4px; margin-top: 5px;"></div>
+                </div>
+              {/each}
+            </div>
+          {:else if savedQueries.length === 0}
+            <div class="panel-empty">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                <path d="M4 4h20v20l-10-6-10 6V4z" stroke="var(--border-strong)" stroke-width="1.3" stroke-linejoin="round"/>
+              </svg>
+              <p>No saved queries yet.</p>
+              <p class="panel-empty__sub">Hit "Save" after writing a query you like.</p>
+            </div>
+          {:else}
+            <div class="panel-list">
+              {#each savedQueries as q (q.id)}
+                <div class="panel-item">
+                  <button
+                    class="panel-item__body"
+                    onclick={() => importSQL(q.sql, q.name, "saved")}
+                    title="Load into editor"
+                  >
+                    <span class="panel-item__name">{q.name}</span>
+                    {#if q.description}
+                      <span class="panel-item__desc">{q.description}</span>
+                    {/if}
+                    <span class="panel-item__sql">{truncateSQL(q.sql, 60)}</span>
+                    <span class="panel-item__date">{fmtDate(q.created_at)}</span>
+                  </button>
+                  <button
+                    class="panel-item__del"
+                    aria-label="Delete saved query"
+                    disabled={deletingSaved === q.id}
+                    onclick={() => deleteSaved(q.id)}
+                  >
+                    {#if deletingSaved === q.id}
+                      <span class="spin-xs"></span>
+                    {:else}
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                        <path d="M2 3.5h8l-.7 6a.8.8 0 0 1-.8.7H3.5a.8.8 0 0 1-.8-.7L2 3.5z" stroke="currentColor" stroke-width="1"/>
+                        <path d="M1 3.5h10M4.5 3.5V2.5h3v1" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                      </svg>
+                    {/if}
+                  </button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </aside>
+    {/if}
+
+    <!-- ── HISTORY PANEL ── -->
+    {#if historyPanel}
+      <aside class="side-panel" aria-label="Query history">
+        <div class="side-panel__head">
+          <h2 class="side-panel__title">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M7 4v3.5L9 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+            Query history
+          </h2>
+          <div class="side-panel__head-actions">
+            {#if historyItems.length > 0}
+              {#if confirmClearHistory}
+                <button class="btn-danger-xs" onclick={clearHistory} disabled={clearingHistory}>
+                  {clearingHistory ? "…" : "Clear all"}
+                </button>
+                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = false)}>Cancel</button>
+              {:else}
+                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = true)}>Clear</button>
+              {/if}
+            {/if}
+            <button class="side-panel__close" aria-label="Close" onclick={() => (historyPanel = false)}>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="side-panel__body">
+          {#if loadingHistory}
+            <div class="panel-loading">
+              {#each { length: 5 } as _, i (i)}
+                <div class="panel-skel">
+                  <div class="skel" style="width: 85%; height: 11px; border-radius: 4px;"></div>
+                  <div class="skel" style="width: 40%; height: 10px; border-radius: 4px; margin-top: 5px;"></div>
+                </div>
+              {/each}
+            </div>
+          {:else if historyItems.length === 0}
+            <div class="panel-empty">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                <circle cx="14" cy="14" r="10" stroke="var(--border-strong)" stroke-width="1.3"/>
+                <path d="M14 9v5.5l3 2.5" stroke="var(--border-strong)" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+              <p>No history yet.</p>
+              <p class="panel-empty__sub">Run a query and it'll show up here.</p>
+            </div>
+          {:else}
+            <div class="panel-list">
+              {#each historyItems as h (h.id)}
+                <button
+                  class="panel-item panel-item--history"
+                  onclick={() => importSQL(h.sql, truncateSQL(h.sql, 30), "history")}
+                  title="Load into editor"
+                >
+                  <span class="panel-item__sql">{truncateSQL(h.sql, 70)}</span>
+                  <div class="history-meta">
+                    <span class="history-meta__date">{fmtDate(h.executed_at)}</span>
+                    {#if h.duration_ms !== undefined}
+                      <span class="history-meta__dur">{fmtMs(h.duration_ms)}</span>
+                    {/if}
+                    {#if h.row_count !== undefined}
+                      <span class="history-meta__rows">{h.row_count} rows</span>
+                    {/if}
+                    {#if h.error}
+                      <span class="history-meta__err">Error</span>
+                    {/if}
+                  </div>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </aside>
+    {/if}
+
+  </div>
+
+  <!-- ── STATUS BAR ── -->
+  <div class="qp__statusbar">
+    <div class="status-left">
+      {#if conn}
+        <span class="status-chip">
+          <span class="status-dot {conn.status === 'active' ? 'status-dot--on' : 'status-dot--off'}"></span>
+          {conn.database}
+        </span>
+        <span class="status-sep">/</span>
+        <span class="status-chip">{conn.host}:{conn.port}</span>
+      {/if}
+      {#if isReadOnly}
+        <span class="status-chip status-chip--warn">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <rect x="1" y="4.5" width="8" height="5" rx="1" stroke="currentColor" stroke-width="0.9"/>
+            <path d="M3 4.5v-1a2 2 0 0 1 4 0v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+          </svg>
+          Read-only
+        </span>
+      {/if}
+    </div>
+    <div class="status-right">
+      <span class="status-chip">
+        {sql.split("\n").length} lines
+      </span>
+      <span class="status-chip">
+        {sql.length} chars
+      </span>
+    </div>
+  </div>
+
+</div>
+
+<style>
+  /* ── Page shell ── */
+  .qp {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    flex: 1;
+    background: var(--bg);
+    font-family: var(--font-sans);
+  }
+
+  /* ── Top bar ── */
+  .qp__topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    min-height: 48px;
+  }
+
+  .qp__topbar-left,
+  .qp__topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  /* Mode tabs */
+  .mode-tabs {
+    display: flex;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .mode-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .mode-tab:hover { color: var(--text-primary); }
+
+  .mode-tab--active {
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    font-weight: 600;
+  }
+
+  /* Explain opts */
+  .explain-opts {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 4px 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .check-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .check-label input { accent-color: var(--brand); }
+
+  .explain-warn {
+    font-size: 0.6875rem;
+    color: var(--warning);
+    border-left: 1px solid var(--border);
+    padding-left: 0.625rem;
+  }
+
+  /* Explain opts toggle button */
+  .explain-opts-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .explain-opts-toggle:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  .explain-opts-toggle--active {
+    background: var(--brand-subtle);
+    color: var(--brand);
+    border-color: var(--brand-border);
+    font-weight: 600;
+  }
+
+  /* Limit row */
+  .limit-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .limit-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .limit-select {
+    padding: 3px 6px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    cursor: pointer;
+  }
+
+  /* Running indicator */
+  .running-indicator {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    animation: fade-in 0.2s ease both;
+  }
+
+  .run-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--brand);
+    animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  /* Timeout badge */
+  .timeout-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  /* Panel toggles */
+  .panel-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .panel-toggle:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  .panel-toggle--active {
+    background: var(--brand-subtle);
+    color: var(--brand);
+    border-color: var(--brand-border);
+    font-weight: 600;
+  }
+
+  /* Quick-name input (topbar save field) */
+  .quick-name-input {
+    padding: 4px 8px;
+    font-size: 0.75rem;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    outline: none;
+    width: 140px;
+    transition: border-color 0.15s;
+  }
+
+  .quick-name-input::placeholder { color: var(--text-muted); }
+  .quick-name-input:focus { border-color: var(--brand); }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .btn-sm { font-size: 0.75rem; padding: 4px 10px; }
+
+  .btn-primary {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-color: var(--border);
+  }
+  .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
+
+  .btn-ghost-sm {
+    padding: 4px 10px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+
+  .btn-danger {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+  .btn-danger:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+
+  .btn-danger-xs {
+    padding: 3px 8px;
+    background: var(--error);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-xs);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+
+  .btn-ghost-xs {
+    padding: 3px 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+
+  .btn-danger-ghost {
+    background: none;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .btn-danger-ghost:hover { color: var(--error); border-color: var(--error-border); }
+
+  .btn-run {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+    font-weight: 600;
+    box-shadow: 0 2px 8px color-mix(in oklab, var(--brand) 30%, transparent);
+  }
+  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
+
+  .kbd {
+    font-size: 0.5625rem;
+    background: rgba(255,255,255,0.2);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.02em;
+  }
+
+  /* ── Body ── */
+  .qp__body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .qp__body--with-panel .qp__editor-area {
+    border-right: 1px solid var(--border);
+  }
+
+  /* ── Editor area ── */
+  .qp__editor-area {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Editor */
+  .editor-wrap {
+    display: flex;
+    flex: 0 0 220px;
+    min-height: 160px;
+    max-height: 320px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    overflow: hidden;
+    resize: vertical;
+  }
+
+  .editor-gutter {
+    display: flex;
+    flex-direction: column;
+    padding: 0.75rem 0.5rem 0.75rem 0.625rem;
+    background: var(--surface-subtle);
+    border-right: 1px solid var(--border);
+    min-width: 36px;
+    user-select: none;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .gutter-num {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    line-height: 1.6;
+    text-align: right;
+    display: block;
+  }
+
+  .editor-ta {
+    flex: 1;
+    padding: 0.75rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: none;
+    outline: none;
+    resize: none;
+    tab-size: 2;
+    white-space: pre;
+    overflow-x: auto;
+    caret-color: var(--brand);
+  }
+
+  .editor-ta::placeholder { color: var(--text-muted); }
+  .editor-ta::selection { background: color-mix(in oklab, var(--brand) 20%, transparent); }
+
+  /* ── Result bar ── */
+  .result-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.875rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    min-height: 36px;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .result-tabs {
+    display: flex;
+    gap: 0;
+  }
+
+  .result-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.4375rem 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s;
+  }
+
+  .result-tab:hover { color: var(--text-primary); }
+  .result-tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+
+  .result-tab__count {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    background: var(--surface-subtle);
+    padding: 1px 5px;
+    border-radius: 999px;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  .result-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.6875rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .meta-chip--warn {
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+
+  .meta-chip--ok {
+    background: var(--success-subtle);
+    border-color: var(--success-border);
+    color: var(--success);
+  }
+
+  .meta-chip--live {
+    background: var(--brand-subtle);
+    border-color: var(--brand-border);
+    color: var(--brand);
+  }
+
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--brand);
+    animation: pulse-dot 1s infinite;
+  }
+
+  .meta-btn {
+    padding: 2px 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: color 0.12s;
+  }
+  .meta-btn:hover { color: var(--text-primary); }
+
+  /* ── Result content ── */
+  .result-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  /* Table */
+  .result-table-wrap {
+    overflow: auto;
+    max-height: 100%;
+    height: 100%;
+  }
+
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  .result-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-subtle);
+  }
+
+  .result-table th {
+    text-align: left;
+    padding: 0.4375rem 0.75rem;
+    font-weight: 600;
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    letter-spacing: 0.03em;
+  }
+
+  .row-num-head {
+    width: 36px;
+    color: var(--text-muted);
+    font-weight: 400;
+    text-align: right;
+    padding-right: 0.375rem;
+  }
+
+  .result-table td {
+    padding: 0.3125rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-primary);
+    white-space: nowrap;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+
+  .result-table tr:last-child td { border-bottom: none; }
+  .result-table tbody tr:hover td { background: var(--surface-subtle); }
+
+  .row-num {
+    color: var(--text-muted);
+    text-align: right;
+    padding-right: 0.375rem;
+    font-size: 0.625rem;
+    user-select: none;
+  }
+
+  .null-cell {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .table-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 3rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  /* JSON */
+  .json-wrap {
+    padding: 1rem;
+    height: 100%;
+    overflow: auto;
+  }
+
+  .json-block {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.7;
+    color: var(--text-primary);
+    margin: 0;
+    white-space: pre;
+  }
+
+  /* Explain */
+  .explain-wrap {
+    padding: 1rem;
+    height: 100%;
+    overflow: auto;
+  }
+
+  .explain-plan-text {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.75;
+    color: var(--text-primary);
+    margin: 0;
+    white-space: pre;
+  }
+
+  /* Stream waiting */
+  .stream-waiting {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 3rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  .stream-waiting__pulse {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid var(--brand);
+    animation: stream-pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes stream-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.8; }
+    50% { transform: scale(1.3); opacity: 0.3; }
+  }
+
+  /* Empty result */
+  .empty-result {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 3.5rem 2rem;
+    flex: 1;
+  }
+
+  .empty-result__hint {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+
+  .hint-key {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-bottom: 2px solid var(--border-strong);
+    padding: 3px 8px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .hint-plus, .hint-text { color: var(--text-muted); font-size: 0.875rem; }
+
+  .empty-result__sub {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    text-align: center;
+    margin: 0;
+    max-width: 36ch;
+    line-height: 1.6;
+  }
+
+  .empty-result__sub code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--text-primary);
+  }
+
+  /* Running result */
+  .running-result {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 3.5rem 2rem;
+    flex: 1;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+
+  .running-result p { margin: 0; }
+  .running-result__sub { font-size: 0.75rem; color: var(--text-muted); }
+
+  /* Error */
+  .result-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 0.875rem 1rem;
+    background: color-mix(in oklab, var(--error) 5%, var(--surface));
+    border-bottom: 1px solid var(--error-border);
+    flex-shrink: 0;
+    animation: fade-in 0.2s ease both;
+  }
+
+  .result-error__icon { flex-shrink: 0; margin-top: 1px; }
+
+  .result-error__title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--error);
+    margin: 0 0 3px;
+  }
+
+  .result-error__msg {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* ── Side panels ── */
+  .side-panel {
+    width: 300px;
+    flex-shrink: 0;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    animation: slide-in-right 0.18s var(--ease-out) both;
+    overflow: hidden;
+  }
+
+  @keyframes slide-in-right {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .side-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6875rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+    flex-shrink: 0;
+  }
+
+  .side-panel__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .side-panel__head-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .side-panel__close {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.12s, background 0.12s;
+  }
+  .side-panel__close:hover { color: var(--text-primary); background: var(--surface); }
+
+  .side-panel__body {
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  /* Panel items */
+  .panel-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-item {
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-item:last-child { border-bottom: none; }
+
+  .panel-item__body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0.625rem 0.75rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s;
+    min-width: 0;
+  }
+
+  .panel-item__body:hover { background: var(--surface-subtle); }
+
+  .panel-item--history {
+    flex-direction: column;
+    gap: 3px;
+    padding: 0.625rem 0.75rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    transition: background 0.12s;
+    font-family: inherit;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-item--history:last-child { border-bottom: none; }
+  .panel-item--history:hover { background: var(--surface-subtle); }
+
+  .panel-item__name {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+
+  .panel-item__desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .panel-item__sql {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .panel-item__date {
+    font-size: 0.625rem;
+    color: var(--text-muted);
+    display: block;
+    margin-top: 2px;
+  }
+
+  .panel-item__del {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: color 0.12s, background 0.12s;
+    border-left: 1px solid var(--border);
+  }
+
+  .panel-item__del:hover { color: var(--error); background: var(--error-subtle); }
+  .panel-item__del:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .history-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .history-meta__date {
+    font-size: 0.625rem;
+    color: var(--text-muted);
+  }
+
+  .history-meta__dur {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    color: var(--text-secondary);
+  }
+
+  .history-meta__rows {
+    font-size: 0.625rem;
+    color: var(--text-muted);
+  }
+
+  .history-meta__err {
+    font-size: 0.5625rem;
+    font-weight: 600;
+    padding: 1px 5px;
+    background: var(--error-subtle);
+    color: var(--error);
+    border: 1px solid var(--error-border);
+    border-radius: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* Panel empty/loading */
+  .panel-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 2.5rem 1.25rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  .panel-empty p { margin: 0; }
+  .panel-empty__sub { font-size: 0.75rem; color: var(--text-muted); }
+
+  .panel-loading {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .panel-skel {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .skel {
+    display: block;
+    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* ── Status bar ── */
+  .qp__statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.875rem;
+    height: 26px;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .status-left,
+  .status-right {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.625rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  .status-chip--warn { color: var(--warning); }
+
+  .status-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+
+  .status-dot--on { background: var(--success); }
+  .status-dot--off { background: var(--text-muted); }
+
+  .status-sep { color: var(--border-strong); font-size: 0.625rem; }
+
+  /* ── Overlay / dialog ── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(2px);
+    animation: fade-in 0.15s ease both;
+  }
+
+  .dialog {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-xl);
+    width: min(480px, calc(100vw - 2rem));
+    animation: scale-in 0.15s var(--ease-out) both;
+    overflow: hidden;
+  }
+
+  .dialog--sm { width: min(400px, calc(100vw - 2rem)); }
+
+  .dialog__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+
+  .dialog__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .dialog__body {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .dialog__desc {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 1rem;
+    line-height: 1.5;
+  }
+
+  .dialog__footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.875rem 1.25rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+
+  .icon-close {
+    width: 26px;
+    height: 26px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: color 0.12s;
+  }
+  .icon-close:hover { color: var(--text-primary); }
+
+  /* Fields */
+  .field { display: flex; flex-direction: column; gap: 5px; }
+
+  .field__label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .field__input {
+    padding: 0.5rem 0.75rem;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field__input:focus { border-color: var(--brand); }
+
+  .field__textarea {
+    padding: 0.5rem 0.75rem;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    outline: none;
+    resize: vertical;
+    transition: border-color 0.15s;
+  }
+  .field__textarea:focus { border-color: var(--brand); }
+
+  .sql-preview {
+    margin-top: 0.875rem;
+    padding: 0.625rem 0.875rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 80px;
+    overflow: hidden;
+  }
+
+  /* Animations */
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { animation: spin 1s linear infinite; }
+
+  .spin-xs {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--border);
+    border-top-color: var(--text-muted);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    .qp__topbar {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
+
+    .qp__topbar-right {
+      align-self: flex-end;
+    }
+
+    .side-panel {
+      position: fixed;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      z-index: 200;
+      width: min(320px, 90vw);
+      box-shadow: var(--shadow-xl);
+    }
+
+    .editor-wrap {
+      flex: 0 0 180px;
+      max-height: 240px;
+    }
+
+    .timeout-badge { display: none; }
+  }
+</style>
