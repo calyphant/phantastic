@@ -883,11 +883,13 @@ export type BulkUpdatePreview = {
   };
   preview: Array<{
     pk: unknown;
-    status: import("./types.js").BulkUpdateRowStatus;
+    status: BulkUpdateRowStatus;
     current: Record<string, unknown>;
     proposed: Record<string, unknown>;
     changes: Record<string, { from: unknown; to: unknown }>;
+    /** Null when the row is not currently locked by another user. */
     lock_holder: RowLock | null;
+    /** PK values that have been concurrently modified since load (stale). */
     stale_conflicts: unknown[];
   }>;
 };
