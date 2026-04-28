@@ -1,0 +1,95 @@
+import type { ApiClient } from "../client";
+import type { ApiResult, AsyncJob, BackupRecord, BackupSchedule, SchemaDiffResult } from "../types";
+
+export class BackupsApi {
+  constructor(private client: ApiClient) {}
+
+  list(connectionId: string): Promise<ApiResult<{ backups: BackupRecord[] }>> {
+    return this.client.request(`/backups/${connectionId}`);
+  }
+
+  create(
+    connectionId: string,
+    body: { label: string; format: "calyph" | "sql"; schema_only?: boolean }
+  ) {
+    return this.client.request<{
+      id: string;
+      status: "pending";
+      size_bytes: null;
+      part_count: number;
+      schema_version: string | null;
+      schema_order_index: number | null;
+    }>(`/backups/${connectionId}`, {
+      method: "POST",
+      body,
+    });
+  }
+
+  restore(
+    connectionId: string,
+    backupId: string,
+    body: {
+      strategy: "skip" | "overwrite" | "review" | null;
+      restore_session_id?: string;
+      per_row_overrides?: Record<string, unknown> | null;
+    }
+  ) {
+    return this.client.request<AsyncJob<Record<string, unknown>>>(
+      `/backups/${connectionId}/${backupId}/restore`,
+      {
+        method: "POST",
+        body,
+      }
+    );
+  }
+
+  restoreStatus(jobId: string) {
+    return this.client.request<AsyncJob<Record<string, unknown>>>(
+      `/backups/restore/${jobId}/status`
+    );
+  }
+
+  download(connectionId: string, backupId: string, part = 1) {
+    return this.client.request<{
+      url: string;
+      expires_in: number;
+      part: number;
+      total_parts: number;
+    }>(`/backups/${connectionId}/${backupId}/download`, { query: { part } });
+  }
+
+  diff(connectionId: string, body: { backup_a_id: string; backup_b_id: string }) {
+    return this.client.request<SchemaDiffResult>(`/backups/${connectionId}/diff`, {
+      method: "POST",
+      body,
+    });
+  }
+
+  delete(connectionId: string, backupId: string): Promise<ApiResult<void>> {
+    return this.client.request(`/backups/${connectionId}/${backupId}`, {
+      method: "DELETE",
+      responseType: "void",
+    });
+  }
+
+  schedule(
+    connectionId: string,
+    body: { cron: string; label_template: string; format: "calyph" | "sql"; schema_only?: boolean }
+  ) {
+    return this.client.request<BackupSchedule>(`/backups/${connectionId}/schedule`, {
+      method: "POST",
+      body,
+    });
+  }
+
+  getSchedule(connectionId: string) {
+    return this.client.request<BackupSchedule>(`/backups/${connectionId}/schedule`);
+  }
+
+  deleteSchedule(connectionId: string): Promise<ApiResult<void>> {
+    return this.client.request(`/backups/${connectionId}/schedule`, {
+      method: "DELETE",
+      responseType: "void",
+    });
+  }
+}
