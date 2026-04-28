@@ -58,6 +58,11 @@ export * as notifications from "./notifications.js";
 export * as admin from "./admin.js";
 export * as ws from "./ws.js";
 export * as errors from "./errors.js";
+export * as ai from "./ai.js";
+export * as billing from "./billing.js";
+export * as backups from "./backups.js";
+export * as monitoring from "./monitoring.js";
+export * as extensions from "./extensions.js";
 
 // Re-export core transport types so callers don't need to dig into transport.ts
 export type {

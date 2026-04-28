@@ -153,12 +153,12 @@ export const aiState = $state({
         return false;
       }
 
-      const { parseSSEStream } = await import("$lib/utils/sse.js");
+      const { parseSSEStream } = await import("$lib/utils/sse");
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       aiState.sqlSession._reader = reader;
 
       await parseSSEStream(reader, {
-        onChunk: (frame) => {
+        onChunk: (frame: Record<string, unknown>) => {
           if (frame.type === "chunk" && typeof frame.text === "string") {
             if (aiState.sqlSession) aiState.sqlSession.sql += frame.text;
           }
@@ -174,7 +174,7 @@ export const aiState = $state({
             aiState.quota.used_today += 1;
           }
         },
-        onError: (msg) => {
+        onError: (msg: string) => {
           if (aiState.sqlSession) {
             aiState.sqlSession.error = msg;
             aiState.sqlSession.streaming = false;
@@ -249,12 +249,12 @@ export const aiState = $state({
         return false;
       }
 
-      const { parseSSEStream } = await import("$lib/utils/sse.js");
+      const { parseSSEStream } = await import("$lib/utils/sse");
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       aiState.explainSession._reader = reader;
 
       await parseSSEStream(reader, {
-        onChunk: (frame) => {
+        onChunk: (frame: Record<string, unknown>) => {
           if (frame.type === "chunk" && typeof frame.text === "string") {
             if (aiState.explainSession) aiState.explainSession.explanation += frame.text;
           }
@@ -269,7 +269,7 @@ export const aiState = $state({
             aiState.quota.used_today += 1;
           }
         },
-        onError: (msg) => {
+        onError: (msg: string) => {
           if (aiState.explainSession) {
             aiState.explainSession.error = msg;
             aiState.explainSession.streaming = false;
