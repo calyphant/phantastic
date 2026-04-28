@@ -1,0 +1,1376 @@
+<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+  import type { Connection } from "$lib/api";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  const conn = $derived($page.data?.connection as Connection);
+  const slug = $derived($page.data?.workspaceSlug as string);
+  const connId = $derived($page.data?.connectionId as string);
+
+  // UI state
+  let refreshing = $state(false);
+  let pinging = $state(false);
+  let pingResult = $state<{ success: boolean; message: string } | null>(null);
+  let confirmDelete = $state(false);
+  let deleting = $state(false);
+  let editingName = $state(false);
+  let nameInput = $state(conn?.name ?? "");
+  let savingName = $state(false);
+  let keepAlive = $state(conn?.keep_alive_enabled ?? false);
+  let savingKeepAlive = $state(false);
+
+  // Derived helpers
+  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const canManageExtensions = $derived(conn?.capabilities?.privileges?.can_manage_extensions !== false);
+  const canCreateSchema = $derived(conn?.capabilities?.privileges?.can_create_schema !== false);
+  const currentRole = $derived(conn?.capabilities?.privileges?.current_role ?? "unknown");
+  const missingRoles = $derived(conn?.capabilities?.privileges?.missing_roles ?? []);
+  const privilegeWarnings = $derived(conn?.capabilities?.privileges?.privilege_warnings ?? []);
+
+  async function ping() {
+    pinging = true;
+    pingResult = null;
+    try {
+      const result = await api.engine.connections.ping(connId);
+      if (result.ok) {
+        pingResult = result.data;
+        if (result.data.success) {
+          toast.success("Database is alive", result.data.message);
+        } else {
+          toast.error("Ping failed", result.data.message);
+        }
+      } else {
+        pingResult = { success: false, message: result.error.error ?? "Ping failed" };
+        toast.error("Ping failed", result.error.error ?? "Couldn't reach the database.");
+      }
+    } catch {
+      pingResult = { success: false, message: "Network error" };
+    } finally {
+      pinging = false;
+    }
+  }
+
+  async function refresh() {
+    refreshing = true;
+    try {
+      const result = await api.engine.connections.refresh(connId);
+      if (result.ok) {
+        toast.success("Connection refreshed", "Capabilities and status updated.");
+        // Reload page data
+        window.location.reload();
+      } else {
+        toast.error("Refresh failed", result.error.error ?? "Try again.");
+      }
+    } catch {
+      toast.error("Network error during refresh");
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  async function saveName() {
+    if (!nameInput.trim() || nameInput === conn?.name) {
+      editingName = false;
+      nameInput = conn?.name ?? "";
+      return;
+    }
+    savingName = true;
+    try {
+      const result = await api.engine.connections.update(connId, { name: nameInput.trim() });
+      if (result.ok) {
+        toast.success("Name updated");
+        editingName = false;
+        window.location.reload();
+      } else {
+        toast.error("Couldn't save name", result.error.error ?? "Try again.");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      savingName = false;
+    }
+  }
+
+  async function toggleKeepAlive() {
+    const newVal = !keepAlive;
+    savingKeepAlive = true;
+    try {
+      const result = await api.engine.connections.update(connId, {
+        keep_alive_enabled: newVal,
+        keep_alive_interval_seconds: newVal ? 300 : undefined,
+      });
+      if (result.ok) {
+        keepAlive = newVal;
+        toast.success(
+          newVal ? "Keep-alive enabled" : "Keep-alive disabled",
+          newVal ? "Database will be pinged every 5 minutes." : "Pings stopped."
+        );
+      } else {
+        if (result.meta.status === 403) {
+          toast.error("Keep-alive requires Builder+", "Upgrade your plan to enable this.");
+        } else {
+          toast.error("Couldn't update keep-alive", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      savingKeepAlive = false;
+    }
+  }
+
+  async function deleteConnection() {
+    deleting = true;
+    try {
+      const result = await api.engine.connections.delete(connId);
+      if (result.ok) {
+        toast.success("Connection removed");
+        goto(`/w/${slug}/connections`);
+      } else {
+        toast.error("Couldn't remove connection", result.error.error ?? "Try again.");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      deleting = false;
+    }
+  }
+
+  function statusColor(s: string) {
+    if (s === "active") return "var(--success)";
+    if (s === "sleeping") return "var(--warning)";
+    if (s === "unreachable" || s === "error") return "var(--error)";
+    return "var(--text-muted)";
+  }
+
+  function cloudProviderLabel(p: string) {
+    const labels: Record<string, string> = {
+      neon: "Neon Serverless",
+      supabase: "Supabase",
+      railway: "Railway",
+      render: "Render",
+      aws_rds: "AWS RDS",
+      google_cloud_sql: "Google Cloud SQL",
+      azure: "Azure Database",
+      local: "Local / Self-hosted",
+      unknown: "PostgreSQL",
+    };
+    return labels[p] ?? "PostgreSQL";
+  }
+
+  function pgMajor(version: string): string {
+    const m = /(\d+)/.exec(version);
+    return m ? m[1] : version;
+  }
+
+  // Extensions installed
+  const hasVector = $derived(conn?.capabilities?.has_pgvector === true);
+  const hasPostGIS = $derived(conn?.capabilities?.has_postgis === true);
+  const hasTrgm = $derived(conn?.capabilities?.has_pg_trgm === true);
+  const hasUuid = $derived(conn?.capabilities?.has_uuid_ossp === true);
+  const hasStatStatements = $derived(conn?.capabilities?.has_pg_stat_statements === true);
+
+  const installedExtensions = $derived(conn?.capabilities?.extensions ?? []);
+
+  onMount(() => {
+    nameInput = conn?.name ?? "";
+    keepAlive = conn?.keep_alive_enabled ?? false;
+  });
+
+  function handleNameKey(e: KeyboardEvent) {
+    if (e.key === "Enter") saveName();
+    if (e.key === "Escape") { editingName = false; nameInput = conn?.name ?? ""; }
+  }
+</script>
+
+<div class="overview-page">
+  <!-- ── Top area: quick stats + actions ── -->
+  <div class="overview-top">
+    <div class="overview-top__left">
+      <!-- Big status indicator -->
+      <div class="status-hero" style="--sc: {statusColor(conn?.status ?? '')}">
+        <div class="status-hero__ring">
+          <div class="status-hero__dot" class:pulse-anim={conn?.status === 'active'}></div>
+        </div>
+        <div class="status-hero__text">
+          <span class="status-hero__state">{
+            conn?.status === 'active' ? 'Running' :
+            conn?.status === 'sleeping' ? 'Sleeping' :
+            conn?.status === 'unreachable' ? 'Unreachable' :
+            conn?.status === 'error' ? 'Error' : 'Unknown'
+          }</span>
+          <span class="status-hero__sub">Last seen: {conn?.last_connected_at
+            ? new Date(conn.last_connected_at).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+            : "Never"
+          }</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action bar -->
+    <div class="action-bar">
+      <button
+        class="action-btn"
+        onclick={ping}
+        disabled={pinging}
+        title="Send a ping to check if the database is responding"
+      >
+        {#if pinging}
+          <span class="spinner-xs"></span>
+        {:else}
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.2"/>
+            <circle cx="7" cy="7" r="2" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M7 2v1.5M7 10.5V12M2 7h1.5M10.5 7H12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+        {/if}
+        Ping
+      </button>
+      <button
+        class="action-btn"
+        onclick={refresh}
+        disabled={refreshing}
+        title="Re-test connection and refresh capabilities"
+      >
+        {#if refreshing}
+          <span class="spinner-xs"></span>
+        {:else}
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M12 7A5 5 0 1 1 7 2M12 2v3.5H8.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        {/if}
+        Refresh
+      </button>
+      <a href="/w/{slug}/connections/{connId}/schema" class="action-btn action-btn--primary">
+        Open Schema →
+      </a>
+    </div>
+  </div>
+
+  <!-- Ping result inline -->
+  {#if pingResult}
+    <div class="ping-result" class:ping-result--ok={pingResult.success} class:ping-result--fail={!pingResult.success}>
+      {#if pingResult.success}
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M4.5 7l2 2 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      {:else}
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M4.5 4.5l5 5M9.5 4.5l-5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      {/if}
+      <span>{pingResult.message}</span>
+    </div>
+  {/if}
+
+  <!-- ── Main grid ── -->
+  <div class="overview-grid">
+
+    <!-- Connection details card -->
+    <div class="info-card">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Connection details</h2>
+        <button
+          type="button"
+          class="edit-btn"
+          onclick={() => { editingName = true; nameInput = conn?.name ?? ""; }}
+          title="Edit connection name"
+        >
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M9.5 1.5L11.5 3.5 4 11H2v-2L9.5 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+          </svg>
+          Edit
+        </button>
+      </div>
+
+      <div class="detail-rows">
+        <!-- Name -->
+        <div class="detail-row">
+          <span class="detail-row__label">Name</span>
+          {#if editingName}
+            <div class="name-edit">
+              <input
+                type="text"
+                bind:value={nameInput}
+                class="name-input"
+                onkeydown={handleNameKey}
+                maxlength="80"
+                autofocus
+              />
+              <button class="name-save-btn" onclick={saveName} disabled={savingName}>
+                {savingName ? "Saving…" : "Save"}
+              </button>
+              <button class="name-cancel-btn" onclick={() => { editingName = false; nameInput = conn?.name ?? ""; }}>✕</button>
+            </div>
+          {:else}
+            <span class="detail-row__val">{conn?.name}</span>
+          {/if}
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Host</span>
+          <span class="detail-row__val mono">{conn?.host}</span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Port</span>
+          <span class="detail-row__val mono">{conn?.port}</span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Database</span>
+          <span class="detail-row__val mono">{conn?.database}</span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">PostgreSQL</span>
+          <span class="detail-row__val">
+            {conn?.pg_version ?? "Unknown"}
+          </span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Provider</span>
+          <span class="detail-row__val">{cloudProviderLabel(conn?.cloud_provider ?? "unknown")}</span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Connected</span>
+          <span class="detail-row__val">{conn?.created_at
+            ? new Date(conn.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+            : "—"
+          }</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Privileges card -->
+    <div class="info-card">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Permissions</h2>
+        {#if isReadOnly}
+          <span class="badge-warn">Read-only</span>
+        {:else}
+          <span class="badge-ok">Write access</span>
+        {/if}
+      </div>
+
+      <div class="detail-rows">
+        <div class="detail-row">
+          <span class="detail-row__label">Role</span>
+          <span class="detail-row__val mono">{currentRole}</span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Can write</span>
+          <span class="detail-row__val">
+            <span class="bool-chip" class:bool-chip--yes={!isReadOnly} class:bool-chip--no={isReadOnly}>
+              {isReadOnly ? "No" : "Yes"}
+            </span>
+          </span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Create schema</span>
+          <span class="detail-row__val">
+            <span class="bool-chip" class:bool-chip--yes={canCreateSchema} class:bool-chip--no={!canCreateSchema}>
+              {canCreateSchema ? "Yes" : "No"}
+            </span>
+          </span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Manage extensions</span>
+          <span class="detail-row__val">
+            <span class="bool-chip" class:bool-chip--yes={canManageExtensions} class:bool-chip--no={!canManageExtensions}>
+              {canManageExtensions ? "Yes" : "No"}
+            </span>
+          </span>
+        </div>
+
+        {#if missingRoles.length > 0}
+          <div class="detail-row detail-row--col">
+            <span class="detail-row__label">Missing roles</span>
+            <div class="missing-roles">
+              {#each missingRoles as role (role)}
+                <code class="role-chip">{role}</code>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
+
+      {#if isReadOnly}
+        <div class="read-only-box">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1.5L11.5 11H2.5L7 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M7 5.5v2.5M7 10v.5" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          <p>
+            This role can only read data. You won't be able to edit schemas, run migrations, or change data.
+            That's totally fine for browsing — but to unlock the full toolset, connect with a role that has
+            <code>CREATE</code> and <code>ALTER</code> privileges.
+          </p>
+        </div>
+      {/if}
+    </div>
+
+    <!-- Capabilities card -->
+    <div class="info-card">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Extensions detected</h2>
+        <a href="/w/{slug}/connections/{connId}/extensions" class="view-link">Manage →</a>
+      </div>
+
+      <div class="extensions-grid">
+        {#each [
+          { id: "pgvector", label: "pgvector", desc: "Vector similarity search & AI embeddings", active: hasVector, color: "var(--pulse)" },
+          { id: "postgis", label: "PostGIS", desc: "Geospatial data types and functions", active: hasPostGIS, color: "var(--info)" },
+          { id: "pg_trgm", label: "pg_trgm", desc: "Fuzzy text search and similarity matching", active: hasTrgm, color: "var(--success)" },
+          { id: "uuid-ossp", label: "uuid-ossp", desc: "UUID generation functions", active: hasUuid, color: "var(--brand)" },
+          { id: "pg_stat_statements", label: "pg_stat_statements", desc: "Query performance tracking for monitoring", active: hasStatStatements, color: "var(--warning)" },
+        ] as ext (ext.id)}
+          <div class="ext-item" class:ext-item--active={ext.active} style="--ec: {ext.color}">
+            <div class="ext-item__dot"></div>
+            <div class="ext-item__info">
+              <span class="ext-item__name">{ext.label}</span>
+              <span class="ext-item__desc">{ext.desc}</span>
+            </div>
+            <span class="ext-item__status">{ext.active ? "Installed" : "Not installed"}</span>
+          </div>
+        {/each}
+      </div>
+
+      {#if installedExtensions.length > 5}
+        <p class="ext-more">
+          +{installedExtensions.length - 5} more extensions installed.
+          <a href="/w/{slug}/connections/{connId}/extensions">View all →</a>
+        </p>
+      {/if}
+    </div>
+
+    <!-- Keep-alive card -->
+    <div class="info-card">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Keep-alive</h2>
+        <span class="tier-badge">Builder+</span>
+      </div>
+      <p class="info-card__desc">
+        Cloud databases like Neon, Supabase free tier, and Railway go to sleep after a few minutes of
+        inactivity. Keep-alive sends a ping every 5 minutes to stop that from happening.
+        Handy if you're building something and hate waiting for your DB to wake up.
+      </p>
+      <div class="keepalive-row">
+        <div class="keepalive-row__info">
+          <span class="keepalive-row__label">
+            {keepAlive ? "Enabled — pinging every 5 min" : "Disabled"}
+          </span>
+          {#if conn?.last_connected_at && keepAlive}
+            <span class="keepalive-row__sub">Next ping in ~{Math.max(0, 5 - Math.floor((Date.now() - new Date(conn.last_connected_at).getTime()) / 60000))} min</span>
+          {/if}
+        </div>
+        <label class="toggle-switch" title={savingKeepAlive ? "Saving…" : "Toggle keep-alive"}>
+          <input
+            type="checkbox"
+            checked={keepAlive}
+            onchange={toggleKeepAlive}
+            disabled={savingKeepAlive}
+          />
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Quick links card -->
+    <div class="info-card info-card--wide">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Jump in</h2>
+      </div>
+      <div class="quicklinks">
+        {#each [
+          {
+            href: `/w/${slug}/connections/${connId}/schema`,
+            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="1" y="2" width="16" height="4" rx="1" stroke="var(--brand)" stroke-width="1.3"/><rect x="1" y="8.5" width="7" height="4" rx="1" stroke="var(--dv-column)" stroke-width="1.3"/><rect x="10" y="8.5" width="7" height="4" rx="1" stroke="var(--dv-relation)" stroke-width="1.3"/><rect x="1" y="14" width="4" height="2.5" rx="0.75" stroke="var(--dv-index)" stroke-width="1.3"/></svg>`,
+            label: "Schema editor",
+            desc: "Browse tables, columns, indexes, and constraints. Edit with DDL preview.",
+            disabled: false,
+          },
+          {
+            href: `/w/${slug}/connections/${connId}/queries`,
+            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4.5h14M2 9h9M2 13.5h6" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round"/><circle cx="14" cy="13" r="3" stroke="var(--success)" stroke-width="1.3"/><path d="M16.2 15.2l1.5 1.5" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+            label: "SQL editor",
+            desc: "Write and run queries. Explain plans, stream big results, save your favorites.",
+            disabled: false,
+          },
+          {
+            href: `/w/${slug}/connections/${connId}/tables`,
+            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="1" y="1" width="16" height="16" rx="1.5" stroke="var(--dv-table)" stroke-width="1.3"/><path d="M1 6h16M6 6v11" stroke="var(--dv-table)" stroke-width="1.3"/></svg>`,
+            label: "Data editor",
+            desc: "Browse, filter, edit rows. Bulk operations, import CSV, export data.",
+            disabled: false,
+          },
+          {
+            href: `/w/${slug}/connections/${connId}/migrations`,
+            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 9h14M10 4l5 5-5 5" stroke="var(--warning)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            label: "Migrations",
+            desc: "Track schema changes, apply or roll back migrations with full SQL preview.",
+            disabled: isReadOnly,
+          },
+          {
+            href: `/w/${slug}/connections/${connId}/ai`,
+            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7" stroke="var(--pulse)" stroke-width="1.3"/><path d="M6 9h6M9 6v6" stroke="var(--pulse)" stroke-width="1.3" stroke-linecap="round"/><circle cx="9" cy="9" r="2" fill="var(--pulse)" opacity="0.3"/></svg>`,
+            label: "AI assistant",
+            desc: "Describe what you need in plain English and get SQL back instantly.",
+            disabled: false,
+          },
+          {
+            href: `/w/${slug}/connections/${connId}/monitoring`,
+            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M1 13l4-5 4 3 4-7 4 4" stroke="var(--info)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            label: "Monitoring",
+            desc: "Check table sizes, cache hits, slow queries, locks, and index health.",
+            disabled: false,
+          },
+        ] as item (item.href)}
+          <a
+            href={item.disabled ? undefined : item.href}
+            class="quicklink"
+            class:quicklink--disabled={item.disabled}
+            aria-disabled={item.disabled}
+            role={item.disabled ? "presentation" : "link"}
+          >
+            <div class="quicklink__icon">
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html item.icon}
+            </div>
+            <div class="quicklink__body">
+              <p class="quicklink__label">
+                {item.label}
+                {#if item.disabled}
+                  <span class="quicklink__lock">
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                      <rect x="0.5" y="4.5" width="9" height="5" rx="1" stroke="currentColor" stroke-width="0.9"/>
+                      <path d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+                    </svg>
+                    Read-only
+                  </span>
+                {/if}
+              </p>
+              <p class="quicklink__desc">{item.desc}</p>
+            </div>
+            {#if !item.disabled}
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="quicklink__arrow">
+                <path d="M3 7h8M7 3l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            {/if}
+          </a>
+        {/each}
+      </div>
+    </div>
+
+    <!-- Danger zone card -->
+    <div class="info-card info-card--danger">
+      <div class="info-card__head">
+        <h2 class="info-card__title info-card__title--danger">Danger zone</h2>
+      </div>
+      <p class="info-card__desc">
+        Removing this connection disconnects the database from your workspace. Your actual data stays
+        completely safe — nothing on the database side gets deleted. You can reconnect any time.
+      </p>
+
+      {#if confirmDelete}
+        <div class="danger-confirm">
+          <p class="danger-confirm__text">
+            Are you sure? This removes <strong>{conn?.name}</strong> from your workspace.
+          </p>
+          <div class="danger-confirm__actions">
+            <button
+              class="btn-danger"
+              onclick={deleteConnection}
+              disabled={deleting}
+            >
+              {deleting ? "Removing…" : "Yes, remove it"}
+            </button>
+            <button class="btn-ghost-sm" onclick={() => (confirmDelete = false)}>Cancel</button>
+          </div>
+        </div>
+      {:else}
+        <button class="btn-remove" onclick={() => (confirmDelete = true)}>
+          Remove this connection
+        </button>
+      {/if}
+    </div>
+
+  </div>
+</div>
+
+<style>
+  .overview-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  /* ── Top strip ── */
+  .overview-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .status-hero {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+  }
+
+  .status-hero__ring {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--sc) 12%, transparent);
+    border: 2px solid color-mix(in oklab, var(--sc) 30%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .status-hero__dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--sc);
+  }
+
+  .status-hero__dot.pulse-anim {
+    animation: hero-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes hero-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--sc) 40%, transparent); }
+    50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--sc) 0%, transparent); }
+  }
+
+  .status-hero__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .status-hero__state {
+    font-family: var(--font-mono);
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--sc);
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .status-hero__sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .action-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.4375rem 0.875rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+
+  .action-btn:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .action-btn--primary {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+
+  .action-btn--primary:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
+    color: #fff;
+  }
+
+  /* Ping result */
+  .ping-result {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5rem 0.875rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    border: 1px solid;
+    animation: slide-in 0.2s var(--ease-out) both;
+  }
+
+  .ping-result--ok {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+
+  .ping-result--fail {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Grid ── */
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+  }
+
+  /* ── Info card ── */
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+  }
+
+  .info-card--wide {
+    grid-column: 1 / -1;
+  }
+
+  .info-card--danger {
+    border-color: color-mix(in oklab, var(--error) 30%, var(--border));
+  }
+
+  .info-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .info-card__title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .info-card__title--danger { color: var(--error); }
+
+  .info-card__desc {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin: 0;
+    padding: 1rem 1.25rem;
+  }
+
+  .view-link {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--brand);
+    text-decoration: none;
+    transition: color 0.15s;
+    white-space: nowrap;
+  }
+
+  .view-link:hover { color: var(--brand-hover); }
+
+  .edit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+    font-family: var(--font-sans);
+  }
+
+  .edit-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  /* ── Detail rows ── */
+  .detail-rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .detail-row:last-child { border-bottom: none; }
+
+  .detail-row--col {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+  }
+
+  .detail-row__label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .detail-row__val {
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    text-align: right;
+    word-break: break-word;
+  }
+
+  .detail-row__val.mono {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  /* Name edit */
+  .name-edit {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .name-input {
+    flex: 1;
+    padding: 4px 8px;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--brand);
+    border-radius: var(--radius-sm);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--focus-ring);
+    min-width: 0;
+  }
+
+  .name-save-btn {
+    padding: 4px 10px;
+    background: var(--brand);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    font-family: var(--font-sans);
+  }
+
+  .name-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .name-cancel-btn {
+    padding: 4px 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-family: var(--font-sans);
+  }
+
+  /* Badges */
+  .badge-ok {
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--success-subtle);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+  }
+
+  .badge-warn {
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+  }
+
+  .tier-badge {
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--success-subtle);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+  }
+
+  .bool-chip {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid;
+  }
+
+  .bool-chip--yes {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+
+  .bool-chip--no {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .missing-roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .role-chip {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    padding: 1px 6px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    color: var(--text-secondary);
+  }
+
+  .read-only-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 1.25rem 1.25rem;
+    padding: 0.75rem 1rem;
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  .read-only-box svg { flex-shrink: 0; margin-top: 2px; }
+
+  .read-only-box p { margin: 0; }
+
+  .read-only-box code {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    background: rgba(0,0,0,0.1);
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+
+  /* ── Extensions ── */
+  .extensions-grid {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ext-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0.625rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.12s;
+  }
+
+  .ext-item:last-child { border-bottom: none; }
+
+  .ext-item__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border-strong);
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+
+  .ext-item--active .ext-item__dot {
+    background: var(--ec);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ec) 20%, transparent);
+  }
+
+  .ext-item__info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ext-item__name {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+    margin-bottom: 1px;
+  }
+
+  .ext-item--active .ext-item__name { color: var(--ec); }
+
+  .ext-item__desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+
+  .ext-item__status {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ext-item--active .ext-item__status {
+    color: var(--ec);
+    font-weight: 600;
+  }
+
+  .ext-more {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    padding: 0.625rem 1.25rem;
+    margin: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .ext-more a { color: var(--brand); text-decoration: none; }
+
+  /* ── Keep-alive ── */
+  .keepalive-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1.25rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .keepalive-row__info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .keepalive-row__label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .keepalive-row__sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  /* Toggle switch */
+  .toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 40px;
+    height: 22px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+  }
+
+  .toggle-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--border);
+    border: 1px solid var(--border-strong);
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .toggle-track::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+    transition: left 0.2s;
+  }
+
+  .toggle-switch input:checked + .toggle-track {
+    background: var(--brand);
+    border-color: var(--brand);
+  }
+
+  .toggle-switch input:checked + .toggle-track::after {
+    left: calc(100% - 18px);
+  }
+
+  .toggle-switch input:disabled + .toggle-track { opacity: 0.5; cursor: not-allowed; }
+
+  /* ── Quick links ── */
+  .quicklinks {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+
+  .quicklink {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 1rem 1.25rem;
+    text-decoration: none;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+    color: inherit;
+  }
+
+  .quicklink:nth-child(3n) { border-right: none; }
+  .quicklink:nth-last-child(-n+3) { border-bottom: none; }
+
+  .quicklink:hover:not(.quicklink--disabled) { background: var(--surface-subtle); }
+
+  .quicklink--disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .quicklink__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .quicklink__body { flex: 1; min-width: 0; }
+
+  .quicklink__label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .quicklink__lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: var(--warning);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .quicklink__desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .quicklink__arrow {
+    color: var(--text-muted);
+    opacity: 0;
+    flex-shrink: 0;
+    margin-top: 3px;
+    transition: opacity 0.15s, transform 0.15s;
+  }
+
+  .quicklink:hover .quicklink__arrow {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+
+  /* ── Danger zone ── */
+  .btn-remove {
+    margin: 0 1.25rem 1.25rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.5rem 1rem;
+    background: var(--error-subtle);
+    color: var(--error);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: background 0.15s;
+  }
+
+  .btn-remove:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+
+  .danger-confirm {
+    padding: 0 1.25rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    animation: slide-in 0.18s var(--ease-out) both;
+  }
+
+  .danger-confirm__text {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .danger-confirm__text strong { color: var(--text-primary); font-weight: 600; }
+
+  .danger-confirm__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-danger {
+    padding: 0.4375rem 1rem;
+    background: var(--error);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: opacity 0.15s;
+  }
+
+  .btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .btn-ghost-sm {
+    padding: 0.4375rem 0.75rem;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: color 0.15s;
+  }
+
+  .btn-ghost-sm:hover { color: var(--text-secondary); }
+
+  /* Spinner */
+  .spinner-xs {
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--border);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .overview-grid { grid-template-columns: 1fr; }
+    .info-card--wide { grid-column: 1; }
+    .quicklinks { grid-template-columns: repeat(2, 1fr); }
+    .quicklink:nth-child(3n) { border-right: 1px solid var(--border); }
+    .quicklink:nth-child(2n) { border-right: none; }
+    .quicklink:nth-last-child(-n+2) { border-bottom: none; }
+    .quicklink:nth-last-child(-n+3) { border-bottom: 1px solid var(--border); }
+  }
+
+  @media (max-width: 600px) {
+    .overview-page { padding: 1rem; }
+    .overview-top { flex-direction: column; align-items: flex-start; }
+    .quicklinks { grid-template-columns: 1fr; }
+    .quicklink { border-right: none !important; }
+    .quicklink:last-child { border-bottom: none !important; }
+    .quicklink:nth-last-child(n) { border-bottom: 1px solid var(--border); }
+    .quicklink:last-child { border-bottom: none; }
+  }
+</style>
