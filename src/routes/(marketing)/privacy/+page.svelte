@@ -9,7 +9,7 @@
     <div class="mb-12">
       <span class="text-[11px] font-semibold text-text-muted uppercase tracking-widest block mb-3">Legal</span>
       <h1 class="text-4xl font-bold text-text-primary tracking-tight mb-3" style="font-family: var(--font-mono)">Privacy Policy</h1>
-      <p class="text-text-muted text-sm">Last updated: January 2025</p>
+      <p class="text-text-muted text-sm">Last updated: May 2026</p>
     </div>
 
     <div class="prose-calyphant flex flex-col gap-10">
