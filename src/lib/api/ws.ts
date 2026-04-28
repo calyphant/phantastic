@@ -7,12 +7,12 @@
  * URL: ws[s]://host/api/v1/teams/workspaces/{workspace_id}/ws?token=<jwt_or_share_link_token>
  *
  * Close codes (from types.ts WsCloseCode):
- *   4001  Missing token        → redirect to login
- *   4003  Access revoked       → DO NOT reconnect; redirect to workspace selector
- *   1008  Rate limited         → exponential backoff starting at ≥5s
+ * 4001  Missing token        → redirect to login
+ * 4003  Access revoked       → DO NOT reconnect; redirect to workspace selector
+ * 1008  Rate limited         → exponential backoff starting at ≥5s
  */
 
-import type { WsClient, WsClientOptions, WsConnectionState, SignalEvent } from "./types.js";
+import type { WsClient, WsClientOptions, WsConnectionState, SignalEvent, WsCloseCode } from "./types.js";
 
 export type { WsClient, WsClientOptions, WsConnectionState };
 
@@ -98,7 +98,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
 
       if (CLOSE_CODE_NO_RECONNECT.has(event.code)) {
         onConnectionChange("terminated");
-        onTerminated?.(event.code as 4003);
+        onTerminated?.(event.code as WsCloseCode);
         return;
       }
 

@@ -10,14 +10,14 @@
  * disables "Run" while streaming is true).
  *
  * Lifecycle:
- *   1. startStream(connectionId, sql, token)
- *      → sets session.streaming = true, clears previous rows.
- *   2. meta frame arrives → session.pid is stored for cancellation.
- *   3. chunk frames arrive → rows appended to session.rows.
- *   4. done frame / stream close → session.streaming = false.
- *   5. error frame → session.error set, streaming = false.
- *   6. cancelStream() → calls cancelQuery(pid) then aborts the reader.
- *      If pid is not yet known (meta not received), only the reader is aborted.
+ * 1. startStream(connectionId, sql, token)
+ * → sets session.streaming = true, clears previous rows.
+ * 2. meta frame arrives → session.pid is stored for cancellation.
+ * 3. chunk frames arrive → rows appended to session.rows.
+ * 4. done frame / stream close → session.streaming = false.
+ * 5. error frame → session.error set, streaming = false.
+ * 6. cancelStream() → calls cancelQuery(pid) then aborts the reader.
+ * If pid is not yet known (meta not received), only the reader is aborted.
  *
  * ── Non-streaming execute ─────────────────────────────────────────────────────
  * execute() wraps executeQuery() for standard (non-SSE) execution.
@@ -223,10 +223,9 @@ export const queryState = $state({
               queryState.session.columns = frame.columns as string[];
             }
             if (Array.isArray(frame.rows)) {
-              queryState.session.rows = [
-                ...queryState.session.rows,
-                ...(frame.rows as Record<string, unknown>[]),
-              ];
+              // Svelte 5 proxy array mutation — vastly outperforms spreading for big arrays
+              queryState.session.rows.push(...(frame.rows as Record<string, unknown>[]));
+              
               queryState.session.rowsReceived += typeof frame.count === "number"
                 ? frame.count
                 : (frame.rows as unknown[]).length;

@@ -8,15 +8,15 @@
  * HTTP refetches to protect the Postgres connection pool.
  *
  * Usage in workspace layout:
- *   $effect(() => {
- *     presenceState.init({ workspaceId, token, currentUserId, onTerminated });
- *     return () => presenceState.destroy();
- *   });
+ * $effect(() => {
+ * presenceState.init({ workspaceId, token, currentUserId, onTerminated });
+ * return () => presenceState.destroy();
+ * });
  *
  * WS close codes:
- *   4001 → Missing token → redirect to login
- *   4003 → Access revoked → DO NOT reconnect, redirect to workspace selector
- *   1008 → Rate limited → exponential backoff ≥5s (handled inside ws.ts)
+ * 4001 → Missing token → redirect to login
+ * 4003 → Access revoked → DO NOT reconnect, redirect to workspace selector
+ * 1008 → Rate limited → exponential backoff ≥5s (handled inside ws.ts)
  */
 
 import { createWsClient } from "$lib/api/ws.js";
@@ -42,7 +42,7 @@ export const presenceState = $state({
     token: string;
     currentUserId: string;
     shareToken?: string;
-    onTerminated?: () => void;
+    onTerminated?: (code: WsCloseCode) => void;
   }): void {
     presenceState._token = opts.token;
     presenceState._currentUserId = opts.currentUserId;
@@ -57,9 +57,9 @@ export const presenceState = $state({
         presenceState.connecting = state === "connecting";
         presenceState.terminated = state === "terminated";
       },
-      onTerminated: (_code: WsCloseCode) => {
+      onTerminated: (code: WsCloseCode) => {
         presenceState.terminated = true;
-        opts.onTerminated?.();
+        opts.onTerminated?.(code);
       },
     });
 
@@ -212,7 +212,7 @@ async function routeEvent(event: SignalEvent): Promise<void> {
     // Fired by the Flutterwave webhook after a successful payment. Forces a
     // billing state reload so tier limits, plan badge, and feature gates all
     // reflect the new tier without requiring a page reload.
-    case "billing_plan_upgraded" as SignalEvent["event"]:
+    case "billing_plan_upgraded":
       {
         if (presenceState._token) {
           const { billingState } = await import("./billing.svelte.js");
