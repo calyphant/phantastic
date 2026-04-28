@@ -209,7 +209,7 @@
               </div>
               <div class="usage-bar__labels">
                 <span class="usage-bar__pct" style="color: {barColor}">{usedPct}% used</span>
-                <span class="usage-bar__reset">Resets {resetTime()}</span>
+                <span class="usage-bar__reset">{remainingPct}% remaining · Resets {resetTime()}</span>
               </div>
             </div>
 

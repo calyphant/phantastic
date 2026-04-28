@@ -1,8 +1,8 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/backups/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount, onDestroy } from "svelte";
   import { goto } from "$app/navigation";
+  import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import type { BackupRecord, Connection } from "$lib/api";
@@ -178,6 +178,11 @@
     sql:    "Plain SQL (.sql)",
   };
 
+  const backupFormatOptions: Array<readonly [value: "calyph" | "sql", label: string, description: string]> = [
+    ["calyph", "Calyphant format (.calyph)", "Compressed, fast restore. Recommended for most cases."],
+    ["sql", "Plain SQL (.sql)", "Human-readable. Good for portability or inspecting the dump."],
+  ];
+
   // Tier check — backups are Builder+
   const isBuilderPlus = $derived(
     ["builder", "team", "mega_team", "enterprise"].includes(user?.tier ?? "")
@@ -225,10 +230,9 @@
         </div>
 
         <div class="field">
-          <label class="field__label">Format</label>
-          <div class="format-options">
-            {#each ([["calyph", "Calyphant format (.calyph)", "Compressed, fast restore. Recommended for most cases."], ["sql", "Plain SQL (.sql)", "Human-readable. Good for portability or inspecting the dump."]] as const)}
-              {@const [val, label, desc] = $$item}
+          <span class="field__label" id="bk-format-label">Format</span>
+          <div class="format-options" role="radiogroup" aria-labelledby="bk-format-label">
+            {#each backupFormatOptions as [val, label, desc] (val)}
               <label class="format-option {newFormat === val ? 'format-option--active' : ''}">
                 <input type="radio" bind:group={newFormat} value={val} class="sr-only"/>
                 <div class="format-option__dot"></div>
@@ -460,7 +464,7 @@
             </div>
 
             <!-- Format -->
-            <span class="bk-row__format">{bk.format === "calyph" ? ".calyph" : ".sql"}</span>
+            <span class="bk-row__format">{formatLabel[bk.format] ?? bk.format}</span>
 
             <!-- Size -->
             <span class="bk-row__size">{fmtBytes(bk.size_bytes)}</span>
@@ -488,16 +492,17 @@
             <!-- Actions -->
             <div class="bk-row__actions">
               {#if bk.status === "completed"}
-                <a
-                  href="/w/{slug}/connections/{connId}/backups/{bk.id}"
+                <button
+                  type="button"
                   class="action-btn"
                   title="View details & restore"
+                  onclick={() => goto(`/w/${slug}/connections/${connId}/backups/${bk.id}`)}
                 >
                   <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
                     <path d="M1 6.5h11M6.5 1l5.5 5.5L6.5 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
                   </svg>
                   Details
-                </a>
+                </button>
               {:else if bk.status === "failed"}
                 <span class="action-failed" title={bk.error ?? "Unknown error"}>
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
