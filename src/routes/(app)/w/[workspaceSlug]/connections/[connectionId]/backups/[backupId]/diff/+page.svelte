@@ -10,7 +10,7 @@
   const conn = $derived($page.data?.connection as Connection | undefined);
   const connId = $derived($page.data?.connectionId as string);
   const slug = $derived($page.data?.workspaceSlug as string);
-  const backupId = $derived($page.params.backupId as string);
+  const backupId = $derived(($page.params as Record<string, string>).backupId);
 
   // ── State ──
   let backups = $state<BackupRecord[]>([]);
@@ -397,7 +397,7 @@
           class="search-input"
         />
         {#if searchQuery}
-          <button class="search-clear" onclick={() => (searchQuery = "")}>
+          <button class="search-clear" onclick={() => (searchQuery = "")} aria-label="Clear search" title="Clear search">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 2l8 8M10 2L2 10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
             </svg>
