@@ -700,6 +700,20 @@
         </svg>
         Diff
       </a>
+      <a href="/w/{slug}/connections/{connId}/schema/history-diff" class="tool-link">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="3" cy="7" r="1.2" fill="currentColor" />
+          <circle cx="11" cy="7" r="1.2" fill="currentColor" />
+          <path
+            d="M4.8 7H9.2"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+            stroke-dasharray="2 1.5"
+          />
+        </svg>
+        History Diff
+      </a>
       <a href="/w/{slug}/connections/{connId}/schema/export" class="tool-link">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
