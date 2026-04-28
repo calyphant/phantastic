@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import Toaster from "$lib/components/ui/Toaster.svelte";
+  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { clearAuthTokens } from "$lib/utils/auth-cookies";
 
@@ -26,6 +27,8 @@
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
   let sidebarOpen = $state(false);
+  let sidebarCollapsed = $state(false);
+  const isWorkspaceRoute = $derived($page.url.pathname.startsWith("/w/"));
 
   const navItems = [
     {
@@ -41,9 +44,21 @@
   ];
 
   const settingsItems = [
-    { href: "/settings/profile", label: "Profile" },
-    { href: "/settings/preferences", label: "Preferences" },
-    { href: "/settings/api-keys", label: "API Keys" },
+    {
+      href: "/settings/profile",
+      label: "Profile",
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 13c.6-2 2.3-3.2 4.5-3.2S11.9 11 12.5 13" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    },
+    {
+      href: "/settings/preferences",
+      label: "Preferences",
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.2l1 .6 1.1-.2.6 1 .9.7-.2 1 .6 1-.6 1 .2 1-.9.7-.6 1-1.1-.2-1 .6-1-.6-1.1.2-.6-1-.9-.7.2-1-.6-1 .6-1-.2-1 .9-.7.6-1 1.1.2 1-.6z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" stroke="currentColor" stroke-width="1.2"/></svg>`,
+    },
+    {
+      href: "/settings/api-keys",
+      label: "API Keys",
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="5.5" cy="8" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M8 8h5M11 8v2M13 8v1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    },
   ];
 
   const isActive = (href: string) => {
@@ -80,14 +95,19 @@
   }
 </script>
 
-<div class="app-shell">
+<div class="app-shell" class:app-shell--workspace={isWorkspaceRoute}>
   <!-- Mobile overlay -->
-  {#if sidebarOpen}
+  {#if sidebarOpen && !isWorkspaceRoute}
     <div class="mobile-overlay" role="presentation" onclick={() => (sidebarOpen = false)}></div>
   {/if}
 
   <!-- Sidebar -->
-  <aside class="sidebar" class:sidebar--open={sidebarOpen}>
+  {#if !isWorkspaceRoute}
+    <aside
+      class="sidebar"
+      class:sidebar--open={sidebarOpen}
+      class:sidebar--collapsed={sidebarCollapsed}
+    >
     <!-- Logo -->
     <div class="sidebar__logo">
       <a href="/workspaces" class="logo-link">
@@ -110,6 +130,23 @@
         </div>
         <span class="logo-name">Calyphant</span>
       </a>
+      <button
+        type="button"
+        class="sidebar__collapse-btn"
+        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d={sidebarCollapsed ? "M5 2l4 5-4 5" : "M9 2L5 7l4 5"}
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <div class="sidebar__body">
@@ -119,11 +156,12 @@
           <a
             href={item.href}
             class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+            title={item.label}
             onclick={() => (sidebarOpen = false)}
           >
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html item.icon}
-            {item.label}
+            <span class="nav-item__label">{item.label}</span>
           </a>
         {/each}
       </nav>
@@ -135,9 +173,12 @@
           <a
             href={item.href}
             class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+            title={item.label}
             onclick={() => (sidebarOpen = false)}
           >
-            {item.label}
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html item.icon}
+            <span class="nav-item__label">{item.label}</span>
           </a>
         {/each}
       </div>
@@ -145,8 +186,16 @@
       {#if data.user.is_superadmin}
         <div class="sidebar__section">
           <p class="nav-section-label">Admin</p>
-          <a href="/admin/dashboard" class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}">
-            Admin panel
+          <a
+            href="/admin/dashboard"
+            class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}"
+            title="Admin panel"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.2" />
+              <path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+            </svg>
+            <span class="nav-item__label">Admin panel</span>
           </a>
         </div>
       {/if}
@@ -154,6 +203,9 @@
 
     <!-- User account footer -->
     <div class="sidebar__footer">
+      <div class="sidebar__theme-toggle">
+        <ThemeToggle size="sm" />
+      </div>
       <div class="user-card" data-user-id={data.user.id}>
         <div class="user-avatar" style="background: {tierColors[data.user.tier] ?? '#6b7280'}">
           {initials()}
@@ -183,12 +235,13 @@
         </button>
       </div>
     </div>
-  </aside>
+    </aside>
+  {/if}
 
   <!-- Main content area -->
-  <div class="main-wrap">
+  <div class="main-wrap" class:main-wrap--workspace={isWorkspaceRoute}>
     <!-- Topbar (mobile) -->
-    <header class="topbar">
+    <header class="topbar" class:topbar--hidden={isWorkspaceRoute}>
       <button
         type="button"
         class="topbar__toggle"
@@ -255,6 +308,10 @@
     background: var(--bg);
   }
 
+  .app-shell--workspace {
+    display: block;
+  }
+
   /* ── Sidebar ── */
   .sidebar {
     width: 220px;
@@ -271,10 +328,17 @@
     transition: transform var(--duration-slow) var(--ease-out);
   }
 
+  .sidebar--collapsed {
+    width: 72px;
+  }
+
   .sidebar__logo {
     padding: 1rem 1rem 0.75rem;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .logo-link {
@@ -282,6 +346,8 @@
     align-items: center;
     gap: 8px;
     text-decoration: none;
+    min-width: 0;
+    flex: 1;
   }
 
   .logo-icon {
@@ -307,6 +373,25 @@
     font-weight: 700;
     color: var(--text-primary);
     letter-spacing: -0.02em;
+  }
+
+  .sidebar__collapse-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .sidebar__collapse-btn:hover {
+    color: var(--text-primary);
+    background: var(--surface);
   }
 
   .sidebar__body {
@@ -335,6 +420,10 @@
     padding: 0.75rem;
     border-top: 1px solid var(--border);
     flex-shrink: 0;
+  }
+
+  .sidebar__theme-toggle {
+    margin-bottom: 0.625rem;
   }
 
   .user-card {
@@ -447,6 +536,14 @@
     flex-direction: column;
   }
 
+  .main-wrap--workspace {
+    width: 100%;
+  }
+
+  .topbar--hidden {
+    display: none !important;
+  }
+
   /* ── Topbar (mobile only) ── */
   .topbar {
     display: none;
@@ -532,6 +629,10 @@
 
   /* ── Responsive ── */
   @media (max-width: 768px) {
+    .sidebar--collapsed {
+      width: 220px;
+    }
+
     .sidebar {
       position: fixed;
       left: 0;
@@ -551,5 +652,46 @@
     .topbar {
       display: flex;
     }
+  }
+
+  .sidebar--collapsed .logo-name,
+  .sidebar--collapsed .nav-item__label,
+  .sidebar--collapsed .nav-section-label,
+  .sidebar--collapsed .user-info,
+  .sidebar--collapsed .tier-pill {
+    display: none;
+  }
+
+  .sidebar--collapsed .sidebar__section {
+    margin-top: 0.5rem;
+  }
+
+  .sidebar--collapsed .logo-link {
+    justify-content: center;
+    flex: 0;
+  }
+
+  .sidebar--collapsed .sidebar__body {
+    padding-inline: 0.4rem;
+  }
+
+  .sidebar--collapsed .nav-item {
+    display: flex;
+    justify-content: center;
+    padding: 0.45rem;
+  }
+
+  .sidebar--collapsed .sidebar__theme-toggle {
+    display: flex;
+    justify-content: center;
+  }
+
+  .sidebar--collapsed .user-card {
+    justify-content: center;
+    padding: 0.35rem;
+  }
+
+  .sidebar--collapsed .logout-btn {
+    display: none;
   }
 </style>
