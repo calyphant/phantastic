@@ -34,12 +34,12 @@
     {
       href: "/workspaces",
       label: "Workspaces",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
+      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v2A1.5 1.5 0 0 1 13.5 8h-9A1.5 1.5 0 0 1 3 6.5v-2zM3 11.5A1.5 1.5 0 0 1 4.5 10h4A1.5 1.5 0 0 1 10 11.5v2A1.5 1.5 0 0 1 8.5 15h-4A1.5 1.5 0 0 1 3 13.5v-2zM12 11h1.5A1.5 1.5 0 0 1 15 12.5v1A1.5 1.5 0 0 1 13.5 15H12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     },
     {
       href: "/notifications",
       label: "Notifications",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5v2.5l-1 1.5v.5h11V10l-1-1.5V6A4.5 4.5 0 0 0 8 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.5 13a1.5 1.5 0 0 0 3 0" stroke="currentColor" stroke-width="1.2"/></svg>`,
+      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2.25c-2.9 0-5.25 2.35-5.25 5.25v3.1L2.6 12.4v.85h12.8v-.85l-1.15-1.8V7.5C14.25 4.6 11.9 2.25 9 2.25z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.1 14.4a1.9 1.9 0 0 0 3.8 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
   ];
 
@@ -47,17 +47,17 @@
     {
       href: "/settings/profile",
       label: "Profile",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 13c.6-2 2.3-3.2 4.5-3.2S11.9 11 12.5 13" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6" r="2.75" stroke="currentColor" stroke-width="1.4"/><path d="M3.75 14.5C4.45 12.2 6.4 10.8 9 10.8c2.6 0 4.55 1.4 5.25 3.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
     {
       href: "/settings/preferences",
       label: "Preferences",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.2l1 .6 1.1-.2.6 1 .9.7-.2 1 .6 1-.6 1 .2 1-.9.7-.6 1-1.1-.2-1 .6-1-.6-1.1.2-.6-1-.9-.7.2-1-.6-1 .6-1-.2-1 .9-.7.6-1 1.1.2 1-.6z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" stroke="currentColor" stroke-width="1.2"/></svg>`,
+      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 3.2l1.2.7 1.4-.3.8 1.2 1.1.9-.3 1.3.7 1.2-.7 1.2.3 1.3-1.1.9-.8 1.2-1.4-.3-1.2.7-1.2-.7-1.4.3-.8-1.2-1.1-.9.3-1.3-.7-1.2.7-1.2-.3-1.3 1.1-.9.8-1.2 1.4.3 1.2-.7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.1" stroke="currentColor" stroke-width="1.3"/></svg>`,
     },
     {
       href: "/settings/api-keys",
       label: "API Keys",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="5.5" cy="8" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M8 8h5M11 8v2M13 8v1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="6.2" cy="9" r="2.8" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9h6M12.4 9v2.2M14.9 9v1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
   ];
 
@@ -157,6 +157,7 @@
             href={item.href}
             class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
             title={item.label}
+            data-tooltip={item.label}
             onclick={() => (sidebarOpen = false)}
           >
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -174,6 +175,7 @@
             href={item.href}
             class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
             title={item.label}
+            data-tooltip={item.label}
             onclick={() => (sidebarOpen = false)}
           >
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -667,8 +669,11 @@
   }
 
   .sidebar--collapsed .logo-link {
+    display: none;
+  }
+
+  .sidebar--collapsed .sidebar__logo {
     justify-content: center;
-    flex: 0;
   }
 
   .sidebar--collapsed .sidebar__body {
@@ -676,9 +681,42 @@
   }
 
   .sidebar--collapsed .nav-item {
+    position: relative;
     display: flex;
     justify-content: center;
     padding: 0.45rem;
+  }
+
+  .sidebar--collapsed .nav-item::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    background: var(--surface-strong);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.2rem 0.45rem;
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      opacity 70ms linear,
+      transform 70ms ease-out;
+    z-index: var(--z-tooltip);
+  }
+
+  .sidebar--collapsed .nav-item:hover::after {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+    transition-delay: 25ms;
+  }
+
+  .nav-item :global(svg) {
+    width: 18px;
+    height: 18px;
   }
 
   .sidebar--collapsed .sidebar__theme-toggle {

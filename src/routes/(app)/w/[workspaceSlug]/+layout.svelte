@@ -125,12 +125,12 @@
         {
           href: `/w/${slug}`,
           label: "Overview",
-          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="1.5" y="8.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.5" y="8.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>`,
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M3 5.2A1.2 1.2 0 0 1 4.2 4h3.6A1.2 1.2 0 0 1 9 5.2v3.6A1.2 1.2 0 0 1 7.8 10H4.2A1.2 1.2 0 0 1 3 8.8V5.2zM10.2 5.2A1.2 1.2 0 0 1 11.4 4H15v6h-3.6a1.2 1.2 0 0 1-1.2-1.2V5.2zM3 11.2A1.2 1.2 0 0 1 4.2 10h10.6v2.8a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 12.8v-1.6z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>`,
         },
         {
           href: `/w/${slug}/connections`,
           label: "Connections",
-          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="5.5" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="7.5" r="2" stroke="currentColor" stroke-width="1.2"/><path d="M7.5 2V5M7.5 10v3M2 7.5h3M10 7.5h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="5.9" stroke="currentColor" stroke-width="1.35"/><circle cx="9" cy="9" r="2.2" stroke="currentColor" stroke-width="1.35"/><path d="M9 3v2.6M9 12.4V15M3 9h2.6M12.4 9H15" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>`,
         },
       ],
     },
@@ -140,7 +140,7 @@
         {
           href: `/w/${slug}/settings/general`,
           label: "Settings",
-          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1a6.5 6.5 0 100 13A6.5 6.5 0 007.5 1z" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="7.5" r="2.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2.8l1.3.8 1.4-.3.8 1.3 1.1.9-.3 1.4.8 1.1-.8 1.1.3 1.4-1.1.9-.8 1.3-1.4-.3-1.3.8-1.3-.8-1.4.3-.8-1.3-1.1-.9.3-1.4-.8-1.1.8-1.1-.3-1.4 1.1-.9.8-1.3 1.4.3L9 2.8z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.15" stroke="currentColor" stroke-width="1.3"/></svg>`,
         },
       ],
     },
@@ -214,6 +214,7 @@
           <a
             href={item.href}
             title={item.label}
+            data-tooltip={item.label}
             class="ws-nav__item {isActive(item.href) &&
             !(item.href === `/w/${slug}` && currentPath !== `/w/${slug}`)
               ? 'ws-nav__item--active'
@@ -615,9 +616,37 @@
   }
 
   .ws-sidebar--collapsed .ws-nav__item {
+    position: relative;
     justify-content: center;
     gap: 0;
     padding: 0.45rem;
+  }
+
+  .ws-sidebar--collapsed .ws-nav__item::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    background: var(--surface-strong);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.2rem 0.45rem;
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    z-index: var(--z-tooltip);
+    transition:
+      opacity 70ms linear,
+      transform 70ms ease-out;
+  }
+
+  .ws-sidebar--collapsed .ws-nav__item:hover::after {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+    transition-delay: 25ms;
   }
 
   .ws-sidebar--collapsed .ws-sidebar__theme-toggle,
@@ -627,6 +656,11 @@
   }
 
   .ws-sidebar--collapsed .ws-identity {
-    justify-content: center;
+    display: none;
+  }
+
+  .ws-nav__item :global(svg) {
+    width: 18px;
+    height: 18px;
   }
 </style>
