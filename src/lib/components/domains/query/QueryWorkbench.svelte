@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Button from '$lib/components/primitives/Button.svelte';
 	import { apiRequest } from '$lib/utils/api';
-	import type { QueryExecuteResponse } from '$lib/types/query';
+	import type { QueryExecuteResponse } from '$lib/api/types';
 	import { workspaceState } from '$lib/states/workspace.svelte';
 	import { pushToast } from '$lib/states/notifications.svelte';
 

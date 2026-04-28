@@ -2,7 +2,7 @@
 	import Button from '$lib/components/primitives/Button.svelte';
 	import { workspaceState } from '$lib/states/workspace.svelte';
 	import { apiRequest } from '$lib/utils/api';
-	import type { TableListResponse, TableRowsResponse } from '$lib/types/tables';
+	import type { TableListResponse, TableRowsResponse } from '$lib/api/types';
 
 	let { token }: { token: string } = $props();
 	let tables = $state<TableListResponse['tables']>([]);

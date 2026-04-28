@@ -4,9 +4,10 @@
  * AI feature state: quota gating, SQL generation sessions, and explain sessions.
  *
  * ── Quota gate ────────────────────────────────────────────────────────────────
- * Always call loadQuota() before rendering any AI UI.
- * Check aiState.quotaExhausted before allowing a generation — show an upgrade
- * prompt (from billingState) rather than letting the call fail with 429.
+ * generateSql() and explainSql() now lazily call loadQuota() if quota has not
+ * been loaded yet. Components should still call loadQuota() on mount so the
+ * UI (quota badge, upgrade prompt) is populated before the user tries to
+ * generate — the lazy guard is a safety net, not a substitute.
  *
  * ── Schema cache prerequisite ────────────────────────────────────────────────
  * generateSql() and explainSql() require the schema cache to be synced on the
@@ -116,8 +117,15 @@ export const aiState = $state({
 
   /**
    * Start a SQL generation stream.
-   * Quota is checked client-side first — call loadQuota() before this.
-   * Returns false immediately if quota exhausted or a session is already active.
+   *
+   * Quota is always checked before streaming. If quota has not been loaded yet
+   * (aiState.quota === null), it is lazily fetched first. Components should
+   * still call loadQuota() on mount so the upgrade prompt is visible in the UI
+   * before the user tries to generate — this lazy load is a correctness
+   * safeguard, not an excuse to skip the mount-time fetch.
+   *
+   * Returns false immediately if quota is exhausted, a session is already
+   * active, or the quota fetch itself fails.
    *
    * The generated SQL accumulates in aiState.sqlSession.sql as chunks arrive.
    */
@@ -127,6 +135,13 @@ export const aiState = $state({
     token: string,
     options: { useThinkingModel?: boolean } = {}
   ): Promise<boolean> {
+    // ── Lazy quota load guard ──────────────────────────────────────────────
+    if (aiState.quota === null) {
+      await aiState.loadQuota(token);
+      // If loading failed or returned null, bail out safely
+      if (aiState.quota === null) return false;
+    }
+
     if (aiState.quotaExhausted) return false;
     if (aiState.isSqlStreaming) return false;
 
@@ -215,7 +230,9 @@ export const aiState = $state({
 
   /**
    * Start a SQL explain stream.
-   * The explanation accumulates in aiState.explainSession.explanation.
+   *
+   * Same lazy quota guard as generateSql(). The explanation accumulates in
+   * aiState.explainSession.explanation as chunks arrive.
    */
   async explainSql(
     connectionId: string,
@@ -223,6 +240,12 @@ export const aiState = $state({
     token: string,
     options: { useThinkingModel?: boolean } = {}
   ): Promise<boolean> {
+    // ── Lazy quota load guard ──────────────────────────────────────────────
+    if (aiState.quota === null) {
+      await aiState.loadQuota(token);
+      if (aiState.quota === null) return false;
+    }
+
     if (aiState.quotaExhausted) return false;
     if (aiState.isExplainStreaming) return false;
 

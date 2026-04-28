@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SchemaTableListResponse } from '$lib/types/schema';
+	import type { SchemaTableListResponse } from '$lib/api/types';
 	let { data }: { data: SchemaTableListResponse } = $props();
 </script>
 

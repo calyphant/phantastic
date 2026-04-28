@@ -2,7 +2,7 @@
 	import Button from '$lib/components/primitives/Button.svelte';
 	import Input from '$lib/components/primitives/Input.svelte';
 	import { apiRequest } from '$lib/utils/api';
-	import type { ConnectionTestResponse, ConnectionsListResponse } from '$lib/types/connections';
+	import type { ConnectionTestResponse, ConnectionsListResponse } from '$lib/api/types';
 	import { workspaceState } from '$lib/states/workspace.svelte';
 	import { pushToast } from '$lib/states/notifications.svelte';
 

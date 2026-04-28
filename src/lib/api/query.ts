@@ -15,6 +15,12 @@
  * ── Rate limits ───────────────────────────────────────────────────────────────
  * requested_limit is clamped to the user's tier streaming_rows limit.
  * The server enforces lock acquisition (2s) and statement timeout (30s).
+ *
+ * ── IMPORTANT: URL construction ───────────────────────────────────────────────
+ * streamQuery() bypasses apiCall() to accept text/event-stream.
+ * It MUST NOT hardcode /api/v1 as a relative path — that breaks when
+ * PUBLIC_API_BASE_URL is set to an absolute origin (e.g. https://api.calyphant.com).
+ * Use SSE_BASE, derived from PUBLIC_API_BASE_URL exactly as ai.ts does.
  */
 
 import { apiCall } from "./transport.js";
@@ -32,6 +38,13 @@ import type {
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
+
+// ── SSE base — used ONLY by streamQuery() ─────────────────────────────────────
+// Mirrors the SSE_BASE constant in ai.ts. Both derive from PUBLIC_API_BASE_URL
+// so the /api/v1 prefix is appended exactly once and the URL is always absolute
+// when an origin is configured.
+const SSE_BASE =
+  (import.meta.env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "") + "/api/v1";
 
 export function executeQuery(
   connectionId: string,
@@ -155,8 +168,10 @@ export async function streamQuery(
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  return fetchImpl(
-    `${(typeof window !== "undefined" ? "" : "")}/api/v1/query/${connectionId}/stream`,
-    { method: "POST", headers, body: JSON.stringify(params) }
-  );
+  // NOTE: SSE_BASE already contains /api/v1 — do NOT add it again here.
+  return fetchImpl(`${SSE_BASE}/query/${connectionId}/stream`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(params),
+  });
 }

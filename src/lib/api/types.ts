@@ -505,6 +505,46 @@ export type IndexMethod = {
 
 export type IndexMethodsResponse = { index_methods: IndexMethod[] };
 
+/**
+ * Returned by GET /schema/{id}/tables/{table_name}/export
+ *
+ * Contains the full DDL for a single table including columns, primary key,
+ * indexes, foreign keys, check constraints, and comments.
+ * Content-Type is application/sql — caller should trigger a file download.
+ */
+export type TableDdlColumn = {
+  name: string;
+  data_type: string;
+  nullable: boolean;
+  default: string | null;
+  comment: string | null;
+};
+
+export type TableDdlExportResponse = {
+  table_name: string;
+  schema_name: string;
+  ddl: string;
+  columns: TableDdlColumn[];
+  primary_key: string[];
+  indexes: Array<{
+    name: string;
+    columns: string[];
+    unique: boolean;
+    method: string;
+    predicate: string | null;
+  }>;
+  foreign_keys: Array<{
+    name: string;
+    columns: string[];
+    ref_table: string;
+    ref_columns: string[];
+    on_delete: string;
+    on_update: string;
+  }>;
+  check_constraints: Array<{ name: string; expression: string }>;
+  unique_constraints: Array<{ name: string; columns: string[] }>;
+};
+
 /** Body for dropEnum() two-phase drop. */
 export type DropEnumParams = {
   schema_name?: string;
@@ -733,6 +773,21 @@ export type SaveQueryParams = {
   is_public?: boolean;
 };
 
+/**
+ * Params for streamQuery().
+ * Exported as a named type so callers can construct params objects and pass
+ * them without needing to inline the shape.
+ */
+export type StreamQueryParams = {
+  sql: string;
+  /**
+   * Number of rows per SSE chunk. Defaults to 500 server-side.
+   * Larger values mean fewer round-trips; smaller values mean faster
+   * first-chunk delivery for the UI.
+   */
+  chunk_size?: number;
+};
+
 // ─── §9 Tables (Row CRUD) ─────────────────────────────────────────────────────
 
 export type FilterOperator =
@@ -818,14 +873,21 @@ export type BulkUpdateRowStatus = "would_update" | "not_found" | "locked" | "sta
 
 export type BulkUpdatePreview = {
   confirmed: false;
+  summary: {
+    would_update: number;
+    not_found: number;
+    locked: number;
+    stale: number;
+  };
   preview: Array<{
     pk: unknown;
-    status: BulkUpdateRowStatus;
+    status: import("./types.js").BulkUpdateRowStatus;
     current: Record<string, unknown>;
     proposed: Record<string, unknown>;
     changes: Record<string, { from: unknown; to: unknown }>;
   }>;
 };
+
 
 export type UndoRowResponse = {
   undone: boolean;
@@ -1132,6 +1194,64 @@ export type ApplyRecommendationParams = {
   sql: string;
   label: string;
   apply_immediately?: boolean;
+};
+
+/**
+ * Returned by GET /monitoring/{id}/locks
+ *
+ * Lists active PostgreSQL lock conflicts on the connection. The `restricted`
+ * flag follows the same pattern as other monitoring endpoints — when true,
+ * the DB role lacks pg_locks privileges and only partial data is returned.
+ */
+export type LockInfo = {
+  pid: number;
+  relation: string | null;
+  mode: string;
+  granted: boolean;
+  query: string | null;
+  query_start: string | null;
+  wait_duration_ms: number | null;
+  blocking_pid: number | null;
+};
+
+export type LocksResponse = {
+  locks: LockInfo[];
+  restricted: boolean;
+};
+
+/**
+ * Returned by GET /monitoring/{id}/cache
+ *
+ * Buffer cache hit ratio and related stats. Restricted when pg_statio_*
+ * privileges are missing.
+ */
+export type CacheStats = {
+  heap_hit_ratio: number | null;
+  index_hit_ratio: number | null;
+  toast_hit_ratio: number | null;
+  /** When true: DB role lacks pg_statio_user_tables privilege. */
+  restricted: boolean;
+};
+
+/**
+ * Returned by GET /monitoring/{id}/bloat
+ *
+ * Table and index bloat estimates. Expensive query — call at most once per
+ * page mount. Restricted when pg_stat_user_tables privileges are missing.
+ */
+export type BloatEntry = {
+  schema_name: string;
+  table_name: string;
+  bloat_bytes: number;
+  bloat_ratio: number;
+  real_size: string;
+  extra_size: string;
+};
+
+export type BloatResponse = {
+  tables: BloatEntry[];
+  indexes: BloatEntry[];
+  restricted: boolean;
 };
 
 // ─── §13 AI ───────────────────────────────────────────────────────────────────

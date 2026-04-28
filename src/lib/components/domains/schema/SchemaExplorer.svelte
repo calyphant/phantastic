@@ -2,7 +2,7 @@
 	import Button from '$lib/components/primitives/Button.svelte';
 	import { workspaceState } from '$lib/states/workspace.svelte';
 	import { apiRequest } from '$lib/utils/api';
-	import type { SchemaTableListResponse } from '$lib/types/schema';
+	import type { SchemaTableListResponse } from '$lib/api/types';
 
 	let { token }: { token: string } = $props();
 	let schema = $state<SchemaTableListResponse | null>(null);

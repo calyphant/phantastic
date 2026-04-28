@@ -10,6 +10,11 @@
  *    Pinned items always sort to top.
  *    Soft-delete is reversible — show "Undo" toast with ~5s window.
  *    Hard-delete is permanent — show confirmation dialog first.
+ *
+ * ── unreadCount consistency ────────────────────────────────────────────────────
+ * archive() and hardDelete() optimistically remove items from local state.
+ * When the removed item was unread, unreadCount is decremented in the same
+ * operation so the notification badge never shows a stale count.
  */
 
 import type { Notification } from "$lib/api/types.js";
@@ -102,33 +107,48 @@ export const notificationsState = $state({
 
   /**
    * Soft-delete. Show "Undo" toast — call restore() within ~5s to reverse.
+   * If the archived item was unread, unreadCount is decremented immediately
+   * so the badge stays consistent with the visible list.
    */
   async archive(notificationId: string, token: string): Promise<void> {
     const { notifications } = await import("$lib/api/index.js");
     const result = await notifications.archiveNotification(notificationId, { token });
     if (result.ok) {
+      const item = notificationsState.items.find((n) => n.id === notificationId);
+      const wasUnread = item && !item.read;
       notificationsState.items = notificationsState.items.filter(
         (n) => n.id !== notificationId,
       );
+      if (wasUnread) {
+        notificationsState.unreadCount = Math.max(0, notificationsState.unreadCount - 1);
+      }
     }
   },
 
   async restore(notificationId: string, token: string): Promise<void> {
     const { notifications } = await import("$lib/api/index.js");
     await notifications.restoreNotification(notificationId, { token });
+    // Re-fetch to get the restored item back with its correct read state
+    // and to reconcile unreadCount accurately.
     await notificationsState.fetch(token);
   },
 
   /**
    * Permanent delete. Always show a confirmation dialog before calling this.
+   * Decrements unreadCount if the deleted item was unread.
    */
   async hardDelete(notificationId: string, token: string): Promise<void> {
     const { notifications } = await import("$lib/api/index.js");
     const result = await notifications.hardDeleteNotification(notificationId, { token });
     if (result.ok) {
+      const item = notificationsState.items.find((n) => n.id === notificationId);
+      const wasUnread = item && !item.read;
       notificationsState.items = notificationsState.items.filter(
         (n) => n.id !== notificationId,
       );
+      if (wasUnread) {
+        notificationsState.unreadCount = Math.max(0, notificationsState.unreadCount - 1);
+      }
     }
   },
 });

@@ -49,6 +49,13 @@
  *
  * On user cancel or tab close: abort the ReadableStream reader — no server-side
  * cancel endpoint exists for table streams (unlike query streams which have cancelQuery()).
+ *
+ * ── IMPORTANT: URL construction ───────────────────────────────────────────────
+ * streamTableRows(), exportTableCsv(), and exportTableJson() bypass apiCall()
+ * and construct URLs directly. They MUST NOT hardcode /api/v1 as a relative
+ * path — that breaks when PUBLIC_API_BASE_URL is set to an absolute origin
+ * (e.g. https://api.calyphant.com). Use STREAM_BASE, derived from
+ * PUBLIC_API_BASE_URL exactly as ai.ts does.
  */
 
 import { apiCall } from "./transport.js";
@@ -70,6 +77,12 @@ import type {
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
+
+// ── Streaming base — used by streamTableRows, exportTableCsv, exportTableJson ─
+// Mirrors SSE_BASE in ai.ts and query.ts. Always derives from PUBLIC_API_BASE_URL
+// so the prefix is appended once and the URL is absolute when an origin is set.
+const STREAM_BASE =
+  (import.meta.env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "") + "/api/v1";
 
 // ─── Table list ───────────────────────────────────────────────────────────────
 
@@ -272,6 +285,7 @@ export function importChunk(
 }
 
 // ─── Export (streaming — returns raw Response) ────────────────────────────────
+// NOTE: STREAM_BASE already contains /api/v1 — do NOT add it again here.
 
 export async function exportTableCsv(
   connectionId: string,
@@ -281,10 +295,16 @@ export async function exportTableCsv(
 ): Promise<Response> {
   const { schemaName = "public", limit } = options;
   const { token, fetchImpl = fetch } = opts;
-  const qs = new URLSearchParams({ schema_name: schemaName, ...(limit ? { limit: String(limit) } : {}) }).toString();
+  const qs = new URLSearchParams({
+    schema_name: schemaName,
+    ...(limit ? { limit: String(limit) } : {}),
+  }).toString();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  return fetchImpl(`/api/v1/tables/${connectionId}/${tableName}/export/csv?${qs}`, { headers });
+  return fetchImpl(
+    `${STREAM_BASE}/tables/${connectionId}/${tableName}/export/csv?${qs}`,
+    { headers }
+  );
 }
 
 export async function exportTableJson(
@@ -296,7 +316,10 @@ export async function exportTableJson(
   const { token, fetchImpl = fetch } = opts;
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  return fetchImpl(`/api/v1/tables/${connectionId}/${tableName}/export/json?schema_name=${schemaName}`, { headers });
+  return fetchImpl(
+    `${STREAM_BASE}/tables/${connectionId}/${tableName}/export/json?schema_name=${schemaName}`,
+    { headers }
+  );
 }
 
 // ─── SSE Row Stream ───────────────────────────────────────────────────────────
@@ -312,6 +335,7 @@ export async function exportTableJson(
 //   reader.cancel() on the response body ReadableStream reader.
 //
 // Use the shared parseSSEStream() from $lib/utils/sse for frame parsing.
+// NOTE: STREAM_BASE already contains /api/v1 — do NOT add it again here.
 
 export async function streamTableRows(
   connectionId: string,
@@ -325,7 +349,7 @@ export async function streamTableRows(
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
   return fetchImpl(
-    `/api/v1/tables/${connectionId}/${tableName}/stream?schema_name=${schemaName}`,
+    `${STREAM_BASE}/tables/${connectionId}/${tableName}/stream?schema_name=${schemaName}`,
     { headers }
   );
 }

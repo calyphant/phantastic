@@ -16,8 +16,10 @@ import type {
   ConnectionPoolStats,
   RecommendationsResponse,
   ApplyRecommendationParams,
+  LocksResponse,
+  CacheStats,
+  BloatResponse,
 } from "./types.js";
-
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
 
 export function getOverview(
@@ -56,10 +58,14 @@ export function getSlowQueries(
   return apiCall(`/monitoring/${connectionId}/queries${qs ? `?${qs}` : ""}`, opts);
 }
 
+/**
+ * Active PostgreSQL lock conflicts.
+ * Returns LocksResponse — check restricted flag before rendering.
+ */
 export function getLocks(
   connectionId: string,
   opts: AuthOpts
-): Promise<ApiResult<unknown>> {
+): Promise<ApiResult<LocksResponse>> {
   return apiCall(`/monitoring/${connectionId}/locks`, opts);
 }
 
@@ -70,17 +76,26 @@ export function getConnectionPoolStats(
   return apiCall(`/monitoring/${connectionId}/connections`, opts);
 }
 
+/**
+ * Buffer cache hit ratios.
+ * Returns CacheStats — check restricted flag before rendering.
+ */
 export function getCacheStats(
   connectionId: string,
   opts: AuthOpts
-): Promise<ApiResult<unknown>> {
+): Promise<ApiResult<CacheStats>> {
   return apiCall(`/monitoring/${connectionId}/cache`, opts);
 }
 
+/**
+ * Table and index bloat estimates.
+ * Expensive query — call at most once per page mount.
+ * Returns BloatResponse — check restricted flag before rendering.
+ */
 export function getBloat(
   connectionId: string,
   opts: AuthOpts
-): Promise<ApiResult<unknown>> {
+): Promise<ApiResult<BloatResponse>> {
   return apiCall(`/monitoring/${connectionId}/bloat`, opts);
 }
 

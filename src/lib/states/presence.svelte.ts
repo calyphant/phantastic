@@ -143,17 +143,29 @@ async function routeEvent(event: SignalEvent): Promise<void> {
 
     case "row_lock_claimed":
       {
+        // The WS event carries entity_id as "tableName:pkValue" but does NOT
+        // carry the full RowLock holder object or a connectionId. We therefore
+        // update local lock state optimistically using claimLock(), which only
+        // needs the entity_id and a minimal holder shape.
+        //
+        // Components that need the full holder (user_email, claimed_at, ttl)
+        // should call tables.getTableLocks() themselves and update tablesState
+        // via setLocks() after the API responds.
+        //
+        // We intentionally do NOT call invalidateLocks() here because
+        // connectionId is unavailable in the event payload — passing undefined
+        // would silently no-op, giving the false impression that locks refresh.
         const { tablesState } = await import("./tables.svelte.js");
-        const { notificationsState } = await import("./notifications.svelte.js");
         if (event.entity_id) {
-          // We don't have the RowLock object from the event, so invalidate via API
-          await tablesState.invalidateLocks(
-            event.entity_id,
-            presenceState._token ?? undefined,
-            undefined, // connectionId is not available in the event — components must pass it
-          );
+          // Build a minimal lock entry so the cell UI can show the "locked"
+          // state immediately, before any component makes the full API call.
+          tablesState.claimLock(event.entity_id, {
+            user_id: event.role ?? "unknown",
+            user_email: "",
+            claimed_at: new Date().toISOString(),
+            ttl: 30,
+          });
         }
-        void notificationsState; // referenced to avoid unused import warning
       }
       break;
 
@@ -193,6 +205,19 @@ async function routeEvent(event: SignalEvent): Promise<void> {
         const body =
           typeof event.meta?.body === "string" ? event.meta.body : undefined;
         notificationsState.pushToast({ level: "info", title, body });
+      }
+      break;
+
+    // ── billing_plan_upgraded ─────────────────────────────────────────────
+    // Fired by the Flutterwave webhook after a successful payment. Forces a
+    // billing state reload so tier limits, plan badge, and feature gates all
+    // reflect the new tier without requiring a page reload.
+    case "billing_plan_upgraded" as SignalEvent["event"]:
+      {
+        if (presenceState._token) {
+          const { billingState } = await import("./billing.svelte.js");
+          billingState.invalidate(presenceState._token);
+        }
       }
       break;
 
