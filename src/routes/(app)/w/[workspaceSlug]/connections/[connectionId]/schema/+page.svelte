@@ -578,6 +578,10 @@
     return String(n);
   }
 
+  function navigateToTable(name: string) {
+    goto(`/w/${slug}/connections/${connId}/schema/${name}`);
+  }
+
   onMount(() => {
     loadTables();
     // Listen for broadcast from parent layout
@@ -808,7 +812,11 @@
   {:else}
     <div class="table-list">
       {#each filtered() as table (table.name)}
-        <a href="/w/{slug}/connections/{connId}/schema/{table.name}" class="table-row">
+        <a
+          href="/w/{slug}/connections/{connId}/schema/{table.name}"
+          class="table-row"
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); navigateToTable(table.name); } }}
+        >
           <div
             class="table-row__icon"
             style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(

@@ -32,7 +32,51 @@
   let dropping = $state(false);
   let confirmDropText = $state("");
 
+  // Add-column form state
+  let newColName = $state("");
+  let newColType = $state("text");
+  let newColNullable = $state(true);
+  let newColDefault = $state("");
+  let addingColumn = $state(false);
+
+  function colTypeLabel(col: SchemaColumn): string {
+    return col.is_array ? col.data_type + "[]" : col.data_type;
+  }
+
+  async function addColumn() {
+    if (!connId || !tableName || !newColName.trim()) return;
+    addingColumn = true;
+    try {
+      const result = await api.engine.schema.addColumn(connId, {
+        table_name: tableName,
+        schema_name: "public",
+        column: {
+          name: newColName.trim(),
+          data_type: newColType,
+          nullable: newColNullable,
+          default: newColDefault.trim() || null,
+        },
+      });
+      if (result.ok) {
+        toast.success(`Column "${newColName.trim()}" added`);
+        showAddColumn = false;
+        newColName = "";
+        newColType = "text";
+        newColNullable = true;
+        newColDefault = "";
+        await load();
+      } else {
+        toast.error("Couldn't add column", result.error.error ?? "");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      addingColumn = false;
+    }
+  }
+
   async function load() {
+    if (!connId || !tableName) return;
     loading = true;
     try {
       const result = await api.engine.schema.table(connId, tableName, "public");
@@ -51,6 +95,7 @@
   }
 
   async function saveComment() {
+    if (!connId || !tableName) return;
     savingComment = true;
     try {
       const result = await api.engine.schema.setTableComment(connId, tableName, {
@@ -72,6 +117,7 @@
   }
 
   async function renameTable() {
+    if (!connId || !tableName) return;
     if (!newName.trim() || newName === tableName) { showRename = false; return; }
     renaming = true;
     try {
@@ -90,7 +136,7 @@
   }
 
   async function dropTable() {
-    if (confirmDropText !== tableName) return;
+    if (!connId || !tableName || confirmDropText !== tableName) return;
     dropping = true;
     try {
       const result = await api.engine.schema.dropTable(connId, tableName, { schema_name: "public", confirmed: false });
@@ -181,10 +227,10 @@
                 type="text"
                 bind:value={newName}
                 class="rename-input"
-                onkeydown={(e) => { if (e.key === "Enter") renameTable(); if (e.key === "Escape") { showRename = false; newName = tableName; } }}
+                onkeydown={(e) => { if (e.key === "Enter") renameTable(); if (e.key === "Escape") { showRename = false; newName = tableName ?? ""; } }}
               />
               <button class="btn-sm-brand" onclick={renameTable} disabled={renaming}>{renaming ? "Renaming…" : "Save"}</button>
-              <button class="btn-sm-ghost" onclick={() => { showRename = false; newName = tableName; }}>Cancel</button>
+              <button class="btn-sm-ghost" onclick={() => { showRename = false; newName = tableName ?? ""; }}>Cancel</button>
             </div>
           {:else}
             <div class="title-name-row">
@@ -309,12 +355,59 @@
         <div class="panel-header">
           <h2 class="panel-title">Columns <span class="panel-count">{table.columns.length}</span></h2>
           {#if !isReadOnly}
-            <button class="btn-add-small" onclick={() => (showAddColumn = true)}>
+            <button class="btn-add-small" onclick={() => (showAddColumn = !showAddColumn)}>
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
               Add column
             </button>
           {/if}
         </div>
+
+        {#if showAddColumn}
+          <div class="add-col-form">
+            <div class="add-col-form__row">
+              <input
+                type="text"
+                bind:value={newColName}
+                placeholder="Column name"
+                class="add-col-input"
+              />
+              <select bind:value={newColType} class="add-col-select">
+                <option value="text">text</option>
+                <option value="integer">integer</option>
+                <option value="bigint">bigint</option>
+                <option value="boolean">boolean</option>
+                <option value="numeric">numeric</option>
+                <option value="real">real</option>
+                <option value="double precision">double precision</option>
+                <option value="uuid">uuid</option>
+                <option value="timestamp">timestamp</option>
+                <option value="timestamptz">timestamptz</option>
+                <option value="date">date</option>
+                <option value="jsonb">jsonb</option>
+                <option value="json">json</option>
+                <option value="varchar">varchar</option>
+              </select>
+              <label class="add-col-nullable">
+                <input type="checkbox" bind:checked={newColNullable} />
+                Nullable
+              </label>
+              <input
+                type="text"
+                bind:value={newColDefault}
+                placeholder="Default (optional)"
+                class="add-col-input add-col-input--default"
+              />
+            </div>
+            <div class="add-col-form__actions">
+              <button class="btn-sm-brand" onclick={addColumn} disabled={addingColumn || !newColName.trim()}>
+                {addingColumn ? "Adding…" : "Add column"}
+              </button>
+              <button class="btn-sm-ghost" onclick={() => { showAddColumn = false; newColName = ""; newColType = "text"; newColNullable = true; newColDefault = ""; }}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        {/if}
 
         <div class="col-table">
           <div class="col-table__head">
@@ -340,7 +433,7 @@
 
               <div class="col-type-cell">
                 <span class="type-chip" style="color: {typeColor(col.data_type)}; background: color-mix(in oklab, {typeColor(col.data_type)} 12%, transparent); border-color: color-mix(in oklab, {typeColor(col.data_type)} 25%, transparent)">
-                  {col.is_array ? col.data_type + "[]" : col.data_type}
+                  {colTypeLabel(col)}
                 </span>
               </div>
 
@@ -1081,6 +1174,69 @@
   .btn-danger-sm:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .mono { font-family: var(--font-mono); }
+
+  /* Add column form */
+  .add-col-form {
+    padding: 0.875rem 1.125rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .add-col-form__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .add-col-input {
+    padding: 0.35rem 0.625rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    min-width: 140px;
+    transition: border-color var(--duration-fast);
+  }
+
+  .add-col-input:focus { border-color: var(--brand); }
+  .add-col-input--default { min-width: 120px; }
+
+  .add-col-select {
+    padding: 0.35rem 0.625rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    cursor: pointer;
+    transition: border-color var(--duration-fast);
+  }
+
+  .add-col-select:focus { border-color: var(--brand); }
+
+  .add-col-nullable {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .add-col-form__actions {
+    display: flex;
+    gap: 6px;
+  }
 
   @media (max-width: 768px) {
     .col-table__head, .col-row {
