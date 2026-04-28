@@ -10,6 +10,7 @@
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
   // Read URL flags
+  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
   const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
   const justVerified = $derived($page.url.searchParams.get("verified") === "1");
   const justReset = $derived($page.url.searchParams.get("reset") === "1");
@@ -48,7 +49,7 @@
       }
 
       toast.success("Welcome back!", "Logging you in…");
-      await goto("/workspaces", { invalidateAll: true });
+      await goto(redirectTo, { invalidateAll: true });
     } catch {
       errors.form = "Something went wrong on our end. Try again in a moment.";
     } finally {
