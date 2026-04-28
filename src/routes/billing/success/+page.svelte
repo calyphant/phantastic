@@ -268,6 +268,7 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
 
   const txRef = $derived($page.url.searchParams.get("tx_ref"));
   const status = $derived($page.url.searchParams.get("status") ?? "successful");
@@ -276,16 +277,19 @@
   let tier = $state<string | null>(null);
   let countdown = $state(8);
   let timer: ReturnType<typeof setInterval>;
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
-  const viewState = $derived(!confirmed ? "loading" : status === "successful" ? "success" : "failed");
+  const viewState = $derived(
+    !confirmed ? "loading" : status === "successful" ? "success" : "failed"
+  );
 
   onMount(() => {
     // Confirm subscription from backend
-    fetch("/api/billing/me", { credentials: "include" })
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          tier = data.tier;
+    api.platform.billing
+      .me()
+      .then((result) => {
+        if (result.ok) {
+          tier = result.data.tier;
         }
         confirmed = true;
       })
@@ -340,10 +344,10 @@
     </div>
 
     <div class="content">
-      {#if viewState === 'loading'}
+      {#if viewState === "loading"}
         <h1 class="title">Confirming payment...</h1>
         <p class="subtitle">Please wait while we verify your transaction.</p>
-      {:else if viewState === 'failed'}
+      {:else if viewState === "failed"}
         <h1 class="title">Payment failed</h1>
         <p class="subtitle">There was an issue processing your payment. Please try again.</p>
       {:else}
@@ -365,11 +369,38 @@
         </div>
       {/if}
 
-      {#if viewState === 'success'}
+      {#if viewState === "success"}
         <div class="what-next">
           <h2 class="what-next__title">What's next?</h2>
           <ul class="what-next__list">
             {#if tier === "builder" || tier === "mega_team" || tier === "team"}
+              <li>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                  ><path
+                    d="M2 7l3.5 3.5L12 3"
+                    stroke="var(--success)"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                Set up automated database backups
+              </li>
+            {/if}
+            {#if tier === "team" || tier === "mega_team"}
+              <li>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                  ><path
+                    d="M2 7l3.5 3.5L12 3"
+                    stroke="var(--success)"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                Invite your teammates to the workspace
+              </li>
+            {/if}
             <li>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
                 ><path
@@ -380,35 +411,8 @@
                   stroke-linejoin="round"
                 /></svg
               >
-              Set up automated database backups
+              Connect your first database
             </li>
-          {/if}
-          {#if tier === "team" || tier === "mega_team"}
-            <li>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                ><path
-                  d="M2 7l3.5 3.5L12 3"
-                  stroke="var(--success)"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                /></svg
-              >
-              Invite your teammates to the workspace
-            </li>
-          {/if}
-          <li>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-              ><path
-                d="M2 7l3.5 3.5L12 3"
-                stroke="var(--success)"
-                stroke-width="1.4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              /></svg
-            >
-            Connect your first database
-          </li>
             <li>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
                 ><path
@@ -427,7 +431,7 @@
 
       <div class="actions">
         <a href="/workspaces" class="btn-primary"> Go to workspaces </a>
-        {#if viewState === 'success'}
+        {#if viewState === "success"}
           <button type="button" class="btn-ghost" onclick={() => goto("/workspaces")}>
             Redirecting in {countdown}s...
           </button>
@@ -435,7 +439,7 @@
       </div>
     </div>
 
-    {#if viewState === 'success'}
+    {#if viewState === "success"}
       <div class="redirect-bar">
         <div class="redirect-bar__fill" style="animation-duration: {countdown + 1}s"></div>
       </div>

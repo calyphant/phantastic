@@ -309,7 +309,9 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import type { Snippet } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
   import Toaster from "$lib/components/ui/Toaster.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
 
   let {
     children,
@@ -327,6 +329,7 @@
     };
   } = $props();
 
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
   let sidebarOpen = $state(false);
 
   const navItems = [
@@ -372,7 +375,11 @@
   };
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    const result = await api.iam.auth.logout();
+    if (!result.ok) {
+      toast.error("Couldn't log out", result.error.error ?? "Please try again.");
+      return;
+    }
     goto("/login");
   }
 </script>

@@ -1,226 +1,3 @@
-<!-- src/routes/(app)/w/[workspaceSlug]/+layout.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount, onDestroy } from "svelte";
-  import type { Snippet } from "svelte";
-  import { goto } from "$app/navigation";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { createCalyphantApi } from "$lib/api/index.js";
-
-  import type { LayoutData } from "./$types";
-
-  let { children, data }: { children: Snippet; data: LayoutData } = $props();
-
-  const workspace = $derived(data.workspace);
-  const user = $derived(data.user);
-
-  // WS connection
-  let wsConnected = $state(false);
-  let wsError = $state(false);
-
-  const api = createCalyphantApi({
-    baseUrl: "/api/v1",
-    getAccessToken: () => null, // cookies handled server-side
-  });
-
-  // --- Sidebar ---
-  let sidebarOpen = $state(false);
-  let activeSection = $state<string | null>(null);
-
-  const currentPath = $derived($page.url.pathname);
-
-  $effect(() => {
-    // track active section based on current path
-    if (currentPath.includes("/settings")) {
-      activeSection = "Workspace";
-    } else {
-      activeSection = null;
-    }
-  });
-
-  const slug = $derived($page.params.workspaceSlug);
-
-  function isActive(href: string) {
-    return currentPath === href || currentPath.startsWith(href + "/");
-  }
-
-  function isConnection() {
-    return currentPath.includes("/connections/") && !currentPath.endsWith("/connections");
-  }
-
-  const connectionId = $derived(() => {
-    const parts = currentPath.split("/connections/");
-    if (parts.length < 2) return null;
-    const rest = parts[1].split("/")[0];
-    return rest || null;
-  });
-
-  const connSubSection = $derived(() => {
-    if (!connectionId()) return null;
-    const base = `/w/${slug}/connections/${connectionId()}`;
-    const sub = currentPath.replace(base, "");
-    return sub.split("/")[1] ?? null;
-  });
-
-  // WS setup
-  onMount(() => {
-    if (!workspace?.id) {
-      toast.error("Workspace not found");
-      goto("/workspaces");
-      return;
-    }
-
-    // We can't easily get the WS token here, so we'll just show connection status
-    // In production, you'd get the token and connect
-    wsConnected = true; // optimistic for layout purposes
-  });
-
-  onDestroy(() => {
-    api.engine.pubsub.disconnect();
-  });
-
-  const tierLabel: Record<string, string> = {
-    explorer: "Explorer",
-    builder: "Builder",
-    team: "Team",
-    mega_team: "Mega Team",
-    enterprise: "Enterprise",
-  };
-
-  const navSections = $derived([
-    {
-      label: null,
-      items: [
-        {
-          href: `/w/${slug}`,
-          label: "Overview",
-          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="1.5" y="8.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.5" y="8.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>`,
-        },
-        {
-          href: `/w/${slug}/connections`,
-          label: "Connections",
-          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="5.5" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="7.5" r="2" stroke="currentColor" stroke-width="1.2"/><path d="M7.5 2V5M7.5 10v3M2 7.5h3M10 7.5h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-        },
-      ],
-    },
-    {
-      label: "Workspace",
-      items: [
-        {
-          href: `/w/${slug}/settings/general`,
-          label: "Settings",
-          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1a6.5 6.5 0 100 13A6.5 6.5 0 007.5 1z" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="7.5" r="2.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
-        },
-      ],
-    },
-  ]);
-</script>
-
-<svelte:head>
-  <title>{workspace?.name ?? "Workspace"} — Calyphant</title>
-</svelte:head>
-
-<div class="ws-shell">
-  <!-- Mobile overlay -->
-  {#if sidebarOpen}
-    <div
-      class="ws-overlay"
-      role="presentation"
-      onclick={() => (sidebarOpen = false)}
-    ></div>
-  {/if}
-
-  <!-- Sidebar -->
-  <aside class="ws-sidebar" class:ws-sidebar--open={sidebarOpen}>
-    <!-- Workspace header -->
-    <div class="ws-sidebar__header">
-      <a href="/workspaces" class="ws-back-link" title="All workspaces">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </a>
-      <div class="ws-identity">
-        <div class="ws-avatar">
-          {workspace?.name?.[0]?.toUpperCase() ?? "W"}
-        </div>
-        <div class="ws-identity__info">
-          <p class="ws-identity__name">{workspace?.name ?? "Workspace"}</p>
-          <p class="ws-identity__tier">{tierLabel[workspace?.billing_tier] ?? "Explorer"}</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Navigation -->
-    <nav class="ws-nav" aria-label="Workspace navigation">
-      {#each navSections as section (section.label ?? "main")}
-        {#if section.label}
-          <p class="ws-nav__section-label">{section.label}</p>
-        {/if}
-        {#each section.items as item (item.href)}
-          <a
-            href={item.href}
-            class="ws-nav__item {isActive(item.href) && !(item.href === `/w/${slug}` && currentPath !== `/w/${slug}`) ? 'ws-nav__item--active' : ''}"
-            onclick={() => (sidebarOpen = false)}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            {item.label}
-          </a>
-        {/each}
-      {/each}
-    </nav>
-
-    <!-- WS status dot -->
-    <div class="ws-sidebar__footer">
-      <div class="ws-status">
-        <span class="ws-status__dot {wsConnected ? 'ws-status__dot--on' : wsError ? 'ws-status__dot--err' : 'ws-status__dot--off'}"></span>
-        <span class="ws-status__label">{wsConnected ? "Live" : wsError ? "Disconnected" : "Connecting"}</span>
-      </div>
-      {#if user}
-        <div class="ws-identity" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
-          <div class="ws-avatar" style="width: 24px; height: 24px; font-size: 0.7rem; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border);">
-            {user.name?.[0]?.toUpperCase() ?? "U"}
-          </div>
-          <div class="ws-identity__info">
-            <p class="ws-identity__name" style="font-size: 0.75rem;">{user.name ?? "User"}</p>
-            <p class="ws-identity__tier" style="font-size: 0.55rem; text-transform: none;">{user.email ?? ""}</p>
-          </div>
-        </div>
-      {/if}
-    </div>
-  </aside>
-
-  <!-- Main -->
-  <div class="ws-main">
-    <!-- Mobile topbar -->
-    <div class="ws-topbar">
-      <button
-        type="button"
-        class="ws-topbar__menu"
-        onclick={() => (sidebarOpen = !sidebarOpen)}
-        aria-label="Toggle sidebar"
-      >
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path d="M2 5h14M2 9h14M2 13h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-        </svg>
-      </button>
-      <span class="ws-topbar__name">{workspace?.name}</span>
-      {#if isConnection()}
-        <span style="color: var(--text-muted); font-size: 0.875rem;">
-          / {connectionId()} {connSubSection() ? `/ ${connSubSection()}` : ''}
-        </span>
-      {/if}
-    </div>
-
-    <div class="ws-content">
-      {@render children()}
-    </div>
-  </div>
-</div>
-
-<Toaster />
-
 <style>
   .ws-shell {
     display: flex;
@@ -232,7 +9,7 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,0.5);
+    background: rgba(0, 0, 0, 0.5);
     z-index: calc(var(--z-sticky) - 1);
     backdrop-filter: blur(2px);
   }
@@ -269,11 +46,16 @@
     border-radius: var(--radius-sm);
     color: var(--text-muted);
     text-decoration: none;
-    transition: background var(--duration-fast), color var(--duration-fast);
+    transition:
+      background var(--duration-fast),
+      color var(--duration-fast);
     flex-shrink: 0;
   }
 
-  .ws-back-link:hover { background: var(--surface-subtle); color: var(--text-secondary); }
+  .ws-back-link:hover {
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+  }
 
   .ws-identity {
     display: flex;
@@ -298,7 +80,9 @@
     flex-shrink: 0;
   }
 
-  .ws-identity__info { min-width: 0; }
+  .ws-identity__info {
+    min-width: 0;
+  }
 
   .ws-identity__name {
     font-size: 0.8125rem;
@@ -348,10 +132,15 @@
     font-weight: 400;
     color: var(--text-secondary);
     text-decoration: none;
-    transition: background var(--duration-fast), color var(--duration-fast);
+    transition:
+      background var(--duration-fast),
+      color var(--duration-fast);
   }
 
-  .ws-nav__item:hover { background: var(--surface-subtle); color: var(--text-primary); }
+  .ws-nav__item:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
 
   .ws-nav__item--active {
     background: var(--brand-subtle);
@@ -359,7 +148,10 @@
     font-weight: 500;
   }
 
-  .ws-nav__item--active:hover { background: var(--brand-subtle); color: var(--brand); }
+  .ws-nav__item--active:hover {
+    background: var(--brand-subtle);
+    color: var(--brand);
+  }
 
   .ws-sidebar__footer {
     padding: 0.75rem;
@@ -380,9 +172,16 @@
     flex-shrink: 0;
   }
 
-  .ws-status__dot--on { background: var(--success); box-shadow: 0 0 0 2px var(--success-subtle); }
-  .ws-status__dot--off { background: var(--text-muted); }
-  .ws-status__dot--err { background: var(--error); }
+  .ws-status__dot--on {
+    background: var(--success);
+    box-shadow: 0 0 0 2px var(--success-subtle);
+  }
+  .ws-status__dot--off {
+    background: var(--text-muted);
+  }
+  .ws-status__dot--err {
+    background: var(--error);
+  }
 
   .ws-status__label {
     font-size: 0.6875rem;
@@ -421,7 +220,9 @@
     transition: background var(--duration-fast);
   }
 
-  .ws-topbar__menu:hover { background: var(--surface-subtle); }
+  .ws-topbar__menu:hover {
+    background: var(--surface-subtle);
+  }
 
   .ws-topbar__name {
     font-size: 0.875rem;
@@ -449,7 +250,289 @@
       box-shadow: var(--shadow-xl);
     }
 
-    .ws-overlay { display: block; }
-    .ws-topbar { display: flex; }
+    .ws-overlay {
+      display: block;
+    }
+    .ws-topbar {
+      display: flex;
+    }
   }
 </style>
+
+<!-- src/routes/(app)/w/[workspaceSlug]/+layout.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { onMount, onDestroy } from "svelte";
+  import type { Snippet } from "svelte";
+  import { goto } from "$app/navigation";
+  import Toaster from "$lib/components/ui/Toaster.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi } from "$lib/api/index.js";
+
+  import type { LayoutData } from "./$types";
+
+  let { children, data }: { children: Snippet; data: LayoutData } = $props();
+
+  const workspace = $derived(data.workspace);
+  const user = $derived(data.user);
+
+  // WS connection
+  let wsConnected = $state(false);
+  let wsError = $state(false);
+
+  const api = createCalyphantApi({
+    baseUrl: "/api/v1",
+    getAccessToken: () => null, // cookies handled server-side
+  });
+
+  // --- Sidebar ---
+  let sidebarOpen = $state(false);
+
+  const currentPath = $derived($page.url.pathname);
+
+  const slug = $derived($page.params.workspaceSlug);
+
+  function isActive(href: string) {
+    return currentPath === href || currentPath.startsWith(href + "/");
+  }
+
+  function isConnection() {
+    return currentPath.includes("/connections/") && !currentPath.endsWith("/connections");
+  }
+
+  const connectionId = $derived(() => {
+    const parts = currentPath.split("/connections/");
+    if (parts.length < 2) return null;
+    const rest = parts[1].split("/")[0];
+    return rest || null;
+  });
+
+  const connSubSection = $derived(() => {
+    if (!connectionId()) return null;
+    const base = `/w/${slug}/connections/${connectionId()}`;
+    const sub = currentPath.replace(base, "");
+    return sub.split("/")[1] ?? null;
+  });
+
+  // WS setup
+  onMount(() => {
+    if (!workspace?.id) {
+      toast.error("Workspace not found");
+      goto("/workspaces");
+      return;
+    }
+
+    const token = readAccessTokenFromCookie();
+    if (!token) {
+      wsConnected = false;
+      wsError = true;
+      return;
+    }
+
+    api.engine.pubsub.connect({
+      baseWsUrl: "/api/v1",
+      workspaceId: workspace.id,
+      token,
+      onOpen: () => {
+        wsConnected = true;
+        wsError = false;
+      },
+      onClose: (ev) => {
+        wsConnected = false;
+        wsError = ev.code !== 1000;
+      },
+      onError: () => {
+        wsConnected = false;
+        wsError = true;
+      },
+      onReconnectScheduled: () => {
+        wsConnected = false;
+      },
+      onEvent: (event) => {
+        if (event.event === "schema_changed" && currentPath.includes("/connections")) {
+          toast.info("Schema updated", `${event.object_name} changed`);
+        }
+      },
+    });
+  });
+
+  onDestroy(() => {
+    api.engine.pubsub.disconnect();
+  });
+
+  function readAccessTokenFromCookie(): string | null {
+    if (typeof document === "undefined") return null;
+    const raw = document.cookie
+      .split("; ")
+      .find((entry) => entry.startsWith("caly_access="))
+      ?.split("=")[1];
+    return raw ? decodeURIComponent(raw) : null;
+  }
+
+  const tierLabel: Record<string, string> = {
+    explorer: "Explorer",
+    builder: "Builder",
+    team: "Team",
+    mega_team: "Mega Team",
+    enterprise: "Enterprise",
+  };
+
+  const navSections = $derived([
+    {
+      label: null,
+      items: [
+        {
+          href: `/w/${slug}`,
+          label: "Overview",
+          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="1.5" y="8.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.5" y="8.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>`,
+        },
+        {
+          href: `/w/${slug}/connections`,
+          label: "Connections",
+          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="5.5" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="7.5" r="2" stroke="currentColor" stroke-width="1.2"/><path d="M7.5 2V5M7.5 10v3M2 7.5h3M10 7.5h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+        },
+      ],
+    },
+    {
+      label: "Workspace",
+      items: [
+        {
+          href: `/w/${slug}/settings/general`,
+          label: "Settings",
+          icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1a6.5 6.5 0 100 13A6.5 6.5 0 007.5 1z" stroke="currentColor" stroke-width="1.2"/><circle cx="7.5" cy="7.5" r="2.5" stroke="currentColor" stroke-width="1.2"/></svg>`,
+        },
+      ],
+    },
+  ]);
+</script>
+
+<svelte:head>
+  <title>{workspace?.name ?? "Workspace"} — Calyphant</title>
+</svelte:head>
+
+<div class="ws-shell">
+  <!-- Mobile overlay -->
+  {#if sidebarOpen}
+    <div class="ws-overlay" role="presentation" onclick={() => (sidebarOpen = false)}></div>
+  {/if}
+
+  <!-- Sidebar -->
+  <aside class="ws-sidebar" class:ws-sidebar--open={sidebarOpen}>
+    <!-- Workspace header -->
+    <div class="ws-sidebar__header">
+      <a href="/workspaces" class="ws-back-link" title="All workspaces">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d="M9 2L4 7l5 5"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </a>
+      <div class="ws-identity">
+        <div class="ws-avatar">
+          {workspace?.name?.[0]?.toUpperCase() ?? "W"}
+        </div>
+        <div class="ws-identity__info">
+          <p class="ws-identity__name">{workspace?.name ?? "Workspace"}</p>
+          <p class="ws-identity__tier">{tierLabel[workspace?.billing_tier] ?? "Explorer"}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="ws-nav" aria-label="Workspace navigation">
+      {#each navSections as section (section.label ?? "main")}
+        {#if section.label}
+          <p class="ws-nav__section-label">{section.label}</p>
+        {/if}
+        {#each section.items as item (item.href)}
+          <a
+            href={item.href}
+            class="ws-nav__item {isActive(item.href) &&
+            !(item.href === `/w/${slug}` && currentPath !== `/w/${slug}`)
+              ? 'ws-nav__item--active'
+              : ''}"
+            onclick={() => (sidebarOpen = false)}
+          >
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html item.icon}
+            {item.label}
+          </a>
+        {/each}
+      {/each}
+    </nav>
+
+    <!-- WS status dot -->
+    <div class="ws-sidebar__footer">
+      <div class="ws-status">
+        <span
+          class="ws-status__dot {wsConnected
+            ? 'ws-status__dot--on'
+            : wsError
+              ? 'ws-status__dot--err'
+              : 'ws-status__dot--off'}"
+        ></span>
+        <span class="ws-status__label"
+          >{wsConnected ? "Live" : wsError ? "Disconnected" : "Connecting"}</span
+        >
+      </div>
+      {#if user}
+        <div
+          class="ws-identity"
+          style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);"
+        >
+          <div
+            class="ws-avatar"
+            style="width: 24px; height: 24px; font-size: 0.7rem; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border);"
+          >
+            {user.full_name?.[0]?.toUpperCase() ?? user.email?.[0]?.toUpperCase() ?? "U"}
+          </div>
+          <div class="ws-identity__info">
+            <p class="ws-identity__name" style="font-size: 0.75rem;">{user.full_name ?? "User"}</p>
+            <p class="ws-identity__tier" style="font-size: 0.55rem; text-transform: none;">
+              {user.email ?? ""}
+            </p>
+          </div>
+        </div>
+      {/if}
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="ws-main">
+    <!-- Mobile topbar -->
+    <div class="ws-topbar">
+      <button
+        type="button"
+        class="ws-topbar__menu"
+        onclick={() => (sidebarOpen = !sidebarOpen)}
+        aria-label="Toggle sidebar"
+      >
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path
+            d="M2 5h14M2 9h14M2 13h10"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+      <span class="ws-topbar__name">{workspace?.name}</span>
+      {#if isConnection()}
+        <span style="color: var(--text-muted); font-size: 0.875rem;">
+          / {connectionId()}
+          {connSubSection() ? `/ ${connSubSection()}` : ""}
+        </span>
+      {/if}
+    </div>
+
+    <div class="ws-content">
+      {@render children()}
+    </div>
+  </div>
+</div>
+
+<Toaster />

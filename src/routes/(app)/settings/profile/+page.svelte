@@ -1,319 +1,3 @@
-<!-- src/routes/(app)/settings/profile/+page.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { toast } from "$lib/stores/toast.svelte";
-
-  const user = $derived($page.data?.user);
-
-  let fullName = $state($page.data?.user?.full_name ?? "");
-  let avatarUrl = $state("");
-  let loading = $state(false);
-  let errors = $state({ fullName: "", avatarUrl: "", form: "" });
-
-  // Delete account
-  let showDeleteConfirm = $state(false);
-  let deleteConfirmText = $state("");
-  let deleting = $state(false);
-
-  // Change password
-  let showPasswordSection = $state(false);
-  let currentPwd = $state("");
-  let newPwd = $state("");
-  let confirmPwd = $state("");
-  let pwdErrors = $state({ current: "", new: "", confirm: "" });
-
-  // Load profile data on mount
-  $effect(() => {
-    fetch("/api/users/me", { credentials: "include" })
-      .then((r) => r.json())
-      .then((data) => {
-        fullName = data.full_name ?? "";
-        avatarUrl = data.avatar_url ?? "";
-      })
-      .catch(() => {});
-  });
-
-  const initials = $derived(() => {
-    const name = fullName || user?.email || "";
-    return name.split(" ").map((n: string) => n[0]).slice(0, 2).join("").toUpperCase() ||
-      (user?.email?.[0] ?? "?").toUpperCase();
-  });
-
-  const avatarColors = ["#4f7cff", "#22c55e", "#a855f7", "#f59e0b", "#ef4444", "#0ea5e9"];
-  const avatarColor = $derived(() => {
-    const email = user?.email ?? "";
-    return avatarColors[email.length % avatarColors.length];
-  });
-
-  async function saveProfile() {
-    errors = { fullName: "", avatarUrl: "", form: "" };
-
-    if (fullName.trim() && fullName.trim().length > 120) {
-      errors.fullName = "Name must be 120 characters or fewer.";
-      return;
-    }
-
-    if (avatarUrl.trim()) {
-      try { new URL(avatarUrl.trim()); }
-      catch { errors.avatarUrl = "Must be a valid URL."; return; }
-    }
-
-    loading = true;
-    try {
-      const body: Record<string, string | null> = {};
-      if (fullName.trim() !== (user?.full_name ?? "")) body.full_name = fullName.trim() || null;
-      if (avatarUrl.trim()) body.avatar_url = avatarUrl.trim();
-
-      const res = await fetch("/api/users/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        credentials: "include",
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        errors.form = data.error ?? "Couldn't save. Try again.";
-        return;
-      }
-
-      toast.success("Profile updated", "Your changes are saved.");
-    } catch {
-      errors.form = "Network error. Check your connection.";
-    } finally {
-      loading = false;
-    }
-  }
-
-  async function deleteAccount() {
-    if (deleteConfirmText !== "delete my account") return;
-    deleting = true;
-    try {
-      const res = await fetch("/api/users/me", {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (res.ok) {
-        window.location.href = "/login";
-      }
-    } catch {
-      toast.error("Couldn't delete account", "Contact support if this persists.");
-    } finally {
-      deleting = false;
-    }
-  }
-
-  const tierLabels: Record<string, string> = {
-    explorer: "Explorer",
-    builder: "Builder",
-    team: "Team",
-    mega_team: "Mega Team",
-    enterprise: "Enterprise",
-  };
-
-  const tierColors: Record<string, string> = {
-    explorer: "neutral",
-    builder: "success",
-    team: "brand",
-    mega_team: "pulse",
-    enterprise: "warning",
-  };
-</script>
-
-<svelte:head>
-  <title>Profile — Calyphant Settings</title>
-</svelte:head>
-
-<div class="settings-page">
-  <div class="settings-header">
-    <h1 class="settings-title">Profile</h1>
-    <p class="settings-subtitle">Your name, avatar, and account details.</p>
-  </div>
-
-  <!-- Avatar + identity -->
-  <section class="settings-section">
-    <div class="section-label">
-      <span>Identity</span>
-    </div>
-    <div class="section-body">
-      <div class="identity-row">
-        <!-- Avatar preview -->
-        <div class="avatar-preview">
-          {#if avatarUrl}
-            <img src={avatarUrl} alt="Avatar preview" class="avatar-img" onerror={() => avatarUrl = ""} />
-          {:else}
-            <div class="avatar-initials" style="background: {avatarColor()}">
-              {initials()}
-            </div>
-          {/if}
-          <div class="avatar-meta">
-            <p class="avatar-name">{fullName || user?.email?.split("@")[0] || "You"}</p>
-            <p class="avatar-email">{user?.email ?? ""}</p>
-            <div class="tier-tag tier-tag--{tierColors[user?.tier ?? 'explorer']}">
-              {tierLabels[user?.tier ?? "explorer"]}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-field">
-          <label for="full-name" class="field-label">Full name</label>
-          <input
-            id="full-name"
-            type="text"
-            bind:value={fullName}
-            placeholder="Your name"
-            class="field-input {errors.fullName ? 'field-input--error' : ''}"
-            maxlength="120"
-          />
-          {#if errors.fullName}<p class="field-error">{errors.fullName}</p>{/if}
-        </div>
-
-        <div class="form-field">
-          <label for="email-display" class="field-label">Email address</label>
-          <input
-            id="email-display"
-            type="email"
-            value={user?.email ?? ""}
-            disabled
-            class="field-input field-input--disabled"
-          />
-          <p class="field-hint">Email can't be changed right now. Contact support if needed.</p>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label for="avatar-url" class="field-label">Avatar URL <span class="label-opt">(optional)</span></label>
-        <input
-          id="avatar-url"
-          type="url"
-          bind:value={avatarUrl}
-          placeholder="https://example.com/photo.jpg"
-          class="field-input {errors.avatarUrl ? 'field-input--error' : ''}"
-        />
-        {#if errors.avatarUrl}<p class="field-error">{errors.avatarUrl}</p>{/if}
-        <p class="field-hint">Link to a publicly accessible image. Square images work best.</p>
-      </div>
-
-      {#if errors.form}
-        <div class="form-error-banner">{errors.form}</div>
-      {/if}
-
-      <div class="section-footer">
-        <button class="btn-save" onclick={saveProfile} disabled={loading}>
-          {#if loading}<span class="spinner"></span>{/if}
-          {loading ? "Saving…" : "Save changes"}
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <!-- Password change -->
-  <section class="settings-section">
-    <div class="section-label">
-      <span>Security</span>
-    </div>
-    <div class="section-body">
-      <div class="security-row">
-        <div>
-          <p class="security-heading">Password</p>
-          <p class="security-desc">Change your login password. Use something strong — 12+ characters with a mix of letters, numbers, and symbols.</p>
-        </div>
-        <button
-          class="btn-outline-sm"
-          onclick={() => showPasswordSection = !showPasswordSection}
-        >
-          {showPasswordSection ? "Cancel" : "Change password"}
-        </button>
-      </div>
-
-      {#if showPasswordSection}
-        <div class="pwd-form animate-fade-in">
-          <div class="form-field">
-            <label for="current-pwd" class="field-label">Current password</label>
-            <input
-              id="current-pwd"
-              type="password"
-              bind:value={currentPwd}
-              class="field-input"
-              autocomplete="current-password"
-            />
-            {#if pwdErrors.current}<p class="field-error">{pwdErrors.current}</p>{/if}
-          </div>
-          <div class="form-row">
-            <div class="form-field">
-              <label for="new-pwd" class="field-label">New password</label>
-              <input id="new-pwd" type="password" bind:value={newPwd} class="field-input" autocomplete="new-password"/>
-              {#if pwdErrors.new}<p class="field-error">{pwdErrors.new}</p>{/if}
-            </div>
-            <div class="form-field">
-              <label for="confirm-pwd" class="field-label">Confirm new password</label>
-              <input id="confirm-pwd" type="password" bind:value={confirmPwd} class="field-input" autocomplete="new-password"/>
-              {#if pwdErrors.confirm}<p class="field-error">{pwdErrors.confirm}</p>{/if}
-            </div>
-          </div>
-          <p class="field-hint">
-            To change your password, use the <a href="/forgot-password" class="link-inline">forgot password</a> flow — it's the safest way.
-          </p>
-        </div>
-      {/if}
-    </div>
-  </section>
-
-  <!-- Danger zone -->
-  <section class="settings-section settings-section--danger">
-    <div class="section-label">
-      <span>Danger zone</span>
-    </div>
-    <div class="section-body">
-      <div class="danger-row">
-        <div>
-          <p class="danger-heading">Delete account</p>
-          <p class="danger-desc">
-            Permanently deletes your account, all your workspaces, connections, and data.
-            This cannot be undone — there's no recovery.
-          </p>
-        </div>
-        <button
-          class="btn-danger-outline"
-          onclick={() => showDeleteConfirm = !showDeleteConfirm}
-        >
-          Delete account
-        </button>
-      </div>
-
-      {#if showDeleteConfirm}
-        <div class="delete-confirm animate-fade-in">
-          <div class="delete-warning">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M8 2L1.5 13h13L8 2z" stroke="var(--error)" stroke-width="1.2" stroke-linejoin="round"/>
-              <path d="M8 6v4M8 11.5v.5" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/>
-            </svg>
-            <span>This will delete everything. Type <strong>delete my account</strong> to confirm.</span>
-          </div>
-          <div class="form-field">
-            <input
-              type="text"
-              bind:value={deleteConfirmText}
-              placeholder="delete my account"
-              class="field-input field-input--danger"
-            />
-          </div>
-          <button
-            class="btn-danger"
-            onclick={deleteAccount}
-            disabled={deleteConfirmText !== "delete my account" || deleting}
-          >
-            {#if deleting}<span class="spinner spinner--light"></span>{/if}
-            {deleting ? "Deleting…" : "Yes, delete my account"}
-          </button>
-        </div>
-      {/if}
-    </div>
-  </section>
-</div>
-
 <style>
   .settings-page {
     max-width: 680px;
@@ -350,7 +34,9 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .settings-section--danger .section-label span { color: var(--error); }
+  .settings-section--danger .section-label span {
+    color: var(--error);
+  }
 
   .section-label {
     padding-top: 2px;
@@ -393,14 +79,17 @@
     width: 100%;
   }
 
-  .avatar-img, .avatar-initials {
+  .avatar-img,
+  .avatar-initials {
     width: 52px;
     height: 52px;
     border-radius: 50%;
     flex-shrink: 0;
   }
 
-  .avatar-img { object-fit: cover; }
+  .avatar-img {
+    object-fit: cover;
+  }
 
   .avatar-initials {
     display: flex;
@@ -411,7 +100,11 @@
     color: #fff;
   }
 
-  .avatar-meta { display: flex; flex-direction: column; gap: 4px; }
+  .avatar-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
 
   .avatar-name {
     font-size: 0.9375rem;
@@ -439,11 +132,31 @@
     width: fit-content;
   }
 
-  .tier-tag--neutral { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
-  .tier-tag--success { background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
-  .tier-tag--brand { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
-  .tier-tag--pulse { background: var(--pulse-subtle); color: var(--pulse); border-color: var(--pulse-border); }
-  .tier-tag--warning { background: var(--warning-subtle); color: var(--warning); border-color: var(--warning-border); }
+  .tier-tag--neutral {
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
+  .tier-tag--success {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+  .tier-tag--brand {
+    background: var(--brand-subtle);
+    color: var(--brand);
+    border-color: var(--brand-border);
+  }
+  .tier-tag--pulse {
+    background: var(--pulse-subtle);
+    color: var(--pulse);
+    border-color: var(--pulse-border);
+  }
+  .tier-tag--warning {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
 
   /* Form */
   .form-row {
@@ -482,16 +195,31 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     outline: none;
-    transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
     box-sizing: border-box;
     width: 100%;
   }
 
-  .field-input::placeholder { color: var(--text-muted); }
-  .field-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--focus-ring); }
-  .field-input--error { border-color: var(--error); }
-  .field-input--disabled { opacity: 0.5; cursor: not-allowed; background: var(--surface-subtle); }
-  .field-input--danger { border-color: var(--error); }
+  .field-input::placeholder {
+    color: var(--text-muted);
+  }
+  .field-input:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .field-input--error {
+    border-color: var(--error);
+  }
+  .field-input--disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: var(--surface-subtle);
+  }
+  .field-input--danger {
+    border-color: var(--error);
+  }
 
   .field-error {
     font-size: 0.75rem;
@@ -511,7 +239,9 @@
     text-decoration: none;
   }
 
-  .link-inline:hover { text-decoration: underline; }
+  .link-inline:hover {
+    text-decoration: underline;
+  }
 
   .form-error-banner {
     padding: 0.625rem 0.875rem;
@@ -597,8 +327,14 @@
     line-height: 1.5;
   }
 
-  .delete-warning svg { flex-shrink: 0; margin-top: 1px; }
-  .delete-warning strong { color: var(--text-primary); font-weight: 600; }
+  .delete-warning svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .delete-warning strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
 
   /* Buttons */
   .btn-save {
@@ -617,8 +353,13 @@
     transition: background var(--duration-fast);
   }
 
-  .btn-save:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-save:disabled { opacity: 0.65; cursor: not-allowed; }
+  .btn-save:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .btn-save:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
 
   .btn-outline-sm {
     padding: 0.4375rem 0.875rem;
@@ -631,11 +372,16 @@
     cursor: pointer;
     white-space: nowrap;
     font-family: var(--font-sans);
-    transition: border-color var(--duration-fast), color var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      color var(--duration-fast);
     flex-shrink: 0;
   }
 
-  .btn-outline-sm:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .btn-outline-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 
   .btn-danger-outline {
     padding: 0.4375rem 0.875rem;
@@ -652,7 +398,9 @@
     flex-shrink: 0;
   }
 
-  .btn-danger-outline:hover { background: var(--error-subtle); }
+  .btn-danger-outline:hover {
+    background: var(--error-subtle);
+  }
 
   .btn-danger {
     display: inline-flex;
@@ -672,19 +420,26 @@
     transition: opacity var(--duration-fast);
   }
 
-  .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-danger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
   .spinner {
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(255,255,255,0.3);
+    border: 2px solid rgba(255, 255, 255, 0.3);
     border-top-color: #fff;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
   }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   /* Responsive */
   @media (max-width: 640px) {
@@ -697,8 +452,366 @@
       grid-template-columns: 1fr;
     }
 
-    .security-row, .danger-row {
+    .security-row,
+    .danger-row {
       flex-direction: column;
     }
   }
 </style>
+
+<!-- src/routes/(app)/settings/profile/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+
+  const user = $derived($page.data?.user);
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  let fullName = $state($page.data?.user?.full_name ?? "");
+  let avatarUrl = $state("");
+  let loading = $state(false);
+  let errors = $state({ fullName: "", avatarUrl: "", form: "" });
+
+  // Delete account
+  let showDeleteConfirm = $state(false);
+  let deleteConfirmText = $state("");
+  let deleting = $state(false);
+
+  // Change password
+  let showPasswordSection = $state(false);
+  let currentPwd = $state("");
+  let newPwd = $state("");
+  let confirmPwd = $state("");
+  let pwdErrors = $state({ current: "", new: "", confirm: "" });
+
+  // Load profile data on mount
+  $effect(() => {
+    api.iam.users
+      .me()
+      .then((result) => {
+        if (!result.ok) {
+          errors.form = result.error.error ?? "Couldn't load profile.";
+          return;
+        }
+        fullName = result.data.full_name ?? "";
+        avatarUrl = result.data.avatar_url ?? "";
+      })
+      .catch(() => {});
+  });
+
+  const initials = $derived(() => {
+    const name = fullName || user?.email || "";
+    return (
+      name
+        .split(" ")
+        .map((n: string) => n[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase() || (user?.email?.[0] ?? "?").toUpperCase()
+    );
+  });
+
+  const avatarColors = ["#4f7cff", "#22c55e", "#a855f7", "#f59e0b", "#ef4444", "#0ea5e9"];
+  const avatarColor = $derived(() => {
+    const email = user?.email ?? "";
+    return avatarColors[email.length % avatarColors.length];
+  });
+
+  async function saveProfile() {
+    errors = { fullName: "", avatarUrl: "", form: "" };
+
+    if (fullName.trim() && fullName.trim().length > 120) {
+      errors.fullName = "Name must be 120 characters or fewer.";
+      return;
+    }
+
+    if (avatarUrl.trim()) {
+      try {
+        new URL(avatarUrl.trim());
+      } catch {
+        errors.avatarUrl = "Must be a valid URL.";
+        return;
+      }
+    }
+
+    loading = true;
+    try {
+      const body: Record<string, string | null> = {};
+      if (fullName.trim() !== (user?.full_name ?? "")) body.full_name = fullName.trim() || null;
+      if (avatarUrl.trim()) body.avatar_url = avatarUrl.trim();
+
+      const result = await api.iam.users.updateMe(body);
+      if (!result.ok) {
+        errors.form = result.error.error ?? "Couldn't save. Try again.";
+        return;
+      }
+
+      toast.success("Profile updated", "Your changes are saved.");
+    } catch {
+      errors.form = "Network error. Check your connection.";
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function deleteAccount() {
+    if (deleteConfirmText !== "delete my account") return;
+    deleting = true;
+    try {
+      const result = await api.iam.users.deleteMe();
+      if (result.ok) {
+        window.location.href = "/login";
+      } else {
+        toast.error(
+          "Couldn't delete account",
+          result.error.error ?? "Contact support if this persists."
+        );
+      }
+    } catch {
+      toast.error("Couldn't delete account", "Contact support if this persists.");
+    } finally {
+      deleting = false;
+    }
+  }
+
+  const tierLabels: Record<string, string> = {
+    explorer: "Explorer",
+    builder: "Builder",
+    team: "Team",
+    mega_team: "Mega Team",
+    enterprise: "Enterprise",
+  };
+
+  const tierColors: Record<string, string> = {
+    explorer: "neutral",
+    builder: "success",
+    team: "brand",
+    mega_team: "pulse",
+    enterprise: "warning",
+  };
+</script>
+
+<svelte:head>
+  <title>Profile — Calyphant Settings</title>
+</svelte:head>
+
+<div class="settings-page">
+  <div class="settings-header">
+    <h1 class="settings-title">Profile</h1>
+    <p class="settings-subtitle">Your name, avatar, and account details.</p>
+  </div>
+
+  <!-- Avatar + identity -->
+  <section class="settings-section">
+    <div class="section-label">
+      <span>Identity</span>
+    </div>
+    <div class="section-body">
+      <div class="identity-row">
+        <!-- Avatar preview -->
+        <div class="avatar-preview">
+          {#if avatarUrl}
+            <img
+              src={avatarUrl}
+              alt="Avatar preview"
+              class="avatar-img"
+              onerror={() => (avatarUrl = "")}
+            />
+          {:else}
+            <div class="avatar-initials" style="background: {avatarColor()}">
+              {initials()}
+            </div>
+          {/if}
+          <div class="avatar-meta">
+            <p class="avatar-name">{fullName || user?.email?.split("@")[0] || "You"}</p>
+            <p class="avatar-email">{user?.email ?? ""}</p>
+            <div class="tier-tag tier-tag--{tierColors[user?.tier ?? 'explorer']}">
+              {tierLabels[user?.tier ?? "explorer"]}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label for="full-name" class="field-label">Full name</label>
+          <input
+            id="full-name"
+            type="text"
+            bind:value={fullName}
+            placeholder="Your name"
+            class="field-input {errors.fullName ? 'field-input--error' : ''}"
+            maxlength="120"
+          />
+          {#if errors.fullName}<p class="field-error">{errors.fullName}</p>{/if}
+        </div>
+
+        <div class="form-field">
+          <label for="email-display" class="field-label">Email address</label>
+          <input
+            id="email-display"
+            type="email"
+            value={user?.email ?? ""}
+            disabled
+            class="field-input field-input--disabled"
+          />
+          <p class="field-hint">Email can't be changed right now. Contact support if needed.</p>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="avatar-url" class="field-label"
+          >Avatar URL <span class="label-opt">(optional)</span></label
+        >
+        <input
+          id="avatar-url"
+          type="url"
+          bind:value={avatarUrl}
+          placeholder="https://example.com/photo.jpg"
+          class="field-input {errors.avatarUrl ? 'field-input--error' : ''}"
+        />
+        {#if errors.avatarUrl}<p class="field-error">{errors.avatarUrl}</p>{/if}
+        <p class="field-hint">Link to a publicly accessible image. Square images work best.</p>
+      </div>
+
+      {#if errors.form}
+        <div class="form-error-banner">{errors.form}</div>
+      {/if}
+
+      <div class="section-footer">
+        <button class="btn-save" onclick={saveProfile} disabled={loading}>
+          {#if loading}<span class="spinner"></span>{/if}
+          {loading ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Password change -->
+  <section class="settings-section">
+    <div class="section-label">
+      <span>Security</span>
+    </div>
+    <div class="section-body">
+      <div class="security-row">
+        <div>
+          <p class="security-heading">Password</p>
+          <p class="security-desc">
+            Change your login password. Use something strong — 12+ characters with a mix of letters,
+            numbers, and symbols.
+          </p>
+        </div>
+        <button class="btn-outline-sm" onclick={() => (showPasswordSection = !showPasswordSection)}>
+          {showPasswordSection ? "Cancel" : "Change password"}
+        </button>
+      </div>
+
+      {#if showPasswordSection}
+        <div class="pwd-form animate-fade-in">
+          <div class="form-field">
+            <label for="current-pwd" class="field-label">Current password</label>
+            <input
+              id="current-pwd"
+              type="password"
+              bind:value={currentPwd}
+              class="field-input"
+              autocomplete="current-password"
+            />
+            {#if pwdErrors.current}<p class="field-error">{pwdErrors.current}</p>{/if}
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="new-pwd" class="field-label">New password</label>
+              <input
+                id="new-pwd"
+                type="password"
+                bind:value={newPwd}
+                class="field-input"
+                autocomplete="new-password"
+              />
+              {#if pwdErrors.new}<p class="field-error">{pwdErrors.new}</p>{/if}
+            </div>
+            <div class="form-field">
+              <label for="confirm-pwd" class="field-label">Confirm new password</label>
+              <input
+                id="confirm-pwd"
+                type="password"
+                bind:value={confirmPwd}
+                class="field-input"
+                autocomplete="new-password"
+              />
+              {#if pwdErrors.confirm}<p class="field-error">{pwdErrors.confirm}</p>{/if}
+            </div>
+          </div>
+          <p class="field-hint">
+            To change your password, use the <a href="/forgot-password" class="link-inline"
+              >forgot password</a
+            > flow — it's the safest way.
+          </p>
+        </div>
+      {/if}
+    </div>
+  </section>
+
+  <!-- Danger zone -->
+  <section class="settings-section settings-section--danger">
+    <div class="section-label">
+      <span>Danger zone</span>
+    </div>
+    <div class="section-body">
+      <div class="danger-row">
+        <div>
+          <p class="danger-heading">Delete account</p>
+          <p class="danger-desc">
+            Permanently deletes your account, all your workspaces, connections, and data. This
+            cannot be undone — there's no recovery.
+          </p>
+        </div>
+        <button class="btn-danger-outline" onclick={() => (showDeleteConfirm = !showDeleteConfirm)}>
+          Delete account
+        </button>
+      </div>
+
+      {#if showDeleteConfirm}
+        <div class="delete-confirm animate-fade-in">
+          <div class="delete-warning">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                d="M8 2L1.5 13h13L8 2z"
+                stroke="var(--error)"
+                stroke-width="1.2"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M8 6v4M8 11.5v.5"
+                stroke="var(--error)"
+                stroke-width="1.2"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span
+              >This will delete everything. Type <strong>delete my account</strong> to confirm.</span
+            >
+          </div>
+          <div class="form-field">
+            <input
+              type="text"
+              bind:value={deleteConfirmText}
+              placeholder="delete my account"
+              class="field-input field-input--danger"
+            />
+          </div>
+          <button
+            class="btn-danger"
+            onclick={deleteAccount}
+            disabled={deleteConfirmText !== "delete my account" || deleting}
+          >
+            {#if deleting}<span class="spinner spinner--light"></span>{/if}
+            {deleting ? "Deleting…" : "Yes, delete my account"}
+          </button>
+        </div>
+      {/if}
+    </div>
+  </section>
+</div>
