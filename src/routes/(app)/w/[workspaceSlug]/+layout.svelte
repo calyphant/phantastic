@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import { goto } from "$app/navigation";
   import Toaster from "$lib/components/ui/Toaster.svelte";
+  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
 
@@ -26,6 +27,7 @@
 
   // --- Sidebar ---
   let sidebarOpen = $state(false);
+  let sidebarCollapsed = $state(false);
 
   const currentPath = $derived($page.url.pathname);
 
@@ -156,7 +158,11 @@
   {/if}
 
   <!-- Sidebar -->
-  <aside class="ws-sidebar" class:ws-sidebar--open={sidebarOpen}>
+  <aside
+    class="ws-sidebar"
+    class:ws-sidebar--open={sidebarOpen}
+    class:ws-sidebar--collapsed={sidebarCollapsed}
+  >
     <!-- Workspace header -->
     <div class="ws-sidebar__header">
       <a href="/workspaces" class="ws-back-link" title="All workspaces">
@@ -179,6 +185,23 @@
           <p class="ws-identity__tier">{tierLabel[workspace?.billing_tier] ?? "Explorer"}</p>
         </div>
       </div>
+      <button
+        type="button"
+        class="ws-sidebar__collapse-btn"
+        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d={sidebarCollapsed ? "M5 2l4 5-4 5" : "M9 2L5 7l4 5"}
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <!-- Navigation -->
@@ -190,6 +213,7 @@
         {#each section.items as item (item.href)}
           <a
             href={item.href}
+            title={item.label}
             class="ws-nav__item {isActive(item.href) &&
             !(item.href === `/w/${slug}` && currentPath !== `/w/${slug}`)
               ? 'ws-nav__item--active'
@@ -198,7 +222,7 @@
           >
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html item.icon}
-            {item.label}
+            <span class="ws-nav__label">{item.label}</span>
           </a>
         {/each}
       {/each}
@@ -206,6 +230,9 @@
 
     <!-- WS status dot -->
     <div class="ws-sidebar__footer">
+      <div class="ws-sidebar__theme-toggle">
+        <ThemeToggle size="sm" />
+      </div>
       <div class="ws-status">
         <span
           class="ws-status__dot {wsConnected
@@ -305,6 +332,10 @@
     z-index: var(--z-sticky);
   }
 
+  .ws-sidebar--collapsed {
+    width: 72px;
+  }
+
   .ws-sidebar__header {
     padding: 0.875rem 0.75rem;
     border-bottom: 1px solid var(--border);
@@ -312,6 +343,25 @@
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+  }
+
+  .ws-sidebar__collapse-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .ws-sidebar__collapse-btn:hover {
+    color: var(--text-primary);
+    background: var(--surface);
   }
 
   .ws-back-link {
@@ -436,6 +486,10 @@
     flex-shrink: 0;
   }
 
+  .ws-sidebar__theme-toggle {
+    margin-bottom: 0.625rem;
+  }
+
   .ws-status {
     display: flex;
     align-items: center;
@@ -514,6 +568,10 @@
   }
 
   @media (max-width: 768px) {
+    .ws-sidebar--collapsed {
+      width: 220px;
+    }
+
     .ws-sidebar {
       position: fixed;
       left: 0;
@@ -533,5 +591,42 @@
     .ws-topbar {
       display: flex;
     }
+  }
+
+  .ws-sidebar--collapsed .ws-identity__info,
+  .ws-sidebar--collapsed .ws-nav__section-label,
+  .ws-sidebar--collapsed .ws-nav__label,
+  .ws-sidebar--collapsed .ws-status__label {
+    display: none;
+  }
+
+  .ws-sidebar--collapsed .ws-sidebar__header {
+    justify-content: center;
+    gap: 0.375rem;
+    padding-inline: 0.35rem;
+  }
+
+  .ws-sidebar--collapsed .ws-back-link {
+    display: none;
+  }
+
+  .ws-sidebar--collapsed .ws-nav {
+    padding-inline: 0.35rem;
+  }
+
+  .ws-sidebar--collapsed .ws-nav__item {
+    justify-content: center;
+    gap: 0;
+    padding: 0.45rem;
+  }
+
+  .ws-sidebar--collapsed .ws-sidebar__theme-toggle,
+  .ws-sidebar--collapsed .ws-status {
+    display: flex;
+    justify-content: center;
+  }
+
+  .ws-sidebar--collapsed .ws-identity {
+    justify-content: center;
   }
 </style>
