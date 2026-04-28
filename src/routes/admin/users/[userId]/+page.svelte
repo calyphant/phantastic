@@ -1,13 +1,15 @@
 <!-- src/routes/admin/users/[userId]/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import type { Tier } from "$lib/api";
 
   const api = createCalyphantApi({});
-  const userId = $derived($page.params.userId);
+  const userId = $derived(
+    ($page.params as Record<string, string | undefined>).userId ?? ""
+  );
 
   // ── Types ──────────────────────────────────────────────────────────────────
   interface AdminUser {
@@ -59,7 +61,13 @@
     loading = false;
   }
 
-  onMount(loadUser);
+  onMount(() => {
+    if (!userId) {
+      void goto("/admin/users");
+      return;
+    }
+    loadUser();
+  });
 
   // ── Actions ────────────────────────────────────────────────────────────────
   async function saveTier() {

@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
 
+  const api = createCalyphantApi({});
+
   // Note: Admin extensions page manages the platform catalogue — which extensions
   // are curated/available globally. It does NOT manage per-connection extensions
   // (that's done in the connection shell). This page is read-only catalogue reference
@@ -11,8 +13,6 @@
   // Since the admin API doesn't expose a standalone catalogue endpoint independent of
   // a connection, we display a static curated catalogue with the known extension categories
   // and link operators to the per-connection extension management paths.
-
-  const api = createCalyphantApi({});
 
   const categories = [
     { id: "ai", label: "AI & ML", color: "var(--pulse)", icon: "🤖" },
@@ -165,6 +165,25 @@
   function catLabel(category: string) {
     return categories.find((c) => c.id === category)?.label ?? category;
   }
+
+  let statsSummary = $state<{ users: number; connections: number } | null>(null);
+  let statsError = $state("");
+
+  async function loadAdminStatsSummary() {
+    const res = await api.platform.admin.stats();
+    if (res.ok) {
+      statsSummary = {
+        users: res.data.users.total,
+        connections: res.data.connections,
+      };
+      return;
+    }
+    statsError = res.error.error;
+  }
+
+  onMount(() => {
+    loadAdminStatsSummary();
+  });
 </script>
 
 <svelte:head>
@@ -179,6 +198,14 @@
         Curated PostgreSQL extensions available across the platform. Operators install these
         per-connection.
       </p>
+      {#if statsSummary}
+        <p class="page-sub page-sub--meta">
+          Platform footprint: {statsSummary.connections} connection(s) across {statsSummary.users}
+          user(s).
+        </p>
+      {:else if statsError}
+        <p class="page-sub page-sub--meta">Live platform summary unavailable: {statsError}</p>
+      {/if}
     </div>
   </header>
 
@@ -297,6 +324,10 @@
     font-size: 0.875rem;
     color: var(--text-muted);
     margin: 0;
+  }
+  .page-sub--meta {
+    margin-top: 0.25rem;
+    font-size: 0.8125rem;
   }
 
   .toolbar {
