@@ -12,7 +12,8 @@ function createThemeStore() {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   };
 
-  let theme = $state<Theme>(getInitial());
+  const initialTheme = getInitial();
+  let theme = $state<Theme>(initialTheme);
 
   // Apply to DOM
   function apply(t: Theme) {
@@ -24,7 +25,7 @@ function createThemeStore() {
   }
 
   // Init on first load
-  if (browser) apply(theme);
+  if (browser) apply(initialTheme);
 
   return {
     get current() { return theme; },
