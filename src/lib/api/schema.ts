@@ -41,6 +41,28 @@
  *   2. User makes schema edits (each edit calls the DDL endpoints).
  *   3. User clicks "Generate Migration" → autoMigrate({ snapshot_id, label }).
  *   4. If { created: false }, no changes were detected — inform the user.
+ *
+ * ── Schema diff variants ──────────────────────────────────────────────────────
+ * Three diff strategies are available:
+ *
+ *   syncDiff()            → POST /schema/{id}/diff
+ *     Synchronous, returns immediately. Diffs current connection against another
+ *     live connection. Use for instant UI comparisons.
+ *
+ *   diffAgainstSql()      → POST /schema/{id}/diff-against-sql
+ *     Async (202). Diffs live schema against raw SQL DDL string. Poll status.
+ *
+ *   diffAgainstCalyph()   → POST /schema/{id}/diff-against-calyph
+ *     Async (202). Diffs live schema against a .calyph.gz backup file.
+ *     Request is multipart/form-data — pass a File/Blob as backupFile.
+ *
+ *   historyDiff()         → POST /schema/{id}/history-diff
+ *     Synchronous. Diffs two points in the migration history by order_index.
+ *     Prefer order_index over version strings — integers are stable.
+ *     Set semantic: true + scratchUrl for a migra-powered semantic diff.
+ *
+ *   startSchemaDiff()     → POST /schema/diff (async, two connections)
+ *     Existing async cross-connection diff. Poll getDiffJobStatus().
  */
 
 import { apiCall } from "./transport.js";
@@ -57,11 +79,18 @@ import type {
   AddCheckConstraintParams,
   AddUniqueConstraintParams,
   DropConstraintParams,
+  DropEnumParams,
   EnumsResponse,
   SnapshotResponse,
   AutoMigrateParams,
   AutoMigrateResponse,
   DiffJobResponse,
+  SyncDiffParams,
+  SyncDiffResponse,
+  DiffAgainstSqlParams,
+  DiffAgainstCalyphParams,
+  HistoryDiffParams,
+  HistoryDiffResponse,
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
@@ -327,6 +356,27 @@ export function renameEnumValue(
   });
 }
 
+/**
+ * Two-phase enum drop.
+ * Phase 1: confirmed=false → get confirm_token + SQL preview.
+ * Phase 2: confirmed=true + confirm_token → execute.
+ *
+ * cascade: true also drops columns/defaults that depend on this enum type.
+ * Always show what will be affected before confirming.
+ */
+export function dropEnum(
+  connectionId: string,
+  enumName: string,
+  params: DropEnumParams,
+  opts: AuthOpts
+): Promise<ApiResult<SqlPreviewResponse>> {
+  return apiCall(`/schema/${connectionId}/enums/${enumName}`, {
+    method: "DELETE",
+    body: params,
+    ...opts,
+  });
+}
+
 // ─── Comments ─────────────────────────────────────────────────────────────────
 
 export function setTableComment(
@@ -438,7 +488,12 @@ export function autoMigrate(
   });
 }
 
-/** Async schema diff between two connections. Returns a job ID — poll the status endpoint. */
+// ─── Schema Diff variants ─────────────────────────────────────────────────────
+
+/**
+ * Async schema diff between two live connections. Returns a job ID — poll status.
+ * Use syncDiff() if you need an immediate result between two connections.
+ */
 export function startSchemaDiff(
   params: { source_connection_id: string; target_connection_id: string; schema_name?: string },
   opts: AuthOpts
@@ -452,4 +507,85 @@ export function getDiffJobStatus(
   opts: AuthOpts
 ): Promise<ApiResult<DiffJobResponse>> {
   return apiCall(`/schema/diff/${jobId}/status`, opts);
+}
+
+/**
+ * Synchronous live diff between the current connection and another live connection.
+ * Returns immediately (no polling). Best for instant side-by-side UI comparisons.
+ *
+ * For async cross-connection diff, use startSchemaDiff() instead.
+ */
+export function syncDiff(
+  connectionId: string,
+  params: SyncDiffParams,
+  opts: AuthOpts
+): Promise<ApiResult<SyncDiffResponse>> {
+  return apiCall(`/schema/${connectionId}/diff`, {
+    method: "POST",
+    body: params,
+    ...opts,
+  });
+}
+
+/**
+ * Async diff of the live schema against a raw SQL DDL string.
+ * Returns 202 + job ID — poll getDiffJobStatus().
+ *
+ * Use case: comparing your live DB against a migration file before applying it.
+ */
+export function diffAgainstSql(
+  connectionId: string,
+  params: DiffAgainstSqlParams,
+  opts: AuthOpts
+): Promise<ApiResult<DiffJobResponse>> {
+  return apiCall(`/schema/${connectionId}/diff-against-sql`, {
+    method: "POST",
+    body: params,
+    ...opts,
+  });
+}
+
+/**
+ * Async diff of the live schema against a .calyph.gz backup file.
+ * Request is multipart/form-data — pass a File or Blob as backupFile.
+ * Returns 202 + job ID — poll getDiffJobStatus().
+ *
+ * Use case: "what changed since this backup?"
+ */
+export function diffAgainstCalyph(
+  connectionId: string,
+  params: DiffAgainstCalyphParams,
+  opts: AuthOpts
+): Promise<ApiResult<DiffJobResponse>> {
+  const form = new FormData();
+  form.append("backup_file", params.backupFile);
+  if (params.live_label) form.append("live_label", params.live_label);
+  if (params.calyph_label) form.append("calyph_label", params.calyph_label);
+  if (params.schema_name) form.append("schema_name", params.schema_name);
+
+  return apiCall(`/schema/${connectionId}/diff-against-calyph`, {
+    method: "POST",
+    formData: form,
+    ...opts,
+  });
+}
+
+/**
+ * Diff two points in migration history by order_index (preferred) or version string.
+ * Returns immediately — synchronous.
+ *
+ * Prefer order_index over version strings — integers are stable.
+ * Set semantic: true + scratchUrl for a full migra-powered diff that catches
+ * index changes, FK constraint diffs, and default value changes.
+ */
+export function historyDiff(
+  connectionId: string,
+  params: HistoryDiffParams,
+  opts: AuthOpts
+): Promise<ApiResult<HistoryDiffResponse>> {
+  return apiCall(`/schema/${connectionId}/history-diff`, {
+    method: "POST",
+    body: params,
+    ...opts,
+  });
 }

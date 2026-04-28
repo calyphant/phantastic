@@ -15,6 +15,10 @@
  * ── Webhook ───────────────────────────────────────────────────────────────────
  * /billing/webhook is Flutterwave's receiver — NOT for frontend calls.
  * On successful payment, the backend fires `billing_plan_upgraded` WS + email notification.
+ *
+ * ── Enterprise ────────────────────────────────────────────────────────────────
+ * contactSales() returns enterprise plan info and contact details.
+ * Use this to render the enterprise plan card or "Talk to Sales" CTA.
  */
 
 import { apiCall } from "./transport.js";
@@ -26,6 +30,7 @@ import type {
   CheckoutParams,
   CheckoutResponse,
   InvoicesResponse,
+  ContactSalesResponse,
 } from "./types.js";
 
 type AuthOpts = Pick<RequestOptions, "token" | "fetchImpl">;
@@ -52,4 +57,18 @@ export function initiateCheckout(
 
 export function getInvoices(opts: AuthOpts): Promise<ApiResult<InvoicesResponse>> {
   return apiCall("/billing/invoices", opts);
+}
+
+/**
+ * Enterprise plan info and contact details.
+ * No auth required — renders on the public pricing page and the
+ * enterprise tier card in the billing settings.
+ *
+ * Use the returned contact_email / calendly_url to render the
+ * "Talk to Sales" CTA button.
+ */
+export function contactSales(
+  opts: Pick<RequestOptions, "fetchImpl"> = {}
+): Promise<ApiResult<ContactSalesResponse>> {
+  return apiCall("/billing/contact-sales", opts);
 }

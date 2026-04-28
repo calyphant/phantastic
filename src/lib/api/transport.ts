@@ -8,8 +8,14 @@
  * - Returns ApiResult<T> — never throws on HTTP errors.
  * - Handles 201/202/204 and blob responses distinctly.
  * - 202 = async job started. Caller should start polling.
+ *
+ * ── Env import ────────────────────────────────────────────────────────────────
+ * Uses $env/static/public (SvelteKit canonical) — NOT import.meta.env.
+ * These are equivalent at runtime but $env/static/public is tree-shaken by
+ * SvelteKit's Vite plugin and validated at build time. Always prefer it.
  */
 
+import { PUBLIC_API_BASE_URL } from "$env/static/public";
 import type {
   ApiResult,
   ApiOk,
@@ -38,7 +44,7 @@ export type RequestOptions<B = unknown> = {
 
 // ─── Core ─────────────────────────────────────────────────────────────────────
 
-const BASE = (import.meta.env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "") + "/api/v1";
+const BASE = (PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "") + "/api/v1";
 
 function generateRequestId(): string {
   return crypto.randomUUID();

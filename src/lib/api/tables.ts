@@ -32,6 +32,23 @@
  * ── Export ───────────────────────────────────────────────────────────────────
  * exportTableCsv() / exportTableJson() return raw fetch Responses (streaming).
  * Use response.blob() to trigger a file download.
+ *
+ * ── SSE Row Stream ────────────────────────────────────────────────────────────
+ * streamTableRows() → GET /tables/{id}/{table}/stream
+ *
+ * Streams ALL rows using a REPEATABLE READ snapshot. Designed for large tables
+ * where queryRows() with pagination is impractical (e.g. CSV export, analytics).
+ *
+ * Returns a raw fetch Response. Parse SSE frames manually or use the shared
+ * parseSSEStream() helper from $lib/utils/sse.
+ *
+ * Frame shape:
+ *   data: {"chunk":0,"rows":[...],"count":500}   ← data chunk
+ *   data: {"done":true}                           ← end of stream
+ *   data: {"error":"..."}                         ← stream error
+ *
+ * On user cancel or tab close: abort the ReadableStream reader — no server-side
+ * cancel endpoint exists for table streams (unlike query streams which have cancelQuery()).
  */
 
 import { apiCall } from "./transport.js";
@@ -280,4 +297,35 @@ export async function exportTableJson(
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
   return fetchImpl(`/api/v1/tables/${connectionId}/${tableName}/export/json?schema_name=${schemaName}`, { headers });
+}
+
+// ─── SSE Row Stream ───────────────────────────────────────────────────────────
+// Returns a raw fetch Response — caller must consume as a ReadableStream.
+// Uses REPEATABLE READ snapshot — rows are consistent at stream open time.
+//
+// Parse SSE frames:
+//   data: {"chunk":0,"rows":[...],"count":500}  → data chunk
+//   data: {"done":true}                          → stream complete
+//   data: {"error":"..."}                        → stream error, abort
+//
+// There is no server-side cancel endpoint for table streams. To cancel:
+//   reader.cancel() on the response body ReadableStream reader.
+//
+// Use the shared parseSSEStream() from $lib/utils/sse for frame parsing.
+
+export async function streamTableRows(
+  connectionId: string,
+  tableName: string,
+  opts: AuthOpts,
+  schemaName = "public"
+): Promise<Response> {
+  const { token, fetchImpl = fetch } = opts;
+  const headers: Record<string, string> = {
+    Accept: "text/event-stream",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return fetchImpl(
+    `/api/v1/tables/${connectionId}/${tableName}/stream?schema_name=${schemaName}`,
+    { headers }
+  );
 }

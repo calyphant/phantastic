@@ -505,6 +505,80 @@ export type IndexMethod = {
 
 export type IndexMethodsResponse = { index_methods: IndexMethod[] };
 
+/** Body for dropEnum() two-phase drop. */
+export type DropEnumParams = {
+  schema_name?: string;
+  /** When true, also drops columns/defaults depending on this type. */
+  cascade?: boolean;
+  dry_run?: boolean;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+};
+
+/**
+ * Synchronous live diff between two connections.
+ * Returned by POST /schema/{id}/diff (not the async /schema/diff).
+ * Returns immediately — no polling needed.
+ */
+export type SyncDiffParams = {
+  target_connection_id: string;
+  source_label?: string;
+  target_label?: string;
+  schema_name?: string;
+};
+
+export type SyncDiffResponse = {
+  /** Always "live" for synchronous diffs. */
+  diff_source: "live";
+  changes: DiffChange[];
+  source_label: string;
+  target_label: string;
+};
+
+/** Body for POST /schema/{id}/diff-against-sql (async). */
+export type DiffAgainstSqlParams = {
+  schema_sql: string;
+  live_label?: string;
+  sql_label?: string;
+  schema_name?: string;
+};
+
+/**
+ * Body for POST /schema/{id}/diff-against-calyph (async, multipart).
+ * backupFile is a File or Blob — serialised as multipart/form-data by the caller.
+ */
+export type DiffAgainstCalyphParams = {
+  backupFile: File | Blob;
+  live_label?: string;
+  calyph_label?: string;
+  schema_name?: string;
+};
+
+/**
+ * Body for POST /schema/{id}/history-diff (synchronous).
+ * Prefer from_order_index / to_order_index over version strings — integers are stable.
+ * Set semantic: true + scratch_url for a full migra-powered diff.
+ */
+export type HistoryDiffParams = {
+  from_order_index?: number | null;
+  to_order_index?: number | null;
+  from_version?: string | null;
+  to_version?: string | null;
+  /** When true, uses migra for semantic diff (catches indexes, FKs, defaults). */
+  semantic?: boolean;
+  /** Required when semantic: true. Temporary scratch DB URL. */
+  scratch_url?: string | null;
+};
+
+export type HistoryDiffResponse = {
+  from_order_index: number | null;
+  to_order_index: number | null;
+  from_version: string | null;
+  to_version: string | null;
+  changes: DiffChange[];
+  semantic: boolean;
+};
+
 // ─── §7 Migrations ────────────────────────────────────────────────────────────
 
 export type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto" | "restore";
@@ -811,6 +885,22 @@ export type ImportChunkResponse = {
   inserted: number;
   status: "accepted";
 };
+
+/**
+ * SSE event frames from GET /tables/{id}/{table}/stream.
+ * Different shape from query StreamEvent — no meta/pid frame.
+ *
+ * First chunk has chunk=0. Stream ends with {"done":true}.
+ * On error: {"error":"..."} — abort the reader.
+ */
+export type TableStreamChunk = {
+  chunk: number;
+  rows: Record<string, unknown>[];
+  count: number;
+};
+export type TableStreamDone = { done: true };
+export type TableStreamError = { error: string };
+export type TableStreamEvent = TableStreamChunk | TableStreamDone | TableStreamError;
 
 // ─── §10 Extensions ───────────────────────────────────────────────────────────
 
@@ -1160,6 +1250,17 @@ export type Invoice = {
 };
 
 export type InvoicesResponse = { invoices: Invoice[] };
+
+/**
+ * Response from GET /billing/contact-sales.
+ * Use contact_email / calendly_url to render the "Talk to Sales" CTA.
+ * No auth required.
+ */
+export type ContactSalesResponse = {
+  contact_email: string;
+  calendly_url: string | null;
+  message: string;
+};
 
 // ─── §15 Notifications ────────────────────────────────────────────────────────
 
