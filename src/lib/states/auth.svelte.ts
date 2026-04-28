@@ -29,20 +29,37 @@ export const authState = $state({
 
 // ─── Derived ──────────────────────────────────────────────────────────────────
 
-export const isAuthenticated = $derived(
-  authState.accessToken !== null && authState.user !== null,
-);
+/**
+ * Returns whether the current session is authenticated.
+ * This replaces the module-exported $derived which is not allowed.
+ */
+export function isAuthenticated(): boolean {
+  return authState.accessToken !== null && authState.user !== null;
+}
 
-export const isAdmin = $derived(authState.user?.is_superadmin === true);
+/**
+ * Returns whether the current user is an admin.
+ */
+export function isAdmin(): boolean {
+  return authState.user?.is_superadmin === true;
+}
 
-export const currentTier = $derived(authState.user?.tier ?? ("explorer" as UserTier));
+/**
+ * Returns the current user's tier, defaulting to "explorer".
+ */
+export function currentTier(): UserTier {
+  return authState.user?.tier ?? ("explorer" as UserTier);
+}
 
-export const tokenNeedsRefresh = $derived((): boolean => {
+/**
+ * Returns whether the access token needs to be refreshed.
+ */
+export function tokenNeedsRefresh(): boolean {
   if (!authState.accessToken) return true;
   const claims = decodeJwtClaims(authState.accessToken);
   if (!claims) return true;
   return isTokenExpired(claims);
-});
+}
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
