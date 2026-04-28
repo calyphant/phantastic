@@ -1,5 +1,5 @@
 import type { ApiClient } from "../client";
-import type { BillingPlan, Tier } from "../types";
+import type { ApiFailure, BillingPlan, Tier } from "../types";
 
 export class BillingApi {
   constructor(private client: ApiClient) {}
@@ -66,5 +66,47 @@ export class BillingApi {
       message: string;
       email: string;
     }>("/billing/contact-sales");
+  }
+
+  validateCheckoutInput(input: {
+    tier: "builder" | "team" | "mega_team";
+    currency: "USD" | "NGN";
+    redirect_url: string;
+    workspace_id?: string;
+  }): { valid: boolean; errors: string[] } {
+    const errors: string[] = [];
+    if ((input.tier === "team" || input.tier === "mega_team") && !input.workspace_id) {
+      errors.push("workspace_id is required when tier is team or mega_team.");
+    }
+    try {
+      new URL(input.redirect_url);
+    } catch {
+      errors.push("redirect_url must be a valid absolute URL.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(
+    failure: ApiFailure
+  ):
+    | "contact_sales_required"
+    | "insufficient_workspace_role"
+    | "validation_error"
+    | "rate_limited"
+    | "unauthenticated"
+    | "unknown" {
+    if (failure.meta.status === 401) return "unauthenticated";
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 422 || failure.meta.status === 400) {
+      const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+      if (message.includes("enterprise") || message.includes("contact sales")) {
+        return "contact_sales_required";
+      }
+      return "validation_error";
+    }
+    if (failure.meta.status === 403) {
+      return "insufficient_workspace_role";
+    }
+    return "unknown";
   }
 }

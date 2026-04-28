@@ -1,7 +1,9 @@
 import type { ApiClient } from "../client";
 import type {
+  ApiFailure,
   ApiResult,
   AsyncJob,
+  SchemaSnapshot,
   SchemaDiffResult,
   SchemaTableDetails,
   SchemaTableSummary,
@@ -14,6 +16,65 @@ type ConfirmableQuery = {
   confirmed?: boolean;
   confirm_token?: string;
 };
+
+export interface SchemaExportStatsHeaders {
+  database?: string;
+  tables?: number;
+  views?: number;
+  matViews?: number;
+  enums?: number;
+}
+
+export interface SchemaExportAnalysis {
+  ok: boolean;
+  filename: string;
+  usedFallbackFilename: boolean;
+  contentType?: string | null;
+  expectedContentTypes: string[];
+  warnings: string[];
+  stats?: SchemaExportStatsHeaders;
+  requestId?: string;
+}
+
+function extractFilenameFromContentDisposition(
+  contentDisposition: string | null | undefined
+): string | undefined {
+  if (!contentDisposition) return undefined;
+
+  const filenameStar = /filename\*\s*=\s*([^;]+)/i.exec(contentDisposition)?.[1]?.trim();
+  if (filenameStar) {
+    const withoutQuotes = filenameStar.replace(/^"|"$/g, "");
+    const encoded = withoutQuotes.split("''").pop() ?? withoutQuotes;
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return encoded;
+    }
+  }
+
+  const filename = /filename\s*=\s*("?)([^";]+)\1/i.exec(contentDisposition)?.[2];
+  if (filename) return filename.trim();
+  return undefined;
+}
+
+function parseSchemaExportStats(headers: Headers): SchemaExportStatsHeaders | undefined {
+  const parseNumber = (value: string | null): number | undefined => {
+    if (!value) return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  };
+
+  const stats: SchemaExportStatsHeaders = {
+    database: headers.get("X-Export-Database") ?? undefined,
+    tables: parseNumber(headers.get("X-Export-Stats-Tables")),
+    views: parseNumber(headers.get("X-Export-Stats-Views")),
+    matViews: parseNumber(headers.get("X-Export-Stats-MatViews")),
+    enums: parseNumber(headers.get("X-Export-Stats-Enums")),
+  };
+
+  const hasValue = Object.values(stats).some((value) => value !== undefined);
+  return hasValue ? stats : undefined;
+}
 
 export interface CreateTableRequest {
   table_name: string;
@@ -86,12 +147,7 @@ export class SchemaApi {
   }
 
   get(connectionId: string, schema_name = "public") {
-    return this.client.request<{ schema_name: string; tables: SchemaTableSummary[] }>(
-      `/schema/${connectionId}`,
-      {
-        query: { schema_name },
-      }
-    );
+    return this.client.request<SchemaSnapshot>(`/schema/${connectionId}`, { query: { schema_name } });
   }
 
   listTables(connectionId: string, schema_name = "public") {
@@ -368,6 +424,16 @@ export class SchemaApi {
     });
   }
 
+  diffLive(
+    connectionId: string,
+    body: { target_connection_id: string; source_label?: string; target_label?: string; schema_name?: string }
+  ) {
+    return this.client.request<SchemaDiffResult>(`/schema/${connectionId}/diff`, {
+      method: "POST",
+      body,
+    });
+  }
+
   diffStatus(jobId: string) {
     return this.client.request<AsyncJob<SchemaDiffResult>>(`/schema/diff/${jobId}/status`);
   }
@@ -405,6 +471,45 @@ export class SchemaApi {
       responseType: "blob",
       query: { schema_name },
     });
+  }
+
+  analyzeSchemaExport(
+    result: ApiResult<Blob>,
+    fallbackFilename = "schema.sql",
+    expectedContentTypes = ["application/sql", "text/plain", "application/octet-stream"]
+  ): SchemaExportAnalysis {
+    const contentType = result.meta.contentType;
+    const filename = extractFilenameFromContentDisposition(
+      result.meta.headers.get("Content-Disposition")
+    );
+    const warnings: string[] = [];
+
+    if (result.ok && !filename) {
+      warnings.push("Missing Content-Disposition filename; fallback filename used.");
+    }
+
+    if (result.ok && expectedContentTypes.length > 0) {
+      const normalized = (contentType ?? "").toLowerCase();
+      const matchesExpected = expectedContentTypes.some((candidate) =>
+        normalized.includes(candidate.toLowerCase())
+      );
+      if (!matchesExpected) {
+        warnings.push(
+          `Unexpected content type '${contentType ?? "unknown"}'; expected one of: ${expectedContentTypes.join(", ")}.`
+        );
+      }
+    }
+
+    return {
+      ok: result.ok,
+      filename: filename ?? fallbackFilename,
+      usedFallbackFilename: !filename,
+      contentType,
+      expectedContentTypes,
+      warnings,
+      stats: parseSchemaExportStats(result.meta.headers),
+      requestId: result.meta.requestId,
+    };
   }
 
   exportTable(
@@ -475,5 +580,42 @@ export class SchemaApi {
       has_destructive_changes: boolean;
       summary: string;
     }>(`/schema/${connectionId}/history-diff`, { method: "POST", body });
+  }
+
+  validateConfirmableInput(input: ConfirmableQuery): { valid: boolean; errors: string[] } {
+    const errors: string[] = [];
+    if (input.confirmed && !input.confirm_token) {
+      errors.push("confirm_token is required when confirmed is true.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  validateEnumValuePosition(input: { before?: string | null; after?: string | null }): {
+    valid: boolean;
+    errors: string[];
+  } {
+    const errors: string[] = [];
+    if (input.before && input.after) {
+      errors.push("before and after are mutually exclusive.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(
+    failure: ApiFailure
+  ): "validation_error" | "read_only" | "tier_limit" | "requires_confirmation" | "rate_limited" | "unknown" {
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 400 || failure.meta.status === 422) return "validation_error";
+
+    const code = failure.error.code.toUpperCase();
+    if (code === "READ_ONLY_CONNECTION") return "read_only";
+    if (code === "TIER_LIMIT_EXCEEDED") return "tier_limit";
+
+    const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    if (message.includes("confirm_token") || message.includes("requires confirmation")) {
+      return "requires_confirmation";
+    }
+
+    return "unknown";
   }
 }

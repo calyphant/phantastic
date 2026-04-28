@@ -36,11 +36,13 @@ import { QueryApi } from "./engine/query";
 import { TablesApi } from "./engine/tables";
 import { ExtensionApi } from "./engine/extension";
 import { BackupsApi } from "./engine/backups";
+import { WorkspacePubSub } from "./engine/pubsub";
 import { SystemApi } from "./platform/system";
 import { MonitoringApi } from "./platform/monitoring";
 import { BillingApi } from "./platform/billing";
 import { NotificationsApi } from "./platform/notifications";
 import { AdminApi } from "./platform/admin";
+import { analyzeBlobDownload, downloadBlob } from "./engine/export";
 
 export function createCalyphantApi(config: ApiClientConfig) {
   const client = new ApiClient(config);
@@ -60,6 +62,11 @@ export function createCalyphantApi(config: ApiClientConfig) {
       tables: new TablesApi(client),
       extensions: new ExtensionApi(client),
       backups: new BackupsApi(client),
+      pubsub: new WorkspacePubSub(),
+      export: {
+        analyzeBlobDownload,
+        downloadBlob,
+      },
     },
     platform: {
       system: new SystemApi(client),

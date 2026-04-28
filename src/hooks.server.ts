@@ -25,17 +25,17 @@ const sessionHandle: Handle = async ({ event, resolve }) => {
 
   if (accessToken) {
     const claims = decodeJwtClaims(accessToken);
-    
+
     // Only populate locals if the token is valid AND not expired.
     // If expired, locals.user remains null, forcing a redirect to login,
     // where the client or a dedicated route can attempt a refresh token exchange.
     if (claims && !isTokenExpired(claims)) {
       event.locals.user = {
         id: claims.sub,
-        email: claims.email,
+        email: claims.email ?? "",
         full_name: null, // JWT claims typically omit this; fetch on-demand if needed
-        tier: claims.tier,
-        is_superadmin: claims.is_superadmin,
+        tier: claims.tier ?? "explorer",
+        is_superadmin: claims.is_superadmin ?? false,
       };
     }
   }

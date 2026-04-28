@@ -1,23 +1,16 @@
 import type { ApiClient } from "../client";
-import type { ApiResult, Connection, ConnectionCapabilities, PaginatedResponse } from "../types";
+import type {
+  ApiFailure,
+  ApiResult,
+  Connection,
+  ConnectionTestResult,
+  PaginatedResponse,
+} from "../types";
 
 export class ConnectionApi {
   constructor(private client: ApiClient) {}
 
-  test(url: string): Promise<
-    ApiResult<{
-      success: boolean;
-      host?: string;
-      port?: number;
-      database?: string;
-      pg_version?: string;
-      pg_version_num?: number;
-      cloud_provider?: string;
-      capabilities?: ConnectionCapabilities;
-      was_sleeping?: boolean;
-      error: string | null;
-    }>
-  > {
+  test(url: string): Promise<ApiResult<ConnectionTestResult>> {
     return this.client.request("/connections/test", { method: "POST", body: { url } });
   }
 
@@ -31,7 +24,11 @@ export class ConnectionApi {
       level: "error" as const,
       error: {
         error: result.data.error ?? "Connection test failed.",
-        code: "HTTP_ERROR",
+        code: "CONNECTION_TEST_FAILED",
+        detail: {
+          cloud_provider: result.data.cloud_provider ?? null,
+          was_sleeping: result.data.was_sleeping ?? false,
+        },
       },
       meta: result.meta,
     };
@@ -43,7 +40,11 @@ export class ConnectionApi {
     keep_alive_enabled?: boolean;
     keep_alive_interval_seconds?: number;
   }): Promise<ApiResult<Connection>> {
-    return this.client.request("/connections", { method: "POST", body: input });
+    return this.client.request("/connections", {
+      method: "POST",
+      body: input,
+      expectedStatuses: [201],
+    });
   }
 
   list(params?: {
@@ -68,6 +69,7 @@ export class ConnectionApi {
     return this.client.request(`/connections/${connectionId}`, {
       method: "DELETE",
       responseType: "void",
+      expectedStatuses: [204],
     });
   }
 
@@ -85,5 +87,39 @@ export class ConnectionApi {
 
   refresh(connectionId: string): Promise<ApiResult<Connection>> {
     return this.client.request(`/connections/${connectionId}/refresh`, { method: "POST" });
+  }
+
+  classifyFailure(
+    failure: ApiFailure
+  ):
+    | "not_found"
+    | "keep_alive_forbidden"
+    | "connection_conflict"
+    | "invalid_connection_url"
+    | "connection_test_failed"
+    | "validation_error"
+    | "unknown" {
+    if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 403) return "keep_alive_forbidden";
+    if (failure.meta.status === 409) return "connection_conflict";
+
+    if (failure.meta.status === 422) {
+      const msg =
+        `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+      if (msg.includes("url")) return "invalid_connection_url";
+      if (msg.includes("credential") || msg.includes("unreachable") || msg.includes("connection")) {
+        return "connection_test_failed";
+      }
+      return "validation_error";
+    }
+
+    return "unknown";
+  }
+
+  classifyTestResult(result: ConnectionTestResult): "success" | "warning" | "error" {
+    if (!result.success) return "error";
+    const privilegeWarnings = result.capabilities?.privileges?.privilege_warnings?.length ?? 0;
+    if (result.was_sleeping || privilegeWarnings > 0) return "warning";
+    return "success";
   }
 }

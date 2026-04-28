@@ -4,6 +4,7 @@ import type {
   ApiSuccess,
   HttpMethod,
   MessageLevel,
+  RetryPolicy,
   ResponseMeta,
 } from "./types";
 
@@ -12,6 +13,8 @@ export interface ApiClientConfig {
   getAccessToken?: () => string | null | undefined;
   defaultHeaders?: HeadersInit;
   fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  retryPolicy?: RetryPolicy;
 }
 
 export interface RequestOptions {
@@ -26,6 +29,8 @@ export interface RequestOptions {
   responseType?: "json" | "text" | "blob" | "void";
   expectedStatuses?: number[];
   successLevelByStatus?: Partial<Record<number, Exclude<MessageLevel, "error">>>;
+  timeoutMs?: number;
+  retryPolicy?: RetryPolicy;
 }
 
 export class ApiClient {
@@ -33,12 +38,16 @@ export class ApiClient {
   private getAccessToken?: ApiClientConfig["getAccessToken"];
   private fetchImpl: typeof fetch;
   private defaultHeaders?: HeadersInit;
+  private timeoutMs?: number;
+  private retryPolicy?: RetryPolicy;
 
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/$/, "");
     this.getAccessToken = config.getAccessToken;
     this.defaultHeaders = config.defaultHeaders;
     this.fetchImpl = config.fetchImpl ?? fetch;
+    this.timeoutMs = config.timeoutMs;
+    this.retryPolicy = config.retryPolicy;
   }
 
   getBaseUrl(): string {
@@ -47,23 +56,54 @@ export class ApiClient {
 
   async requestRaw(path: string, options: RequestOptions = {}): Promise<Response> {
     const { url, headers } = this.buildRequest(path, options);
-    return this.fetchImpl(url, {
-      method: options.method ?? "GET",
-      headers,
-      body: this.serializeBody(options.body),
-      signal: options.signal,
-    });
+    return this.fetchWithPolicy(
+      url,
+      {
+        method: options.method ?? "GET",
+        headers,
+        body: this.serializeBody(options.body),
+        signal: options.signal,
+      },
+      options
+    );
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
     const { url, headers } = this.buildRequest(path, options);
 
-    const response = await this.fetchImpl(url, {
-      method: options.method ?? "GET",
-      headers,
-      body: this.serializeBody(options.body),
-      signal: options.signal,
-    });
+    let response: Response;
+    try {
+      response = await this.fetchWithPolicy(
+        url,
+        {
+          method: options.method ?? "GET",
+          headers,
+          body: this.serializeBody(options.body),
+          signal: options.signal,
+        },
+        options
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Transport failed";
+      const isAbort =
+        options.signal?.aborted ||
+        (error instanceof DOMException && error.name === "AbortError") ||
+        /abort/i.test(message);
+      return {
+        ok: false,
+        level: "error",
+        error: {
+          error: message,
+          code: isAbort ? "ABORTED" : "TRANSPORT_ERROR",
+          detail: { cause: isAbort ? "aborted" : "network_or_timeout" },
+        },
+        meta: {
+          status: 0,
+          contentType: null,
+          headers: new Headers(),
+        },
+      };
+    }
 
     const meta: ResponseMeta = {
       status: response.status,
@@ -105,7 +145,20 @@ export class ApiClient {
         };
       }
 
-      const data = await response.json();
+      let data: T;
+      try {
+        data = await this.parseSuccessBody<T>(response, options.responseType ?? "json");
+      } catch {
+        return {
+          ok: false,
+          level: "error",
+          error: {
+            error: "Response body was not valid JSON.",
+            code: "HTTP_ERROR",
+          },
+          meta,
+        };
+      }
       return { ok: true, level: this.resolveSuccessLevel(response.status, options), data, meta };
     }
 
@@ -136,6 +189,71 @@ export class ApiClient {
     if (body instanceof Blob) return body;
     if (typeof body === "string") return body;
     return JSON.stringify(body);
+  }
+
+  private async parseSuccessBody<T>(
+    response: Response,
+    responseType: NonNullable<RequestOptions["responseType"]>
+  ): Promise<T> {
+    if (responseType !== "json") {
+      return undefined as T;
+    }
+    const text = await response.text();
+    if (!text.trim()) return undefined as T;
+    return JSON.parse(text) as T;
+  }
+
+  private async fetchWithPolicy(
+    url: string,
+    init: RequestInit,
+    options: RequestOptions
+  ): Promise<Response> {
+    const policy = { ...this.retryPolicy, ...options.retryPolicy };
+    const attempts = Math.max(policy.attempts ?? 1, 1);
+    const retryOnStatuses = policy.retryOnStatuses ?? [408, 425, 429, 500, 502, 503, 504];
+    const retryOnMethods = policy.retryOnMethods ?? ["GET", "HEAD", "OPTIONS", "DELETE"];
+    const baseDelayMs = Math.max(policy.baseDelayMs ?? 250, 0);
+    const maxDelayMs = Math.max(policy.maxDelayMs ?? 3000, baseDelayMs);
+    const requestMethod = (init.method ?? "GET").toUpperCase();
+    const methodAllowsRetry = retryOnMethods.includes(
+      requestMethod as (typeof retryOnMethods)[number]
+    );
+
+    let lastError: unknown;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const controller = new AbortController();
+      const timeoutMs = options.timeoutMs ?? this.timeoutMs;
+      const timeoutId =
+        timeoutMs && timeoutMs > 0
+          ? setTimeout(
+              () => controller.abort(new DOMException("Request timeout", "AbortError")),
+              timeoutMs
+            )
+          : null;
+      const linkedAbort = () => controller.abort();
+      options.signal?.addEventListener("abort", linkedAbort, { once: true });
+
+      try {
+        const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
+        if (timeoutId) clearTimeout(timeoutId);
+        options.signal?.removeEventListener("abort", linkedAbort);
+        const retryable =
+          methodAllowsRetry && retryOnStatuses.includes(response.status) && attempt < attempts - 1;
+        if (!retryable) return response;
+      } catch (error) {
+        if (timeoutId) clearTimeout(timeoutId);
+        options.signal?.removeEventListener("abort", linkedAbort);
+        lastError = error;
+        if (!methodAllowsRetry || attempt >= attempts - 1) throw error;
+      }
+
+      const expDelay = Math.min(baseDelayMs * 2 ** attempt, maxDelayMs);
+      const jitter = Math.floor(Math.random() * Math.max(50, expDelay * 0.2));
+      const delay = Math.min(expDelay + jitter, maxDelayMs);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+
+    throw lastError instanceof Error ? lastError : new Error("Transport failed");
   }
 
   private buildRequest(path: string, options: RequestOptions): { url: string; headers: Headers } {

@@ -17,23 +17,27 @@ export type AuthMode = "api_key" | "jwt_access_token" | "share_link_token";
 
 export type Tier = "explorer" | "builder" | "team" | "mega_team" | "enterprise";
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type RetryableMethod = HttpMethod | "HEAD" | "OPTIONS";
+export type ApiErrorCode =
+  | "VALIDATION_ERROR"
+  | "NOT_FOUND"
+  | "FORBIDDEN"
+  | "UNAUTHENTICATED"
+  | "CONFLICT"
+  | "TIER_LIMIT_EXCEEDED"
+  | "RATE_LIMITED"
+  | "DATABASE_UNREACHABLE"
+  | "INTERNAL_ERROR"
+  | "READ_ONLY_CONNECTION"
+  | "INSUFFICIENT_PRIVILEGES"
+  | "HTTP_ERROR"
+  | "TRANSPORT_ERROR"
+  | "ABORTED"
+  | string;
 
 export interface ApiError {
   error: string;
-  code:
-    | "VALIDATION_ERROR"
-    | "NOT_FOUND"
-    | "FORBIDDEN"
-    | "UNAUTHENTICATED"
-    | "CONFLICT"
-    | "TIER_LIMIT_EXCEEDED"
-    | "RATE_LIMITED"
-    | "DATABASE_UNREACHABLE"
-    | "INTERNAL_ERROR"
-    | "READ_ONLY_CONNECTION"
-    | "INSUFFICIENT_PRIVILEGES"
-    | "HTTP_ERROR"
-    | string;
+  code: ApiErrorCode;
   detail?: unknown;
   request_id?: UUID;
 }
@@ -63,6 +67,14 @@ export interface ApiFailure {
 }
 
 export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
+
+export interface RetryPolicy {
+  attempts?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  retryOnStatuses?: number[];
+  retryOnMethods?: RetryableMethod[];
+}
 
 export interface AuthTokens {
   access_token: string;
@@ -165,6 +177,8 @@ export type CloudProvider =
   | "local"
   | "unknown";
 
+export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "error" | (string & {});
+
 export interface ConnectionCapabilities {
   has_pgvector?: boolean;
   has_postgis?: boolean;
@@ -193,13 +207,42 @@ export interface Connection {
   database: string;
   pg_version: string;
   cloud_provider: CloudProvider;
-  status: string;
+  status: ConnectionStatus;
   last_connected_at: ISODateTime | null;
   keep_alive_enabled: boolean;
   keep_alive_interval_seconds: number;
   capabilities: ConnectionCapabilities;
   created_at: ISODateTime;
 }
+
+export interface ConnectionTestResultBase {
+  success: boolean;
+  cloud_provider?: CloudProvider;
+  was_sleeping?: boolean;
+  error: string | null;
+}
+
+export interface ConnectionTestResultSuccess extends ConnectionTestResultBase {
+  success: true;
+  host: string;
+  port: number;
+  database: string;
+  pg_version: string;
+  pg_version_num: number;
+  capabilities: ConnectionCapabilities;
+}
+
+export interface ConnectionTestResultFailure extends ConnectionTestResultBase {
+  success: false;
+  host?: string;
+  port?: number;
+  database?: string;
+  pg_version?: string;
+  pg_version_num?: number;
+  capabilities?: ConnectionCapabilities;
+}
+
+export type ConnectionTestResult = ConnectionTestResultSuccess | ConnectionTestResultFailure;
 
 export interface SqlPreviewResponse {
   sql: string[];
@@ -291,6 +334,16 @@ export interface SchemaTableDetails {
   row_count_estimate: number;
   comment: string | null;
   view_definition: string | null;
+}
+
+export interface SchemaSnapshot {
+  database: string;
+  pg_version: string;
+  schemas: string[];
+  tables: SchemaTableDetails[];
+  enums: Array<{ name: string; schema: string; values: string[] }>;
+  sequences: Array<Record<string, unknown>>;
+  extensions: Array<Record<string, unknown>>;
 }
 
 export interface Migration {
@@ -425,6 +478,33 @@ export interface BackupRecord {
   completed_at: ISODateTime | null;
 }
 
+export interface BackupRestorePhase1ConflictSummary {
+  new_rows: number;
+  conflicting_count: number;
+  conflicting_pks: string[];
+}
+
+export interface BackupRestorePhase1Result {
+  phase: 1;
+  restore_session_id: UUID;
+  has_conflicts: boolean;
+  conflict_report: Record<string, BackupRestorePhase1ConflictSummary>;
+  message: string;
+}
+
+export interface BackupRestorePhase2Result {
+  phase: 2;
+  strategy: "skip" | "overwrite" | "review";
+  restored_tables: string[];
+  skipped_rows: Record<string, number>;
+  schema_version: string;
+  restore_migration_id: UUID | null;
+  audit_warning: boolean;
+}
+
+export type BackupRestoreResult = BackupRestorePhase1Result | BackupRestorePhase2Result;
+export type BackupRestoreJob = AsyncJob<BackupRestoreResult>;
+
 export interface BackupSchedule {
   id: UUID;
   connection_id?: UUID;
@@ -462,6 +542,39 @@ export interface PlatformNotification {
   created_at: ISODateTime;
   deleted_at: ISODateTime | null;
 }
+
+export type AiStreamEvent =
+  | { type: "chunk"; text: string }
+  | { type: "done" }
+  | { type: "error"; error: string };
+
+export interface AiStreamHooks {
+  onStart?: (meta: ResponseMeta) => void;
+  onChunk?: (event: Extract<AiStreamEvent, { type: "chunk" }>) => void;
+  onDone?: (event: Extract<AiStreamEvent, { type: "done" }>) => void;
+  onError?: (event: Extract<AiStreamEvent, { type: "error" }>, meta?: ResponseMeta) => void;
+  onAbort?: (reason: string) => void;
+}
+
+export interface AiStreamOptions extends AiStreamHooks {
+  headers?: HeadersInit;
+  signal?: AbortSignal;
+  strictSseHeaders?: boolean;
+}
+
+export interface AiStreamDiagnostics {
+  missingRecommendedHeaders: string[];
+}
+
+export interface AiStreamSuccess {
+  ok: true;
+  level: Exclude<MessageLevel, "error">;
+  stream: AsyncGenerator<AiStreamEvent>;
+  meta: ResponseMeta;
+  diagnostics: AiStreamDiagnostics;
+}
+
+export type AiStreamResult = AiStreamSuccess | ApiFailure;
 
 export type SseChunkEvent =
   | { type: "meta"; pid: number }
