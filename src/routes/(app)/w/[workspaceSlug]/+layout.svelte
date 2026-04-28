@@ -165,7 +165,7 @@
   >
     <!-- Workspace header -->
     <div class="ws-sidebar__header">
-      <a href="/workspaces" class="ws-back-link" title="All workspaces">
+      <a href="/workspaces" class="ws-back-link" data-tooltip="All workspaces" aria-label="All workspaces">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
             d="M9 2L4 7l5 5"
@@ -189,7 +189,7 @@
         type="button"
         class="ws-sidebar__collapse-btn"
         aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        data-tooltip={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
         onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -213,7 +213,6 @@
         {#each section.items as item (item.href)}
           <a
             href={item.href}
-            title={item.label}
             data-tooltip={item.label}
             class="ws-nav__item {isActive(item.href) &&
             !(item.href === `/w/${slug}` && currentPath !== `/w/${slug}`)
@@ -335,6 +334,7 @@
 
   .ws-sidebar--collapsed {
     width: 72px;
+    overflow: visible;
   }
 
   .ws-sidebar__header {
@@ -613,15 +613,21 @@
 
   .ws-sidebar--collapsed .ws-nav {
     padding-inline: 0.35rem;
+    overflow: visible;
+  }
+
+  .ws-sidebar--collapsed .ws-sidebar__collapse-btn,
+  .ws-sidebar--collapsed .ws-nav__item {
+    position: relative;
   }
 
   .ws-sidebar--collapsed .ws-nav__item {
-    position: relative;
     justify-content: center;
     gap: 0;
     padding: 0.45rem;
   }
 
+  .ws-sidebar--collapsed .ws-sidebar__collapse-btn::after,
   .ws-sidebar--collapsed .ws-nav__item::after {
     content: attr(data-tooltip);
     position: absolute;
@@ -643,6 +649,7 @@
       transform 70ms ease-out;
   }
 
+  .ws-sidebar--collapsed .ws-sidebar__collapse-btn:hover::after,
   .ws-sidebar--collapsed .ws-nav__item:hover::after {
     opacity: 1;
     transform: translateY(-50%) translateX(0);
