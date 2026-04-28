@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 /* ── src/app.css ── */
 
 /* ============================================================
@@ -13,65 +15,69 @@
 
 :root {
   /* ── Light Mode Foundation ── */
-  --bg:             #F7F8FA;
-  --surface:        #FFFFFF;
-  --surface-subtle: #F1F3F6;
-  --border:         #E2E6EC;
-  --border-strong:  #D0D5DF;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-subtle: #f1f3f6;
+  --border: #e2e6ec;
+  --border-strong: #d0d5df;
 
   /* ── Light Mode Text ── */
-  --text-primary:   #1A1D23;
-  --text-secondary: #5B6472;
-  --text-muted:     #8A93A3;
-  --text-inverse:   #FFFFFF;
+  --text-primary: #1a1d23;
+  --text-secondary: #5b6472;
+  --text-muted: #8a93a3;
+  --text-inverse: #ffffff;
 
   /* ── Brand ── */
-  --brand:          #4F7CFF;
-  --brand-hover:    #3D6EFF;
-  --brand-subtle:   #4F7CFF1A;
-  --brand-dark:     #5B8CFF; /* dark mode variant */
+  --brand: #4f7cff;
+  --brand-hover: #3d6eff;
+  --brand-subtle: #4f7cff1a;
+  --brand-dark: #5b8cff; /* dark mode variant */
 
   /* ── State Colors ── */
-  --success:        #22C55E;
-  --success-subtle: #22C55E1F;
-  --error:          #EF4444;
-  --error-subtle:   #EF444426;
-  --warning:        #F59E0B;
-  --warning-subtle: #F59E0B26;
-  --info:           #3B82F6;
-  --info-subtle:    #3B82F61A;
+  --success: #22c55e;
+  --success-subtle: #22c55e1f;
+  --error: #ef4444;
+  --error-subtle: #ef444426;
+  --warning: #f59e0b;
+  --warning-subtle: #f59e0b26;
+  --info: #3b82f6;
+  --info-subtle: #3b82f61a;
 
   /* ── Data Visual Colors ── */
-  --dv-table:       #6366F1;
-  --dv-column:      #0EA5E9;
-  --dv-index:       #A855F7;
-  --dv-relation:    #14B8A6;
+  --dv-table: #6366f1;
+  --dv-column: #0ea5e9;
+  --dv-index: #a855f7;
+  --dv-relation: #14b8a6;
 
   /* ── AI / Smart Feature Accent ── */
-  --pulse:          #A855F7;
-  --pulse-subtle:   #A855F71A;
+  --pulse: #a855f7;
+  --pulse-subtle: #a855f71a;
 
   /* ── Interaction ── */
-  --focus-ring:     #4F7CFF33;
+  --focus-ring: #4f7cff33;
 
   /* ── Elevation / Shadows ── */
-  --shadow-xs:  0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-sm:  0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-md:  0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
-  --shadow-lg:  0 8px 24px rgba(26, 29, 35, 0.10), 0 2px 8px rgba(26, 29, 35, 0.05);
-  --shadow-xl:  0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
+  --shadow-xs: 0 1px 2px rgba(26, 29, 35, 0.04);
+  --shadow-sm:
+    0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
+  --shadow-md:
+    0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
+  --shadow-lg:
+    0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
+  --shadow-xl:
+    0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
 
   /* ── Typography ── */
-  --font-sans:  'Geist', 'Geist Fallback', system-ui, sans-serif;
-  --font-mono:  'Geist Mono', 'DM Mono', 'Fira Code', monospace;
-  --font-display: 'DM Mono', monospace;
+  --font-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "DM Mono", "Fira Code", monospace;
+  --font-display: "DM Mono", monospace;
 
   /* ── Radius ── */
-  --radius-xs:  2px;
-  --radius-sm:  4px;
-  --radius-md:  6px;
-  --radius-lg:  8px;
-  --radius-xl:  12px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   --radius-2xl: 16px;
 
   /* ── Spacing scale (8px base) ── */
@@ -87,38 +93,38 @@
   --space-16: 64px;
 
   /* ── Layout ── */
-  --sidebar-w:      240px;
+  --sidebar-w: 240px;
   --sidebar-w-collapsed: 56px;
-  --topbar-h:       52px;
-  --panel-min-w:    280px;
+  --topbar-h: 52px;
+  --panel-min-w: 280px;
 
   /* ── Transition ── */
-  --ease-out:  cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in:   cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
-  --duration-fast:   120ms;
-  --duration-base:   200ms;
-  --duration-slow:   300ms;
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
   --duration-slower: 500ms;
 
   /* ── Z-index scale ── */
-  --z-base:    0;
-  --z-raised:  10;
+  --z-base: 0;
+  --z-raised: 10;
   --z-dropdown: 100;
-  --z-sticky:  200;
+  --z-sticky: 200;
   --z-overlay: 300;
-  --z-modal:   400;
-  --z-toast:   500;
+  --z-modal: 400;
+  --z-toast: 500;
   --z-tooltip: 600;
 
   /* ── Button text colors (contrast against button bg) ── */
   /* In light mode: primary/danger buttons are colored bg → use white text.
      Secondary/ghost sit on --surface → use --text-primary.
      These flip naturally in dark mode via the token overrides below. */
-  --btn-primary-text:       #FFFFFF;
-  --btn-danger-text:        #FFFFFF;
-  --btn-secondary-text:     #1A1D23; /* mirrors --text-primary light */
-  --btn-ghost-text:         #5B6472; /* mirrors --text-secondary light */
+  --btn-primary-text: #ffffff;
+  --btn-danger-text: #ffffff;
+  --btn-secondary-text: #1a1d23; /* mirrors --text-primary light */
+  --btn-ghost-text: #5b6472; /* mirrors --text-secondary light */
 }
 
 /* ============================================================
@@ -129,55 +135,57 @@
 
 .dark {
   /* ── Foundation ── */
-  --bg:             #0B0F14;
-  --surface:        #11161C;
-  --surface-subtle: #161C23;
-  --border:         #232A33;
-  --border-strong:  #2E3844;
+  --bg: #0b0f14;
+  --surface: #11161c;
+  --surface-subtle: #161c23;
+  --border: #232a33;
+  --border-strong: #2e3844;
 
   /* ── Text ── */
-  --text-primary:   #E6EAF0;
-  --text-secondary: #A3ACB8;
-  --text-muted:     #6B7280;
-  --text-inverse:   #0B0F14;
+  --text-primary: #e6eaf0;
+  --text-secondary: #a3acb8;
+  --text-muted: #6b7280;
+  --text-inverse: #0b0f14;
 
   /* ── Brand ── */
-  --brand:          #5B8CFF;
-  --brand-hover:    #4F7CFF;
-  --brand-subtle:   #5B8CFF18;
+  --brand: #5b8cff;
+  --brand-hover: #4f7cff;
+  --brand-subtle: #5b8cff18;
 
   /* ── State ── */
-  --error:          #F87171;
-  --warning:        #FBBF24;
-  --info:           #60A5FA;
+  --error: #f87171;
+  --warning: #fbbf24;
+  --info: #60a5fa;
 
   /* ── Data Visual ── */
-  --dv-table:       #818CF8;
-  --dv-column:      #38BDF8;
-  --dv-index:       #C084FC;
-  --dv-relation:    #2DD4BF;
+  --dv-table: #818cf8;
+  --dv-column: #38bdf8;
+  --dv-index: #c084fc;
+  --dv-relation: #2dd4bf;
 
   /* ── Shadows (inverted luminosity) ── */
-  --shadow-xs:  0 1px 2px rgba(0, 0, 0, 0.20);
-  --shadow-sm:  0 1px 3px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.20);
-  --shadow-md:  0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.20);
-  --shadow-lg:  0 8px 24px rgba(0, 0, 0, 0.40), 0 2px 8px rgba(0, 0, 0, 0.25);
-  --shadow-xl:  0 16px 48px rgba(0, 0, 0, 0.50), 0 4px 16px rgba(0, 0, 0, 0.30);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.2);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.3);
 
   /* ── Button text colors in dark mode ── */
   /* Primary/danger still white — colored bg stays dark enough.
      Secondary/ghost flip to dark-mode text tokens. */
-  --btn-primary-text:       #FFFFFF;
-  --btn-danger-text:        #FFFFFF;
-  --btn-secondary-text:     #E6EAF0; /* mirrors --text-primary dark */
-  --btn-ghost-text:         #A3ACB8; /* mirrors --text-secondary dark */
+  --btn-primary-text: #ffffff;
+  --btn-danger-text: #ffffff;
+  --btn-secondary-text: #e6eaf0; /* mirrors --text-primary dark */
+  --btn-ghost-text: #a3acb8; /* mirrors --text-secondary dark */
 }
 
 /* ============================================================
    BASE RESET & DOCUMENT
    ============================================================ */
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   border-color: var(--border);
 }
@@ -247,7 +255,12 @@ html:not(.dark):not(.light) {
    TYPOGRAPHY
    ============================================================ */
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-family: var(--font-sans);
   font-weight: 600;
   color: var(--text-primary);
@@ -255,19 +268,36 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.02em;
 }
 
-h1 { font-size: 1.75rem; }
-h2 { font-size: 1.375rem; }
-h3 { font-size: 1.125rem; }
-h4 { font-size: 1rem; }
-h5 { font-size: 0.875rem; }
-h6 { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+h1 {
+  font-size: 1.75rem;
+}
+h2 {
+  font-size: 1.375rem;
+}
+h3 {
+  font-size: 1.125rem;
+}
+h4 {
+  font-size: 1rem;
+}
+h5 {
+  font-size: 0.875rem;
+}
+h6 {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
 p {
   color: var(--text-secondary);
   line-height: 1.6;
 }
 
-code, kbd, samp, pre {
+code,
+kbd,
+samp,
+pre {
   font-family: var(--font-mono);
   font-size: 0.875em;
 }
@@ -350,49 +380,49 @@ strong {
 
 @theme {
   /* ── Colors ── */
-  --color-bg:             var(--bg);
-  --color-surface:        var(--surface);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
-  --color-border:         var(--border);
-  --color-border-strong:  var(--border-strong);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
 
-  --color-text-primary:   var(--text-primary);
+  --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
-  --color-text-muted:     var(--text-muted);
-  --color-text-inverse:   var(--text-inverse);
+  --color-text-muted: var(--text-muted);
+  --color-text-inverse: var(--text-inverse);
 
-  --color-brand:          var(--brand);
-  --color-brand-hover:    var(--brand-hover);
-  --color-brand-subtle:   var(--brand-subtle);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-subtle: var(--brand-subtle);
 
-  --color-success:        var(--success);
+  --color-success: var(--success);
   --color-success-subtle: var(--success-subtle);
-  --color-error:          var(--error);
-  --color-error-subtle:   var(--error-subtle);
-  --color-warning:        var(--warning);
+  --color-error: var(--error);
+  --color-error-subtle: var(--error-subtle);
+  --color-warning: var(--warning);
   --color-warning-subtle: var(--warning-subtle);
-  --color-info:           var(--info);
-  --color-info-subtle:    var(--info-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
 
-  --color-dv-table:       var(--dv-table);
-  --color-dv-column:      var(--dv-column);
-  --color-dv-index:       var(--dv-index);
-  --color-dv-relation:    var(--dv-relation);
+  --color-dv-table: var(--dv-table);
+  --color-dv-column: var(--dv-column);
+  --color-dv-index: var(--dv-index);
+  --color-dv-relation: var(--dv-relation);
 
-  --color-pulse:          var(--pulse);
-  --color-pulse-subtle:   var(--pulse-subtle);
+  --color-pulse: var(--pulse);
+  --color-pulse-subtle: var(--pulse-subtle);
 
   /* ── Fonts ── */
-  --font-family-sans:    var(--font-sans);
-  --font-family-mono:    var(--font-mono);
+  --font-family-sans: var(--font-sans);
+  --font-family-mono: var(--font-mono);
   --font-family-display: var(--font-display);
 
   /* ── Border Radius ── */
-  --radius-xs:  var(--radius-xs);
-  --radius-sm:  var(--radius-sm);
-  --radius-md:  var(--radius-md);
-  --radius-lg:  var(--radius-lg);
-  --radius-xl:  var(--radius-xl);
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
   --radius-2xl: var(--radius-2xl);
 
   /* ── Shadows ── */
@@ -409,7 +439,6 @@ strong {
    ============================================================ */
 
 @layer components {
-
   /* ── Surface containers ── */
   .card {
     background: var(--surface);
@@ -677,10 +706,26 @@ strong {
   }
 
   /* ── Data visual entity badges ── */
-  .badge-table   { background: color-mix(in srgb, var(--dv-table)    15%, transparent); color: var(--dv-table);    border-color: color-mix(in srgb, var(--dv-table) 25%, transparent); }
-  .badge-column  { background: color-mix(in srgb, var(--dv-column)   15%, transparent); color: var(--dv-column);   border-color: color-mix(in srgb, var(--dv-column) 25%, transparent); }
-  .badge-index   { background: color-mix(in srgb, var(--dv-index)    15%, transparent); color: var(--dv-index);    border-color: color-mix(in srgb, var(--dv-index) 25%, transparent); }
-  .badge-relation{ background: color-mix(in srgb, var(--dv-relation)  15%, transparent); color: var(--dv-relation); border-color: color-mix(in srgb, var(--dv-relation) 25%, transparent); }
+  .badge-table {
+    background: color-mix(in srgb, var(--dv-table) 15%, transparent);
+    color: var(--dv-table);
+    border-color: color-mix(in srgb, var(--dv-table) 25%, transparent);
+  }
+  .badge-column {
+    background: color-mix(in srgb, var(--dv-column) 15%, transparent);
+    color: var(--dv-column);
+    border-color: color-mix(in srgb, var(--dv-column) 25%, transparent);
+  }
+  .badge-index {
+    background: color-mix(in srgb, var(--dv-index) 15%, transparent);
+    color: var(--dv-index);
+    border-color: color-mix(in srgb, var(--dv-index) 25%, transparent);
+  }
+  .badge-relation {
+    background: color-mix(in srgb, var(--dv-relation) 15%, transparent);
+    color: var(--dv-relation);
+    border-color: color-mix(in srgb, var(--dv-relation) 25%, transparent);
+  }
 
   /* ── Dot indicators ── */
   .dot {
@@ -691,12 +736,25 @@ strong {
     flex-shrink: 0;
   }
 
-  .dot-success  { background: var(--success); }
-  .dot-error    { background: var(--error); }
-  .dot-warning  { background: var(--warning); }
-  .dot-muted    { background: var(--text-muted); }
-  .dot-brand    { background: var(--brand); }
-  .dot-pulse    { background: var(--pulse); animation: pulse-dot 2s ease-in-out infinite; }
+  .dot-success {
+    background: var(--success);
+  }
+  .dot-error {
+    background: var(--error);
+  }
+  .dot-warning {
+    background: var(--warning);
+  }
+  .dot-muted {
+    background: var(--text-muted);
+  }
+  .dot-brand {
+    background: var(--brand);
+  }
+  .dot-pulse {
+    background: var(--pulse);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
 
   /* ── Dividers ── */
   .divider {
@@ -930,15 +988,40 @@ strong {
     border: 1px solid transparent;
   }
 
-  .status-pill-online  { background: var(--success-subtle); color: var(--success); border-color: color-mix(in srgb, var(--success) 25%, transparent); }
-  .status-pill-offline { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
-  .status-pill-sleeping { background: var(--warning-subtle); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 25%, transparent); }
-  .status-pill-error   { background: var(--error-subtle); color: var(--error); border-color: color-mix(in srgb, var(--error) 25%, transparent); }
+  .status-pill-online {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: color-mix(in srgb, var(--success) 25%, transparent);
+  }
+  .status-pill-offline {
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
+  .status-pill-sleeping {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: color-mix(in srgb, var(--warning) 25%, transparent);
+  }
+  .status-pill-error {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: color-mix(in srgb, var(--error) 25%, transparent);
+  }
 
   /* ── Diff viewer ── */
-  .diff-add    { background: color-mix(in srgb, var(--success) 8%, transparent); border-left: 3px solid var(--success); }
-  .diff-remove { background: color-mix(in srgb, var(--error)   8%, transparent); border-left: 3px solid var(--error);   }
-  .diff-change { background: color-mix(in srgb, var(--warning) 8%, transparent); border-left: 3px solid var(--warning); }
+  .diff-add {
+    background: color-mix(in srgb, var(--success) 8%, transparent);
+    border-left: 3px solid var(--success);
+  }
+  .diff-remove {
+    background: color-mix(in srgb, var(--error) 8%, transparent);
+    border-left: 3px solid var(--error);
+  }
+  .diff-change {
+    background: color-mix(in srgb, var(--warning) 8%, transparent);
+    border-left: 3px solid var(--warning);
+  }
 
   /* ── Toasts ── */
   .toast {
@@ -955,11 +1038,18 @@ strong {
     max-width: 420px;
   }
 
-  .toast-success { border-left: 3px solid var(--success); }
-  .toast-error   { border-left: 3px solid var(--error); }
-  .toast-warning { border-left: 3px solid var(--warning); }
-  .toast-info    { border-left: 3px solid var(--info); }
-
+  .toast-success {
+    border-left: 3px solid var(--success);
+  }
+  .toast-error {
+    border-left: 3px solid var(--error);
+  }
+  .toast-warning {
+    border-left: 3px solid var(--warning);
+  }
+  .toast-info {
+    border-left: 3px solid var(--info);
+  }
 }
 
 /* ============================================================
@@ -967,64 +1057,133 @@ strong {
    ============================================================ */
 
 @keyframes skeleton-shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 @keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%       { opacity: 0.6; transform: scale(0.85); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(0.85);
+  }
 }
 
 @keyframes fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes fade-in-down {
-  from { opacity: 0; transform: translateY(-6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes slide-in-right {
-  from { opacity: 0; transform: translateX(16px); }
-  to   { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 @keyframes slide-in-left {
-  from { opacity: 0; transform: translateX(-16px); }
-  to   { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.95); }
-  to   { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent); }
-  70%  { box-shadow: 0 0 0 6px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
 }
 
 /* Animation utility classes */
-.animate-fade-in        { animation: fade-in var(--duration-base) var(--ease-out); }
-.animate-fade-in-up     { animation: fade-in-up var(--duration-base) var(--ease-out); }
-.animate-fade-in-down   { animation: fade-in-down var(--duration-base) var(--ease-out); }
-.animate-slide-in-right { animation: slide-in-right var(--duration-base) var(--ease-out); }
-.animate-slide-in-left  { animation: slide-in-left var(--duration-base) var(--ease-out); }
-.animate-scale-in       { animation: scale-in var(--duration-base) var(--ease-out); }
-.animate-spin           { animation: spin 0.6s linear infinite; }
-.animate-pulse-ring     { animation: pulse-ring 2s ease-out infinite; }
+.animate-fade-in {
+  animation: fade-in var(--duration-base) var(--ease-out);
+}
+.animate-fade-in-up {
+  animation: fade-in-up var(--duration-base) var(--ease-out);
+}
+.animate-fade-in-down {
+  animation: fade-in-down var(--duration-base) var(--ease-out);
+}
+.animate-slide-in-right {
+  animation: slide-in-right var(--duration-base) var(--ease-out);
+}
+.animate-slide-in-left {
+  animation: slide-in-left var(--duration-base) var(--ease-out);
+}
+.animate-scale-in {
+  animation: scale-in var(--duration-base) var(--ease-out);
+}
+.animate-spin {
+  animation: spin 0.6s linear infinite;
+}
+.animate-pulse-ring {
+  animation: pulse-ring 2s ease-out infinite;
+}
 
 /* ============================================================
    LAYOUT UTILITIES
