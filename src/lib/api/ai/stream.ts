@@ -1,5 +1,28 @@
 import type { SseChunkEvent } from "../types";
 
+interface ParsedSseFrame {
+  data: string;
+}
+
+function normalizeLineEndings(input: string): string {
+  return input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+
+function parseFrame(rawFrame: string): ParsedSseFrame | null {
+  const lines = rawFrame.split("\n");
+  const dataLines: string[] = [];
+
+  for (const line of lines) {
+    if (!line || line.startsWith(":")) continue;
+    if (line.startsWith("data:")) {
+      dataLines.push(line.replace(/^data:\s?/, ""));
+    }
+  }
+
+  if (dataLines.length === 0) return null;
+  return { data: dataLines.join("\n") };
+}
+
 export async function* readSseStream(
   stream: ReadableStream<Uint8Array>
 ): AsyncGenerator<SseChunkEvent> {
@@ -9,21 +32,32 @@ export async function* readSseStream(
 
   while (true) {
     const { value, done } = await reader.read();
-    if (done) break;
+
+    if (done) {
+      const trailing = normalizeLineEndings(buffer).trim();
+      if (trailing.length > 0) {
+        const frame = parseFrame(trailing);
+        if (frame?.data) {
+          yield JSON.parse(frame.data) as SseChunkEvent;
+        }
+      }
+      break;
+    }
+
     buffer += decoder.decode(value, { stream: true });
+    buffer = normalizeLineEndings(buffer);
 
-    const events = buffer.split("\n\n");
-    buffer = events.pop() ?? "";
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      const rawFrame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
 
-    for (const chunk of events) {
-      const line = chunk
-        .split("\n")
-        .map((x) => x.trim())
-        .find((x) => x.startsWith("data:"));
-      if (!line) continue;
-      const raw = line.replace(/^data:\s?/, "");
-      if (!raw) continue;
-      yield JSON.parse(raw) as SseChunkEvent;
+      const frame = parseFrame(rawFrame);
+      if (frame?.data) {
+        yield JSON.parse(frame.data) as SseChunkEvent;
+      }
+
+      boundary = buffer.indexOf("\n\n");
     }
   }
 }

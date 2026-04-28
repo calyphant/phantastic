@@ -463,22 +463,90 @@ export interface PlatformNotification {
   deleted_at: ISODateTime | null;
 }
 
-export interface SseChunkEvent {
-  type?: "meta" | "chunk" | "done" | "error";
-  chunk?: number;
-  columns?: string[];
-  rows?: Record<string, unknown>[];
-  count?: number;
-  done?: boolean;
-  error?: string;
-  pid?: number;
-  text?: string;
-}
+export type SseChunkEvent =
+  | { type: "meta"; pid: number }
+  | {
+      type: "chunk";
+      chunk?: number;
+      columns?: string[];
+      rows?: Record<string, unknown>[];
+      count?: number;
+      text?: string;
+    }
+  | { type: "done" }
+  | { type: "error"; error: string }
+  | { done: true }
+  | { error: string }
+  | {
+      chunk: number;
+      rows: Record<string, unknown>[];
+      count: number;
+    };
 
-export interface SignalEvent {
-  event: string;
-  workspace_id: UUID;
-  entity_id?: string;
-  role?: string;
-  [key: string]: unknown;
-}
+export type SignalEvent =
+  | {
+      event: "schema_changed";
+      workspace_id: UUID;
+      connection_id: UUID;
+      change_kind: string;
+      object_name: string;
+      table_name?: string | null;
+    }
+  | {
+      event: "migration_applied" | "migration_rolled_back" | "migration_failed";
+      workspace_id: UUID;
+      connection_id: UUID;
+      migration_version: string;
+      migration_label: string;
+      error?: string;
+    }
+  | {
+      event: "member_joined";
+      workspace_id: UUID;
+      entity_id: UUID;
+      role: WorkspaceRole;
+    }
+  | {
+      event: "member_left" | "workspace_deleted";
+      workspace_id: UUID;
+      entity_id?: UUID;
+    }
+  | {
+      event: "row_lock_claimed";
+      workspace_id: UUID;
+      connection_id: UUID;
+      schema: string;
+      table: string;
+      pk_value: string;
+      holder: RowLockHolder;
+    }
+  | {
+      event: "row_lock_released";
+      workspace_id: UUID;
+      connection_id: UUID;
+      schema: string;
+      table: string;
+      pk_value: string;
+    }
+  | {
+      event: "share_link_revoked";
+      workspace_id: UUID;
+      entity_id: string;
+    }
+  | {
+      event: "ui_toast";
+      workspace_id: UUID;
+      meta?: {
+        title?: string;
+        body?: string;
+        kind?: string;
+        priority?: string;
+      };
+    }
+  | {
+      event: string;
+      workspace_id: UUID;
+      entity_id?: string;
+      role?: string;
+      [key: string]: unknown;
+    };

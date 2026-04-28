@@ -33,6 +33,22 @@ export class QueryApi {
     return this.client.request(`/query/${connectionId}/execute`, { method: "POST", body });
   }
 
+  async executeStrict(connectionId: string, body: ExecuteSqlRequest): Promise<ApiResult<QueryExecutionResult>> {
+    const result = await this.execute(connectionId, body);
+    if (!result.ok) return result;
+    if (!result.data.error) return result;
+
+    return {
+      ok: false,
+      level: "error",
+      error: {
+        error: result.data.error,
+        code: "HTTP_ERROR",
+      },
+      meta: result.meta,
+    };
+  }
+
   stream(connectionId: string, body: StreamSqlRequest): Promise<Response> {
     return this.client.requestRaw(`/query/${connectionId}/stream`, { method: "POST", body });
   }
