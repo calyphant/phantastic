@@ -16,7 +16,8 @@
   let backups = $state<BackupRecord[]>([]);
   let loadingBackups = $state(true);
   let selectedTargetId = $state<string>("");
-  let diffResult = $state<{ changes: SchemaDiffChange[]; sql: string; has_destructive_changes: boolean; summary: string } | null>(null);
+  type DiffResult = { changes: SchemaDiffChange[]; sql: string; has_destructive_changes: boolean; summary: string };
+  let diffResult = $state<DiffResult | null>(null);
   let running = $state(false);
   let runError = $state("");
 
@@ -70,6 +71,17 @@
     modify: "var(--warning)",
     rename: "var(--info)",
   };
+  const changeCounterItems: Array<[value: FilterKind, label: string, count: number, color: string]> = $derived.by(() => {
+    const cs = changeSummary();
+    if (!diffResult || !cs) return [];
+    return [
+      ["all", "All", diffResult.changes.length, "var(--text-muted)"],
+      ["add", "Added", cs.add, "var(--success)"],
+      ["drop", "Dropped", cs.drop, "var(--error)"],
+      ["alter", "Altered", cs.alter, "var(--warning)"],
+      ["destructive", "Destructive", cs.destructive, "var(--error)"],
+    ];
+  });
 
   function getKindColor(kind: string): string {
     const k = kind.toLowerCase();
@@ -126,7 +138,7 @@
       });
 
       if (res.ok) {
-        diffResult = res.data as unknown as typeof diffResult;
+        diffResult = res.data as DiffResult;
         if (!diffResult?.changes?.length) {
           toast.info("No changes", "These two backups have identical schemas.");
         } else if (diffResult.has_destructive_changes) {
@@ -357,16 +369,8 @@
 
     <!-- Change counters -->
     {#if changeSummary()}
-      {@const cs = changeSummary()!}
       <div class="change-counters">
-        {#each ([
-          ["all", "All", diffResult.changes.length, "var(--text-muted)"],
-          ["add", "Added", cs.add, "var(--success)"],
-          ["drop", "Dropped", cs.drop, "var(--error)"],
-          ["alter", "Altered", cs.alter, "var(--warning)"],
-          ["destructive", "Destructive", cs.destructive, "var(--error)"],
-        ] as const)}
-          {@const [val, label, count, color] = $$item}
+        {#each changeCounterItems as [val, label, count, color] (val)}
           <button
             class="change-counter {filter === val ? 'change-counter--active' : ''}"
             onclick={() => (filter = val as FilterKind)}

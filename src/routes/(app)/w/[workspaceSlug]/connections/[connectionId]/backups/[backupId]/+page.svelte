@@ -30,6 +30,11 @@
   let restoreJobStatus = $state<string>("PENDING");
   let restorePollTimer: ReturnType<typeof setInterval> | null = null;
   let restoreError = $state("");
+  const strategyOptions: Array<[value: "skip" | "overwrite" | "review", label: string, description: string]> = [
+    ["skip", "Skip conflicts", "Keep existing rows. Only import new ones that don't clash."],
+    ["overwrite", "Overwrite", "Replace conflicting rows with the backup version."],
+    ["review", "Review per row", "You pick what to keep for each conflict."],
+  ];
 
   // ── Download state ──
   let downloading = $state(false);
@@ -584,12 +589,7 @@
               <div class="strategy-section">
                 <p class="strategy-section__label">How should we handle the conflicts?</p>
                 <div class="strategy-options">
-                  {#each ([
-                    ["skip", "Skip conflicts", "Keep existing rows. Only import new ones that don't clash."],
-                    ["overwrite", "Overwrite", "Replace conflicting rows with the backup version."],
-                    ["review", "Review per row", "You pick what to keep for each conflict."],
-                  ] as const)}
-                    {@const [val, label, desc] = $$item}
+                  {#each strategyOptions as [val, label, desc] (val)}
                     <label class="strategy-option {selectedStrategy === val ? 'strategy-option--active' : ''}">
                       <input type="radio" bind:group={selectedStrategy} value={val} class="sr-only"/>
                       <div class="strategy-option__dot"></div>
