@@ -1,6 +1,8 @@
+// src/hooks.server.ts
 import * as Sentry from "@sentry/sveltekit";
 import { sequence } from "@sveltejs/kit/hooks";
 import type { Handle } from "@sveltejs/kit";
+import { decodeJwtClaims, isTokenExpired } from "$lib/utils/jwt.js";
 
 const dsn = import.meta.env.PUBLIC_SENTRY_DSN;
 
@@ -14,9 +16,30 @@ if (dsn) {
 }
 
 const sessionHandle: Handle = async ({ event, resolve }) => {
-  event.locals.accessToken = event.cookies.get("caly_access") ?? null;
-  event.locals.refreshToken = event.cookies.get("caly_refresh") ?? null;
+  const accessToken = event.cookies.get("caly_access") ?? null;
+  const refreshToken = event.cookies.get("caly_refresh") ?? null;
+
+  event.locals.accessToken = accessToken;
+  event.locals.refreshToken = refreshToken;
   event.locals.user = null;
+
+  if (accessToken) {
+    const claims = decodeJwtClaims(accessToken);
+    
+    // Only populate locals if the token is valid AND not expired.
+    // If expired, locals.user remains null, forcing a redirect to login,
+    // where the client or a dedicated route can attempt a refresh token exchange.
+    if (claims && !isTokenExpired(claims)) {
+      event.locals.user = {
+        id: claims.sub,
+        email: claims.email,
+        full_name: null, // JWT claims typically omit this; fetch on-demand if needed
+        tier: claims.tier,
+        is_superadmin: claims.is_superadmin,
+      };
+    }
+  }
+
   return resolve(event);
 };
 
