@@ -26,7 +26,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadBackups(); });
+  $effect(() => {
+    if (!connectionId) {
+      backups = [];
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadBackups();
+  });
 
   async function createBackup() {
     if (!connectionId || !authState.accessToken) return;
@@ -49,7 +57,9 @@
     <Button variant="primary" size="sm" loading={creating} onclick={createBackup}>Create backup</Button>
   </div>
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to view backups." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if backups.length === 0}
     <EmptyState title="No backups" description="Create a backup to snapshot your current schema." />

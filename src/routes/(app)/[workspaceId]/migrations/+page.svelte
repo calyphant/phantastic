@@ -25,7 +25,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadMigrations(); });
+  $effect(() => {
+    if (!connectionId) {
+      migrations = [];
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadMigrations();
+  });
 </script>
 
 <svelte:head><title>Migrations — {data.workspace.name}</title></svelte:head>
@@ -38,7 +46,9 @@
     </div>
   </div>
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to view migrations." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if migrations.length === 0}
     <EmptyState title="No migrations" description="Migrations will appear here as schema changes are tracked." />

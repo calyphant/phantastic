@@ -73,9 +73,7 @@ export const schemaState = $state({
           Object.entries(schemaState.details).filter(([tableName]) => validNames.has(tableName))
         );
         schemaState.detailLoading = Object.fromEntries(
-          Object.entries(schemaState.d/schemaetailLoading).filter(([tableName]) =>
-            validNames.has(tableName)
-          )
+          Object.entries(schemaState.detailLoading).filter(([tableName]) => validNames.has(tableName))
         );
         schemaState.detailErrors = Object.fromEntries(
           Object.entries(schemaState.detailErrors).filter(([tableName]) =>

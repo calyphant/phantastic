@@ -2,6 +2,7 @@
   import type { PageProps } from './$types';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
   import { authState } from '$lib/states/auth.svelte';
   import { workspaceState } from '$lib/states/workspace.svelte';
   import { pushToast } from '$lib/states/notifications.svelte';
@@ -26,7 +27,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadExtensions(); });
+  $effect(() => {
+    if (!connectionId) {
+      extensions = [];
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadExtensions();
+  });
 
   async function toggleExtension(ext: Extension) {
     if (!connectionId || !authState.accessToken) return;
@@ -50,7 +59,9 @@
   <h1 style="font-size:1.375rem;font-weight:700;color:var(--text-primary);margin:0 0 4px;">Extensions</h1>
   <p style="font-size:0.8125rem;color:var(--text-secondary);margin:0 0 20px;">Manage PostgreSQL extensions.</p>
 
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to manage extensions." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else}
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;">

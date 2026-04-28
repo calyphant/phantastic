@@ -3,6 +3,7 @@
   import { page } from '$app/stores';
   import Button from '$lib/components/Button.svelte';
   import Spinner from '$lib/components/Spinner.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import { authState } from '$lib/states/auth.svelte';
   import { workspaceState } from '$lib/states/workspace.svelte';
@@ -29,7 +30,15 @@
     else pushToast({ level: 'error', title: toUserMessage(r.error) });
   }
 
-  $effect(() => { if (connectionId) loadMigration(); });
+  $effect(() => {
+    if (!connectionId) {
+      migration = null;
+      loading = false;
+      return;
+    }
+    loading = true;
+    void loadMigration();
+  });
 
   async function applyMigration() {
     if (!migration || !connectionId || !authState.accessToken) return;
@@ -47,7 +56,9 @@
 <svelte:head><title>{migration?.label ?? 'Migration'} — {data.workspace.name}</title></svelte:head>
 
 <div style="max-width:800px;">
-  {#if loading}
+  {#if !connectionId}
+    <EmptyState title="No connection selected" description="Choose a connection from the sidebar to view migration details." />
+  {:else if loading}
     <div style="display:flex;justify-content:center;padding:48px;"><Spinner size="md" /></div>
   {:else if migration}
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;">
