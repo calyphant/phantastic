@@ -167,15 +167,68 @@
   let search = $state("");
   let expandedTables = $state<string[]>([]);
 
-  // Create table state — used in the "Create table" form
   let _showCreate = $state(false);
   let _newTableName = $state("");
   let _creating = $state(false);
 
-  // Drop table state
   let dropTarget = $state<string | null>(null);
   let dropPreview = $state<SqlPreviewResponse | null>(null);
   let dropping = $state(false);
+
+  // ── FIX: Track the last loaded context to detect real changes ──────────────
+  // The old $effect read schemaState reactive properties (loading, tables) inside
+  // the effect body, causing schemaState.load() to trigger its own re-run
+  // → infinite polling loop. We now guard with explicit previous-value tracking
+  // so the effect only fires when connectionId, accessToken, or schemaFilter
+  // genuinely changes — not when schemaState mutates internally.
+  let _lastLoadedKey = $state<string | null>(null);
+
+  $effect(() => {
+    const conn = connectionId;
+    const token = authState.accessToken;
+    const filterVal = schemaFilter;
+
+    if (!conn || !token) return;
+
+    // Build a stable key from the things that should actually trigger a reload.
+    // schemaState properties are intentionally NOT read here — reading them
+    // would re-subscribe this effect to schemaState mutations, recreating the loop.
+    const key = `${conn}::${filterVal}`;
+    if (key === _lastLoadedKey) return;
+
+    _lastLoadedKey = key;
+
+    // Configure the state before loading so ensureDetail calls that happen
+    // immediately after (e.g. from already-expanded tables) use the right context.
+    schemaState.configure(conn, token, filterVal);
+    void schemaState.load(conn, token, filterVal);
+  });
+
+  // ── Lazy-load details for already-expanded tables after a schema refresh ───
+  // This effect is intentionally narrow: it only reads expandedTables and the
+  // detail/loading maps — it does NOT call schemaState.load(), so it cannot
+  // contribute to the polling loop.
+  $effect(() => {
+    const conn = connectionId;
+    const token = authState.accessToken;
+    if (!conn || !token) return;
+
+    for (const tableName of expandedTables) {
+      if (!schemaState.details[tableName] && !schemaState.detailLoading[tableName]) {
+        void schemaState.ensureDetail(tableName);
+      }
+    }
+  });
+
+  // ── Prune expandedTables when the table list changes ──────────────────────
+  $effect(() => {
+    const validNames = new Set(schemaState.tables.map((t) => t.name));
+    const next = expandedTables.filter((n) => validNames.has(n));
+    // Only update if something was actually pruned to avoid a no-op mutation.
+    if (next.length !== expandedTables.length) {
+      expandedTables = next;
+    }
+  });
 
   const filteredTables = $derived(
     schemaState.tables.filter((table) => {
@@ -200,31 +253,9 @@
       expandedTables = expandedTables.filter((name) => name !== tableName);
       return;
     }
-
     expandedTables = [...expandedTables, tableName];
     await schemaState.ensureDetail(tableName);
   }
-
-  $effect(() => {
-    if (connectionId && authState.accessToken) {
-      void schemaState.load(connectionId, authState.accessToken, schemaFilter);
-    }
-  });
-
-  $effect(() => {
-    const visibleNames = new Set(schemaState.tables.map((table) => table.name));
-    expandedTables = expandedTables.filter((tableName) => visibleNames.has(tableName));
-  });
-
-  $effect(() => {
-    if (!connectionId || !authState.accessToken) return;
-
-    for (const tableName of expandedTables) {
-      if (!schemaState.details[tableName] && !schemaState.detailLoading[tableName]) {
-        void schemaState.ensureDetail(tableName);
-      }
-    }
-  });
 
   async function exportSchema() {
     if (!connectionId || !authState.accessToken) return;
