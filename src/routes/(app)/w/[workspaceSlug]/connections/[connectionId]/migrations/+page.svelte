@@ -78,6 +78,10 @@
     }
   }
 
+  function navigateToMigration(id: string) {
+    goto(`/w/${slug}/connections/${connId}/migrations/${id}`);
+  }
+
   const filtered = $derived(() => {
     switch (activeTab) {
       case "pending":
@@ -384,7 +388,11 @@
           {counts.conflicted} migration{counts.conflicted !== 1 ? "s have" : " has"} conflicts
         </p>
         <p class="conflict-alert__sub">
-          You can't apply anything until these are resolved. Click a conflicted migration to see your options.
+          {#if conflictReport?.summary}
+            {conflictReport.summary}
+          {:else}
+            You can't apply anything until these are resolved. Click a conflicted migration to see your options.
+          {/if}
         </p>
       </div>
       <button class="conflict-alert__cta" onclick={() => (activeTab = "conflicted")}>
@@ -494,7 +502,9 @@
         onclick={() => (activeTab = tab.id)}
       >
         {tab.label}
-        {#if tab.count > 0}
+        {#if tab.id === 'conflicted' && loadingConflicts}
+          <span class="spinner-xs"></span>
+        {:else if tab.count > 0}
           <span class="tab-count {tab.id === 'conflicted' && tab.count > 0 ? 'tab-count--danger' : ''}">{tab.count}</span>
         {/if}
       </button>
@@ -578,12 +588,12 @@
 
           <!-- Center: label + meta -->
           <div class="migration-card__body">
-            <a
-              href="/w/{slug}/connections/{connId}/migrations/{m.id}"
+            <button
               class="migration-label"
+              onclick={() => navigateToMigration(m.id)}
             >
               {m.label}
-            </a>
+            </button>
             <div class="migration-meta">
               <span class="meta-item">
                 <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
@@ -630,7 +640,7 @@
                 {#if resolvingId === m.id}
                   <div class="resolve-form">
                     <div class="resolve-form__row">
-                      <label class="resolve-label">Strategy</label>
+                      <span class="resolve-label">Strategy</span>
                       <div class="strategy-buttons">
                         {#each ["accept", "rebase", "skip", "squash"] as s (s)}
                           <button
@@ -686,16 +696,16 @@
 
           <!-- Right: actions -->
           <div class="migration-card__actions">
-            <a
-              href="/w/{slug}/connections/{connId}/migrations/{m.id}"
+            <button
               class="card-action-btn"
+              onclick={() => navigateToMigration(m.id)}
               title="View details"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                 <path d="M7 1.5c-3 0-5 3-5 5.5s2 5.5 5 5.5 5-3 5-5.5-2-5.5-5-5.5z" stroke="currentColor" stroke-width="1.1"/>
                 <path d="M7 5.5v4M7 4.5v.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
               </svg>
-            </a>
+            </button>
 
             {#if !isReadOnly}
               {#if !m.applied && m.syntax_valid && !m.has_conflict}
@@ -1140,7 +1150,6 @@
   }
   .tab-btn:hover { color: var(--text-primary); }
   .tab-btn--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
-  .tab-btn--danger { }
   .tab-btn--danger.tab-btn--active { color: var(--error); border-bottom-color: var(--error); }
 
   .tab-count {
