@@ -26,6 +26,12 @@ export interface ExplainSqlRequest {
   buffers?: boolean;
 }
 
+export interface ExplainSqlResponse {
+  plan: Record<string, unknown> | Array<Record<string, unknown>>;
+  text_plan: string | null;
+  analyzed: boolean;
+}
+
 export interface DescribeSqlResponse {
   columns: Array<{
     name: string;
@@ -171,31 +177,16 @@ export class QueryApi {
   async explain(
     connectionId: string,
     body: ExplainSqlRequest
-  ): Promise<
-    ApiResult<{ plan: Array<Record<string, unknown>>; text_plan: string; analyzed: boolean }>
-  > {
-    const result = await this.client.request<{
-      plan: Array<Record<string, unknown>>;
-      text_plan: string;
-      analyzed: boolean;
-    }>(`/query/${connectionId}/explain`, { method: "POST", body });
+  ): Promise<ApiResult<ExplainSqlResponse>> {
+    const result = await this.client.request<ExplainSqlResponse>(`/query/${connectionId}/explain`, {
+      method: "POST",
+      body,
+    });
 
     if (result.ok) return result;
 
     const detail = this.extractDetailMessage(result.error.detail);
     const fallback = result.error.error ?? detail ?? "EXPLAIN failed.";
-
-    if (result.meta.status === 400) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: detail
-            ? `Your SQL has an issue: ${detail}`
-            : "Your SQL has an issue. Check it and try again.",
-        },
-      };
-    }
 
     if (result.meta.status === 503) {
       return {
@@ -209,12 +200,17 @@ export class QueryApi {
       };
     }
 
-    if (result.meta.status === 401 || result.meta.status === 403 || result.meta.status === 422) {
+    if (
+      result.meta.status === 400 ||
+      result.meta.status === 401 ||
+      result.meta.status === 403 ||
+      result.meta.status === 422
+    ) {
       return {
         ...result,
         error: {
           ...result.error,
-          error: detail ?? fallback,
+          error: detail ?? "Explain request failed.",
         },
       };
     }
@@ -302,8 +298,8 @@ export class QueryApi {
 
   validateExplainInput(input: ExplainSqlRequest): QueryValidationResult {
     const errors: string[] = [];
-    if (input.buffers && !input.analyze) {
-      errors.push("buffers is only meaningful when analyze is true.");
+    if (!input.sql?.trim()) {
+      errors.push("sql is required.");
     }
     return { valid: errors.length === 0, errors };
   }

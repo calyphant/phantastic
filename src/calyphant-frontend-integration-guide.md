@@ -523,9 +523,31 @@ Body: { pid: 12345 }
 #### EXPLAIN
 ```
 POST /{connection_id}/explain
-Body: { sql, analyze: false, buffers: false }
-Response: { plan: JSON[], text_plan: string, analyzed: boolean }
+Body: { sql, analyze?: boolean, buffers?: boolean }
+Response: { plan: JSONObject | JSONArray, text_plan: string | null, analyzed: boolean }
 ```
+
+**Request contract**
+- Send exactly one raw SQL statement in `sql`.
+- Do **not** prepend `EXPLAIN` in frontend code. The backend wraps the statement.
+- `analyze` defaults to `false`.
+- `buffers` defaults to `false` and is only meaningful when `analyze=true`.
+- If `analyze=false` and `buffers=true`, the backend ignores `BUFFERS` (no failure expected).
+
+**Behavior matrix**
+- `analyze=false, buffers=false`: estimate-only plan (fast and safe).
+- `analyze=true, buffers=false`: executes statement to gather runtime metrics.
+- `analyze=true, buffers=true`: includes buffer usage details.
+- `analyze=false, buffers=true`: behaves like estimate-only explain.
+
+**Frontend error handling**
+- Parse `error.response.data.detail` first and display it verbatim for `400` responses.
+- Fallback error text when detail is missing: `Explain request failed.`
+- Status mapping for UX:
+  - `200`: success — render plan normally.
+  - `400`: user-correctable warning/error — keep SQL editor content and do not auto-retry.
+  - `503`: backend/service failure — show retryable transient error state.
+
 `analyze: true` actually runs the query (use with caution — real data, real time).
 
 #### Saved Queries

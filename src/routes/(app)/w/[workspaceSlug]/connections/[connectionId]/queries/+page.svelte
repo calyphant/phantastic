@@ -9,6 +9,7 @@
     SavedQuery,
     QueryHistoryItem,
     Connection,
+    ExplainSqlResponse,
   } from "$lib/api";
 
   // ── API + page context ────────────────────────────────────────────────────
@@ -28,7 +29,7 @@
   let streaming = $state(false);
   let currentPid = $state<number | null>(null);
   let result = $state<QueryExecutionResult | null>(null);
-  let explainResult = $state<{ plan: Array<Record<string, unknown>>; text_plan: string; analyzed: boolean } | null>(null);
+  let explainResult = $state<ExplainSqlResponse | null>(null);
   let streamRows = $state<Record<string, unknown>[]>([]);
   let streamColumns = $state<string[]>([]);
   let streamDone = $state(false);
@@ -517,7 +518,10 @@
         {#each (["execute", "explain", "stream"] as RunMode[]) as mode (mode)}
           <button
             class="mode-tab {runMode === mode ? 'mode-tab--active' : ''}"
-            onclick={() => { runMode = mode; if (mode === "explain") showExplainOptions = false; }}
+            onclick={() => {
+              runMode = mode;
+              if (mode === "explain") showExplainOptions = true;
+            }}
           >
             {#if mode === "execute"}
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -561,11 +565,13 @@
               ANALYZE
             </label>
             <label class="check-label">
-              <input type="checkbox" bind:checked={explainBuffers} disabled={!explainAnalyze}/>
+              <input type="checkbox" bind:checked={explainBuffers}/>
               BUFFERS
             </label>
             {#if explainAnalyze}
               <span class="explain-warn">Runs the query on real data</span>
+            {:else if explainBuffers}
+              <span class="explain-warn">BUFFERS is ignored unless ANALYZE is enabled</span>
             {/if}
           </div>
         {/if}
@@ -844,7 +850,7 @@
           {:else if runMode === "explain" && explainResult}
             <div class="explain-wrap">
               <div class="explain-text">
-                <pre class="explain-plan-text">{explainResult.text_plan}</pre>
+                <pre class="explain-plan-text">{explainResult.text_plan ?? JSON.stringify(explainResult.plan, null, 2)}</pre>
               </div>
             </div>
 
