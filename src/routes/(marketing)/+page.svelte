@@ -1,370 +1,560 @@
 <!-- src/routes/(marketing)/+page.svelte -->
 <script lang="ts">
-  // Stagger animation helper
-  let heroVisible = $state(false);
+  let visible = $state(false);
 
   $effect(() => {
-    const timer = setTimeout(() => (heroVisible = true), 50);
-    return () => clearTimeout(timer);
+    const t = setTimeout(() => (visible = true), 60);
+    return () => clearTimeout(t);
   });
 
   const features = [
     {
-      icon: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2" y="3" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M6 7h8M6 10h5M6 13h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      icon: `<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 7.5h15" stroke="currentColor" stroke-width="1.4"/><path d="M7 11h3M7 14h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
       title: "Visual schema editor",
-      desc: "Add columns, create indexes, and set up relationships — right from your browser. No SQL required unless you want it.",
+      desc: "Click to add a column. Drag to reorder. Set up foreign keys with a dropdown. No SQL knowledge required — but the SQL is always there if you want it.",
+      tag: "Schema",
     },
     {
-      icon: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 10h14M3 6h14M3 14h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="14" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M17 16l1.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
-      title: "AI-powered SQL",
-      desc: "Type what you want in plain English. Get production-ready SQL back in seconds. It knows your schema.",
+      icon: `<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M4 5h12M4 9h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13 13l2 2 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      title: "AI that knows your schema",
+      desc: "Type \"show me all users who haven't logged in this month\" and get exact SQL back. It reads your actual tables, columns, and relationships.",
+      tag: "AI",
     },
     {
-      icon: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 14V8a2 2 0 012-2h8a2 2 0 012 2v6" stroke="currentColor" stroke-width="1.5"/><path d="M2 14h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M10 6V4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
-      title: "Safe migrations",
-      desc: "Every schema change gets a migration file. Preview the SQL, roll back if something breaks. Sleep easy.",
+      icon: `<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M5 15V9a2 2 0 012-2h6a2 2 0 012 2v6" stroke="currentColor" stroke-width="1.4"/><path d="M3 15h14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M10 7V5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+      title: "Migrations that don't bite",
+      desc: "Every schema change generates a migration file automatically. Preview the SQL before it runs. Roll back with one click if something goes sideways.",
+      tag: "Migrations",
     },
     {
-      icon: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 3v3M17 10h-3M10 17v-3M3 10h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.5"/></svg>`,
-      title: "Real-time collaboration",
-      desc: "Your whole team sees schema changes live. Row-level locking stops collisions before they happen.",
+      icon: `<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="7" cy="10" r="3" stroke="currentColor" stroke-width="1.4"/><circle cx="13" cy="10" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M10 7v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+      title: "Team collaboration built in",
+      desc: "Everyone sees changes live. When two people edit the same row, we show who's in there. Role-based access keeps sensitive data safe.",
+      tag: "Teams",
     },
     {
-      icon: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 4l3 3m6 0l3-3M4 16l3-3m6 0l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="7" y="7" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>`,
-      title: "Automatic backups",
-      desc: "We back up your data on a schedule. Restore with a click, pick exactly which rows come back.",
+      icon: `<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M4 6v8a2 2 0 002 2h8a2 2 0 002-2V9l-4-4H6a2 2 0 00-2 3z" stroke="currentColor" stroke-width="1.4"/><path d="M12 5v4h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+      title: "Backups that actually restore",
+      desc: "Automated backups on a schedule. Pick a timestamp, pick which tables, restore exactly what you need. We test the restore process so you don't have to.",
+      tag: "Backups",
     },
     {
-      icon: `<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2C5.6 2 2 5.6 2 10s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l3 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
-      title: "Performance monitoring",
-      desc: "Catch slow queries before your users do. See index usage, cache hit ratios, and table bloat at a glance.",
+      icon: `<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M10 3v2M17 10h-2M10 17v-2M3 10h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.4"/></svg>`,
+      title: "Find slow queries instantly",
+      desc: "See which queries are dragging your app down, how often they run, and what fixing them would do. From insight to migration in minutes.",
+      tag: "Monitoring",
     },
   ];
 
-  const works = [
+  const steps = [
     {
-      step: "01",
-      title: "Connect your database",
-      desc: "Paste your PostgreSQL connection URL. We test it, detect your cloud provider, and load your schema in seconds.",
+      num: "1",
+      title: "Paste your connection URL",
+      desc: "We connect, test it, and load your schema. We detect Neon, Supabase, Railway, RDS automatically — no extra config.",
+      code: "postgresql://user:pass@db.neon.tech/myapp",
     },
     {
-      step: "02",
-      title: "Browse and edit, safely",
-      desc: "Use the visual editor for schema changes, the SQL editor for queries, and the data grid for browsing rows — all in one tab.",
+      num: "2",
+      title: "Browse, edit, and query",
+      desc: "Your tables, your data, your schema — all in one tab. Edit rows like a spreadsheet. Write SQL when you want to. Use AI when you don't.",
+      code: null,
     },
     {
-      step: "03",
+      num: "3",
       title: "Invite your team",
-      desc: "Everyone works in the same workspace. Role-based permissions keep admins in control without slowing anyone down.",
+      desc: "Send an invite link. Set roles. Everyone works in the same workspace without stepping on each other.",
+      code: null,
     },
   ];
 
   const testimonials = [
     {
-      quote: "We stopped losing schema changes in Slack threads. Everything is tracked, everything is reversible. That alone is worth it.",
+      quote: "We had three schema incidents in one month before Calyphant. Since switching, zero. The migration history alone is worth the price.",
       name: "Adaeze O.",
-      role: "Lead Engineer",
-      co: "Fintrac",
-      avatar: "AO",
+      role: "Engineering Lead",
+      company: "Fintrac",
+      initials: "AO",
+      color: "#4f7cff",
     },
     {
-      quote: "The AI SQL feature is wild. I described what I needed, it wrote the query, and it was correct. First try.",
+      quote: "I described a complex join to the AI assistant and it wrote it perfectly. I didn't even need to check it. That's never happened before.",
       name: "Kelechi M.",
       role: "Backend Developer",
-      co: "Wovestack",
-      avatar: "KM",
+      company: "Wovestack",
+      initials: "KM",
+      color: "#22c55e",
     },
     {
-      quote: "Our DBA used to be the bottleneck. Now the whole team can safely browse and query production data.",
+      quote: "Our non-technical ops team can now pull their own reports without asking engineering. That alone freed up 6 hours a week for me.",
       name: "Temi A.",
       role: "CTO",
-      co: "Payvise",
-      avatar: "TA",
+      company: "Payvise",
+      initials: "TA",
+      color: "#a855f7",
     },
   ];
 
   const faqs = [
     {
-      q: "Do you support databases other than PostgreSQL?",
-      a: "Not yet. We're built specifically for PostgreSQL — which means we can go deep on features instead of going wide. pgvector, PostGIS, extensions — all supported.",
+      q: "Is it only for PostgreSQL?",
+      a: "Yes, and that's intentional. We go deep on PostgreSQL-specific features — pgvector, PostGIS, extensions, advisory locks, EXPLAIN plans. Trying to support every database means being mediocre at all of them.",
     },
     {
-      q: "Is my database connection secure?",
-      a: "Yes. We never store your connection URL in plain text. We test the connection and then only keep the metadata we need to show you your schema.",
+      q: "Is my database connection safe?",
+      a: "We encrypt all connection credentials at rest and never log them in plaintext. We connect to your database server-side, so your credentials never touch the browser.",
     },
     {
-      q: "Can I use this with Neon, Supabase, or Railway?",
-      a: "Yes, and we detect them automatically. We even keep sleeping serverless databases awake with keep-alive pings if you turn that on.",
+      q: "Does it work with Neon / Supabase / Railway / RDS?",
+      a: "Yes to all of them, and we auto-detect which one you're using. For serverless databases that sleep, we have an optional keep-alive feature that pings them every few minutes so they're always ready.",
     },
     {
-      q: "What happens if I exceed my plan's limits?",
-      a: "We tell you clearly and offer to upgrade. We never silently delete data or block access to things you've already set up.",
+      q: "What if I go over my plan limits?",
+      a: "We warn you clearly before you hit a limit, and we never delete your data or block your access without warning. You'll always have time to upgrade.",
     },
     {
       q: "Can I try it without a credit card?",
-      a: "Yes. The Explorer plan is free. You get a real database workspace — not a demo — to start with.",
+      a: "Yes. The Explorer plan is free forever. It's not a trial — it's a real plan with real features. You can upgrade whenever your team grows.",
+    },
+    {
+      q: "Do I need to install anything?",
+      a: "No. It's fully browser-based. If you need a CLI for local workflows, that's coming — but the web app is the main product.",
     },
   ];
 
   let openFaq = $state<number | null>(null);
+
+  const pricingTiers = [
+    {
+      name: "Explorer",
+      price: "Free",
+      priceNote: "forever",
+      desc: "For individuals and side projects getting started.",
+      cta: "Start free",
+      href: "/register",
+      highlight: false,
+      features: [
+        "1 workspace",
+        "3 database connections",
+        "Schema editor",
+        "SQL query editor",
+        "AI assistant (20 queries/day)",
+        "Community support",
+      ],
+    },
+    {
+      name: "Builder",
+      price: "₦17,000",
+      priceNote: "/ month",
+      priceUSD: "$12",
+      desc: "For professional developers who need safety and speed.",
+      cta: "Start building",
+      href: "/register?plan=builder",
+      highlight: true,
+      features: [
+        "Everything in Explorer",
+        "10 connections",
+        "Automated backups",
+        "Migration history",
+        "AI assistant (unlimited)",
+        "Keep-alive for serverless DBs",
+        "Email support",
+      ],
+    },
+    {
+      name: "Team",
+      price: "₦45,000",
+      priceNote: "/ month",
+      priceUSD: "$30",
+      desc: "For teams that need collaboration and control.",
+      cta: "Try Team",
+      href: "/register?plan=team",
+      highlight: false,
+      features: [
+        "Everything in Builder",
+        "25 connections",
+        "Up to 10 team members",
+        "Role-based permissions",
+        "Workspace share links",
+        "Schema diff tool",
+        "Priority support",
+      ],
+    },
+  ];
 </script>
 
 <svelte:head>
-  <title>Calyphant — The database workspace for PostgreSQL teams</title>
-  <meta name="description" content="Browse, edit, and monitor your PostgreSQL databases as a team. Visual schema editor, AI-powered SQL, safe migrations, and automatic backups — all in one place." />
+  <title>Calyphant — The PostgreSQL workspace for teams</title>
+  <meta name="description" content="One place to browse your data, edit schemas, run queries, set up backups, and work with your team. Built specifically for PostgreSQL." />
 </svelte:head>
 
-<!-- HERO -->
-<section class="relative overflow-hidden pt-20 pb-28 md:pt-28 md:pb-36">
-  <!-- Background grid -->
-  <div class="pointer-events-none absolute inset-0 opacity-[0.025] dark:opacity-[0.04]"
-    style="background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px); background-size: 40px 40px;">
+<!-- ═══════════════════════════════════════════
+     HERO
+════════════════════════════════════════════ -->
+<section class="relative overflow-hidden pt-24 pb-32 md:pt-32 md:pb-40">
+  <!-- Grid background -->
+  <div class="pointer-events-none absolute inset-0"
+    style="background-image: linear-gradient(color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px); background-size: 48px 48px; background-position: center; opacity: 0.5;">
   </div>
 
-  <!-- Glow -->
-  <div class="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-200 h-100 rounded-full opacity-[0.12]"
-    style="background: radial-gradient(ellipse at center, #4f7cff 0%, transparent 70%);">
+  <!-- Radial glow -->
+  <div class="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/4 w-175 h-125 rounded-full"
+    style="background: radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--brand) 18%, transparent) 0%, transparent 65%); filter: blur(1px);">
   </div>
 
-  <div class="relative max-w-4xl mx-auto px-6 text-center">
-    <!-- Badge -->
-    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-brand-border bg-brand-subtle mb-8 transition-all duration-700"
-      class:opacity-0={!heroVisible} class:translate-y-2={!heroVisible}>
-      <span class="dot dot-brand dot-pulse"></span>
-      <span class="text-xs font-medium text-brand">PostgreSQL workspace built for teams</span>
+  <div class="relative max-w-5xl mx-auto px-5 sm:px-8 text-center">
+    <!-- Eyebrow pill -->
+    <div
+      class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border bg-surface mb-8 transition-all duration-500"
+      class:opacity-0={!visible}
+      class:translate-y-2={!visible}
+      style="border-color: var(--brand-border); background: var(--brand-subtle);"
+    >
+      <span class="w-1.5 h-1.5 rounded-full bg-brand animate-pulse"></span>
+      <span class="text-xs font-medium text-brand tracking-wide">Built for PostgreSQL teams</span>
     </div>
 
     <!-- Headline -->
-    <h1 class="text-4xl md:text-6xl font-bold text-text-primary leading-[1.1] tracking-tight mb-6 transition-all duration-700 delay-100"
-      class:opacity-0={!heroVisible} class:translate-y-4={!heroVisible}
-      style="font-family: var(--font-mono)">
-      Your database,<br />
-      <span style="color: var(--brand)">finally tamed.</span>
+    <h1
+      class="text-5xl sm:text-6xl md:text-7xl font-bold text-text-primary leading-[1.05] tracking-tight mb-7 transition-all duration-600 delay-75"
+      class:opacity-0={!visible}
+      class:translate-y-5={!visible}
+      style="font-family: var(--font-mono); letter-spacing: -0.03em;"
+    >
+      Your database<br/>
+      <span style="color: var(--brand)">finally has a home.</span>
     </h1>
 
-    <!-- Sub-headline -->
-    <p class="text-lg md:text-xl text-text-secondary max-w-2xl mx-auto mb-10 leading-relaxed transition-all duration-700 delay-200"
-      class:opacity-0={!heroVisible} class:translate-y-4={!heroVisible}>
-      Stop juggling psql, pgAdmin, and sticky notes. Calyphant gives your team one place to
-      browse data, edit schemas, run queries, and sleep knowing your backups are there.
+    <!-- Subheadline -->
+    <p
+      class="text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto mb-10 leading-relaxed transition-all duration-600 delay-150"
+      class:opacity-0={!visible}
+      class:translate-y-5={!visible}
+    >
+      Stop jumping between psql, pgAdmin, Slack threads, and sticky notes.
+      Calyphant gives your whole team one place to work with your PostgreSQL databases —
+      safely, visually, and together.
     </p>
 
     <!-- CTAs -->
-    <div class="flex flex-col sm:flex-row items-center justify-center gap-3 mb-16 transition-all duration-700 delay-300"
-      class:opacity-0={!heroVisible} class:translate-y-4={!heroVisible}>
-      <a href="/register" class="btn btn-primary btn-lg w-full sm:w-auto px-8">
+    <div
+      class="flex flex-col sm:flex-row items-center justify-center gap-3 mb-5 transition-all duration-600 delay-200"
+      class:opacity-0={!visible}
+      class:translate-y-5={!visible}
+    >
+      <a href="/register" class="btn btn-primary btn-lg px-8 w-full sm:w-auto gap-2 text-base h-11">
         Start for free
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
-      <a href="/pricing" class="btn btn-secondary btn-lg w-full sm:w-auto px-8">View pricing</a>
+      <a href="/pricing" class="btn btn-secondary btn-lg px-8 w-full sm:w-auto text-base h-11">
+        See pricing
+      </a>
     </div>
 
-    <!-- Social proof line -->
-    <p class="text-xs text-text-muted transition-all duration-700 delay-500"
-      class:opacity-0={!heroVisible}>
-      No credit card needed · Free plan forever · Works with Neon, Supabase, Railway, RDS
+    <!-- Trust note -->
+    <p
+      class="text-sm text-text-muted transition-all duration-600 delay-300"
+      class:opacity-0={!visible}
+    >
+      No credit card needed · Free plan available · Works with Neon, Supabase, Railway, RDS
     </p>
   </div>
 
-  <!-- Hero visual — fake terminal/dashboard preview -->
-  <div class="relative max-w-5xl mx-auto px-6 mt-16 transition-all duration-700 delay-500"
-    class:opacity-0={!heroVisible} class:translate-y-8={!heroVisible}>
-    <div class="card card-elevated overflow-hidden border border-border">
-      <!-- Fake window chrome -->
-      <div class="flex items-center gap-2 px-4 py-3 border-b border-border bg-surface-subtle">
-        <div class="w-3 h-3 rounded-full bg-error opacity-70"></div>
-        <div class="w-3 h-3 rounded-full bg-warning opacity-70"></div>
-        <div class="w-3 h-3 rounded-full bg-success opacity-70"></div>
-        <div class="ml-4 flex-1 max-w-xs bg-bg rounded border border-border px-3 py-1 text-xs text-text-muted font-mono">
-          app.calyphant.com/w/my-startup
+  <!-- Dashboard preview -->
+  <div
+    class="relative max-w-5xl mx-auto px-5 sm:px-8 mt-18 transition-all duration-700 delay-400"
+    class:opacity-0={!visible}
+    class:translate-y-10={!visible}
+  >
+    <!-- Glow under card -->
+    <div class="absolute -bottom-6 left-16 right-16 h-12 rounded-full pointer-events-none"
+      style="background: radial-gradient(ellipse, color-mix(in oklab, var(--brand) 25%, transparent), transparent 70%); filter: blur(12px);">
+    </div>
+
+    <div class="relative rounded-xl border border-border overflow-hidden shadow-xl bg-surface">
+      <!-- Window chrome -->
+      <div class="flex items-center gap-2 px-4 py-3 border-b border-border bg-surface-subtle/80">
+        <div class="w-2.5 h-2.5 rounded-full bg-error/70"></div>
+        <div class="w-2.5 h-2.5 rounded-full bg-warning/70"></div>
+        <div class="w-2.5 h-2.5 rounded-full bg-success/70"></div>
+        <div class="ml-3 flex-1 max-w-sm bg-bg rounded-md border border-border px-3 py-1 text-[11px] text-text-muted font-mono flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+          app.calyphant.com/w/acme-corp
+        </div>
+        <div class="ml-auto hidden sm:flex items-center gap-1.5">
+          <span class="badge badge-brand text-[10px] px-1.5 py-0.5">
+            <span class="w-1 h-1 rounded-full bg-brand mr-1 animate-pulse inline-block"></span>
+            Live
+          </span>
         </div>
       </div>
 
-      <!-- Fake dashboard layout -->
-      <div class="grid md:grid-cols-[220px_1fr] min-h-95 bg-bg">
+      <!-- App layout -->
+      <div class="grid md:grid-cols-[210px_1fr] min-h-90 bg-bg">
         <!-- Sidebar -->
-        <div class="border-r border-border p-3 hidden md:block bg-surface">
-          <div class="text-xs text-text-muted font-semibold uppercase tracking-wider px-2 py-1.5 mb-1">Connections</div>
-          <div class="nav-item nav-item-active text-xs gap-2">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>
-            production-db
-          </div>
-          <div class="nav-item text-xs gap-2">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>
-            staging-db
-          </div>
-
-          <div class="text-xs text-text-muted font-semibold uppercase tracking-wider px-2 py-1.5 mt-4 mb-1">Tables</div>
-          {#each ["users", "orders", "products", "payments"] as t, i (t)}
-            <div class="nav-item text-xs {i === 0 ? 'nav-item-active' : ''}">{t}</div>
-          {/each}
-        </div>
-
-        <!-- Main panel -->
-        <div class="p-4">
-          <!-- Mini toolbar -->
-          <div class="flex items-center gap-2 mb-4">
-            <span class="badge badge-success text-xs">
-              <span class="dot dot-success w-1.5 h-1.5"></span>
-              Live
-            </span>
-            <span class="text-xs text-text-muted font-mono">users — 14,203 rows</span>
-            <div class="ml-auto flex items-center gap-1.5">
-              <button class="btn btn-secondary btn-sm text-xs">Filter</button>
-              <button class="btn btn-primary btn-sm text-xs">+ New row</button>
+        <div class="border-r border-border bg-surface hidden md:flex flex-col">
+          <!-- Workspace header -->
+          <div class="px-3 py-3 border-b border-border">
+            <div class="flex items-center gap-2 px-2 py-1.5 rounded-md bg-surface-subtle">
+              <div class="w-5 h-5 rounded bg-brand flex items-center justify-center shrink-0">
+                <span class="text-[9px] font-bold text-white">AC</span>
+              </div>
+              <span class="text-xs font-medium text-text-primary truncate">acme-corp</span>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" class="ml-auto shrink-0 text-text-muted"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </div>
           </div>
 
-          <!-- Fake data table -->
+          <!-- Nav -->
+          <div class="p-2 flex-1">
+            <p class="text-[9px] font-semibold text-text-muted uppercase tracking-widest px-2 py-1.5">Connections</p>
+            <div class="nav-item nav-item-active text-xs gap-2 mb-0.5">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.2"/><circle cx="6" cy="6" r="1.5" fill="currentColor"/></svg>
+              production-db
+            </div>
+            <div class="nav-item text-xs gap-2 opacity-60">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.2"/><circle cx="6" cy="6" r="1.5" fill="currentColor"/></svg>
+              staging-db
+            </div>
+            <div class="nav-item text-xs gap-2 opacity-40">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.2"/><circle cx="6" cy="6" r="1.5" fill="currentColor"/></svg>
+              dev-local
+            </div>
+
+            <p class="text-[9px] font-semibold text-text-muted uppercase tracking-widest px-2 py-1.5 mt-3">Tables</p>
+            {#each [["users", true], ["orders", false], ["products", false], ["payments", false], ["sessions", false]] as [t, active] (t)}
+              <div class="nav-item text-xs gap-2 {active ? 'nav-item-active' : ''}">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><rect x="0.5" y="0.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="0.8"/><path d="M0.5 3.5h9" stroke="currentColor" stroke-width="0.8"/></svg>
+                {t}
+              </div>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Main content -->
+        <div class="p-4 flex flex-col gap-3">
+          <!-- Toolbar -->
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm font-semibold text-text-primary" style="font-family: var(--font-mono)">users</span>
+              <span class="text-text-muted text-xs">—</span>
+              <span class="text-text-muted text-xs">14,203 rows</span>
+            </div>
+            <div class="ml-auto flex items-center gap-1.5">
+              <button class="btn btn-secondary btn-sm text-xs h-7">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1 3h10M3 6h6M5 9h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                Filter
+              </button>
+              <button class="btn btn-primary btn-sm text-xs h-7">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                New row
+              </button>
+            </div>
+          </div>
+
+          <!-- Table -->
           <div class="border border-border rounded-lg overflow-hidden text-xs">
             <table class="w-full">
               <thead>
-                <tr class="bg-surface-subtle border-b border-border">
-                  {#each ["id", "email", "name", "plan", "created_at"] as col (col)}
-                    <th class="text-left px-3 py-2 text-text-muted font-medium uppercase tracking-wide text-[10px] whitespace-nowrap">{col}</th>
+                <tr class="bg-surface-subtle/80 border-b border-border">
+                  {#each ["id", "email", "full_name", "plan", "created_at"] as col (col)}
+                    <th class="text-left px-3 py-2 text-[10px] font-semibold text-text-muted uppercase tracking-wider whitespace-nowrap" style="font-family: var(--font-mono)">{col}</th>
                   {/each}
                 </tr>
               </thead>
               <tbody>
                 {#each [
-                  ["1", "ada@example.com", "Ada Okonkwo", "builder", "2024-01-15"],
-                  ["2", "kelechi@wov.io", "Kelechi M.", "team", "2024-01-18"],
-                  ["3", "temi@payvise.co", "Temi Adeyemi", "explorer", "2024-01-22"],
-                ] as row (row[0])}
-                  <tr class="border-b border-border last:border-0 hover:bg-surface-subtle transition-colors">
-                    <td class="px-3 py-2 text-text-muted font-mono">{row[0]}</td>
+                  ["001", "ada@fintrac.ng", "Ada Okonkwo", "builder", "2024-11-12"],
+                  ["002", "kelechi@wov.io", "Kelechi Menakaya", "team", "2024-11-18"],
+                  ["003", "temi@payvise.co", "Temi Adeyemi", "explorer", "2024-11-22"],
+                ] as row, i (row[0])}
+                  <tr class="border-b border-border last:border-0 hover:bg-surface-subtle/50 transition-colors" class:bg-brand-subtle={i === 0} class:border-brand-border={i === 0}>
+                    <td class="px-3 py-2 font-mono text-text-muted">{row[0]}</td>
                     <td class="px-3 py-2 text-brand">{row[1]}</td>
-                    <td class="px-3 py-2 text-text-primary">{row[2]}</td>
+                    <td class="px-3 py-2 text-text-primary font-medium">{row[2]}</td>
                     <td class="px-3 py-2">
-                      <span class="badge {row[3] === 'team' ? 'badge-brand' : row[3] === 'builder' ? 'badge-success' : 'badge-neutral'} text-[10px]">{row[3]}</span>
+                      <span class="badge text-[10px] py-0 {row[3] === 'team' ? 'badge-brand' : row[3] === 'builder' ? 'badge-success' : 'badge-neutral'}">{row[3]}</span>
                     </td>
-                    <td class="px-3 py-2 text-text-muted font-mono">{row[4]}</td>
+                    <td class="px-3 py-2 font-mono text-text-muted">{row[4]}</td>
                   </tr>
                 {/each}
               </tbody>
             </table>
           </div>
+
+          <!-- Pagination hint -->
+          <div class="flex items-center justify-between text-[10px] text-text-muted px-1">
+            <span>Showing 1–3 of 14,203</span>
+            <div class="flex items-center gap-1.5">
+              <button class="btn btn-ghost text-[10px] h-5 px-2 opacity-40">← Prev</button>
+              <button class="btn btn-ghost text-[10px] h-5 px-2">Next →</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
-
-    <!-- Subtle shadow beneath -->
-    <div class="absolute -bottom-4 left-8 right-8 h-8 bg-brand/10 blur-xl rounded-full pointer-events-none"></div>
   </div>
 </section>
 
-<!-- LOGOS / TRUST BAR -->
-<section class="border-y border-border py-8 bg-surface-subtle">
-  <div class="max-w-4xl mx-auto px-6 text-center">
-    <p class="text-xs text-text-muted uppercase tracking-wider mb-6">Works with every major PostgreSQL host</p>
-    <div class="flex flex-wrap items-center justify-center gap-6 md:gap-10">
-      {#each ["Neon", "Supabase", "Railway", "Render", "AWS RDS", "Google Cloud SQL"] as provider (provider)}
-        <span class="text-sm font-semibold text-text-muted opacity-60" style="font-family: var(--font-mono)">{provider}</span>
+<!-- ═══════════════════════════════════════════
+     TRUSTED BY / INTEGRATIONS
+════════════════════════════════════════════ -->
+<section class="border-y border-border/60 py-7 bg-surface-subtle/50">
+  <div class="max-w-4xl mx-auto px-5 sm:px-8">
+    <p class="text-[11px] text-text-muted uppercase tracking-widest text-center mb-6 font-semibold">Works with your existing PostgreSQL setup</p>
+    <div class="flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
+      {#each ["Neon", "Supabase", "Railway", "Render", "AWS RDS", "Google Cloud SQL", "Azure"] as provider (provider)}
+        <span class="text-sm font-medium text-text-muted/50 tracking-tight" style="font-family: var(--font-mono)">{provider}</span>
       {/each}
     </div>
   </div>
 </section>
 
-<!-- PROBLEM SECTION -->
-<section class="py-20 md:py-28">
-  <div class="max-w-4xl mx-auto px-6">
-    <div class="max-w-2xl mx-auto text-center mb-16">
-      <h2 class="text-3xl md:text-4xl font-bold text-text-primary tracking-tight mb-4" style="font-family: var(--font-mono)">
-        Managing a PostgreSQL database shouldn't feel like this.
-      </h2>
-      <p class="text-text-secondary text-lg">
-        If any of these sound familiar, you're in the right place.
-      </p>
-    </div>
-
-    <div class="grid md:grid-cols-3 gap-6">
-      {#each [
-        { icon: "😬", text: "Someone ran an ALTER TABLE on production at 2am and nobody else knew until things broke." },
-        { icon: "🔍", text: "You can't remember which migration is which because they're all called 'fix_stuff.sql'." },
-        { icon: "📢", text: "Your team asks you for every little data thing because they don't have safe access." },
-        { icon: "🐢", text: "That one query is slow. You know it's slow. But finding out why takes a whole afternoon." },
-        { icon: "🤞", text: "Backups exist. Probably. You haven't actually tested restoring one in a while." },
-        { icon: "🗓️", text: "Schema drift between staging and production. Again." },
-      ] as pain (pain.icon)}
-        <div class="panel-subtle p-5 rounded-xl border border-border">
-          <div class="text-2xl mb-3">{pain.icon}</div>
-          <p class="text-sm text-text-secondary leading-relaxed">{pain.text}</p>
+<!-- ═══════════════════════════════════════════
+     PROBLEM → SOLUTION
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32">
+  <div class="max-w-5xl mx-auto px-5 sm:px-8">
+    <div class="grid md:grid-cols-2 gap-12 md:gap-20 items-center">
+      <!-- Problem side -->
+      <div>
+        <span class="text-[11px] font-semibold text-text-muted uppercase tracking-widest mb-3 block">Sound familiar?</span>
+        <h2 class="text-3xl md:text-4xl font-bold text-text-primary tracking-tight mb-8 leading-tight" style="font-family: var(--font-mono)">
+          Managing databases<br/> without a system is<br/> <span style="color: var(--error)">exhausting.</span>
+        </h2>
+        <div class="flex flex-col gap-4">
+          {#each [
+            "Someone ran ALTER TABLE on production and nobody noticed until users complained.",
+            "You can't roll back because there's no migration history. Just vibes.",
+            "Your DBA is a bottleneck because nobody else has safe access.",
+            "You have backups. Probably. You haven't tested restoring one in months.",
+            "Schema in staging is different from production and nobody knows why.",
+          ] as pain (pain)}
+            <div class="flex items-start gap-3">
+              <div class="w-5 h-5 rounded-full border border-error/30 bg-error-subtle flex items-center justify-center shrink-0 mt-0.5">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2L2 8" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>
+              </div>
+              <p class="text-sm text-text-secondary leading-relaxed">{pain}</p>
+            </div>
+          {/each}
         </div>
-      {/each}
-    </div>
-  </div>
-</section>
+      </div>
 
-<!-- FEATURES -->
-<section class="py-20 md:py-28 bg-surface-subtle border-y border-border" id="features">
-  <div class="max-w-5xl mx-auto px-6">
-    <div class="max-w-2xl mx-auto text-center mb-16">
-      <span class="badge badge-brand mb-4">What you get</span>
-      <h2 class="text-3xl md:text-4xl font-bold text-text-primary tracking-tight mb-4" style="font-family: var(--font-mono)">
-        Everything your database team needs
-      </h2>
-      <p class="text-text-secondary text-lg">
-        One workspace. No more tab soup.
-      </p>
-    </div>
-
-    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-      {#each features as feat (feat.title)}
-        <div class="card p-5 hover:shadow-md transition-shadow group">
-          <div class="w-9 h-9 rounded-lg bg-brand-subtle flex items-center justify-center text-brand mb-4 group-hover:scale-110 transition-transform">
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html feat.icon}
-          </div>
-          <h3 class="font-semibold text-text-primary mb-2">{feat.title}</h3>
-          <p class="text-sm text-text-secondary leading-relaxed">{feat.desc}</p>
+      <!-- Solution side -->
+      <div>
+        <span class="text-[11px] font-semibold text-brand uppercase tracking-widest mb-3 block">How Calyphant fixes it</span>
+        <h2 class="text-3xl md:text-4xl font-bold text-text-primary tracking-tight mb-8 leading-tight" style="font-family: var(--font-mono)">
+          One workspace.<br/> Every change tracked.<br/> <span style="color: var(--success)">Always safe.</span>
+        </h2>
+        <div class="flex flex-col gap-4">
+          {#each [
+            "Every schema change creates a migration file. You see the SQL before it runs.",
+            "Roll back any migration with one click. Full history, always.",
+            "Your whole team gets access with roles that match what they actually need.",
+            "Automated backups run on a schedule. Restore specific tables, specific rows.",
+            "Schema diff tool shows exactly what's different between environments.",
+          ] as benefit (benefit)}
+            <div class="flex items-start gap-3">
+              <div class="w-5 h-5 rounded-full border bg-success-subtle flex items-center justify-center shrink-0 mt-0.5" style="border-color: var(--success-border)">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 5l2.5 2.5L8 2.5" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <p class="text-sm text-text-secondary leading-relaxed">{benefit}</p>
+            </div>
+          {/each}
         </div>
-      {/each}
+      </div>
     </div>
   </div>
 </section>
 
-<!-- HOW IT WORKS -->
-<section class="py-20 md:py-28" id="how-it-works">
-  <div class="max-w-4xl mx-auto px-6">
-    <div class="max-w-2xl mx-auto text-center mb-16">
-      <span class="badge badge-neutral mb-4">Simple by design</span>
-      <h2 class="text-3xl md:text-4xl font-bold text-text-primary tracking-tight mb-4" style="font-family: var(--font-mono)">
-        Up in minutes, not days
-      </h2>
-    </div>
-
-    <div class="grid md:grid-cols-3 gap-8 md:gap-12 relative">
-      <!-- Connecting line on desktop -->
-      <div class="hidden md:block absolute top-8 left-[calc(16.67%+1rem)] right-[calc(16.67%+1rem)] h-px bg-border"></div>
-
-      {#each works as item (item.step)}
-        <div class="flex flex-col items-center text-center">
-          <div class="w-14 h-14 rounded-2xl border-2 border-brand bg-brand-subtle flex items-center justify-center mb-5 relative z-10">
-            <span class="text-brand font-bold text-sm" style="font-family: var(--font-mono)">{item.step}</span>
-          </div>
-          <h3 class="font-semibold text-text-primary mb-3">{item.title}</h3>
-          <p class="text-sm text-text-secondary leading-relaxed">{item.desc}</p>
-        </div>
-      {/each}
-    </div>
-  </div>
-</section>
-
-<!-- TESTIMONIALS -->
-<section class="py-20 md:py-28 bg-surface-subtle border-y border-border">
-  <div class="max-w-5xl mx-auto px-6">
+<!-- ═══════════════════════════════════════════
+     FEATURES
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32 bg-surface-subtle/50 border-y border-border/60" id="features">
+  <div class="max-w-5xl mx-auto px-5 sm:px-8">
     <div class="max-w-xl mx-auto text-center mb-16">
-      <h2 class="text-3xl font-bold text-text-primary tracking-tight mb-3" style="font-family: var(--font-mono)">
-        Teams that switched don't go back
+      <span class="text-[11px] font-semibold text-text-muted uppercase tracking-widest mb-3 block">Everything in one place</span>
+      <h2 class="text-4xl md:text-5xl font-bold text-text-primary tracking-tight leading-tight" style="font-family: var(--font-mono)">
+        The full toolkit,<br/>not a feature list.
+      </h2>
+      <p class="text-text-secondary mt-4 text-lg">
+        Every tool you need to work with your database confidently — built to work together.
+      </p>
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {#each features as feat (feat.title)}
+        <div class="bg-surface rounded-xl border border-border p-5 hover:border-brand/40 hover:shadow-md transition-all duration-200 group flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <div class="w-9 h-9 rounded-lg bg-brand-subtle text-brand flex items-center justify-center group-hover:scale-110 transition-transform duration-200">
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html feat.icon}
+            </div>
+            <span class="text-[10px] font-semibold text-text-muted bg-surface-subtle px-2 py-0.5 rounded-full border border-border tracking-wide">{feat.tag}</span>
+          </div>
+          <div>
+            <h3 class="font-semibold text-text-primary mb-2 text-[15px]">{feat.title}</h3>
+            <p class="text-sm text-text-secondary leading-relaxed">{feat.desc}</p>
+          </div>
+        </div>
+      {/each}
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     HOW IT WORKS
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32" id="how-it-works">
+  <div class="max-w-4xl mx-auto px-5 sm:px-8">
+    <div class="max-w-xl text-center mx-auto mb-16">
+      <span class="text-[11px] font-semibold text-text-muted uppercase tracking-widest mb-3 block">Setup takes minutes</span>
+      <h2 class="text-4xl md:text-5xl font-bold text-text-primary tracking-tight leading-tight" style="font-family: var(--font-mono)">
+        From zero to<br/>working in 3 steps.
+      </h2>
+    </div>
+
+    <div class="flex flex-col gap-4">
+      {#each steps as step, i (step.num)}
+        <div class="flex gap-6 items-start group">
+          <div class="flex flex-col items-center shrink-0">
+            <div class="w-10 h-10 rounded-xl border-2 border-brand bg-brand-subtle text-brand font-bold text-sm flex items-center justify-center shrink-0" style="font-family: var(--font-mono)">
+              {step.num}
+            </div>
+            {#if i < steps.length - 1}
+              <div class="w-px flex-1 min-h-12 mt-2 bg-linear-to-b from-brand/30 to-transparent"></div>
+            {/if}
+          </div>
+          <div class="pb-8 flex-1">
+            <h3 class="font-semibold text-text-primary text-lg mb-2">{step.title}</h3>
+            <p class="text-text-secondary text-sm leading-relaxed mb-3">{step.desc}</p>
+            {#if step.code}
+              <div class="bg-surface-subtle border border-border rounded-lg px-4 py-2.5 inline-block">
+                <code class="text-xs text-brand" style="font-family: var(--font-mono)">{step.code}</code>
+              </div>
+            {/if}
+          </div>
+        </div>
+      {/each}
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     TESTIMONIALS
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32 border-y border-border/60 bg-surface-subtle/50">
+  <div class="max-w-5xl mx-auto px-5 sm:px-8">
+    <div class="text-center mb-14">
+      <h2 class="text-4xl font-bold text-text-primary tracking-tight" style="font-family: var(--font-mono)">
+        Teams that switched<br/>don't go back.
       </h2>
     </div>
 
     <div class="grid md:grid-cols-3 gap-5">
       {#each testimonials as t (t.name)}
-        <div class="card p-6 flex flex-col gap-4">
+        <div class="bg-surface rounded-xl border border-border p-6 flex flex-col gap-5 hover:border-border-strong transition-colors">
           <!-- Stars -->
-          <div class="flex gap-0.5">
-            {#each Array(5) as _, starIndex (starIndex)}
+          <div class="flex gap-1">
+            {#each { length: 5 } as _, s (s)}
               <svg width="14" height="14" viewBox="0 0 14 14" fill="#f59e0b"><path d="M7 1l1.8 3.6L13 5.3l-3 2.9.7 4.1L7 10.4 3.3 12.3 4 8.2 1 5.3l4.2-.7L7 1z"/></svg>
             {/each}
           </div>
@@ -373,13 +563,13 @@
             "{t.quote}"
           </blockquote>
 
-          <div class="flex items-center gap-3 pt-2 border-t border-border">
-            <div class="w-8 h-8 rounded-full bg-brand-subtle flex items-center justify-center text-brand text-xs font-bold">
-              {t.avatar}
+          <div class="flex items-center gap-3 pt-3 border-t border-border">
+            <div class="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0" style="background: {t.color}">
+              {t.initials}
             </div>
             <div>
-              <p class="text-sm font-medium text-text-primary">{t.name}</p>
-              <p class="text-xs text-text-muted">{t.role} · {t.co}</p>
+              <p class="text-sm font-semibold text-text-primary">{t.name}</p>
+              <p class="text-xs text-text-muted">{t.role} · {t.company}</p>
             </div>
           </div>
         </div>
@@ -388,30 +578,86 @@
   </div>
 </section>
 
-<!-- FAQ -->
-<section class="py-20 md:py-28">
-  <div class="max-w-2xl mx-auto px-6">
-    <h2 class="text-3xl font-bold text-text-primary tracking-tight text-center mb-12" style="font-family: var(--font-mono)">
-      Common questions
+<!-- ═══════════════════════════════════════════
+     PRICING TEASER
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32">
+  <div class="max-w-5xl mx-auto px-5 sm:px-8">
+    <div class="text-center mb-14">
+      <span class="text-[11px] font-semibold text-text-muted uppercase tracking-widest mb-3 block">No surprises</span>
+      <h2 class="text-4xl md:text-5xl font-bold text-text-primary tracking-tight" style="font-family: var(--font-mono)">
+        Simple pricing.
+      </h2>
+      <p class="text-text-secondary mt-3 text-lg">Start free. Upgrade when your team grows.</p>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-5">
+      {#each pricingTiers as tier (tier.name)}
+        <div class="rounded-xl border p-6 flex flex-col gap-5 relative transition-all duration-200 {tier.highlight ? 'border-brand shadow-lg' : 'border-border bg-surface hover:border-border-strong'}">
+          {#if tier.highlight}
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+              <span class="badge badge-brand text-[10px] px-3 py-1 h-auto">Most popular</span>
+            </div>
+          {/if}
+
+          <div>
+            <p class="text-sm font-semibold text-text-secondary mb-1">{tier.name}</p>
+            <div class="flex items-baseline gap-1.5 mb-1">
+              <span class="text-3xl font-bold text-text-primary" style="font-family: var(--font-mono)">{tier.price}</span>
+              <span class="text-text-muted text-sm">{tier.priceNote}</span>
+            </div>
+            {#if tier.priceUSD}
+              <p class="text-xs text-text-muted">or {tier.priceUSD}/mo in USD</p>
+            {/if}
+            <p class="text-sm text-text-secondary mt-3">{tier.desc}</p>
+          </div>
+
+          <div class="flex flex-col gap-2.5 flex-1">
+            {#each tier.features as feat (feat)}
+              <div class="flex items-start gap-2.5">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="mt-0.5 shrink-0 text-success"><path d="M2 7l3.5 3.5L12 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="text-sm text-text-secondary">{feat}</span>
+              </div>
+            {/each}
+          </div>
+
+          <a href={tier.href} class="btn w-full justify-center {tier.highlight ? 'btn-primary' : 'btn-secondary'} btn-sm h-9 mt-2">
+            {tier.cta}
+          </a>
+        </div>
+      {/each}
+    </div>
+
+    <p class="text-center text-sm text-text-muted mt-8">
+      Enterprise plan available with custom limits. <a href="mailto:hello@calyphant.com" class="text-brand hover:underline">Contact us.</a>
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     FAQ
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32 border-t border-border/60 bg-surface-subtle/50">
+  <div class="max-w-2xl mx-auto px-5 sm:px-8">
+    <h2 class="text-4xl font-bold text-text-primary tracking-tight text-center mb-14" style="font-family: var(--font-mono)">
+      Questions people ask.
     </h2>
 
     <div class="flex flex-col gap-3">
       {#each faqs as faq, i (faq.q)}
-        <div class="card overflow-hidden">
+        <div class="bg-surface rounded-xl border border-border overflow-hidden transition-all duration-200 {openFaq === i ? 'border-brand/40' : ''}">
           <button
-            class="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-surface-subtle transition-colors"
+            class="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-surface-subtle/50 transition-colors"
             onclick={() => (openFaq = openFaq === i ? null : i)}
           >
             <span class="font-medium text-text-primary text-sm">{faq.q}</span>
             <svg
               width="16" height="16" viewBox="0 0 16 16" fill="none"
-              class="shrink-0 text-text-muted transition-transform duration-200"
-              class:rotate-45={openFaq === i}
+              class="shrink-0 text-text-muted transition-transform duration-200 {openFaq === i ? 'rotate-45' : ''}"
             >
               <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
           </button>
-
           {#if openFaq === i}
             <div class="px-5 pb-5 text-sm text-text-secondary leading-relaxed border-t border-border pt-4">
               {faq.a}
@@ -423,39 +669,49 @@
   </div>
 </section>
 
-<!-- FINAL CTA -->
-<section class="py-20 md:py-28 bg-surface-subtle border-t border-border">
-  <div class="max-w-3xl mx-auto px-6 text-center">
-    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-success-border bg-success-subtle mb-6">
-      <span class="dot dot-success dot-pulse"></span>
-      <span class="text-xs font-medium text-success">Free forever plan available</span>
+<!-- ═══════════════════════════════════════════
+     FINAL CTA
+════════════════════════════════════════════ -->
+<section class="py-24 md:py-32 border-t border-border/60 relative overflow-hidden">
+  <!-- Glow -->
+  <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+    <div class="w-150 h-100 rounded-full"
+      style="background: radial-gradient(ellipse, color-mix(in oklab, var(--brand) 10%, transparent) 0%, transparent 70%); filter: blur(40px);">
+    </div>
+  </div>
+
+  <div class="relative max-w-3xl mx-auto px-5 sm:px-8 text-center">
+    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border mb-7" style="border-color: var(--success-border); background: var(--success-subtle);">
+      <span class="w-1.5 h-1.5 rounded-full bg-success animate-pulse"></span>
+      <span class="text-xs font-medium text-success">Free plan available — no card needed</span>
     </div>
 
-    <h2 class="text-3xl md:text-5xl font-bold text-text-primary tracking-tight mb-5" style="font-family: var(--font-mono)">
-      Ready to actually enjoy<br />working with your database?
+    <h2 class="text-4xl md:text-6xl font-bold text-text-primary tracking-tight mb-6 leading-tight" style="font-family: var(--font-mono)">
+      Ready to actually enjoy<br/>
+      <span style="color: var(--brand)">working with your database?</span>
     </h2>
 
-    <p class="text-lg text-text-secondary mb-10 leading-relaxed">
-      Connect your first database in under two minutes.<br />
-      No credit card. No complicated setup. Just plug in and go.
+    <p class="text-lg text-text-secondary mb-10 leading-relaxed max-w-xl mx-auto">
+      Connect your first database in under two minutes. No complicated setup,
+      no onboarding calls, no surprises.
     </p>
 
     <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
-      <a href="/register" class="btn btn-primary btn-lg px-10 w-full sm:w-auto">
-        Create free account
+      <a href="/register" class="btn btn-primary btn-lg px-10 w-full sm:w-auto text-base h-11">
+        Create your free account
       </a>
-      <a href="/login" class="btn btn-secondary btn-lg px-8 w-full sm:w-auto">I already have an account</a>
+      <a href="/login" class="btn btn-secondary btn-lg px-8 w-full sm:w-auto text-base h-11">
+        I already have an account
+      </a>
     </div>
   </div>
 </section>
 
 <style>
-  .rotate-45 {
-    transform: rotate(45deg);
-  }
+  .rotate-45 { transform: rotate(45deg); }
+  .mt-18 { margin-top: 4.5rem; }
 
   :global(.transition-all) {
-    transition-property: all;
     transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 </style>
