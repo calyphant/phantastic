@@ -500,7 +500,7 @@
       <h3 class="tips-title">Tips for better SQL</h3>
       <ul class="tips-list">
         <li>Mention exact table or column names if you know them</li>
-        <li>Say "last 30 days" or "since 2024" for time filters</li>
+        <li>Say "last 30 days" or "since 2025" for time filters</li>
         <li>Ask for JOINs, GROUP BY, or window functions explicitly</li>
         <li>Add "as a CTE" or "as a view" to shape the output</li>
       </ul>
