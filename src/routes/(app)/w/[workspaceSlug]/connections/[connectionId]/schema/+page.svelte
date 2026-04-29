@@ -584,12 +584,16 @@
 
   onMount(() => {
     loadTables();
+    if (typeof window === "undefined") return;
+
     // Listen for broadcast from parent layout
     window.addEventListener("calyphant:schema_changed", handleSchemaChanged);
   });
 
   onDestroy(() => {
     if (debounceTimer) clearTimeout(debounceTimer);
+    if (typeof window === "undefined") return;
+
     window.removeEventListener("calyphant:schema_changed", handleSchemaChanged);
   });
 </script>

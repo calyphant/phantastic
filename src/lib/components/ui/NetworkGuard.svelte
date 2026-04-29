@@ -14,6 +14,7 @@
     - Manual retry with preserved in-flight state
 -->
 <script lang="ts">
+  import { browser } from '$app/environment';
   import { onMount, onDestroy } from 'svelte';
   import type { Snippet } from 'svelte';
 
@@ -86,15 +87,19 @@
   }
 
   onMount(() => {
+    if (!browser) return;
+
     if (!navigator.onLine) goOffline('offline');
     window.addEventListener('offline', handleOfflineEvent);
-    window.addEventListener('online',  handleOnlineEvent);
+    window.addEventListener('online', handleOnlineEvent);
   });
 
   onDestroy(() => {
     stopDots();
+
+    if (!browser) return;
     window.removeEventListener('offline', handleOfflineEvent);
-    window.removeEventListener('online',  handleOnlineEvent);
+    window.removeEventListener('online', handleOnlineEvent);
   });
 
   const dots = $derived('•'.repeat(dotCount + 1).padEnd(4, ' '));
