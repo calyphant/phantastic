@@ -7,6 +7,9 @@ import type {
   ApiError,
   ResponseMeta,
   SseChunkEvent,
+  AiTaskRequest,
+  AiTaskResponse,
+  AiTaskStreamOptions,
 } from "../types";
 
 function hasType(event: SseChunkEvent): event is Extract<SseChunkEvent, { type: string }> {
@@ -18,6 +21,7 @@ function hasError(
 ): event is { type: "error"; error: string } | { error: string } {
   return "error" in event;
 }
+
 
 const RECOMMENDED_SSE_HEADERS = [
   { key: "cache-control", expected: "no-cache" },
@@ -84,9 +88,39 @@ export class AiApi {
     }>(`/ai/${connectionId}/optimize`, { method: "POST", body });
   }
 
+  task(connectionId: string, body: AiTaskRequest) {
+    return this.client.request<AiTaskResponse>(`/ai/${connectionId}/task`, { method: "POST", body });
+  }
+
+  taskStream(
+    connectionId: string,
+    body: AiTaskRequest,
+    options: AiTaskStreamOptions = {}
+  ): Promise<AiStreamResult> {
+    if (options.strictContractVersion && body.contract_version !== "ai.v1") {
+      return Promise.resolve({
+        ok: false,
+        level: "error",
+        error: {
+          error: `Unsupported AI contract version '${body.contract_version}'.`,
+          code: "VALIDATION_ERROR",
+          detail: { expected: "ai.v1", received: body.contract_version },
+        },
+        meta: {
+          status: 422,
+          contentType: "application/json",
+          headers: new Headers(),
+        },
+      });
+    }
+
+    return this.aiStream(`/ai/${connectionId}/task`, body, options);
+  }
+
+
   private async aiStream(
     path: string,
-    body: { natural_language?: string; sql?: string; use_thinking_model?: boolean },
+    body: unknown,
     options: AiStreamOptions
   ): Promise<AiStreamResult> {
     const response = await this.client.requestRaw(path, {
