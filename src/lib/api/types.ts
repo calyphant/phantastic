@@ -129,6 +129,84 @@ export type SqlStatementType =
   | "ddl"
   | "unknown";
 
+
+
+export type AiTask =
+  | "query_explain"
+  | "query_optimize"
+  | "table_explain"
+  | "schema_assist"
+  | "result_analyze"
+  | "error_fix";
+
+export type AiSurface = "query" | "table" | "schema" | "results" | "error" | "unknown";
+
+export interface AiTaskSafety {
+  mode: "read_only_assistant";
+  allow_execution: false;
+  allow_destructive_sql: false;
+}
+
+export interface AiTaskContext {
+  sql?: string;
+  schema_snapshot?: Record<string, unknown>;
+  table_profile?: Record<string, unknown>;
+  sample_rows?: unknown[];
+  execution_plan?: Record<string, unknown>;
+  runtime_metrics?: Record<string, unknown>;
+  error_payload?: Record<string, unknown>;
+  user_constraints?: Record<string, unknown>;
+}
+
+export interface AiTaskRequest {
+  contract_version: "ai.v1";
+  task: AiTask;
+  intent: string;
+  context: AiTaskContext;
+  safety: AiTaskSafety;
+  use_thinking_model?: boolean;
+}
+
+export interface AiTaskResponseMeta {
+  model_used?: string;
+  request_id?: string;
+  latency_ms?: number;
+  workspace_id?: string;
+  connection_id?: string;
+  context_bytes?: number;
+  task?: AiTask;
+  surface?: AiSurface;
+  parity_metric_key?: string;
+  [key: string]: unknown;
+}
+
+export interface AiTaskResponse {
+  contract_version: "ai.v1";
+  task: AiTask;
+  summary: string;
+  analysis?: string;
+  evidence?: unknown[];
+  warnings?: string[];
+  assumptions?: string[];
+  suggested_actions?: Array<Record<string, unknown>>;
+  confidence?: {
+    level?: MessageLevel | "low" | "medium" | "high";
+    reason?: string;
+    [key: string]: unknown;
+  };
+  safety?: {
+    execution_performed?: boolean;
+    destructive_possible?: boolean;
+    [key: string]: unknown;
+  };
+  meta?: AiTaskResponseMeta;
+  [key: string]: unknown;
+}
+
+export interface AiTaskStreamOptions extends AiStreamOptions {
+  strictContractVersion?: boolean;
+}
+
 export interface ExplainEligibility {
   statementType: SqlStatementType;
   isDmlExplainable: boolean;
