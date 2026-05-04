@@ -320,7 +320,8 @@ export type CloudProvider =
   | "google_cloud_sql"
   | "azure"
   | "local"
-  | "unknown";
+  | "unknown"
+  | (string & {});
 
 export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "error" | (string & {});
 
