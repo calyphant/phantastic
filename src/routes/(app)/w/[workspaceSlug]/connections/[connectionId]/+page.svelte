@@ -166,9 +166,9 @@
       google_cloud_sql: "Google Cloud SQL",
       azure: "Azure Database",
       local: "Local / Self-hosted",
-      unknown: "PostgreSQL",
+      unknown: "Managed / Custom PostgreSQL",
     };
-    return labels[p] ?? "PostgreSQL";
+    return labels[p] ?? "Managed / Custom PostgreSQL";
   }
 
   function pgMajor(version: string): string {

@@ -201,6 +201,24 @@
 
   const cloudProvider = $derived(testResult?.cloud_provider ?? null);
   const wasSleeping = $derived(testResult?.was_sleeping ?? false);
+  const providerLabels: Record<string, string> = {
+    neon: "Neon",
+    supabase: "Supabase",
+    railway: "Railway",
+    render: "Render",
+    aws_rds: "AWS RDS",
+    google_cloud_sql: "Google Cloud SQL",
+    azure: "Azure Database",
+    local: "Local / Self-hosted",
+    unknown: "Managed / Custom PostgreSQL",
+  };
+  const cloudProviderLabel = $derived(
+    cloudProvider ? (providerLabels[cloudProvider] ?? "Managed / Custom PostgreSQL") : null
+  );
+  const showUnknownProviderHint = $derived(
+    testResult?.success === true
+      && (!cloudProvider || cloudProvider === "unknown" || !(cloudProvider in providerLabels))
+  );
 </script>
 
 <svelte:head>
@@ -340,13 +358,18 @@
                   {pgVersion}
                 </span>
               {/if}
-              {#if cloudProvider && cloudProvider !== "unknown"}
-                <span class="meta-chip">{cloudProvider.replace("_", " ")}</span>
+              {#if cloudProviderLabel}
+                <span class="meta-chip">{cloudProviderLabel}</span>
               {/if}
               {#if isReadOnly}
                 <span class="meta-chip meta-chip--warn">read-only role</span>
               {/if}
             </div>
+            {#if showUnknownProviderHint}
+              <p class="test-result__info">
+                Connected successfully. Provider could not be auto-identified (custom DNS or private routing).
+              </p>
+            {/if}
             {#if isReadOnly}
               <p class="test-result__warning">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">

@@ -123,9 +123,9 @@
     const labels: Record<string, string> = {
       neon: "Neon", supabase: "Supabase", railway: "Railway", render: "Render",
       aws_rds: "AWS RDS", google_cloud_sql: "Cloud SQL", azure: "Azure",
-      local: "Local", unknown: "PostgreSQL",
+      local: "Local", unknown: "Managed / Custom PostgreSQL",
     };
-    return labels[provider] ?? "PostgreSQL";
+    return labels[provider] ?? "Managed / Custom PostgreSQL";
   }
 
   function pgShort(version: string): string {
