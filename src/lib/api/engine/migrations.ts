@@ -1,5 +1,12 @@
 import type { ApiClient } from "../client";
-import type { ApiFailure, ApiResult, Migration, MigrationConflictReport } from "../types";
+import type {
+  ApiFailure,
+  ApiResult,
+  Migration,
+  MigrationConflictReport,
+  MigrationStatusLabel,
+  MigrationTimelineState,
+} from "../types";
 
 export interface MigrationListQuery {
   applied?: boolean;
@@ -175,8 +182,44 @@ export class MigrationsApi {
 
   classifyMigrationState(migration: Migration): "success" | "warning" | "error" {
     if (migration.error) return "error";
-    if (!migration.syntax_valid || migration.has_conflict) return "warning";
+    if (
+      !migration.syntax_valid ||
+      migration.has_conflict ||
+      this.timelineState(migration) === "pending_archived"
+    ) {
+      return "warning";
+    }
     return "success";
+  }
+
+  timelineState(migration: Migration): MigrationTimelineState {
+    switch (migration.status_label) {
+      case "Active/Applied":
+        return "applied_active";
+      case "Unapplied/Active":
+        return "pending_active";
+      case "Archived/Orphaned":
+        return "pending_archived";
+      default:
+        return this.inferTimelineState(migration.applied, migration.status_label);
+    }
+  }
+
+  canApply(migration: Migration): boolean {
+    return this.timelineState(migration) === "pending_active";
+  }
+
+  shouldDisplayInApplyQueue(migration: Migration): boolean {
+    return this.canApply(migration);
+  }
+
+  private inferTimelineState(
+    applied: boolean,
+    statusLabel?: MigrationStatusLabel | null
+  ): MigrationTimelineState {
+    if (applied) return "applied_active";
+    if (statusLabel === "Archived/Orphaned") return "pending_archived";
+    return "pending_active";
   }
 
   private normalizeListQuery(query?: MigrationListQuery): MigrationListQuery | undefined {
