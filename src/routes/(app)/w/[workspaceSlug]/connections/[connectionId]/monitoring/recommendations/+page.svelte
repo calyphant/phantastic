@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
   const conn   = $derived($page.data?.connection);
@@ -40,6 +41,12 @@
   let expandedIdx   = $state<number | null>(null);
   let labelInputs   = $state<Record<number, string>>({});
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   async function analyze() {
     if (loading || rateLimited) return;
 
@@ -67,7 +74,7 @@
         error = "Your role can't read query stats. Grant pg_monitor or connect as superuser.";
       } else {
         error = r.error.error ?? "Failed to generate recommendations.";
-        toast.error("Analysis failed", error);
+        scopedToast(r.meta.status, "Analysis failed", error);
       }
       return;
     }
@@ -116,7 +123,7 @@
     applying = { ...applying, [idx]: false };
 
     if (!r.ok) {
-      toast.error("Couldn't apply", r.error.error ?? "Migration creation failed.");
+      scopedToast(r.meta.status, "Couldn't apply", r.error.error ?? "Migration creation failed.");
       return;
     }
 

@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { ExtensionInfo } from "$lib/api";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -50,6 +51,12 @@
     { value: "utility", label: "Utility" },
     { value: "other", label: "Other" },
   ];
+
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
 
   const categoryColors: Record<string, string> = {
     ai:          "#a855f7",
@@ -148,7 +155,7 @@
       } else if (kind === "not_available") {
         toast.error("Not available", "This extension isn't available on your Postgres instance.");
       } else {
-        toast.error("Enable failed", r.error.error ?? "");
+        scopedToast(r.meta.status, "Enable failed", r.error.error ?? "");
       }
     }
     enabling = false;
@@ -177,7 +184,7 @@
       } else if (kind === "requires_superuser") {
         toast.error("Superuser required", "Your role can't remove this extension.");
       } else {
-        toast.error("Disable failed", r.error.error ?? "");
+        scopedToast(r.meta.status, "Disable failed", r.error.error ?? "");
       }
     }
     disabling = false;

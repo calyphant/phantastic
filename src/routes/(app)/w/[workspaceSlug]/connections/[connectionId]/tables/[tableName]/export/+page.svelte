@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -29,6 +30,12 @@
   // ── Row count estimate (for display) ──
   let estimatedRows = $state<number | null>(null);
   let loadingEstimate = $state(false);
+
+  function scopedMessage(status: number | undefined, fallback: string): string {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    return scoped?.message ?? fallback;
+  }
 
   async function fetchEstimate() {
     loadingEstimate = true;
@@ -57,7 +64,7 @@
       }
 
       if (!result.ok) {
-        errorMsg = result.error.error ?? "Export failed. Try again.";
+        errorMsg = scopedMessage(result.meta.status, result.error.error ?? "Export failed. Try again.");
         phase = "error";
         return;
       }

@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { TableInfo } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -19,6 +20,12 @@
   let sortDir = $state<"asc" | "desc">("desc");
   let schemaName = $state("public");
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   async function load() {
     loading = true;
     try {
@@ -26,7 +33,7 @@
       if (result.ok) {
         tables = result.data.tables ?? [];
       } else {
-        toast.error("Couldn't load tables", result.error.error ?? "Try again.");
+        scopedToast(result.meta.status, "Couldn't load tables", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error loading tables");

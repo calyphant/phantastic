@@ -4,11 +4,18 @@
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
   const conn   = $derived($page.data?.connection);
   const connId = $derived($page.data?.connectionId as string);
   const slug   = $derived($page.data?.workspaceSlug as string);
+
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
 
   // ── AI status + quota ──
   let aiAvailable = $state(true);
@@ -66,7 +73,7 @@
       toast.success("Schema synced", "AI is ready to generate SQL.");
       schemaCacheReady = true;
     } else {
-      toast.error("Sync failed", r.error.error ?? "");
+      scopedToast(r.meta.status, "Sync failed", r.error.error ?? "");
     }
     syncingSchema = false;
   }
@@ -108,7 +115,7 @@
         schemaCacheReady = false;
         toast.error("Schema not synced", "Click 'Sync schema' first.");
       } else {
-        toast.error("AI error", result.error.error ?? "");
+        scopedToast(result.meta.status, "AI error", result.error.error ?? "");
       }
       streaming = false;
       return;

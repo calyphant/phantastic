@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { BackupRecord, SchemaDiffChange, Connection } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -100,6 +101,12 @@
     return "·";
   }
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   // ── Load backups ──
   async function loadBackups() {
     loadingBackups = true;
@@ -115,7 +122,7 @@
           selectedTargetId = eligible[0].id;
         }
       } else {
-        toast.error("Couldn't load backups", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't load backups", res.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -145,7 +152,9 @@
           toast.warning("Destructive changes found", "Some changes would drop data.");
         }
       } else {
-        runError = res.error.error ?? "Diff failed.";
+        const scoped = workspaceScopedStatusMessage(res.meta.status);
+        runError = scoped?.message ?? res.error.error ?? "Diff failed.";
+        if (scoped) toast.error(scoped.title, scoped.message);
       }
     } catch {
       runError = "Network error.";

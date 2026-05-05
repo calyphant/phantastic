@@ -5,6 +5,7 @@
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -44,6 +45,13 @@
   let abortController = $state<AbortController | null>(null);
 
   const CHUNK_SIZE = 5000;
+
+
+  function scopedErrorMessage(status: number | undefined, fallback: string): string {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    return scoped?.message ?? fallback;
+  }
 
   // ── Load DB columns ──
   async function loadDbColumns() {
@@ -213,7 +221,7 @@
     });
 
     if (!initResult.ok) {
-      importError = initResult.error.error ?? "Failed to start import session.";
+      importError = scopedErrorMessage(initResult.meta.status, initResult.error.error ?? "Failed to start import session.");
       phase = "error";
       return;
     }
@@ -254,7 +262,7 @@
         } else if (result.meta.status === 429) {
           importError = "Another import is already running on this database. Try again shortly.";
         } else {
-          importError = result.error.error ?? "Chunk upload failed.";
+          importError = scopedErrorMessage(result.meta.status, result.error.error ?? "Chunk upload failed.");
         }
         phase = "error";
         return;

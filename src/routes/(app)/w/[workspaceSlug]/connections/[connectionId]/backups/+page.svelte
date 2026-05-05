@@ -5,6 +5,7 @@
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { BackupRecord, Connection } from "$lib/api";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -48,6 +49,12 @@
                            "var(--success)"
   );
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   // ── Load backups ──
   async function loadBackups() {
     try {
@@ -61,7 +68,8 @@
           stopPoll();
         }
       } else {
-        error = res.error.error ?? "Couldn't load backups.";
+        const scoped = workspaceScopedStatusMessage(res.meta.status);
+        error = scoped?.message ?? res.error.error ?? "Couldn't load backups.";
       }
     } catch {
       error = "Network error.";
@@ -116,7 +124,7 @@
         } else if (kind === "tier_forbidden") {
           toast.error("Backups require Builder+", "Upgrade to unlock this feature.");
         } else {
-          toast.error("Backup failed", res.error.error ?? "Something went wrong.");
+          scopedToast(res.meta.status, "Backup failed", res.error.error ?? "Something went wrong.");
         }
       }
     } catch {

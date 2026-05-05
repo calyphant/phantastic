@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { BackupSchedule, Connection } from "$lib/api";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -147,6 +148,12 @@
     });
   }
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   // ── Load existing schedule ──
   async function loadSchedule() {
     loading = true;
@@ -169,7 +176,8 @@
         // No schedule yet — that's fine
         schedule = null;
       } else {
-        fetchError = res.error.error ?? "Couldn't load schedule.";
+        const scoped = workspaceScopedStatusMessage(res.meta.status);
+        fetchError = scoped?.message ?? res.error.error ?? "Couldn't load schedule.";
       }
     } catch {
       fetchError = "Network error.";
@@ -200,10 +208,8 @@
       if (res.ok) {
         schedule = res.data;
         toast.success("Schedule saved", `Backups will run ${cronHuman()}.`);
-      } else if (res.meta.status === 403) {
-        toast.error("Team plan required", "Scheduled backups need Team tier or above.");
       } else {
-        toast.error("Couldn't save", res.error.error ?? "Something went wrong.");
+        scopedToast(res.meta.status, "Couldn't save", res.error.error ?? "Something went wrong.");
       }
     } catch {
       toast.error("Network error");
@@ -224,7 +230,7 @@
         schedule = null;
         toast.success("Schedule removed", "No more automatic backups for this connection.");
       } else {
-        toast.error("Couldn't delete", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't delete", res.error.error ?? "");
       }
     } catch {
       toast.error("Network error");

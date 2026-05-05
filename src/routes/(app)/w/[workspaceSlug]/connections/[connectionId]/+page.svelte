@@ -5,6 +5,7 @@
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { Connection } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -32,6 +33,12 @@
     }
   });
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   // Derived helpers
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const canManageExtensions = $derived(conn?.capabilities?.privileges?.can_manage_extensions !== false);
@@ -54,7 +61,7 @@
         }
       } else {
         pingResult = { success: false, message: result.error.error ?? "Ping failed" };
-        toast.error("Ping failed", result.error.error ?? "Couldn't reach the database.");
+        scopedToast(result.meta.status, "Ping failed", result.error.error ?? "Couldn't reach the database.");
       }
     } catch {
       pingResult = { success: false, message: "Network error" };
@@ -72,7 +79,7 @@
         // Reload page data
         window.location.reload();
       } else {
-        toast.error("Refresh failed", result.error.error ?? "Try again.");
+        scopedToast(result.meta.status, "Refresh failed", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error during refresh");
@@ -95,7 +102,7 @@
         editingName = false;
         window.location.reload();
       } else {
-        toast.error("Couldn't save name", result.error.error ?? "Try again.");
+        scopedToast(result.meta.status, "Couldn't save name", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error");
@@ -119,11 +126,7 @@
           newVal ? "Database will be pinged every 5 minutes." : "Pings stopped."
         );
       } else {
-        if (result.meta.status === 403) {
-          toast.error("Keep-alive requires Builder+", "Upgrade your plan to enable this.");
-        } else {
-          toast.error("Couldn't update keep-alive", result.error.error ?? "Try again.");
-        }
+        scopedToast(result.meta.status, "Couldn't update keep-alive", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error");
@@ -140,7 +143,7 @@
         toast.success("Connection removed");
         goto(`/w/${slug}/connections`);
       } else {
-        toast.error("Couldn't remove connection", result.error.error ?? "Try again.");
+        scopedToast(result.meta.status, "Couldn't remove connection", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error");

@@ -482,6 +482,7 @@
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { SchemaTableSummary } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -504,6 +505,12 @@
   let filterKind = $state<"all" | TableKind>("all");
   let refreshing = $state(false);
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   // Debounce timer for WS schema_changed events
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -516,7 +523,7 @@
         tables = (result.data.tables ?? []) as TableEntry[];
         total = result.data.total ?? tables.length;
       } else {
-        if (!silent) toast.error("Couldn't load tables", result.error.error ?? "Try again.");
+        if (!silent) scopedToast(result.meta.status, "Couldn't load tables", result.error.error ?? "Try again.");
       }
     } catch {
       if (!silent) toast.error("Network error loading schema");
