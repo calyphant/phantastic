@@ -7,7 +7,7 @@
 
 ---
 
-## 1) Executive summary
+## 0) Executive summary
 The migration system is now **timeline-aware**:
 - Each migration record has lineage (`parent_id`) and branch membership (`series_id`).
 - Each connection has an execution pointer (`active_series_id`).
@@ -15,6 +15,36 @@ The migration system is now **timeline-aware**:
 - Unapplied migrations outside active series are archived/orphaned (read-only from execution perspective).
 
 Frontend must render this as a graph/tree and drive actions with clear state semantics.
+
+---
+
+## 1) What we removed 
+
+**REMOVED FROM OLD MIGRATION SYSTEM (BEHAVIORAL + SCHEMA)**
+
+## 1.1) Removed strict linear-history enforcement
+- Old model enforced one pending sequence per connection via unique (connection_id, order_index).
+- That uniqueness constraint is removed in upgrade.
+
+## 1.2) Removed “order_index = execution truth” model
+- order_index is no longer the execution selector.
+- It remains a chronological/audit ordering aid; execution is series-driven.
+
+## 1.3) Removed global pending apply behavior
+- Old apply-all logic conceptually treated pending queue as one global list.
+- Now apply path is restricted to active-series pending only.
+
+## 1.4) Removed global pending conflict scope
+- Old conflict checks conceptually scanned pending queue as one set.
+- Now conflict checks are scoped to active series; archived pending are ignored for blocking and only surfaced as diagnostics.
+
+## 1.5) Removed unscoped object access assumptions for mutators
+- Old approach allowed migration-id-first operations to be used more loosely.
+- Now scoped retrieval/mutation requires workspace_id + connection_id + migration_id alignment for guarded operations.
+
+## 1.6) Removed “single-path after rollback” assumption
+- Old mental model assumed continuation on one linear queue.
+- New behavior explicitly allows branch fork at junction when pending tail exists, updating active_series pointer accordingly.
 
 ---
 
@@ -155,8 +185,8 @@ Conflict summary for active-series pending records.
 2. **Idempotent refreshes:** After create/apply/rollback/resolve/apply-all, re-fetch migration list.
 3. **Scoped navigation:** Keep `connection_id` pinned in URL and request context.
 4. **Conflict-aware CTA logic:**
-   - Show “Resolve conflict” for conflicted pending records.
-   - Gate primary apply CTA when conflicts exist unless user opts force.
+- Show “Resolve conflict” for conflicted pending records.
+- Gate primary apply CTA when conflicts exist unless user opts force.
 5. **Timeline-first rendering:** Graph/tree is canonical; table can be derived view.
 
 ---
