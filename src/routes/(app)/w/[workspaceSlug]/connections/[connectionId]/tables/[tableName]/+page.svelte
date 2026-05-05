@@ -6,6 +6,7 @@
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { TableFilterOperator, RowLockHolder } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -62,6 +63,12 @@
   // ── Row locks from other users ──
   let activeLocks = $state<Record<string, RowLockHolder>>({});
 
+  function showScopedError(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   // ── Undo ──
   let lastUndoTarget = $state<{ pk: string; label: string } | null>(null);
   let undoTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -89,7 +96,7 @@
         columns = result.data.columns;
         total = result.data.total;
       } else {
-        toast.error("Couldn't load rows", result.error.error ?? "");
+        showScopedError(result.meta.status, "Couldn't load rows", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -115,7 +122,7 @@
     // Claim lock
     const lockResult = await api.engine.tables.claimLock(connId!, tableName!, pk);
     if (!lockResult.ok) {
-      toast.error("Couldn't claim edit lock.");
+      showScopedError(lockResult.meta.status, "Couldn't claim edit lock.", lockResult.error.error ?? "");
       return;
     }
     if (lockResult.data.conflict) {
@@ -150,7 +157,7 @@
       } else if (result.meta.status === 409) {
         toast.error("Row changed since you opened it", "Refresh and try again.");
       } else {
-        toast.error("Save failed", result.error.error ?? "");
+        showScopedError(result.meta.status, "Save failed", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -180,7 +187,7 @@
         insertForm = {};
         await loadRows(true);
       } else {
-        toast.error("Insert failed", result.error.error ?? "");
+        showScopedError(result.meta.status, "Insert failed", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -203,11 +210,11 @@
         if (confirm("This row is referenced by other records. Delete with cascade?")) {
           const r2 = await api.engine.tables.deleteRow(connId!, tableName!, pk, { confirmed: true, cascade: true });
           if (r2.ok) toast.success("Row deleted (cascade)");
-          else toast.error("Delete failed", r2.error.error ?? "");
+          else showScopedError(r2.meta.status, "Delete failed", r2.error.error ?? "");
           await loadRows(true);
         }
       } else {
-        toast.error("Delete failed", r1.error.error ?? "");
+        showScopedError(r1.meta.status, "Delete failed", r1.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -227,7 +234,7 @@
       bulkDeletePreview = { would_delete: r.data.would_delete, sample_pks: r.data.sample_pks };
       confirmBulkDelete = true;
     } else {
-      toast.error("Couldn't preview delete");
+      showScopedError(r.meta.status, "Couldn't preview delete");
     }
   }
 
@@ -247,7 +254,7 @@
         bulkDeletePreview = null;
         await loadRows(true);
       } else {
-        toast.error("Bulk delete failed");
+        showScopedError(r.meta.status, "Bulk delete failed");
       }
     } catch {
       toast.error("Network error");
@@ -272,7 +279,7 @@
         lastUndoTarget = null;
         await loadRows(true);
       } else {
-        toast.error("Couldn't undo", r.error.error ?? "");
+        showScopedError(r.meta.status, "Couldn't undo", r.error.error ?? "");
       }
     } catch {
       toast.error("Network error");

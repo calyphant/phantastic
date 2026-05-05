@@ -5,6 +5,7 @@
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { SchemaTableDetails, SchemaColumn } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -39,6 +40,12 @@
   let newColDefault = $state("");
   let addingColumn = $state(false);
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   function colTypeLabel(col: SchemaColumn): string {
     return col.is_array ? col.data_type + "[]" : col.data_type;
   }
@@ -66,7 +73,7 @@
         newColDefault = "";
         await load();
       } else {
-        toast.error("Couldn't add column", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't add column", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -85,7 +92,7 @@
         newComment = result.data.comment ?? "";
         newName = result.data.name;
       } else {
-        toast.error("Couldn't load table details", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't load table details", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -107,7 +114,7 @@
         showSetComment = false;
         await load();
       } else {
-        toast.error("Couldn't save comment", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't save comment", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -126,7 +133,7 @@
         toast.success("Table renamed");
         goto(`/w/${slug}/connections/${connId}/schema/${newName.trim()}`);
       } else {
-        toast.error("Couldn't rename table", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't rename table", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -150,13 +157,13 @@
           toast.success("Table dropped");
           goto(`/w/${slug}/connections/${connId}/schema`);
         } else {
-          toast.error("Drop failed", confirm2.error.error ?? "");
+          scopedToast(confirm2.meta.status, "Drop failed", confirm2.error.error ?? "");
         }
       } else if (result.ok) {
         toast.success("Table dropped");
         goto(`/w/${slug}/connections/${connId}/schema`);
       } else {
-        toast.error("Couldn't drop table", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't drop table", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");

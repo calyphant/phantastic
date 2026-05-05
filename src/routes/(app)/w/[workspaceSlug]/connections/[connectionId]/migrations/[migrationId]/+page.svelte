@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { Migration } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -14,6 +15,12 @@
   const connId     = $derived($page.data?.connectionId as string);
   const migId      = $derived(($page.params as Record<string, string>).migrationId);
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
 
   // ── State ──
   let migration = $state<Migration | null>(null);
@@ -43,7 +50,7 @@
     } else if (r.meta.status === 404) {
       notFound = true;
     } else {
-      toast.error("Couldn't load migration", r.error.error ?? "");
+      scopedToast(r.meta.status, "Couldn't load migration", r.error.error ?? "");
     }
     loading = false;
   }
@@ -102,7 +109,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 0);
       toast.success("Exported", r.data.filename);
     } else {
-      toast.error("Export failed", r.error.error ?? "");
+      scopedToast(r.meta.status, "Export failed", r.error.error ?? "");
     }
     exporting = false;
   }
@@ -115,7 +122,7 @@
       toast.success("Migration deleted");
       goto(`/w/${slug}/connections/${connId}/migrations`);
     } else {
-      toast.error("Delete failed", r.error.error ?? "");
+      scopedToast(r.meta.status, "Delete failed", r.error.error ?? "");
       deleting = false;
       confirmDelete = false;
     }

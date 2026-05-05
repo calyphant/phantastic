@@ -23,6 +23,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { Migration } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -137,8 +138,9 @@
       if (res.ok) {
         result = res.data as DiffResult;
       } else {
-        runError = res.error.error ?? "Diff failed. Try again.";
-        toast.error("Diff failed", runError);
+        const scoped = workspaceScopedStatusMessage(res.meta.status);
+        runError = scoped?.message ?? res.error.error ?? "Diff failed. Try again.";
+        toast.error(scoped?.title ?? "Diff failed", runError);
       }
     } catch {
       runError = "Network error running diff.";

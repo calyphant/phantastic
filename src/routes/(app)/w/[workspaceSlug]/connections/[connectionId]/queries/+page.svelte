@@ -4,6 +4,7 @@
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type {
     QueryExecutionResult,
     SavedQuery,
@@ -26,6 +27,11 @@
   // ── Execution state ───────────────────────────────────────────────────────
   type RunMode = "execute" | "explain" | "stream";
   let runMode = $state<RunMode>("execute");
+  function runButtonLabel(mode: RunMode): string {
+    if (mode === "execute") return "Run";
+    if (mode === "explain") return "Explain";
+    return "Stream";
+  }
   let running = $state(false);
   let streaming = $state(false);
   let currentPid = $state<number | null>(null);
@@ -49,6 +55,12 @@
   let explainAiExpanded = $state(false);
   let showAiPayload = $state(false);
   let aiUnavailable = $state(false);
+
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
 
   // ── Save dialog ───────────────────────────────────────────────────────────
   let showSaveDialog = $state(false);
@@ -147,7 +159,7 @@
         } else {
           runError = res.error.error ?? "Query failed.";
           if (res.meta.status === 429) {
-            toast.error("Rate limited", "Slow down a bit.");
+            scopedToast(res.meta.status, "Rate limited", "Slow down a bit.");
           }
         }
       } catch {
@@ -335,7 +347,7 @@
         saveDesc = "";
         if (savedPanel) loadSaved();
       } else {
-        toast.error("Couldn't save query", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't save query", res.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -365,7 +377,7 @@
         savedQueries = savedQueries.filter((q) => q.id !== id);
         toast.success("Query deleted");
       } else {
-        toast.error("Couldn't delete", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't delete", res.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -396,7 +408,7 @@
         confirmClearHistory = false;
         toast.success("History cleared");
       } else {
-        toast.error("Couldn't clear history", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't clear history", res.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -771,7 +783,7 @@
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 2l8 4-8 4V2z" fill="currentColor"/>
           </svg>
-          {runMode === "execute" ? "Run" : runMode === "explain" ? "Explain" : "Stream"}
+          {runButtonLabel(runMode)}
           <span class="kbd">⌘↵</span>
         </button>
       {/if}

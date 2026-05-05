@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -46,6 +47,12 @@
   let renameNewValue = $state("");
   let savingRename = $state(false);
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   async function load() {
     loading = true;
     try {
@@ -54,7 +61,7 @@
         enums = result.data.enums ?? [];
         total = result.data.total ?? enums.length;
       } else {
-        toast.error("Couldn't load enums", result.error.error ?? "Try again.");
+        scopedToast(result.meta.status, "Couldn't load enums", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error loading enums");
@@ -91,7 +98,7 @@
         newEnumValues = "";
         await load();
       } else {
-        toast.error("Couldn't create enum", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't create enum", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -126,7 +133,7 @@
         newValueAfter = "";
         await load();
       } else {
-        toast.error("Couldn't add value", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't add value", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -150,7 +157,7 @@
         renameNewValue = "";
         await load();
       } else {
-        toast.error("Couldn't rename value", result.error.error ?? "");
+        scopedToast(result.meta.status, "Couldn't rename value", result.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -178,14 +185,14 @@
           confirmDrop = null;
           await load();
         } else {
-          toast.error("Drop failed", r2.error.error ?? "");
+          scopedToast(r2.meta.status, "Drop failed", r2.error.error ?? "");
         }
       } else if (r1.ok) {
         toast.success(`Enum "${name}" dropped`);
         confirmDrop = null;
         await load();
       } else {
-        toast.error("Couldn't drop enum", r1.error.error ?? "");
+        scopedToast(r1.meta.status, "Couldn't drop enum", r1.error.error ?? "");
       }
     } catch {
       toast.error("Network error");

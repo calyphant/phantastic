@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { Migration, MigrationConflictReport } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -13,6 +14,12 @@
   const slug = $derived($page.data?.workspaceSlug as string);
   const connId = $derived($page.data?.connectionId as string);
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
 
   // ── State ──
   let migrations = $state<Migration[]>([]);
@@ -55,7 +62,7 @@
       if (r.ok) {
         migrations = r.data;
       } else {
-        toast.error("Couldn't load migrations", r.error.error ?? "");
+        scopedToast(r.meta.status, "Couldn't load migrations", r.error.error ?? "");
       }
     } catch {
       toast.error("Network error loading migrations");
@@ -127,7 +134,7 @@
         } else if (kind === "syntax_invalid") {
           toast.error("SQL syntax invalid", "Fix the SQL before applying.");
         } else {
-          toast.error("Apply failed", r.error.error ?? "");
+          scopedToast(r.meta.status, "Apply failed", r.error.error ?? "");
         }
       }
     } catch {
@@ -153,7 +160,7 @@
         if (kind === "rollback_not_allowed") {
           toast.error("Rollback not allowed", "Only the most recently applied migration can be rolled back.");
         } else {
-          toast.error("Rollback failed", r.error.error ?? "");
+          scopedToast(r.meta.status, "Rollback failed", r.error.error ?? "");
         }
       }
     } catch {
@@ -175,7 +182,7 @@
         toast.success("Migration deleted");
         await load();
       } else {
-        toast.error("Delete failed", r.error.error ?? "");
+        scopedToast(r.meta.status, "Delete failed", r.error.error ?? "");
       }
     } catch {
       toast.error("Network error");
@@ -203,7 +210,7 @@
         if (kind === "insufficient_privileges") {
           toast.error("No write privileges");
         } else {
-          toast.error("Apply-all failed", r.error.error ?? "");
+          scopedToast(r.meta.status, "Apply-all failed", r.error.error ?? "");
         }
       }
     } catch {
@@ -227,7 +234,7 @@
         await load();
         await loadConflicts();
       } else {
-        toast.error("Resolve failed", r.error.error ?? "");
+        scopedToast(r.meta.status, "Resolve failed", r.error.error ?? "");
         resolvingId = null;
       }
     } catch {
@@ -261,7 +268,7 @@
         if (kind === "syntax_invalid") {
           toast.error("SQL syntax error", "Fix your SQL and try again.");
         } else {
-          toast.error("Create failed", r.error.error ?? "");
+          scopedToast(r.meta.status, "Create failed", r.error.error ?? "");
         }
       }
     } catch {

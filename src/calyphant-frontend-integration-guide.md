@@ -1042,6 +1042,39 @@ async function apiFetch(url, options = {}) {
 | `500` | `INTERNAL_ERROR` | Server error | Generic "something went wrong" |
 | `503` | `DATABASE_UNREACHABLE` | Target DB offline | Show reconnect prompt |
 
+
+### Workspace Scope Hardening Update (May 5, 2026)
+
+Backend authorization checks now enforce workspace/connection ownership more strictly across query, schema, table-row lock, and backup restore flows. Frontend request payload shapes are unchanged, but the error semantics below should be treated as contract behavior.
+
+**Client requirements**
+- Always send a valid JWT and ensure the active workspace context is selected before any workspace-scoped request.
+- Resolve `connection_id` from the current workspace-scoped connection list (do not reuse stale IDs across workspace switches).
+- For saved query deletion, call `DELETE /query/{connection_id}/saved/{query_id}` with the same `connection_id` under which the query was created/listed.
+
+**Status handling updates**
+- `404` on scoped routes may mean either true absence **or** out-of-workspace scope; render: **"Item not found in your current workspace."**
+- `403` means the resource is valid but the user lacks permission/role in that workspace.
+- `409` should trigger conflict UX (row-lock owner details, backup/restore already running messaging).
+- `429` should be treated as throttling/concurrency control (non-fatal retry UX).
+- `402` remains quota/plan enforcement (show billing upgrade flow).
+
+**Endpoint-specific expectations**
+- `DELETE /query/{connection_id}/saved/{query_id}`: now requires both `workspace_id` and `connection_id` scope alignment.
+- `POST /schema/{connection_id}/history-diff`: now validates workspace ownership of `connection_id`.
+- Row lock endpoints (`lock/list/renew/release`): now workspace-keyed; expect stricter `404/403` on context drift.
+- Restore job status endpoints: workspace-validated; if a job disappears after workspace switch, message as scope mismatch (not backend failure).
+
+**Recommended UI guards**
+- Clear page/component-level cached resource IDs on workspace switch.
+- Centralize error mapping:
+  - `402` → upgrade/paywall
+  - `403` → permission denied
+  - `404` → not-found-in-current-workspace
+  - `409` → conflict dialog/state
+  - `429` → throttled/retry-later
+- Include `workspace_id` in telemetry context for API error events to accelerate cross-workspace debugging.
+
 ### Read-Only Connection (403 + INSUFFICIENT_PRIVILEGES)
 
 When `code === "INSUFFICIENT_PRIVILEGES"`:

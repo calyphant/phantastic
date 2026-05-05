@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
   const conn   = $derived($page.data?.connection);
@@ -52,6 +53,12 @@
   let restrictMsg = $state("");
   let lastRefresh = $state<Date | null>(null);
 
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
   async function load(options: { notify?: boolean } = {}) {
     const { notify = true } = options;
     loading = true;
@@ -74,7 +81,7 @@
         }
       } else {
         error = ovR.error.error ?? "Failed to load overview.";
-        if (notify) toast.error("Monitoring overview failed", error);
+        if (notify) scopedToast(ovR.meta.status, "Monitoring overview failed", error);
       }
 
       if (caR.ok) {

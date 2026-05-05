@@ -5,6 +5,7 @@
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { BackupRecord, BackupRestorePhase1Result, BackupRestorePhase2Result, Connection } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -49,6 +50,14 @@
     ["builder", "team", "mega_team", "enterprise"].includes(user?.tier ?? "")
   );
 
+
+  function applyScopedError(status: number | undefined, fallback: string): string {
+    const scoped = workspaceScopedStatusMessage(status);
+    const msg = scoped?.message ?? fallback;
+    if (scoped) toast.error(scoped.title, scoped.message);
+    return msg;
+  }
+
   // ── Load backup ──
   async function loadBackup() {
     loading = true;
@@ -63,7 +72,7 @@
           fetchError = "Backup not found.";
         }
       } else {
-        fetchError = res.error.error ?? "Couldn't load backup.";
+        fetchError = applyScopedError(res.meta.status, res.error.error ?? "Couldn't load backup.");
       }
     } catch {
       fetchError = "Network error.";
@@ -96,7 +105,7 @@
           restorePhase = "phase2_done";
         }
       } else {
-        restoreError = res.error.error ?? "Restore scan failed.";
+        restoreError = applyScopedError(res.meta.status, res.error.error ?? "Restore scan failed.");
         restorePhase = "idle";
       }
     } catch {
@@ -128,7 +137,7 @@
           toast.success("Restore complete", "Your data has been restored.");
         }
       } else {
-        restoreError = res.error.error ?? "Restore failed.";
+        restoreError = applyScopedError(res.meta.status, res.error.error ?? "Restore failed.");
         restorePhase = "phase1_done";
       }
     } catch {
@@ -155,6 +164,10 @@
             restoreError = res.data.error ?? "Restore job failed.";
             restorePhase = "phase1_done";
           }
+        } else {
+          restoreError = applyScopedError(res.meta.status, "Restore status unavailable in this workspace.");
+          stopRestorePoll();
+          restorePhase = "phase1_done";
         }
       } catch {
         // silent poll error
@@ -200,10 +213,10 @@
         a.click();
         a.remove();
         toast.success("Download started", `Part ${part} of ${totalParts}`);
-      } else if (res.meta.status === 402) {
-        toast.error("Bandwidth limit reached", "Upgrade your plan to download more.");
       } else {
-        toast.error("Download failed", res.error.error ?? "");
+        const scoped = workspaceScopedStatusMessage(res.meta.status);
+        if (scoped) toast.error(scoped.title, scoped.message);
+        else toast.error("Download failed", res.error.error ?? "");
       }
     } catch {
       toast.error("Download failed", "Network error.");
