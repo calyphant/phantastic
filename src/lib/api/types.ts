@@ -495,6 +495,9 @@ export interface SchemaSnapshot {
 export interface Migration {
   id: UUID;
   connection_id: UUID;
+  parent_id: UUID | null;
+  series_id: UUID;
+  active_series_id: UUID;
   version: string;
   label: string;
   checksum: string;
@@ -509,12 +512,22 @@ export interface Migration {
   syntax_valid: boolean;
   has_conflict: boolean;
   conflict_report: MigrationConflictReport | null;
+  status_label: MigrationStatusLabel;
   created_at: ISODateTime;
 }
+
+export type MigrationStatusLabel =
+  | "Active/Applied"
+  | "Unapplied/Active"
+  | "Archived/Orphaned";
+
+export type MigrationTimelineState = "applied_active" | "pending_active" | "pending_archived";
 
 export interface MigrationConflictReport {
   pending_count: number;
   conflicted_count: number;
+  active_pending_count?: number;
+  archived_pending_count?: number;
   has_divergent_heads: boolean;
   divergent_head_versions: string[];
   conflicts: Array<{
