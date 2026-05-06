@@ -1,4 +1,5 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/+page.svelte -->
+<!-- REDESIGNED — Migration Timeline V2 -->
 <script lang="ts">
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
@@ -15,209 +16,150 @@
   const connId = $derived($page.data?.connectionId as string);
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
 
-  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
-    const scoped = workspaceScopedStatusMessage(status);
-    if (scoped) toast.error(scoped.title, scoped.message);
-    else toast.error(fallbackTitle, fallbackMessage);
+  function scopedToast(status: number | undefined, title: string, msg?: string) {
+    const s = workspaceScopedStatusMessage(status);
+    if (s) toast.error(s.title, s.message);
+    else toast.error(title, msg);
   }
 
-  // ── State ──
+  // ─── State ───────────────────────────────────────────────────────────
   let migrations = $state<Migration[]>([]);
   let loading = $state(true);
   let conflictReport = $state<MigrationConflictReport | null>(null);
-  let loadingConflicts = $state(false);
 
-  // ── Filter tabs ──
-  type Tab = "all" | "pending" | "applied" | "conflicted";
+  type Tab = "all" | "active" | "archived" | "applied";
   let activeTab = $state<Tab>("all");
 
-  // ── Create migration ──
+  // ─── Create ──────────────────────────────────────────────────────────
   let showCreate = $state(false);
   let createLabel = $state("");
   let createUpSql = $state("");
   let createDownSql = $state("");
   let creating = $state(false);
 
-  // ── Apply / Rollback ──
+  // ─── Actions ─────────────────────────────────────────────────────────
   let applyingId = $state<string | null>(null);
   let rollingBackId = $state<string | null>(null);
   let deletingId = $state<string | null>(null);
-
-  // ── Apply-all ──
   let applyingAll = $state(false);
   let confirmApplyAll = $state(false);
-
-  // ── Conflict resolution ──
   let resolvingId = $state<string | null>(null);
   let resolveStrategy = $state<"accept" | "rebase" | "skip" | "squash">("accept");
   let resolveTarget = $state("");
 
-  // ── Force apply ──
-  let forceApplyId = $state<string | null>(null);
-
+  // ─── Load ─────────────────────────────────────────────────────────────
   async function load() {
     loading = true;
     try {
-      const r = await api.engine.migrations.list(connId);
-      if (r.ok) {
-        migrations = r.data;
-      } else {
-        scopedToast(r.meta.status, "Couldn't load migrations", r.error.error ?? "");
-      }
-    } catch {
-      toast.error("Network error loading migrations");
-    } finally {
-      loading = false;
-    }
+      const [mRes, cRes] = await Promise.all([
+        api.engine.migrations.list(connId),
+        api.engine.migrations.conflicts(connId),
+      ]);
+      if (mRes.ok) migrations = mRes.data;
+      else scopedToast(mRes.meta.status, "Couldn't load migrations");
+      if (cRes.ok) conflictReport = cRes.data;
+    } catch { toast.error("Network error"); }
+    finally { loading = false; }
   }
 
-  async function loadConflicts() {
-    loadingConflicts = true;
-    try {
-      const r = await api.engine.migrations.conflicts(connId);
-      if (r.ok) {
-        conflictReport = r.data;
-      }
-    } catch {
-      // silent
-    } finally {
-      loadingConflicts = false;
-    }
-  }
-
-  function navigateToMigration(id: string) {
-    goto(`/w/${slug}/connections/${connId}/migrations/${id}`);
-  }
-
-  const filtered = $derived(() => {
-    switch (activeTab) {
-      case "pending":
-        return migrations.filter((m) => !m.applied && !m.has_conflict);
-      case "applied":
-        return migrations.filter((m) => m.applied);
-      case "conflicted":
-        return migrations.filter((m) => m.has_conflict);
-      default:
-        return migrations;
-    }
-  });
+  // ─── Derived counts ───────────────────────────────────────────────────
+  const activePending = $derived(
+    migrations.filter(m => api.engine.migrations.timelineState(m) === "pending_active")
+  );
+  const archivedPending = $derived(
+    migrations.filter(m => api.engine.migrations.timelineState(m) === "pending_archived")
+  );
+  const appliedMigs = $derived(
+    migrations.filter(m => api.engine.migrations.timelineState(m) === "applied_active")
+  );
+  const hasConflicts = $derived(migrations.some(m => m.has_conflict));
 
   const counts = $derived({
     all: migrations.length,
-    pending: migrations.filter((m) => !m.applied && !m.has_conflict).length,
-    applied: migrations.filter((m) => m.applied).length,
-    conflicted: migrations.filter((m) => m.has_conflict).length,
+    active: activePending.length,
+    archived: archivedPending.length,
+    applied: appliedMigs.length,
   });
 
-  const pendingCount = $derived(migrations.filter((m) => !m.applied).length);
-  const hasConflicts = $derived(migrations.some((m) => m.has_conflict));
-
-  async function applyOne(m: Migration) {
-    if (m.has_conflict && !forceApplyId) {
-      toast.error("This migration has conflicts", "Resolve the conflict first, or use force apply.");
-      return;
+  const filtered = $derived(() => {
+    switch (activeTab) {
+      case "active":   return activePending;
+      case "archived": return archivedPending;
+      case "applied":  return appliedMigs;
+      default:         return migrations;
     }
+  });
+
+  // ─── Timeline state helpers ───────────────────────────────────────────
+  function timelineState(m: Migration) {
+    return api.engine.migrations.timelineState(m);
+  }
+
+  function stateLabel(m: Migration): string {
+    const s = timelineState(m);
+    if (s === "applied_active")  return "Applied";
+    if (s === "pending_active")  return "Pending";
+    if (s === "pending_archived") return "Archived";
+    return "Unknown";
+  }
+
+  // ─── Actions ──────────────────────────────────────────────────────────
+  async function applyOne(m: Migration) {
     applyingId = m.id;
     try {
-      const forceApply = forceApplyId === m.id;
-      const r = await api.engine.migrations.apply(connId, m.id, forceApply);
-      if (r.ok) {
-        toast.success("Migration applied", m.label);
-        forceApplyId = null;
-        await load();
-      } else {
-        const kind = api.engine.migrations.classifyFailure(r);
-        if (kind === "insufficient_privileges") {
-          toast.error("No write privileges", "This connection is read-only.");
-        } else if (kind === "conflict_blocking") {
-          toast.error("Conflict is blocking apply", "Resolve first.");
-        } else if (kind === "syntax_invalid") {
-          toast.error("SQL syntax invalid", "Fix the SQL before applying.");
-        } else {
-          scopedToast(r.meta.status, "Apply failed", r.error.error ?? "");
-        }
+      const r = await api.engine.migrations.apply(connId, m.id);
+      if (r.ok) { toast.success("Migration applied", m.label); await load(); }
+      else {
+        const k = api.engine.migrations.classifyFailure(r);
+        const msgs: Record<string, string> = {
+          insufficient_privileges: "Connection is read-only.",
+          conflict_blocking: "Resolve conflicts first.",
+          syntax_invalid: "Fix the SQL syntax first.",
+          already_applied: "Already applied.",
+        };
+        scopedToast(r.meta.status, "Apply failed", msgs[k] ?? r.error.error);
       }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      applyingId = null;
-    }
-  }
-
-  async function rollbackOne(m: Migration) {
-    if (!m.down_sql) {
-      toast.error("No rollback SQL", "This migration was created without a down script.");
-      return;
-    }
-    rollingBackId = m.id;
-    try {
-      const r = await api.engine.migrations.rollback(connId, m.id);
-      if (r.ok) {
-        toast.success("Migration rolled back", m.label);
-        await load();
-      } else {
-        const kind = api.engine.migrations.classifyFailure(r);
-        if (kind === "rollback_not_allowed") {
-          toast.error("Rollback not allowed", "Only the most recently applied migration can be rolled back.");
-        } else {
-          scopedToast(r.meta.status, "Rollback failed", r.error.error ?? "");
-        }
-      }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      rollingBackId = null;
-    }
-  }
-
-  async function deleteOne(m: Migration) {
-    if (m.applied) {
-      toast.error("Can't delete applied migration", "Roll it back first.");
-      return;
-    }
-    deletingId = m.id;
-    try {
-      const r = await api.engine.migrations.delete(connId, m.id);
-      if (r.ok) {
-        toast.success("Migration deleted");
-        await load();
-      } else {
-        scopedToast(r.meta.status, "Delete failed", r.error.error ?? "");
-      }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      deletingId = null;
-    }
+    } catch { toast.error("Network error"); }
+    finally { applyingId = null; }
   }
 
   async function applyAll() {
-    if (hasConflicts) {
-      toast.error("Conflicts must be resolved first", "Fix all conflicted migrations before running apply-all.");
-      confirmApplyAll = false;
-      return;
-    }
-    applyingAll = true;
-    confirmApplyAll = false;
+    applyingAll = true; confirmApplyAll = false;
     try {
       const r = await api.engine.migrations.applyAll(connId);
       if (r.ok) {
-        const count = r.data.filter((m) => m.applied).length;
-        toast.success(`Applied ${count} migration${count !== 1 ? "s" : ""}`);
+        const n = r.data.filter(m => m.applied).length;
+        toast.success(`Applied ${n} migration${n !== 1 ? "s" : ""} (active path)`);
         await load();
-      } else {
-        const kind = api.engine.migrations.classifyFailure(r);
-        if (kind === "insufficient_privileges") {
-          toast.error("No write privileges");
-        } else {
-          scopedToast(r.meta.status, "Apply-all failed", r.error.error ?? "");
-        }
+      } else scopedToast(r.meta.status, "Apply-all failed", r.error.error);
+    } catch { toast.error("Network error"); }
+    finally { applyingAll = false; }
+  }
+
+  async function rollbackOne(m: Migration) {
+    if (!m.down_sql) { toast.error("No rollback SQL"); return; }
+    rollingBackId = m.id;
+    try {
+      const r = await api.engine.migrations.rollback(connId, m.id);
+      if (r.ok) { toast.success("Rolled back", m.label); await load(); }
+      else {
+        const k = api.engine.migrations.classifyFailure(r);
+        scopedToast(r.meta.status, "Rollback failed",
+          k === "rollback_not_allowed" ? "Only the last applied migration can be rolled back." : r.error.error);
       }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      applyingAll = false;
-    }
+    } catch { toast.error("Network error"); }
+    finally { rollingBackId = null; }
+  }
+
+  async function deleteOne(m: Migration) {
+    if (m.applied) { toast.error("Roll back first before deleting."); return; }
+    deletingId = m.id;
+    try {
+      const r = await api.engine.migrations.delete(connId, m.id);
+      if (r.ok) { toast.success("Deleted"); await load(); }
+      else scopedToast(r.meta.status, "Delete failed", r.error.error);
+    } catch { toast.error("Network error"); }
+    finally { deletingId = null; }
   }
 
   async function resolveConflict(m: Migration) {
@@ -227,27 +169,13 @@
         strategy: resolveStrategy,
         target_migration_id: resolveTarget || null,
       });
-      if (r.ok) {
-        toast.success("Conflict resolved");
-        resolvingId = null;
-        resolveTarget = "";
-        await load();
-        await loadConflicts();
-      } else {
-        scopedToast(r.meta.status, "Resolve failed", r.error.error ?? "");
-        resolvingId = null;
-      }
-    } catch {
-      toast.error("Network error");
-      resolvingId = null;
-    }
+      if (r.ok) { toast.success("Conflict resolved"); resolvingId = null; resolveTarget = ""; await load(); }
+      else { scopedToast(r.meta.status, "Resolve failed", r.error.error); resolvingId = null; }
+    } catch { toast.error("Network error"); resolvingId = null; }
   }
 
   async function createMigration() {
-    if (!createLabel.trim() || !createUpSql.trim()) {
-      toast.error("Label and up SQL are required.");
-      return;
-    }
+    if (!createLabel.trim() || !createUpSql.trim()) { toast.error("Label and Up SQL required."); return; }
     creating = true;
     try {
       const r = await api.engine.migrations.create(connId, {
@@ -257,443 +185,361 @@
         generated_by: "manual",
       });
       if (r.ok) {
-        toast.success("Migration created", createLabel);
-        showCreate = false;
-        createLabel = "";
-        createUpSql = "";
-        createDownSql = "";
+        if (r.data.has_conflict) toast.warning("Created with conflicts", "Apply is blocked until resolved.");
+        else toast.success("Migration created", createLabel.trim());
+        showCreate = false; createLabel = ""; createUpSql = ""; createDownSql = "";
         await load();
       } else {
-        const kind = api.engine.migrations.classifyFailure(r);
-        if (kind === "syntax_invalid") {
-          toast.error("SQL syntax error", "Fix your SQL and try again.");
-        } else {
-          scopedToast(r.meta.status, "Create failed", r.error.error ?? "");
-        }
+        const k = api.engine.migrations.classifyFailure(r);
+        scopedToast(r.meta.status, "Create failed", k === "syntax_invalid" ? "SQL syntax error." : r.error.error);
       }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      creating = false;
-    }
+    } catch { toast.error("Network error"); }
+    finally { creating = false; }
   }
 
-  function statusOf(m: Migration): "applied" | "pending" | "conflicted" | "invalid" {
-    if (!m.syntax_valid) return "invalid";
-    if (m.has_conflict) return "conflicted";
-    if (m.applied) return "applied";
-    return "pending";
-  }
-
-  function generatedByLabel(g: string): string {
-    const map: Record<string, string> = {
-      manual: "Manual",
-      diff: "Schema diff",
-      ai: "AI",
-      auto: "Auto",
-      restore: "Restore",
-    };
-    return map[g] ?? g;
-  }
-
-  function fmtDate(iso: string): string {
-    return new Date(iso).toLocaleDateString("en-US", {
-      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-    });
+  function fmtDate(iso: string | null): string {
+    if (!iso) return "—";
+    return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
   function fmtVersion(v: string): string {
-    // 20240115_143022 → 2024-01-15 14:30
     const m = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(v);
     if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}`;
     return v;
   }
 
-  onMount(async () => {
-    await load();
-    await loadConflicts();
-  });
+  function genLabel(g: string): string {
+    return ({ manual: "Manual", diff: "Diff", ai: "AI", auto: "Auto", restore: "Restore" })[g] ?? g;
+  }
+
+  onMount(load);
 </script>
 
 <svelte:head>
   <title>Migrations — {conn?.name ?? "Connection"}</title>
 </svelte:head>
 
-<div class="migrations-page">
+<div class="pg">
 
-  <!-- ── Header ── -->
-  <div class="page-header">
-    <div class="page-header__left">
-      <div class="page-icon">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path d="M2 10h16M10 4l6 6-6 6" stroke="var(--warning)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- ═══════════════════════════════════════
+       PAGE HEADER
+  ══════════════════════════════════════════ -->
+  <header class="pg__header">
+    <div class="pg__header-left">
+      <div class="pg__icon-wrap">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 10h14M11 4l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
       <div>
-        <h1 class="page-title">Migrations</h1>
-        <p class="page-sub">
-          {#if loading}
-            Loading…
-          {:else}
-            {migrations.length} migration{migrations.length !== 1 ? "s" : ""}
-            · {counts.applied} applied · {counts.pending} pending
-            {#if counts.conflicted > 0}
-              · <span class="conflict-count">{counts.conflicted} conflicted</span>
-            {/if}
+        <h1 class="pg__title">Migrations</h1>
+        <p class="pg__subtitle">
+          {#if loading}Loading timeline…
+          {:else}{migrations.length} total · <span class="clr-active">{counts.active} active</span> · {counts.applied} applied{counts.archived > 0 ? ` · ${counts.archived} archived` : ""}
           {/if}
         </p>
       </div>
     </div>
 
-    <div class="page-header__actions">
-      {#if !isReadOnly}
-        {#if pendingCount > 0 && !hasConflicts}
-          <button
-            class="btn-apply-all"
-            onclick={() => (confirmApplyAll = true)}
-            disabled={applyingAll || loading}
-          >
-            {#if applyingAll}
-              <span class="spinner-xs"></span>
-              Applying…
-            {:else}
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                <path d="M2 6.5h9M7 2.5l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              Apply all ({pendingCount})
-            {/if}
-          </button>
-        {/if}
+    <div class="pg__header-actions">
+      {#if !isReadOnly && activePending.length > 0 && !hasConflicts}
+        <button class="btn btn--warning" onclick={() => (confirmApplyAll = true)} disabled={applyingAll || loading}>
+          {#if applyingAll}<span class="spin"></span>Applying…{:else}
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 6.5h9M7 2.5l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Apply active ({activePending.length})
+          {/if}
+        </button>
+      {/if}
 
-        <button class="btn-create" onclick={() => (showCreate = !showCreate)}>
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-            <path d="M6.5 2v9M2 6.5h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
+      {#if !isReadOnly}
+        <button class="btn btn--primary" onclick={() => (showCreate = !showCreate)}>
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 2v9M2 6.5h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
           New migration
         </button>
       {/if}
 
-      <button class="btn-refresh" onclick={load} disabled={loading} title="Refresh">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class:spinning={loading}>
-          <path d="M12 7A5 5 0 1 1 7 2M12 2v3.5H8.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <button class="btn btn--ghost btn--icon" onclick={load} disabled={loading} aria-label="Refresh">
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" class:spinning={loading}>
+          <path d="M13 7.5A5.5 5.5 0 1 1 7.5 2M13 2v4H9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
     </div>
-  </div>
+  </header>
 
-  <!-- ── Conflict alert ── -->
+  <!-- ─── Active Series notice ── -->
+  {#if !loading && archivedPending.length > 0}
+    <div class="banner banner--info">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M7 6v3.5M7 4.5v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <p><strong>{archivedPending.length} archived migration{archivedPending.length !== 1 ? "s" : ""}</strong> exist on non-active branches and will not auto-apply. Only active-path migrations run during apply-all.</p>
+    </div>
+  {/if}
+
+  <!-- ─── Conflict banner ── -->
   {#if hasConflicts && !loading}
-    <div class="conflict-alert">
-      <div class="conflict-alert__icon">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M8 1.5L14.5 13H1.5L8 1.5z" stroke="var(--error)" stroke-width="1.3" stroke-linejoin="round"/>
-          <path d="M8 6v3.5M8 11v.5" stroke="var(--error)" stroke-width="1.3" stroke-linecap="round"/>
-        </svg>
+    <div class="banner banner--error">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5L12.5 12H1.5L7 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M7 5.5v3M7 10v.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <div>
+        <p class="banner__title">{conflictReport?.conflicts?.length ?? "Some"} conflict{(conflictReport?.conflicts?.length ?? 0) !== 1 ? "s" : ""} detected</p>
+        <p class="banner__body">{conflictReport?.summary ?? "Resolve before applying. Apply-all is blocked."}</p>
       </div>
-      <div class="conflict-alert__body">
-        <p class="conflict-alert__title">
-          {counts.conflicted} migration{counts.conflicted !== 1 ? "s have" : " has"} conflicts
-        </p>
-        <p class="conflict-alert__sub">
-          {#if conflictReport?.summary}
-            {conflictReport.summary}
-          {:else}
-            You can't apply anything until these are resolved. Click a conflicted migration to see your options.
-          {/if}
-        </p>
-      </div>
-      <button class="conflict-alert__cta" onclick={() => (activeTab = "conflicted")}>
-        View conflicts →
-      </button>
+      <button class="btn btn--sm btn--danger" onclick={() => (activeTab = "active")}>View →</button>
     </div>
   {/if}
 
-  <!-- ── Read-only banner ── -->
+  <!-- ─── Read-only notice ── -->
   {#if isReadOnly}
-    <div class="ro-notice">
-      <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-        <rect x="0.5" y="5" width="12" height="7.5" rx="1" stroke="var(--warning)" stroke-width="1.1"/>
-        <path d="M3 5V3.5a3.5 3.5 0 0 1 7 0V5" stroke="var(--warning)" stroke-width="1.1" stroke-linecap="round"/>
-      </svg>
-      <span>Read-only connection — applying or creating migrations requires write privileges.</span>
+    <div class="banner banner--warn">
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="0.5" y="5" width="12" height="7.5" rx="1" stroke="currentColor" stroke-width="1.1"/><path d="M3 5V3.5a3.5 3.5 0 0 1 7 0V5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+      <p>Read-only connection — applying, creating, and deleting migrations is disabled.</p>
     </div>
   {/if}
 
-  <!-- ── Create form ── -->
+  <!-- ═══════════════════════════════════════
+       CREATE FORM
+  ══════════════════════════════════════════ -->
   {#if showCreate && !isReadOnly}
     <div class="create-form">
       <div class="create-form__head">
-        <h2 class="create-form__title">New migration</h2>
-        <button class="close-btn" onclick={() => (showCreate = false)} aria-label="Close">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-          </svg>
+        <h2 class="create-form__title">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v11M1.5 7h11" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round"/></svg>
+          New migration
+        </h2>
+        <button class="btn btn--ghost btn--icon" onclick={() => (showCreate = false)} aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
         </button>
       </div>
 
       <div class="create-form__body">
-        <div class="form-field">
-          <label class="form-label" for="create-label">Label</label>
-          <input
-            id="create-label"
-            type="text"
-            bind:value={createLabel}
-            class="form-input"
-            placeholder="e.g. add users email index"
-            maxlength="120"
-          />
-          <p class="form-hint">Keep it short and descriptive — like a commit message.</p>
+        <div class="field">
+          <label class="field__label" for="cf-label">Label <span class="field__required">required</span></label>
+          <input id="cf-label" class="field__input" bind:value={createLabel} placeholder="add_users_email_index" maxlength="120" />
+          <span class="field__hint">Treat it like a commit message — short, imperative, descriptive.</span>
         </div>
 
-        <div class="sql-fields">
-          <div class="form-field">
-            <label class="form-label" for="create-up">
-              Up SQL
-              <span class="required-badge">required</span>
-            </label>
-            <textarea
-              id="create-up"
-              bind:value={createUpSql}
-              class="form-textarea form-textarea--sql"
-              placeholder="CREATE INDEX CONCURRENTLY idx_users_email ON users(email);"
-              rows={6}
-            ></textarea>
-            <p class="form-hint">This runs when you apply the migration.</p>
+        <div class="sql-grid">
+          <div class="field">
+            <label class="field__label" for="cf-up">Up SQL <span class="field__required">required</span></label>
+            <textarea id="cf-up" class="field__textarea" bind:value={createUpSql} placeholder="CREATE INDEX CONCURRENTLY …" rows={7}></textarea>
+            <span class="field__hint">Runs on apply.</span>
           </div>
-
-          <div class="form-field">
-            <label class="form-label" for="create-down">
-              Down SQL
-              <span class="optional-badge">optional</span>
-            </label>
-            <textarea
-              id="create-down"
-              bind:value={createDownSql}
-              class="form-textarea form-textarea--sql"
-              placeholder="DROP INDEX IF EXISTS idx_users_email;"
-              rows={4}
-            ></textarea>
-            <p class="form-hint">This runs when you roll back. Without it, rollback is disabled.</p>
+          <div class="field">
+            <label class="field__label" for="cf-down">Down SQL <span class="field__optional">optional</span></label>
+            <textarea id="cf-down" class="field__textarea" bind:value={createDownSql} placeholder="DROP INDEX IF EXISTS …" rows={7}></textarea>
+            <span class="field__hint">Runs on rollback. Without it, rollback is unavailable.</span>
           </div>
         </div>
       </div>
 
       <div class="create-form__footer">
-        <button class="btn-ghost-sm" onclick={() => (showCreate = false)}>Cancel</button>
-        <button
-          class="btn-brand"
-          onclick={createMigration}
-          disabled={creating || !createLabel.trim() || !createUpSql.trim()}
-        >
-          {#if creating}
-            <span class="spinner-xs"></span>
-            Creating…
-          {:else}
-            Create migration
-          {/if}
+        <button class="btn btn--ghost" onclick={() => (showCreate = false)}>Cancel</button>
+        <button class="btn btn--primary" onclick={createMigration} disabled={creating || !createLabel.trim() || !createUpSql.trim()}>
+          {#if creating}<span class="spin"></span>Creating…{:else}Create migration{/if}
         </button>
       </div>
     </div>
   {/if}
 
-  <!-- ── Tabs ── -->
-  <div class="tabs-row">
-    {#each [
-      { id: "all" as Tab, label: "All", count: counts.all },
-      { id: "pending" as Tab, label: "Pending", count: counts.pending },
-      { id: "applied" as Tab, label: "Applied", count: counts.applied },
-      { id: "conflicted" as Tab, label: "Conflicted", count: counts.conflicted },
-    ] as tab (tab.id)}
+  <!-- ═══════════════════════════════════════
+       TABS
+  ══════════════════════════════════════════ -->
+  <div class="tabs" role="tablist">
+    {#each ([
+      { id: "all",      label: "All",         count: counts.all,      accent: false, muted: false },
+      { id: "active",   label: "Active path", count: counts.active,   accent: true,  muted: false },
+      { id: "applied",  label: "Applied",     count: counts.applied,  accent: false, muted: false },
+      { id: "archived", label: "Archived",    count: counts.archived, accent: false, muted: true },
+    ] as const) as tab (tab.id)}
       <button
-        class="tab-btn {activeTab === tab.id ? 'tab-btn--active' : ''} {tab.id === 'conflicted' && counts.conflicted > 0 ? 'tab-btn--danger' : ''}"
+        role="tab"
+        aria-selected={activeTab === tab.id}
+        class="tab {activeTab === tab.id ? 'tab--active' : ''} {tab.accent ? 'tab--accent' : ''} {tab.muted ? 'tab--muted' : ''}"
         onclick={() => (activeTab = tab.id)}
       >
         {tab.label}
-        {#if tab.id === 'conflicted' && loadingConflicts}
-          <span class="spinner-xs"></span>
-        {:else if tab.count > 0}
-          <span class="tab-count {tab.id === 'conflicted' && tab.count > 0 ? 'tab-count--danger' : ''}">{tab.count}</span>
+        {#if tab.count > 0}
+          <span class="tab__pill {activeTab === tab.id && tab.accent ? 'tab__pill--accent' : ''}">{tab.count}</span>
         {/if}
       </button>
     {/each}
   </div>
 
-  <!-- ── Migration list ── -->
+  <!-- ═══════════════════════════════════════
+       MIGRATION LIST
+  ══════════════════════════════════════════ -->
   {#if loading}
-    <div class="migrations-list">
-      {#each { length: 5 } as _, i (i)}
-        <div class="migration-skeleton">
-          <div class="skeleton" style="width: 80px; height: 10px; border-radius: 3px;"></div>
-          <div class="skeleton" style="width: 45%; height: 14px; border-radius: 4px; margin-top: 6px;"></div>
-          <div class="skeleton" style="width: 30%; height: 11px; border-radius: 3px; margin-top: 5px;"></div>
+    <div class="list">
+      {#each { length: 6 } as _, i (i)}
+        <div class="skel-card" style="animation-delay:{i*60}ms">
+          <div class="skel skel--sm"></div>
+          <div class="skel skel--md" style="margin-top:6px"></div>
+          <div class="skel skel--xs" style="margin-top:5px;width:40%"></div>
         </div>
       {/each}
     </div>
 
   {:else if filtered().length === 0}
-    <div class="empty-state">
-      <div class="empty-icon">
-        <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-          <path d="M6 24h36M24 10l14 14-14 14" stroke="var(--border-strong)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <div class="empty">
+      <div class="empty__graphic">
+        <svg width="52" height="52" viewBox="0 0 52 52" fill="none">
+          <circle cx="26" cy="26" r="24" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <path d="M18 26h16M26 18l8 8-8 8" stroke="var(--border-strong)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      <h2 class="empty-title">
-        {activeTab === "all" ? "No migrations yet" :
-         activeTab === "pending" ? "Nothing pending" :
-         activeTab === "applied" ? "Nothing applied yet" :
-         "No conflicts — nice!"}
+      <h2 class="empty__title">
+        {activeTab === "all" ? "No migrations yet"
+        : activeTab === "active" ? "Active path is clear"
+        : activeTab === "applied" ? "Nothing applied yet"
+        : "No archived migrations"}
       </h2>
-      <p class="empty-sub">
-        {activeTab === "all" ? "Create your first migration to start tracking schema changes." :
-         activeTab === "pending" ? "All migrations are applied. You're up to date." :
-         activeTab === "applied" ? "Apply a pending migration to see it here." :
-         "All migrations are clean. That's exactly where you want to be."}
+      <p class="empty__body">
+        {activeTab === "all" ? "Create your first migration to start tracking schema changes."
+        : activeTab === "active" ? "All active-path migrations are applied. You're current."
+        : activeTab === "applied" ? "Apply a pending migration to see it here."
+        : "All pending migrations are on the active branch."}
       </p>
       {#if activeTab === "all" && !isReadOnly}
-        <button class="btn-brand" onclick={() => (showCreate = true)}>
-          Create your first migration
-        </button>
+        <button class="btn btn--primary" onclick={() => (showCreate = true)}>Create first migration</button>
       {/if}
     </div>
 
   {:else}
-    <div class="migrations-list">
+    <!-- Active-path group header -->
+    {#if activeTab === "all" && activePending.length > 0}
+      <div class="group-header">
+        <span class="group-header__dot group-header__dot--active"></span>
+        <span>Active path — {activePending.length} pending migration{activePending.length !== 1 ? "s" : ""} will run on apply-all</span>
+      </div>
+    {/if}
+
+    <div class="list" role="list">
       {#each filtered() as m (m.id)}
-        {@const status = statusOf(m)}
-        <div class="migration-card migration-card--{status}">
-          <!-- Left: version + status -->
-          <div class="migration-card__left">
-            <div class="version-col">
-              <span class="version-text">{fmtVersion(m.version)}</span>
-              <span class="order-badge">#{m.order_index}</span>
-            </div>
-            <div class="status-col">
-              <span class="status-pill status-pill--{status}">
-                {#if status === "applied"}
-                  <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
-                    <circle cx="4.5" cy="4.5" r="4" fill="var(--success)"/>
-                    <path d="M2.5 4.5l1.5 1.5 2.5-2.5" stroke="white" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                  Applied
-                {:else if status === "pending"}
-                  <span class="status-dot status-dot--pending"></span>
-                  Pending
-                {:else if status === "conflicted"}
-                  <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
-                    <path d="M4.5 1L8 7.5H1L4.5 1z" fill="var(--error)" stroke="none"/>
-                    <path d="M4.5 3.5v2M4.5 6.5v.3" stroke="white" stroke-width="0.8" stroke-linecap="round"/>
-                  </svg>
-                  Conflicted
-                {:else}
-                  <span class="status-dot status-dot--invalid"></span>
-                  Invalid SQL
-                {/if}
-              </span>
-              <span class="gen-badge">{generatedByLabel(m.generated_by)}</span>
-            </div>
+        {@const state = timelineState(m)}
+        {@const isArchived = state === "pending_archived"}
+        {@const isApplied = state === "applied_active"}
+        {@const isPending = state === "pending_active"}
+        {@const hasConflict = m.has_conflict}
+        {@const isInvalid = !m.syntax_valid}
+
+        <article
+          class="card {isApplied ? 'card--applied' : isPending && hasConflict ? 'card--conflict' : isPending ? 'card--pending' : isArchived ? 'card--archived' : ''}"
+          role="listitem"
+        >
+          <!-- Left rail: timeline dot + connector -->
+          <div class="card__rail" aria-hidden="true">
+            <div class="card__rail-dot
+              {isApplied ? 'card__rail-dot--applied' : ''}
+              {isPending && !hasConflict ? 'card__rail-dot--pending' : ''}
+              {hasConflict ? 'card__rail-dot--conflict' : ''}
+              {isArchived ? 'card__rail-dot--archived' : ''}
+              {isInvalid ? 'card__rail-dot--invalid' : ''}
+            "></div>
           </div>
 
-          <!-- Center: label + meta -->
-          <div class="migration-card__body">
-            <button
-              class="migration-label"
-              onclick={() => navigateToMigration(m.id)}
-            >
-              {m.label}
-            </button>
-            <div class="migration-meta">
-              <span class="meta-item">
-                <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                  <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" stroke-width="0.9"/>
-                  <path d="M5.5 3v2.5l1.5 1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
-                </svg>
-                {fmtDate(m.created_at)}
-              </span>
-              {#if m.applied_at}
-                <span class="meta-item meta-item--applied">
-                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                    <circle cx="5.5" cy="5.5" r="4" fill="var(--success-subtle)" stroke="var(--success)" stroke-width="0.9"/>
-                    <path d="M3.5 5.5l1.5 1.5 2.5-2.5" stroke="var(--success)" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                  Applied {fmtDate(m.applied_at)}
+          <!-- Body -->
+          <div class="card__body">
+            <div class="card__top">
+              <div class="card__meta-row">
+                <!-- State pill -->
+                <span class="pill
+                  {isApplied ? 'pill--applied' : ''}
+                  {isPending && !hasConflict && !isInvalid ? 'pill--pending' : ''}
+                  {hasConflict ? 'pill--conflict' : ''}
+                  {isArchived ? 'pill--archived' : ''}
+                  {isInvalid ? 'pill--invalid' : ''}
+                ">
+                  {#if isApplied}
+                    <svg width="8" height="8" viewBox="0 0 8 8" fill="none"><circle cx="4" cy="4" r="3.5" fill="currentColor" opacity=".3"/><path d="M2 4l1.5 1.5L6 3" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  {:else if hasConflict}
+                    <svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1L7 7H1L4 1z" fill="currentColor" opacity=".4"/></svg>
+                  {:else if isArchived}
+                    <svg width="8" height="8" viewBox="0 0 8 8" fill="none"><circle cx="4" cy="4" r="3" stroke="currentColor" stroke-width="1" stroke-dasharray="2 1.5"/></svg>
+                  {:else}
+                    <span class="pill__dot"></span>
+                  {/if}
+                  {stateLabel(m)}
                 </span>
-              {/if}
+
+                <!-- Gen badge -->
+                <span class="gen-badge">{genLabel(m.generated_by)}</span>
+
+                <!-- Version -->
+                <span class="version">{fmtVersion(m.version)}</span>
+
+                <!-- Order -->
+                <span class="order-num">#{m.order_index}</span>
+              </div>
+
+              <!-- Label -->
+              <button class="card__label" onclick={() => goto(`/w/${slug}/connections/${connId}/migrations/${m.id}`)}>
+                {m.label}
+              </button>
+
+              <!-- Timeline dates -->
+              <div class="card__dates">
+                <span class="date-item">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width=".9"/><path d="M5 3.5V5l1 1" stroke="currentColor" stroke-width=".9" stroke-linecap="round"/></svg>
+                  Created {fmtDate(m.created_at)}
+                </span>
+                {#if m.applied_at}
+                  <span class="date-item date-item--applied">
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="3.5" fill="var(--success-subtle)" stroke="var(--success)" stroke-width=".9"/><path d="M3 5l1.5 1.5 2.5-2.5" stroke="var(--success)" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Applied {fmtDate(m.applied_at)}
+                  </span>
+                {/if}
+                {#if isArchived}
+                  <span class="date-item date-item--archived">
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width=".9" stroke-dasharray="2 1"/></svg>
+                    Non-active branch — will not auto-apply
+                  </span>
+                {/if}
+              </div>
+
+              <!-- Error -->
               {#if m.error}
-                <span class="meta-item meta-item--error">
-                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                    <circle cx="5.5" cy="5.5" r="4" stroke="var(--error)" stroke-width="0.9"/>
-                    <path d="M5.5 3.5v2.5M5.5 7.5v.3" stroke="var(--error)" stroke-width="0.9" stroke-linecap="round"/>
-                  </svg>
-                  {m.error.slice(0, 60)}{m.error.length > 60 ? "…" : ""}
-                </span>
-              {/if}
-              {#if !m.down_sql && m.applied}
-                <span class="meta-item meta-item--warn">No rollback SQL</span>
+                <div class="card__error">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4" stroke="currentColor" stroke-width="1"/><path d="M5.5 3.5v2.5M5.5 7.5v.4" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
+                  {m.error.slice(0, 90)}{m.error.length > 90 ? "…" : ""}
+                </div>
               {/if}
             </div>
 
-            <!-- Conflict detail ── -->
-            {#if m.has_conflict && m.conflict_report}
+            <!-- ─── Conflict inline ─── -->
+            {#if hasConflict && m.conflict_report}
               <div class="conflict-inline">
-                <div class="conflict-inline__header">
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path d="M6 1L11 10H1L6 1z" fill="var(--error-subtle)" stroke="var(--error)" stroke-width="0.9" stroke-linejoin="round"/>
-                    <path d="M6 4.5v2.5M6 8.5v.3" stroke="var(--error)" stroke-width="0.9" stroke-linecap="round"/>
-                  </svg>
-                  <span>Conflict: {m.conflict_report.summary}</span>
+                <div class="conflict-inline__head">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1L11 10H1L6 1z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M6 4.5v2.5M6 8.5v.3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+                  {m.conflict_report.summary}
                 </div>
 
-                <!-- Resolve controls -->
                 {#if resolvingId === m.id}
                   <div class="resolve-form">
                     <div class="resolve-form__row">
-                      <span class="resolve-label">Strategy</span>
-                      <div class="strategy-buttons">
-                        {#each ["accept", "rebase", "skip", "squash"] as s (s)}
+                      <span class="resolve-form__label">Resolution strategy</span>
+                      <div class="strategy-btns">
+                        {#each (["accept", "rebase", "skip", "squash"] as const) as s (s)}
                           <button
                             class="strategy-btn {resolveStrategy === s ? 'strategy-btn--active' : ''}"
-                            onclick={() => (resolveStrategy = s as typeof resolveStrategy)}
-                          >
-                            {s.charAt(0).toUpperCase() + s.slice(1)}
-                          </button>
+                            onclick={() => (resolveStrategy = s)}
+                          >{s.charAt(0).toUpperCase() + s.slice(1)}</button>
                         {/each}
                       </div>
                     </div>
                     {#if resolveStrategy === "rebase" || resolveStrategy === "squash"}
                       <div class="resolve-form__row">
-                        <label class="resolve-label" for="resolve-target">Target migration ID</label>
-                        <input
-                          id="resolve-target"
-                          type="text"
-                          bind:value={resolveTarget}
-                          class="form-input form-input--sm"
-                          placeholder="Migration UUID…"
-                        />
+                        <label class="resolve-form__label" for="rt-{m.id}">Target migration ID</label>
+                        <input id="rt-{m.id}" class="field__input field__input--sm" bind:value={resolveTarget} placeholder="Migration UUID…"/>
                       </div>
                     {/if}
                     <div class="resolve-form__actions">
-                      <button class="btn-resolve" onclick={() => resolveConflict(m)}>
-                        Apply resolution
-                      </button>
-                      <button class="btn-ghost-xs" onclick={() => (resolvingId = null)}>
-                        Cancel
-                      </button>
+                      <button class="btn btn--sm btn--primary" onclick={() => resolveConflict(m)}>Apply resolution</button>
+                      <button class="btn btn--sm btn--ghost" onclick={() => (resolvingId = null)}>Cancel</button>
                     </div>
                   </div>
                 {:else}
                   <div class="conflict-actions">
-                    <button class="btn-resolve-trigger" onclick={() => (resolvingId = m.id)}>
-                      <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                        <path d="M2 9L9 2M5 2h4v4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-                      </svg>
+                    <button class="btn btn--sm btn--danger" onclick={() => (resolvingId = m.id)}>
+                      <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 9L9 2M5.5 2H9v3.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
                       Resolve conflict
-                    </button>
-                    <button
-                      class="btn-force-apply"
-                      onclick={() => { forceApplyId = m.id; applyOne(m); }}
-                      title="Apply anyway — use with caution"
-                    >
-                      Force apply
                     </button>
                   </div>
                 {/if}
@@ -701,123 +547,142 @@
             {/if}
           </div>
 
-          <!-- Right: actions -->
-          <div class="migration-card__actions">
-            <button
-              class="card-action-btn"
-              onclick={() => navigateToMigration(m.id)}
-              title="View details"
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M7 1.5c-3 0-5 3-5 5.5s2 5.5 5 5.5 5-3 5-5.5-2-5.5-5-5.5z" stroke="currentColor" stroke-width="1.1"/>
-                <path d="M7 5.5v4M7 4.5v.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-              </svg>
-            </button>
+          <!-- Right: action buttons -->
+          {#if !isReadOnly}
+            <div class="card__actions">
+              <!-- View -->
+              <button class="card-btn" onclick={() => goto(`/w/${slug}/connections/${connId}/migrations/${m.id}`)} title="View details">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.1"/><path d="M7 5v4M7 4v.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
 
-            {#if !isReadOnly}
-              {#if !m.applied && m.syntax_valid && !m.has_conflict}
+              <!-- Apply -->
+              {#if isPending && !hasConflict && m.syntax_valid}
                 <button
-                  class="card-action-btn card-action-btn--apply"
+                  class="card-btn card-btn--apply"
                   onclick={() => applyOne(m)}
                   disabled={!!applyingId || !!applyingAll}
-                  title="Apply this migration"
+                  title="Apply"
                 >
                   {#if applyingId === m.id}
-                    <span class="spinner-xs"></span>
+                    <span class="spin spin--sm"></span>
                   {:else}
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                      <path d="M2 7h10M7 3l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M7 3l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   {/if}
                 </button>
               {/if}
 
-              {#if m.applied && m.down_sql}
+              <!-- Rollback -->
+              {#if isApplied && m.down_sql}
                 <button
-                  class="card-action-btn card-action-btn--rollback"
+                  class="card-btn card-btn--rollback"
                   onclick={() => rollbackOne(m)}
                   disabled={!!rollingBackId || !!applyingId}
-                  title="Roll back this migration"
+                  title="Roll back"
                 >
                   {#if rollingBackId === m.id}
-                    <span class="spinner-xs"></span>
+                    <span class="spin spin--sm"></span>
                   {:else}
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                      <path d="M12 7H4M7 3l-4 4 4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M12 7H4M7 3l-4 4 4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   {/if}
                 </button>
               {/if}
 
+              <!-- Delete -->
               {#if !m.applied}
                 <button
-                  class="card-action-btn card-action-btn--delete"
+                  class="card-btn card-btn--delete"
                   onclick={() => deleteOne(m)}
                   disabled={!!deletingId}
-                  title="Delete this migration"
+                  title="Delete"
                 >
                   {#if deletingId === m.id}
-                    <span class="spinner-xs"></span>
+                    <span class="spin spin--sm"></span>
                   {:else}
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                      <path d="M2 3h10l-.8 7.5a1 1 0 0 1-1 .9H3.8a1 1 0 0 1-1-.9L2 3z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
-                      <path d="M1 3h12M4.5 3V2h5v1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10l-.8 7a1 1 0 0 1-1 .9H3.8a1 1 0 0 1-1-.9L2 3.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M1 3.5h12M4.5 3.5V2.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 .5.5v1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
                   {/if}
                 </button>
               {/if}
-            {/if}
-          </div>
-        </div>
-      {/each}
-    </div>
-  {/if}
-
-  <!-- ── Apply-all confirmation ── -->
-  {#if confirmApplyAll}
-    <div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (confirmApplyAll = false)} onkeydown={(e) => e.key === "Escape" && (confirmApplyAll = false)}>
-      <div class="modal modal--sm" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-        <div class="modal-header">
-          <h2 class="modal-title">Apply all pending migrations?</h2>
-        </div>
-        <div class="modal-body">
-          <div class="confirm-body">
-            <div class="confirm-icon">
-              <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                <path d="M7 14h14M14 7l7 7-7 7" stroke="var(--warning)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
             </div>
-            <p class="confirm-text">
-              You're about to run <strong>{pendingCount} migration{pendingCount !== 1 ? "s" : ""}</strong> in order.
-              Each one runs inside a transaction — if one fails, it stops there without touching the ones after it.
-            </p>
-            <p class="confirm-subtext">This affects your live database. Make sure you have a backup if you're on production.</p>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn-ghost-sm" onclick={() => (confirmApplyAll = false)}>Cancel</button>
-          <button class="btn-warning" onclick={applyAll}>
-            Apply {pendingCount} migration{pendingCount !== 1 ? "s" : ""}
-          </button>
-        </div>
-      </div>
+          {:else}
+            <div class="card__actions">
+              <button class="card-btn" onclick={() => goto(`/w/${slug}/connections/${connId}/migrations/${m.id}`)} title="View">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.1"/><path d="M7 5v4M7 4v.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          {/if}
+        </article>
+      {/each}
     </div>
   {/if}
 
 </div>
 
+<!-- ═══════════════════════════════════════
+     APPLY-ALL CONFIRM MODAL
+══════════════════════════════════════════ -->
+{#if confirmApplyAll}
+  <div class="modal-backdrop" role="presentation" tabindex="-1"
+    onclick={() => (confirmApplyAll = false)}
+    onkeydown={e => e.key === "Escape" && (confirmApplyAll = false)}>
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1"
+      onclick={e => e.stopPropagation()}
+      onkeydown={e => e.stopPropagation()}>
+
+      <div class="modal__head">
+        <div class="modal__icon modal__icon--warning">
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M11 2L20.5 19H1.5L11 2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M11 9v5M11 15.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <div>
+          <h2 class="modal__title">Apply {activePending.length} active-path migration{activePending.length !== 1 ? "s" : ""}?</h2>
+          <p class="modal__sub">Active path only. Archived branches are untouched.</p>
+        </div>
+      </div>
+
+      <div class="modal__body">
+        <div class="modal__detail-list">
+          <div class="modal__detail-item">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5" stroke="var(--success)" stroke-width="1.1"/><path d="M4 6.5l2 2 3-3" stroke="var(--success)" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Each migration runs in a transaction — failure stops at that point.
+          </div>
+          <div class="modal__detail-item">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5" stroke="var(--warning)" stroke-width="1.1"/><path d="M6.5 4v3.5M6.5 8.5v.5" stroke="var(--warning)" stroke-width="1.1" stroke-linecap="round"/></svg>
+            This runs on your live database. Ensure you have a recent backup in production.
+          </div>
+        </div>
+      </div>
+
+      <div class="modal__footer">
+        <button class="btn btn--ghost" onclick={() => (confirmApplyAll = false)}>Cancel</button>
+        <button class="btn btn--warning" onclick={applyAll}>
+          Apply {activePending.length} migration{activePending.length !== 1 ? "s" : ""}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
-  .migrations-page {
-    max-width: 1000px;
+  /* ════════════════════════════════════════
+     TOKENS — all from app.css variables
+  ════════════════════════════════════════ */
+  .clr-active { color: var(--brand); }
+
+  /* ════════════════════════════════════════
+     PAGE SCAFFOLD
+  ════════════════════════════════════════ */
+  .pg {
+    max-width: 1040px;
     margin: 0 auto;
-    padding: 1.5rem 1.5rem 4rem;
+    padding: 1.75rem 1.75rem 5rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1rem;
   }
 
-  /* ── Header ── */
-  .page-header {
+  /* ════════════════════════════════════════
+     HEADER
+  ════════════════════════════════════════ */
+  .pg__header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -825,178 +690,99 @@
     flex-wrap: wrap;
   }
 
-  .page-header__left {
+  .pg__header-left {
     display: flex;
     align-items: center;
-    gap: 0.875rem;
+    gap: 1rem;
   }
 
-  .page-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 11px;
-    background: color-mix(in oklab, var(--warning) 10%, var(--surface));
-    border: 1px solid color-mix(in oklab, var(--warning) 22%, var(--border));
+  .pg__icon-wrap {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: color-mix(in oklab, var(--brand) 10%, var(--surface));
+    border: 1px solid color-mix(in oklab, var(--brand) 22%, var(--border));
     display: flex;
     align-items: center;
     justify-content: center;
+    color: var(--brand);
     flex-shrink: 0;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--brand) 6%, transparent);
   }
 
-  .page-title {
-    font-size: 1.25rem;
+  .pg__title {
+    font-family: var(--font-mono);
+    font-size: 1.375rem;
     font-weight: 700;
     color: var(--text-primary);
+    letter-spacing: -0.025em;
     margin: 0 0 3px;
-    letter-spacing: -0.02em;
   }
 
-  .page-sub {
+  .pg__subtitle {
     font-size: 0.8125rem;
     color: var(--text-muted);
     margin: 0;
   }
 
-  .conflict-count {
-    color: var(--error);
-    font-weight: 600;
-  }
-
-  .page-header__actions {
+  .pg__header-actions {
     display: flex;
     align-items: center;
     gap: 0.5rem;
   }
 
-  .btn-apply-all {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: color-mix(in oklab, var(--warning) 12%, var(--surface));
-    color: var(--warning);
-    border: 1px solid var(--warning-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-apply-all:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--warning) 18%, var(--surface));
-  }
-  .btn-apply-all:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-create {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-create:hover { background: var(--brand-hover); }
-
-  .btn-refresh {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: color 0.15s, border-color 0.15s;
-  }
-  .btn-refresh:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border-strong); }
-  .btn-refresh:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .spinning { animation: spin 1s linear infinite; }
-
-  /* ── Conflict alert ── */
-  .conflict-alert {
+  /* ════════════════════════════════════════
+     BANNERS
+  ════════════════════════════════════════ */
+  .banner {
     display: flex;
     align-items: flex-start;
-    gap: 0.875rem;
-    padding: 1rem 1.25rem;
-    background: color-mix(in oklab, var(--error) 7%, var(--surface));
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-lg);
-    flex-wrap: wrap;
-    animation: slide-down 0.2s ease both;
-  }
-
-  @keyframes slide-down {
-    from { opacity: 0; transform: translateY(-6px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .conflict-alert__icon { flex-shrink: 0; margin-top: 1px; }
-
-  .conflict-alert__body { flex: 1; min-width: 0; }
-
-  .conflict-alert__title {
-    font-size: 0.875rem;
-    font-weight: 700;
-    color: var(--error);
-    margin: 0 0 3px;
-  }
-
-  .conflict-alert__sub {
+    gap: 0.75rem;
+    padding: 0.875rem 1.125rem;
+    border-radius: 10px;
+    border: 1px solid;
     font-size: 0.8125rem;
-    color: var(--text-secondary);
-    margin: 0;
     line-height: 1.5;
+    animation: slide-down .2s ease both;
   }
 
-  .conflict-alert__cta {
-    padding: 4px 12px;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    cursor: pointer;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-    align-self: flex-start;
-    transition: opacity 0.15s;
-  }
-  .conflict-alert__cta:hover { opacity: 0.85; }
+  .banner svg { flex-shrink: 0; margin-top: 1px; }
 
-  /* ── Read-only notice ── */
-  .ro-notice {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.625rem 1rem;
-    background: color-mix(in oklab, var(--warning) 7%, var(--surface));
-    border: 1px solid var(--warning-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
+  .banner--error {
+    background: color-mix(in oklab, var(--error) 7%, var(--surface));
+    border-color: var(--error-border);
     color: var(--text-secondary);
   }
+  .banner--error svg { color: var(--error); }
 
-  /* ── Create form ── */
+  .banner--warn {
+    background: color-mix(in oklab, var(--warning) 7%, var(--surface));
+    border-color: var(--warning-border);
+    color: var(--text-secondary);
+  }
+  .banner--warn svg { color: var(--warning); }
+
+  .banner--info {
+    background: color-mix(in oklab, var(--info) 6%, var(--surface));
+    border-color: var(--info-border);
+    color: var(--text-secondary);
+  }
+  .banner--info svg { color: var(--info); }
+
+  .banner > div { flex: 1; }
+  .banner__title { font-weight: 700; color: var(--text-primary); margin: 0 0 2px; }
+  .banner__body { margin: 0; }
+
+  /* ════════════════════════════════════════
+     CREATE FORM
+  ════════════════════════════════════════ */
   .create-form {
     background: var(--surface);
     border: 1px solid var(--brand-border);
-    border-radius: var(--radius-xl);
+    border-radius: 14px;
     overflow: hidden;
-    animation: slide-down 0.2s ease both;
-    box-shadow: 0 0 0 3px var(--brand-subtle);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--brand) 7%, transparent);
+    animation: slide-down .2s ease both;
   }
 
   .create-form__head {
@@ -1011,23 +797,11 @@
     font-size: 0.9375rem;
     font-weight: 700;
     color: var(--text-primary);
-    margin: 0;
-  }
-
-  .close-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-sm);
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-muted);
     display: flex;
     align-items: center;
-    justify-content: center;
-    transition: color 0.12s, background 0.12s;
+    gap: 7px;
+    margin: 0;
   }
-  .close-btn:hover { color: var(--text-primary); background: var(--surface-subtle); }
 
   .create-form__body {
     padding: 1.25rem;
@@ -1036,28 +810,40 @@
     gap: 1rem;
   }
 
-  .sql-fields {
+  .create-form__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.875rem 1.25rem;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+  }
+
+  .sql-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
   }
 
-  .form-field { display: flex; flex-direction: column; gap: 5px; }
+  /* ════════════════════════════════════════
+     FORM FIELDS
+  ════════════════════════════════════════ */
+  .field { display: flex; flex-direction: column; gap: 5px; }
 
-  .form-label {
+  .field__label {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--text-secondary);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
   }
 
-  .required-badge {
+  .field__required {
     font-size: 0.5625rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: .06em;
     color: var(--brand);
     background: var(--brand-subtle);
     border: 1px solid var(--brand-border);
@@ -1065,11 +851,11 @@
     border-radius: 3px;
   }
 
-  .optional-badge {
+  .field__optional {
     font-size: 0.5625rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: .06em;
     color: var(--text-muted);
     background: var(--surface-subtle);
     border: 1px solid var(--border);
@@ -1077,439 +863,312 @@
     border-radius: 3px;
   }
 
-  .form-input {
+  .field__input {
     padding: 0.4375rem 0.75rem;
     font-family: var(--font-sans);
     font-size: 0.875rem;
     color: var(--text-primary);
     background: var(--surface-subtle);
     border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border-radius: 8px;
     outline: none;
-    transition: border-color 0.15s;
+    transition: border-color .15s, background .15s;
   }
-  .form-input:focus { border-color: var(--brand); background: var(--surface); }
-  .form-input::placeholder { color: var(--text-muted); }
 
-  .form-input--sm { font-size: 0.8125rem; padding: 0.3125rem 0.625rem; }
+  .field__input:focus {
+    border-color: var(--brand);
+    background: var(--surface);
+  }
 
-  .form-textarea {
+  .field__input--sm { font-size: 0.8125rem; padding: .3125rem .625rem; }
+  .field__input::placeholder { color: var(--text-muted); }
+
+  .field__textarea {
     padding: 0.625rem 0.75rem;
     font-family: var(--font-mono);
     font-size: 0.8125rem;
+    line-height: 1.65;
     color: var(--text-primary);
     background: var(--surface-subtle);
     border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border-radius: 8px;
     outline: none;
     resize: vertical;
-    transition: border-color 0.15s;
-    line-height: 1.6;
-  }
-  .form-textarea:focus { border-color: var(--brand); background: var(--surface); }
-  .form-textarea::placeholder { color: var(--text-muted); font-style: italic; }
-  .form-textarea--sql { tab-size: 2; }
-
-  .form-hint {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin: 0;
-    line-height: 1.4;
+    tab-size: 2;
+    transition: border-color .15s, background .15s;
   }
 
-  .create-form__footer {
+  .field__textarea:focus { border-color: var(--brand); background: var(--surface); }
+  .field__textarea::placeholder { color: var(--text-muted); font-style: italic; }
+
+  .field__hint { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+
+  /* ════════════════════════════════════════
+     TABS
+  ════════════════════════════════════════ */
+  .tabs {
     display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 0.875rem 1.25rem;
-    background: var(--surface-subtle);
-    border-top: 1px solid var(--border);
-  }
-
-  /* ── Tabs ── */
-  .tabs-row {
-    display: flex;
-    gap: 2px;
+    gap: 0;
     border-bottom: 2px solid var(--border);
-    padding-bottom: 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .tabs-row::-webkit-scrollbar { display: none; }
+  .tabs::-webkit-scrollbar { display: none; }
 
-  .tab-btn {
+  .tab {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
+    gap: 7px;
+    padding: .5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-muted);
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
     margin-bottom: -2px;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-muted);
     cursor: pointer;
     white-space: nowrap;
-    transition: color 0.15s, border-color 0.15s;
     font-family: var(--font-sans);
+    transition: color .15s, border-color .15s;
   }
-  .tab-btn:hover { color: var(--text-primary); }
-  .tab-btn--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
-  .tab-btn--danger.tab-btn--active { color: var(--error); border-bottom-color: var(--error); }
 
-  .tab-count {
-    font-size: 0.625rem;
+  .tab:hover { color: var(--text-primary); }
+  .tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+  .tab--muted { opacity: .6; }
+
+  .tab__pill {
+    font-size: 0.5625rem;
     font-weight: 700;
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 999px;
     background: var(--surface-subtle);
     border: 1px solid var(--border);
     color: var(--text-muted);
-    min-width: 18px;
+    min-width: 20px;
     text-align: center;
   }
 
-  .tab-count--danger {
-    background: var(--error-subtle);
-    border-color: var(--error-border);
-    color: var(--error);
-  }
-
-  /* ── Migration list ── */
-  .migrations-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  /* ── Skeleton ── */
-  .migration-skeleton {
-    padding: 1rem 1.25rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-  }
-
-  .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.5s ease-in-out infinite;
-  }
-
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-  /* ── Migration card ── */
-  .migration-card {
-    display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    transition: border-color 0.15s, box-shadow 0.15s;
-    position: relative;
-  }
-
-  .migration-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-
-  .migration-card--applied {
-    border-left: 3px solid var(--success);
-  }
-
-  .migration-card--pending {
-    border-left: 3px solid var(--border-strong);
-  }
-
-  .migration-card--conflicted {
-    border-left: 3px solid var(--error);
-    background: color-mix(in oklab, var(--error) 2%, var(--surface));
-  }
-
-  .migration-card--invalid {
-    border-left: 3px solid var(--text-muted);
-    opacity: 0.75;
-  }
-
-  .migration-card__left {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 140px;
-    flex-shrink: 0;
-  }
-
-  .version-col {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .version-text {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-  }
-
-  .order-badge {
-    font-size: 0.5625rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    padding: 1px 5px;
-    border-radius: 3px;
-    font-family: var(--font-mono);
-  }
-
-  .status-col {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    border: 1px solid;
-  }
-
-  .status-pill--applied {
-    background: var(--success-subtle);
-    color: var(--success);
-    border-color: var(--success-border);
-  }
-
-  .status-pill--pending {
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-
-  .status-pill--conflicted {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-
-  .status-pill--invalid {
-    background: var(--surface-subtle);
-    color: var(--text-muted);
-    border-color: var(--border);
-  }
-
-  .status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .status-dot--pending { background: var(--text-muted); }
-  .status-dot--invalid { background: var(--text-muted); opacity: 0.5; }
-
-  .gen-badge {
-    font-size: 0.5625rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-    padding: 1px 5px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-  }
-
-  .migration-card__body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .migration-label {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    text-decoration: none;
-    display: block;
-    transition: color 0.12s;
-  }
-
-  .migration-label:hover { color: var(--brand); }
-
-  .migration-meta {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    flex-wrap: wrap;
-  }
-
-  .meta-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
-
-  .meta-item--applied { color: var(--success); }
-  .meta-item--error { color: var(--error); }
-  .meta-item--warn { color: var(--warning); }
-
-  /* ── Conflict inline ── */
-  .conflict-inline {
-    margin-top: 8px;
-    padding: 0.75rem;
-    background: color-mix(in oklab, var(--error) 5%, var(--surface-subtle));
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-  }
-
-  .conflict-inline__header {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    font-size: 0.8125rem;
-    color: var(--error);
-    margin-bottom: 8px;
-    line-height: 1.4;
-  }
-
-  .conflict-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .btn-resolve-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-  .btn-resolve-trigger:hover { opacity: 0.85; }
-
-  .btn-force-apply {
-    padding: 3px 9px;
-    background: none;
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--error);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    opacity: 0.7;
-    transition: opacity 0.15s;
-  }
-  .btn-force-apply:hover { opacity: 1; background: var(--error-subtle); }
-
-  /* ── Resolve form ── */
-  .resolve-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .resolve-form__row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .resolve-label {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-  }
-
-  .strategy-buttons {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-
-  .strategy-btn {
-    padding: 3px 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.12s;
-  }
-  .strategy-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
-  .strategy-btn--active {
+  .tab__pill--accent {
     background: var(--brand-subtle);
     border-color: var(--brand-border);
     color: var(--brand);
-    font-weight: 600;
   }
 
-  .resolve-form__actions {
+  /* ════════════════════════════════════════
+     GROUP HEADER
+  ════════════════════════════════════════ */
+  .group-header {
     display: flex;
-    gap: 6px;
     align-items: center;
-  }
-
-  .btn-resolve {
-    padding: 4px 12px;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
+    gap: 8px;
     font-size: 0.75rem;
     font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-resolve:hover { background: var(--brand-hover); }
-
-  .btn-ghost-xs {
-    padding: 3px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
     color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
+    letter-spacing: .03em;
+    padding: 0.25rem 0;
   }
 
-  /* ── Card action buttons ── */
-  .migration-card__actions {
+  .group-header__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+
+  .group-header__dot--active {
+    background: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand) 20%, transparent);
+  }
+
+  /* ════════════════════════════════════════
+     MIGRATION CARDS
+  ════════════════════════════════════════ */
+  .list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0;
+  }
+
+  .card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0;
+    margin-top: -1px;
+    transition: border-color .15s, background .15s;
+    position: relative;
+  }
+
+  .list .card:first-child { border-radius: 12px 12px 0 0; }
+  .list .card:last-child  { border-radius: 0 0 12px 12px; }
+  .list .card:only-child  { border-radius: 12px; }
+
+  .card:hover { z-index: 1; border-color: var(--border-strong); }
+
+  /* State-specific left border accent */
+  .card--applied  { border-left: 3px solid var(--success);  }
+  .card--pending  { border-left: 3px solid var(--brand);    }
+  .card--conflict { border-left: 3px solid var(--error);    background: color-mix(in oklab, var(--error) 2%, var(--surface)); }
+  .card--archived { border-left: 3px solid var(--border-strong); opacity: .75; }
+
+  /* ─── Rail ─── */
+  .card__rail {
+    width: 40px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 1.125rem 0 0;
+  }
+
+  .card__rail-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid;
+    background: var(--surface);
     flex-shrink: 0;
   }
 
-  .card-action-btn {
+  .card__rail-dot--applied  { border-color: var(--success); background: var(--success); }
+  .card__rail-dot--pending  { border-color: var(--brand);   background: var(--brand-subtle); }
+  .card__rail-dot--conflict { border-color: var(--error);   background: var(--error-subtle); }
+  .card__rail-dot--archived { border-color: var(--border-strong); background: var(--surface-subtle); }
+  .card__rail-dot--invalid  { border-color: var(--text-muted); background: var(--surface-subtle); opacity: .5; }
+
+  /* ─── Body ─── */
+  .card__body {
+    flex: 1;
+    min-width: 0;
+    padding: 0.875rem 0.875rem 0.875rem 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .card__top { display: flex; flex-direction: column; gap: 4px; }
+
+  .card__meta-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .card__label {
+    font-family: var(--font-mono);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    line-height: 1.3;
+    transition: color .12s;
+  }
+  .card__label:hover { color: var(--brand); }
+
+  .card__dates {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 2px;
+  }
+
+  .card__error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--error);
+    line-height: 1.4;
+    margin-top: 2px;
+  }
+
+  /* ─── Badges & pills ─── */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    border: 1px solid;
+  }
+
+  .pill__dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+  .pill--applied  { color: var(--success); background: var(--success-subtle); border-color: var(--success-border); }
+  .pill--pending  { color: var(--brand);   background: var(--brand-subtle);   border-color: var(--brand-border);   }
+  .pill--conflict { color: var(--error);   background: var(--error-subtle);   border-color: var(--error-border);   }
+  .pill--archived { color: var(--text-muted); background: var(--surface-subtle); border-color: var(--border); }
+  .pill--invalid  { color: var(--text-muted); background: var(--surface-subtle); border-color: var(--border); opacity: .6; }
+
+  .gen-badge {
+    font-size: 0.5625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+
+  .version {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+  }
+
+  .order-num {
+    font-family: var(--font-mono);
+    font-size: 0.5625rem;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 600;
+  }
+
+  .date-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .date-item--applied { color: var(--success); }
+
+  .date-item--archived {
+    font-style: italic;
+    color: var(--text-muted);
+    opacity: .7;
+  }
+
+  /* ─── Actions column ─── */
+  .card__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0.875rem 0.875rem 0.875rem 0;
+    flex-shrink: 0;
+    align-self: flex-start;
+  }
+
+  .card-btn {
     width: 30px;
     height: 30px;
-    border-radius: var(--radius-sm);
+    border-radius: 7px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1517,212 +1176,309 @@
     border: 1px solid var(--border);
     color: var(--text-muted);
     cursor: pointer;
-    text-decoration: none;
-    transition: all 0.12s;
+    transition: all .12s;
     font-family: var(--font-sans);
   }
-  .card-action-btn:hover { color: var(--text-primary); border-color: var(--border-strong); background: var(--surface); }
-  .card-action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-  .card-action-btn--apply {
-    color: var(--success);
-    border-color: var(--success-border);
-    background: var(--success-subtle);
+  .card-btn:hover { color: var(--text-primary); border-color: var(--border-strong); background: var(--surface); }
+  .card-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+  .card-btn--apply   { color: var(--success); border-color: var(--success-border); background: var(--success-subtle); }
+  .card-btn--apply:hover   { background: color-mix(in oklab, var(--success) 14%, transparent); }
+  .card-btn--rollback { color: var(--warning); border-color: var(--warning-border); background: var(--warning-subtle); }
+  .card-btn--rollback:hover { background: color-mix(in oklab, var(--warning) 14%, transparent); }
+  .card-btn--delete  { color: var(--error); border-color: var(--error-border); background: var(--error-subtle); }
+  .card-btn--delete:hover  { background: color-mix(in oklab, var(--error) 14%, transparent); }
+
+  /* ═══════════════════════════════════════
+     CONFLICT INLINE
+  ══════════════════════════════════════════ */
+  .conflict-inline {
+    margin: 0.25rem 0 0;
+    padding: 0.75rem 0.875rem;
+    background: color-mix(in oklab, var(--error) 5%, var(--surface-subtle));
+    border: 1px solid var(--error-border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
   }
-  .card-action-btn--apply:hover { background: color-mix(in oklab, var(--success) 15%, transparent); }
 
-  .card-action-btn--rollback {
+  .conflict-inline__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 0.8125rem;
+    color: var(--error);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .conflict-actions { display: flex; gap: 7px; }
+
+  .resolve-form { display: flex; flex-direction: column; gap: 0.625rem; }
+  .resolve-form__row { display: flex; flex-direction: column; gap: 4px; }
+  .resolve-form__label { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
+  .resolve-form__actions { display: flex; gap: 6px; }
+
+  .strategy-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+
+  .strategy-btn {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all .12s;
+  }
+  .strategy-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .strategy-btn--active { background: var(--brand-subtle); border-color: var(--brand-border); color: var(--brand); font-weight: 600; }
+
+  /* ════════════════════════════════════════
+     BUTTONS
+  ════════════════════════════════════════ */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.4375rem 0.875rem;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    border: 1px solid transparent;
+    transition: all .15s;
+    white-space: nowrap;
+  }
+
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn--icon  { padding: 0.4375rem; }
+  .btn--sm    { padding: 0.3125rem 0.625rem; font-size: 0.75rem; }
+
+  .btn--primary {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+  .btn--primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+
+  .btn--warning {
+    background: color-mix(in oklab, var(--warning) 12%, var(--surface));
     color: var(--warning);
     border-color: var(--warning-border);
-    background: var(--warning-subtle);
   }
-  .card-action-btn--rollback:hover { background: color-mix(in oklab, var(--warning) 15%, transparent); }
+  .btn--warning:hover:not(:disabled) { background: color-mix(in oklab, var(--warning) 18%, var(--surface)); }
 
-  .card-action-btn--delete {
+  .btn--ghost {
+    background: transparent;
+    color: var(--text-secondary);
+    border-color: var(--border);
+  }
+  .btn--ghost:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--border-strong); }
+
+  .btn--danger {
+    background: var(--error-subtle);
     color: var(--error);
     border-color: var(--error-border);
-    background: var(--error-subtle);
   }
-  .card-action-btn--delete:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+  .btn--danger:hover:not(:disabled) { background: color-mix(in oklab, var(--error) 15%, transparent); }
 
-  /* ── Empty state ── */
-  .empty-state {
+  /* ════════════════════════════════════════
+     EMPTY STATE
+  ════════════════════════════════════════ */
+  .empty {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.875rem;
-    padding: 4rem 2rem;
+    padding: 4.5rem 2rem;
     text-align: center;
   }
 
-  .empty-icon { opacity: 0.4; }
+  .empty__graphic { opacity: .45; }
 
-  .empty-title {
+  .empty__title {
     font-size: 1.0625rem;
     font-weight: 700;
     color: var(--text-primary);
     margin: 0;
+    font-family: var(--font-mono);
   }
 
-  .empty-sub {
+  .empty__body {
     font-size: 0.875rem;
     color: var(--text-muted);
     margin: 0;
-    max-width: 38ch;
+    max-width: 36ch;
     line-height: 1.6;
   }
 
-  /* ── Modal ── */
+  /* ════════════════════════════════════════
+     SKELETONS
+  ════════════════════════════════════════ */
+  .skel-card {
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    animation: fade-in .3s ease both;
+  }
+
+  .skel {
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+
+  .skel--xs  { height: 10px; width: 30%; }
+  .skel--sm  { height: 12px; width: 60%; }
+  .skel--md  { height: 16px; width: 70%; }
+
+  /* ════════════════════════════════════════
+     MODAL
+  ════════════════════════════════════════ */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,0.45);
+    background: rgba(0,0,0,.48);
     z-index: var(--z-modal);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 1.5rem;
-    backdrop-filter: blur(2px);
-    animation: fade-in 0.15s ease both;
+    backdrop-filter: blur(3px);
+    animation: fade-in .15s ease both;
   }
-
-  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
   .modal {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
+    border-radius: 16px;
     width: 100%;
-    max-width: 480px;
+    max-width: 440px;
     overflow: hidden;
     box-shadow: var(--shadow-xl);
-    display: flex;
-    flex-direction: column;
-    animation: scale-in 0.18s ease both;
+    animation: scale-in .18s ease both;
   }
-  .modal--sm { max-width: 400px; }
-  @keyframes scale-in { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
-  .modal-header {
-    padding: 1rem 1.25rem;
+  .modal__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
     border-bottom: 1px solid var(--border);
   }
 
-  .modal-title {
-    font-size: 0.9375rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0;
-  }
-
-  .modal-body { padding: 1.25rem; }
-
-  .modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 0.875rem 1.25rem;
-    border-top: 1px solid var(--border);
-    background: var(--surface-subtle);
-  }
-
-  .confirm-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.875rem;
-    text-align: center;
-    align-items: center;
-  }
-
-  .confirm-icon {
-    width: 56px;
-    height: 56px;
+  .modal__icon {
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
-    background: color-mix(in oklab, var(--warning) 10%, transparent);
-    border: 2px solid color-mix(in oklab, var(--warning) 30%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .confirm-text {
-    font-size: 0.9375rem;
-    color: var(--text-secondary);
-    margin: 0;
-    line-height: 1.6;
-  }
-  .confirm-text strong { color: var(--text-primary); }
-
-  .confirm-subtext {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    margin: 0;
-    line-height: 1.5;
-    font-style: italic;
-  }
-
-  /* ── Buttons ── */
-  .btn-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-brand:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-brand:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-warning {
-    padding: 0.4375rem 1rem;
-    background: var(--warning);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-  .btn-warning:hover { opacity: 0.88; }
-
-  .btn-ghost-sm {
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color 0.15s;
-  }
-  .btn-ghost-sm:hover { border-color: var(--border-strong); }
-
-  /* Spinner */
-  .spinner-xs {
-    width: 12px;
-    height: 12px;
-    border: 1.5px solid rgba(255,255,255,0.3);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin 0.6s linear infinite;
     flex-shrink: 0;
   }
 
+  .modal__icon--warning {
+    background: color-mix(in oklab, var(--warning) 12%, transparent);
+    border: 2px solid color-mix(in oklab, var(--warning) 30%, transparent);
+    color: var(--warning);
+  }
+
+  .modal__title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 3px;
+    font-family: var(--font-mono);
+  }
+
+  .modal__sub {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .modal__body { padding: 1.25rem 1.5rem; }
+
+  .modal__detail-list { display: flex; flex-direction: column; gap: .625rem; }
+
+  .modal__detail-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .modal__detail-item svg { flex-shrink: 0; margin-top: 2px; }
+
+  .modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: .5rem;
+    padding: 1rem 1.5rem;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+  }
+
+  /* ════════════════════════════════════════
+     SPINNERS & ANIMATIONS
+  ════════════════════════════════════════ */
+  .spin {
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid rgba(255,255,255,.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: rotate .6s linear infinite;
+    flex-shrink: 0;
+  }
+
+  .spin--sm { width: 11px; height: 11px; border-width: 1.3px; }
+
+  .spinning { animation: rotate .8s linear infinite; }
+
+  @keyframes rotate { to { transform: rotate(360deg); } }
+
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes scale-in {
+    from { transform: scale(.96); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+
+  @keyframes slide-down {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ════════════════════════════════════════
+     RESPONSIVE
+  ════════════════════════════════════════ */
   @media (max-width: 640px) {
-    .migrations-page { padding: 1rem 1rem 3rem; }
-    .sql-fields { grid-template-columns: 1fr; }
-    .migration-card { flex-direction: column; gap: 0.625rem; }
-    .migration-card__actions { flex-direction: row; }
-    .migration-card__left { min-width: unset; }
+    .pg { padding: 1rem 1rem 3rem; }
+    .sql-grid { grid-template-columns: 1fr; }
+    .card { flex-direction: column; }
+    .card__rail { flex-direction: row; width: 100%; padding: .875rem .875rem 0 .875rem; align-items: center; }
+    .card__actions { flex-direction: row; padding: 0 .875rem .875rem; align-self: auto; }
+    .card__body { padding-right: .875rem; }
+    .pg__header { flex-direction: column; }
+    .pg__header-actions { width: 100%; }
   }
 </style>

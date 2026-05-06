@@ -68,7 +68,7 @@ export interface AdminDiagnosticsOverviewResponse {
   checks: AdminDiagnosticCheck[];
 }
 
-export interface AdminDiagnosticsSingleResponse extends AdminDiagnosticCheck {}
+export type AdminDiagnosticsSingleResponse = AdminDiagnosticCheck;
 
 export type AdminDiagnosticsFailureKind =
   | "not_found"
