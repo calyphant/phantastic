@@ -129,8 +129,6 @@ export type SqlStatementType =
   | "ddl"
   | "unknown";
 
-
-
 export type AiTask =
   | "query_explain"
   | "query_optimize"
@@ -398,7 +396,249 @@ export interface SqlPreviewResponse {
   confirm_token?: string | null;
   message?: string;
   extensions_required?: string[];
+  migration_id?: UUID | null;
+  migration_version?: string | null;
+  migration_label?: string | null;
 }
+
+export type SchemaPolicyCommand = "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
+
+export type SchemaPolicyMode = "PERMISSIVE" | "RESTRICTIVE";
+
+export type SchemaPolicyExpressionOperator =
+  | "AND"
+  | "OR"
+  | "NOT"
+  | "="
+  | "!="
+  | ">"
+  | ">="
+  | "<"
+  | "<="
+  | "IS NULL"
+  | "IS NOT NULL"
+  | "IN";
+
+export type SchemaPolicyOperandKind =
+  | "column"
+  | "literal"
+  | "auth_uid"
+  | "auth_jwt_claim"
+  | "current_user"
+  | "current_role";
+
+export type SchemaPolicySource = "visual_editor" | "database" | (string & {});
+
+export type SchemaSecurityDecreasingOperation =
+  | "DISABLE ROW LEVEL SECURITY"
+  | "NO FORCE ROW LEVEL SECURITY"
+  | "DROP POLICY"
+  | (string & {});
+
+export interface SchemaPolicyCapabilities {
+  policy_commands: SchemaPolicyCommand[];
+  policy_modes: SchemaPolicyMode[];
+  expression_operators: SchemaPolicyExpressionOperator[];
+  operand_kinds: SchemaPolicyOperandKind[];
+  limits: {
+    max_expression_depth: number;
+    jwt_claim_max_length: number;
+    literal_string_max_length: number;
+  };
+  features: {
+    table_bundle_create: boolean;
+    rls_toggle: boolean;
+    policy_crud: boolean;
+    visual_metadata_round_trip: boolean;
+    save_as_migration: boolean;
+    dry_run_preview: boolean;
+    [feature: string]: boolean;
+  };
+  security_decreasing_operations_require_confirmation: SchemaSecurityDecreasingOperation[];
+  routes: {
+    create_table_bundle: string;
+    list_policies: string;
+    create_policy: string;
+    alter_policy: string;
+    drop_policy: string;
+    enable_rls: string;
+    disable_rls: string;
+    force_rls: string;
+    no_force_rls: string;
+    [route: string]: string;
+  };
+}
+
+export type SchemaPolicyOperand =
+  | { kind: "column"; column: string }
+  | { kind: "literal"; value: unknown }
+  | { kind: "auth_uid" }
+  | { kind: "auth_jwt_claim"; claim: string }
+  | { kind: "current_user" }
+  | { kind: "current_role" };
+
+export type SchemaPolicyExpression =
+  | SchemaPolicyOperand
+  | {
+      operator: Exclude<SchemaPolicyExpressionOperator, "NOT" | "IS NULL" | "IS NOT NULL" | "IN">;
+      left: SchemaPolicyExpression;
+      right: SchemaPolicyExpression;
+    }
+  | {
+      operator: "NOT";
+      expression: SchemaPolicyExpression;
+    }
+  | {
+      operator: "IS NULL" | "IS NOT NULL";
+      left: SchemaPolicyExpression;
+    }
+  | {
+      operator: "IN";
+      left: SchemaPolicyExpression;
+      right: SchemaPolicyOperand[];
+    };
+
+export interface SchemaRlsState {
+  enabled: boolean;
+  forced: boolean;
+}
+
+export interface SchemaPolicyAst {
+  name: string;
+  command: SchemaPolicyCommand;
+  mode?: SchemaPolicyMode;
+  roles?: string[];
+  using?: SchemaPolicyExpression | null;
+  with_check?: SchemaPolicyExpression | null;
+}
+
+export interface SchemaPolicyDefinition {
+  name: string;
+  command: SchemaPolicyCommand;
+  mode: SchemaPolicyMode;
+  roles: string[];
+  using?: SchemaPolicyExpression | null;
+  with_check?: SchemaPolicyExpression | null;
+}
+
+export interface SchemaPolicy {
+  name: string;
+  command: SchemaPolicyCommand;
+  roles: string[];
+  permissive: SchemaPolicyMode;
+  using: string | null;
+  with_check: string | null;
+  source: SchemaPolicySource;
+  editable_visual: boolean;
+  policy_ast?: SchemaPolicyAst | null;
+  metadata_sql_hash?: string | null;
+  metadata_updated_at?: ISODateTime | null;
+}
+
+export interface SchemaPoliciesResponse {
+  rls: SchemaRlsState;
+  policies: SchemaPolicy[];
+  total: number;
+}
+
+export interface SchemaOperationOptions {
+  dry_run?: boolean;
+  save_as_migration?: boolean;
+  migration_label?: string | null;
+}
+
+export interface SchemaConfirmableOperationOptions extends SchemaOperationOptions {
+  confirmed?: boolean;
+  confirm_token?: string | null;
+}
+
+export interface SchemaRlsOperationRequest extends SchemaConfirmableOperationOptions {
+  schema_name?: string;
+}
+
+export interface SchemaPolicyCreateRequest extends SchemaOperationOptions {
+  schema_name?: string;
+  policy: SchemaPolicyDefinition;
+}
+
+export interface SchemaPolicyAlterRequest extends SchemaOperationOptions {
+  schema_name?: string;
+  new_name?: string;
+  roles?: string[];
+  using?: SchemaPolicyExpression | null;
+  with_check?: SchemaPolicyExpression | null;
+}
+
+export interface SchemaPolicyDropRequest extends SchemaConfirmableOperationOptions {
+  schema_name?: string;
+}
+
+export interface SchemaBundleColumn {
+  name: string;
+  data_type: string;
+  nullable?: boolean;
+  default?: string | null;
+  primary_key?: boolean;
+  unique?: boolean;
+  check?: { operator: string; value?: unknown } | null;
+  references?: string | null;
+  comment?: string | null;
+  vector_dimensions?: number | null;
+}
+
+export interface SchemaBundleForeignKey {
+  name: string;
+  columns: string[];
+  ref_table: string;
+  ref_columns: string[];
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  ref_schema?: string | null;
+}
+
+export interface SchemaBundleCheckConstraint {
+  name: string;
+  column_name: string;
+  constraint: { operator: string; value?: unknown };
+}
+
+export interface SchemaBundleUniqueConstraint {
+  name: string;
+  columns: string[];
+}
+
+export interface SchemaBundleIndex {
+  name: string;
+  columns: string[];
+  unique?: boolean;
+  method?: string;
+  predicate?: string | null;
+  vector_lists?: number | null;
+  vector_m?: number | null;
+  vector_ef_construction?: number | null;
+  concurrently?: boolean;
+}
+
+export interface SchemaBundleRls {
+  enabled: boolean;
+  forced?: boolean;
+  policies?: SchemaPolicyDefinition[];
+}
+
+export interface CreateTableRequest extends SchemaOperationOptions {
+  table_name: string;
+  schema_name?: string;
+  columns: SchemaBundleColumn[];
+  if_not_exists?: boolean;
+  composite_pk?: string[];
+  foreign_keys?: SchemaBundleForeignKey[];
+  check_constraints?: SchemaBundleCheckConstraint[];
+  unique_constraints?: SchemaBundleUniqueConstraint[];
+  indexes?: SchemaBundleIndex[];
+  rls?: SchemaBundleRls | null;
+}
+
+export type SchemaMutationUiState = "success" | "info" | "warning" | "error";
 
 export type JobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "TIMEOUT" | "FAILED";
 
@@ -480,6 +720,8 @@ export interface SchemaTableDetails {
   row_count_estimate: number;
   comment: string | null;
   view_definition: string | null;
+  rls?: SchemaRlsState;
+  policies?: SchemaPolicy[];
 }
 
 export interface SchemaSnapshot {
@@ -516,10 +758,7 @@ export interface Migration {
   created_at: ISODateTime;
 }
 
-export type MigrationStatusLabel =
-  | "Active/Applied"
-  | "Unapplied/Active"
-  | "Archived/Orphaned";
+export type MigrationStatusLabel = "Active/Applied" | "Unapplied/Active" | "Archived/Orphaned";
 
 export type MigrationTimelineState = "applied_active" | "pending_active" | "pending_archived";
 
