@@ -3,10 +3,18 @@ import type {
   ApiFailure,
   ApiResult,
   AsyncJob,
+  CreateTableRequest,
+  SchemaMutationUiState,
+  SchemaPoliciesResponse,
+  SchemaPolicyAlterRequest,
+  SchemaPolicyCapabilities,
+  SchemaPolicyCreateRequest,
+  SchemaPolicyDropRequest,
   SchemaSnapshot,
   SchemaDiffResult,
   SchemaTableDetails,
   SchemaTableSummary,
+  SchemaRlsOperationRequest,
   SqlPreviewResponse,
 } from "../types";
 
@@ -76,26 +84,6 @@ function parseSchemaExportStats(headers: Headers): SchemaExportStatsHeaders | un
   return hasValue ? stats : undefined;
 }
 
-export interface CreateTableRequest {
-  table_name: string;
-  schema_name?: string;
-  columns: Array<{
-    name: string;
-    data_type: string;
-    nullable?: boolean;
-    default?: string | null;
-    primary_key?: boolean;
-    unique?: boolean;
-    check?: { operator: string; value?: unknown } | null;
-    references?: string | null;
-    comment?: string | null;
-    vector_dimensions?: number | null;
-  }>;
-  if_not_exists?: boolean;
-  composite_pk?: string[];
-  dry_run?: boolean;
-}
-
 export interface AlterColumnRequest {
   table_name: string;
   column_name: string;
@@ -116,6 +104,18 @@ export interface DropColumnRequest {
   dry_run?: boolean;
   confirmed?: boolean;
   confirm_token?: string | null;
+}
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
+}
+
+function mutationUiState(response: SqlPreviewResponse): SchemaMutationUiState {
+  if (response.error) return "error";
+  if (response.requires_confirmation || (response.extensions_required?.length ?? 0) > 0)
+    return "warning";
+  if (response.dry_run) return "info";
+  return "success";
 }
 
 export class SchemaApi {
@@ -147,7 +147,9 @@ export class SchemaApi {
   }
 
   get(connectionId: string, schema_name = "public") {
-    return this.client.request<SchemaSnapshot>(`/schema/${connectionId}`, { query: { schema_name } });
+    return this.client.request<SchemaSnapshot>(`/schema/${connectionId}`, {
+      query: { schema_name },
+    });
   }
 
   listTables(connectionId: string, schema_name = "public") {
@@ -165,11 +167,84 @@ export class SchemaApi {
     });
   }
 
-  createTable(connectionId: string, body: CreateTableRequest): Promise<ApiResult<SqlPreviewResponse>> {
-    return this.client.request(`/schema/${connectionId}/tables`, {
+  policyCapabilities() {
+    return this.client.request<SchemaPolicyCapabilities>("/schema/policy-capabilities");
+  }
+
+  createTable(
+    connectionId: string,
+    body: CreateTableRequest
+  ): Promise<ApiResult<SqlPreviewResponse>> {
+    return this.client.request(`/schema/${pathPart(connectionId)}/tables`, {
       method: "POST",
       body,
     });
+  }
+
+  listPolicies(connectionId: string, tableName: string, schema_name = "public") {
+    return this.client.request<SchemaPoliciesResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies`,
+      { query: { schema_name } }
+    );
+  }
+
+  createPolicy(connectionId: string, tableName: string, body: SchemaPolicyCreateRequest) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies`,
+      { method: "POST", body }
+    );
+  }
+
+  alterPolicy(
+    connectionId: string,
+    tableName: string,
+    policyName: string,
+    body: SchemaPolicyAlterRequest
+  ) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
+      { method: "PATCH", body }
+    );
+  }
+
+  dropPolicy(
+    connectionId: string,
+    tableName: string,
+    policyName: string,
+    body: SchemaPolicyDropRequest
+  ) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
+      { method: "DELETE", body }
+    );
+  }
+
+  enableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/enable`,
+      { method: "POST", body }
+    );
+  }
+
+  disableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/disable`,
+      { method: "POST", body }
+    );
+  }
+
+  forceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/force`,
+      { method: "POST", body }
+    );
+  }
+
+  noForceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/no-force`,
+      { method: "POST", body }
+    );
   }
 
   renameTable(
@@ -183,7 +258,11 @@ export class SchemaApi {
     );
   }
 
-  dropTable(connectionId: string, tableName: string, query: ConfirmableQuery & { cascade?: boolean }) {
+  dropTable(
+    connectionId: string,
+    tableName: string,
+    query: ConfirmableQuery & { cascade?: boolean }
+  ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/tables/${tableName}`, {
       method: "DELETE",
       query,
@@ -426,7 +505,12 @@ export class SchemaApi {
 
   diffLive(
     connectionId: string,
-    body: { target_connection_id: string; source_label?: string; target_label?: string; schema_name?: string }
+    body: {
+      target_connection_id: string;
+      source_label?: string;
+      target_label?: string;
+      schema_name?: string;
+    }
   ) {
     return this.client.request<SchemaDiffResult>(`/schema/${connectionId}/diff`, {
       method: "POST",
@@ -590,6 +674,21 @@ export class SchemaApi {
     return { valid: errors.length === 0, errors };
   }
 
+  validateSchemaOperationMode(input: { dry_run?: boolean; save_as_migration?: boolean }): {
+    valid: boolean;
+    errors: string[];
+  } {
+    const errors: string[] = [];
+    if (input.dry_run && input.save_as_migration) {
+      errors.push("dry_run and save_as_migration are mutually exclusive.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  mutationUiState(response: SqlPreviewResponse): SchemaMutationUiState {
+    return mutationUiState(response);
+  }
+
   validateEnumValuePosition(input: { before?: string | null; after?: string | null }): {
     valid: boolean;
     errors: string[];
@@ -603,7 +702,13 @@ export class SchemaApi {
 
   classifyFailure(
     failure: ApiFailure
-  ): "validation_error" | "read_only" | "tier_limit" | "requires_confirmation" | "rate_limited" | "unknown" {
+  ):
+    | "validation_error"
+    | "read_only"
+    | "tier_limit"
+    | "requires_confirmation"
+    | "rate_limited"
+    | "unknown" {
     if (failure.meta.status === 429) return "rate_limited";
     if (failure.meta.status === 400 || failure.meta.status === 422) return "validation_error";
 
@@ -611,7 +716,8 @@ export class SchemaApi {
     if (code === "READ_ONLY_CONNECTION") return "read_only";
     if (code === "TIER_LIMIT_EXCEEDED") return "tier_limit";
 
-    const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    const message =
+      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
     if (message.includes("confirm_token") || message.includes("requires confirmation")) {
       return "requires_confirmation";
     }
