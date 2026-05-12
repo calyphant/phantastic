@@ -9,7 +9,7 @@
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
   const slug = $derived($page.params.workspaceSlug);
-  const connId = $derived($page.params.connectionId);
+  const connId = $derived($page.params.connectionId ?? "");
   const tableName = $derived($page.params.tableName);
 
   // ── Session payload ──
@@ -102,6 +102,20 @@
     isInitial = false
   ) {
     if (streaming) return;
+    if (!connId) {
+      messages = [
+        ...messages,
+        {
+          id: uid(),
+          role: "assistant",
+          content: "Missing connection id in the current route.",
+          error: true,
+          timestamp: now(),
+        },
+      ];
+      initialStreaming = false;
+      return;
+    }
     streaming = true;
 
     const msgId = uid();
@@ -317,7 +331,6 @@
 
     if (!payload) {
       payloadMissing = true;
-      initialStreaming = false;
       return;
     }
 
@@ -382,7 +395,7 @@
     </div>
 
     <div class="result-header__actions">
-      {#if hasMessages && !initialStreaming}
+      {#if hasMessages && !isLastStreaming}
         <button class="action-btn" onclick={copyAll} title="Copy conversation">
           {#if copyState === "copied"}
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -522,7 +535,7 @@
     {#if !payloadMissing}
       <div class="input-area">
         <div class="input-area__inner">
-          {#if messages.length > 0}
+          {#if messages.length > 0 && !initialStreaming}
             <div class="conversation-hint">
               <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
                 <circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="0.9"/>
@@ -537,7 +550,11 @@
               bind:this={inputEl}
               bind:value={userInput}
               onkeydown={handleInputKeydown}
-              placeholder={streaming ? "Waiting for AI response…" : "Ask a follow-up question about this table…"}
+              placeholder={initialStreaming
+                ? "Generating initial explanation…"
+                : streaming
+                  ? "Waiting for AI response…"
+                  : "Ask a follow-up question about this table…"}
               disabled={streaming}
               class="message-input"
               rows="1"

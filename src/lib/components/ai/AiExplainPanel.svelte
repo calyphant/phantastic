@@ -7,6 +7,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import type { SchemaTableDetails } from "$lib/api";
+  import { SvelteSet } from "svelte/reactivity";
 
   interface Props {
     open: boolean;
@@ -93,15 +94,13 @@
   ];
 
   let mode = $state<"all" | "select">("all");
-  let selected = $state<Set<ExplainScope>>(new Set());
+  let selected = new SvelteSet<ExplainScope>();
   let customIntent = $state("");
   let navigating = $state(false);
 
   function toggleSegment(id: ExplainScope) {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    selected = next;
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
   }
 
   function buildSqlContext(): string {
@@ -294,7 +293,7 @@
         <button
           type="button"
           class="scope-btn {mode === 'all' ? 'scope-btn--active' : ''}"
-          onclick={() => { mode = 'all'; selected = new Set(); }}
+          onclick={() => { mode = 'all'; selected.clear(); }}
         >
           <div class="scope-btn__icon">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
