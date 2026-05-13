@@ -7,7 +7,7 @@
   "trailingComma": "es5",
   "bracketSpacing": true,
   "arrowParens": "always",
-  "svelteSortOrder": "options-styles-scripts-markup",
+  "svelteSortOrder": "options-scripts-markup-styles",
   "svelteStrictMode": false,
   "svelteAllowShorthand": true,
   "plugins": ["prettier-plugin-svelte", "prettier-plugin-tailwindcss"]
