@@ -1,0 +1,1764 @@
+<!-- src/lib/components/schema/SchemaTab.svelte -->
+<script lang="ts">
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+  import type {
+    SchemaTableDetails,
+    SchemaColumn,
+    SchemaIndex,
+    SchemaForeignKey,
+    SchemaPolicy,
+    SchemaPolicyCapabilities,
+    SchemaPolicyDefinition,
+    SchemaPolicyExpression,
+    SchemaPolicyCommand,
+    SchemaPolicyMode,
+    SqlPreviewResponse,
+  } from "$lib/api";
+
+  interface Props {
+    connId: string;
+    tableName: string;
+    slug: string;
+    workspaceSlug: string;
+    isReadOnly: boolean;
+    details: SchemaTableDetails | null;
+    loading: boolean;
+    onrefresh: () => void;
+  }
+
+  let { connId, tableName, slug, workspaceSlug, isReadOnly, details, loading, onrefresh }: Props = $props();
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  // ── Section collapse state ──
+  let collapsed = $state<Record<string, boolean>>({
+    overview: false,
+    columns: false,
+    constraints: false,
+    indexes: false,
+    relationships: false,
+    policies: false,
+    permissions: false,
+    activity: false,
+    settings: false,
+  });
+
+  function toggle(section: string) {
+    collapsed[section] = !collapsed[section];
+  }
+
+  // ── Column types + index methods (fetched once) ──
+  let columnTypes = $state<Array<{ type: string; name: string; requires_extension: string | null; smart_defaults?: Array<{ label: string; value: string }> }>>([]);
+  let indexMethods = $state<Array<{ method: string; requires_extension: string | null; description: string }>>([]);
+  let policyCapabilities = $state<SchemaPolicyCapabilities | null>(null);
+  let metaLoaded = $state(false);
+
+  async function loadMeta() {
+    if (metaLoaded) return;
+    const [ct, im, pc] = await Promise.all([
+      api.engine.schema.columnTypes(),
+      api.engine.schema.indexMethods(),
+      api.engine.schema.policyCapabilities(),
+    ]);
+    if (ct.ok) columnTypes = ct.data.column_types;
+    if (im.ok) indexMethods = im.data.index_methods;
+    if (pc.ok) policyCapabilities = pc.data;
+    metaLoaded = true;
+  }
+
+  $effect(() => {
+    if (details) loadMeta();
+  });
+
+  // ── SQL Preview modal ──
+  let sqlPreview = $state<SqlPreviewResponse | null>(null);
+  let sqlPreviewAction = $state<(() => Promise<void>) | null>(null);
+  let sqlPreviewLabel = $state("");
+
+  function showSqlPreview(res: SqlPreviewResponse, label: string, onApply: () => Promise<void>) {
+    sqlPreview = res;
+    sqlPreviewLabel = label;
+    sqlPreviewAction = onApply;
+  }
+
+  function closeSqlPreview() {
+    sqlPreview = null;
+    sqlPreviewAction = null;
+  }
+
+  async function applySqlPreview() {
+    if (!sqlPreviewAction) return;
+    await sqlPreviewAction();
+    closeSqlPreview();
+  }
+
+  // ══════════════════════════════════════════════
+  // COLUMNS
+  // ══════════════════════════════════════════════
+  let expandedCol = $state<string | null>(null);
+  let addingColumn = $state(false);
+  let savingCol = $state(false);
+  let droppingCol = $state<string | null>(null);
+
+  interface ColForm {
+    name: string;
+    data_type: string;
+    nullable: boolean;
+    default: string;
+    comment: string;
+    vector_dimensions: string;
+  }
+
+  const defaultColForm = (): ColForm => ({ name: "", data_type: "text", nullable: true, default: "", comment: "", vector_dimensions: "" });
+  let colForm = $state<ColForm>(defaultColForm());
+  let editColOriginal = $state<SchemaColumn | null>(null);
+
+  function openColEdit(col: SchemaColumn) {
+    if (isReadOnly) return;
+    expandedCol = col.name;
+    addingColumn = false;
+    editColOriginal = col;
+    colForm = {
+      name: col.name,
+      data_type: col.data_type,
+      nullable: col.nullable,
+      default: col.default ?? "",
+      comment: col.comment ?? "",
+      vector_dimensions: "",
+    };
+    loadMeta();
+  }
+
+  function openAddColumn() {
+    if (isReadOnly) return;
+    addingColumn = true;
+    expandedCol = "__new__";
+    editColOriginal = null;
+    colForm = defaultColForm();
+    loadMeta();
+  }
+
+  function closeColEdit() {
+    expandedCol = null;
+    addingColumn = false;
+    editColOriginal = null;
+  }
+
+  async function saveColumn(dry = false) {
+    savingCol = true;
+    try {
+      if (addingColumn) {
+        const res = await api.engine.schema.addColumn(connId, {
+          table_name: tableName,
+          column: {
+            name: colForm.name,
+            data_type: colForm.data_type,
+            nullable: colForm.nullable,
+            default: colForm.default || null,
+            comment: colForm.comment || null,
+            vector_dimensions: colForm.vector_dimensions ? Number(colForm.vector_dimensions) : null,
+          },
+          dry_run: dry,
+        });
+        if (!res.ok) { toast.error("Failed", res.error.error); return; }
+        if (dry) { showSqlPreview(res.data, "Add column", () => saveColumn(false)); return; }
+        toast.success("Column added");
+        closeColEdit();
+        onrefresh();
+      } else if (editColOriginal) {
+        const res = await api.engine.schema.alterColumn(connId, {
+          table_name: tableName,
+          column_name: editColOriginal.name,
+          new_name: colForm.name !== editColOriginal.name ? colForm.name : undefined,
+          new_type: colForm.data_type !== editColOriginal.data_type ? colForm.data_type : undefined,
+          set_nullable: colForm.nullable !== editColOriginal.nullable ? colForm.nullable : undefined,
+          set_default: colForm.default && colForm.default !== (editColOriginal.default ?? "") ? colForm.default : undefined,
+          drop_default: !colForm.default && !!editColOriginal.default ? true : undefined,
+          dry_run: dry,
+        });
+        if (!res.ok) { toast.error("Failed", res.error.error); return; }
+        if (dry) { showSqlPreview(res.data, "Alter column", () => saveColumn(false)); return; }
+        toast.success("Column updated");
+        closeColEdit();
+        onrefresh();
+      }
+    } finally {
+      savingCol = false;
+    }
+  }
+
+  async function dropColumn(colName: string) {
+    if (!confirm(`Drop column "${colName}"? This cannot be undone.`)) return;
+    droppingCol = colName;
+    try {
+      const res = await api.engine.schema.dropColumn(connId, { table_name: tableName, column_name: colName, dry_run: false });
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      if (res.data.requires_confirmation) {
+        showSqlPreview(res.data, `Drop column ${colName}`, async () => {
+          const r2 = await api.engine.schema.dropColumn(connId, { table_name: tableName, column_name: colName, confirmed: true, confirm_token: res.data.confirm_token });
+          if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
+          toast.success("Column dropped"); onrefresh();
+        });
+        return;
+      }
+      toast.success("Column dropped");
+      onrefresh();
+    } finally {
+      droppingCol = null;
+    }
+  }
+
+  // ══════════════════════════════════════════════
+  // INDEXES
+  // ══════════════════════════════════════════════
+  let addingIndex = $state(false);
+  let savingIndex = $state(false);
+
+  interface IdxForm { name: string; columns: string; unique: boolean; method: string; predicate: string; }
+  let idxForm = $state<IdxForm>({ name: "", columns: "", unique: false, method: "btree", predicate: "" });
+
+  function openAddIndex() { if (isReadOnly) return; addingIndex = true; loadMeta(); }
+  function closeAddIndex() { addingIndex = false; idxForm = { name: "", columns: "", unique: false, method: "btree", predicate: "" }; }
+
+  async function saveIndex(dry = false) {
+    savingIndex = true;
+    try {
+      const cols = idxForm.columns.split(",").map(s => s.trim()).filter(Boolean);
+      const res = await api.engine.schema.createIndex(connId, {
+        table_name: tableName,
+        index: {
+          name: idxForm.name,
+          columns: cols,
+          unique: idxForm.unique,
+          method: idxForm.method,
+          predicate: idxForm.predicate || null,
+        },
+        dry_run: dry,
+      });
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      if (dry) { showSqlPreview(res.data, "Create index", () => saveIndex(false)); return; }
+      toast.success("Index created"); closeAddIndex(); onrefresh();
+    } finally { savingIndex = false; }
+  }
+
+  async function dropIndex(indexName: string) {
+    if (!confirm(`Drop index "${indexName}"?`)) return;
+    const res = await api.engine.schema.dropIndex(connId, indexName, { schema_name: "public" });
+    if (!res.ok) { toast.error("Failed", res.error.error); return; }
+    if (res.data.requires_confirmation) {
+      showSqlPreview(res.data, `Drop index ${indexName}`, async () => {
+        const r2 = await api.engine.schema.dropIndex(connId, indexName, { confirmed: true, confirm_token: res.data.confirm_token });
+        if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
+        toast.success("Index dropped"); onrefresh();
+      });
+      return;
+    }
+    toast.success("Index dropped"); onrefresh();
+  }
+
+  // ══════════════════════════════════════════════
+  // CONSTRAINTS
+  // ══════════════════════════════════════════════
+  let addingConstraint = $state<"unique" | "check" | null>(null);
+  let savingConstraint = $state(false);
+  interface ConstraintForm { name: string; columns: string; expression: string; operator: string; value: string; column: string; }
+  let constraintForm = $state<ConstraintForm>({ name: "", columns: "", expression: "", operator: ">", value: "", column: "" });
+
+  function openAddConstraint(type: "unique" | "check") { if (isReadOnly) return; addingConstraint = type; }
+  function closeAddConstraint() { addingConstraint = null; constraintForm = { name: "", columns: "", expression: "", operator: ">", value: "", column: "" }; }
+
+  async function saveConstraint(dry = false) {
+    savingConstraint = true;
+    try {
+      let res;
+      if (addingConstraint === "unique") {
+        const cols = constraintForm.columns.split(",").map(s => s.trim()).filter(Boolean);
+        res = await api.engine.schema.addUniqueConstraint(connId, { table: tableName, name: constraintForm.name, columns: cols, dry_run: dry });
+      } else {
+        res = await api.engine.schema.addCheckConstraint(connId, { table: tableName, name: constraintForm.name, column_name: constraintForm.column, constraint: { operator: constraintForm.operator, value: constraintForm.value }, dry_run: dry });
+      }
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      if (dry) { showSqlPreview(res.data, `Add ${addingConstraint} constraint`, () => saveConstraint(false)); return; }
+      toast.success("Constraint added"); closeAddConstraint(); onrefresh();
+    } finally { savingConstraint = false; }
+  }
+
+  async function dropConstraint(name: string) {
+    if (!confirm(`Drop constraint "${name}"?`)) return;
+    const res = await api.engine.schema.dropConstraint(connId, name, { table: tableName });
+    if (!res.ok) { toast.error("Failed", res.error.error); return; }
+    if (res.data.requires_confirmation) {
+      showSqlPreview(res.data, `Drop constraint ${name}`, async () => {
+        const r2 = await api.engine.schema.dropConstraint(connId, name, { table: tableName, confirmed: true, confirm_token: res.data.confirm_token });
+        if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
+        toast.success("Constraint dropped"); onrefresh();
+      });
+      return;
+    }
+    toast.success("Constraint dropped"); onrefresh();
+  }
+
+  // ══════════════════════════════════════════════
+  // RELATIONSHIPS (FK)
+  // ══════════════════════════════════════════════
+  let addingFk = $state(false);
+  let savingFk = $state(false);
+  interface FkForm { name: string; columns: string; ref_table: string; ref_columns: string; on_delete: string; on_update: string; }
+  let fkForm = $state<FkForm>({ name: "", columns: "", ref_table: "", ref_columns: "", on_delete: "NO ACTION", on_update: "NO ACTION" });
+
+  function openAddFk() { if (isReadOnly) return; addingFk = true; }
+  function closeAddFk() { addingFk = false; fkForm = { name: "", columns: "", ref_table: "", ref_columns: "", on_delete: "NO ACTION", on_update: "NO ACTION" }; }
+
+  async function saveFk(dry = false) {
+    savingFk = true;
+    try {
+      const res = await api.engine.schema.addForeignKey(connId, {
+        table: tableName,
+        name: fkForm.name,
+        columns: fkForm.columns.split(",").map(s => s.trim()).filter(Boolean),
+        ref_table: fkForm.ref_table,
+        ref_columns: fkForm.ref_columns.split(",").map(s => s.trim()).filter(Boolean),
+        on_delete: fkForm.on_delete as any,
+        on_update: fkForm.on_update as any,
+        dry_run: dry,
+      });
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      if (dry) { showSqlPreview(res.data, "Add foreign key", () => saveFk(false)); return; }
+      toast.success("Foreign key added"); closeAddFk(); onrefresh();
+    } finally { savingFk = false; }
+  }
+
+  // ══════════════════════════════════════════════
+  // POLICIES
+  // ══════════════════════════════════════════════
+  let policiesData = $state<{ rls: { enabled: boolean; forced: boolean }; policies: SchemaPolicy[] } | null>(null);
+  let loadingPolicies = $state(false);
+  let policiesLoaded = $state(false);
+  let togglingRls = $state(false);
+  let addingPolicy = $state(false);
+  let expandedPolicy = $state<string | null>(null);
+  let savingPolicy = $state(false);
+
+  interface PolicyForm {
+    name: string;
+    command: SchemaPolicyCommand;
+    mode: SchemaPolicyMode;
+    roles: string;
+    using: string;
+    with_check: string;
+  }
+
+  const defaultPolicyForm = (): PolicyForm => ({
+    name: "",
+    command: "SELECT",
+    mode: "PERMISSIVE",
+    roles: "authenticated",
+    using: "",
+    with_check: "",
+  });
+
+  let policyForm = $state<PolicyForm>(defaultPolicyForm());
+
+  async function loadPolicies() {
+    if (policiesLoaded) return;
+    loadingPolicies = true;
+    try {
+      const res = await api.engine.schema.listPolicies(connId, tableName);
+      if (res.ok) { policiesData = { rls: res.data.rls, policies: res.data.policies }; policiesLoaded = true; }
+    } finally { loadingPolicies = false; }
+  }
+
+  function onPoliciesExpand() {
+    if (!collapsed.policies) loadPolicies();
+  }
+
+  $effect(() => {
+    if (!collapsed.policies && details) loadPolicies();
+  });
+
+  async function toggleRls(enable: boolean) {
+    togglingRls = true;
+    try {
+      const res = enable
+        ? await api.engine.schema.enableRls(connId, tableName)
+        : await api.engine.schema.disableRls(connId, tableName);
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      if (res.data.requires_confirmation) {
+        showSqlPreview(res.data, enable ? "Enable RLS" : "Disable RLS", async () => {
+          const r2 = enable
+            ? await api.engine.schema.enableRls(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token })
+            : await api.engine.schema.disableRls(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token });
+          if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
+          toast.success(enable ? "RLS enabled" : "RLS disabled");
+          policiesLoaded = false; loadPolicies();
+        });
+        return;
+      }
+      toast.success(enable ? "RLS enabled" : "RLS disabled");
+      policiesLoaded = false; loadPolicies();
+    } finally { togglingRls = false; }
+  }
+
+  async function toggleForceRls(force: boolean) {
+    const res = force
+      ? await api.engine.schema.forceRls(connId, tableName)
+      : await api.engine.schema.noForceRls(connId, tableName);
+    if (!res.ok) { toast.error("Failed", res.error.error); return; }
+    toast.success(force ? "Force RLS on" : "Force RLS off");
+    policiesLoaded = false; loadPolicies();
+  }
+
+  function openAddPolicy() {
+    if (isReadOnly) return;
+    addingPolicy = true;
+    expandedPolicy = null;
+    policyForm = defaultPolicyForm();
+    loadMeta();
+  }
+
+  function closeAddPolicy() { addingPolicy = false; expandedPolicy = null; }
+
+  function openEditPolicy(p: SchemaPolicy) {
+    if (isReadOnly) return;
+    expandedPolicy = p.name;
+    addingPolicy = false;
+    policyForm = {
+      name: p.name,
+      command: p.command,
+      mode: p.permissive,
+      roles: p.roles.join(", "),
+      using: p.using ?? "",
+      with_check: p.with_check ?? "",
+    };
+  }
+
+  // Build simple AST from raw SQL expression string for now (visual builder is the future extraction)
+  function buildExprAst(expr: string): SchemaPolicyExpression | null {
+    if (!expr.trim()) return null;
+    // Simple owner check pattern: column = auth.uid()
+    const ownerMatch = /^(\w+)\s*=\s*auth\.uid\(\)$/.exec(expr.trim());
+    if (ownerMatch) {
+      return {
+        operator: "=",
+        left: { kind: "column", column: ownerMatch[1] },
+        right: { kind: "auth_uid" },
+      } as SchemaPolicyExpression;
+    }
+    // Fallback: treat as literal expression (backend handles raw SQL if AST is null)
+    return null;
+  }
+
+  async function savePolicy(dry = false) {
+    savingPolicy = true;
+    try {
+      const usingAst = buildExprAst(policyForm.using);
+      const checkAst = buildExprAst(policyForm.with_check);
+      const def: SchemaPolicyDefinition = {
+        name: policyForm.name,
+        command: policyForm.command,
+        mode: policyForm.mode,
+        roles: policyForm.roles.split(",").map(s => s.trim()).filter(Boolean),
+        using: usingAst,
+        with_check: checkAst,
+      };
+
+      if (addingPolicy) {
+        const res = await api.engine.schema.createPolicy(connId, tableName, { policy: def, dry_run: dry });
+        if (!res.ok) { toast.error("Failed", res.error.error); return; }
+        if (dry) { showSqlPreview(res.data, "Create policy", () => savePolicy(false)); return; }
+        toast.success("Policy created"); closeAddPolicy(); policiesLoaded = false; loadPolicies();
+      } else if (expandedPolicy) {
+        const res = await api.engine.schema.alterPolicy(connId, tableName, expandedPolicy, {
+          new_name: policyForm.name !== expandedPolicy ? policyForm.name : undefined,
+          roles: def.roles,
+          using: usingAst,
+          with_check: checkAst,
+          dry_run: dry,
+        });
+        if (!res.ok) { toast.error("Failed", res.error.error); return; }
+        if (dry) { showSqlPreview(res.data, "Alter policy", () => savePolicy(false)); return; }
+        toast.success("Policy updated"); closeAddPolicy(); policiesLoaded = false; loadPolicies();
+      }
+    } finally { savingPolicy = false; }
+  }
+
+  async function dropPolicy(name: string) {
+    if (!confirm(`Drop policy "${name}"?`)) return;
+    const res = await api.engine.schema.dropPolicy(connId, tableName, name, {});
+    if (!res.ok) { toast.error("Failed", res.error.error); return; }
+    if (res.data.requires_confirmation) {
+      showSqlPreview(res.data, `Drop policy ${name}`, async () => {
+        const r2 = await api.engine.schema.dropPolicy(connId, tableName, name, { confirmed: true, confirm_token: res.data.confirm_token });
+        if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
+        toast.success("Policy dropped"); policiesLoaded = false; loadPolicies();
+      });
+      return;
+    }
+    toast.success("Policy dropped"); policiesLoaded = false; loadPolicies();
+  }
+
+  // ══════════════════════════════════════════════
+  // SETTINGS
+  // ══════════════════════════════════════════════
+  let renamingTable = $state(false);
+  let newTableName = $state("");
+  let savingRename = $state(false);
+  let droppingTable = $state(false);
+  let tableComment = $state(details?.comment ?? "");
+  let savingComment = $state(false);
+
+  async function saveTableComment() {
+    savingComment = true;
+    try {
+      const res = await api.engine.schema.setTableComment(connId, tableName, { comment: tableComment || null });
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      toast.success("Comment saved"); onrefresh();
+    } finally { savingComment = false; }
+  }
+
+  async function renameTable() {
+    if (!newTableName.trim()) return;
+    savingRename = true;
+    try {
+      const res = await api.engine.schema.renameTable(connId, tableName, { new_name: newTableName.trim() });
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      toast.success("Table renamed");
+      renamingTable = false;
+      // Navigate to new table name
+      window.location.href = `/w/${slug}/connections/${connId}/tables/${newTableName.trim()}`;
+    } finally { savingRename = false; }
+  }
+
+  async function dropTable() {
+    if (!confirm(`Permanently drop table "${tableName}"? ALL DATA WILL BE LOST.`)) return;
+    if (!confirm(`Are you absolutely sure? Type the table name to confirm.`)) return;
+    droppingTable = true;
+    try {
+      const res = await api.engine.schema.dropTable(connId, tableName, {});
+      if (!res.ok) { toast.error("Failed", res.error.error); return; }
+      if (res.data.requires_confirmation) {
+        showSqlPreview(res.data, `DROP TABLE ${tableName}`, async () => {
+          const r2 = await api.engine.schema.dropTable(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token });
+          if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
+          window.location.href = `/w/${slug}/connections/${connId}/tables`;
+        });
+        return;
+      }
+      window.location.href = `/w/${slug}/connections/${connId}/tables`;
+    } finally { droppingTable = false; }
+  }
+
+  // ── policy command options that show USING / WITH CHECK ──
+  const showUsing = $derived(["SELECT", "UPDATE", "DELETE", "ALL"].includes(policyForm.command));
+  const showWithCheck = $derived(["INSERT", "UPDATE", "ALL"].includes(policyForm.command));
+
+  // ── derived stats ──
+  const rlsEnabled = $derived(policiesData?.rls.enabled ?? details?.rls?.enabled ?? false);
+  const rlsForced = $derived(policiesData?.rls.forced ?? details?.rls?.forced ?? false);
+</script>
+
+{#if loading}
+  <div class="schema-loading">
+    <div class="schema-loading__spinner"></div>
+    <p>Loading schema…</p>
+  </div>
+{:else if !details}
+  <div class="schema-empty">
+    <p>No schema data. Click refresh to load.</p>
+    <button class="btn btn--ghost" onclick={onrefresh}>Refresh</button>
+  </div>
+{:else}
+<div class="schema-doc">
+
+  <!-- ══ OVERVIEW ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('overview')}>
+      <span class="section-head__chevron" class:rotated={collapsed.overview}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Overview</span>
+      <span class="section-head__meta">{details.kind} · {details.schema}</span>
+    </button>
+    {#if !collapsed.overview}
+      <div class="overview-grid">
+        <div class="stat-card">
+          <span class="stat-card__val">{details.row_count_estimate.toLocaleString()}</span>
+          <span class="stat-card__label">rows (est.)</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card__val">{details.columns.length}</span>
+          <span class="stat-card__label">columns</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card__val">{details.indexes.length}</span>
+          <span class="stat-card__label">indexes</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card__val">{details.foreign_keys.length}</span>
+          <span class="stat-card__label">foreign keys</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card__val">{details.unique_constraints.length + details.check_constraints.length}</span>
+          <span class="stat-card__label">constraints</span>
+        </div>
+        <div class="stat-card stat-card--rls" class:stat-card--rls-on={rlsEnabled}>
+          <span class="stat-card__val">{rlsEnabled ? (rlsForced ? "Force ON" : "ON") : "OFF"}</span>
+          <span class="stat-card__label">Row Level Security</span>
+        </div>
+        {#if details.comment}
+          <div class="stat-card stat-card--wide">
+            <span class="stat-card__label">Comment</span>
+            <span class="stat-card__val stat-card__val--sm">{details.comment}</span>
+          </div>
+        {/if}
+        {#if details.primary_key.length}
+          <div class="stat-card">
+            <span class="stat-card__val stat-card__val--sm mono">{details.primary_key.join(", ")}</span>
+            <span class="stat-card__label">primary key</span>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ COLUMNS ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('columns')}>
+      <span class="section-head__chevron" class:rotated={collapsed.columns}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Columns</span>
+      <span class="section-head__count">{details.columns.length}</span>
+      {#if !isReadOnly}
+        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddColumn(); }} title="Add column">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Add column
+        </button>
+      {/if}
+    </button>
+    {#if !collapsed.columns}
+      <div class="entity-list">
+        {#each details.columns as col (col.name)}
+          {@const isExpanded = expandedCol === col.name}
+          <div class="entity-row" class:entity-row--expanded={isExpanded}>
+            <button class="entity-row__main" onclick={() => isExpanded ? closeColEdit() : openColEdit(col)}>
+              <span class="entity-row__icon col-icon">
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><rect x="0.5" y="0.5" width="10" height="10" rx="1" stroke="var(--dv-column)" stroke-width="0.9"/><path d="M0.5 3.5h10" stroke="var(--dv-column)" stroke-width="0.9"/></svg>
+              </span>
+              <span class="entity-row__name mono">{col.name}</span>
+              <span class="entity-row__type">{col.data_type}</span>
+              {#if col.is_primary_key}<span class="entity-tag entity-tag--pk">PK</span>{/if}
+              {#if !col.nullable}<span class="entity-tag entity-tag--nn">NOT NULL</span>{/if}
+              {#if col.default}<span class="entity-tag entity-tag--default">DEFAULT</span>{/if}
+              {#if col.comment}<span class="entity-tag entity-tag--comment" title={col.comment}>note</span>{/if}
+              <span class="entity-row__chevron" class:rotated={isExpanded}>
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2.5 4l2.5 2.5 2.5-2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </button>
+
+            {#if isExpanded}
+              <div class="entity-editor">
+                <div class="editor-grid">
+                  <div class="editor-field">
+                    <label class="editor-label">Name</label>
+                    <input class="editor-input mono" type="text" bind:value={colForm.name} />
+                  </div>
+                  <div class="editor-field">
+                    <label class="editor-label">Data type</label>
+                    {#if columnTypes.length}
+                      <select class="editor-select" bind:value={colForm.data_type}>
+                        {#each columnTypes as ct (ct.type)}
+                          <option value={ct.type}>{ct.name}{ct.requires_extension ? ` (${ct.requires_extension})` : ""}</option>
+                        {/each}
+                      </select>
+                    {:else}
+                      <input class="editor-input mono" type="text" bind:value={colForm.data_type} />
+                    {/if}
+                  </div>
+                  <div class="editor-field">
+                    <label class="editor-label">Default</label>
+                    <input class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
+                  </div>
+                  <div class="editor-field">
+                    <label class="editor-label">Comment</label>
+                    <input class="editor-input" type="text" bind:value={colForm.comment} />
+                  </div>
+                  <div class="editor-field editor-field--check">
+                    <label class="editor-check-label">
+                      <input type="checkbox" bind:checked={colForm.nullable} />
+                      Nullable
+                    </label>
+                  </div>
+                </div>
+                <div class="editor-actions">
+                  <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
+                  <button class="btn btn--ghost btn--sm" onclick={() => saveColumn(true)} disabled={savingCol}>Preview SQL</button>
+                  <button class="btn btn--primary btn--sm" onclick={() => saveColumn(false)} disabled={savingCol}>
+                    {savingCol ? "Saving…" : "Apply"}
+                  </button>
+                  <button class="btn btn--danger-soft btn--sm" onclick={() => dropColumn(col.name)} disabled={droppingCol === col.name}>
+                    {droppingCol === col.name ? "Dropping…" : "Drop column"}
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/each}
+
+        <!-- Add column inline form -->
+        {#if expandedCol === "__new__" && addingColumn}
+          <div class="entity-add-form">
+            <div class="entity-add-form__head">
+              <span class="entity-add-form__title">New column</span>
+              <button class="icon-btn" onclick={closeColEdit}>
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="editor-grid">
+              <div class="editor-field">
+                <label class="editor-label">Name</label>
+                <input class="editor-input mono" type="text" bind:value={colForm.name} placeholder="column_name" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Data type</label>
+                {#if columnTypes.length}
+                  <select class="editor-select" bind:value={colForm.data_type}>
+                    {#each columnTypes as ct (ct.type)}
+                      <option value={ct.type}>{ct.name}{ct.requires_extension ? ` (${ct.requires_extension})` : ""}</option>
+                    {/each}
+                  </select>
+                {:else}
+                  <input class="editor-input mono" type="text" bind:value={colForm.data_type} placeholder="text" />
+                {/if}
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Default</label>
+                <input class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Comment</label>
+                <input class="editor-input" type="text" bind:value={colForm.comment} />
+              </div>
+              <div class="editor-field editor-field--check">
+                <label class="editor-check-label">
+                  <input type="checkbox" bind:checked={colForm.nullable} />
+                  Nullable
+                </label>
+              </div>
+            </div>
+            <div class="editor-actions">
+              <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
+              <button class="btn btn--ghost btn--sm" onclick={() => saveColumn(true)} disabled={savingCol}>Preview SQL</button>
+              <button class="btn btn--primary btn--sm" onclick={() => saveColumn(false)} disabled={savingCol}>
+                {savingCol ? "Adding…" : "Add column"}
+              </button>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ CONSTRAINTS ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('constraints')}>
+      <span class="section-head__chevron" class:rotated={collapsed.constraints}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Constraints</span>
+      <span class="section-head__count">{details.unique_constraints.length + details.check_constraints.length}</span>
+      {#if !isReadOnly}
+        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddConstraint('unique'); }}>+ Unique</button>
+        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddConstraint('check'); }}>+ Check</button>
+      {/if}
+    </button>
+    {#if !collapsed.constraints}
+      <div class="entity-list">
+        {#if details.primary_key.length}
+          <div class="entity-row">
+            <div class="entity-row__main entity-row__main--static">
+              <span class="entity-tag entity-tag--pk">PK</span>
+              <span class="entity-row__name mono">{details.primary_key.join(", ")}</span>
+              <span class="entity-row__type">PRIMARY KEY</span>
+            </div>
+          </div>
+        {/if}
+        {#each details.unique_constraints as uc (uc.name)}
+          <div class="entity-row">
+            <div class="entity-row__main">
+              <span class="entity-tag entity-tag--unique">UNIQUE</span>
+              <span class="entity-row__name mono">{uc.name}</span>
+              <span class="entity-row__type mono">{uc.columns.join(", ")}</span>
+              {#if !isReadOnly}
+                <button class="entity-row__drop" onclick={() => dropConstraint(uc.name)} title="Drop">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 3h7l-.6 5a1 1 0 0 1-1 .9H3.6a1 1 0 0 1-1-.9L2 3z" stroke="currentColor" stroke-width="0.9"/><path d="M1 3h9M4 3V2h3v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/></svg>
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/each}
+        {#each details.check_constraints as cc (cc.name)}
+          <div class="entity-row">
+            <div class="entity-row__main">
+              <span class="entity-tag entity-tag--check">CHECK</span>
+              <span class="entity-row__name mono">{cc.name}</span>
+              <span class="entity-row__type mono">{cc.expression}</span>
+              {#if !isReadOnly}
+                <button class="entity-row__drop" onclick={() => dropConstraint(cc.name)} title="Drop">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 3h7l-.6 5a1 1 0 0 1-1 .9H3.6a1 1 0 0 1-1-.9L2 3z" stroke="currentColor" stroke-width="0.9"/><path d="M1 3h9M4 3V2h3v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/></svg>
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/each}
+
+        {#if addingConstraint}
+          <div class="entity-add-form">
+            <div class="entity-add-form__head">
+              <span class="entity-add-form__title">New {addingConstraint} constraint</span>
+              <button class="icon-btn" onclick={closeAddConstraint}>
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="editor-grid">
+              <div class="editor-field">
+                <label class="editor-label">Constraint name</label>
+                <input class="editor-input mono" type="text" bind:value={constraintForm.name} placeholder="constraint_name" />
+              </div>
+              {#if addingConstraint === 'unique'}
+                <div class="editor-field">
+                  <label class="editor-label">Columns (comma-separated)</label>
+                  <input class="editor-input mono" type="text" bind:value={constraintForm.columns} placeholder="col1, col2" />
+                </div>
+              {:else}
+                <div class="editor-field">
+                  <label class="editor-label">Column</label>
+                  <select class="editor-select" bind:value={constraintForm.column}>
+                    {#each details.columns as c (c.name)}<option value={c.name}>{c.name}</option>{/each}
+                  </select>
+                </div>
+                <div class="editor-field">
+                  <label class="editor-label">Operator</label>
+                  <select class="editor-select" bind:value={constraintForm.operator}>
+                    {#each ['>', '>=', '<', '<=', '=', '!=', 'IS NOT NULL', 'IS NULL'] as op (op)}<option value={op}>{op}</option>{/each}
+                  </select>
+                </div>
+                {#if !['IS NOT NULL', 'IS NULL'].includes(constraintForm.operator)}
+                  <div class="editor-field">
+                    <label class="editor-label">Value</label>
+                    <input class="editor-input mono" type="text" bind:value={constraintForm.value} />
+                  </div>
+                {/if}
+              {/if}
+            </div>
+            <div class="editor-actions">
+              <button class="btn btn--ghost btn--sm" onclick={closeAddConstraint}>Cancel</button>
+              <button class="btn btn--ghost btn--sm" onclick={() => saveConstraint(true)} disabled={savingConstraint}>Preview SQL</button>
+              <button class="btn btn--primary btn--sm" onclick={() => saveConstraint(false)} disabled={savingConstraint}>
+                {savingConstraint ? "Adding…" : "Add constraint"}
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        {#if !details.unique_constraints.length && !details.check_constraints.length && !addingConstraint}
+          <div class="empty-section">No constraints defined</div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ INDEXES ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('indexes')}>
+      <span class="section-head__chevron" class:rotated={collapsed.indexes}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Indexes</span>
+      <span class="section-head__count">{details.indexes.length}</span>
+      {#if !isReadOnly}
+        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddIndex(); }}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Add index
+        </button>
+      {/if}
+    </button>
+    {#if !collapsed.indexes}
+      <div class="entity-list">
+        {#each details.indexes as idx (idx.name)}
+          <div class="entity-row">
+            <div class="entity-row__main">
+              <span class="entity-row__icon">
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1 2.5h9M1 5.5h6M1 8.5h3" stroke="var(--dv-index)" stroke-width="1.1" stroke-linecap="round"/></svg>
+              </span>
+              <span class="entity-row__name mono">{idx.name}</span>
+              <span class="entity-row__type mono">{idx.columns.join(", ")}</span>
+              {#if idx.unique}<span class="entity-tag entity-tag--unique">UNIQUE</span>{/if}
+              <span class="entity-tag">{idx.method.toUpperCase()}</span>
+              {#if idx.partial}<span class="entity-tag entity-tag--check" title={idx.predicate ?? ""}>PARTIAL</span>{/if}
+              {#if !isReadOnly}
+                <button class="entity-row__drop" onclick={() => dropIndex(idx.name)} title="Drop index">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2 3h7l-.6 5a1 1 0 0 1-1 .9H3.6a1 1 0 0 1-1-.9L2 3z" stroke="currentColor" stroke-width="0.9"/><path d="M1 3h9M4 3V2h3v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/></svg>
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/each}
+
+        {#if addingIndex}
+          <div class="entity-add-form">
+            <div class="entity-add-form__head">
+              <span class="entity-add-form__title">New index</span>
+              <button class="icon-btn" onclick={closeAddIndex}>
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="editor-grid">
+              <div class="editor-field">
+                <label class="editor-label">Index name</label>
+                <input class="editor-input mono" type="text" bind:value={idxForm.name} placeholder="idx_table_column" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Columns (comma-separated)</label>
+                <input class="editor-input mono" type="text" bind:value={idxForm.columns} placeholder="col1, col2" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Method</label>
+                {#if indexMethods.length}
+                  <select class="editor-select" bind:value={idxForm.method}>
+                    {#each indexMethods as m (m.method)}<option value={m.method}>{m.method.toUpperCase()}{m.requires_extension ? ` (${m.requires_extension})` : ""}</option>{/each}
+                  </select>
+                {:else}
+                  <select class="editor-select" bind:value={idxForm.method}>
+                    {#each ['btree','hash','gin','gist','spgist','brin','hnsw','ivfflat'] as m (m)}<option value={m}>{m.toUpperCase()}</option>{/each}
+                  </select>
+                {/if}
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Predicate (partial index, optional)</label>
+                <input class="editor-input mono" type="text" bind:value={idxForm.predicate} placeholder="WHERE is_active = true" />
+              </div>
+              <div class="editor-field editor-field--check">
+                <label class="editor-check-label">
+                  <input type="checkbox" bind:checked={idxForm.unique} />
+                  Unique
+                </label>
+              </div>
+            </div>
+            <div class="editor-actions">
+              <button class="btn btn--ghost btn--sm" onclick={closeAddIndex}>Cancel</button>
+              <button class="btn btn--ghost btn--sm" onclick={() => saveIndex(true)} disabled={savingIndex}>Preview SQL</button>
+              <button class="btn btn--primary btn--sm" onclick={() => saveIndex(false)} disabled={savingIndex}>
+                {savingIndex ? "Creating…" : "Create index"}
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        {#if !details.indexes.length && !addingIndex}
+          <div class="empty-section">No indexes defined</div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ RELATIONSHIPS ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('relationships')}>
+      <span class="section-head__chevron" class:rotated={collapsed.relationships}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Relationships</span>
+      <span class="section-head__count">{details.foreign_keys.length}</span>
+      {#if !isReadOnly}
+        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddFk(); }}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Add FK
+        </button>
+      {/if}
+    </button>
+    {#if !collapsed.relationships}
+      <div class="entity-list">
+        {#each details.foreign_keys as fk (fk.name)}
+          <div class="entity-row">
+            <div class="entity-row__main">
+              <span class="entity-row__icon">
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="2.5" cy="5.5" r="1.8" stroke="var(--dv-relation)" stroke-width="0.9"/><circle cx="8.5" cy="5.5" r="1.8" stroke="var(--dv-relation)" stroke-width="0.9"/><path d="M4.3 5.5h2.4" stroke="var(--dv-relation)" stroke-width="0.9"/></svg>
+              </span>
+              <span class="entity-row__name mono">{fk.name}</span>
+              <span class="entity-row__type">
+                <span class="mono">{fk.columns.join(", ")}</span>
+                <span class="fk-arrow">→</span>
+                <a href="/w/{slug}/connections/{connId}/tables/{fk.referred_table}" class="fk-ref mono">
+                  {fk.referred_schema}.{fk.referred_table}({fk.referred_columns.join(", ")})
+                </a>
+              </span>
+              <span class="entity-tag">ON DELETE {fk.on_delete}</span>
+            </div>
+          </div>
+        {/each}
+
+        {#if addingFk}
+          <div class="entity-add-form">
+            <div class="entity-add-form__head">
+              <span class="entity-add-form__title">New foreign key</span>
+              <button class="icon-btn" onclick={closeAddFk}>
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="editor-grid">
+              <div class="editor-field">
+                <label class="editor-label">Constraint name</label>
+                <input class="editor-input mono" type="text" bind:value={fkForm.name} />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Local columns</label>
+                <input class="editor-input mono" type="text" bind:value={fkForm.columns} placeholder="user_id" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Referenced table</label>
+                <input class="editor-input mono" type="text" bind:value={fkForm.ref_table} placeholder="users" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">Referenced columns</label>
+                <input class="editor-input mono" type="text" bind:value={fkForm.ref_columns} placeholder="id" />
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">On Delete</label>
+                <select class="editor-select" bind:value={fkForm.on_delete}>
+                  {#each ['NO ACTION','RESTRICT','CASCADE','SET NULL','SET DEFAULT'] as a (a)}<option value={a}>{a}</option>{/each}
+                </select>
+              </div>
+              <div class="editor-field">
+                <label class="editor-label">On Update</label>
+                <select class="editor-select" bind:value={fkForm.on_update}>
+                  {#each ['NO ACTION','RESTRICT','CASCADE','SET NULL','SET DEFAULT'] as a (a)}<option value={a}>{a}</option>{/each}
+                </select>
+              </div>
+            </div>
+            <div class="editor-actions">
+              <button class="btn btn--ghost btn--sm" onclick={closeAddFk}>Cancel</button>
+              <button class="btn btn--ghost btn--sm" onclick={() => saveFk(true)} disabled={savingFk}>Preview SQL</button>
+              <button class="btn btn--primary btn--sm" onclick={() => saveFk(false)} disabled={savingFk}>
+                {savingFk ? "Adding…" : "Add foreign key"}
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        {#if !details.foreign_keys.length && !addingFk}
+          <div class="empty-section">No foreign keys defined</div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ POLICIES ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('policies')}>
+      <span class="section-head__chevron" class:rotated={collapsed.policies}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Policies</span>
+      <span class="section-head__count">{policiesData?.policies.length ?? 0}</span>
+      <!-- RLS badges -->
+      <span class="rls-badge" class:rls-badge--on={rlsEnabled}>RLS {rlsEnabled ? "ON" : "OFF"}</span>
+      {#if rlsEnabled}<span class="rls-badge" class:rls-badge--on={rlsForced}>FORCE {rlsForced ? "ON" : "OFF"}</span>{/if}
+      {#if !isReadOnly}
+        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddPolicy(); }}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Add policy
+        </button>
+      {/if}
+    </button>
+    {#if !collapsed.policies}
+      <div class="entity-list">
+        <!-- RLS controls -->
+        {#if !isReadOnly}
+          <div class="rls-controls">
+            <div class="rls-control-item">
+              <span class="rls-control-label">Row Level Security</span>
+              <button class="toggle-btn" class:toggle-btn--on={rlsEnabled} onclick={() => toggleRls(!rlsEnabled)} disabled={togglingRls}>
+                <span class="toggle-thumb"></span>
+              </button>
+            </div>
+            {#if rlsEnabled}
+              <div class="rls-control-item">
+                <span class="rls-control-label">Force RLS (applies to table owner)</span>
+                <button class="toggle-btn" class:toggle-btn--on={rlsForced} onclick={() => toggleForceRls(!rlsForced)}>
+                  <span class="toggle-thumb"></span>
+                </button>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {#if loadingPolicies}
+          <div class="empty-section">Loading policies…</div>
+        {:else}
+          {#each (policiesData?.policies ?? []) as policy (policy.name)}
+            {@const isExpanded = expandedPolicy === policy.name}
+            <div class="entity-row" class:entity-row--expanded={isExpanded}>
+              <button class="entity-row__main" onclick={() => isExpanded ? closeAddPolicy() : openEditPolicy(policy)}>
+                <span class="entity-row__icon">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><rect x="0.5" y="5" width="10" height="6" rx="1" stroke="var(--pulse)" stroke-width="0.9"/><path d="M3 5V3.5a2.5 2.5 0 0 1 5 0V5" stroke="var(--pulse)" stroke-width="0.9" stroke-linecap="round"/></svg>
+                </span>
+                <span class="entity-row__name mono">{policy.name}</span>
+                <span class="entity-tag">{policy.command}</span>
+                <span class="entity-tag entity-tag--{policy.permissive === 'PERMISSIVE' ? 'default' : 'check'}">{policy.permissive}</span>
+                <span class="entity-row__type">{policy.roles.join(", ")}</span>
+                <span class="entity-row__chevron" class:rotated={isExpanded}>
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2.5 4l2.5 2.5 2.5-2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+              </button>
+
+              {#if isExpanded}
+                <div class="entity-editor">
+                  <div class="editor-grid">
+                    <div class="editor-field">
+                      <label class="editor-label">Policy name</label>
+                      <input class="editor-input mono" type="text" bind:value={policyForm.name} />
+                    </div>
+                    <div class="editor-field">
+                      <label class="editor-label">Command</label>
+                      <select class="editor-select" bind:value={policyForm.command}>
+                        {#each ['SELECT','INSERT','UPDATE','DELETE','ALL'] as c (c)}<option value={c}>{c}</option>{/each}
+                      </select>
+                    </div>
+                    <div class="editor-field">
+                      <label class="editor-label">Mode</label>
+                      <select class="editor-select" bind:value={policyForm.mode}>
+                        <option value="PERMISSIVE">PERMISSIVE</option>
+                        <option value="RESTRICTIVE">RESTRICTIVE</option>
+                      </select>
+                    </div>
+                    <div class="editor-field">
+                      <label class="editor-label">Roles (comma-separated)</label>
+                      <input class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated, anon" />
+                    </div>
+                    {#if showUsing}
+                      <div class="editor-field editor-field--full">
+                        <label class="editor-label">USING expression</label>
+                        <input class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
+                        <p class="editor-hint">Controls which rows are visible/affected</p>
+                      </div>
+                    {/if}
+                    {#if showWithCheck}
+                      <div class="editor-field editor-field--full">
+                        <label class="editor-label">WITH CHECK expression</label>
+                        <input class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
+                        <p class="editor-hint">Controls what new/updated rows are allowed to look like</p>
+                      </div>
+                    {/if}
+                  </div>
+                  <div class="editor-actions">
+                    <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button>
+                    <button class="btn btn--ghost btn--sm" onclick={() => savePolicy(true)} disabled={savingPolicy}>Preview SQL</button>
+                    <button class="btn btn--primary btn--sm" onclick={() => savePolicy(false)} disabled={savingPolicy}>
+                      {savingPolicy ? "Saving…" : "Apply"}
+                    </button>
+                    <button class="btn btn--danger-soft btn--sm" onclick={() => dropPolicy(policy.name)}>Drop policy</button>
+                  </div>
+                </div>
+              {/if}
+            </div>
+          {/each}
+
+          <!-- Add policy form -->
+          {#if addingPolicy}
+            <div class="entity-add-form">
+              <div class="entity-add-form__head">
+                <span class="entity-add-form__title">New policy</span>
+                <button class="icon-btn" onclick={closeAddPolicy}>
+                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                </button>
+              </div>
+              <div class="editor-grid">
+                <div class="editor-field">
+                  <label class="editor-label">Policy name</label>
+                  <input class="editor-input mono" type="text" bind:value={policyForm.name} placeholder="policy_name" />
+                </div>
+                <div class="editor-field">
+                  <label class="editor-label">Command</label>
+                  <select class="editor-select" bind:value={policyForm.command}>
+                    {#each ['SELECT','INSERT','UPDATE','DELETE','ALL'] as c (c)}<option value={c}>{c}</option>{/each}
+                  </select>
+                </div>
+                <div class="editor-field">
+                  <label class="editor-label">Mode</label>
+                  <select class="editor-select" bind:value={policyForm.mode}>
+                    <option value="PERMISSIVE">PERMISSIVE</option>
+                    <option value="RESTRICTIVE">RESTRICTIVE</option>
+                  </select>
+                </div>
+                <div class="editor-field">
+                  <label class="editor-label">Roles (comma-separated)</label>
+                  <input class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated" />
+                </div>
+                {#if showUsing}
+                  <div class="editor-field editor-field--full">
+                    <label class="editor-label">USING expression</label>
+                    <input class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
+                    <p class="editor-hint">Controls which rows are visible/affected. Leave blank for no restriction.</p>
+                  </div>
+                {/if}
+                {#if showWithCheck}
+                  <div class="editor-field editor-field--full">
+                    <label class="editor-label">WITH CHECK expression</label>
+                    <input class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
+                    <p class="editor-hint">Controls what new/updated rows are allowed to look like.</p>
+                  </div>
+                {/if}
+              </div>
+              <div class="editor-actions">
+                <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button>
+                <button class="btn btn--ghost btn--sm" onclick={() => savePolicy(true)} disabled={savingPolicy}>Preview SQL</button>
+                <button class="btn btn--primary btn--sm" onclick={() => savePolicy(false)} disabled={savingPolicy}>
+                  {savingPolicy ? "Creating…" : "Create policy"}
+                </button>
+              </div>
+            </div>
+          {/if}
+
+          {#if !policiesData?.policies.length && !addingPolicy && policiesLoaded}
+            <div class="empty-section">No policies defined{rlsEnabled ? "" : " — enable RLS to use policies"}</div>
+          {/if}
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ PERMISSIONS ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('permissions')}>
+      <span class="section-head__chevron" class:rotated={collapsed.permissions}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Permissions</span>
+    </button>
+    {#if !collapsed.permissions}
+      <div class="permissions-info">
+        {#if isReadOnly}
+          <div class="perm-row perm-row--warn">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1.5L11.5 11H1.5L6.5 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/><path d="M6.5 5v3M6.5 9.5v.5" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round"/></svg>
+            <span>This connection has <strong>read-only</strong> privileges. Schema changes and data writes are disabled.</span>
+          </div>
+        {:else}
+          <div class="perm-row perm-row--ok">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5" stroke="var(--success)" stroke-width="1.1"/><path d="M4 6.5l1.5 1.5 3-3" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Read and write access granted</span>
+          </div>
+        {/if}
+        <p class="perm-note">Table-level GRANT/REVOKE management coming in a future release. Use your database client for detailed privilege management.</p>
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ SETTINGS ══ -->
+  <div class="schema-section schema-section--settings">
+    <button class="section-head" onclick={() => toggle('settings')}>
+      <span class="section-head__chevron" class:rotated={collapsed.settings}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Settings</span>
+    </button>
+    {#if !collapsed.settings}
+      <div class="settings-body">
+        <!-- Comment -->
+        <div class="settings-row">
+          <div class="settings-row__label">
+            <span class="settings-row__title">Table comment</span>
+            <span class="settings-row__desc">A description shown in schema tools and AI context</span>
+          </div>
+          <div class="settings-row__control">
+            <input class="editor-input" type="text" bind:value={tableComment} placeholder="Describe this table…" disabled={isReadOnly} />
+            {#if !isReadOnly}
+              <button class="btn btn--ghost btn--sm" onclick={saveTableComment} disabled={savingComment}>
+                {savingComment ? "Saving…" : "Save"}
+              </button>
+            {/if}
+          </div>
+        </div>
+
+        <!-- Rename -->
+        {#if !isReadOnly}
+          <div class="settings-row">
+            <div class="settings-row__label">
+              <span class="settings-row__title">Rename table</span>
+              <span class="settings-row__desc">Changes the table name in the database</span>
+            </div>
+            <div class="settings-row__control">
+              {#if renamingTable}
+                <input class="editor-input mono" type="text" bind:value={newTableName} placeholder={tableName} />
+                <button class="btn btn--primary btn--sm" onclick={renameTable} disabled={savingRename}>
+                  {savingRename ? "Renaming…" : "Rename"}
+                </button>
+                <button class="btn btn--ghost btn--sm" onclick={() => renamingTable = false}>Cancel</button>
+              {:else}
+                <button class="btn btn--ghost btn--sm" onclick={() => { renamingTable = true; newTableName = tableName; }}>
+                  Rename table
+                </button>
+              {/if}
+            </div>
+          </div>
+
+          <!-- Danger zone -->
+          <div class="danger-zone">
+            <div class="danger-zone__head">Danger zone</div>
+            <div class="settings-row">
+              <div class="settings-row__label">
+                <span class="settings-row__title">Drop table</span>
+                <span class="settings-row__desc">Permanently deletes this table and all its data. Cannot be undone.</span>
+              </div>
+              <div class="settings-row__control">
+                <button class="btn btn--danger btn--sm" onclick={dropTable} disabled={droppingTable}>
+                  {droppingTable ? "Dropping…" : "Drop table"}
+                </button>
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+</div>
+{/if}
+
+<!-- ══ SQL PREVIEW MODAL ══ -->
+{#if sqlPreview}
+  <div class="modal-backdrop" role="presentation" tabindex="-1"
+    onclick={closeSqlPreview}
+    onkeydown={(e) => e.key === "Escape" && closeSqlPreview()}>
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1"
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}>
+      <div class="modal__header">
+        <h2 class="modal__title">SQL Preview — {sqlPreviewLabel}</h2>
+        <button class="icon-btn" onclick={closeSqlPreview} type="button" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal__body">
+        {#if sqlPreview.error}
+          <div class="sql-preview-error">{sqlPreview.error}</div>
+        {:else}
+          {#each sqlPreview.sql as stmt (stmt)}
+            <pre class="sql-preview-block">{stmt}</pre>
+          {/each}
+        {/if}
+        {#if sqlPreview.extensions_required?.length}
+          <div class="sql-preview-warn">
+            <strong>Extensions required:</strong> {sqlPreview.extensions_required.join(", ")}
+          </div>
+        {/if}
+        {#if sqlPreview.requires_confirmation}
+          <div class="sql-preview-warn">This operation requires confirmation before applying.</div>
+        {/if}
+      </div>
+      <div class="modal__footer">
+        <button class="btn btn--ghost" onclick={closeSqlPreview}>Cancel</button>
+        {#if !sqlPreview.error}
+          <button class="btn btn--primary" onclick={applySqlPreview}>Apply to database</button>
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .schema-loading, .schema-empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.75rem; padding: 4rem 2rem; color: var(--text-muted); font-size: 0.875rem;
+  }
+  .schema-loading__spinner {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--brand);
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .schema-doc {
+    display: flex; flex-direction: column;
+    padding: 0 0 4rem;
+  }
+
+  /* ── Section ── */
+  .schema-section {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .schema-section--settings {
+    border-bottom: none;
+  }
+
+  .section-head {
+    display: flex; align-items: center; gap: 0.625rem;
+    width: 100%; padding: 0.875rem 1.25rem;
+    background: none; border: none; cursor: pointer;
+    text-align: left; font-family: var(--font-sans);
+    color: var(--text-primary);
+    transition: background 0.1s;
+  }
+
+  .section-head:hover { background: var(--surface-subtle); }
+
+  .section-head__chevron {
+    display: flex; align-items: center; color: var(--text-muted);
+    transition: transform 0.2s; flex-shrink: 0;
+  }
+  .section-head__chevron.rotated { transform: rotate(-90deg); }
+
+  .section-head__title {
+    font-size: 0.875rem; font-weight: 600; color: var(--text-primary);
+  }
+
+  .section-head__count {
+    font-size: 0.6875rem; font-weight: 700;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    border-radius: 999px; padding: 1px 7px; color: var(--text-muted);
+  }
+
+  .section-head__meta {
+    font-size: 0.75rem; color: var(--text-muted); margin-left: auto;
+  }
+
+  .section-head__add {
+    display: inline-flex; align-items: center; gap: 4px;
+    margin-left: auto; padding: 2px 8px;
+    font-size: 0.75rem; font-weight: 500; color: var(--brand);
+    background: var(--brand-subtle); border: 1px solid var(--brand-border);
+    border-radius: 999px; cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all 0.12s;
+  }
+  .section-head__add + .section-head__add { margin-left: 0.25rem; }
+  .section-head__add:hover { background: color-mix(in oklab, var(--brand) 15%, transparent); }
+
+  /* ── Overview grid ── */
+  .overview-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 0.625rem; padding: 0.875rem 1.25rem 1.25rem;
+  }
+
+  .stat-card {
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 0.75rem;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+
+  .stat-card--wide { grid-column: span 2; }
+
+  .stat-card--rls { border-color: var(--border); }
+  .stat-card--rls-on { border-color: var(--success-border); background: color-mix(in oklab, var(--success) 5%, var(--surface-subtle)); }
+
+  .stat-card__val {
+    font-family: var(--font-mono); font-size: 1.0625rem; font-weight: 700;
+    color: var(--text-primary); line-height: 1;
+  }
+  .stat-card__val--sm { font-size: 0.8125rem; }
+
+  .stat-card__label {
+    font-size: 0.6875rem; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;
+  }
+
+  /* ── Entity list ── */
+  .entity-list { display: flex; flex-direction: column; }
+
+  .entity-row {
+    border-top: 1px solid var(--border);
+  }
+
+  .entity-row--expanded { background: color-mix(in oklab, var(--brand) 3%, var(--surface)); }
+
+  .entity-row__main {
+    display: flex; align-items: center; gap: 0.5rem;
+    padding: 0.625rem 1.25rem;
+    width: 100%; background: none; border: none;
+    text-align: left; font-family: var(--font-sans);
+    cursor: pointer; transition: background 0.1s;
+  }
+
+  .entity-row__main:hover { background: var(--surface-subtle); }
+  .entity-row__main--static { cursor: default; }
+  .entity-row__main--static:hover { background: none; }
+
+  .entity-row__icon { display: flex; align-items: center; flex-shrink: 0; }
+
+  .entity-row__name {
+    font-family: var(--font-mono); font-size: 0.8125rem; font-weight: 600;
+    color: var(--text-primary); white-space: nowrap;
+  }
+
+  .entity-row__type {
+    font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    flex: 1; display: flex; align-items: center; gap: 4px;
+  }
+
+  .entity-row__chevron {
+    display: flex; align-items: center; color: var(--text-muted);
+    transition: transform 0.2s; flex-shrink: 0; margin-left: auto;
+  }
+  .entity-row__chevron.rotated { transform: rotate(180deg); }
+
+  .entity-row__drop {
+    display: flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 4px;
+    background: none; border: none; cursor: pointer;
+    color: var(--text-muted); opacity: 0; flex-shrink: 0;
+    transition: opacity 0.1s, color 0.1s, background 0.1s;
+    margin-left: auto;
+  }
+  .entity-row__main:hover .entity-row__drop { opacity: 1; }
+  .entity-row__drop:hover { color: var(--error); background: var(--error-subtle); }
+
+  /* Entity tags */
+  .entity-tag {
+    display: inline-flex; align-items: center;
+    padding: 1px 5px; border-radius: 3px;
+    font-size: 0.5625rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.05em;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    color: var(--text-muted); white-space: nowrap; flex-shrink: 0;
+  }
+  .entity-tag--pk { background: var(--warning-subtle); color: var(--warning); border-color: var(--warning-border); }
+  .entity-tag--nn { background: var(--surface-subtle); color: var(--text-secondary); }
+  .entity-tag--unique { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
+  .entity-tag--check { background: color-mix(in oklab, var(--info) 10%, transparent); color: var(--info); border-color: var(--info-border); }
+  .entity-tag--default { background: color-mix(in oklab, var(--success) 8%, transparent); color: var(--success); border-color: var(--success-border); }
+  .entity-tag--comment { background: var(--pulse-subtle); color: var(--pulse); border-color: var(--pulse-border); }
+
+  /* FK arrow */
+  .fk-arrow { color: var(--text-muted); font-family: var(--font-sans); }
+  .fk-ref { color: var(--brand); text-decoration: none; font-family: var(--font-mono); }
+  .fk-ref:hover { text-decoration: underline; }
+
+  /* ── Inline editor ── */
+  .entity-editor, .entity-add-form {
+    padding: 1rem 1.25rem 1.25rem;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+  }
+
+  .entity-add-form__head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 0.875rem;
+  }
+
+  .entity-add-form__title {
+    font-size: 0.8125rem; font-weight: 600; color: var(--text-primary);
+  }
+
+  .editor-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.75rem; margin-bottom: 1rem;
+  }
+
+  .editor-field { display: flex; flex-direction: column; gap: 4px; }
+  .editor-field--full { grid-column: 1 / -1; }
+  .editor-field--check { justify-content: flex-end; }
+
+  .editor-label {
+    font-size: 0.6875rem; font-weight: 600;
+    color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+
+  .editor-input {
+    padding: 0.4375rem 0.625rem;
+    font-family: var(--font-sans); font-size: 0.8125rem;
+    color: var(--text-primary); background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    outline: none; transition: border-color 0.15s;
+    width: 100%;
+  }
+  .editor-input.mono { font-family: var(--font-mono); }
+  .editor-input:focus { border-color: var(--brand); }
+  .editor-input::placeholder { color: var(--text-muted); font-style: italic; }
+
+  .editor-select {
+    padding: 0.4375rem 0.625rem;
+    font-family: var(--font-sans); font-size: 0.8125rem;
+    color: var(--text-primary); background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    outline: none; cursor: pointer;
+    width: 100%;
+  }
+  .editor-select:focus { border-color: var(--brand); }
+
+  .editor-check-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.8125rem; color: var(--text-secondary); cursor: pointer;
+    padding: 0.4375rem 0;
+  }
+  .editor-check-label input { accent-color: var(--brand); }
+
+  .editor-hint {
+    font-size: 0.6875rem; color: var(--text-muted); margin: 2px 0 0; line-height: 1.4;
+  }
+
+  .editor-actions {
+    display: flex; gap: 0.5rem; flex-wrap: wrap;
+  }
+
+  .empty-section {
+    padding: 1.25rem; text-align: center;
+    font-size: 0.8125rem; color: var(--text-muted);
+    font-style: italic;
+  }
+
+  /* ── RLS controls ── */
+  .rls-controls {
+    padding: 0.75rem 1.25rem;
+    display: flex; flex-direction: column; gap: 0.5rem;
+    background: var(--surface-subtle); border-top: 1px solid var(--border);
+  }
+
+  .rls-control-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+
+  .rls-control-label {
+    font-size: 0.8125rem; color: var(--text-secondary);
+  }
+
+  .toggle-btn {
+    width: 38px; height: 20px; border-radius: 999px;
+    background: var(--border-strong); border: none; cursor: pointer;
+    position: relative; transition: background 0.2s; flex-shrink: 0;
+  }
+  .toggle-btn--on { background: var(--brand); }
+
+  .toggle-thumb {
+    display: block; width: 14px; height: 14px; border-radius: 50%;
+    background: white; position: absolute; top: 3px; left: 3px;
+    transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .toggle-btn--on .toggle-thumb { transform: translateX(18px); }
+
+  .rls-badge {
+    display: inline-flex; align-items: center;
+    padding: 1px 6px; border-radius: 999px;
+    font-size: 0.5625rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    color: var(--text-muted); flex-shrink: 0;
+  }
+  .rls-badge--on { background: var(--success-subtle); border-color: var(--success-border); color: var(--success); }
+
+  /* ── Permissions ── */
+  .permissions-info {
+    padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;
+  }
+
+  .perm-row {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 0.625rem 0.875rem; border-radius: var(--radius-md);
+    font-size: 0.8125rem; border: 1px solid;
+  }
+  .perm-row--ok { background: var(--success-subtle); border-color: var(--success-border); color: var(--text-secondary); }
+  .perm-row--warn { background: var(--warning-subtle); border-color: var(--warning-border); color: var(--text-secondary); }
+
+  .perm-note { font-size: 0.75rem; color: var(--text-muted); margin: 0; line-height: 1.5; }
+
+  /* ── Settings ── */
+  .settings-body { display: flex; flex-direction: column; gap: 0; }
+
+  .settings-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+    padding: 1rem 1.25rem; border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .settings-row__label { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 180px; }
+  .settings-row__title { font-size: 0.875rem; font-weight: 600; color: var(--text-primary); }
+  .settings-row__desc { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+
+  .settings-row__control { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+  .danger-zone {
+    border-top: 1px solid var(--error-border);
+    background: color-mix(in oklab, var(--error) 3%, transparent);
+    margin-top: 0.5rem;
+  }
+
+  .danger-zone__head {
+    padding: 0.625rem 1.25rem;
+    font-size: 0.6875rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--error);
+  }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 0.3125rem 0.625rem;
+    font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 500;
+    border-radius: var(--radius-md); cursor: pointer;
+    border: 1px solid transparent; white-space: nowrap; transition: all 0.12s;
+  }
+  .btn--primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .btn--primary:hover:not(:disabled) { background: var(--brand-hover); }
+  .btn--ghost { background: var(--surface); color: var(--text-secondary); border-color: var(--border); }
+  .btn--ghost:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .btn--danger-soft { background: var(--error-subtle); color: var(--error); border-color: var(--error-border); }
+  .btn--danger-soft:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+  .btn--danger { background: var(--error); color: #fff; border-color: var(--error); }
+  .btn--danger:hover:not(:disabled) { filter: brightness(1.1); }
+  .btn--sm { padding: 0.1875rem 0.5rem; font-size: 0.75rem; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .icon-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px;
+    background: none; border: none; cursor: pointer;
+    color: var(--text-muted); border-radius: var(--radius-sm); transition: all 0.12s;
+  }
+  .icon-btn:hover { background: var(--surface-subtle); color: var(--text-primary); }
+
+  /* ── SQL Preview Modal ── */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.4); z-index: var(--z-modal);
+    display: flex; align-items: center; justify-content: center;
+    padding: 1.5rem; backdrop-filter: blur(2px);
+  }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-xl); width: 100%; max-width: 640px;
+    max-height: calc(100vh - 3rem); overflow: hidden;
+    display: flex; flex-direction: column; box-shadow: var(--shadow-xl);
+    animation: modal-in 0.18s ease both;
+  }
+  @keyframes modal-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .modal__header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .modal__title { font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+  .modal__body { flex: 1; overflow-y: auto; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+  .modal__footer {
+    display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;
+    padding: 0.875rem 1.25rem; border-top: 1px solid var(--border);
+    background: var(--surface-subtle); flex-shrink: 0;
+  }
+  .sql-preview-block {
+    font-family: var(--font-mono); font-size: 0.8125rem;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 1rem;
+    overflow-x: auto; white-space: pre; line-height: 1.6;
+    color: var(--text-primary); margin: 0;
+  }
+  .sql-preview-error {
+    padding: 0.75rem; background: var(--error-subtle); border: 1px solid var(--error-border);
+    border-radius: var(--radius-md); color: var(--error); font-size: 0.8125rem;
+  }
+  .sql-preview-warn {
+    padding: 0.625rem 0.875rem; background: var(--warning-subtle);
+    border: 1px solid var(--warning-border); border-radius: var(--radius-md);
+    font-size: 0.8125rem; color: var(--text-secondary);
+  }
+
+  .mono { font-family: var(--font-mono); }
+</style>
