@@ -1,4 +1,4 @@
-<!-- src/lib/components/schema/SchemaTab.svelte -->
+<!-- src/lib/components/SchemaTab.svelte -->
 <script lang="ts">
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
@@ -53,6 +53,10 @@
   let indexMethods = $state<Array<{ method: string; requires_extension: string | null; description: string }>>([]);
   let policyCapabilities = $state<SchemaPolicyCapabilities | null>(null);
   let metaLoaded = $state(false);
+  const emptyIndexes: SchemaIndex[] = [];
+  const emptyForeignKeys: SchemaForeignKey[] = [];
+  const defaultPolicyCommands: SchemaPolicyCommand[] = ["SELECT", "INSERT", "UPDATE", "DELETE", "ALL"];
+  const defaultPolicyModes: SchemaPolicyMode[] = ["PERMISSIVE", "RESTRICTIVE"];
 
   async function loadMeta() {
     if (metaLoaded) return;
@@ -70,6 +74,27 @@
   $effect(() => {
     if (details) loadMeta();
   });
+
+  const routeWorkspaceSlug = $derived(workspaceSlug || slug);
+  const schemaIndexes = $derived(details?.indexes ?? emptyIndexes);
+  const schemaForeignKeys = $derived(details?.foreign_keys ?? emptyForeignKeys);
+  const policyCommands = $derived(
+    policyCapabilities?.policy_commands.length ? policyCapabilities.policy_commands : defaultPolicyCommands
+  );
+  const policyModes = $derived(
+    policyCapabilities?.policy_modes.length ? policyCapabilities.policy_modes : defaultPolicyModes
+  );
+
+  function formatCapabilityLabel(value: string): string {
+    return value.replaceAll("_", " ");
+  }
+
+  function enabledPolicyFeatures(): string[] {
+    if (!policyCapabilities) return [];
+    return Object.entries(policyCapabilities.features)
+      .filter(([, enabled]) => enabled)
+      .map(([feature]) => formatCapabilityLabel(feature));
+  }
 
   // ── SQL Preview modal ──
   let sqlPreview = $state<SqlPreviewResponse | null>(null);
@@ -304,7 +329,8 @@
   // ══════════════════════════════════════════════
   let addingFk = $state(false);
   let savingFk = $state(false);
-  interface FkForm { name: string; columns: string; ref_table: string; ref_columns: string; on_delete: string; on_update: string; }
+  type ForeignKeyAction = "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  interface FkForm { name: string; columns: string; ref_table: string; ref_columns: string; on_delete: ForeignKeyAction; on_update: ForeignKeyAction; }
   let fkForm = $state<FkForm>({ name: "", columns: "", ref_table: "", ref_columns: "", on_delete: "NO ACTION", on_update: "NO ACTION" });
 
   function openAddFk() { if (isReadOnly) return; addingFk = true; }
@@ -319,8 +345,8 @@
         columns: fkForm.columns.split(",").map(s => s.trim()).filter(Boolean),
         ref_table: fkForm.ref_table,
         ref_columns: fkForm.ref_columns.split(",").map(s => s.trim()).filter(Boolean),
-        on_delete: fkForm.on_delete as any,
-        on_update: fkForm.on_update as any,
+        on_delete: fkForm.on_delete,
+        on_update: fkForm.on_update,
         dry_run: dry,
       });
       if (!res.ok) { toast.error("Failed", res.error.error); return; }
@@ -367,10 +393,6 @@
       const res = await api.engine.schema.listPolicies(connId, tableName);
       if (res.ok) { policiesData = { rls: res.data.rls, policies: res.data.policies }; policiesLoaded = true; }
     } finally { loadingPolicies = false; }
-  }
-
-  function onPoliciesExpand() {
-    if (!collapsed.policies) loadPolicies();
   }
 
   $effect(() => {
@@ -526,7 +548,7 @@
       toast.success("Table renamed");
       renamingTable = false;
       // Navigate to new table name
-      window.location.href = `/w/${slug}/connections/${connId}/tables/${newTableName.trim()}`;
+      window.location.href = `/w/${routeWorkspaceSlug}/connections/${connId}/tables/${newTableName.trim()}`;
     } finally { savingRename = false; }
   }
 
@@ -541,11 +563,11 @@
         showSqlPreview(res.data, `DROP TABLE ${tableName}`, async () => {
           const r2 = await api.engine.schema.dropTable(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token });
           if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
-          window.location.href = `/w/${slug}/connections/${connId}/tables`;
+          window.location.href = `/w/${routeWorkspaceSlug}/connections/${connId}/tables`;
         });
         return;
       }
-      window.location.href = `/w/${slug}/connections/${connId}/tables`;
+      window.location.href = `/w/${routeWorkspaceSlug}/connections/${connId}/tables`;
     } finally { droppingTable = false; }
   }
 
@@ -591,11 +613,11 @@
           <span class="stat-card__label">columns</span>
         </div>
         <div class="stat-card">
-          <span class="stat-card__val">{details.indexes.length}</span>
+          <span class="stat-card__val">{schemaIndexes.length}</span>
           <span class="stat-card__label">indexes</span>
         </div>
         <div class="stat-card">
-          <span class="stat-card__val">{details.foreign_keys.length}</span>
+          <span class="stat-card__val">{schemaForeignKeys.length}</span>
           <span class="stat-card__label">foreign keys</span>
         </div>
         <div class="stat-card">
@@ -876,7 +898,7 @@
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span>
       <span class="section-head__title">Indexes</span>
-      <span class="section-head__count">{details.indexes.length}</span>
+      <span class="section-head__count">{schemaIndexes.length}</span>
       {#if !isReadOnly}
         <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddIndex(); }}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
@@ -886,7 +908,7 @@
     </button>
     {#if !collapsed.indexes}
       <div class="entity-list">
-        {#each details.indexes as idx (idx.name)}
+        {#each schemaIndexes as idx (idx.name)}
           <div class="entity-row">
             <div class="entity-row__main">
               <span class="entity-row__icon">
@@ -956,7 +978,7 @@
           </div>
         {/if}
 
-        {#if !details.indexes.length && !addingIndex}
+        {#if !schemaIndexes.length && !addingIndex}
           <div class="empty-section">No indexes defined</div>
         {/if}
       </div>
@@ -970,7 +992,7 @@
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span>
       <span class="section-head__title">Relationships</span>
-      <span class="section-head__count">{details.foreign_keys.length}</span>
+      <span class="section-head__count">{schemaForeignKeys.length}</span>
       {#if !isReadOnly}
         <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddFk(); }}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
@@ -980,7 +1002,7 @@
     </button>
     {#if !collapsed.relationships}
       <div class="entity-list">
-        {#each details.foreign_keys as fk (fk.name)}
+        {#each schemaForeignKeys as fk (fk.name)}
           <div class="entity-row">
             <div class="entity-row__main">
               <span class="entity-row__icon">
@@ -990,11 +1012,12 @@
               <span class="entity-row__type">
                 <span class="mono">{fk.columns.join(", ")}</span>
                 <span class="fk-arrow">→</span>
-                <a href="/w/{slug}/connections/{connId}/tables/{fk.referred_table}" class="fk-ref mono">
+                <a href="/w/{routeWorkspaceSlug}/connections/{connId}/schema/{fk.referred_table}" class="fk-ref mono">
                   {fk.referred_schema}.{fk.referred_table}({fk.referred_columns.join(", ")})
                 </a>
               </span>
               <span class="entity-tag">ON DELETE {fk.on_delete}</span>
+              <span class="entity-tag">ON UPDATE {fk.on_update}</span>
             </div>
           </div>
         {/each}
@@ -1047,7 +1070,7 @@
           </div>
         {/if}
 
-        {#if !details.foreign_keys.length && !addingFk}
+        {#if !schemaForeignKeys.length && !addingFk}
           <div class="empty-section">No foreign keys defined</div>
         {/if}
       </div>
@@ -1094,6 +1117,53 @@
           </div>
         {/if}
 
+        {#if policyCapabilities}
+          <div class="policy-capabilities">
+            <div class="capability-block">
+              <span class="capability-label">Commands</span>
+              <div class="capability-chips">
+                {#each policyCommands as command (command)}
+                  <span class="capability-chip">{command}</span>
+                {/each}
+              </div>
+            </div>
+            <div class="capability-block">
+              <span class="capability-label">Modes</span>
+              <div class="capability-chips">
+                {#each policyModes as mode (mode)}
+                  <span class="capability-chip">{mode}</span>
+                {/each}
+              </div>
+            </div>
+            <div class="capability-block">
+              <span class="capability-label">Operands</span>
+              <div class="capability-chips">
+                {#each policyCapabilities.operand_kinds as operand (operand)}
+                  <span class="capability-chip">{formatCapabilityLabel(operand)}</span>
+                {/each}
+              </div>
+            </div>
+            <div class="capability-block">
+              <span class="capability-label">Operators</span>
+              <div class="capability-chips">
+                {#each policyCapabilities.expression_operators as operator (operator)}
+                  <span class="capability-chip mono">{operator}</span>
+                {/each}
+              </div>
+            </div>
+            {#if enabledPolicyFeatures().length}
+              <div class="capability-block">
+                <span class="capability-label">Features</span>
+                <div class="capability-chips">
+                  {#each enabledPolicyFeatures() as feature (feature)}
+                    <span class="capability-chip capability-chip--feature">{feature}</span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
         {#if loadingPolicies}
           <div class="empty-section">Loading policies…</div>
         {:else}
@@ -1123,14 +1193,13 @@
                     <div class="editor-field">
                       <label class="editor-label">Command</label>
                       <select class="editor-select" bind:value={policyForm.command}>
-                        {#each ['SELECT','INSERT','UPDATE','DELETE','ALL'] as c (c)}<option value={c}>{c}</option>{/each}
+                        {#each policyCommands as c (c)}<option value={c}>{c}</option>{/each}
                       </select>
                     </div>
                     <div class="editor-field">
                       <label class="editor-label">Mode</label>
                       <select class="editor-select" bind:value={policyForm.mode}>
-                        <option value="PERMISSIVE">PERMISSIVE</option>
-                        <option value="RESTRICTIVE">RESTRICTIVE</option>
+                        {#each policyModes as mode (mode)}<option value={mode}>{mode}</option>{/each}
                       </select>
                     </div>
                     <div class="editor-field">
@@ -1141,14 +1210,14 @@
                       <div class="editor-field editor-field--full">
                         <label class="editor-label">USING expression</label>
                         <input class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
-                        <p class="editor-hint">Controls which rows are visible/affected</p>
+                        <p class="editor-hint">Controls which rows are visible/affected. Supported operators: {policyCapabilities?.expression_operators.join(", ") ?? "basic comparisons"}.</p>
                       </div>
                     {/if}
                     {#if showWithCheck}
                       <div class="editor-field editor-field--full">
                         <label class="editor-label">WITH CHECK expression</label>
                         <input class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
-                        <p class="editor-hint">Controls what new/updated rows are allowed to look like</p>
+                        <p class="editor-hint">Controls what new/updated rows are allowed to look like. Available operands: {policyCapabilities?.operand_kinds.map(formatCapabilityLabel).join(", ") ?? "columns, literals, auth helpers"}.</p>
                       </div>
                     {/if}
                   </div>
@@ -1182,14 +1251,13 @@
                 <div class="editor-field">
                   <label class="editor-label">Command</label>
                   <select class="editor-select" bind:value={policyForm.command}>
-                    {#each ['SELECT','INSERT','UPDATE','DELETE','ALL'] as c (c)}<option value={c}>{c}</option>{/each}
+                    {#each policyCommands as c (c)}<option value={c}>{c}</option>{/each}
                   </select>
                 </div>
                 <div class="editor-field">
                   <label class="editor-label">Mode</label>
                   <select class="editor-select" bind:value={policyForm.mode}>
-                    <option value="PERMISSIVE">PERMISSIVE</option>
-                    <option value="RESTRICTIVE">RESTRICTIVE</option>
+                    {#each policyModes as mode (mode)}<option value={mode}>{mode}</option>{/each}
                   </select>
                 </div>
                 <div class="editor-field">
@@ -1200,14 +1268,14 @@
                   <div class="editor-field editor-field--full">
                     <label class="editor-label">USING expression</label>
                     <input class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
-                    <p class="editor-hint">Controls which rows are visible/affected. Leave blank for no restriction.</p>
+                    <p class="editor-hint">Controls which rows are visible/affected. Leave blank for no restriction. Supported operators: {policyCapabilities?.expression_operators.join(", ") ?? "basic comparisons"}.</p>
                   </div>
                 {/if}
                 {#if showWithCheck}
                   <div class="editor-field editor-field--full">
                     <label class="editor-label">WITH CHECK expression</label>
                     <input class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
-                    <p class="editor-hint">Controls what new/updated rows are allowed to look like.</p>
+                    <p class="editor-hint">Controls what new/updated rows are allowed to look like. Available operands: {policyCapabilities?.operand_kinds.map(formatCapabilityLabel).join(", ") ?? "columns, literals, auth helpers"}.</p>
                   </div>
                 {/if}
               </div>
@@ -1225,6 +1293,28 @@
             <div class="empty-section">No policies defined{rlsEnabled ? "" : " — enable RLS to use policies"}</div>
           {/if}
         {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- ══ ACTIVITY ══ -->
+  <div class="schema-section">
+    <button class="section-head" onclick={() => toggle('activity')}>
+      <span class="section-head__chevron" class:rotated={collapsed.activity}>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="section-head__title">Activity</span>
+      <span class="section-head__meta">Schema history and migrations</span>
+    </button>
+    {#if !collapsed.activity}
+      <div class="activity-body">
+        <p class="activity-copy">
+          Table-level activity is driven by your connection&apos;s migration timeline. Open the migration log or compare schema history to see how this table evolved over time.
+        </p>
+        <div class="activity-links">
+          <a class="btn btn--ghost btn--sm" href="/w/{routeWorkspaceSlug}/connections/{connId}/migrations">Open migrations</a>
+          <a class="btn btn--ghost btn--sm" href="/w/{routeWorkspaceSlug}/connections/{connId}/schema/history-diff">Schema history diff</a>
+        </div>
       </div>
     {/if}
   </div>
@@ -1647,6 +1737,72 @@
     color: var(--text-muted); flex-shrink: 0;
   }
   .rls-badge--on { background: var(--success-subtle); border-color: var(--success-border); color: var(--success); }
+
+  .policy-capabilities {
+    padding: 0.875rem 1.25rem;
+    display: grid;
+    gap: 0.75rem;
+    background: color-mix(in oklab, var(--brand) 2%, var(--surface-subtle));
+    border-top: 1px solid var(--border);
+  }
+
+  .capability-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .capability-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .capability-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .capability-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1875rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+
+  .capability-chip--feature {
+    border-color: var(--brand-border);
+    background: var(--brand-subtle);
+    color: var(--brand);
+  }
+
+  .activity-body {
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .activity-copy {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .activity-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 
   /* ── Permissions ── */
   .permissions-info {
