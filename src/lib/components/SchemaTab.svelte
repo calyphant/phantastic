@@ -89,6 +89,22 @@
     return value.replaceAll("_", " ");
   }
 
+  function confirmToken(token: string | null | undefined): string | undefined {
+    return token ?? undefined;
+  }
+
+  function toDomIdPart(value: string | number): string {
+    return String(value)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "field";
+  }
+
+  function fieldId(...parts: Array<string | number>): string {
+    return parts.map(toDomIdPart).join("-");
+  }
+
   function enabledPolicyFeatures(): string[] {
     if (!policyCapabilities) return [];
     return Object.entries(policyCapabilities.features)
@@ -221,7 +237,7 @@
       if (!res.ok) { toast.error("Failed", res.error.error); return; }
       if (res.data.requires_confirmation) {
         showSqlPreview(res.data, `Drop column ${colName}`, async () => {
-          const r2 = await api.engine.schema.dropColumn(connId, { table_name: tableName, column_name: colName, confirmed: true, confirm_token: res.data.confirm_token });
+          const r2 = await api.engine.schema.dropColumn(connId, { table_name: tableName, column_name: colName, confirmed: true, confirm_token: confirmToken(res.data.confirm_token) });
           if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
           toast.success("Column dropped"); onrefresh();
         });
@@ -273,7 +289,7 @@
     if (!res.ok) { toast.error("Failed", res.error.error); return; }
     if (res.data.requires_confirmation) {
       showSqlPreview(res.data, `Drop index ${indexName}`, async () => {
-        const r2 = await api.engine.schema.dropIndex(connId, indexName, { confirmed: true, confirm_token: res.data.confirm_token });
+        const r2 = await api.engine.schema.dropIndex(connId, indexName, { confirmed: true, confirm_token: confirmToken(res.data.confirm_token) });
         if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
         toast.success("Index dropped"); onrefresh();
       });
@@ -315,7 +331,7 @@
     if (!res.ok) { toast.error("Failed", res.error.error); return; }
     if (res.data.requires_confirmation) {
       showSqlPreview(res.data, `Drop constraint ${name}`, async () => {
-        const r2 = await api.engine.schema.dropConstraint(connId, name, { table: tableName, confirmed: true, confirm_token: res.data.confirm_token });
+        const r2 = await api.engine.schema.dropConstraint(connId, name, { table: tableName, confirmed: true, confirm_token: confirmToken(res.data.confirm_token) });
         if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
         toast.success("Constraint dropped"); onrefresh();
       });
@@ -409,8 +425,8 @@
       if (res.data.requires_confirmation) {
         showSqlPreview(res.data, enable ? "Enable RLS" : "Disable RLS", async () => {
           const r2 = enable
-            ? await api.engine.schema.enableRls(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token })
-            : await api.engine.schema.disableRls(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token });
+            ? await api.engine.schema.enableRls(connId, tableName, { confirmed: true, confirm_token: confirmToken(res.data.confirm_token) })
+            : await api.engine.schema.disableRls(connId, tableName, { confirmed: true, confirm_token: confirmToken(res.data.confirm_token) });
           if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
           toast.success(enable ? "RLS enabled" : "RLS disabled");
           policiesLoaded = false; loadPolicies();
@@ -511,7 +527,7 @@
     if (!res.ok) { toast.error("Failed", res.error.error); return; }
     if (res.data.requires_confirmation) {
       showSqlPreview(res.data, `Drop policy ${name}`, async () => {
-        const r2 = await api.engine.schema.dropPolicy(connId, tableName, name, { confirmed: true, confirm_token: res.data.confirm_token });
+        const r2 = await api.engine.schema.dropPolicy(connId, tableName, name, { confirmed: true, confirm_token: confirmToken(res.data.confirm_token) });
         if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
         toast.success("Policy dropped"); policiesLoaded = false; loadPolicies();
       });
@@ -527,7 +543,7 @@
   let newTableName = $state("");
   let savingRename = $state(false);
   let droppingTable = $state(false);
-  let tableComment = $state(details?.comment ?? "");
+  let tableComment = $derived(details?.comment ?? "");
   let savingComment = $state(false);
 
   async function saveTableComment() {
@@ -561,7 +577,7 @@
       if (!res.ok) { toast.error("Failed", res.error.error); return; }
       if (res.data.requires_confirmation) {
         showSqlPreview(res.data, `DROP TABLE ${tableName}`, async () => {
-          const r2 = await api.engine.schema.dropTable(connId, tableName, { confirmed: true, confirm_token: res.data.confirm_token });
+          const r2 = await api.engine.schema.dropTable(connId, tableName, { confirmed: true, confirm_token: confirmToken(res.data.confirm_token) });
           if (!r2.ok) { toast.error("Failed", r2.error.error); return; }
           window.location.href = `/w/${routeWorkspaceSlug}/connections/${connId}/tables`;
         });
@@ -646,23 +662,28 @@
 
   <!-- ══ COLUMNS ══ -->
   <div class="schema-section">
-    <button class="section-head" onclick={() => toggle('columns')}>
-      <span class="section-head__chevron" class:rotated={collapsed.columns}>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span class="section-head__title">Columns</span>
-      <span class="section-head__count">{details.columns.length}</span>
+    <div class="section-head">
+      <button class="section-head__toggle" type="button" onclick={() => toggle('columns')} aria-expanded={!collapsed.columns}>
+        <span class="section-head__chevron" class:rotated={collapsed.columns}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="section-head__title">Columns</span>
+        <span class="section-head__count">{details.columns.length}</span>
+      </button>
       {#if !isReadOnly}
-        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddColumn(); }} title="Add column">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          Add column
-        </button>
+        <div class="section-head__actions">
+          <button class="section-head__add" type="button" onclick={openAddColumn} title="Add column">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            Add column
+          </button>
+        </div>
       {/if}
-    </button>
+    </div>
     {#if !collapsed.columns}
       <div class="entity-list">
         {#each details.columns as col (col.name)}
           {@const isExpanded = expandedCol === col.name}
+          {@const colFieldPrefix = fieldId("edit-column", col.name)}
           <div class="entity-row" class:entity-row--expanded={isExpanded}>
             <button class="entity-row__main" onclick={() => isExpanded ? closeColEdit() : openColEdit(col)}>
               <span class="entity-row__icon col-icon">
@@ -683,32 +704,32 @@
               <div class="entity-editor">
                 <div class="editor-grid">
                   <div class="editor-field">
-                    <label class="editor-label">Name</label>
-                    <input class="editor-input mono" type="text" bind:value={colForm.name} />
+                    <label class="editor-label" for={`${colFieldPrefix}-name`}>Name</label>
+                    <input id={`${colFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={colForm.name} />
                   </div>
                   <div class="editor-field">
-                    <label class="editor-label">Data type</label>
+                    <label class="editor-label" for={`${colFieldPrefix}-data-type`}>Data type</label>
                     {#if columnTypes.length}
-                      <select class="editor-select" bind:value={colForm.data_type}>
+                      <select id={`${colFieldPrefix}-data-type`} class="editor-select" bind:value={colForm.data_type}>
                         {#each columnTypes as ct (ct.type)}
                           <option value={ct.type}>{ct.name}{ct.requires_extension ? ` (${ct.requires_extension})` : ""}</option>
                         {/each}
                       </select>
                     {:else}
-                      <input class="editor-input mono" type="text" bind:value={colForm.data_type} />
+                      <input id={`${colFieldPrefix}-data-type`} class="editor-input mono" type="text" bind:value={colForm.data_type} />
                     {/if}
                   </div>
                   <div class="editor-field">
-                    <label class="editor-label">Default</label>
-                    <input class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
+                    <label class="editor-label" for={`${colFieldPrefix}-default`}>Default</label>
+                    <input id={`${colFieldPrefix}-default`} class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
                   </div>
                   <div class="editor-field">
-                    <label class="editor-label">Comment</label>
-                    <input class="editor-input" type="text" bind:value={colForm.comment} />
+                    <label class="editor-label" for={`${colFieldPrefix}-comment`}>Comment</label>
+                    <input id={`${colFieldPrefix}-comment`} class="editor-input" type="text" bind:value={colForm.comment} />
                   </div>
                   <div class="editor-field editor-field--check">
                     <label class="editor-check-label">
-                      <input type="checkbox" bind:checked={colForm.nullable} />
+                      <input id={`${colFieldPrefix}-nullable`} type="checkbox" bind:checked={colForm.nullable} />
                       Nullable
                     </label>
                   </div>
@@ -730,37 +751,38 @@
 
         <!-- Add column inline form -->
         {#if expandedCol === "__new__" && addingColumn}
+          {@const newColFieldPrefix = fieldId("new-column")}
           <div class="entity-add-form">
             <div class="entity-add-form__head">
               <span class="entity-add-form__title">New column</span>
-              <button class="icon-btn" onclick={closeColEdit}>
+              <button class="icon-btn" type="button" onclick={closeColEdit} aria-label="Close new column form">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
               </button>
             </div>
             <div class="editor-grid">
               <div class="editor-field">
-                <label class="editor-label">Name</label>
-                <input class="editor-input mono" type="text" bind:value={colForm.name} placeholder="column_name" />
+                <label class="editor-label" for={`${newColFieldPrefix}-name`}>Name</label>
+                <input id={`${newColFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={colForm.name} placeholder="column_name" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Data type</label>
+                <label class="editor-label" for={`${newColFieldPrefix}-data-type`}>Data type</label>
                 {#if columnTypes.length}
-                  <select class="editor-select" bind:value={colForm.data_type}>
+                  <select id={`${newColFieldPrefix}-data-type`} class="editor-select" bind:value={colForm.data_type}>
                     {#each columnTypes as ct (ct.type)}
                       <option value={ct.type}>{ct.name}{ct.requires_extension ? ` (${ct.requires_extension})` : ""}</option>
                     {/each}
                   </select>
                 {:else}
-                  <input class="editor-input mono" type="text" bind:value={colForm.data_type} placeholder="text" />
+                  <input id={`${newColFieldPrefix}-data-type`} class="editor-input mono" type="text" bind:value={colForm.data_type} placeholder="text" />
                 {/if}
               </div>
               <div class="editor-field">
-                <label class="editor-label">Default</label>
-                <input class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
+                <label class="editor-label" for={`${newColFieldPrefix}-default`}>Default</label>
+                <input id={`${newColFieldPrefix}-default`} class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Comment</label>
-                <input class="editor-input" type="text" bind:value={colForm.comment} />
+                <label class="editor-label" for={`${newColFieldPrefix}-comment`}>Comment</label>
+                <input id={`${newColFieldPrefix}-comment`} class="editor-input" type="text" bind:value={colForm.comment} />
               </div>
               <div class="editor-field editor-field--check">
                 <label class="editor-check-label">
@@ -784,17 +806,21 @@
 
   <!-- ══ CONSTRAINTS ══ -->
   <div class="schema-section">
-    <button class="section-head" onclick={() => toggle('constraints')}>
-      <span class="section-head__chevron" class:rotated={collapsed.constraints}>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span class="section-head__title">Constraints</span>
-      <span class="section-head__count">{details.unique_constraints.length + details.check_constraints.length}</span>
+    <div class="section-head">
+      <button class="section-head__toggle" type="button" onclick={() => toggle('constraints')} aria-expanded={!collapsed.constraints}>
+        <span class="section-head__chevron" class:rotated={collapsed.constraints}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="section-head__title">Constraints</span>
+        <span class="section-head__count">{details.unique_constraints.length + details.check_constraints.length}</span>
+      </button>
       {#if !isReadOnly}
-        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddConstraint('unique'); }}>+ Unique</button>
-        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddConstraint('check'); }}>+ Check</button>
+        <div class="section-head__actions">
+          <button class="section-head__add" type="button" onclick={() => openAddConstraint('unique')}>+ Unique</button>
+          <button class="section-head__add" type="button" onclick={() => openAddConstraint('check')}>+ Check</button>
+        </div>
       {/if}
-    </button>
+    </div>
     {#if !collapsed.constraints}
       <div class="entity-list">
         {#if details.primary_key.length}
@@ -836,40 +862,41 @@
         {/each}
 
         {#if addingConstraint}
+          {@const constraintFieldPrefix = fieldId("new-constraint", addingConstraint)}
           <div class="entity-add-form">
             <div class="entity-add-form__head">
               <span class="entity-add-form__title">New {addingConstraint} constraint</span>
-              <button class="icon-btn" onclick={closeAddConstraint}>
+              <button class="icon-btn" type="button" onclick={closeAddConstraint} aria-label="Close new constraint form">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
               </button>
             </div>
             <div class="editor-grid">
               <div class="editor-field">
-                <label class="editor-label">Constraint name</label>
-                <input class="editor-input mono" type="text" bind:value={constraintForm.name} placeholder="constraint_name" />
+                <label class="editor-label" for={`${constraintFieldPrefix}-name`}>Constraint name</label>
+                <input id={`${constraintFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={constraintForm.name} placeholder="constraint_name" />
               </div>
               {#if addingConstraint === 'unique'}
                 <div class="editor-field">
-                  <label class="editor-label">Columns (comma-separated)</label>
-                  <input class="editor-input mono" type="text" bind:value={constraintForm.columns} placeholder="col1, col2" />
+                  <label class="editor-label" for={`${constraintFieldPrefix}-columns`}>Columns (comma-separated)</label>
+                  <input id={`${constraintFieldPrefix}-columns`} class="editor-input mono" type="text" bind:value={constraintForm.columns} placeholder="col1, col2" />
                 </div>
               {:else}
                 <div class="editor-field">
-                  <label class="editor-label">Column</label>
-                  <select class="editor-select" bind:value={constraintForm.column}>
+                  <label class="editor-label" for={`${constraintFieldPrefix}-column`}>Column</label>
+                  <select id={`${constraintFieldPrefix}-column`} class="editor-select" bind:value={constraintForm.column}>
                     {#each details.columns as c (c.name)}<option value={c.name}>{c.name}</option>{/each}
                   </select>
                 </div>
                 <div class="editor-field">
-                  <label class="editor-label">Operator</label>
-                  <select class="editor-select" bind:value={constraintForm.operator}>
+                  <label class="editor-label" for={`${constraintFieldPrefix}-operator`}>Operator</label>
+                  <select id={`${constraintFieldPrefix}-operator`} class="editor-select" bind:value={constraintForm.operator}>
                     {#each ['>', '>=', '<', '<=', '=', '!=', 'IS NOT NULL', 'IS NULL'] as op (op)}<option value={op}>{op}</option>{/each}
                   </select>
                 </div>
                 {#if !['IS NOT NULL', 'IS NULL'].includes(constraintForm.operator)}
                   <div class="editor-field">
-                    <label class="editor-label">Value</label>
-                    <input class="editor-input mono" type="text" bind:value={constraintForm.value} />
+                    <label class="editor-label" for={`${constraintFieldPrefix}-value`}>Value</label>
+                    <input id={`${constraintFieldPrefix}-value`} class="editor-input mono" type="text" bind:value={constraintForm.value} />
                   </div>
                 {/if}
               {/if}
@@ -893,19 +920,23 @@
 
   <!-- ══ INDEXES ══ -->
   <div class="schema-section">
-    <button class="section-head" onclick={() => toggle('indexes')}>
-      <span class="section-head__chevron" class:rotated={collapsed.indexes}>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span class="section-head__title">Indexes</span>
-      <span class="section-head__count">{schemaIndexes.length}</span>
+    <div class="section-head">
+      <button class="section-head__toggle" type="button" onclick={() => toggle('indexes')} aria-expanded={!collapsed.indexes}>
+        <span class="section-head__chevron" class:rotated={collapsed.indexes}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="section-head__title">Indexes</span>
+        <span class="section-head__count">{schemaIndexes.length}</span>
+      </button>
       {#if !isReadOnly}
-        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddIndex(); }}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          Add index
-        </button>
+        <div class="section-head__actions">
+          <button class="section-head__add" type="button" onclick={openAddIndex}>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            Add index
+          </button>
+        </div>
       {/if}
-    </button>
+    </div>
     {#if !collapsed.indexes}
       <div class="entity-list">
         {#each schemaIndexes as idx (idx.name)}
@@ -929,37 +960,38 @@
         {/each}
 
         {#if addingIndex}
+          {@const indexFieldPrefix = fieldId("new-index")}
           <div class="entity-add-form">
             <div class="entity-add-form__head">
               <span class="entity-add-form__title">New index</span>
-              <button class="icon-btn" onclick={closeAddIndex}>
+              <button class="icon-btn" type="button" onclick={closeAddIndex} aria-label="Close new index form">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
               </button>
             </div>
             <div class="editor-grid">
               <div class="editor-field">
-                <label class="editor-label">Index name</label>
-                <input class="editor-input mono" type="text" bind:value={idxForm.name} placeholder="idx_table_column" />
+                <label class="editor-label" for={`${indexFieldPrefix}-name`}>Index name</label>
+                <input id={`${indexFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={idxForm.name} placeholder="idx_table_column" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Columns (comma-separated)</label>
-                <input class="editor-input mono" type="text" bind:value={idxForm.columns} placeholder="col1, col2" />
+                <label class="editor-label" for={`${indexFieldPrefix}-columns`}>Columns (comma-separated)</label>
+                <input id={`${indexFieldPrefix}-columns`} class="editor-input mono" type="text" bind:value={idxForm.columns} placeholder="col1, col2" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Method</label>
+                <label class="editor-label" for={`${indexFieldPrefix}-method`}>Method</label>
                 {#if indexMethods.length}
-                  <select class="editor-select" bind:value={idxForm.method}>
+                  <select id={`${indexFieldPrefix}-method`} class="editor-select" bind:value={idxForm.method}>
                     {#each indexMethods as m (m.method)}<option value={m.method}>{m.method.toUpperCase()}{m.requires_extension ? ` (${m.requires_extension})` : ""}</option>{/each}
                   </select>
                 {:else}
-                  <select class="editor-select" bind:value={idxForm.method}>
+                  <select id={`${indexFieldPrefix}-method`} class="editor-select" bind:value={idxForm.method}>
                     {#each ['btree','hash','gin','gist','spgist','brin','hnsw','ivfflat'] as m (m)}<option value={m}>{m.toUpperCase()}</option>{/each}
                   </select>
                 {/if}
               </div>
               <div class="editor-field">
-                <label class="editor-label">Predicate (partial index, optional)</label>
-                <input class="editor-input mono" type="text" bind:value={idxForm.predicate} placeholder="WHERE is_active = true" />
+                <label class="editor-label" for={`${indexFieldPrefix}-predicate`}>Predicate (partial index, optional)</label>
+                <input id={`${indexFieldPrefix}-predicate`} class="editor-input mono" type="text" bind:value={idxForm.predicate} placeholder="WHERE is_active = true" />
               </div>
               <div class="editor-field editor-field--check">
                 <label class="editor-check-label">
@@ -987,19 +1019,23 @@
 
   <!-- ══ RELATIONSHIPS ══ -->
   <div class="schema-section">
-    <button class="section-head" onclick={() => toggle('relationships')}>
-      <span class="section-head__chevron" class:rotated={collapsed.relationships}>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span class="section-head__title">Relationships</span>
-      <span class="section-head__count">{schemaForeignKeys.length}</span>
+    <div class="section-head">
+      <button class="section-head__toggle" type="button" onclick={() => toggle('relationships')} aria-expanded={!collapsed.relationships}>
+        <span class="section-head__chevron" class:rotated={collapsed.relationships}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="section-head__title">Relationships</span>
+        <span class="section-head__count">{schemaForeignKeys.length}</span>
+      </button>
       {#if !isReadOnly}
-        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddFk(); }}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          Add FK
-        </button>
+        <div class="section-head__actions">
+          <button class="section-head__add" type="button" onclick={openAddFk}>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            Add FK
+          </button>
+        </div>
       {/if}
-    </button>
+    </div>
     {#if !collapsed.relationships}
       <div class="entity-list">
         {#each schemaForeignKeys as fk (fk.name)}
@@ -1023,39 +1059,40 @@
         {/each}
 
         {#if addingFk}
+          {@const fkFieldPrefix = fieldId("new-foreign-key")}
           <div class="entity-add-form">
             <div class="entity-add-form__head">
               <span class="entity-add-form__title">New foreign key</span>
-              <button class="icon-btn" onclick={closeAddFk}>
+              <button class="icon-btn" type="button" onclick={closeAddFk} aria-label="Close new foreign key form">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
               </button>
             </div>
             <div class="editor-grid">
               <div class="editor-field">
-                <label class="editor-label">Constraint name</label>
-                <input class="editor-input mono" type="text" bind:value={fkForm.name} />
+                <label class="editor-label" for={`${fkFieldPrefix}-name`}>Constraint name</label>
+                <input id={`${fkFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={fkForm.name} />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Local columns</label>
-                <input class="editor-input mono" type="text" bind:value={fkForm.columns} placeholder="user_id" />
+                <label class="editor-label" for={`${fkFieldPrefix}-columns`}>Local columns</label>
+                <input id={`${fkFieldPrefix}-columns`} class="editor-input mono" type="text" bind:value={fkForm.columns} placeholder="user_id" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Referenced table</label>
-                <input class="editor-input mono" type="text" bind:value={fkForm.ref_table} placeholder="users" />
+                <label class="editor-label" for={`${fkFieldPrefix}-ref-table`}>Referenced table</label>
+                <input id={`${fkFieldPrefix}-ref-table`} class="editor-input mono" type="text" bind:value={fkForm.ref_table} placeholder="users" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">Referenced columns</label>
-                <input class="editor-input mono" type="text" bind:value={fkForm.ref_columns} placeholder="id" />
+                <label class="editor-label" for={`${fkFieldPrefix}-ref-columns`}>Referenced columns</label>
+                <input id={`${fkFieldPrefix}-ref-columns`} class="editor-input mono" type="text" bind:value={fkForm.ref_columns} placeholder="id" />
               </div>
               <div class="editor-field">
-                <label class="editor-label">On Delete</label>
-                <select class="editor-select" bind:value={fkForm.on_delete}>
+                <label class="editor-label" for={`${fkFieldPrefix}-on-delete`}>On Delete</label>
+                <select id={`${fkFieldPrefix}-on-delete`} class="editor-select" bind:value={fkForm.on_delete}>
                   {#each ['NO ACTION','RESTRICT','CASCADE','SET NULL','SET DEFAULT'] as a (a)}<option value={a}>{a}</option>{/each}
                 </select>
               </div>
               <div class="editor-field">
-                <label class="editor-label">On Update</label>
-                <select class="editor-select" bind:value={fkForm.on_update}>
+                <label class="editor-label" for={`${fkFieldPrefix}-on-update`}>On Update</label>
+                <select id={`${fkFieldPrefix}-on-update`} class="editor-select" bind:value={fkForm.on_update}>
                   {#each ['NO ACTION','RESTRICT','CASCADE','SET NULL','SET DEFAULT'] as a (a)}<option value={a}>{a}</option>{/each}
                 </select>
               </div>
@@ -1079,22 +1116,26 @@
 
   <!-- ══ POLICIES ══ -->
   <div class="schema-section">
-    <button class="section-head" onclick={() => toggle('policies')}>
-      <span class="section-head__chevron" class:rotated={collapsed.policies}>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <span class="section-head__title">Policies</span>
-      <span class="section-head__count">{policiesData?.policies.length ?? 0}</span>
-      <!-- RLS badges -->
-      <span class="rls-badge" class:rls-badge--on={rlsEnabled}>RLS {rlsEnabled ? "ON" : "OFF"}</span>
-      {#if rlsEnabled}<span class="rls-badge" class:rls-badge--on={rlsForced}>FORCE {rlsForced ? "ON" : "OFF"}</span>{/if}
+    <div class="section-head">
+      <button class="section-head__toggle" type="button" onclick={() => toggle('policies')} aria-expanded={!collapsed.policies}>
+        <span class="section-head__chevron" class:rotated={collapsed.policies}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="section-head__title">Policies</span>
+        <span class="section-head__count">{policiesData?.policies.length ?? 0}</span>
+        <!-- RLS badges -->
+        <span class="rls-badge" class:rls-badge--on={rlsEnabled}>RLS {rlsEnabled ? "ON" : "OFF"}</span>
+        {#if rlsEnabled}<span class="rls-badge" class:rls-badge--on={rlsForced}>FORCE {rlsForced ? "ON" : "OFF"}</span>{/if}
+      </button>
       {#if !isReadOnly}
-        <button class="section-head__add" onclick={(e) => { e.stopPropagation(); openAddPolicy(); }}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          Add policy
-        </button>
+        <div class="section-head__actions">
+          <button class="section-head__add" type="button" onclick={openAddPolicy}>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            Add policy
+          </button>
+        </div>
       {/if}
-    </button>
+    </div>
     {#if !collapsed.policies}
       <div class="entity-list">
         <!-- RLS controls -->
@@ -1102,14 +1143,14 @@
           <div class="rls-controls">
             <div class="rls-control-item">
               <span class="rls-control-label">Row Level Security</span>
-              <button class="toggle-btn" class:toggle-btn--on={rlsEnabled} onclick={() => toggleRls(!rlsEnabled)} disabled={togglingRls}>
+              <button class="toggle-btn" class:toggle-btn--on={rlsEnabled} onclick={() => toggleRls(!rlsEnabled)} disabled={togglingRls} type="button" aria-label={rlsEnabled ? "Disable row level security" : "Enable row level security"}>
                 <span class="toggle-thumb"></span>
               </button>
             </div>
             {#if rlsEnabled}
               <div class="rls-control-item">
                 <span class="rls-control-label">Force RLS (applies to table owner)</span>
-                <button class="toggle-btn" class:toggle-btn--on={rlsForced} onclick={() => toggleForceRls(!rlsForced)}>
+                <button class="toggle-btn" class:toggle-btn--on={rlsForced} onclick={() => toggleForceRls(!rlsForced)} type="button" aria-label={rlsForced ? "Disable force row level security" : "Enable force row level security"}>
                   <span class="toggle-thumb"></span>
                 </button>
               </div>
@@ -1169,6 +1210,7 @@
         {:else}
           {#each (policiesData?.policies ?? []) as policy (policy.name)}
             {@const isExpanded = expandedPolicy === policy.name}
+            {@const policyFieldPrefix = fieldId("policy", policy.name)}
             <div class="entity-row" class:entity-row--expanded={isExpanded}>
               <button class="entity-row__main" onclick={() => isExpanded ? closeAddPolicy() : openEditPolicy(policy)}>
                 <span class="entity-row__icon">
@@ -1187,36 +1229,36 @@
                 <div class="entity-editor">
                   <div class="editor-grid">
                     <div class="editor-field">
-                      <label class="editor-label">Policy name</label>
-                      <input class="editor-input mono" type="text" bind:value={policyForm.name} />
+                      <label class="editor-label" for={`${policyFieldPrefix}-name`}>Policy name</label>
+                      <input id={`${policyFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={policyForm.name} />
                     </div>
                     <div class="editor-field">
-                      <label class="editor-label">Command</label>
-                      <select class="editor-select" bind:value={policyForm.command}>
+                      <label class="editor-label" for={`${policyFieldPrefix}-command`}>Command</label>
+                      <select id={`${policyFieldPrefix}-command`} class="editor-select" bind:value={policyForm.command}>
                         {#each policyCommands as c (c)}<option value={c}>{c}</option>{/each}
                       </select>
                     </div>
                     <div class="editor-field">
-                      <label class="editor-label">Mode</label>
-                      <select class="editor-select" bind:value={policyForm.mode}>
+                      <label class="editor-label" for={`${policyFieldPrefix}-mode`}>Mode</label>
+                      <select id={`${policyFieldPrefix}-mode`} class="editor-select" bind:value={policyForm.mode}>
                         {#each policyModes as mode (mode)}<option value={mode}>{mode}</option>{/each}
                       </select>
                     </div>
                     <div class="editor-field">
-                      <label class="editor-label">Roles (comma-separated)</label>
-                      <input class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated, anon" />
+                      <label class="editor-label" for={`${policyFieldPrefix}-roles`}>Roles (comma-separated)</label>
+                      <input id={`${policyFieldPrefix}-roles`} class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated, anon" />
                     </div>
                     {#if showUsing}
                       <div class="editor-field editor-field--full">
-                        <label class="editor-label">USING expression</label>
-                        <input class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
+                        <label class="editor-label" for={`${policyFieldPrefix}-using`}>USING expression</label>
+                        <input id={`${policyFieldPrefix}-using`} class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
                         <p class="editor-hint">Controls which rows are visible/affected. Supported operators: {policyCapabilities?.expression_operators.join(", ") ?? "basic comparisons"}.</p>
                       </div>
                     {/if}
                     {#if showWithCheck}
                       <div class="editor-field editor-field--full">
-                        <label class="editor-label">WITH CHECK expression</label>
-                        <input class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
+                        <label class="editor-label" for={`${policyFieldPrefix}-with-check`}>WITH CHECK expression</label>
+                        <input id={`${policyFieldPrefix}-with-check`} class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
                         <p class="editor-hint">Controls what new/updated rows are allowed to look like. Available operands: {policyCapabilities?.operand_kinds.map(formatCapabilityLabel).join(", ") ?? "columns, literals, auth helpers"}.</p>
                       </div>
                     {/if}
@@ -1236,45 +1278,46 @@
 
           <!-- Add policy form -->
           {#if addingPolicy}
+            {@const newPolicyFieldPrefix = fieldId("new-policy")}
             <div class="entity-add-form">
               <div class="entity-add-form__head">
                 <span class="entity-add-form__title">New policy</span>
-                <button class="icon-btn" onclick={closeAddPolicy}>
+                <button class="icon-btn" type="button" onclick={closeAddPolicy} aria-label="Close new policy form">
                   <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
                 </button>
               </div>
               <div class="editor-grid">
                 <div class="editor-field">
-                  <label class="editor-label">Policy name</label>
-                  <input class="editor-input mono" type="text" bind:value={policyForm.name} placeholder="policy_name" />
+                  <label class="editor-label" for={`${newPolicyFieldPrefix}-name`}>Policy name</label>
+                  <input id={`${newPolicyFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={policyForm.name} placeholder="policy_name" />
                 </div>
                 <div class="editor-field">
-                  <label class="editor-label">Command</label>
-                  <select class="editor-select" bind:value={policyForm.command}>
+                  <label class="editor-label" for={`${newPolicyFieldPrefix}-command`}>Command</label>
+                  <select id={`${newPolicyFieldPrefix}-command`} class="editor-select" bind:value={policyForm.command}>
                     {#each policyCommands as c (c)}<option value={c}>{c}</option>{/each}
                   </select>
                 </div>
                 <div class="editor-field">
-                  <label class="editor-label">Mode</label>
-                  <select class="editor-select" bind:value={policyForm.mode}>
+                  <label class="editor-label" for={`${newPolicyFieldPrefix}-mode`}>Mode</label>
+                  <select id={`${newPolicyFieldPrefix}-mode`} class="editor-select" bind:value={policyForm.mode}>
                     {#each policyModes as mode (mode)}<option value={mode}>{mode}</option>{/each}
                   </select>
                 </div>
                 <div class="editor-field">
-                  <label class="editor-label">Roles (comma-separated)</label>
-                  <input class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated" />
+                  <label class="editor-label" for={`${newPolicyFieldPrefix}-roles`}>Roles (comma-separated)</label>
+                  <input id={`${newPolicyFieldPrefix}-roles`} class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated" />
                 </div>
                 {#if showUsing}
                   <div class="editor-field editor-field--full">
-                    <label class="editor-label">USING expression</label>
-                    <input class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
+                    <label class="editor-label" for={`${newPolicyFieldPrefix}-using`}>USING expression</label>
+                    <input id={`${newPolicyFieldPrefix}-using`} class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
                     <p class="editor-hint">Controls which rows are visible/affected. Leave blank for no restriction. Supported operators: {policyCapabilities?.expression_operators.join(", ") ?? "basic comparisons"}.</p>
                   </div>
                 {/if}
                 {#if showWithCheck}
                   <div class="editor-field editor-field--full">
-                    <label class="editor-label">WITH CHECK expression</label>
-                    <input class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
+                    <label class="editor-label" for={`${newPolicyFieldPrefix}-with-check`}>WITH CHECK expression</label>
+                    <input id={`${newPolicyFieldPrefix}-with-check`} class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
                     <p class="editor-hint">Controls what new/updated rows are allowed to look like. Available operands: {policyCapabilities?.operand_kinds.map(formatCapabilityLabel).join(", ") ?? "columns, literals, auth helpers"}.</p>
                   </div>
                 {/if}
@@ -1483,16 +1526,26 @@
     border-bottom: none;
   }
 
-  .section-head {
+  .schema-section > .section-head {
     display: flex; align-items: center; gap: 0.625rem;
-    width: 100%; padding: 0.875rem 1.25rem;
-    background: none; border: none; cursor: pointer;
-    text-align: left; font-family: var(--font-sans);
-    color: var(--text-primary);
+    width: 100%;
+    padding: 0.875rem 1.25rem;
     transition: background 0.1s;
   }
 
-  .section-head:hover { background: var(--surface-subtle); }
+  button.section-head,
+  .section-head__toggle {
+    background: none; border: none; cursor: pointer;
+    text-align: left; font-family: var(--font-sans);
+    color: var(--text-primary);
+  }
+
+  .section-head__toggle {
+    display: flex; align-items: center; gap: 0.625rem;
+    flex: 1; min-width: 0; padding: 0;
+  }
+
+  .schema-section > .section-head:hover { background: var(--surface-subtle); }
 
   .section-head__chevron {
     display: flex; align-items: center; color: var(--text-muted);
@@ -1514,16 +1567,19 @@
     font-size: 0.75rem; color: var(--text-muted); margin-left: auto;
   }
 
+  .section-head__actions {
+    display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0;
+  }
+
   .section-head__add {
     display: inline-flex; align-items: center; gap: 4px;
-    margin-left: auto; padding: 2px 8px;
+    padding: 2px 8px;
     font-size: 0.75rem; font-weight: 500; color: var(--brand);
     background: var(--brand-subtle); border: 1px solid var(--brand-border);
     border-radius: 999px; cursor: pointer;
     font-family: var(--font-sans);
     transition: all 0.12s;
   }
-  .section-head__add + .section-head__add { margin-left: 0.25rem; }
   .section-head__add:hover { background: color-mix(in oklab, var(--brand) 15%, transparent); }
 
   /* ── Overview grid ── */
