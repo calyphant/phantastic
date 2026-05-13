@@ -21,6 +21,8 @@ import type {
 type ConfirmableQuery = {
   schema_name?: string;
   dry_run?: boolean;
+  save_as_migration?: boolean;
+  migration_label?: string | null;
   confirmed?: boolean;
   confirm_token?: string;
 };
@@ -94,6 +96,8 @@ export interface AlterColumnRequest {
   set_default?: string | null;
   drop_default?: boolean;
   dry_run?: boolean;
+  save_as_migration?: boolean;
+  migration_label?: string | null;
 }
 
 export interface DropColumnRequest {
@@ -102,6 +106,8 @@ export interface DropColumnRequest {
   schema_name?: string;
   cascade?: boolean;
   dry_run?: boolean;
+  save_as_migration?: boolean;
+  migration_label?: string | null;
   confirmed?: boolean;
   confirm_token?: string | null;
 }
@@ -250,7 +256,13 @@ export class SchemaApi {
   renameTable(
     connectionId: string,
     tableName: string,
-    body: { new_name: string; schema_name?: string; dry_run?: boolean }
+    body: {
+      new_name: string;
+      schema_name?: string;
+      dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
+    }
   ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/tables/${tableName}/rename`,
@@ -276,6 +288,8 @@ export class SchemaApi {
       schema_name?: string;
       column: CreateTableRequest["columns"][number];
       dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
     }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
@@ -314,6 +328,8 @@ export class SchemaApi {
         vector_ef_construction?: number | null;
       };
       dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
       concurrently?: boolean;
     }
   ) {
@@ -343,6 +359,8 @@ export class SchemaApi {
       schema_name?: string;
       ref_schema?: string | null;
       dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
     }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/fk`, {
@@ -360,6 +378,8 @@ export class SchemaApi {
       constraint: { operator: string; value?: unknown };
       schema_name?: string;
       dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
     }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/check`, {
@@ -376,12 +396,51 @@ export class SchemaApi {
       columns: string[];
       schema_name?: string;
       dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
     }
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/unique`, {
       method: "POST",
       body,
     });
+  }
+
+  addPrimaryKey(
+    connectionId: string,
+    body: {
+      table: string;
+      name?: string | null;
+      columns: string[];
+      schema_name?: string;
+      dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
+    }
+  ) {
+    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/pk`, {
+      method: "POST",
+      body,
+    });
+  }
+
+  alterForeignKey(
+    connectionId: string,
+    constraintName: string,
+    body: {
+      table: string;
+      schema_name?: string;
+      on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+      on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+      dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
+    }
+  ) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${connectionId}/constraints/fk/${constraintName}`,
+      { method: "PATCH", body }
+    );
   }
 
   dropConstraint(
@@ -392,6 +451,8 @@ export class SchemaApi {
       schema_name?: string;
       cascade?: boolean;
       dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
       confirmed?: boolean;
       confirm_token?: string | null;
     }
@@ -474,7 +535,13 @@ export class SchemaApi {
   setTableComment(
     connectionId: string,
     tableName: string,
-    body: { comment: string | null; schema_name?: string; dry_run?: boolean }
+    body: {
+      comment: string | null;
+      schema_name?: string;
+      dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
+    }
   ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/tables/${tableName}/comment`,
@@ -486,7 +553,13 @@ export class SchemaApi {
     connectionId: string,
     tableName: string,
     columnName: string,
-    body: { comment: string | null; schema_name?: string; dry_run?: boolean }
+    body: {
+      comment: string | null;
+      schema_name?: string;
+      dry_run?: boolean;
+      save_as_migration?: boolean;
+      migration_label?: string | null;
+    }
   ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/tables/${tableName}/columns/${columnName}/comment`,
