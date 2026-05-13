@@ -16,6 +16,28 @@
     SqlPreviewResponse,
   } from "$lib/api";
 
+  // ── AST builder types ──
+  type OperandKind = "column" | "literal" | "auth_uid" | "auth_jwt_claim" | "current_user" | "current_role";
+  type BackendOperand = Extract<SchemaPolicyExpression, { kind: string }>;
+
+  type ExprOperator =
+    | "AND" | "OR" | "NOT"
+    | "=" | "!=" | ">" | ">=" | "<" | "<="
+    | "IS NULL" | "IS NOT NULL" | "IN";
+
+  interface AstNode {
+    id: string;
+    kind: "binary" | "unary" | "operand";
+    operator?: ExprOperator;
+    left?: AstNode;
+    right?: AstNode | AstNode[];
+    expression?: AstNode;
+    operandKind?: OperandKind;
+    column?: string;
+    value?: string;
+    claim?: string;
+  }
+
   interface Props {
     connId: string;
     tableName: string;
@@ -402,6 +424,166 @@
 
   let policyForm = $state<PolicyForm>(defaultPolicyForm());
 
+  // ── AST builder state ──
+  let usingAst = $state<AstNode | null>(null);
+  let withCheckAst = $state<AstNode | null>(null);
+
+  function makeId(): string {
+    return Math.random().toString(36).slice(2, 8);
+  }
+
+  function makeOperand(operandKind: OperandKind = "column"): AstNode {
+    return { id: makeId(), kind: "operand", operandKind, column: "", value: "", claim: "" };
+  }
+
+  function makeBinary(operator: ExprOperator = "="): AstNode {
+    return {
+      id: makeId(),
+      kind: "binary",
+      operator,
+      left: makeOperand("column"),
+      right: makeOperand("auth_uid"),
+    };
+  }
+
+  function operandToBackend(node: AstNode): BackendOperand | null {
+    if (node.kind !== "operand") return null;
+    if (node.operandKind === "column") return { kind: "column", column: node.column ?? "" };
+    if (node.operandKind === "literal") return { kind: "literal", value: node.value ?? "" };
+    if (node.operandKind === "auth_uid") return { kind: "auth_uid" };
+    if (node.operandKind === "current_user") return { kind: "current_user" };
+    if (node.operandKind === "current_role") return { kind: "current_role" };
+    if (node.operandKind === "auth_jwt_claim") return { kind: "auth_jwt_claim", claim: node.claim ?? "" };
+    return null;
+  }
+
+  // Converts our UI AstNode into the SchemaPolicyExpression shape the backend expects
+  function astToBackend(node: AstNode): SchemaPolicyExpression | null {
+    if (!node) return null;
+    if (node.kind === "operand") {
+      return operandToBackend(node);
+    }
+    if (node.kind === "unary" && node.operator === "NOT" && node.expression) {
+      const expression = astToBackend(node.expression);
+      return expression ? { operator: "NOT", expression } : null;
+    }
+    if (node.kind === "binary" && node.operator && node.left) {
+      const left = astToBackend(node.left);
+      if (!left) return null;
+      if (node.operator === "IS NULL" || node.operator === "IS NOT NULL") {
+        return { operator: node.operator, left };
+      }
+      if (node.operator === "IN" && Array.isArray(node.right)) {
+        const right = node.right
+          .map((child) => operandToBackend(child))
+          .filter((child): child is BackendOperand => child !== null);
+        return { operator: "IN", left, right };
+      }
+      const rightNode = Array.isArray(node.right) ? null : node.right;
+      const right = rightNode ? astToBackend(rightNode) : null;
+      if (!right) return null;
+      return {
+        operator: node.operator as Exclude<ExprOperator, "NOT" | "IS NULL" | "IS NOT NULL" | "IN">,
+        left,
+        right,
+      };
+    }
+    return null;
+  }
+
+  // Depth guard — reads from policyCapabilities if available, default 5
+  function maxDepth(): number {
+    return policyCapabilities?.limits?.max_expression_depth ?? 5;
+  }
+
+  function nodeDepth(node: AstNode | null, d = 0): number {
+    if (!node) return d;
+    if (node.kind === "operand") return d;
+    if (node.kind === "unary") return nodeDepth(node.expression ?? null, d + 1);
+    const leftD = nodeDepth(node.left ?? null, d + 1);
+    const rightD = Array.isArray(node.right)
+      ? node.right.length
+        ? Math.max(...node.right.map((child) => nodeDepth(child, d + 1)))
+        : d + 1
+      : nodeDepth(node.right ?? null, d + 1);
+    return Math.max(leftD, rightD);
+  }
+
+  function canNest(node: AstNode): boolean {
+    return nodeDepth(node) < maxDepth() - 1;
+  }
+
+  function setBinaryOperator(node: AstNode, operator: ExprOperator): AstNode {
+    if (node.kind !== "binary") return node;
+
+    let right: AstNode | AstNode[] | undefined = node.right;
+    if (operator === "IS NULL" || operator === "IS NOT NULL") {
+      right = undefined;
+    } else if (operator === "IN") {
+      right = Array.isArray(node.right) && node.right.length ? node.right : [makeOperand("literal")];
+    } else if (operator === "AND" || operator === "OR") {
+      right = !Array.isArray(node.right) && node.right && node.right.kind !== "operand" ? node.right : makeBinary();
+    } else {
+      right = !Array.isArray(node.right) && node.right?.kind === "operand" ? node.right : makeOperand("auth_uid");
+    }
+
+    return { ...node, operator, left: node.left ?? makeOperand("column"), right };
+  }
+
+  // Mutate helpers — return a new tree (Svelte $state reactivity)
+  function updateNode(root: AstNode, id: string, updater: (n: AstNode) => AstNode): AstNode {
+    if (root.id === id) return updater(root);
+    return {
+      ...root,
+      left: root.left ? updateNode(root.left, id, updater) : undefined,
+      right: Array.isArray(root.right)
+        ? root.right.map((child) => updateNode(child, id, updater))
+        : root.right ? updateNode(root.right, id, updater) : undefined,
+      expression: root.expression ? updateNode(root.expression, id, updater) : undefined,
+    };
+  }
+
+  function patchUsing(id: string, updater: (n: AstNode) => AstNode) {
+    if (usingAst) usingAst = updateNode(usingAst, id, updater);
+  }
+
+  function patchCheck(id: string, updater: (n: AstNode) => AstNode) {
+    if (withCheckAst) withCheckAst = updateNode(withCheckAst, id, updater);
+  }
+
+  // Sync ast state when opening a policy (converts existing raw SQL to a minimal AST if recognisable)
+  function initAstFromForm() {
+    if (policyForm.using.trim()) {
+      const match = /^(\w+)\s*=\s*auth\.uid\(\)$/.exec(policyForm.using.trim());
+      usingAst = match
+        ? {
+            id: makeId(),
+            kind: "binary",
+            operator: "=",
+            left: { id: makeId(), kind: "operand", operandKind: "column", column: match[1] },
+            right: { id: makeId(), kind: "operand", operandKind: "auth_uid" },
+          }
+        : makeBinary();
+    } else {
+      usingAst = null;
+    }
+
+    if (policyForm.with_check.trim()) {
+      const match = /^(\w+)\s*=\s*auth\.uid\(\)$/.exec(policyForm.with_check.trim());
+      withCheckAst = match
+        ? {
+            id: makeId(),
+            kind: "binary",
+            operator: "=",
+            left: { id: makeId(), kind: "operand", operandKind: "column", column: match[1] },
+            right: { id: makeId(), kind: "operand", operandKind: "auth_uid" },
+          }
+        : makeBinary();
+    } else {
+      withCheckAst = null;
+    }
+  }
+
   async function loadPolicies() {
     if (policiesLoaded) return;
     loadingPolicies = true;
@@ -452,6 +634,8 @@
     addingPolicy = true;
     expandedPolicy = null;
     policyForm = defaultPolicyForm();
+    usingAst = null;
+    withCheckAst = null;
     loadMeta();
   }
 
@@ -469,36 +653,21 @@
       using: p.using ?? "",
       with_check: p.with_check ?? "",
     };
-  }
-
-  // Build simple AST from raw SQL expression string for now (visual builder is the future extraction)
-  function buildExprAst(expr: string): SchemaPolicyExpression | null {
-    if (!expr.trim()) return null;
-    // Simple owner check pattern: column = auth.uid()
-    const ownerMatch = /^(\w+)\s*=\s*auth\.uid\(\)$/.exec(expr.trim());
-    if (ownerMatch) {
-      return {
-        operator: "=",
-        left: { kind: "column", column: ownerMatch[1] },
-        right: { kind: "auth_uid" },
-      } as SchemaPolicyExpression;
-    }
-    // Fallback: treat as literal expression (backend handles raw SQL if AST is null)
-    return null;
+    initAstFromForm();
   }
 
   async function savePolicy(dry = false) {
     savingPolicy = true;
     try {
-      const usingAst = buildExprAst(policyForm.using);
-      const checkAst = buildExprAst(policyForm.with_check);
+      const compiledUsing = showUsing && usingAst ? astToBackend(usingAst) : null;
+      const compiledCheck = showWithCheck && withCheckAst ? astToBackend(withCheckAst) : null;
       const def: SchemaPolicyDefinition = {
         name: policyForm.name,
         command: policyForm.command,
         mode: policyForm.mode,
         roles: policyForm.roles.split(",").map(s => s.trim()).filter(Boolean),
-        using: usingAst,
-        with_check: checkAst,
+        using: compiledUsing,
+        with_check: compiledCheck,
       };
 
       if (addingPolicy) {
@@ -510,8 +679,8 @@
         const res = await api.engine.schema.alterPolicy(connId, tableName, expandedPolicy, {
           new_name: policyForm.name !== expandedPolicy ? policyForm.name : undefined,
           roles: def.roles,
-          using: usingAst,
-          with_check: checkAst,
+          using: compiledUsing,
+          with_check: compiledCheck,
           dry_run: dry,
         });
         if (!res.ok) { toast.error("Failed", res.error.error); return; }
@@ -608,6 +777,118 @@
   </div>
 {:else}
 <div class="schema-doc">
+  {#snippet astNode(node: AstNode, patch: (id: string, u: (n: AstNode) => AstNode) => void, columns: Array<{name: string}>, depth: number)}
+    <div class="ast-node" class:ast-node--deep={depth > 0}>
+      {#if node.kind === "operand"}
+        <div class="ast-operand">
+          <select
+            class="ast-select ast-select--kind"
+            value={node.operandKind}
+            onchange={(e) => patch(node.id, (n) => ({ ...n, operandKind: (e.target as HTMLSelectElement).value as OperandKind }))}>
+            <option value="column">Column</option>
+            <option value="literal">Literal</option>
+            <option value="auth_uid">auth.uid()</option>
+            <option value="auth_jwt_claim">JWT claim</option>
+            <option value="current_user">current_user</option>
+            <option value="current_role">current_role</option>
+          </select>
+          {#if node.operandKind === "column"}
+            <select
+              class="ast-select ast-select--col"
+              value={node.column}
+              onchange={(e) => patch(node.id, (n) => ({ ...n, column: (e.target as HTMLSelectElement).value }))}>
+              <option value="">— pick column —</option>
+              {#each columns as c (c.name)}
+                <option value={c.name}>{c.name}</option>
+              {/each}
+            </select>
+          {:else if node.operandKind === "literal"}
+            <input
+              class="ast-input"
+              type="text"
+              placeholder="value"
+              value={node.value ?? ""}
+              oninput={(e) => patch(node.id, (n) => ({ ...n, value: (e.target as HTMLInputElement).value }))} />
+          {:else if node.operandKind === "auth_jwt_claim"}
+            <input
+              class="ast-input"
+              type="text"
+              placeholder="claim name e.g. workspace_id"
+              value={node.claim ?? ""}
+              oninput={(e) => patch(node.id, (n) => ({ ...n, claim: (e.target as HTMLInputElement).value }))} />
+          {/if}
+        </div>
+      {:else if node.kind === "binary"}
+        <div class="ast-binary">
+          <div class="ast-binary__left">
+            {@render astNode(node.left!, patch, columns, depth + 1)}
+          </div>
+          <select
+            class="ast-select ast-select--op"
+            value={node.operator}
+            onchange={(e) => patch(node.id, (n) => setBinaryOperator(n, (e.target as HTMLSelectElement).value as ExprOperator))}>
+            {#each ["=", "!=", ">", ">=", "<", "<=", "AND", "OR", "IS NULL", "IS NOT NULL", "IN"] as op (op)}
+              <option value={op}>{op}</option>
+            {/each}
+          </select>
+          {#if node.operator !== "IS NULL" && node.operator !== "IS NOT NULL"}
+            <div class="ast-binary__right">
+              {#if node.operator === "IN"}
+                <div class="ast-in-list">
+                  {#each (Array.isArray(node.right) ? node.right : []) as rn (rn.id)}
+                    {@render astNode(rn, patch, columns, depth + 1)}
+                  {/each}
+                  <button
+                    type="button"
+                    class="ast-add-btn"
+                    onclick={() => patch(node.id, (n) => ({ ...n, right: [...(Array.isArray(n.right) ? n.right : []), makeOperand("literal")] }))}>
+                    + value
+                  </button>
+                </div>
+              {:else if node.operator === "AND" || node.operator === "OR"}
+                {@render astNode((!Array.isArray(node.right) && node.right ? node.right : makeBinary()), patch, columns, depth + 1)}
+              {:else}
+                {@render astNode((!Array.isArray(node.right) && node.right ? node.right : makeOperand()), patch, columns, depth + 1)}
+              {/if}
+            </div>
+          {/if}
+          {#if canNest(node)}
+            <div class="ast-node-actions">
+              <button
+                type="button"
+                class="ast-action-btn"
+                onclick={() => patch(node.id, (n) => ({ id: makeId(), kind: "binary", operator: "AND", left: n, right: makeBinary() }))}>
+                AND
+              </button>
+              <button
+                type="button"
+                class="ast-action-btn"
+                onclick={() => patch(node.id, (n) => ({ id: makeId(), kind: "binary", operator: "OR", left: n, right: makeBinary() }))}>
+                OR
+              </button>
+              <button
+                type="button"
+                class="ast-action-btn"
+                onclick={() => patch(node.id, (n) => ({ id: makeId(), kind: "unary", operator: "NOT", expression: n }))}>
+                NOT
+              </button>
+            </div>
+          {/if}
+        </div>
+      {:else if node.kind === "unary" && node.operator === "NOT"}
+        <div class="ast-unary">
+          <span class="ast-not-label">NOT</span>
+          {@render astNode(node.expression!, patch, columns, depth + 1)}
+          <button
+            type="button"
+            class="ast-action-btn ast-action-btn--remove"
+            onclick={() => patch(node.id, (n) => n.expression!)}>
+            unwrap
+          </button>
+        </div>
+      {/if}
+    </div>
+  {/snippet}
 
   <!-- ══ OVERVIEW ══ -->
   <div class="schema-section">
@@ -1250,16 +1531,36 @@
                     </div>
                     {#if showUsing}
                       <div class="editor-field editor-field--full">
-                        <label class="editor-label" for={`${policyFieldPrefix}-using`}>USING expression</label>
-                        <input id={`${policyFieldPrefix}-using`} class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
-                        <p class="editor-hint">Controls which rows are visible/affected. Supported operators: {policyCapabilities?.expression_operators.join(", ") ?? "basic comparisons"}.</p>
+                        <div class="ast-label-row">
+                          <span class="editor-label">USING expression</span>
+                          {#if !usingAst}
+                            <button type="button" class="ast-add-btn" onclick={() => { usingAst = makeBinary(); }}>+ Add condition</button>
+                          {:else}
+                            <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => { usingAst = null; }}>✕ Clear</button>
+                          {/if}
+                        </div>
+                        {#if usingAst}
+                          {@render astNode(usingAst, (id, u) => patchUsing(id, u), details?.columns ?? [], 0)}
+                        {:else}
+                          <p class="editor-hint">No condition — all rows visible to this role.</p>
+                        {/if}
                       </div>
                     {/if}
                     {#if showWithCheck}
                       <div class="editor-field editor-field--full">
-                        <label class="editor-label" for={`${policyFieldPrefix}-with-check`}>WITH CHECK expression</label>
-                        <input id={`${policyFieldPrefix}-with-check`} class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
-                        <p class="editor-hint">Controls what new/updated rows are allowed to look like. Available operands: {policyCapabilities?.operand_kinds.map(formatCapabilityLabel).join(", ") ?? "columns, literals, auth helpers"}.</p>
+                        <div class="ast-label-row">
+                          <span class="editor-label">WITH CHECK expression</span>
+                          {#if !withCheckAst}
+                            <button type="button" class="ast-add-btn" onclick={() => { withCheckAst = makeBinary(); }}>+ Add condition</button>
+                          {:else}
+                            <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => { withCheckAst = null; }}>✕ Clear</button>
+                          {/if}
+                        </div>
+                        {#if withCheckAst}
+                          {@render astNode(withCheckAst, (id, u) => patchCheck(id, u), details?.columns ?? [], 0)}
+                        {:else}
+                          <p class="editor-hint">No condition — all new/updated row shapes allowed.</p>
+                        {/if}
                       </div>
                     {/if}
                   </div>
@@ -1309,16 +1610,36 @@
                 </div>
                 {#if showUsing}
                   <div class="editor-field editor-field--full">
-                    <label class="editor-label" for={`${newPolicyFieldPrefix}-using`}>USING expression</label>
-                    <input id={`${newPolicyFieldPrefix}-using`} class="editor-input mono" type="text" bind:value={policyForm.using} placeholder="owner_id = auth.uid()" />
-                    <p class="editor-hint">Controls which rows are visible/affected. Leave blank for no restriction. Supported operators: {policyCapabilities?.expression_operators.join(", ") ?? "basic comparisons"}.</p>
+                    <div class="ast-label-row">
+                      <span class="editor-label">USING expression</span>
+                      {#if !usingAst}
+                        <button type="button" class="ast-add-btn" onclick={() => { usingAst = makeBinary(); }}>+ Add condition</button>
+                      {:else}
+                        <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => { usingAst = null; }}>✕ Clear</button>
+                      {/if}
+                    </div>
+                    {#if usingAst}
+                      {@render astNode(usingAst, (id, u) => patchUsing(id, u), details?.columns ?? [], 0)}
+                    {:else}
+                      <p class="editor-hint">No condition — all rows visible to this role.</p>
+                    {/if}
                   </div>
                 {/if}
                 {#if showWithCheck}
                   <div class="editor-field editor-field--full">
-                    <label class="editor-label" for={`${newPolicyFieldPrefix}-with-check`}>WITH CHECK expression</label>
-                    <input id={`${newPolicyFieldPrefix}-with-check`} class="editor-input mono" type="text" bind:value={policyForm.with_check} placeholder="owner_id = auth.uid()" />
-                    <p class="editor-hint">Controls what new/updated rows are allowed to look like. Available operands: {policyCapabilities?.operand_kinds.map(formatCapabilityLabel).join(", ") ?? "columns, literals, auth helpers"}.</p>
+                    <div class="ast-label-row">
+                      <span class="editor-label">WITH CHECK expression</span>
+                      {#if !withCheckAst}
+                        <button type="button" class="ast-add-btn" onclick={() => { withCheckAst = makeBinary(); }}>+ Add condition</button>
+                      {:else}
+                        <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => { withCheckAst = null; }}>✕ Clear</button>
+                      {/if}
+                    </div>
+                    {#if withCheckAst}
+                      {@render astNode(withCheckAst, (id, u) => patchCheck(id, u), details?.columns ?? [], 0)}
+                    {:else}
+                      <p class="editor-hint">No condition — all new/updated row shapes allowed.</p>
+                    {/if}
                   </div>
                 {/if}
               </div>
@@ -1839,6 +2160,66 @@
     background: var(--brand-subtle);
     color: var(--brand);
   }
+
+  /* ── AST builder ── */
+  .ast-label-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 0.5rem; margin-bottom: 0.5rem;
+  }
+  .ast-add-btn {
+    font-size: 0.6875rem; font-weight: 600; color: var(--brand);
+    background: var(--brand-subtle); border: 1px solid var(--brand-border);
+    border-radius: 999px; padding: 2px 8px; cursor: pointer;
+    font-family: var(--font-sans); transition: all 0.12s;
+  }
+  .ast-add-btn:hover { background: color-mix(in oklab, var(--brand) 15%, transparent); }
+  .ast-add-btn--clear { color: var(--error); background: var(--error-subtle); border-color: var(--error-border); }
+  .ast-node {
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 0.625rem; background: var(--surface); display: flex; flex-direction: column; gap: 0.5rem;
+  }
+  .ast-node--deep {
+    border-color: var(--brand-border);
+    background: color-mix(in oklab, var(--brand) 3%, var(--surface));
+  }
+  .ast-operand { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .ast-binary { display: flex; flex-direction: column; gap: 0.5rem; }
+  .ast-binary__left, .ast-binary__right { flex: 1; }
+  .ast-unary { display: flex; align-items: flex-start; gap: 0.5rem; }
+  .ast-not-label {
+    font-size: 0.6875rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--pulse); background: var(--pulse-subtle);
+    border: 1px solid var(--pulse-border); border-radius: 3px;
+    padding: 2px 6px; flex-shrink: 0; margin-top: 10px;
+  }
+  .ast-in-list { display: flex; flex-direction: column; gap: 0.375rem; }
+  .ast-select {
+    padding: 0.3125rem 0.5rem; font-family: var(--font-sans); font-size: 0.75rem;
+    color: var(--text-primary); background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    outline: none; cursor: pointer;
+  }
+  .ast-select:focus { border-color: var(--brand); }
+  .ast-select--op { font-weight: 700; color: var(--brand); min-width: 80px; }
+  .ast-select--kind { min-width: 130px; }
+  .ast-select--col { flex: 1; font-family: var(--font-mono); }
+  .ast-input {
+    padding: 0.3125rem 0.5rem; font-family: var(--font-mono); font-size: 0.75rem;
+    color: var(--text-primary); background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    outline: none; flex: 1; min-width: 100px;
+  }
+  .ast-input:focus { border-color: var(--brand); }
+  .ast-node-actions { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+  .ast-action-btn {
+    font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface-subtle); color: var(--text-muted); cursor: pointer;
+    font-family: var(--font-sans); transition: all 0.12s;
+  }
+  .ast-action-btn:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-subtle); }
+  .ast-action-btn--remove { color: var(--error); border-color: var(--error-border); background: var(--error-subtle); }
+  .ast-action-btn--remove:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
 
   .activity-body {
     padding: 1rem 1.25rem;
