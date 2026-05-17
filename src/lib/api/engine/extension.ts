@@ -5,11 +5,14 @@ import type {
   ExtensionInfo,
   ExtensionListResponse,
   InstalledExtensionsResponse,
+  SchemaChangeCompatibilityFields,
+  SchemaChangeResult,
 } from "../types";
 
-export interface ExtensionEnableInput {
+export interface ExtensionEnableInput extends SchemaChangeCompatibilityFields {
   name: string;
   schema_name?: string;
+  migration_label?: string | null;
 }
 
 export interface ExtensionEnableValidation {
@@ -20,9 +23,7 @@ export interface ExtensionEnableValidation {
 export class ExtensionApi {
   constructor(private client: ApiClient) {}
 
-  list(
-    connectionId: string
-  ): Promise<ApiResult<ExtensionListResponse>> {
+  list(connectionId: string): Promise<ApiResult<ExtensionListResponse>> {
     return this.client.request(`/extensions/${connectionId}`);
   }
 
@@ -34,22 +35,28 @@ export class ExtensionApi {
     return this.client.request(`/extensions/${connectionId}/${extensionName}`);
   }
 
-  enable(connectionId: string, body: ExtensionEnableInput): Promise<ApiResult<ExtensionInfo>> {
+  enable<T = ExtensionInfo | SchemaChangeResult>(
+    connectionId: string,
+    body: ExtensionEnableInput
+  ): Promise<ApiResult<T>> {
     return this.client.request(`/extensions/${connectionId}/enable`, {
       method: "POST",
       body,
-      expectedStatuses: [201],
+      expectedStatuses: [201, 200],
     });
   }
 
-  disable(
+  disable<T = { message: string } | SchemaChangeResult>(
     connectionId: string,
     extensionName: string,
-    cascade = false
-  ): Promise<ApiResult<{ message: string }>> {
+    cascade = false,
+    options: SchemaChangeCompatibilityFields & {
+      migration_label?: string | null;
+    } = {}
+  ): Promise<ApiResult<T>> {
     return this.client.request(`/extensions/${connectionId}/${extensionName}`, {
       method: "DELETE",
-      body: { cascade },
+      body: { cascade, ...options },
       expectedStatuses: [200],
     });
   }

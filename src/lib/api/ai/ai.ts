@@ -1,11 +1,14 @@
 import { readSseStream } from "./stream";
 import type { ApiClient } from "../client";
 import type {
+  AiSqlMigrationRequest,
   AiStreamEvent,
   AiStreamOptions,
   AiStreamResult,
+  AiStructuredSchemaChangeRequest,
   ApiError,
   ResponseMeta,
+  SchemaChangeResult,
   SseChunkEvent,
   AiTaskRequest,
   AiTaskResponse,
@@ -21,7 +24,6 @@ function hasError(
 ): event is { type: "error"; error: string } | { error: string } {
   return "error" in event;
 }
-
 
 const RECOMMENDED_SSE_HEADERS = [
   { key: "cache-control", expected: "no-cache" },
@@ -48,6 +50,21 @@ export class AiApi {
       unlimited: boolean;
       resets_at: string;
     }>("/ai/quota");
+  }
+
+  schemaChange(connectionId: string, body: AiStructuredSchemaChangeRequest) {
+    return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/schema-change`, {
+      method: "POST",
+      body,
+    });
+  }
+
+  acceptSqlMigration(connectionId: string, body: AiSqlMigrationRequest) {
+    return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/sql/migration`, {
+      method: "POST",
+      body,
+      expectedStatuses: [201, 200],
+    });
   }
 
   generateSql(
@@ -89,7 +106,10 @@ export class AiApi {
   }
 
   task(connectionId: string, body: AiTaskRequest) {
-    return this.client.request<AiTaskResponse>(`/ai/${connectionId}/task`, { method: "POST", body });
+    return this.client.request<AiTaskResponse>(`/ai/${connectionId}/task`, {
+      method: "POST",
+      body,
+    });
   }
 
   taskStream(
@@ -116,7 +136,6 @@ export class AiApi {
 
     return this.aiStream(`/ai/${connectionId}/task`, body, options);
   }
-
 
   private async aiStream(
     path: string,

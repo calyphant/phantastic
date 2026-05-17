@@ -2,10 +2,13 @@ import type { ApiClient } from "../client";
 import type {
   ApiFailure,
   ApiResult,
+  HttpMigrationGeneratedBy,
   Migration,
+  MigrationApplyStatusResponse,
   MigrationConflictReport,
   MigrationStatusLabel,
   MigrationTimelineState,
+  MigrationValidationResponse,
 } from "../types";
 
 export interface MigrationListQuery {
@@ -43,15 +46,27 @@ export class MigrationsApi {
     return this.client.request(`/migrations/${connectionId}/conflicts`);
   }
 
+  applyStatus(connectionId: string): Promise<ApiResult<MigrationApplyStatusResponse>> {
+    return this.client.request(`/migrations/${connectionId}/apply-status`);
+  }
+
+  validate(
+    connectionId: string,
+    body: { up_sql: string }
+  ): Promise<ApiResult<MigrationValidationResponse>> {
+    return this.client.request(`/migrations/${connectionId}/validate`, {
+      method: "POST",
+      body,
+    });
+  }
+
   create(
     connectionId: string,
     body: {
       label: string;
       up_sql: string;
       down_sql?: string;
-      generated_by?: "manual" | "diff" | "ai" | "auto" | "restore";
-      skip_validation?: boolean;
-      skip_conflict_check?: boolean;
+      generated_by?: HttpMigrationGeneratedBy;
     }
   ): Promise<ApiResult<Migration>> {
     return this.client.request(`/migrations/${connectionId}`, {
@@ -73,11 +88,11 @@ export class MigrationsApi {
     });
   }
 
-  apply(
+  apply<T = Migration>(
     connectionId: string,
     migrationId: string,
     force_apply = false
-  ): Promise<ApiResult<Migration>> {
+  ): Promise<ApiResult<T>> {
     return this.client.request(`/migrations/${connectionId}/${migrationId}/apply`, {
       method: "POST",
       body: { force_apply },
@@ -101,7 +116,7 @@ export class MigrationsApi {
     });
   }
 
-  applyAll(connectionId: string, force_apply = false): Promise<ApiResult<Migration[]>> {
+  applyAll<T = Migration[]>(connectionId: string, force_apply = false): Promise<ApiResult<T>> {
     return this.client.request(`/migrations/${connectionId}/apply-all`, {
       method: "POST",
       body: { force_apply },

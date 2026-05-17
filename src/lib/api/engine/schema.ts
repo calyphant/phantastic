@@ -4,6 +4,10 @@ import type {
   ApiResult,
   AsyncJob,
   CreateTableRequest,
+  PendingSchemaChangesResponse,
+  SchemaChangeCompatibilityFields,
+  SchemaChangeResult,
+  SchemaEpochsResponse,
   SchemaMutationUiState,
   SchemaPoliciesResponse,
   SchemaPolicyAlterRequest,
@@ -18,14 +22,120 @@ import type {
   SqlPreviewResponse,
 } from "../types";
 
-type ConfirmableQuery = {
-  schema_name?: string;
-  dry_run?: boolean;
-  save_as_migration?: boolean;
+export type SchemaOperationFields = SchemaChangeCompatibilityFields & {
   migration_label?: string | null;
-  confirmed?: boolean;
-  confirm_token?: string;
 };
+
+type ConfirmableQuery = SchemaOperationFields & {
+  schema_name?: string;
+  confirm_token?: string | null;
+};
+
+export interface RenameTableRequest extends SchemaOperationFields {
+  new_name: string;
+  schema_name?: string;
+}
+
+export interface AddColumnRequest extends SchemaOperationFields {
+  table_name: string;
+  schema_name?: string;
+  column: CreateTableRequest["columns"][number];
+}
+
+export interface CreateIndexRequest extends SchemaOperationFields {
+  table_name: string;
+  schema_name?: string;
+  index: NonNullable<CreateTableRequest["indexes"]>[number];
+  concurrently?: boolean;
+}
+
+export interface AddForeignKeyRequest extends SchemaOperationFields {
+  table: string;
+  name: string;
+  columns: string[];
+  ref_table: string;
+  ref_columns: string[];
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  schema_name?: string;
+  ref_schema?: string | null;
+}
+
+export interface AddCheckConstraintRequest extends SchemaOperationFields {
+  table: string;
+  name: string;
+  column_name: string;
+  constraint: { operator: string; value?: unknown };
+  schema_name?: string;
+}
+
+export interface AddUniqueConstraintRequest extends SchemaOperationFields {
+  table: string;
+  name: string;
+  columns: string[];
+  schema_name?: string;
+}
+
+export interface AddPrimaryKeyRequest extends SchemaOperationFields {
+  table: string;
+  name?: string | null;
+  columns: string[];
+  schema_name?: string;
+}
+
+export interface AlterForeignKeyRequest extends SchemaOperationFields {
+  table: string;
+  schema_name?: string;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+}
+
+export interface DropConstraintRequest extends SchemaOperationFields {
+  table: string;
+  schema_name?: string;
+  cascade?: boolean;
+}
+
+export interface CreateEnumRequest extends SchemaOperationFields {
+  name: string;
+  values: string[];
+  schema_name?: string;
+}
+
+export interface AddEnumValueRequest extends SchemaOperationFields {
+  value: string;
+  schema_name?: string;
+  before?: string | null;
+  after?: string | null;
+}
+
+export interface RenameEnumValueRequest extends SchemaOperationFields {
+  new_value: string;
+  schema_name?: string;
+}
+
+export interface LegacyRenameEnumValueRequest extends RenameEnumValueRequest {
+  old_value: string;
+}
+
+export interface DropEnumValueRequest extends SchemaOperationFields {
+  schema_name?: string;
+}
+
+export interface DropEnumRequest extends SchemaOperationFields {
+  schema_name?: string;
+  cascade?: boolean;
+}
+
+export interface SetTableCommentRequest extends SchemaOperationFields {
+  comment: string | null;
+  schema_name?: string;
+}
+
+export interface SetColumnCommentRequest extends SchemaOperationFields {
+  comment: string | null;
+  schema_name?: string;
+}
 
 export interface SchemaExportStatsHeaders {
   database?: string;
@@ -86,7 +196,7 @@ function parseSchemaExportStats(headers: Headers): SchemaExportStatsHeaders | un
   return hasValue ? stats : undefined;
 }
 
-export interface AlterColumnRequest {
+export interface AlterColumnRequest extends SchemaOperationFields {
   table_name: string;
   column_name: string;
   schema_name?: string;
@@ -95,21 +205,13 @@ export interface AlterColumnRequest {
   set_nullable?: boolean;
   set_default?: string | null;
   drop_default?: boolean;
-  dry_run?: boolean;
-  save_as_migration?: boolean;
-  migration_label?: string | null;
 }
 
-export interface DropColumnRequest {
+export interface DropColumnRequest extends SchemaOperationFields {
   table_name: string;
   column_name: string;
   schema_name?: string;
   cascade?: boolean;
-  dry_run?: boolean;
-  save_as_migration?: boolean;
-  migration_label?: string | null;
-  confirmed?: boolean;
-  confirm_token?: string | null;
 }
 
 function pathPart(value: string): string {
@@ -171,6 +273,27 @@ export class SchemaApi {
     return this.client.request<SchemaTableDetails>(`/schema/${connectionId}/tables/${tableName}`, {
       query: { schema_name },
     });
+  }
+
+  schemaEpochs(connectionId: string, schema_name = "public") {
+    return this.client.request<SchemaEpochsResponse>(`/schema/${connectionId}/schema-epochs`, {
+      query: { schema_name },
+    });
+  }
+
+  pendingChanges(
+    connectionId: string,
+    query?: {
+      schema_name?: string;
+      table_name?: string;
+      object_type?: string;
+      object_name?: string;
+    }
+  ) {
+    return this.client.request<PendingSchemaChangesResponse>(
+      `/schema/${connectionId}/pending-changes`,
+      { query }
+    );
   }
 
   policyCapabilities() {
@@ -253,17 +376,7 @@ export class SchemaApi {
     );
   }
 
-  renameTable(
-    connectionId: string,
-    tableName: string,
-    body: {
-      new_name: string;
-      schema_name?: string;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  renameTable(connectionId: string, tableName: string, body: RenameTableRequest) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/tables/${tableName}/rename`,
       { method: "PATCH", body }
@@ -277,21 +390,14 @@ export class SchemaApi {
   ) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/tables/${tableName}`, {
       method: "DELETE",
-      query,
+      query: query as Record<
+        string,
+        string | number | boolean | Array<string | number | boolean> | null | undefined
+      >,
     });
   }
 
-  addColumn(
-    connectionId: string,
-    body: {
-      table_name: string;
-      schema_name?: string;
-      column: CreateTableRequest["columns"][number];
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  addColumn(connectionId: string, body: AddColumnRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
       method: "POST",
       body,
@@ -312,27 +418,7 @@ export class SchemaApi {
     });
   }
 
-  createIndex(
-    connectionId: string,
-    body: {
-      table_name: string;
-      schema_name?: string;
-      index: {
-        name: string;
-        columns: string[];
-        unique?: boolean;
-        method?: string;
-        predicate?: string | null;
-        vector_lists?: number | null;
-        vector_m?: number | null;
-        vector_ef_construction?: number | null;
-      };
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-      concurrently?: boolean;
-    }
-  ) {
+  createIndex(connectionId: string, body: CreateIndexRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes`, {
       method: "POST",
       body,
@@ -342,121 +428,49 @@ export class SchemaApi {
   dropIndex(connectionId: string, indexName: string, query: ConfirmableQuery) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes/${indexName}`, {
       method: "DELETE",
-      query,
+      query: query as Record<
+        string,
+        string | number | boolean | Array<string | number | boolean> | null | undefined
+      >,
     });
   }
 
-  addForeignKey(
-    connectionId: string,
-    body: {
-      table: string;
-      name: string;
-      columns: string[];
-      ref_table: string;
-      ref_columns: string[];
-      on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-      on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-      schema_name?: string;
-      ref_schema?: string | null;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  addForeignKey(connectionId: string, body: AddForeignKeyRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/fk`, {
       method: "POST",
       body,
     });
   }
 
-  addCheckConstraint(
-    connectionId: string,
-    body: {
-      table: string;
-      name: string;
-      column_name: string;
-      constraint: { operator: string; value?: unknown };
-      schema_name?: string;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  addCheckConstraint(connectionId: string, body: AddCheckConstraintRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/check`, {
       method: "POST",
       body,
     });
   }
 
-  addUniqueConstraint(
-    connectionId: string,
-    body: {
-      table: string;
-      name: string;
-      columns: string[];
-      schema_name?: string;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  addUniqueConstraint(connectionId: string, body: AddUniqueConstraintRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/unique`, {
       method: "POST",
       body,
     });
   }
 
-  addPrimaryKey(
-    connectionId: string,
-    body: {
-      table: string;
-      name?: string | null;
-      columns: string[];
-      schema_name?: string;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  addPrimaryKey(connectionId: string, body: AddPrimaryKeyRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/pk`, {
       method: "POST",
       body,
     });
   }
 
-  alterForeignKey(
-    connectionId: string,
-    constraintName: string,
-    body: {
-      table: string;
-      schema_name?: string;
-      on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-      on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  alterForeignKey(connectionId: string, constraintName: string, body: AlterForeignKeyRequest) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/constraints/fk/${constraintName}`,
       { method: "PATCH", body }
     );
   }
 
-  dropConstraint(
-    connectionId: string,
-    constraintName: string,
-    body: {
-      table: string;
-      schema_name?: string;
-      cascade?: boolean;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-      confirmed?: boolean;
-      confirm_token?: string | null;
-    }
-  ) {
+  dropConstraint(connectionId: string, constraintName: string, body: DropConstraintRequest) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/constraints/${constraintName}`,
       { method: "DELETE", body }
@@ -472,32 +486,14 @@ export class SchemaApi {
     });
   }
 
-  createEnum(
-    connectionId: string,
-    body: {
-      name: string;
-      values: string[];
-      schema_name?: string;
-      dry_run?: boolean;
-    }
-  ) {
+  createEnum(connectionId: string, body: CreateEnumRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums`, {
       method: "POST",
       body,
     });
   }
 
-  addEnumValue(
-    connectionId: string,
-    enumName: string,
-    body: {
-      value: string;
-      schema_name?: string;
-      before?: string | null;
-      after?: string | null;
-      dry_run?: boolean;
-    }
-  ) {
+  addEnumValue(connectionId: string, enumName: string, body: AddEnumValueRequest) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/enums/${enumName}/values`,
       { method: "POST", body }
@@ -507,42 +503,51 @@ export class SchemaApi {
   renameEnumValue(
     connectionId: string,
     enumName: string,
-    body: { old_value: string; new_value: string; schema_name?: string; dry_run?: boolean }
+    value: string,
+    body: RenameEnumValueRequest
+  ): Promise<ApiResult<SqlPreviewResponse>>;
+  renameEnumValue(
+    connectionId: string,
+    enumName: string,
+    body: LegacyRenameEnumValueRequest
+  ): Promise<ApiResult<SqlPreviewResponse>>;
+  renameEnumValue(
+    connectionId: string,
+    enumName: string,
+    valueOrBody: string | LegacyRenameEnumValueRequest,
+    maybeBody?: RenameEnumValueRequest
   ) {
+    const value = typeof valueOrBody === "string" ? valueOrBody : valueOrBody.old_value;
+    const body =
+      typeof valueOrBody === "string"
+        ? maybeBody
+        : (({ old_value: _oldValue, ...rest }) => rest)(valueOrBody);
     return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/enums/${enumName}/values`,
+      `/schema/${connectionId}/enums/${pathPart(enumName)}/values/${pathPart(value)}`,
       { method: "PATCH", body }
     );
   }
 
-  dropEnum(
+  dropEnumValue(
     connectionId: string,
     enumName: string,
-    body: {
-      schema_name?: string;
-      cascade?: boolean;
-      dry_run?: boolean;
-      confirmed?: boolean;
-      confirm_token?: string | null;
-    }
+    value: string,
+    body: DropEnumValueRequest = {}
   ) {
+    return this.client.request<SqlPreviewResponse>(
+      `/schema/${connectionId}/enums/${pathPart(enumName)}/values/${pathPart(value)}`,
+      { method: "DELETE", body }
+    );
+  }
+
+  dropEnum(connectionId: string, enumName: string, body: DropEnumRequest) {
     return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums/${enumName}`, {
       method: "DELETE",
       body,
     });
   }
 
-  setTableComment(
-    connectionId: string,
-    tableName: string,
-    body: {
-      comment: string | null;
-      schema_name?: string;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
-  ) {
+  setTableComment(connectionId: string, tableName: string, body: SetTableCommentRequest) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/tables/${tableName}/comment`,
       { method: "PUT", body }
@@ -553,13 +558,7 @@ export class SchemaApi {
     connectionId: string,
     tableName: string,
     columnName: string,
-    body: {
-      comment: string | null;
-      schema_name?: string;
-      dry_run?: boolean;
-      save_as_migration?: boolean;
-      migration_label?: string | null;
-    }
+    body: SetColumnCommentRequest
   ) {
     return this.client.request<SqlPreviewResponse>(
       `/schema/${connectionId}/tables/${tableName}/columns/${columnName}/comment`,
@@ -593,6 +592,23 @@ export class SchemaApi {
 
   diffStatus(jobId: string) {
     return this.client.request<AsyncJob<SchemaDiffResult>>(`/schema/diff/${jobId}/status`);
+  }
+
+  diffMigration(
+    connectionId: string,
+    body: {
+      label: string;
+      up_sql: string;
+      down_sql?: string;
+      source?: string | null;
+      schema_name?: string;
+    }
+  ) {
+    return this.client.request<SchemaChangeResult>(`/schema/${connectionId}/diff-migration`, {
+      method: "POST",
+      body,
+      expectedStatuses: [201, 200],
+    });
   }
 
   diffAgainstSql(
