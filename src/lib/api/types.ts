@@ -165,6 +165,26 @@ export interface AiTaskRequest {
   use_thinking_model?: boolean;
 }
 
+export interface AiStructuredSchemaChangeRequest extends SchemaChangeCompatibilityFields {
+  intent: string;
+  action?: string;
+  schema_name?: string;
+  migration_label?: string | null;
+  payload?: Record<string, unknown>;
+  context?: Record<string, unknown>;
+  use_thinking_model?: boolean;
+  [key: string]: unknown;
+}
+
+export interface AiSqlMigrationRequest {
+  label: string;
+  up_sql: string;
+  down_sql?: string;
+  original_prompt?: string;
+  ai_explanation?: string;
+  conflict_explanation?: string;
+}
+
 export interface AiTaskResponseMeta {
   model_used?: string;
   request_id?: string;
@@ -388,13 +408,151 @@ export interface ConnectionTestResultFailure extends ConnectionTestResultBase {
 
 export type ConnectionTestResult = ConnectionTestResultSuccess | ConnectionTestResultFailure;
 
-export interface SqlPreviewResponse {
+export type SchemaChangeApplyMode = "now" | "pending" | "review_required" | "background" | "queued";
+
+export type SchemaChangeStatus =
+  | "applied"
+  | "pending"
+  | "queued"
+  | "blocked"
+  | "needs-review"
+  | "failed"
+  | "applying"
+  | "refresh-needed";
+
+export type SchemaChangeRiskLevel =
+  | "safe"
+  | "normal"
+  | "risky"
+  | "destructive"
+  | "security_sensitive"
+  | (string & {});
+
+export interface SchemaChangeCompatibilityFields {
+  apply_mode?: SchemaChangeApplyMode | null;
+  base_schema_epoch?: number | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+  dry_run?: boolean;
+  save_as_migration?: boolean | null;
+}
+
+export interface SchemaChangeAffectedObject {
+  type: string;
+  schema_name?: string | null;
+  table_name?: string | null;
+  name?: string | null;
+  operation?: string | null;
+  [key: string]: unknown;
+}
+
+export interface SchemaChangeWarning {
+  code: string;
+  message?: string;
+  extensions?: string[];
+  [key: string]: unknown;
+}
+
+export interface SchemaChangeConflict {
+  code?: string;
+  severity?: string;
+  message?: string;
+  affected_objects?: SchemaChangeAffectedObject[];
+  options?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+}
+
+export interface SchemaChangeNextAction {
+  code: string;
+  label?: string;
+  message?: string;
+  target?: string;
+  [key: string]: unknown;
+}
+
+export interface ObjectSchemaEpoch {
+  schema_name: string;
+  table_name?: string | null;
+  object_type: string;
+  object_name: string;
+  epoch: number;
+}
+
+export interface ApplyLeaseState {
+  applying: boolean;
+  migration_id: UUID | null;
+  migration_version: string | null;
+  started_at: ISODateTime | null;
+  user_id: UUID | null;
+  is_current_migration?: boolean;
+  [key: string]: unknown;
+}
+
+export interface RowWriteEpochFields {
+  base_schema_epoch?: number | null;
+  base_table_epoch?: number | null;
+  base_object_epochs?: ObjectSchemaEpoch[];
+}
+
+export interface SchemaEpochsResponse {
+  schema_epoch: number;
+  object_schema_epochs: ObjectSchemaEpoch[];
+  pending_schema_changes?: Array<Record<string, unknown>>;
+  current_schema_epoch?: number | null;
+}
+
+export interface PendingSchemaChangesResponse {
+  pending_schema_changes: Array<Record<string, unknown>>;
+  total?: number;
+  risk_summary?: Record<string, unknown>;
+  conflict_summary?: Record<string, unknown>;
+}
+
+export interface SchemaChangeResult {
+  status: SchemaChangeStatus;
+  code?: string | null;
+  message?: string | null;
+  migration_id?: UUID | null;
+  migration_version?: string | null;
+  migration_label?: string | null;
+  parent_id?: UUID | null;
+  series_id?: UUID | null;
+  sql?: string[];
+  affected_objects?: SchemaChangeAffectedObject[];
+  risk_level?: SchemaChangeRiskLevel;
+  risk_reasons?: string[];
+  conflicts?: SchemaChangeConflict[];
+  warnings?: SchemaChangeWarning[];
+  next_actions?: SchemaChangeNextAction[];
+  requires_confirmation?: boolean;
+  confirm_token?: string | null;
+  extensions_required?: string[];
+  applied?: boolean;
+  schema_epoch?: number | null;
+  object_schema_epochs?: ObjectSchemaEpoch[];
+  pending_predecessor_count?: number;
+  apply_lease_state?: ApplyLeaseState | null;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+  [key: string]: unknown;
+}
+
+export interface MigrationValidationResponse {
+  syntax_valid: boolean;
+  validation_error: string | null;
+}
+
+export type MigrationApplyStatusResponse = ApplyLeaseState;
+
+export type HttpMigrationGeneratedBy = "manual" | "diff" | "ai";
+
+export interface SqlPreviewResponse extends Partial<SchemaChangeResult> {
   sql: string[];
   dry_run: boolean;
   error?: string | null;
   requires_confirmation?: boolean;
   confirm_token?: string | null;
-  message?: string;
+  message?: string | null;
   extensions_required?: string[];
   migration_id?: UUID | null;
   migration_version?: string | null;
@@ -541,16 +699,11 @@ export interface SchemaPoliciesResponse {
   total: number;
 }
 
-export interface SchemaOperationOptions {
-  dry_run?: boolean;
-  save_as_migration?: boolean;
+export interface SchemaOperationOptions extends SchemaChangeCompatibilityFields {
   migration_label?: string | null;
 }
 
-export interface SchemaConfirmableOperationOptions extends SchemaOperationOptions {
-  confirmed?: boolean;
-  confirm_token?: string | null;
-}
+export type SchemaConfirmableOperationOptions = SchemaOperationOptions;
 
 export interface SchemaRlsOperationRequest extends SchemaConfirmableOperationOptions {
   schema_name?: string;
@@ -755,6 +908,20 @@ export interface Migration {
   has_conflict: boolean;
   conflict_report: MigrationConflictReport | null;
   status_label: MigrationStatusLabel;
+  status?: SchemaChangeStatus;
+  code?: string | null;
+  message?: string | null;
+  pending_predecessor_count?: number;
+  apply_lease_state?: ApplyLeaseState | null;
+  risk_level?: SchemaChangeRiskLevel;
+  risk_reasons?: string[];
+  affected_objects?: SchemaChangeAffectedObject[];
+  warnings?: SchemaChangeWarning[];
+  next_actions?: SchemaChangeNextAction[];
+  schema_epoch?: number | null;
+  object_schema_epochs?: ObjectSchemaEpoch[];
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
   created_at: ISODateTime;
 }
 

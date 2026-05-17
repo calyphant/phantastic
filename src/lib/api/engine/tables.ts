@@ -5,7 +5,12 @@ import type {
   ApiError,
   ApiFailure,
   ApiResult,
+  CreateTableRequest,
   RowLockHolder,
+  RowWriteEpochFields,
+  SchemaChangeCompatibilityFields,
+  SchemaChangeResult,
+  SchemaPolicyCreateRequest,
   SseChunkEvent,
   TableInfo,
   TableRowsResponse,
@@ -23,6 +28,46 @@ export type TableFilterOperator =
   | "is_null"
   | "is_not_null"
   | "in";
+
+export type ImportInitStatus = "ready_for_chunks" | "schema_changes_required";
+
+export interface ImportSchemaChangeOffer {
+  kind: string;
+  label?: string;
+  blocking: boolean;
+  registration?: SchemaChangeResult | null;
+  missing_column_definitions?: string[];
+  [key: string]: unknown;
+}
+
+export interface ImportInitRequest extends SchemaChangeCompatibilityFields {
+  table_name: string;
+  schema_name?: string;
+  columns: string[];
+  total_expected_rows?: number;
+  column_definitions?: CreateTableRequest["columns"];
+  post_import_indexes?: CreateTableRequest["indexes"];
+  schema_change_apply_mode?: SchemaChangeCompatibilityFields["apply_mode"];
+}
+
+export interface ImportInitResponse {
+  import_session_id: string | null;
+  chunk_size_limit: number;
+  status: ImportInitStatus;
+  message?: string;
+  required_schema_changes?: ImportSchemaChangeOffer[];
+  optional_schema_changes?: ImportSchemaChangeOffer[];
+  schema_epoch_metadata?: {
+    schema_epoch: number;
+    object_schema_epochs: Array<Record<string, unknown>>;
+    pending_schema_changes: Array<Record<string, unknown>>;
+  };
+}
+
+export type TableSchemaShortcutOptions = SchemaChangeCompatibilityFields & {
+  migration_label?: string | null;
+  schema_name?: string;
+};
 
 export interface TableQueryRequest {
   filters?: Array<{
@@ -62,11 +107,14 @@ export class TablesApi {
     body: TableQueryRequest,
     schema_name = "public"
   ) {
-    return this.client.request<TableRowsResponse>(`/tables/${connectionId}/${tableName}/rows/query`, {
-      method: "POST",
-      query: { schema_name },
-      body,
-    });
+    return this.client.request<TableRowsResponse>(
+      `/tables/${connectionId}/${tableName}/rows/query`,
+      {
+        method: "POST",
+        query: { schema_name },
+        body,
+      }
+    );
   }
 
   streamRows(connectionId: string, tableName: string, schema_name = "public") {
@@ -140,21 +188,28 @@ export class TablesApi {
     connectionId: string,
     tableName: string,
     data: Record<string, unknown>,
-    query?: { schema_name?: string }
+    query?: { schema_name?: string },
+    epochFields?: RowWriteEpochFields
   ) {
-    return this.client.request<Record<string, unknown>>(`/tables/${connectionId}/${tableName}/rows`, {
-      method: "POST",
-      query,
-      body: { data },
-      expectedStatuses: [201],
-    });
+    return this.client.request<Record<string, unknown>>(
+      `/tables/${connectionId}/${tableName}/rows`,
+      {
+        method: "POST",
+        query,
+        body: { data, ...epochFields },
+        expectedStatuses: [201],
+      }
+    );
   }
 
   updateRow(
     connectionId: string,
     tableName: string,
     pkValue: string,
-    body: { data: Record<string, unknown>; row_version?: Record<string, unknown> },
+    body: {
+      data: Record<string, unknown>;
+      row_version?: Record<string, unknown>;
+    } & RowWriteEpochFields,
     query?: { schema_name?: string; pk_column?: string }
   ) {
     return this.client.request<Record<string, unknown>>(
@@ -203,7 +258,11 @@ export class TablesApi {
   bulkUpdate(
     connectionId: string,
     tableName: string,
-    body: { pk_column: string; rows: Record<string, unknown>[]; confirmed?: boolean }
+    body: {
+      pk_column: string;
+      rows: Record<string, unknown>[];
+      confirmed?: boolean;
+    } & RowWriteEpochFields
   ) {
     return this.client.request<
       | {
@@ -289,20 +348,97 @@ export class TablesApi {
     );
   }
 
-  initImport(
+  addSchemaColumn(
     connectionId: string,
-    body: {
-      table_name: string;
-      schema_name?: string;
-      columns: string[];
-      total_expected_rows?: number;
+    tableName: string,
+    body: TableSchemaShortcutOptions & { column: CreateTableRequest["columns"][number] }
+  ) {
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/${tableName}/schema/columns`,
+      { method: "POST", body }
+    );
+  }
+
+  addSchemaIndex(
+    connectionId: string,
+    tableName: string,
+    body: TableSchemaShortcutOptions & { index: NonNullable<CreateTableRequest["indexes"]>[number] }
+  ) {
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/${tableName}/schema/indexes`,
+      { method: "POST", body }
+    );
+  }
+
+  addSchemaUniqueConstraint(
+    connectionId: string,
+    tableName: string,
+    body: TableSchemaShortcutOptions & {
+      constraint: NonNullable<CreateTableRequest["unique_constraints"]>[number];
     }
   ) {
-    return this.client.request<{
-      import_session_id: string;
-      chunk_size_limit: number;
-      status: "ready_for_chunks";
-    }>(`/tables/${connectionId}/import/init`, { method: "POST", body });
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/${tableName}/schema/constraints/unique`,
+      { method: "POST", body }
+    );
+  }
+
+  addSchemaPolicy(
+    connectionId: string,
+    tableName: string,
+    body: TableSchemaShortcutOptions & { policy: SchemaPolicyCreateRequest["policy"] }
+  ) {
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/${tableName}/schema/policies`,
+      { method: "POST", body }
+    );
+  }
+
+  addImportMissingColumns(
+    connectionId: string,
+    body: SchemaChangeCompatibilityFields & {
+      table_name: string;
+      schema_name?: string;
+      columns: CreateTableRequest["columns"];
+      migration_label?: string | null;
+    }
+  ) {
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/import/schema/add-missing-columns`,
+      { method: "POST", body }
+    );
+  }
+
+  createImportTable(
+    connectionId: string,
+    body: SchemaChangeCompatibilityFields & CreateTableRequest
+  ) {
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/import/schema/create-table`,
+      { method: "POST", body }
+    );
+  }
+
+  addPostImportIndexes(
+    connectionId: string,
+    body: SchemaChangeCompatibilityFields & {
+      table_name: string;
+      schema_name?: string;
+      indexes: CreateTableRequest["indexes"];
+      migration_label?: string | null;
+    }
+  ) {
+    return this.client.request<SchemaChangeResult>(
+      `/tables/${connectionId}/import/schema/add-post-import-indexes`,
+      { method: "POST", body }
+    );
+  }
+
+  initImport(connectionId: string, body: ImportInitRequest) {
+    return this.client.request<ImportInitResponse>(`/tables/${connectionId}/import/init`, {
+      method: "POST",
+      body,
+    });
   }
 
   importChunk(
@@ -347,10 +483,15 @@ export class TablesApi {
   }
 
   analyzeJsonExport(result: ApiResult<Blob>, fallbackName: string): BlobDownloadAnalysis {
-    return analyzeBlobDownload(result, fallbackName, { expectedContentTypes: ["application/json"] });
+    return analyzeBlobDownload(result, fallbackName, {
+      expectedContentTypes: ["application/json"],
+    });
   }
 
-  validateIdentifier(value: string, fieldName = "identifier"): { valid: boolean; errors: string[] } {
+  validateIdentifier(
+    value: string,
+    fieldName = "identifier"
+  ): { valid: boolean; errors: string[] } {
     const valid = /^[a-zA-Z0-9_]+$/.test(value);
     return {
       valid,
@@ -368,10 +509,10 @@ export class TablesApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateBulkDeleteInput(input: {
-    pk_values: string[];
-    confirmed?: boolean;
-  }): { valid: boolean; errors: string[] } {
+  validateBulkDeleteInput(input: { pk_values: string[]; confirmed?: boolean }): {
+    valid: boolean;
+    errors: string[];
+  } {
     const errors: string[] = [];
     if (input.pk_values.length > 1000) {
       errors.push("pk_values cannot exceed 1000 entries.");
@@ -382,10 +523,10 @@ export class TablesApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateBulkUpdateInput(input: {
-    rows: Record<string, unknown>[];
-    confirmed?: boolean;
-  }): { valid: boolean; errors: string[] } {
+  validateBulkUpdateInput(input: { rows: Record<string, unknown>[]; confirmed?: boolean }): {
+    valid: boolean;
+    errors: string[];
+  } {
     const errors: string[] = [];
     if (input.rows.length > 500) {
       errors.push("rows cannot exceed 500 entries.");
@@ -414,7 +555,8 @@ export class TablesApi {
     if (failure.meta.status === 403) return "insufficient_privileges";
     if (failure.meta.status === 402) return "tier_limited";
 
-    const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    const message =
+      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
     if (message.includes("locked")) return "locked";
     if (message.includes("stale")) return "stale";
     if (failure.meta.status === 409) return "conflict";
