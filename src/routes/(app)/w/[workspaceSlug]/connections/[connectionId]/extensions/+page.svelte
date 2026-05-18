@@ -1,8 +1,9 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/extensions/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { ExtensionInfo } from "$lib/api";
@@ -16,6 +17,7 @@
   let loading        = $state(true);
   let error          = $state("");
   let totalAvailable = $state(0);
+  let extensionState = $state<Record<string, unknown> | null>(null);
   let search         = $state("");
   let filterCategory = $state<string>("all");
   let filterStatus   = $state<"all" | "installed" | "available">("all");
@@ -51,6 +53,26 @@
     { value: "utility", label: "Utility" },
     { value: "other", label: "Other" },
   ];
+
+  function extensionContract(
+    data: unknown,
+    operation: "enable" | "disable",
+    extension: ExtensionInfo
+  ): Record<string, unknown> {
+    const record = typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
+    return {
+      ...record,
+      status: record.status ?? "applied",
+      code: record.code ?? `extension_${operation}d`,
+      message:
+        record.message ??
+        `${extension.display_name} ${operation === "enable" ? "enabled" : "disabled"}.`,
+      affected_objects: record.affected_objects ?? [
+        { type: "extension", name: extension.name, operation },
+      ],
+      applied: record.applied ?? true,
+    };
+  }
 
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
@@ -145,6 +167,7 @@
     });
 
     if (r.ok) {
+      extensionState = extensionContract(r.data, "enable", enableTarget);
       toast.success(`${enableTarget.display_name} enabled`, "Extension is now active.");
       enableTarget = null;
       await load();
@@ -173,6 +196,7 @@
     const r = await api.engine.extensions.disable(connId, disableTarget.name, disableCascade);
 
     if (r.ok) {
+      extensionState = extensionContract(r.data, "disable", disableTarget);
       toast.success(`${disableTarget.display_name} disabled`, "Extension removed.");
       disableTarget = null;
       await load();
@@ -190,7 +214,19 @@
     disabling = false;
   }
 
-  onMount(load);
+  function handleCapabilitiesChanged(event: Event) {
+    if (event instanceof CustomEvent && event.detail?.connection_id !== connId) return;
+    load();
+  }
+
+  onMount(() => {
+    load();
+    window.addEventListener("calyphant:connection_capabilities_changed", handleCapabilitiesChanged);
+  });
+
+  onDestroy(() => {
+    window.removeEventListener("calyphant:connection_capabilities_changed", handleCapabilitiesChanged);
+  });
 </script>
 
 <svelte:head>
@@ -225,6 +261,13 @@
       </div>
     </div>
   </div>
+
+  {#if extensionState}
+    <SchemaChangeStatePanel
+      response={extensionState}
+      title="Extension schema contract"
+    />
+  {/if}
 
   {#if isReadOnly}
     <div class="ro-notice">

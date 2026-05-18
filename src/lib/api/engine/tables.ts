@@ -1,4 +1,10 @@
 import type { ApiClient } from "../client";
+export type {
+  ImportInitRequest,
+  ImportInitResponse,
+  ImportInitStatus,
+  ImportSchemaChangeOffer,
+} from "../types";
 import { readSseStream } from "../ai/stream";
 import { analyzeBlobDownload, type BlobDownloadAnalysis } from "./export";
 import type {
@@ -6,6 +12,8 @@ import type {
   ApiFailure,
   ApiResult,
   CreateTableRequest,
+  ImportInitResponse,
+  ImportInitRequest,
   RowLockHolder,
   RowWriteEpochFields,
   SchemaChangeCompatibilityFields,
@@ -28,41 +36,6 @@ export type TableFilterOperator =
   | "is_null"
   | "is_not_null"
   | "in";
-
-export type ImportInitStatus = "ready_for_chunks" | "schema_changes_required";
-
-export interface ImportSchemaChangeOffer {
-  kind: string;
-  label?: string;
-  blocking: boolean;
-  registration?: SchemaChangeResult | null;
-  missing_column_definitions?: string[];
-  [key: string]: unknown;
-}
-
-export interface ImportInitRequest extends SchemaChangeCompatibilityFields {
-  table_name: string;
-  schema_name?: string;
-  columns: string[];
-  total_expected_rows?: number;
-  column_definitions?: CreateTableRequest["columns"];
-  post_import_indexes?: CreateTableRequest["indexes"];
-  schema_change_apply_mode?: SchemaChangeCompatibilityFields["apply_mode"];
-}
-
-export interface ImportInitResponse {
-  import_session_id: string | null;
-  chunk_size_limit: number;
-  status: ImportInitStatus;
-  message?: string;
-  required_schema_changes?: ImportSchemaChangeOffer[];
-  optional_schema_changes?: ImportSchemaChangeOffer[];
-  schema_epoch_metadata?: {
-    schema_epoch: number;
-    object_schema_epochs: Array<Record<string, unknown>>;
-    pending_schema_changes: Array<Record<string, unknown>>;
-  };
-}
 
 export type TableSchemaShortcutOptions = SchemaChangeCompatibilityFields & {
   migration_label?: string | null;
@@ -424,7 +397,8 @@ export class TablesApi {
     body: SchemaChangeCompatibilityFields & {
       table_name: string;
       schema_name?: string;
-      indexes: CreateTableRequest["indexes"];
+      indexes?: CreateTableRequest["indexes"];
+      post_import_indexes?: CreateTableRequest["indexes"];
       migration_label?: string | null;
     }
   ) {

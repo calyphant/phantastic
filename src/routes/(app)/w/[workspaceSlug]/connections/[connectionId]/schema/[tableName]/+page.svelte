@@ -3,10 +3,14 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
+  import {
+    createCalyphantApi,
+    schemaEpochFieldsFromResponse,
+    staleSchemaResponseFromFailure,
+  } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { SchemaTableDetails, SchemaColumn } from "$lib/api";
+  import type { SchemaEpochsResponse, SchemaTableDetails, SchemaColumn } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -18,6 +22,7 @@
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
 
   let table = $state<SchemaTableDetails | null>(null);
+  let schemaEpochs = $state<SchemaEpochsResponse | null>(null);
   let loading = $state(true);
   let activeTab = $state<"columns" | "indexes" | "fk" | "constraints" | "view_def">("columns");
 
@@ -40,7 +45,11 @@
   let newColDefault = $state("");
   let addingColumn = $state(false);
 
-  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+  function scopedToast(
+    status: number | undefined,
+    fallbackTitle: string,
+    fallbackMessage?: string
+  ) {
     const scoped = workspaceScopedStatusMessage(status);
     if (scoped) toast.error(scoped.title, scoped.message);
     else toast.error(fallbackTitle, fallbackMessage);
@@ -48,6 +57,34 @@
 
   function colTypeLabel(col: SchemaColumn): string {
     return col.is_array ? col.data_type + "[]" : col.data_type;
+  }
+
+  function currentEpochFields() {
+    return schemaEpochFieldsFromResponse(schemaEpochs, tableName, table?.schema ?? "public");
+  }
+
+  function handleStaleSchema(
+    result: Parameters<typeof staleSchemaResponseFromFailure>[0]
+  ): boolean {
+    const stale = staleSchemaResponseFromFailure(result);
+    if (!stale) return false;
+    toast.warning(
+      "Schema refresh needed",
+      stale.message ?? "Refresh the table schema and try again."
+    );
+    load();
+    return true;
+  }
+
+  async function loadSchemaEpochs() {
+    if (!connId || !tableName) return;
+    const result = await api.engine.schema.schemaEpochs(connId, {
+      schema_name: table?.schema ?? "public",
+      table_name: tableName,
+      object_type: "table",
+      object_name: tableName,
+    });
+    if (result.ok) schemaEpochs = result.data;
   }
 
   async function addColumn() {
@@ -63,6 +100,7 @@
           nullable: newColNullable,
           default: newColDefault.trim() || null,
         },
+        ...currentEpochFields(),
       });
       if (result.ok) {
         toast.success(`Column "${newColName.trim()}" added`);
@@ -72,7 +110,7 @@
         newColNullable = true;
         newColDefault = "";
         await load();
-      } else {
+      } else if (!handleStaleSchema(result)) {
         scopedToast(result.meta.status, "Couldn't add column", result.error.error ?? "");
       }
     } catch {
@@ -91,6 +129,16 @@
         table = result.data;
         newComment = result.data.comment ?? "";
         newName = result.data.name;
+        if (result.data.schema_epochs) schemaEpochs = result.data.schema_epochs;
+        else if (result.data.schema_epoch != null || result.data.object_schema_epochs) {
+          schemaEpochs = {
+            schema_name: result.data.schema,
+            table_name: result.data.name,
+            schema_epoch: result.data.schema_epoch ?? 0,
+            object_schema_epochs: result.data.object_schema_epochs ?? [],
+          };
+        }
+        await loadSchemaEpochs();
       } else {
         scopedToast(result.meta.status, "Couldn't load table details", result.error.error ?? "");
       }
@@ -108,12 +156,13 @@
       const result = await api.engine.schema.setTableComment(connId, tableName, {
         comment: newComment.trim() || null,
         schema_name: "public",
+        ...currentEpochFields(),
       });
       if (result.ok) {
         toast.success("Comment updated");
         showSetComment = false;
         await load();
-      } else {
+      } else if (!handleStaleSchema(result)) {
         scopedToast(result.meta.status, "Couldn't save comment", result.error.error ?? "");
       }
     } catch {
@@ -125,14 +174,21 @@
 
   async function renameTable() {
     if (!connId || !tableName) return;
-    if (!newName.trim() || newName === tableName) { showRename = false; return; }
+    if (!newName.trim() || newName === tableName) {
+      showRename = false;
+      return;
+    }
     renaming = true;
     try {
-      const result = await api.engine.schema.renameTable(connId, tableName, { new_name: newName.trim(), schema_name: "public" });
+      const result = await api.engine.schema.renameTable(connId, tableName, {
+        new_name: newName.trim(),
+        schema_name: "public",
+        ...currentEpochFields(),
+      });
       if (result.ok) {
         toast.success("Table renamed");
         goto(`/w/${slug}/connections/${connId}/schema/${newName.trim()}`);
-      } else {
+      } else if (!handleStaleSchema(result)) {
         scopedToast(result.meta.status, "Couldn't rename table", result.error.error ?? "");
       }
     } catch {
@@ -146,12 +202,17 @@
     if (!connId || !tableName || confirmDropText !== tableName) return;
     dropping = true;
     try {
-      const result = await api.engine.schema.dropTable(connId, tableName, { schema_name: "public", confirmed: false });
+      const result = await api.engine.schema.dropTable(connId, tableName, {
+        schema_name: "public",
+        confirmed: false,
+        ...currentEpochFields(),
+      });
       if (result.ok && result.data.requires_confirmation && result.data.confirm_token) {
         const confirm2 = await api.engine.schema.dropTable(connId, tableName, {
           schema_name: "public",
           confirmed: true,
           confirm_token: result.data.confirm_token,
+          ...currentEpochFields(),
         });
         if (confirm2.ok) {
           toast.success("Table dropped");
@@ -162,7 +223,7 @@
       } else if (result.ok) {
         toast.success("Table dropped");
         goto(`/w/${slug}/connections/${connId}/schema`);
-      } else {
+      } else if (!handleStaleSchema(result)) {
         scopedToast(result.meta.status, "Couldn't drop table", result.error.error ?? "");
       }
     } catch {
@@ -173,9 +234,17 @@
   }
 
   function typeColor(t: string): string {
-    if (t.includes("int") || t.includes("serial") || t.includes("numeric") || t.includes("float") || t.includes("decimal")) return "var(--info)";
+    if (
+      t.includes("int") ||
+      t.includes("serial") ||
+      t.includes("numeric") ||
+      t.includes("float") ||
+      t.includes("decimal")
+    )
+      return "var(--info)";
     if (t.includes("bool")) return "var(--success)";
-    if (t.includes("timestamp") || t.includes("date") || t.includes("time")) return "var(--warning)";
+    if (t.includes("timestamp") || t.includes("date") || t.includes("time"))
+      return "var(--warning)";
     if (t.includes("json") || t.includes("array") || t === "ARRAY") return "var(--pulse)";
     if (t.includes("uuid")) return "var(--dv-relation)";
     if (t.includes("vector")) return "var(--dv-index)";
@@ -214,7 +283,15 @@
   <div class="detail-header">
     <div class="breadcrumb">
       <a href="/w/{slug}/connections/{connId}/schema" class="bc-link">Schema</a>
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+        ><path
+          d="M4 2l4 4-4 4"
+          stroke="currentColor"
+          stroke-width="1.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        /></svg
+      >
       <span class="bc-current">{tableName}</span>
     </div>
 
@@ -222,9 +299,25 @@
       <div class="detail-title-row">
         <div class="table-kind-icon">
           {#if table?.kind === "view"}
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" stroke="var(--dv-column)" stroke-width="1.3"/><circle cx="8" cy="8" r="2" stroke="var(--dv-column)" stroke-width="1.3"/></svg>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+              ><path
+                d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z"
+                stroke="var(--dv-column)"
+                stroke-width="1.3"
+              /><circle cx="8" cy="8" r="2" stroke="var(--dv-column)" stroke-width="1.3" /></svg
+            >
           {:else}
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="14" height="14" rx="2" stroke="var(--dv-table)" stroke-width="1.3"/><path d="M1 6h14M6 6v9" stroke="var(--dv-table)" stroke-width="1.3"/></svg>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+              ><rect
+                x="1"
+                y="1"
+                width="14"
+                height="14"
+                rx="2"
+                stroke="var(--dv-table)"
+                stroke-width="1.3"
+              /><path d="M1 6h14M6 6v9" stroke="var(--dv-table)" stroke-width="1.3" /></svg
+            >
           {/if}
         </div>
         <div>
@@ -234,17 +327,41 @@
                 type="text"
                 bind:value={newName}
                 class="rename-input"
-                onkeydown={(e) => { if (e.key === "Enter") renameTable(); if (e.key === "Escape") { showRename = false; newName = tableName ?? ""; } }}
+                onkeydown={(e) => {
+                  if (e.key === "Enter") renameTable();
+                  if (e.key === "Escape") {
+                    showRename = false;
+                    newName = tableName ?? "";
+                  }
+                }}
               />
-              <button class="btn-sm-brand" onclick={renameTable} disabled={renaming}>{renaming ? "Renaming…" : "Save"}</button>
-              <button class="btn-sm-ghost" onclick={() => { showRename = false; newName = tableName ?? ""; }}>Cancel</button>
+              <button class="btn-sm-brand" onclick={renameTable} disabled={renaming}
+                >{renaming ? "Renaming…" : "Save"}</button
+              >
+              <button
+                class="btn-sm-ghost"
+                onclick={() => {
+                  showRename = false;
+                  newName = tableName ?? "";
+                }}>Cancel</button
+              >
             </div>
           {:else}
             <div class="title-name-row">
               <h1 class="detail-title">{table?.name ?? tableName}</h1>
               {#if !isReadOnly}
-                <button class="icon-edit-btn" onclick={() => (showRename = true)} title="Rename table">
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M8.5 1.5L10.5 3.5 3.5 10.5H1.5v-2L8.5 1.5z" stroke="currentColor" stroke-width="1"/></svg>
+                <button
+                  class="icon-edit-btn"
+                  onclick={() => (showRename = true)}
+                  title="Rename table"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                    ><path
+                      d="M8.5 1.5L10.5 3.5 3.5 10.5H1.5v-2L8.5 1.5z"
+                      stroke="currentColor"
+                      stroke-width="1"
+                    /></svg
+                  >
                 </button>
               {/if}
             </div>
@@ -253,8 +370,15 @@
             <p class="detail-meta">Loading…</p>
           {:else if table}
             <p class="detail-meta">
-              <span class="meta-chip meta-chip--kind" style="color: {table.kind === 'view' ? 'var(--dv-column)' : 'var(--dv-table)'}">
-                {table.kind === "materialized_view" ? "Materialized View" : table.kind === "view" ? "View" : "Table"}
+              <span
+                class="meta-chip meta-chip--kind"
+                style="color: {table.kind === 'view' ? 'var(--dv-column)' : 'var(--dv-table)'}"
+              >
+                {table.kind === "materialized_view"
+                  ? "Materialized View"
+                  : table.kind === "view"
+                    ? "View"
+                    : "Table"}
               </span>
               {#if table.kind !== "view"}
                 <span class="sep">·</span>
@@ -271,19 +395,56 @@
 
       <div class="detail-actions">
         {#if !isReadOnly}
-          <button class="action-btn" onclick={() => (showSetComment = !showSetComment)} title="Set table comment">
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 2h9a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5L2 12V3a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.1"/></svg>
+          <button
+            class="action-btn"
+            onclick={() => (showSetComment = !showSetComment)}
+            title="Set table comment"
+          >
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+              ><path
+                d="M2 2h9a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5L2 12V3a1 1 0 0 1 1-1z"
+                stroke="currentColor"
+                stroke-width="1.1"
+              /></svg
+            >
             Comment
           </button>
-          <a href="/w/{slug}/connections/{connId}/schema/{tableName}/edit" class="action-btn" style="display:none">Edit</a>
+          <a
+            href="/w/{slug}/connections/{connId}/schema/{tableName}/edit"
+            class="action-btn"
+            style="display:none">Edit</a
+          >
         {/if}
         <a href="/w/{slug}/connections/{connId}/queries" class="action-btn action-btn--brand">
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 3.5h9M2 6.5h6M2 9.5h4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+            ><path
+              d="M2 3.5h9M2 6.5h6M2 9.5h4"
+              stroke="currentColor"
+              stroke-width="1.1"
+              stroke-linecap="round"
+            /></svg
+          >
           Query
         </a>
         {#if !isReadOnly}
-          <button class="action-btn action-btn--danger" onclick={() => (confirmDrop = !confirmDrop)}>
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 4h9l-1 7H3L2 4z" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 4h11M5 4V2h3v2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+          <button
+            class="action-btn action-btn--danger"
+            onclick={() => (confirmDrop = !confirmDrop)}
+          >
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+              ><path
+                d="M2 4h9l-1 7H3L2 4z"
+                stroke="currentColor"
+                stroke-width="1.1"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /><path
+                d="M1 4h11M5 4V2h3v2"
+                stroke="currentColor"
+                stroke-width="1.1"
+                stroke-linecap="round"
+              /></svg
+            >
             Drop
           </button>
         {/if}
@@ -300,7 +461,9 @@
           rows="2"
         ></textarea>
         <div class="comment-actions">
-          <button class="btn-sm-brand" onclick={saveComment} disabled={savingComment}>{savingComment ? "Saving…" : "Save comment"}</button>
+          <button class="btn-sm-brand" onclick={saveComment} disabled={savingComment}
+            >{savingComment ? "Saving…" : "Save comment"}</button
+          >
           <button class="btn-sm-ghost" onclick={() => (showSetComment = false)}>Cancel</button>
         </div>
       </div>
@@ -312,17 +475,44 @@
     {#if confirmDrop}
       <div class="drop-confirm">
         <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-          <path d="M7.5 2L1.5 12.5h12L7.5 2z" stroke="var(--error)" stroke-width="1.2" stroke-linejoin="round"/>
-          <path d="M7.5 6v3.5M7.5 11v.5" stroke="var(--error)" stroke-width="1.3" stroke-linecap="round"/>
+          <path
+            d="M7.5 2L1.5 12.5h12L7.5 2z"
+            stroke="var(--error)"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M7.5 6v3.5M7.5 11v.5"
+            stroke="var(--error)"
+            stroke-width="1.3"
+            stroke-linecap="round"
+          />
         </svg>
         <div class="drop-confirm__body">
-          <p>Type <strong>{tableName}</strong> to confirm dropping this table. This is irreversible.</p>
+          <p>
+            Type <strong>{tableName}</strong> to confirm dropping this table. This is irreversible.
+          </p>
           <div class="drop-confirm__row">
-            <input type="text" bind:value={confirmDropText} placeholder={tableName} class="drop-input" />
-            <button class="btn-danger-sm" onclick={dropTable} disabled={confirmDropText !== tableName || dropping}>
+            <input
+              type="text"
+              bind:value={confirmDropText}
+              placeholder={tableName}
+              class="drop-input"
+            />
+            <button
+              class="btn-danger-sm"
+              onclick={dropTable}
+              disabled={confirmDropText !== tableName || dropping}
+            >
               {dropping ? "Dropping…" : "Drop table"}
             </button>
-            <button class="btn-sm-ghost" onclick={() => { confirmDrop = false; confirmDropText = ""; }}>Cancel</button>
+            <button
+              class="btn-sm-ghost"
+              onclick={() => {
+                confirmDrop = false;
+                confirmDropText = "";
+              }}>Cancel</button
+            >
           </div>
         </div>
       </div>
@@ -360,10 +550,19 @@
     {#if activeTab === "columns"}
       <div class="data-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Columns <span class="panel-count">{table.columns.length}</span></h2>
+          <h2 class="panel-title">
+            Columns <span class="panel-count">{table.columns.length}</span>
+          </h2>
           {#if !isReadOnly}
             <button class="btn-add-small" onclick={() => (showAddColumn = !showAddColumn)}>
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                ><path
+                  d="M6 2v8M2 6h8"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                /></svg
+              >
               Add column
             </button>
           {/if}
@@ -406,10 +605,23 @@
               />
             </div>
             <div class="add-col-form__actions">
-              <button class="btn-sm-brand" onclick={addColumn} disabled={addingColumn || !newColName.trim()}>
+              <button
+                class="btn-sm-brand"
+                onclick={addColumn}
+                disabled={addingColumn || !newColName.trim()}
+              >
                 {addingColumn ? "Adding…" : "Add column"}
               </button>
-              <button class="btn-sm-ghost" onclick={() => { showAddColumn = false; newColName = ""; newColType = "text"; newColNullable = true; newColDefault = ""; }}>
+              <button
+                class="btn-sm-ghost"
+                onclick={() => {
+                  showAddColumn = false;
+                  newColName = "";
+                  newColType = "text";
+                  newColNullable = true;
+                  newColDefault = "";
+                }}
+              >
                 Cancel
               </button>
             </div>
@@ -433,13 +645,35 @@
                 <span class="col-name">{col.name}</span>
                 {#if col.comment}
                   <span class="col-comment-hint" title={col.comment}>
-                    <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4" stroke="currentColor" stroke-width="1"/><path d="M5.5 4v4M5.5 3v.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+                    <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
+                      ><circle
+                        cx="5.5"
+                        cy="5.5"
+                        r="4"
+                        stroke="currentColor"
+                        stroke-width="1"
+                      /><path
+                        d="M5.5 4v4M5.5 3v.5"
+                        stroke="currentColor"
+                        stroke-width="1.1"
+                        stroke-linecap="round"
+                      /></svg
+                    >
                   </span>
                 {/if}
               </div>
 
               <div class="col-type-cell">
-                <span class="type-chip" style="color: {typeColor(col.data_type)}; background: color-mix(in oklab, {typeColor(col.data_type)} 12%, transparent); border-color: color-mix(in oklab, {typeColor(col.data_type)} 25%, transparent)">
+                <span
+                  class="type-chip"
+                  style="color: {typeColor(
+                    col.data_type
+                  )}; background: color-mix(in oklab, {typeColor(
+                    col.data_type
+                  )} 12%, transparent); border-color: color-mix(in oklab, {typeColor(
+                    col.data_type
+                  )} 25%, transparent)"
+                >
                   {colTypeLabel(col)}
                 </span>
               </div>
@@ -468,11 +702,12 @@
           {/each}
         </div>
       </div>
-
     {:else if activeTab === "indexes"}
       <div class="data-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Indexes <span class="panel-count">{table.indexes.length}</span></h2>
+          <h2 class="panel-title">
+            Indexes <span class="panel-count">{table.indexes.length}</span>
+          </h2>
         </div>
         {#if table.indexes.length === 0}
           <div class="panel-empty">No indexes on this table yet.</div>
@@ -482,13 +717,23 @@
               <div class="index-item">
                 <div class="index-item__left">
                   <div class="index-icon">
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 6.5h9M2 3.5h6M2 9.5h4" stroke="var(--dv-index)" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+                      ><path
+                        d="M2 6.5h9M2 3.5h6M2 9.5h4"
+                        stroke="var(--dv-index)"
+                        stroke-width="1.2"
+                        stroke-linecap="round"
+                      /></svg
+                    >
                   </div>
                   <div>
                     <p class="index-name">{idx.name}</p>
                     <p class="index-meta">
-                      {idx.method.toUpperCase()} on <span class="mono">{idx.columns.join(", ")}</span>
-                      {#if idx.predicate}<span class="index-predicate"> WHERE {idx.predicate}</span>{/if}
+                      {idx.method.toUpperCase()} on
+                      <span class="mono">{idx.columns.join(", ")}</span>
+                      {#if idx.predicate}<span class="index-predicate">
+                          WHERE {idx.predicate}</span
+                        >{/if}
                     </p>
                   </div>
                 </div>
@@ -502,11 +747,12 @@
           </div>
         {/if}
       </div>
-
     {:else if activeTab === "fk"}
       <div class="data-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Foreign Keys <span class="panel-count">{table.foreign_keys.length}</span></h2>
+          <h2 class="panel-title">
+            Foreign Keys <span class="panel-count">{table.foreign_keys.length}</span>
+          </h2>
         </div>
         {#if table.foreign_keys.length === 0}
           <div class="panel-empty">No foreign keys on this table.</div>
@@ -514,13 +760,32 @@
           <div class="fk-list">
             {#each table.foreign_keys as fk (fk.name)}
               <div class="fk-item">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M5 4H3a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M11 4h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M5 8h6" stroke="var(--dv-relation)" stroke-width="1.2" stroke-linecap="round"/></svg>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+                  ><path
+                    d="M5 4H3a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M11 4h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M5 8h6"
+                    stroke="var(--dv-relation)"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                  /></svg
+                >
                 <div class="fk-body">
                   <p class="fk-name">{fk.name}</p>
                   <p class="fk-desc">
                     <span class="mono">{fk.columns.join(", ")}</span>
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M7 3l3 3-3 3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <span class="mono">{fk.referred_schema}.{fk.referred_table}({fk.referred_columns.join(", ")})</span>
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                      ><path
+                        d="M2 6h8M7 3l3 3-3 3"
+                        stroke="currentColor"
+                        stroke-width="1.1"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      /></svg
+                    >
+                    <span class="mono"
+                      >{fk.referred_schema}.{fk.referred_table}({fk.referred_columns.join(
+                        ", "
+                      )})</span
+                    >
                   </p>
                   <p class="fk-actions-meta">ON DELETE {fk.on_delete} · ON UPDATE {fk.on_update}</p>
                 </div>
@@ -529,11 +794,14 @@
           </div>
         {/if}
       </div>
-
     {:else if activeTab === "constraints"}
       <div class="data-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Constraints <span class="panel-count">{table.check_constraints.length + table.unique_constraints.length}</span></h2>
+          <h2 class="panel-title">
+            Constraints <span class="panel-count"
+              >{table.check_constraints.length + table.unique_constraints.length}</span
+            >
+          </h2>
         </div>
         {#if table.check_constraints.length === 0 && table.unique_constraints.length === 0}
           <div class="panel-empty">No check or unique constraints on this table.</div>
@@ -556,7 +824,6 @@
           </div>
         {/if}
       </div>
-
     {:else if activeTab === "view_def" && table.view_definition}
       <div class="data-panel">
         <div class="panel-header">
@@ -596,9 +863,13 @@
     transition: color var(--duration-fast);
   }
 
-  .bc-link:hover { color: var(--brand-hover); }
+  .bc-link:hover {
+    color: var(--brand-hover);
+  }
 
-  .bc-current { color: var(--text-secondary); }
+  .bc-current {
+    color: var(--text-secondary);
+  }
 
   /* Header */
   .detail-header {
@@ -658,11 +929,17 @@
     border-radius: 4px;
     display: flex;
     opacity: 0;
-    transition: opacity var(--duration-fast), color var(--duration-fast);
+    transition:
+      opacity var(--duration-fast),
+      color var(--duration-fast);
   }
 
-  .title-name-row:hover .icon-edit-btn { opacity: 1; }
-  .icon-edit-btn:hover { color: var(--text-primary); }
+  .title-name-row:hover .icon-edit-btn {
+    opacity: 1;
+  }
+  .icon-edit-btn:hover {
+    color: var(--text-primary);
+  }
 
   .detail-meta {
     display: flex;
@@ -674,12 +951,23 @@
     flex-wrap: wrap;
   }
 
-  .meta-chip { font-weight: 500; }
-  .meta-mono { font-family: var(--font-mono); font-size: 0.75rem; }
-  .sep { opacity: 0.3; }
+  .meta-chip {
+    font-weight: 500;
+  }
+  .meta-mono {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+  .sep {
+    opacity: 0.3;
+  }
 
   /* Rename */
-  .rename-wrap { display: flex; align-items: center; gap: 6px; }
+  .rename-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
 
   .rename-input {
     padding: 5px 10px;
@@ -719,9 +1007,14 @@
     transition: border-color var(--duration-fast);
   }
 
-  .comment-input:focus { border-color: var(--brand); }
+  .comment-input:focus {
+    border-color: var(--brand);
+  }
 
-  .comment-actions { display: flex; gap: 6px; }
+  .comment-actions {
+    display: flex;
+    gap: 6px;
+  }
 
   .table-comment-display {
     font-size: 0.875rem;
@@ -742,13 +1035,30 @@
     border-radius: var(--radius-md);
   }
 
-  .drop-confirm svg { flex-shrink: 0; margin-top: 2px; }
+  .drop-confirm svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
 
-  .drop-confirm__body { flex: 1; }
-  .drop-confirm__body p { font-size: 0.875rem; color: var(--text-secondary); margin: 0 0 0.625rem; line-height: 1.5; }
-  .drop-confirm__body strong { color: var(--text-primary); }
+  .drop-confirm__body {
+    flex: 1;
+  }
+  .drop-confirm__body p {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 0.625rem;
+    line-height: 1.5;
+  }
+  .drop-confirm__body strong {
+    color: var(--text-primary);
+  }
 
-  .drop-confirm__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .drop-confirm__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
 
   .drop-input {
     padding: 0.375rem 0.75rem;
@@ -764,7 +1074,13 @@
   }
 
   /* Actions */
-  .detail-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex-shrink: 0; }
+  .detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
 
   .action-btn {
     display: inline-flex;
@@ -784,13 +1100,30 @@
     white-space: nowrap;
   }
 
-  .action-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .action-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 
-  .action-btn--brand { background: var(--brand); color: #fff; border-color: var(--brand); }
-  .action-btn--brand:hover { background: var(--brand-hover); border-color: var(--brand-hover); color: #fff; }
+  .action-btn--brand {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+  .action-btn--brand:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
+    color: #fff;
+  }
 
-  .action-btn--danger { color: var(--error); border-color: var(--error-border); background: var(--error-subtle); }
-  .action-btn--danger:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+  .action-btn--danger {
+    color: var(--error);
+    border-color: var(--error-border);
+    background: var(--error-subtle);
+  }
+  .action-btn--danger:hover {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+  }
 
   /* Tabs */
   .detail-tabs {
@@ -812,14 +1145,22 @@
     border: none;
     border-bottom: 2px solid transparent;
     cursor: pointer;
-    transition: color var(--duration-fast), border-color var(--duration-fast);
+    transition:
+      color var(--duration-fast),
+      border-color var(--duration-fast);
     font-family: var(--font-sans);
     white-space: nowrap;
   }
 
-  .detail-tab:hover { color: var(--text-primary); }
+  .detail-tab:hover {
+    color: var(--text-primary);
+  }
 
-  .detail-tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+  .detail-tab--active {
+    color: var(--brand);
+    border-bottom-color: var(--brand);
+    font-weight: 600;
+  }
 
   .tab-count {
     font-size: 0.6875rem;
@@ -873,7 +1214,10 @@
   }
 
   /* Column table */
-  .col-table { display: flex; flex-direction: column; }
+  .col-table {
+    display: flex;
+    flex-direction: column;
+  }
 
   .col-table__head {
     display: grid;
@@ -899,13 +1243,25 @@
     transition: background var(--duration-fast);
   }
 
-  .col-row:last-child { border-bottom: none; }
-  .col-row:hover { background: var(--surface-subtle); }
+  .col-row:last-child {
+    border-bottom: none;
+  }
+  .col-row:hover {
+    background: var(--surface-subtle);
+  }
 
-  .col-row--pk { background: color-mix(in oklab, var(--warning) 4%, var(--surface)); }
-  .col-row--pk:hover { background: color-mix(in oklab, var(--warning) 7%, var(--surface)); }
+  .col-row--pk {
+    background: color-mix(in oklab, var(--warning) 4%, var(--surface));
+  }
+  .col-row--pk:hover {
+    background: color-mix(in oklab, var(--warning) 7%, var(--surface));
+  }
 
-  .col-name-cell { display: flex; align-items: center; gap: 6px; }
+  .col-name-cell {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
 
   .pk-badge {
     font-size: 0.5625rem;
@@ -927,7 +1283,10 @@
     color: var(--text-primary);
   }
 
-  .col-comment-hint { color: var(--text-muted); cursor: help; }
+  .col-comment-hint {
+    color: var(--text-muted);
+    cursor: help;
+  }
 
   .type-chip {
     font-family: var(--font-mono);
@@ -940,8 +1299,15 @@
     white-space: nowrap;
   }
 
-  .nullable-yes { font-size: 0.75rem; color: var(--text-muted); }
-  .nullable-no { font-size: 0.75rem; color: var(--success); font-weight: 500; }
+  .nullable-yes {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .nullable-no {
+    font-size: 0.75rem;
+    color: var(--success);
+    font-weight: 500;
+  }
 
   .col-default {
     font-family: var(--font-mono);
@@ -952,7 +1318,11 @@
     text-overflow: ellipsis;
   }
 
-  .col-flags-cell { display: flex; gap: 4px; flex-wrap: wrap; }
+  .col-flags-cell {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
 
   .flag-chip {
     font-size: 0.5625rem;
@@ -964,11 +1334,22 @@
     border: 1px solid;
   }
 
-  .flag-chip--pk { color: var(--warning); background: var(--warning-subtle); border-color: var(--warning-border); }
-  .flag-chip--array { color: var(--pulse); background: var(--pulse-subtle); border-color: var(--pulse-border); }
+  .flag-chip--pk {
+    color: var(--warning);
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+  }
+  .flag-chip--array {
+    color: var(--pulse);
+    background: var(--pulse-subtle);
+    border-color: var(--pulse-border);
+  }
 
   /* Indexes */
-  .index-list { display: flex; flex-direction: column; }
+  .index-list {
+    display: flex;
+    flex-direction: column;
+  }
 
   .index-item {
     display: flex;
@@ -979,9 +1360,15 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .index-item:last-child { border-bottom: none; }
+  .index-item:last-child {
+    border-bottom: none;
+  }
 
-  .index-item__left { display: flex; align-items: center; gap: 10px; }
+  .index-item__left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
 
   .index-icon {
     width: 28px;
@@ -995,12 +1382,31 @@
     flex-shrink: 0;
   }
 
-  .index-name { font-family: var(--font-mono); font-size: 0.875rem; font-weight: 600; color: var(--text-primary); margin: 0 0 2px; }
-  .index-meta { font-size: 0.75rem; color: var(--text-muted); margin: 0; }
-  .index-meta .mono { font-family: var(--font-mono); }
-  .index-predicate { color: var(--text-secondary); font-style: italic; }
+  .index-name {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 2px;
+  }
+  .index-meta {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
+  .index-meta .mono {
+    font-family: var(--font-mono);
+  }
+  .index-predicate {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
 
-  .index-chips { display: flex; gap: 4px; flex-shrink: 0; }
+  .index-chips {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
 
   .idx-chip {
     font-size: 0.625rem;
@@ -1014,11 +1420,22 @@
     color: var(--text-muted);
   }
 
-  .idx-chip--unique { color: var(--success); background: var(--success-subtle); border-color: var(--success-border); }
-  .idx-chip--partial { color: var(--warning); background: var(--warning-subtle); border-color: var(--warning-border); }
+  .idx-chip--unique {
+    color: var(--success);
+    background: var(--success-subtle);
+    border-color: var(--success-border);
+  }
+  .idx-chip--partial {
+    color: var(--warning);
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+  }
 
   /* Foreign keys */
-  .fk-list { display: flex; flex-direction: column; }
+  .fk-list {
+    display: flex;
+    flex-direction: column;
+  }
 
   .fk-item {
     display: flex;
@@ -1028,11 +1445,21 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .fk-item:last-child { border-bottom: none; }
+  .fk-item:last-child {
+    border-bottom: none;
+  }
 
-  .fk-body { flex: 1; }
+  .fk-body {
+    flex: 1;
+  }
 
-  .fk-name { font-family: var(--font-mono); font-size: 0.875rem; font-weight: 600; color: var(--text-primary); margin: 0 0 4px; }
+  .fk-name {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 4px;
+  }
 
   .fk-desc {
     display: flex;
@@ -1044,12 +1471,22 @@
     flex-wrap: wrap;
   }
 
-  .fk-desc .mono { font-family: var(--font-mono); font-size: 0.75rem; }
+  .fk-desc .mono {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
 
-  .fk-actions-meta { font-size: 0.75rem; color: var(--text-muted); margin: 0; }
+  .fk-actions-meta {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
 
   /* Constraints */
-  .constraint-list { display: flex; flex-direction: column; }
+  .constraint-list {
+    display: flex;
+    flex-direction: column;
+  }
 
   .constraint-item {
     display: flex;
@@ -1059,7 +1496,9 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .constraint-item:last-child { border-bottom: none; }
+  .constraint-item:last-child {
+    border-bottom: none;
+  }
 
   .constraint-type {
     font-size: 0.625rem;
@@ -1072,15 +1511,37 @@
     flex-shrink: 0;
   }
 
-  .constraint-type--unique { color: var(--success); background: var(--success-subtle); border-color: var(--success-border); }
-  .constraint-type--check { color: var(--info); background: var(--info-subtle); border-color: var(--info-border); }
+  .constraint-type--unique {
+    color: var(--success);
+    background: var(--success-subtle);
+    border-color: var(--success-border);
+  }
+  .constraint-type--check {
+    color: var(--info);
+    background: var(--info-subtle);
+    border-color: var(--info-border);
+  }
 
-  .constraint-name { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text-primary); flex-shrink: 0; }
+  .constraint-name {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
 
-  .constraint-expr { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .constraint-expr {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   /* View SQL */
-  .view-sql { padding: 1rem; }
+  .view-sql {
+    padding: 1rem;
+  }
 
   .sql-block {
     font-family: var(--font-mono);
@@ -1113,15 +1574,29 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .col-skeleton:last-child { border-bottom: none; }
+  .col-skeleton:last-child {
+    border-bottom: none;
+  }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 
   /* Small buttons */
   .btn-sm-brand {
@@ -1137,7 +1612,10 @@
     white-space: nowrap;
   }
 
-  .btn-sm-brand:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-sm-brand:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   .btn-sm-ghost {
     padding: 4px 10px;
@@ -1178,9 +1656,14 @@
     white-space: nowrap;
   }
 
-  .btn-danger-sm:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-danger-sm:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
-  .mono { font-family: var(--font-mono); }
+  .mono {
+    font-family: var(--font-mono);
+  }
 
   /* Add column form */
   .add-col-form {
@@ -1212,8 +1695,12 @@
     transition: border-color var(--duration-fast);
   }
 
-  .add-col-input:focus { border-color: var(--brand); }
-  .add-col-input--default { min-width: 120px; }
+  .add-col-input:focus {
+    border-color: var(--brand);
+  }
+  .add-col-input--default {
+    min-width: 120px;
+  }
 
   .add-col-select {
     padding: 0.35rem 0.625rem;
@@ -1228,7 +1715,9 @@
     transition: border-color var(--duration-fast);
   }
 
-  .add-col-select:focus { border-color: var(--brand); }
+  .add-col-select:focus {
+    border-color: var(--brand);
+  }
 
   .add-col-nullable {
     display: inline-flex;
@@ -1246,10 +1735,13 @@
   }
 
   @media (max-width: 768px) {
-    .col-table__head, .col-row {
+    .col-table__head,
+    .col-row {
       grid-template-columns: 1fr 1fr;
     }
-    .col-table__head span:nth-child(n+3),
-    .col-row > *:nth-child(n+3) { display: none; }
+    .col-table__head span:nth-child(n + 3),
+    .col-row > *:nth-child(n + 3) {
+      display: none;
+    }
   }
 </style>

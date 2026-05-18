@@ -176,8 +176,9 @@ export interface AiStructuredSchemaChangeRequest extends SchemaChangeCompatibili
   [key: string]: unknown;
 }
 
-export interface AiSqlMigrationRequest {
+export interface AiSqlMigrationRequest extends SchemaChangeCompatibilityFields {
   label: string;
+  migration_label?: string | null;
   up_sql: string;
   down_sql?: string;
   original_prompt?: string;
@@ -431,8 +432,11 @@ export type SchemaChangeRiskLevel =
 export interface SchemaChangeCompatibilityFields {
   apply_mode?: SchemaChangeApplyMode | null;
   base_schema_epoch?: number | null;
+  base_table_epoch?: number | null;
+  base_object_epochs?: ObjectSchemaEpoch[];
   confirmed?: boolean;
   confirm_token?: string | null;
+  migration_label?: string | null;
   dry_run?: boolean;
   save_as_migration?: boolean | null;
 }
@@ -482,6 +486,7 @@ export interface ApplyLeaseState {
   applying: boolean;
   migration_id: UUID | null;
   migration_version: string | null;
+  migration_label?: string | null;
   started_at: ISODateTime | null;
   user_id: UUID | null;
   is_current_migration?: boolean;
@@ -495,14 +500,55 @@ export interface RowWriteEpochFields {
 }
 
 export interface SchemaEpochsResponse {
+  schema_name?: string | null;
+  table_name?: string | null;
+  object_type?: string | null;
+  object_name?: string | null;
   schema_epoch: number;
   object_schema_epochs: ObjectSchemaEpoch[];
   pending_schema_changes?: Array<Record<string, unknown>>;
   current_schema_epoch?: number | null;
+  current_table_epoch?: number | null;
+}
+
+export interface SchemaEpochsQuery {
+  schema_name?: string;
+  table_name?: string;
+  object_type?: string;
+  object_name?: string;
+}
+
+export interface PendingSchemaChange {
+  id?: UUID | string | null;
+  migration_id?: UUID | string | null;
+  migration_version?: string | null;
+  migration_label?: string | null;
+  predecessor_migration_id?: UUID | string | null;
+  predecessor_migration_version?: string | null;
+  predecessor_migration_label?: string | null;
+  blocker_id?: UUID | string | null;
+  blocker_version?: string | null;
+  blocker_label?: string | null;
+  schema_name?: string | null;
+  table_name?: string | null;
+  object_type?: string | null;
+  object_name?: string | null;
+  conflict_severity?: string | null;
+  conflict_options?: Array<Record<string, unknown>>;
+  conflict_codes?: string[];
+  risk_level?: SchemaChangeRiskLevel | null;
+  affected_objects?: SchemaChangeAffectedObject[];
+  status?: SchemaChangeStatus | string | null;
+  source_domain?: string | null;
+  source_action?: string | null;
+  extensions_required?: string[];
+  extension_name?: string | null;
+  message?: string | null;
+  [key: string]: unknown;
 }
 
 export interface PendingSchemaChangesResponse {
-  pending_schema_changes: Array<Record<string, unknown>>;
+  pending_schema_changes: PendingSchemaChange[];
   total?: number;
   risk_summary?: Record<string, unknown>;
   conflict_summary?: Record<string, unknown>;
@@ -522,7 +568,12 @@ export interface SchemaChangeResult {
   risk_level?: SchemaChangeRiskLevel;
   risk_reasons?: string[];
   conflicts?: SchemaChangeConflict[];
+  conflict_severity?: string | null;
+  conflict_options?: Array<Record<string, unknown>>;
+  conflict_codes?: string[];
   warnings?: SchemaChangeWarning[];
+  source_domain?: string | null;
+  source_action?: string | null;
   next_actions?: SchemaChangeNextAction[];
   requires_confirmation?: boolean;
   confirm_token?: string | null;
@@ -557,6 +608,158 @@ export interface SqlPreviewResponse extends Partial<SchemaChangeResult> {
   migration_id?: UUID | null;
   migration_version?: string | null;
   migration_label?: string | null;
+}
+
+export type ImportInitStatus = "ready_for_chunks" | "schema_changes_required";
+
+export interface ImportSchemaChangeOffer {
+  kind: string;
+  label?: string;
+  blocking: boolean;
+  registration?: SchemaChangeResult | null;
+  missing_column_definitions?: string[];
+  [key: string]: unknown;
+}
+
+export interface ImportInitRequest extends SchemaChangeCompatibilityFields {
+  table_name: string;
+  schema_name?: string;
+  columns: string[];
+  total_expected_rows?: number;
+  column_definitions?: CreateTableRequest["columns"];
+  post_import_indexes?: CreateTableRequest["indexes"];
+}
+
+export interface ImportInitResponse {
+  import_session_id: string | null;
+  chunk_size_limit: number;
+  status: ImportInitStatus;
+  message?: string;
+  required_schema_changes?: ImportSchemaChangeOffer[];
+  optional_schema_changes?: ImportSchemaChangeOffer[];
+  schema_epoch_metadata?: {
+    schema_epoch: number;
+    object_schema_epochs: Array<Record<string, unknown>>;
+    pending_schema_changes: Array<Record<string, unknown>>;
+  };
+}
+
+export type VisualMigrationContractResponse = Partial<SchemaChangeResult & SqlPreviewResponse> &
+  Record<string, unknown>;
+
+export interface VisualMigrationIdentityView {
+  migration_id: UUID | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  parent_id: UUID | null;
+  series_id: UUID | null;
+  pending_predecessor_count: number | null;
+}
+
+export interface VisualMigrationRiskView {
+  risk_level: SchemaChangeRiskLevel | null;
+  risk_reasons: string[];
+}
+
+export interface VisualMigrationEpochMetadata {
+  schema_epoch: number | null;
+  object_schema_epochs: ObjectSchemaEpoch[];
+  pending_schema_changes: Array<Record<string, unknown>>;
+}
+
+export interface VisualMigrationEpochState {
+  schema_epoch: number | null;
+  object_schema_epochs: ObjectSchemaEpoch[];
+  current_schema_epoch: number | null;
+  client_schema_epoch: number | null;
+  current_table_epoch: number | null;
+  client_table_epoch: number | null;
+  changed_columns: string[];
+  affected_columns: string[];
+  changed_objects: SchemaChangeAffectedObject[];
+  stale_scope: string | null;
+  schema_epoch_metadata: VisualMigrationEpochMetadata | null;
+}
+
+export interface VisualMigrationImportOffersView {
+  required_schema_changes: ImportSchemaChangeOffer[];
+  optional_schema_changes: ImportSchemaChangeOffer[];
+}
+
+export interface VisualMigrationAiAdvisoryView {
+  advisory_conflict_explanation: string | null;
+  advisory_only: boolean | null;
+  parser_fallback_objects: SchemaChangeAffectedObject[];
+}
+
+export interface CanonicalSchemaChangeResult {
+  status: SchemaChangeStatus | null;
+  code: string | null;
+  message: string | null;
+  sql: string[];
+  dry_run: boolean | null;
+  error: string | null;
+  migration_id: UUID | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  parent_id: UUID | null;
+  series_id: UUID | null;
+  pending_predecessor_count: number | null;
+  affected_objects: SchemaChangeAffectedObject[];
+  risk_level: SchemaChangeRiskLevel | null;
+  risk_reasons: string[];
+  conflicts: SchemaChangeConflict[];
+  warnings: SchemaChangeWarning[];
+  next_actions: SchemaChangeNextAction[];
+  apply_lease_state: ApplyLeaseState | null;
+  requires_confirmation: boolean;
+  confirm_token: string | null;
+  extensions_required: string[];
+  applied: boolean | null;
+  epochs: VisualMigrationEpochState;
+  required_schema_changes: ImportSchemaChangeOffer[];
+  optional_schema_changes: ImportSchemaChangeOffer[];
+  advisory_conflict_explanation: string | null;
+  advisory_only: boolean | null;
+  parser_fallback_objects: SchemaChangeAffectedObject[];
+}
+
+export interface VisualMigrationViewModel {
+  status: SchemaChangeStatus | null;
+  code: string | null;
+  message: string | null;
+  identity: VisualMigrationIdentityView;
+  sql: string[];
+  dry_run: boolean | null;
+  error: string | null;
+  risk: VisualMigrationRiskView;
+  affected_objects: SchemaChangeAffectedObject[];
+  conflicts: SchemaChangeConflict[];
+  warnings: SchemaChangeWarning[];
+  next_actions: SchemaChangeNextAction[];
+  lease_state: ApplyLeaseState | null;
+  requires_confirmation: boolean;
+  confirm_token: string | null;
+  extensions_required: string[];
+  applied: boolean | null;
+  epochs: VisualMigrationEpochState;
+  stale_schema: {
+    current_schema_epoch: number | null;
+    client_schema_epoch: number | null;
+    current_table_epoch: number | null;
+    client_table_epoch: number | null;
+    changed_columns: string[];
+    affected_columns: string[];
+    changed_objects: SchemaChangeAffectedObject[];
+    stale_scope: string | null;
+  };
+  import_offers: VisualMigrationImportOffersView;
+  ai_advisory: VisualMigrationAiAdvisoryView;
+  state: {
+    is_applied: boolean;
+    is_blocked: boolean;
+    is_queued_or_applying: boolean;
+  };
 }
 
 export type SchemaPolicyCommand = "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
@@ -873,6 +1076,9 @@ export interface SchemaTableDetails {
   row_count_estimate: number;
   comment: string | null;
   view_definition: string | null;
+  schema_epoch?: number | null;
+  object_schema_epochs?: ObjectSchemaEpoch[];
+  schema_epochs?: SchemaEpochsResponse | null;
   rls?: SchemaRlsState;
   policies?: SchemaPolicy[];
 }
@@ -912,11 +1118,16 @@ export interface Migration {
   code?: string | null;
   message?: string | null;
   pending_predecessor_count?: number;
+  source_domain?: string | null;
+  source_action?: string | null;
   apply_lease_state?: ApplyLeaseState | null;
   risk_level?: SchemaChangeRiskLevel;
   risk_reasons?: string[];
   affected_objects?: SchemaChangeAffectedObject[];
   warnings?: SchemaChangeWarning[];
+  conflict_severity?: string | null;
+  conflict_options?: Array<Record<string, unknown>>;
+  conflict_codes?: string[];
   next_actions?: SchemaChangeNextAction[];
   schema_epoch?: number | null;
   object_schema_epochs?: ObjectSchemaEpoch[];
@@ -1196,11 +1407,43 @@ export type SignalEvent =
       table_name?: string | null;
     }
   | {
-      event: "migration_applied" | "migration_rolled_back" | "migration_failed";
+      event: "table_schema_epoch_changed";
       workspace_id: UUID;
       connection_id: UUID;
-      migration_version: string;
-      migration_label: string;
+      schema_name?: string | null;
+      table_name: string;
+      object_name?: string | null;
+      schema_epoch?: number | null;
+      table_epoch?: number | null;
+    }
+  | {
+      event: "policy_metadata_refresh_required";
+      workspace_id: UUID;
+      connection_id: UUID;
+      schema_name?: string | null;
+      table_name?: string | null;
+      policy_name?: string | null;
+    }
+  | {
+      event: "connection_capabilities_changed";
+      workspace_id: UUID;
+      connection_id: UUID;
+      capabilities?: ConnectionCapabilities;
+    }
+  | {
+      event:
+        | "migration_registered"
+        | "migration_apply_started"
+        | "migration_applied"
+        | "migration_failed"
+        | "migration_rolled_back";
+      workspace_id: UUID;
+      connection_id: UUID;
+      migration_id?: UUID | null;
+      migration_version?: string | null;
+      migration_label?: string | null;
+      status?: SchemaChangeStatus | "queued" | "applying" | "failed" | "rolled_back" | string;
+      apply_lease_state?: ApplyLeaseState | null;
       error?: string;
     }
   | {

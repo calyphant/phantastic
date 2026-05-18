@@ -3,9 +3,21 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import {
+    createCalyphantApi,
+    schemaEpochFieldsFromResponse,
+    staleSchemaResponseFromFailure,
+  } from "$lib/api";
+  import type { ApiFailure } from "$lib/api";
+  import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import type {
+    CreateTableRequest,
+    ImportInitResponse,
+    ImportSchemaChangeOffer,
+    SchemaEpochsResponse,
+  } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -15,7 +27,14 @@
   const tableName = $derived($page.params.tableName);
 
   // ── State ──
-  type ImportPhase = "idle" | "parsing" | "mapping" | "importing" | "done" | "error";
+  type ImportPhase =
+    | "idle"
+    | "parsing"
+    | "mapping"
+    | "schema_required"
+    | "importing"
+    | "done"
+    | "error";
 
   let phase = $state<ImportPhase>("idle");
   let dragOver = $state(false);
@@ -41,11 +60,15 @@
   let chunksDone = $state(0);
   let rowsInserted = $state(0);
   let importError = $state("");
+  let importSchemaState = $state<ImportInitResponse | null>(null);
+  let schemaEpochs = $state<SchemaEpochsResponse | null>(null);
+  let schemaEpochMetadata = $state<ImportInitResponse["schema_epoch_metadata"] | null>(null);
+  let missingColumnDefinitions = $state<Record<string, CreateTableRequest["columns"][number]>>({});
+  let schemaActionBusy = $state<string | null>(null);
   let aborted = $state(false);
   let abortController = $state<AbortController | null>(null);
 
   const CHUNK_SIZE = 5000;
-
 
   function scopedErrorMessage(status: number | undefined, fallback: string): string {
     const scoped = workspaceScopedStatusMessage(status);
@@ -54,6 +77,17 @@
   }
 
   // ── Load DB columns ──
+  async function loadSchemaEpochs() {
+    if (!connId || !tableName) return;
+    const result = await api.engine.schema.schemaEpochs(connId, {
+      schema_name: "public",
+      table_name: tableName,
+      object_type: "table",
+      object_name: tableName,
+    });
+    if (result.ok) schemaEpochs = result.data;
+  }
+
   async function loadDbColumns() {
     if (!connId || !tableName) return;
     loadingColumns = true;
@@ -62,6 +96,15 @@
       const r = await api.engine.schema.table(connId, tableName);
       if (r.ok) {
         dbColumns = r.data.columns.map((c) => c.name);
+        if (r.data.schema_epochs) schemaEpochs = r.data.schema_epochs;
+        else if (r.data.schema_epoch != null || r.data.object_schema_epochs) {
+          schemaEpochs = {
+            schema_name: r.data.schema,
+            table_name: r.data.name,
+            schema_epoch: r.data.schema_epoch ?? 0,
+            object_schema_epochs: r.data.object_schema_epochs ?? [],
+          };
+        }
       } else {
         // Fall back to querying a row
         const r2 = await api.engine.tables.queryRows(connId, tableName, { limit: 1 });
@@ -72,6 +115,7 @@
     } finally {
       loadingColumns = false;
     }
+    await loadSchemaEpochs();
   }
 
   // ── File handling ──
@@ -126,10 +170,13 @@
       for (let i = 0; i < line.length; i++) {
         const c = line[i];
         if (c === '"') {
-          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
-          else inQ = !inQ;
+          if (inQ && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else inQ = !inQ;
         } else if (c === delimiter && !inQ) {
-          result.push(cur.trim()); cur = "";
+          result.push(cur.trim());
+          cur = "";
         } else {
           cur += c;
         }
@@ -166,11 +213,16 @@
     if (data.length === 0) throw new Error("Sheet is empty.");
     if (hasHeader) {
       parsedHeaders = (data[0] as unknown[]).map(String);
-      parsedRows = data.slice(1).map((r) => (r as unknown[]).map(String)).filter((r) => r.some((c) => c !== ""));
+      parsedRows = data
+        .slice(1)
+        .map((r) => (r as unknown[]).map(String))
+        .filter((r) => r.some((c) => c !== ""));
     } else {
       // Generate generic column names when there is no header row
       parsedHeaders = (data[0] as unknown[]).map((_, i) => `column_${i + 1}`);
-      parsedRows = data.map((r) => (r as unknown[]).map(String)).filter((r) => r.some((c) => c !== ""));
+      parsedRows = data
+        .map((r) => (r as unknown[]).map(String))
+        .filter((r) => r.some((c) => c !== ""));
     }
     totalRowCount = parsedRows.length;
 
@@ -186,6 +238,231 @@
       map[h] = match ?? null;
     });
     columnMap = map;
+  }
+
+  function currentImportColumns(): string[] {
+    return Object.entries(columnMap)
+      .filter(([, value]) => value !== null)
+      .map(([, value]) => value!);
+  }
+
+  function mappedColumnDefinitions(): CreateTableRequest["columns"] {
+    return currentImportColumns().map((name) => ({
+      ...(missingColumnDefinitions[name] ?? {}),
+      name,
+      data_type: missingColumnDefinitions[name]?.data_type ?? "text",
+      nullable: missingColumnDefinitions[name]?.nullable ?? true,
+    }));
+  }
+
+  function missingColumnsForRequiredOffers(): string[] {
+    return [
+      ...new Set(
+        (importSchemaState?.required_schema_changes ?? []).flatMap((offer) =>
+          Array.isArray(offer.missing_column_definitions) ? offer.missing_column_definitions : []
+        )
+      ),
+    ];
+  }
+
+  function definitionsForMissingColumns(): CreateTableRequest["columns"] {
+    const requiredMissing = missingColumnsForRequiredOffers();
+    if (requiredMissing.length === 0) return Object.values(missingColumnDefinitions);
+    return requiredMissing.map((name) =>
+      missingColumnDefinitions[name]
+        ? { ...missingColumnDefinitions[name], name }
+        : { name, data_type: "text", nullable: true }
+    );
+  }
+
+  function normalizeImportInitFromFailure(failure: ApiFailure): ImportInitResponse | null {
+    const detail =
+      failure.error.detail && typeof failure.error.detail === "object"
+        ? (failure.error.detail as Record<string, unknown>)
+        : null;
+    const payload = detail ?? (failure.error as unknown as Record<string, unknown>);
+
+    const status = typeof payload.status === "string" ? payload.status : null;
+    const code = typeof payload.code === "string" ? payload.code : failure.error.code;
+    const required = Array.isArray(payload.required_schema_changes)
+      ? (payload.required_schema_changes as ImportSchemaChangeOffer[])
+      : [];
+    const optional = Array.isArray(payload.optional_schema_changes)
+      ? (payload.optional_schema_changes as ImportSchemaChangeOffer[])
+      : [];
+
+    if (code !== "IMPORT_SCHEMA_NOT_READY" && status !== "schema_changes_required") {
+      return null;
+    }
+
+    return {
+      import_session_id:
+        typeof payload.import_session_id === "string" ? payload.import_session_id : null,
+      chunk_size_limit:
+        typeof payload.chunk_size_limit === "number" ? payload.chunk_size_limit : CHUNK_SIZE,
+      status: "schema_changes_required",
+      message:
+        typeof payload.message === "string"
+          ? payload.message
+          : failure.error.error || "Import schema is not ready.",
+      required_schema_changes: required,
+      optional_schema_changes: optional,
+      schema_epoch_metadata:
+        payload.schema_epoch_metadata && typeof payload.schema_epoch_metadata === "object"
+          ? (payload.schema_epoch_metadata as ImportInitResponse["schema_epoch_metadata"])
+          : undefined,
+    };
+  }
+
+  function postImportIndexes(): NonNullable<CreateTableRequest["indexes"]> {
+    return (importSchemaState?.optional_schema_changes ?? []).flatMap((offer) => {
+      const indexes = offer.indexes ?? offer.post_import_indexes;
+      return Array.isArray(indexes) ? indexes : [];
+    }) as NonNullable<CreateTableRequest["indexes"]>;
+  }
+
+  function offerValue(offer: ImportSchemaChangeOffer, key: string): string | null {
+    const value = offer[key];
+    if (typeof value === "string" && value.length > 0) return value;
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    return null;
+  }
+
+  function offerRegistrationValue(offer: ImportSchemaChangeOffer, key: string): string | null {
+    const registration = offer.registration;
+    if (!registration || typeof registration !== "object") return null;
+    const value = (registration as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.length > 0) return value;
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    return null;
+  }
+
+  function offerMigrationId(offer: ImportSchemaChangeOffer): string | null {
+    return (
+      offerRegistrationValue(offer, "migration_id") ??
+      offerValue(offer, "migration_id") ??
+      offerValue(offer, "id")
+    );
+  }
+
+  function offerMigrationLabel(offer: ImportSchemaChangeOffer): string | null {
+    return (
+      offerRegistrationValue(offer, "migration_label") ??
+      offerRegistrationValue(offer, "label") ??
+      offerValue(offer, "migration_label") ??
+      offer.label ??
+      null
+    );
+  }
+
+  function offerMigrationVersion(offer: ImportSchemaChangeOffer): string | null {
+    return (
+      offerRegistrationValue(offer, "migration_version") ?? offerValue(offer, "migration_version")
+    );
+  }
+
+  function offerDetails(offer: ImportSchemaChangeOffer): string {
+    const { registration: _registration, ...rest } = offer;
+    return JSON.stringify(rest, null, 2);
+  }
+
+  function collectMissingColumnDefinitions(response: ImportInitResponse | null) {
+    const next = { ...missingColumnDefinitions };
+    for (const offer of response?.required_schema_changes ?? []) {
+      for (const column of offer.missing_column_definitions ?? []) {
+        next[column] ??= { name: column, data_type: "text", nullable: true };
+      }
+    }
+    missingColumnDefinitions = next;
+  }
+
+  function migrationApplyHref(migrationId: string): string {
+    return `/w/${slug}/connections/${connId}/migrations/${migrationId}`;
+  }
+
+  function setSchemaRequiredState(response: ImportInitResponse, fallbackMessage?: string) {
+    importSchemaState = response;
+    schemaEpochMetadata = response.schema_epoch_metadata ?? null;
+    collectMissingColumnDefinitions(response);
+    importError =
+      response.message ?? fallbackMessage ?? "Schema changes are required before importing.";
+    phase = "schema_required";
+  }
+
+  function updateMissingColumnDefinition(
+    column: string,
+    patch: Partial<CreateTableRequest["columns"][number]>
+  ) {
+    missingColumnDefinitions = {
+      ...missingColumnDefinitions,
+      [column]: {
+        ...(missingColumnDefinitions[column] ?? {
+          name: column,
+          data_type: "text",
+          nullable: true,
+        }),
+        ...patch,
+      },
+    };
+  }
+
+  async function rerunInit() {
+    await loadSchemaEpochs();
+    await startImport();
+  }
+
+  async function runSchemaSuggestionAction(
+    kind: "missing_columns" | "create_table" | "post_indexes"
+  ) {
+    if (!connId || !tableName || schemaActionBusy) return;
+    schemaActionBusy = kind;
+    try {
+      const epochFields = schemaEpochFieldsFromResponse(schemaEpochs, tableName, "public");
+      const missingDefinitions = definitionsForMissingColumns();
+      const importTableDefinitions = mappedColumnDefinitions();
+      const indexes = postImportIndexes();
+
+      const result =
+        kind === "missing_columns"
+          ? await api.engine.tables.addImportMissingColumns(connId, {
+              table_name: tableName,
+              schema_name: "public",
+              columns: missingDefinitions.length ? missingDefinitions : importTableDefinitions,
+              migration_label: `Add import columns for ${tableName}`,
+              ...epochFields,
+            })
+          : kind === "create_table"
+            ? await api.engine.tables.createImportTable(connId, {
+                table_name: tableName,
+                schema_name: "public",
+                columns: importTableDefinitions,
+                if_not_exists: true,
+                migration_label: `Create import table ${tableName}`,
+                ...epochFields,
+              })
+            : await api.engine.tables.addPostImportIndexes(connId, {
+                table_name: tableName,
+                schema_name: "public",
+                indexes,
+                post_import_indexes: indexes,
+                migration_label: `Add post-import indexes for ${tableName}`,
+                ...epochFields,
+              });
+
+      if (result.ok) {
+        toast.success(
+          "Schema migration registered",
+          result.data.migration_label ??
+            result.data.message ??
+            "Review or apply it before importing."
+        );
+        await rerunInit();
+      } else {
+        toast.error("Schema action failed", result.error.error);
+      }
+    } finally {
+      schemaActionBusy = null;
+    }
   }
 
   // ── Start import ──
@@ -205,11 +482,15 @@
     }
 
     const dbCols = mappedColumns.map((h) => columnMap[h]!);
+    const collectedDefinitions = definitionsForMissingColumns();
+    const suggestedPostImportIndexes = postImportIndexes();
 
     phase = "importing";
     aborted = false;
     abortController = new AbortController();
     importError = "";
+    importSchemaState = null;
+    schemaEpochMetadata = null;
     rowsInserted = 0;
     chunksDone = 0;
 
@@ -218,14 +499,52 @@
       table_name: tableName,
       columns: dbCols,
       total_expected_rows: totalRowCount,
+      column_definitions: collectedDefinitions.length ? collectedDefinitions : undefined,
+      post_import_indexes: suggestedPostImportIndexes.length
+        ? suggestedPostImportIndexes
+        : undefined,
+      ...schemaEpochFieldsFromResponse(schemaEpochs, tableName, "public"),
     });
 
     if (!initResult.ok) {
-      importError = scopedErrorMessage(initResult.meta.status, initResult.error.error ?? "Failed to start import session.");
+      const notReady = normalizeImportInitFromFailure(initResult);
+      if (notReady) {
+        setSchemaRequiredState(notReady, "Import schema is not ready for chunks yet.");
+        return;
+      }
+
+      const stale = staleSchemaResponseFromFailure(initResult);
+      if (stale) {
+        importSchemaState = stale as unknown as ImportInitResponse;
+        importError =
+          stale.message ?? "Schema changed since this import was prepared. Refresh and try again.";
+      } else {
+        importError = scopedErrorMessage(
+          initResult.meta.status,
+          initResult.error.error ?? "Failed to start import session."
+        );
+      }
       phase = "error";
       return;
     }
 
+    importSchemaState = initResult.data;
+
+    if (initResult.data.status === "schema_changes_required") {
+      setSchemaRequiredState(
+        initResult.data,
+        "Schema changes are required before this import can continue."
+      );
+      return;
+    }
+
+    if (initResult.data.status !== "ready_for_chunks") {
+      importError = `Unsupported import init status: ${initResult.data.status}`;
+      phase = "error";
+      return;
+    }
+
+    schemaEpochMetadata = initResult.data.schema_epoch_metadata ?? null;
     importSessionId = initResult.data.import_session_id;
     chunkSize = initResult.data.chunk_size_limit;
 
@@ -234,14 +553,16 @@
     const chunks: Record<string, unknown>[][] = [];
     for (let i = 0; i < parsedRows.length; i += effectiveChunkSize) {
       const slice = parsedRows.slice(i, i + effectiveChunkSize);
-      chunks.push(slice.map((row) => {
-        const obj: Record<string, unknown> = {};
-        parsedHeaders.forEach((h, hi) => {
-          const dbCol = columnMap[h];
-          if (dbCol) obj[dbCol] = row[hi] === "" ? null : row[hi];
-        });
-        return obj;
-      }));
+      chunks.push(
+        slice.map((row) => {
+          const obj: Record<string, unknown> = {};
+          parsedHeaders.forEach((h, hi) => {
+            const dbCol = columnMap[h];
+            if (dbCol) obj[dbCol] = row[hi] === "" ? null : row[hi];
+          });
+          return obj;
+        })
+      );
     }
     chunksTotal = chunks.length;
 
@@ -257,12 +578,20 @@
       });
 
       if (!result.ok) {
+        const notReady = normalizeImportInitFromFailure(result);
+        if (notReady) {
+          setSchemaRequiredState(notReady, "Import schema changed before all chunks uploaded.");
+          return;
+        }
         if (result.meta.status === 402) {
           importError = "Row limit reached on your current plan. Upgrade to import more rows.";
         } else if (result.meta.status === 429) {
           importError = "Another import is already running on this database. Try again shortly.";
         } else {
-          importError = scopedErrorMessage(result.meta.status, result.error.error ?? "Chunk upload failed.");
+          importError = scopedErrorMessage(
+            result.meta.status,
+            result.error.error ?? "Chunk upload failed."
+          );
         }
         phase = "error";
         return;
@@ -274,7 +603,10 @@
 
     if (!aborted) {
       phase = "done";
-      toast.success("Import complete", `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`);
+      toast.success(
+        "Import complete",
+        `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`
+      );
     }
   }
 
@@ -283,6 +615,11 @@
     abortController?.abort();
     phase = "idle";
     toast.info("Import cancelled");
+  }
+
+  async function refreshSchemaAndReset() {
+    await Promise.all([loadDbColumns(), loadSchemaEpochs()]);
+    reset();
   }
 
   function reset() {
@@ -298,6 +635,9 @@
     chunksTotal = 0;
     rowsInserted = 0;
     importError = "";
+    importSchemaState = null;
+    schemaEpochMetadata = null;
+    missingColumnDefinitions = {};
     aborted = false;
   }
 
@@ -312,7 +652,9 @@
     return n.toLocaleString();
   }
 
-  onMount(loadDbColumns);
+  onMount(async () => {
+    await Promise.all([loadDbColumns(), loadSchemaEpochs()]);
+  });
 
   onDestroy(() => {
     abortController?.abort();
@@ -333,7 +675,13 @@
         aria-label="Back to table"
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path
+            d="M9 2L4 7l5 5"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
       </button>
       <div class="page-header__titles">
@@ -351,7 +699,6 @@
 
   <!-- Content -->
   <div class="import-body">
-
     <!-- PHASE: idle / drop zone -->
     {#if phase === "idle" || phase === "parsing"}
       <div class="section">
@@ -366,8 +713,13 @@
         {#if parseError}
           <div class="alert alert--error">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
-              <path d="M7 4.5v3M7 9.5v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2" />
+              <path
+                d="M7 4.5v3M7 9.5v.5"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              />
             </svg>
             {parseError}
           </div>
@@ -375,8 +727,13 @@
 
         <!-- Drop zone -->
         <div
-          class="dropzone {dragOver ? 'dropzone--active' : ''} {phase === 'parsing' ? 'dropzone--loading' : ''}"
-          ondragover={(e) => { e.preventDefault(); dragOver = true; }}
+          class="dropzone {dragOver ? 'dropzone--active' : ''} {phase === 'parsing'
+            ? 'dropzone--loading'
+            : ''}"
+          ondragover={(e) => {
+            e.preventDefault();
+            dragOver = true;
+          }}
           ondragleave={() => (dragOver = false)}
           ondrop={handleDrop}
           onclick={() => fileInput?.click()}
@@ -388,17 +745,41 @@
           {#if phase === "parsing"}
             <div class="dropzone__spinner">
               <svg width="36" height="36" viewBox="0 0 36 36" fill="none" class="spin">
-                <circle cx="18" cy="18" r="14" stroke="var(--border)" stroke-width="2.5"/>
-                <path d="M18 4a14 14 0 0 1 14 14" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="18" cy="18" r="14" stroke="var(--border)" stroke-width="2.5" />
+                <path
+                  d="M18 4a14 14 0 0 1 14 14"
+                  stroke="var(--brand)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
               </svg>
             </div>
             <p class="dropzone__label">Parsing file…</p>
           {:else}
             <div class="dropzone__icon">
               <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-                <rect x="4" y="2" width="20" height="26" rx="2" stroke="var(--border-strong)" stroke-width="1.5"/>
-                <path d="M20 2v6h6" stroke="var(--border-strong)" stroke-width="1.5" stroke-linejoin="round"/>
-                <path d="M16 14v8M12 18l4-4 4 4" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect
+                  x="4"
+                  y="2"
+                  width="20"
+                  height="26"
+                  rx="2"
+                  stroke="var(--border-strong)"
+                  stroke-width="1.5"
+                />
+                <path
+                  d="M20 2v6h6"
+                  stroke="var(--border-strong)"
+                  stroke-width="1.5"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M16 14v8M12 18l4-4 4 4"
+                  stroke="var(--brand)"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </div>
             <p class="dropzone__label">
@@ -423,11 +804,7 @@
 
         <!-- Header toggle -->
         <label class="header-toggle">
-          <input
-            type="checkbox"
-            bind:checked={hasHeader}
-            id="has-header-checkbox"
-          />
+          <input type="checkbox" bind:checked={hasHeader} id="has-header-checkbox" />
           <span class="header-toggle__label">First row contains column headers</span>
         </label>
 
@@ -436,42 +813,70 @@
           <div class="info-box">
             <div class="info-box__icon">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M8 2v8M5 7l3 3 3-3" stroke="var(--brand)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M2 13h12" stroke="var(--brand)" stroke-width="1.3" stroke-linecap="round"/>
+                <path
+                  d="M8 2v8M5 7l3 3 3-3"
+                  stroke="var(--brand)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M2 13h12"
+                  stroke="var(--brand)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
               </svg>
             </div>
             <div>
               <p class="info-box__label">5,000 rows per chunk</p>
-              <p class="info-box__desc">We split your file automatically — no limit on total size</p>
+              <p class="info-box__desc">
+                We split your file automatically — no limit on total size
+              </p>
             </div>
           </div>
           <div class="info-box">
             <div class="info-box__icon">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M2 8h12M9 4l4 4-4 4" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path
+                  d="M2 8h12M9 4l4 4-4 4"
+                  stroke="var(--success)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </div>
             <div>
               <p class="info-box__label">Column mapping</p>
-              <p class="info-box__desc">Map your file columns to table columns — skip anything you don't need</p>
+              <p class="info-box__desc">
+                Map your file columns to table columns — skip anything you don't need
+              </p>
             </div>
           </div>
           <div class="info-box">
             <div class="info-box__icon">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="6" stroke="var(--warning)" stroke-width="1.3"/>
-                <path d="M8 5v3.5M8 10.5v.5" stroke="var(--warning)" stroke-width="1.3" stroke-linecap="round"/>
+                <circle cx="8" cy="8" r="6" stroke="var(--warning)" stroke-width="1.3" />
+                <path
+                  d="M8 5v3.5M8 10.5v.5"
+                  stroke="var(--warning)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
               </svg>
             </div>
             <div>
               <p class="info-box__label">First row = headers</p>
-              <p class="info-box__desc">Your file should have column names in row 1 — we use them for mapping</p>
+              <p class="info-box__desc">
+                Your file should have column names in row 1 — we use them for mapping
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-    <!-- PHASE: mapping -->
+      <!-- PHASE: mapping -->
     {:else if phase === "mapping"}
       <div class="section">
         <div class="section__head">
@@ -510,8 +915,16 @@
               <div class="mapping-row__file-col">
                 <div class="col-icon">
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <rect x="0.5" y="0.5" width="11" height="11" rx="1" stroke="var(--dv-column)" stroke-width="0.9"/>
-                    <path d="M0.5 4h11" stroke="var(--dv-column)" stroke-width="0.9"/>
+                    <rect
+                      x="0.5"
+                      y="0.5"
+                      width="11"
+                      height="11"
+                      rx="1"
+                      stroke="var(--dv-column)"
+                      stroke-width="0.9"
+                    />
+                    <path d="M0.5 4h11" stroke="var(--dv-column)" stroke-width="0.9" />
                   </svg>
                 </div>
                 <span class="mono col-name-text">{header}</span>
@@ -519,14 +932,22 @@
 
               <div class="mapping-row__arrow">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M3 8h10M9 4l4 4-4 4" stroke="var(--text-muted)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path
+                    d="M3 8h10M9 4l4 4-4 4"
+                    stroke="var(--text-muted)"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </div>
 
               <div class="mapping-row__db-col">
                 {#if dbColumns.length > 0}
                   <select
-                    class="col-select {columnMap[header] ? 'col-select--mapped' : 'col-select--skip'}"
+                    class="col-select {columnMap[header]
+                      ? 'col-select--mapped'
+                      : 'col-select--skip'}"
                     bind:value={columnMap[header]}
                   >
                     <option value={null}>— skip this column —</option>
@@ -564,7 +985,13 @@
           <details class="preview-details">
             <summary class="preview-summary">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                <path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path
+                  d="M3 4.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
               Preview first {previewRows.length} rows
             </summary>
@@ -573,7 +1000,7 @@
                 <thead>
                   <tr>
                     {#each parsedHeaders as h (h)}
-                      <th class="{columnMap[h] ? '' : 'th--skipped'}">{h}</th>
+                      <th class={columnMap[h] ? "" : "th--skipped"}>{h}</th>
                     {/each}
                   </tr>
                 </thead>
@@ -581,7 +1008,7 @@
                   {#each previewRows as row, ri (ri)}
                     <tr>
                       {#each parsedHeaders as h, hi (hi)}
-                        <td class="{columnMap[h] ? '' : 'td--skipped'}">
+                        <td class={columnMap[h] ? "" : "td--skipped"}>
                           {#if row[hi]}
                             {row[hi]}
                           {:else}
@@ -603,38 +1030,283 @@
             <span class="stat-pill">{parsedHeaders.length - mappedCount} skipped</span>
             <span class="stat-pill">{fmtNum(totalRowCount)} rows to import</span>
           </div>
-          <button
-            class="btn-import"
-            onclick={startImport}
-            disabled={mappedCount === 0}
-          >
+          <button class="btn-import" onclick={startImport} disabled={mappedCount === 0}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M7 2v8M4 7l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M1 12h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              <path
+                d="M7 2v8M4 7l3 3 3-3"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path d="M1 12h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
             </svg>
             Import {fmtNum(totalRowCount)} rows
           </button>
         </div>
       </div>
 
-    <!-- PHASE: importing -->
+      <!-- PHASE: schema changes required -->
+    {:else if phase === "schema_required"}
+      <div class="section">
+        <div class="section__head">
+          <div class="step-badge step-badge--warn">!</div>
+          <div>
+            <h2 class="section__title">Schema changes required</h2>
+            <p class="section__sub">
+              {importError || "Review and apply the schema changes before uploading chunks."}
+            </p>
+          </div>
+        </div>
+
+        {#if importSchemaState}
+          <SchemaChangeStatePanel response={importSchemaState} title="Import readiness contract" />
+        {/if}
+
+        {#if schemaEpochMetadata}
+          <details class="schema-epoch-metadata">
+            <summary>Cached schema epoch metadata</summary>
+            <pre>{JSON.stringify(schemaEpochMetadata, null, 2)}</pre>
+          </details>
+        {/if}
+
+        {#if Object.keys(missingColumnDefinitions).length > 0}
+          <div class="schema-action-card">
+            <div>
+              <h3 class="schema-action-title">Missing column definitions</h3>
+              <p class="schema-action-sub">
+                Choose definitions for columns the backend marked as required, then register the
+                missing-column migration and rerun readiness.
+              </p>
+            </div>
+            <div class="missing-columns-grid">
+              {#each Object.entries(missingColumnDefinitions) as [column, definition] (column)}
+                <div class="missing-column-row">
+                  <label class="schema-field">
+                    <span>Column</span>
+                    <input class="schema-input mono" value={column} disabled />
+                  </label>
+                  <label class="schema-field">
+                    <span>Type</span>
+                    <input
+                      class="schema-input mono"
+                      value={definition.data_type}
+                      oninput={(event) =>
+                        updateMissingColumnDefinition(column, {
+                          data_type: (event.currentTarget as HTMLInputElement).value || "text",
+                        })}
+                    />
+                  </label>
+                  <label class="schema-field schema-field--check">
+                    <input
+                      type="checkbox"
+                      checked={definition.nullable !== false}
+                      onchange={(event) =>
+                        updateMissingColumnDefinition(column, {
+                          nullable: (event.currentTarget as HTMLInputElement).checked,
+                        })}
+                    />
+                    Nullable
+                  </label>
+                  <label class="schema-field">
+                    <span>Default</span>
+                    <input
+                      class="schema-input mono"
+                      value={definition.default ?? ""}
+                      placeholder="optional"
+                      oninput={(event) =>
+                        updateMissingColumnDefinition(column, {
+                          default: (event.currentTarget as HTMLInputElement).value || null,
+                        })}
+                    />
+                  </label>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if importSchemaState?.required_schema_changes?.length}
+          <div class="schema-offer-list">
+            <h3 class="schema-action-title">Required schema changes</h3>
+            {#each importSchemaState.required_schema_changes as offer, index (`required-${offer.kind}-${index}`)}
+              {@const migrationId = offerMigrationId(offer)}
+              {@const migrationLabel = offerMigrationLabel(offer)}
+              {@const migrationVersion = offerMigrationVersion(offer)}
+              <div class="schema-offer-card schema-offer-card--required">
+                <div class="schema-offer-card__top">
+                  <span class="schema-offer-kind">{offer.kind}</span>
+                  <strong>{migrationLabel ?? "Required migration"}</strong>
+                  {#if migrationId}
+                    <a class="schema-offer-link" href={migrationApplyHref(migrationId)}
+                      >Review/apply migration</a
+                    >
+                  {/if}
+                </div>
+                {#if migrationId || migrationVersion || migrationLabel}
+                  <dl class="migration-identity">
+                    {#if migrationId}
+                      <div>
+                        <dt>Migration</dt>
+                        <dd class="mono">{migrationId}</dd>
+                      </div>
+                    {/if}
+                    {#if migrationVersion}
+                      <div>
+                        <dt>Version</dt>
+                        <dd class="mono">{migrationVersion}</dd>
+                      </div>
+                    {/if}
+                    {#if migrationLabel}
+                      <div>
+                        <dt>Label</dt>
+                        <dd>{migrationLabel}</dd>
+                      </div>
+                    {/if}
+                  </dl>
+                {/if}
+                {#if offer.registration}
+                  <SchemaChangeStatePanel
+                    response={offer.registration}
+                    title="Registered migration"
+                    tone="compact"
+                  />
+                {/if}
+                <details class="schema-offer-details">
+                  <summary>Offer payload</summary>
+                  <pre>{offerDetails(offer)}</pre>
+                </details>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        {#if importSchemaState?.optional_schema_changes?.length}
+          <div class="schema-offer-list">
+            <h3 class="schema-action-title">Optional follow-up suggestions</h3>
+            <p class="schema-action-sub">
+              Optional post-import indexes are treated as follow-up migration suggestions. You can
+              import rows first, then register them after the data lands.
+            </p>
+            {#each importSchemaState.optional_schema_changes as offer, index (`optional-${offer.kind}-${index}`)}
+              {@const migrationId = offerMigrationId(offer)}
+              {@const migrationLabel = offerMigrationLabel(offer)}
+              {@const migrationVersion = offerMigrationVersion(offer)}
+              <div class="schema-offer-card">
+                <div class="schema-offer-card__top">
+                  <span class="schema-offer-kind">{offer.kind}</span>
+                  <strong>{migrationLabel ?? "Optional migration"}</strong>
+                  {#if migrationId}
+                    <a class="schema-offer-link" href={migrationApplyHref(migrationId)}
+                      >Review/apply migration</a
+                    >
+                  {/if}
+                </div>
+                {#if migrationId || migrationVersion || migrationLabel}
+                  <dl class="migration-identity">
+                    {#if migrationId}
+                      <div>
+                        <dt>Migration</dt>
+                        <dd class="mono">{migrationId}</dd>
+                      </div>
+                    {/if}
+                    {#if migrationVersion}
+                      <div>
+                        <dt>Version</dt>
+                        <dd class="mono">{migrationVersion}</dd>
+                      </div>
+                    {/if}
+                    {#if migrationLabel}
+                      <div>
+                        <dt>Label</dt>
+                        <dd>{migrationLabel}</dd>
+                      </div>
+                    {/if}
+                  </dl>
+                {/if}
+                {#if offer.registration}
+                  <SchemaChangeStatePanel
+                    response={offer.registration}
+                    title="Registered migration"
+                    tone="compact"
+                  />
+                {/if}
+                <details class="schema-offer-details">
+                  <summary>Offer payload</summary>
+                  <pre>{offerDetails(offer)}</pre>
+                </details>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="schema-action-bar">
+          <button
+            class="btn-ghost-sm"
+            onclick={() => runSchemaSuggestionAction("missing_columns")}
+            disabled={schemaActionBusy !== null}
+          >
+            {schemaActionBusy === "missing_columns" ? "Registering…" : "Add missing columns"}
+          </button>
+          <button
+            class="btn-ghost-sm"
+            onclick={() => runSchemaSuggestionAction("create_table")}
+            disabled={schemaActionBusy !== null}
+          >
+            {schemaActionBusy === "create_table" ? "Registering…" : "Create import table"}
+          </button>
+          <button
+            class="btn-ghost-sm"
+            onclick={() => runSchemaSuggestionAction("post_indexes")}
+            disabled={schemaActionBusy !== null ||
+              !importSchemaState?.optional_schema_changes?.length}
+          >
+            {schemaActionBusy === "post_indexes" ? "Registering…" : "Add post-import indexes"}
+          </button>
+          <button class="btn-primary" onclick={rerunInit} disabled={schemaActionBusy !== null}>
+            Rerun readiness check
+          </button>
+          <a
+            href="/w/{slug}/connections/{connId}/migrations?tab=active#apply-queue"
+            class="btn-ghost-sm"
+          >
+            Open apply queue
+          </a>
+        </div>
+      </div>
+
+      <!-- PHASE: importing -->
     {:else if phase === "importing"}
       <div class="section">
         <div class="section__head">
           <div class="step-badge">3</div>
           <div>
             <h2 class="section__title">Importing…</h2>
-            <p class="section__sub">Sending data to your database in chunks. Don't close this tab.</p>
+            <p class="section__sub">
+              Sending data to your database in chunks. Don't close this tab.
+            </p>
           </div>
         </div>
+
+        {#if schemaEpochMetadata}
+          <details class="schema-epoch-metadata schema-epoch-metadata--inline">
+            <summary>Readiness epoch cached before chunks</summary>
+            <pre>{JSON.stringify(schemaEpochMetadata, null, 2)}</pre>
+          </details>
+        {/if}
 
         <div class="progress-card">
           <div class="progress-card__top">
             <div class="progress-card__status">
               <div class="import-spinner">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" class="spin">
-                  <circle cx="10" cy="10" r="8" stroke="var(--border)" stroke-width="2"/>
-                  <path d="M10 2a8 8 0 0 1 8 8" stroke="var(--brand)" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="10" cy="10" r="8" stroke="var(--border)" stroke-width="2" />
+                  <path
+                    d="M10 2a8 8 0 0 1 8 8"
+                    stroke="var(--brand)"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
                 </svg>
               </div>
               <span class="progress-label">
@@ -668,14 +1340,27 @@
         </div>
       </div>
 
-    <!-- PHASE: done -->
+      <!-- PHASE: done -->
     {:else if phase === "done"}
       <div class="section">
         <div class="done-card">
           <div class="done-card__icon">
             <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-              <circle cx="18" cy="18" r="16" fill="color-mix(in oklab, var(--success) 10%, transparent)" stroke="color-mix(in oklab, var(--success) 30%, transparent)" stroke-width="1.5"/>
-              <path d="M10 18l6 6 10-12" stroke="var(--success)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle
+                cx="18"
+                cy="18"
+                r="16"
+                fill="color-mix(in oklab, var(--success) 10%, transparent)"
+                stroke="color-mix(in oklab, var(--success) 30%, transparent)"
+                stroke-width="1.5"
+              />
+              <path
+                d="M10 18l6 6 10-12"
+                stroke="var(--success)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </div>
           <div class="done-card__text">
@@ -686,25 +1371,52 @@
             </p>
           </div>
           <div class="done-card__actions">
-            <a
-              href="/w/{slug}/connections/{connId}/tables/{tableName}"
-              class="btn-primary"
-            >
+            <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn-primary">
               View table
             </a>
             <button class="btn-ghost-sm" onclick={reset}>Import another file</button>
           </div>
+          {#if importSchemaState?.optional_schema_changes?.length}
+            <div class="post-import-suggestions">
+              <h3 class="schema-action-title">Post-import index suggestions</h3>
+              <p class="schema-action-sub">
+                The import is complete. Register optional indexes as a follow-up migration if you
+                want the backend-recommended read performance changes.
+              </p>
+              <button
+                class="btn-ghost-sm"
+                onclick={() => runSchemaSuggestionAction("post_indexes")}
+                disabled={schemaActionBusy !== null || !postImportIndexes()?.length}
+              >
+                {schemaActionBusy === "post_indexes"
+                  ? "Registering…"
+                  : "Register post-import indexes"}
+              </button>
+            </div>
+          {/if}
         </div>
       </div>
 
-    <!-- PHASE: error -->
+      <!-- PHASE: error -->
     {:else if phase === "error"}
       <div class="section">
         <div class="error-card">
           <div class="error-card__icon">
             <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-              <circle cx="18" cy="18" r="16" fill="color-mix(in oklab, var(--error) 10%, transparent)" stroke="color-mix(in oklab, var(--error) 30%, transparent)" stroke-width="1.5"/>
-              <path d="M12 12l12 12M24 12L12 24" stroke="var(--error)" stroke-width="2.5" stroke-linecap="round"/>
+              <circle
+                cx="18"
+                cy="18"
+                r="16"
+                fill="color-mix(in oklab, var(--error) 10%, transparent)"
+                stroke="color-mix(in oklab, var(--error) 30%, transparent)"
+                stroke-width="1.5"
+              />
+              <path
+                d="M12 12l12 12M24 12L12 24"
+                stroke="var(--error)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
             </svg>
           </div>
           <div class="error-card__text">
@@ -715,8 +1427,14 @@
                 {fmtNum(rowsInserted)} rows were imported before the error occurred.
               </p>
             {/if}
+            {#if importSchemaState}
+              <SchemaChangeStatePanel response={importSchemaState} title="Import schema contract" />
+            {/if}
           </div>
           <div class="error-card__actions">
+            <button class="btn-ghost-sm" onclick={refreshSchemaAndReset}
+              >Refresh schema and retry</button
+            >
             <button class="btn-ghost-sm" onclick={reset}>Try again</button>
             <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn-primary">
               Back to table
@@ -725,7 +1443,6 @@
         </div>
       </div>
     {/if}
-
   </div>
 </div>
 
@@ -769,9 +1486,16 @@
     flex-shrink: 0;
     transition: all 0.15s;
   }
-  .back-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  .back-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
 
-  .page-header__titles { display: flex; flex-direction: column; gap: 2px; }
+  .page-header__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
 
   .page-header__breadcrumb {
     font-size: 0.75rem;
@@ -910,7 +1634,9 @@
   }
 
   .dropzone:hover::before,
-  .dropzone--active::before { opacity: 1; }
+  .dropzone--active::before {
+    opacity: 1;
+  }
 
   .dropzone:hover,
   .dropzone--active {
@@ -923,10 +1649,17 @@
     pointer-events: none;
   }
 
-  .dropzone__spinner { animation: spin 1s linear infinite; }
+  .dropzone__spinner {
+    animation: spin 1s linear infinite;
+  }
 
-  .dropzone__icon { opacity: 0.5; transition: opacity 0.2s; }
-  .dropzone:hover .dropzone__icon { opacity: 1; }
+  .dropzone__icon {
+    opacity: 0.5;
+    transition: opacity 0.2s;
+  }
+  .dropzone:hover .dropzone__icon {
+    opacity: 1;
+  }
 
   .dropzone__label {
     font-size: 1rem;
@@ -1041,8 +1774,12 @@
     border-bottom: 1px solid var(--border);
     transition: background 0.12s;
   }
-  .mapping-row:last-child { border-bottom: none; }
-  .mapping-row:hover { background: var(--surface-subtle); }
+  .mapping-row:last-child {
+    border-bottom: none;
+  }
+  .mapping-row:hover {
+    background: var(--surface-subtle);
+  }
 
   .mapping-row__file-col {
     display: flex;
@@ -1051,7 +1788,9 @@
     min-width: 0;
   }
 
-  .col-icon { flex-shrink: 0; }
+  .col-icon {
+    flex-shrink: 0;
+  }
 
   .col-name-text {
     font-family: var(--font-mono);
@@ -1062,7 +1801,10 @@
     text-overflow: ellipsis;
   }
 
-  .mapping-row__arrow { flex-shrink: 0; opacity: 0.4; }
+  .mapping-row__arrow {
+    flex-shrink: 0;
+    opacity: 0.4;
+  }
 
   .col-select {
     width: 100%;
@@ -1077,9 +1819,15 @@
     cursor: pointer;
     transition: border-color 0.15s;
   }
-  .col-select:focus { border-color: var(--brand); }
-  .col-select--mapped { border-color: color-mix(in oklab, var(--success) 40%, var(--border)); }
-  .col-select--skip { color: var(--text-muted); }
+  .col-select:focus {
+    border-color: var(--brand);
+  }
+  .col-select--mapped {
+    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+  }
+  .col-select--skip {
+    color: var(--text-muted);
+  }
 
   .col-input {
     width: 100%;
@@ -1093,11 +1841,20 @@
     outline: none;
     transition: border-color 0.15s;
   }
-  .col-input:focus { border-color: var(--brand); }
-  .col-input--mapped { border-color: color-mix(in oklab, var(--success) 40%, var(--border)); }
-  .col-input::placeholder { color: var(--text-muted); font-style: italic; }
+  .col-input:focus {
+    border-color: var(--brand);
+  }
+  .col-input--mapped {
+    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+  }
+  .col-input::placeholder {
+    color: var(--text-muted);
+    font-style: italic;
+  }
 
-  .mapping-row__preview { min-width: 0; }
+  .mapping-row__preview {
+    min-width: 0;
+  }
 
   .preview-val {
     font-family: var(--font-mono);
@@ -1126,8 +1883,12 @@
     list-style: none;
     user-select: none;
   }
-  .preview-summary::-webkit-details-marker { display: none; }
-  .preview-summary:hover { color: var(--brand-hover); }
+  .preview-summary::-webkit-details-marker {
+    display: none;
+  }
+  .preview-summary:hover {
+    color: var(--brand-hover);
+  }
 
   .preview-table-wrap {
     overflow-x: auto;
@@ -1160,12 +1921,22 @@
     white-space: nowrap;
   }
 
-  .preview-table tr:last-child td { border-bottom: none; }
+  .preview-table tr:last-child td {
+    border-bottom: none;
+  }
 
-  .th--skipped { opacity: 0.4; text-decoration: line-through; }
-  .td--skipped { opacity: 0.3; }
+  .th--skipped {
+    opacity: 0.4;
+    text-decoration: line-through;
+  }
+  .td--skipped {
+    opacity: 0.3;
+  }
 
-  .null-val { color: var(--text-muted); font-style: italic; }
+  .null-val {
+    color: var(--text-muted);
+    font-style: italic;
+  }
 
   /* ── Mapping actions ── */
   .mapping-actions {
@@ -1212,14 +1983,20 @@
     border: none;
     border-radius: var(--radius-lg);
     cursor: pointer;
-    transition: background 0.15s, box-shadow 0.15s;
+    transition:
+      background 0.15s,
+      box-shadow 0.15s;
     box-shadow: 0 2px 10px color-mix(in oklab, var(--brand) 30%, transparent);
   }
   .btn-import:hover:not(:disabled) {
     background: var(--brand-hover);
     box-shadow: 0 4px 16px color-mix(in oklab, var(--brand) 40%, transparent);
   }
-  .btn-import:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+  .btn-import:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
 
   /* ── Progress card ── */
   .progress-card {
@@ -1244,7 +2021,9 @@
     gap: 0.75rem;
   }
 
-  .import-spinner { flex-shrink: 0; }
+  .import-spinner {
+    flex-shrink: 0;
+  }
 
   .progress-label {
     font-size: 0.9375rem;
@@ -1264,7 +2043,9 @@
     font-family: var(--font-sans);
     transition: background 0.15s;
   }
-  .btn-cancel-import:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+  .btn-cancel-import:hover {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+  }
 
   .progress-bar-wrap {
     display: flex;
@@ -1283,7 +2064,11 @@
 
   .progress-bar__fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--brand), color-mix(in oklab, var(--brand) 70%, var(--success)));
+    background: linear-gradient(
+      90deg,
+      var(--brand),
+      color-mix(in oklab, var(--brand) 70%, var(--success))
+    );
     border-radius: 999px;
     transition: width 0.4s var(--ease-out);
     position: relative;
@@ -1294,13 +2079,17 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
     animation: shimmer-progress 1.5s ease-in-out infinite;
   }
 
   @keyframes shimmer-progress {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(200%); }
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(200%);
+    }
   }
 
   .progress-pct {
@@ -1330,7 +2119,9 @@
     gap: 3px;
     border-right: 1px solid var(--border);
   }
-  .prog-stat:last-child { border-right: none; }
+  .prog-stat:last-child {
+    border-right: none;
+  }
 
   .prog-stat__val {
     font-family: var(--font-mono);
@@ -1446,7 +2237,9 @@
     font-family: var(--font-sans);
     transition: background 0.15s;
   }
-  .btn-primary:hover { background: var(--brand-hover); }
+  .btn-primary:hover {
+    background: var(--brand-hover);
+  }
 
   .btn-ghost-sm {
     padding: 0.4375rem 0.875rem;
@@ -1459,24 +2252,268 @@
     font-family: var(--font-sans);
     transition: border-color 0.15s;
   }
-  .btn-ghost-sm:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .btn-ghost-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .step-badge--warn {
+    color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 12%, transparent);
+    border-color: color-mix(in oklab, var(--warning) 35%, var(--border));
+  }
+
+  .schema-action-card,
+  .schema-offer-list,
+  .schema-epoch-metadata,
+  .post-import-suggestions {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-subtle);
+  }
+
+  .schema-epoch-metadata summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 650;
+  }
+
+  .schema-epoch-metadata pre {
+    overflow: auto;
+    max-height: 12rem;
+    margin: 0.625rem 0 0;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    line-height: 1.45;
+  }
+
+  .schema-epoch-metadata--inline {
+    margin-bottom: 1rem;
+  }
+
+  .schema-action-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 0.92rem;
+    font-weight: 700;
+  }
+
+  .schema-action-sub {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .missing-columns-grid {
+    display: grid;
+    gap: 0.625rem;
+  }
+
+  .missing-column-row {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1.2fr) minmax(8rem, 0.8fr) auto minmax(8rem, 1fr);
+    gap: 0.625rem;
+    align-items: end;
+    padding: 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .schema-field {
+    display: grid;
+    gap: 0.25rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .schema-field--check {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: 0.4rem;
+    color: var(--text-secondary);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  .schema-input {
+    min-height: 2rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+  }
+
+  .schema-offer-card {
+    display: grid;
+    gap: 0.625rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .schema-offer-card--required {
+    border-color: color-mix(in oklab, var(--warning) 35%, var(--border));
+  }
+
+  .schema-offer-card__top,
+  .schema-action-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+  }
+
+  .schema-offer-kind {
+    padding: 0.125rem 0.45rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+  }
+
+  .schema-offer-link {
+    color: var(--brand);
+    font-size: 0.8125rem;
+    font-weight: 650;
+    text-decoration: none;
+  }
+
+  .schema-offer-link:hover {
+    text-decoration: underline;
+  }
+
+  .migration-identity {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.625rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+  }
+
+  .migration-identity div {
+    min-width: 0;
+  }
+
+  .migration-identity dt {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .migration-identity dd {
+    overflow-wrap: anywhere;
+    margin: 0.125rem 0 0;
+    color: var(--text-primary);
+    font-size: 0.78rem;
+  }
+
+  .schema-offer-details {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .schema-offer-details summary {
+    cursor: pointer;
+    font-weight: 650;
+  }
+
+  .schema-offer-details pre {
+    overflow: auto;
+    max-height: 14rem;
+    margin: 0.5rem 0 0;
+    padding: 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    line-height: 1.45;
+  }
+
+  .schema-action-bar {
+    margin-top: 1rem;
+  }
 
   /* ── Utils ── */
-  .mono { font-family: var(--font-mono); }
-  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .mono {
+    font-family: var(--font-mono);
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes scale-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes scale-in {
+    from {
+      transform: scale(0.96);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
 
   /* ── Responsive ── */
   @media (max-width: 640px) {
-    .import-page { padding: 1rem 1rem 3rem; }
-    .info-grid { grid-template-columns: 1fr; }
-    .mapping-table__head { grid-template-columns: 1fr 1fr; }
-    .mapping-row { grid-template-columns: 1fr 1fr; }
-    .mapping-row__arrow, .mapping-row__preview { display: none; }
-    .progress-stats { grid-template-columns: 1fr; }
-    .prog-stat { border-right: none; border-bottom: 1px solid var(--border); }
-    .prog-stat:last-child { border-bottom: none; }
+    .import-page {
+      padding: 1rem 1rem 3rem;
+    }
+    .info-grid {
+      grid-template-columns: 1fr;
+    }
+    .mapping-table__head {
+      grid-template-columns: 1fr 1fr;
+    }
+    .mapping-row {
+      grid-template-columns: 1fr 1fr;
+    }
+    .mapping-row__arrow,
+    .mapping-row__preview {
+      display: none;
+    }
+    .progress-stats,
+    .missing-column-row {
+      grid-template-columns: 1fr;
+    }
+    .prog-stat {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .prog-stat:last-child {
+      border-bottom: none;
+    }
   }
 </style>

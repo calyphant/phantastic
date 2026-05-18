@@ -4,6 +4,7 @@
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { BackupRecord, BackupRestorePhase1Result, BackupRestorePhase2Result, Connection } from "$lib/api";
@@ -50,6 +51,20 @@
     ["builder", "team", "mega_team", "enterprise"].includes(user?.tier ?? "")
   );
 
+
+  function restoreContract(result: BackupRestorePhase2Result): Record<string, unknown> {
+    return {
+      status: "applied",
+      code: "backup_restore_completed",
+      message: `Restored ${result.restored_tables.length} table${result.restored_tables.length === 1 ? "" : "s"}.`,
+      migration_id: result.restore_migration_id,
+      migration_version: result.schema_version,
+      migration_label: "Backup restore",
+      affected_objects: result.restored_tables.map((table) => ({ type: "table", name: table, operation: "restore" })),
+      warnings: result.audit_warning ? [{ code: "audit_warning", message: "Restore completed with an audit warning." }] : [],
+      applied: true,
+    };
+  }
 
   function applyScopedError(status: number | undefined, fallback: string): string {
     const scoped = workspaceScopedStatusMessage(status);
@@ -687,6 +702,10 @@
                   <span>Migration recorded</span>
                 {/if}
               </div>
+              <SchemaChangeStatePanel
+                response={restoreContract(phase2Result)}
+                title="Backup restore contract"
+              />
             {/if}
             <button class="btn-outline" onclick={goToBackups}>Done</button>
           </div>

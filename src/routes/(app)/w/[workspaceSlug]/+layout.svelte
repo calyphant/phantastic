@@ -93,6 +93,35 @@
       onEvent: (event) => {
         if (event.event === "schema_changed" && currentPath.includes("/connections")) {
           toast.info("Schema updated", `${event.object_name} changed`);
+          window.dispatchEvent(new CustomEvent("calyphant:schema_changed", { detail: event }));
+        }
+
+        if (event.event === "table_schema_epoch_changed") {
+          window.dispatchEvent(
+            new CustomEvent("calyphant:table_schema_epoch_changed", { detail: event })
+          );
+        }
+
+        if (event.event === "policy_metadata_refresh_required") {
+          window.dispatchEvent(
+            new CustomEvent("calyphant:policy_metadata_refresh_required", { detail: event })
+          );
+        }
+
+        if (event.event === "connection_capabilities_changed") {
+          window.dispatchEvent(
+            new CustomEvent("calyphant:connection_capabilities_changed", { detail: event })
+          );
+        }
+
+        if (
+          event.event === "migration_registered" ||
+          event.event === "migration_apply_started" ||
+          event.event === "migration_applied" ||
+          event.event === "migration_failed" ||
+          event.event === "migration_rolled_back"
+        ) {
+          window.dispatchEvent(new CustomEvent("calyphant:migration_lifecycle", { detail: event }));
         }
       },
     });
@@ -164,7 +193,12 @@
   >
     <!-- Workspace header -->
     <div class="ws-sidebar__header">
-      <a href="/workspaces" class="ws-back-link" data-tooltip="All workspaces" aria-label="All workspaces">
+      <a
+        href="/workspaces"
+        class="ws-back-link"
+        data-tooltip="All workspaces"
+        aria-label="All workspaces"
+      >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
             d="M9 2L4 7l5 5"
@@ -306,6 +340,7 @@
 </div>
 
 <Toaster />
+
 <style>
   .ws-shell {
     display: flex;
