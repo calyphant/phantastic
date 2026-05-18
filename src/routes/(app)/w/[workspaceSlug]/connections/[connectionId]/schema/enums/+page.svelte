@@ -32,7 +32,7 @@
     PendingSchemaChange,
     SchemaEpochsResponse,
     SchemaOperationFields,
-    SqlPreviewResponse,
+    VisualMigrationContractResponse,
   } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -49,7 +49,7 @@
     values: string[];
   }
 
-  type EnumMutationResult = ApiResult<SqlPreviewResponse>;
+  type EnumMutationResult = ApiResult<VisualMigrationContractResponse>;
 
   let enums = $state<EnumType[]>([]);
   let total = $state(0);
@@ -57,7 +57,7 @@
   let search = $state("");
   let schemaEpochs = $state<SchemaEpochsResponse | null>(null);
   let lastMutationTitle = $state("");
-  let lastMutationResponse = $state<SqlPreviewResponse | null>(null);
+  let lastMutationResponse = $state<VisualMigrationContractResponse | null>(null);
   let pendingChanges = $state<PendingSchemaChange[]>([]);
   let applyStatusState = $state<ApplyLeaseState | null>(null);
   let applyStatusTimer: ReturnType<typeof setInterval> | null = null;
@@ -132,7 +132,7 @@
     const stale = staleSchemaResponseFromFailure(result);
     if (!stale) return false;
     lastMutationTitle = "Schema refresh needed";
-    lastMutationResponse = stale as SqlPreviewResponse;
+    lastMutationResponse = stale as VisualMigrationContractResponse;
     toast.warning("Schema refresh needed", stale.message ?? "Refresh enum metadata and try again.");
     load();
     return true;
