@@ -2,31 +2,36 @@ import type { ApiClient } from "../client";
 import type {
   ApiFailure,
   ApiResult,
-  BackupRecord,
+  BackupCreateRequest,
+  BackupCreateResponse,
+  BackupDiffRequest,
+  BackupDownloadResponse,
+  BackupFailureKind,
+  BackupListResponse,
   BackupRestoreJob,
+  BackupRestoreRequest,
   BackupSchedule,
+  BackupScheduleRequest,
+  BackupValidationResult,
   SchemaDiffResult,
 } from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
+}
 
 export class BackupsApi {
   constructor(private client: ApiClient) {}
 
-  list(connectionId: string): Promise<ApiResult<{ backups: BackupRecord[] }>> {
-    return this.client.request(`/backups/${connectionId}`);
+  list(connectionId: string): Promise<ApiResult<BackupListResponse>> {
+    return this.client.request(`/backups/${pathPart(connectionId)}`);
   }
 
   create(
     connectionId: string,
-    body: { label: string; format: "calyph" | "sql"; schema_only?: boolean }
-  ) {
-    return this.client.request<{
-      id: string;
-      status: "pending";
-      size_bytes: null;
-      part_count: number;
-      schema_version: string | null;
-      schema_order_index: number | null;
-    }>(`/backups/${connectionId}`, {
+    body: BackupCreateRequest
+  ): Promise<ApiResult<BackupCreateResponse>> {
+    return this.client.request<BackupCreateResponse>(`/backups/${pathPart(connectionId)}`, {
       method: "POST",
       body,
       expectedStatuses: [202],
@@ -37,80 +42,92 @@ export class BackupsApi {
   restore(
     connectionId: string,
     backupId: string,
-    body: {
-      strategy: "skip" | "overwrite" | "review" | null;
-      restore_session_id?: string;
-      per_row_overrides?: Record<string, unknown> | null;
-    }
-  ) {
-    return this.client.request<BackupRestoreJob>(`/backups/${connectionId}/${backupId}/restore`, {
-      method: "POST",
-      body,
-      expectedStatuses: [202],
-      successLevelByStatus: { 202: "info" },
-    });
+    body: BackupRestoreRequest
+  ): Promise<ApiResult<BackupRestoreJob>> {
+    return this.client.request<BackupRestoreJob>(
+      `/backups/${pathPart(connectionId)}/${pathPart(backupId)}/restore`,
+      {
+        method: "POST",
+        body,
+        expectedStatuses: [202],
+        successLevelByStatus: { 202: "info" },
+      }
+    );
   }
 
-  restoreStatus(jobId: string) {
-    return this.client.request<BackupRestoreJob>(`/backups/restore/${jobId}/status`);
+  restoreStatus(jobId: string): Promise<ApiResult<BackupRestoreJob>> {
+    return this.client.request<BackupRestoreJob>(`/backups/restore/${pathPart(jobId)}/status`);
   }
 
-  download(connectionId: string, backupId: string, part = 1) {
-    return this.client.request<{
-      url: string;
-      expires_in: number;
-      part: number;
-      total_parts: number;
-    }>(`/backups/${connectionId}/${backupId}/download`, { query: { part } });
+  download(
+    connectionId: string,
+    backupId: string,
+    part = 1
+  ): Promise<ApiResult<BackupDownloadResponse>> {
+    return this.client.request<BackupDownloadResponse>(
+      `/backups/${pathPart(connectionId)}/${pathPart(backupId)}/download`,
+      { query: { part: Math.max(1, Math.trunc(part)) } }
+    );
   }
 
-  diff(connectionId: string, body: { backup_a_id: string; backup_b_id: string }) {
-    return this.client.request<SchemaDiffResult>(`/backups/${connectionId}/diff`, {
+  diff(connectionId: string, body: BackupDiffRequest): Promise<ApiResult<SchemaDiffResult>> {
+    return this.client.request<SchemaDiffResult>(`/backups/${pathPart(connectionId)}/diff`, {
       method: "POST",
       body,
     });
   }
 
   delete(connectionId: string, backupId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/backups/${connectionId}/${backupId}`, {
+    return this.client.request(`/backups/${pathPart(connectionId)}/${pathPart(backupId)}`, {
       method: "DELETE",
       responseType: "void",
     });
   }
 
-  schedule(
-    connectionId: string,
-    body: { cron: string; label_template: string; format: "calyph" | "sql"; schema_only?: boolean }
-  ) {
-    return this.client.request<BackupSchedule>(`/backups/${connectionId}/schedule`, {
+  schedule(connectionId: string, body: BackupScheduleRequest): Promise<ApiResult<BackupSchedule>> {
+    return this.client.request<BackupSchedule>(`/backups/${pathPart(connectionId)}/schedule`, {
       method: "POST",
       body,
       expectedStatuses: [201],
     });
   }
 
-  getSchedule(connectionId: string) {
-    return this.client.request<BackupSchedule>(`/backups/${connectionId}/schedule`);
+  getSchedule(connectionId: string): Promise<ApiResult<BackupSchedule>> {
+    return this.client.request<BackupSchedule>(`/backups/${pathPart(connectionId)}/schedule`);
   }
 
   deleteSchedule(connectionId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/backups/${connectionId}/schedule`, {
+    return this.client.request(`/backups/${pathPart(connectionId)}/schedule`, {
       method: "DELETE",
       responseType: "void",
     });
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "invalid_request"
-    | "storage_limit"
-    | "concurrent_backup"
-    | "concurrent_job_limit"
-    | "tier_forbidden"
-    | "not_found"
-    | "unknown" {
-    if (failure.meta.status === 400) return "invalid_request";
+  validateCreateInput(input: BackupCreateRequest): BackupValidationResult {
+    const errors: string[] = [];
+    if (!input.label.trim()) errors.push("label is required.");
+    if (input.format !== "calyph" && input.format !== "sql") {
+      errors.push("format must be 'calyph' or 'sql'.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  validateRestoreInput(input: BackupRestoreRequest): BackupValidationResult {
+    const errors: string[] = [];
+    const strategy = input.strategy;
+    if (
+      strategy !== null &&
+      strategy !== "skip" &&
+      strategy !== "overwrite" &&
+      strategy !== "review"
+    ) {
+      errors.push("strategy must be null, 'skip', 'overwrite', or 'review'.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(failure: ApiFailure): BackupFailureKind {
+    if (failure.meta.status === 400 || failure.meta.status === 422) return "invalid_request";
     if (failure.meta.status === 402) return "storage_limit";
     if (failure.meta.status === 403) return "tier_forbidden";
     if (failure.meta.status === 404) return "not_found";

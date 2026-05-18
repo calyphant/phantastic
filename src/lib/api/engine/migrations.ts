@@ -1,39 +1,51 @@
+import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import type {
   ApiFailure,
   ApiResult,
-  HttpMigrationGeneratedBy,
+  ManualMigrationCreateRequest,
   Migration,
+  MigrationApplyRequest,
   MigrationApplyStatusResponse,
   MigrationConflictReport,
+  MigrationCreateRequest,
+  MigrationExportResponse,
+  MigrationFailureKind,
+  MigrationInputValidationResult,
+  MigrationListQuery,
+  MigrationResolveRequest,
   MigrationStatusLabel,
   MigrationTimelineState,
+  MigrationValidateRequest,
   MigrationValidationResponse,
 } from "../types";
 
-export interface MigrationListQuery {
-  applied?: boolean;
-  limit?: number;
-  offset?: number;
+export type {
+  ManualMigrationCreateRequest,
+  MigrationApplyRequest,
+  MigrationCreateRequest,
+  MigrationExportResponse,
+  MigrationFailureKind,
+  MigrationInputValidationResult,
+  MigrationListQuery,
+  MigrationResolveRequest,
+} from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
 }
 
-export interface MigrationResolveInput {
-  strategy: "accept" | "rebase" | "skip" | "squash";
-  target_migration_id?: string | null;
-}
-
-export interface HttpMigrationCreateInput {
-  label: string;
-  up_sql: string;
-  down_sql?: string;
-  generated_by?: HttpMigrationGeneratedBy;
-}
-
-export type ManualMigrationCreateInput = Omit<HttpMigrationCreateInput, "generated_by">;
-
-export interface ValidationResult {
-  valid: boolean;
-  errors: string[];
+function queryRecord(
+  query?: MigrationListQuery
+):
+  | Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>
+  | undefined {
+  return query as
+    | Record<
+        string,
+        string | number | boolean | Array<string | number | boolean> | null | undefined
+      >
+    | undefined;
 }
 
 export class MigrationsApi {
@@ -41,55 +53,53 @@ export class MigrationsApi {
 
   list(connectionId: string, query?: MigrationListQuery): Promise<ApiResult<Migration[]>> {
     const normalizedQuery = this.normalizeListQuery(query);
-    return this.client.request(`/migrations/${connectionId}`, {
-      query: normalizedQuery as
-        | Record<
-            string,
-            string | number | boolean | Array<string | number | boolean> | null | undefined
-          >
-        | undefined,
+    return this.client.request(`/migrations/${pathPart(connectionId)}`, {
+      query: queryRecord(normalizedQuery),
     });
   }
 
   conflicts(connectionId: string): Promise<ApiResult<MigrationConflictReport>> {
-    return this.client.request(`/migrations/${connectionId}/conflicts`);
+    return this.client.request(`/migrations/${pathPart(connectionId)}/conflicts`);
   }
 
   applyStatus(connectionId: string): Promise<ApiResult<MigrationApplyStatusResponse>> {
-    return this.client.request(`/migrations/${connectionId}/apply-status`);
+    return this.client.request(`/migrations/${pathPart(connectionId)}/apply-status`);
   }
 
   validate(
     connectionId: string,
-    body: { up_sql: string }
+    body: MigrationValidateRequest
   ): Promise<ApiResult<MigrationValidationResponse>> {
-    return this.client.request(`/migrations/${connectionId}/validate`, {
+    return this.client.request(`/migrations/${pathPart(connectionId)}/validate`, {
       method: "POST",
-      body,
+      body: stripLegacySaveAsMigration(body),
     });
   }
 
-  create(connectionId: string, body: HttpMigrationCreateInput): Promise<ApiResult<Migration>> {
-    return this.client.request(`/migrations/${connectionId}`, {
+  create(connectionId: string, body: MigrationCreateRequest): Promise<ApiResult<Migration>> {
+    return this.client.request(`/migrations/${pathPart(connectionId)}`, {
       method: "POST",
-      body,
+      body: stripLegacySaveAsMigration(body),
       expectedStatuses: [201],
     });
   }
 
   createManual(
     connectionId: string,
-    body: ManualMigrationCreateInput
+    body: ManualMigrationCreateRequest
   ): Promise<ApiResult<Migration>> {
-    return this.create(connectionId, { ...body, generated_by: "manual" });
+    return this.create(connectionId, {
+      ...stripLegacySaveAsMigration(body),
+      generated_by: "manual",
+    });
   }
 
   get(connectionId: string, migrationId: string): Promise<ApiResult<Migration>> {
-    return this.client.request(`/migrations/${connectionId}/${migrationId}`);
+    return this.client.request(`/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}`);
   }
 
   delete(connectionId: string, migrationId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/migrations/${connectionId}/${migrationId}`, {
+    return this.client.request(`/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}`, {
       method: "DELETE",
       responseType: "void",
       expectedStatuses: [204],
@@ -99,61 +109,82 @@ export class MigrationsApi {
   apply<T = Migration>(
     connectionId: string,
     migrationId: string,
-    force_apply = false
+    body: MigrationApplyRequest = { force_apply: false }
   ): Promise<ApiResult<T>> {
-    return this.client.request(`/migrations/${connectionId}/${migrationId}/apply`, {
-      method: "POST",
-      body: { force_apply },
-    });
+    return this.client.request(
+      `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/apply`,
+      {
+        method: "POST",
+        body: stripLegacySaveAsMigration(body),
+      }
+    );
   }
 
   rollback(connectionId: string, migrationId: string): Promise<ApiResult<Migration>> {
-    return this.client.request(`/migrations/${connectionId}/${migrationId}/rollback`, {
-      method: "POST",
-    });
+    return this.client.request(
+      `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/rollback`,
+      {
+        method: "POST",
+      }
+    );
   }
 
   resolve(
     connectionId: string,
     migrationId: string,
-    body: MigrationResolveInput
+    body: MigrationResolveRequest
   ): Promise<ApiResult<Migration>> {
-    return this.client.request(`/migrations/${connectionId}/${migrationId}/resolve`, {
-      method: "POST",
-      body,
-    });
+    return this.client.request(
+      `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/resolve`,
+      {
+        method: "POST",
+        body: stripLegacySaveAsMigration(body),
+      }
+    );
   }
 
-  applyAll<T = Migration[]>(connectionId: string, force_apply = false): Promise<ApiResult<T>> {
-    return this.client.request(`/migrations/${connectionId}/apply-all`, {
-      method: "POST",
-      body: { force_apply },
-    });
-  }
-
-  export(
+  applyAll<T = Migration[]>(
     connectionId: string,
-    migrationId: string
-  ): Promise<ApiResult<{ filename: string; content: string }>> {
-    return this.client.request(`/migrations/${connectionId}/${migrationId}/export`);
+    body: MigrationApplyRequest = { force_apply: false }
+  ): Promise<ApiResult<T>> {
+    return this.client.request(`/migrations/${pathPart(connectionId)}/apply-all`, {
+      method: "POST",
+      body: stripLegacySaveAsMigration(body),
+    });
   }
 
-  validateListQuery(query?: MigrationListQuery): ValidationResult {
+  export(connectionId: string, migrationId: string): Promise<ApiResult<MigrationExportResponse>> {
+    return this.client.request(
+      `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/export`
+    );
+  }
+
+  validateListQuery(query?: MigrationListQuery): MigrationInputValidationResult {
     const errors: string[] = [];
     if (!query) return { valid: true, errors };
 
-    if (query.limit != null && (query.limit < 1 || query.limit > 500)) {
-      errors.push("limit must be between 1 and 500.");
+    if (
+      query.limit != null &&
+      (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 500)
+    ) {
+      errors.push("limit must be an integer between 1 and 500.");
     }
 
-    if (query.offset != null && query.offset < 0) {
-      errors.push("offset must be zero or greater.");
+    if (query.offset != null && (!Number.isInteger(query.offset) || query.offset < 0)) {
+      errors.push("offset must be an integer greater than or equal to zero.");
     }
 
     return { valid: errors.length === 0, errors };
   }
 
-  validateResolveInput(input: MigrationResolveInput): ValidationResult {
+  validateCreateInput(input: MigrationCreateRequest): MigrationInputValidationResult {
+    const errors: string[] = [];
+    if (!input.label.trim()) errors.push("label is required.");
+    if (!input.up_sql.trim()) errors.push("up_sql is required.");
+    return { valid: errors.length === 0, errors };
+  }
+
+  validateResolveInput(input: MigrationResolveRequest): MigrationInputValidationResult {
     const errors: string[] = [];
     const requiresTarget = input.strategy === "rebase" || input.strategy === "squash";
 
@@ -168,25 +199,44 @@ export class MigrationsApi {
     return { valid: errors.length === 0, errors };
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "insufficient_privileges"
-    | "conflict_blocking"
-    | "syntax_invalid"
-    | "already_applied"
-    | "rollback_not_allowed"
-    | "not_found"
-    | "execution_failed"
-    | "invalid_request"
-    | "unknown" {
+  validateApplyInput(input: MigrationApplyRequest): MigrationInputValidationResult {
+    const errors: string[] = [];
+
+    if (input.force_apply === true && !input.force_reason?.trim()) {
+      errors.push("force_reason is required when force_apply is true.");
+    }
+
+    if (input.confirmed === true && !input.confirm_token?.trim()) {
+      errors.push("confirm_token is required when confirmed is true.");
+    }
+
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(failure: ApiFailure): MigrationFailureKind {
     if (failure.meta.status === 404) return "not_found";
     if (failure.meta.status === 403) return "insufficient_privileges";
+    if (failure.meta.status === 429) return "rate_limited";
     if (failure.meta.status === 500) return "execution_failed";
 
-    if (failure.meta.status === 400) {
+    if (failure.meta.status === 400 || failure.meta.status === 409 || failure.meta.status === 422) {
       const message =
         `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+      if (message.includes("apply lease") || message.includes("currently applying")) {
+        return "apply_lease_active";
+      }
+      if (
+        message.includes("parent") ||
+        message.includes("out of order") ||
+        message.includes("predecessor")
+      ) {
+        return "apply_order_blocked";
+      }
+      if (message.includes("confirm_token") || message.includes("requires confirmation")) {
+        return "requires_confirmation";
+      }
+      if (message.includes("stale_schema") || message.includes("schema epoch"))
+        return "stale_schema";
       if (message.includes("conflict")) return "conflict_blocking";
       if (message.includes("syntax")) return "syntax_invalid";
       if (message.includes("already applied")) return "already_applied";
@@ -249,8 +299,9 @@ export class MigrationsApi {
     if (!query) return undefined;
 
     const normalized: MigrationListQuery = { ...query };
-    if (normalized.limit != null) normalized.limit = Math.min(Math.max(normalized.limit, 1), 500);
-    if (normalized.offset != null) normalized.offset = Math.max(normalized.offset, 0);
+    if (normalized.limit != null)
+      normalized.limit = Math.min(Math.max(Math.trunc(normalized.limit), 1), 500);
+    if (normalized.offset != null) normalized.offset = Math.max(Math.trunc(normalized.offset), 0);
     return normalized;
   }
 }

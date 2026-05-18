@@ -1,55 +1,105 @@
 import type { ApiClient } from "../client";
-import type { ApiFailure, PlatformNotification } from "../types";
+import type {
+  ApiFailure,
+  NotificationArchiveResponse,
+  NotificationMarkReadResponse,
+  NotificationPinQuery,
+  NotificationPinResponse,
+  NotificationRestoreResponse,
+  NotificationsFailureKind,
+  NotificationsListQuery,
+  NotificationsListResponse,
+  NotificationsUnreadCountResponse,
+  NotificationsValidationResult,
+} from "../types";
+
+export type {
+  NotificationArchiveResponse,
+  NotificationMarkReadResponse,
+  NotificationPinQuery,
+  NotificationPinResponse,
+  NotificationRestoreResponse,
+  NotificationsFailureKind,
+  NotificationsListQuery,
+  NotificationsListResponse,
+  NotificationsUnreadCountResponse,
+  NotificationsValidationResult,
+  PlatformNotification,
+} from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
+}
+
+type ApiQueryParams = Record<
+  string,
+  string | number | boolean | Array<string | number | boolean> | null | undefined
+>;
+
+function apiQueryParams<T extends object>(query: T | undefined): ApiQueryParams | undefined {
+  return query as ApiQueryParams | undefined;
+}
 
 export class NotificationsApi {
   constructor(private client: ApiClient) {}
 
-  list(query?: {
-    unread_only?: boolean;
-    include_deleted?: boolean;
-    limit?: number;
-    offset?: number;
-  }) {
-    return this.client.request<PlatformNotification[]>("/notifications", { query });
+  list(query?: NotificationsListQuery) {
+    return this.client.request<NotificationsListResponse>("/notifications", {
+      query: apiQueryParams(query),
+    });
   }
+
   unreadCount() {
-    return this.client.request<{ unread: number }>("/notifications/unread-count");
+    return this.client.request<NotificationsUnreadCountResponse>("/notifications/unread-count");
   }
+
   markRead(notificationId: string) {
-    return this.client.request<{ read: true }>(`/notifications/${notificationId}/read`, {
-      method: "PATCH",
-    });
+    return this.client.request<NotificationMarkReadResponse>(
+      `/notifications/${pathPart(notificationId)}/read`,
+      {
+        method: "PATCH",
+      }
+    );
   }
+
   pin(notificationId: string, pin_state: boolean) {
-    return this.client.request<{ is_pinned: boolean }>(`/notifications/${notificationId}/pin`, {
-      method: "PATCH",
-      query: { pin_state },
-    });
+    const query: NotificationPinQuery = { pin_state };
+    return this.client.request<NotificationPinResponse>(
+      `/notifications/${pathPart(notificationId)}/pin`,
+      {
+        method: "PATCH",
+        query: apiQueryParams(query),
+      }
+    );
   }
+
   archive(notificationId: string) {
-    return this.client.request<{ archived: true }>(`/notifications/${notificationId}`, {
-      method: "DELETE",
-    });
+    return this.client.request<NotificationArchiveResponse>(
+      `/notifications/${pathPart(notificationId)}`,
+      {
+        method: "DELETE",
+      }
+    );
   }
+
   restore(notificationId: string) {
-    return this.client.request<{ restored: true }>(`/notifications/${notificationId}/restore`, {
-      method: "PATCH",
-    });
+    return this.client.request<NotificationRestoreResponse>(
+      `/notifications/${pathPart(notificationId)}/restore`,
+      {
+        method: "PATCH",
+      }
+    );
   }
+
   hardDelete(notificationId: string) {
-    return this.client.request<void>(`/notifications/${notificationId}/hard`, {
+    return this.client.request<void>(`/notifications/${pathPart(notificationId)}/hard`, {
       method: "DELETE",
       responseType: "void",
       expectedStatuses: [204],
     });
   }
 
-  validateListQuery(query?: {
-    unread_only?: boolean;
-    include_deleted?: boolean;
-    limit?: number;
-    offset?: number;
-  }): { valid: boolean; errors: string[] } {
+  validateListQuery(query?: NotificationsListQuery): NotificationsValidationResult {
     const errors: string[] = [];
     if (!query) return { valid: true, errors };
     if (query.limit != null && query.limit < 1) {
@@ -61,9 +111,7 @@ export class NotificationsApi {
     return { valid: errors.length === 0, errors };
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ): "not_found" | "validation_error" | "unauthenticated" | "rate_limited" | "unknown" {
+  classifyFailure(failure: ApiFailure): NotificationsFailureKind {
     if (failure.meta.status === 401) return "unauthenticated";
     if (failure.meta.status === 404) return "not_found";
     if (failure.meta.status === 429) return "rate_limited";

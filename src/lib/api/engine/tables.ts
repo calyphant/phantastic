@@ -1,77 +1,116 @@
+import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
-export type {
-  ImportInitRequest,
-  ImportInitResponse,
-  ImportInitStatus,
-  ImportSchemaChangeOffer,
-} from "../types";
 import { readSseStream } from "../ai/stream";
-import { analyzeBlobDownload, type BlobDownloadAnalysis } from "./export";
+import { analyzeBlobDownload } from "./export";
 import type {
   ApiError,
   ApiFailure,
   ApiResult,
-  CreateTableRequest,
-  ImportInitResponse,
+  BlobDownloadAnalysis,
   ImportInitRequest,
-  RowLockHolder,
+  ImportInitResponse,
   RowWriteEpochFields,
-  SchemaChangeCompatibilityFields,
-  SchemaChangeResult,
-  SchemaPolicyCreateRequest,
-  SseChunkEvent,
-  TableInfo,
+  TableAddImportMissingColumnsRequest,
+  TableAddPostImportIndexesRequest,
+  TableAddSchemaColumnRequest,
+  TableAddSchemaIndexRequest,
+  TableAddSchemaPolicyRequest,
+  TableAddSchemaUniqueConstraintRequest,
+  TableBulkDeleteRequest,
+  TableBulkDeleteResponse,
+  TableBulkUpdateRequest,
+  TableBulkUpdateResponse,
+  TableClaimLockResponse,
+  TableCreateImportTableRequest,
+  TableDeleteRowQuery,
+  TableDeleteRowResponse,
+  TableExportQuery,
+  TableFailureKind,
+  TableImportChunkRequest,
+  TableImportChunkResponse,
+  TableInsertRowRequest,
+  TablePrimaryKeyQuery,
+  TablePrimaryKeyResponse,
+  TableQueryRequest,
+  TableReleaseLockResponse,
+  TableRenewLockResponse,
+  TableRowData,
+  TableRowMutationResponse,
   TableRowsResponse,
+  TableSchemaQuery,
+  TableStreamOptions,
+  TableStreamResult,
+  TableUndoRowResponse,
+  TableUpdateRowRequest,
+  TableValidationResult,
+  TablesListResponse,
+  TableLocksResponse,
+  SchemaChangeResult,
 } from "../types";
 
-export type TableFilterOperator =
-  | "eq"
-  | "neq"
-  | "gt"
-  | "gte"
-  | "lt"
-  | "lte"
-  | "like"
-  | "ilike"
-  | "is_null"
-  | "is_not_null"
-  | "in";
+export type {
+  SchemaChangeCompatibilityFields,
+  ImportInitRequest,
+  ImportInitResponse,
+  ImportInitStatus,
+  ImportSchemaChangeOffer,
+  TableAddImportMissingColumnsRequest,
+  TableAddPostImportIndexesRequest,
+  TableAddSchemaColumnRequest,
+  TableAddSchemaIndexRequest,
+  TableAddSchemaPolicyRequest,
+  TableAddSchemaUniqueConstraintRequest,
+  TableBulkDeleteRequest,
+  TableBulkDeleteResponse,
+  TableBulkUpdateRequest,
+  TableBulkUpdateResponse,
+  TableClaimLockResponse,
+  TableCreateImportTableRequest,
+  TableDeleteRowQuery,
+  TableDeleteRowResponse,
+  TableExportQuery,
+  TableFailureKind,
+  TableFilterOperator,
+  TableImportChunkRequest,
+  TableImportChunkResponse,
+  TableInsertRowRequest,
+  TablePrimaryKeyQuery,
+  TablePrimaryKeyResponse,
+  TableQueryRequest,
+  TableReleaseLockResponse,
+  TableRenewLockResponse,
+  TableRowData,
+  TableRowMutationResponse,
+  TableRowsResponse,
+  TableSchemaQuery,
+  TableSchemaShortcutOptions,
+  TableStreamOptions,
+  TableStreamResult,
+  TableUndoRowResponse,
+  TableUpdateRowRequest,
+  TableValidationResult,
+  TablesListResponse,
+  TableLocksResponse,
+} from "../types";
 
-export type TableSchemaShortcutOptions = SchemaChangeCompatibilityFields & {
-  migration_label?: string | null;
-  schema_name?: string;
-};
-
-export interface TableQueryRequest {
-  filters?: Array<{
-    column: string;
-    operator: TableFilterOperator;
-    value?: unknown;
-  }>;
-  sort?: Array<{ column: string; direction?: "asc" | "desc" }>;
-  limit?: number;
-  offset?: number;
-  columns?: string[] | null;
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
 }
 
-export interface TableStreamOptions {
-  signal?: AbortSignal;
-  headers?: HeadersInit;
-}
+type ApiQueryParams = Record<
+  string,
+  string | number | boolean | Array<string | number | boolean> | null | undefined
+>;
 
-export interface TableStreamSuccess {
-  ok: true;
-  stream: AsyncGenerator<SseChunkEvent>;
-  response: Response;
+function apiQueryParams<T extends object>(query: T | undefined): ApiQueryParams | undefined {
+  return query as ApiQueryParams | undefined;
 }
-
-export type TableStreamResult = TableStreamSuccess | ApiFailure;
 
 export class TablesApi {
   constructor(private client: ApiClient) {}
 
-  list(connectionId: string, schema_name = "public"): Promise<ApiResult<{ tables: TableInfo[] }>> {
-    return this.client.request(`/tables/${connectionId}`, { query: { schema_name } });
+  list(connectionId: string, schema_name = "public"): Promise<ApiResult<TablesListResponse>> {
+    return this.client.request(`/tables/${pathPart(connectionId)}`, { query: { schema_name } });
   }
 
   queryRows(
@@ -81,19 +120,22 @@ export class TablesApi {
     schema_name = "public"
   ) {
     return this.client.request<TableRowsResponse>(
-      `/tables/${connectionId}/${tableName}/rows/query`,
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/query`,
       {
         method: "POST",
         query: { schema_name },
-        body,
+        body: stripLegacySaveAsMigration(body),
       }
     );
   }
 
   streamRows(connectionId: string, tableName: string, schema_name = "public") {
-    return this.client.requestRaw(`/tables/${connectionId}/${tableName}/stream`, {
-      query: { schema_name },
-    });
+    return this.client.requestRaw(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/stream`,
+      {
+        query: { schema_name },
+      }
+    );
   }
 
   async streamRowEvents(
@@ -102,11 +144,14 @@ export class TablesApi {
     schema_name = "public",
     options: TableStreamOptions = {}
   ): Promise<TableStreamResult> {
-    const response = await this.client.requestRaw(`/tables/${connectionId}/${tableName}/stream`, {
-      query: { schema_name },
-      signal: options.signal,
-      headers: options.headers,
-    });
+    const response = await this.client.requestRaw(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/stream`,
+      {
+        query: { schema_name },
+        signal: options.signal,
+        headers: options.headers,
+      }
+    );
 
     const meta = {
       status: response.status,
@@ -152,24 +197,27 @@ export class TablesApi {
 
     return {
       ok: true,
+      level: "success",
       stream: readSseStream(response.body),
       response,
+      meta,
     };
   }
 
   insertRow(
     connectionId: string,
     tableName: string,
-    data: Record<string, unknown>,
-    query?: { schema_name?: string },
+    data: TableRowData,
+    query?: TableSchemaQuery,
     epochFields?: RowWriteEpochFields
   ) {
-    return this.client.request<Record<string, unknown>>(
-      `/tables/${connectionId}/${tableName}/rows`,
+    const body: TableInsertRowRequest = { data, ...epochFields };
+    return this.client.request<TableRowMutationResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows`,
       {
         method: "POST",
-        query,
-        body: { data, ...epochFields },
+        query: apiQueryParams(query),
+        body: stripLegacySaveAsMigration(body),
         expectedStatuses: [201],
       }
     );
@@ -179,281 +227,186 @@ export class TablesApi {
     connectionId: string,
     tableName: string,
     pkValue: string,
-    body: {
-      data: Record<string, unknown>;
-      row_version?: Record<string, unknown>;
-    } & RowWriteEpochFields,
-    query?: { schema_name?: string; pk_column?: string }
+    body: TableUpdateRowRequest,
+    query?: TablePrimaryKeyQuery
   ) {
-    return this.client.request<Record<string, unknown>>(
-      `/tables/${connectionId}/${tableName}/rows/${pkValue}`,
-      { method: "PATCH", query, body }
+    return this.client.request<TableRowMutationResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/${pathPart(pkValue)}`,
+      { method: "PATCH", query: apiQueryParams(query), body }
     );
   }
 
-  deleteRow(
-    connectionId: string,
-    tableName: string,
-    pkValue: string,
-    query?: { schema_name?: string; pk_column?: string; confirmed?: boolean; cascade?: boolean }
-  ) {
-    return this.client.request<
-      | {
-          confirmed: false;
-          row: Record<string, unknown>;
-          message: string;
-        }
-      | {
-          confirmed: true;
-          deleted: boolean;
-          row: Record<string, unknown>;
-        }
-    >(`/tables/${connectionId}/${tableName}/rows/${pkValue}`, {
-      method: "DELETE",
-      query,
-    });
+  deleteRow(connectionId: string, tableName: string, pkValue: string, query?: TableDeleteRowQuery) {
+    return this.client.request<TableDeleteRowResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/${pathPart(pkValue)}`,
+      {
+        method: "DELETE",
+        query: apiQueryParams(query),
+      }
+    );
   }
 
-  bulkDelete(
-    connectionId: string,
-    tableName: string,
-    body: { pk_column: string; pk_values: string[]; confirmed?: boolean; cascade?: boolean }
-  ) {
-    return this.client.request<
-      | { confirmed: false; would_delete: number; sample_pks: string[]; message: string }
-      | { confirmed: true; deleted: number }
-    >(`/tables/${connectionId}/${tableName}/rows/bulk-delete`, {
-      method: "POST",
-      body,
-    });
+  bulkDelete(connectionId: string, tableName: string, body: TableBulkDeleteRequest) {
+    return this.client.request<TableBulkDeleteResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/bulk-delete`,
+      {
+        method: "POST",
+        body: stripLegacySaveAsMigration(body),
+      }
+    );
   }
 
-  bulkUpdate(
-    connectionId: string,
-    tableName: string,
-    body: {
-      pk_column: string;
-      rows: Record<string, unknown>[];
-      confirmed?: boolean;
-    } & RowWriteEpochFields
-  ) {
-    return this.client.request<
-      | {
-          confirmed: false;
-          preview: Array<{
-            pk: string;
-            status: "would_update" | "not_found" | "locked" | "stale";
-            current: Record<string, unknown>;
-            proposed: Record<string, unknown>;
-            changes: Record<string, { from: unknown; to: unknown }>;
-            lock_holder: RowLockHolder | null;
-            stale_conflicts: Array<{ column: string; expected: unknown; actual: unknown }>;
-          }>;
-          summary: { would_update: number; not_found: number; locked: number; stale: number };
-        }
-      | {
-          updated: number;
-          results: Array<{ pk: string; status: "updated" | "not_found" }>;
-        }
-    >(`/tables/${connectionId}/${tableName}/rows/bulk-update`, {
-      method: "POST",
-      body,
-    });
+  bulkUpdate(connectionId: string, tableName: string, body: TableBulkUpdateRequest) {
+    return this.client.request<TableBulkUpdateResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/bulk-update`,
+      {
+        method: "POST",
+        body: stripLegacySaveAsMigration(body),
+      }
+    );
   }
 
-  undoRow(
-    connectionId: string,
-    tableName: string,
-    pkValue: string,
-    query?: { schema_name?: string; pk_column?: string }
-  ) {
-    return this.client.request<{
-      undone: boolean;
-      pk_column: string;
-      pk_value: string;
-      table: string;
-      schema: string;
-      restored_row: Record<string, unknown>;
-    }>(`/tables/${connectionId}/${tableName}/rows/${pkValue}/undo`, {
-      method: "POST",
-      query,
-    });
+  undoRow(connectionId: string, tableName: string, pkValue: string, query?: TablePrimaryKeyQuery) {
+    return this.client.request<TableUndoRowResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/${pathPart(pkValue)}/undo`,
+      {
+        method: "POST",
+        query: apiQueryParams(query),
+      }
+    );
   }
 
   primaryKey(connectionId: string, tableName: string, schema_name = "public") {
-    return this.client.request<{ pk_column: string; columns: string[] }>(
-      `/tables/${connectionId}/${tableName}/pk`,
+    return this.client.request<TablePrimaryKeyResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/pk`,
       { query: { schema_name } }
     );
   }
 
   claimLock(connectionId: string, tableName: string, pkValue: string, schema_name = "public") {
-    return this.client.request<{
-      conflict: boolean;
-      holder: RowLockHolder;
-      lock_key: string;
-      ttl: number;
-      redis_available: boolean;
-    }>(`/tables/${connectionId}/${tableName}/rows/${pkValue}/lock`, {
-      method: "POST",
-      query: { schema_name },
-    });
+    return this.client.request<TableClaimLockResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/${pathPart(pkValue)}/lock`,
+      {
+        method: "POST",
+        query: { schema_name },
+      }
+    );
   }
 
   renewLock(connectionId: string, tableName: string, pkValue: string, schema_name = "public") {
-    return this.client.request<{ renewed: boolean }>(
-      `/tables/${connectionId}/${tableName}/rows/${pkValue}/lock`,
+    return this.client.request<TableRenewLockResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/${pathPart(pkValue)}/lock`,
       { method: "PUT", query: { schema_name } }
     );
   }
 
   releaseLock(connectionId: string, tableName: string, pkValue: string, schema_name = "public") {
-    return this.client.request<{ released: boolean }>(
-      `/tables/${connectionId}/${tableName}/rows/${pkValue}/lock`,
+    return this.client.request<TableReleaseLockResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/${pathPart(pkValue)}/lock`,
       { method: "DELETE", query: { schema_name } }
     );
   }
 
   listLocks(connectionId: string, tableName: string, schema_name = "public") {
-    return this.client.request<{ locks: Array<RowLockHolder & { pk_value: string }> }>(
-      `/tables/${connectionId}/${tableName}/locks`,
+    return this.client.request<TableLocksResponse>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/locks`,
       { query: { schema_name } }
     );
   }
 
-  addSchemaColumn(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaShortcutOptions & { column: CreateTableRequest["columns"][number] }
-  ) {
+  addSchemaColumn(connectionId: string, tableName: string, body: TableAddSchemaColumnRequest) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/${tableName}/schema/columns`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/columns`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
-  addSchemaIndex(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaShortcutOptions & { index: NonNullable<CreateTableRequest["indexes"]>[number] }
-  ) {
+  addSchemaIndex(connectionId: string, tableName: string, body: TableAddSchemaIndexRequest) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/${tableName}/schema/indexes`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/indexes`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   addSchemaUniqueConstraint(
     connectionId: string,
     tableName: string,
-    body: TableSchemaShortcutOptions & {
-      constraint: NonNullable<CreateTableRequest["unique_constraints"]>[number];
-    }
+    body: TableAddSchemaUniqueConstraintRequest
   ) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/${tableName}/schema/constraints/unique`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/constraints/unique`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
-  addSchemaPolicy(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaShortcutOptions & { policy: SchemaPolicyCreateRequest["policy"] }
-  ) {
+  addSchemaPolicy(connectionId: string, tableName: string, body: TableAddSchemaPolicyRequest) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/${tableName}/schema/policies`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/policies`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
-  addImportMissingColumns(
-    connectionId: string,
-    body: SchemaChangeCompatibilityFields & {
-      table_name: string;
-      schema_name?: string;
-      columns: CreateTableRequest["columns"];
-      migration_label?: string | null;
-    }
-  ) {
+  addImportMissingColumns(connectionId: string, body: TableAddImportMissingColumnsRequest) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/import/schema/add-missing-columns`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/import/schema/add-missing-columns`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
-  createImportTable(
-    connectionId: string,
-    body: SchemaChangeCompatibilityFields & CreateTableRequest
-  ) {
+  createImportTable(connectionId: string, body: TableCreateImportTableRequest) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/import/schema/create-table`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/import/schema/create-table`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
-  addPostImportIndexes(
-    connectionId: string,
-    body: SchemaChangeCompatibilityFields & {
-      table_name: string;
-      schema_name?: string;
-      indexes?: CreateTableRequest["indexes"];
-      post_import_indexes?: CreateTableRequest["indexes"];
-      migration_label?: string | null;
-    }
-  ) {
+  addPostImportIndexes(connectionId: string, body: TableAddPostImportIndexesRequest) {
     return this.client.request<SchemaChangeResult>(
-      `/tables/${connectionId}/import/schema/add-post-import-indexes`,
-      { method: "POST", body }
+      `/tables/${pathPart(connectionId)}/import/schema/add-post-import-indexes`,
+      { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   initImport(connectionId: string, body: ImportInitRequest) {
-    return this.client.request<ImportInitResponse>(`/tables/${connectionId}/import/init`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  importChunk(
-    connectionId: string,
-    body: {
-      import_session_id: string;
-      chunk_index: number;
-      rows: Record<string, unknown>[];
-    } & RowWriteEpochFields
-  ) {
-    return this.client.request<{ chunk_index: number; inserted: number; status: "accepted" }>(
-      `/tables/${connectionId}/import/chunk`,
+    return this.client.request<ImportInitResponse>(
+      `/tables/${pathPart(connectionId)}/import/init`,
       {
         method: "POST",
-        body,
+        body: stripLegacySaveAsMigration(body),
+      }
+    );
+  }
+
+  importChunk(connectionId: string, body: TableImportChunkRequest) {
+    return this.client.request<TableImportChunkResponse>(
+      `/tables/${pathPart(connectionId)}/import/chunk`,
+      {
+        method: "POST",
+        body: stripLegacySaveAsMigration(body),
         expectedStatuses: [202],
         successLevelByStatus: { 202: "info" },
       }
     );
   }
 
-  exportCsv(
-    connectionId: string,
-    tableName: string,
-    query?: { schema_name?: string; limit?: number }
-  ) {
-    return this.client.request<Blob>(`/tables/${connectionId}/${tableName}/export/csv`, {
-      responseType: "blob",
-      query,
-    });
+  exportCsv(connectionId: string, tableName: string, query?: TableExportQuery) {
+    return this.client.request<Blob>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/export/csv`,
+      {
+        responseType: "blob",
+        query: apiQueryParams(query),
+      }
+    );
   }
 
-  exportJson(
-    connectionId: string,
-    tableName: string,
-    query?: { schema_name?: string; limit?: number }
-  ) {
-    return this.client.request<Blob>(`/tables/${connectionId}/${tableName}/export/json`, {
-      responseType: "blob",
-      query,
-    });
+  exportJson(connectionId: string, tableName: string, query?: TableExportQuery) {
+    return this.client.request<Blob>(
+      `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/export/json`,
+      {
+        responseType: "blob",
+        query: apiQueryParams(query),
+      }
+    );
   }
 
   analyzeCsvExport(result: ApiResult<Blob>, fallbackName: string): BlobDownloadAnalysis {
@@ -466,10 +419,7 @@ export class TablesApi {
     });
   }
 
-  validateIdentifier(
-    value: string,
-    fieldName = "identifier"
-  ): { valid: boolean; errors: string[] } {
+  validateIdentifier(value: string, fieldName = "identifier"): TableValidationResult {
     const valid = /^[a-zA-Z0-9_]+$/.test(value);
     return {
       valid,
@@ -477,7 +427,7 @@ export class TablesApi {
     };
   }
 
-  validateQueryRowsInput(body: TableQueryRequest): { valid: boolean; errors: string[] } {
+  validateQueryRowsInput(body: TableQueryRequest): TableValidationResult {
     const errors: string[] = [];
     for (const [index, filter] of (body.filters ?? []).entries()) {
       if (filter.operator === "in" && !Array.isArray(filter.value)) {
@@ -487,10 +437,9 @@ export class TablesApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateBulkDeleteInput(input: { pk_values: string[]; confirmed?: boolean }): {
-    valid: boolean;
-    errors: string[];
-  } {
+  validateBulkDeleteInput(
+    input: Pick<TableBulkDeleteRequest, "pk_values" | "confirmed">
+  ): TableValidationResult {
     const errors: string[] = [];
     if (input.pk_values.length > 1000) {
       errors.push("pk_values cannot exceed 1000 entries.");
@@ -501,10 +450,9 @@ export class TablesApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateBulkUpdateInput(input: { rows: Record<string, unknown>[]; confirmed?: boolean }): {
-    valid: boolean;
-    errors: string[];
-  } {
+  validateBulkUpdateInput(
+    input: Pick<TableBulkUpdateRequest, "rows" | "confirmed">
+  ): TableValidationResult {
     const errors: string[] = [];
     if (input.rows.length > 500) {
       errors.push("rows cannot exceed 500 entries.");
@@ -515,18 +463,7 @@ export class TablesApi {
     return { valid: errors.length === 0, errors };
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "not_found"
-    | "locked"
-    | "stale"
-    | "conflict"
-    | "validation_error"
-    | "rate_limited"
-    | "tier_limited"
-    | "insufficient_privileges"
-    | "unknown" {
+  classifyFailure(failure: ApiFailure): TableFailureKind {
     if (failure.meta.status === 404) return "not_found";
     if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
     if (failure.meta.status === 429) return "rate_limited";

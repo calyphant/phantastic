@@ -43,6 +43,14 @@ When changing frontend behavior, verify all relevant dependencies and surfaces:
 
 Do not create a UI affordance unless the backing state, API behavior, error handling, and verification path are also complete.
 
+## No Legacy Compatibility Debt
+
+When tightening API/domain contracts, do not keep legacy aliases, overloads, or compatibility shims just to preserve old call shapes. Update every in-repo caller in the touched dependency chain to the new explicit contract during the same change. If compatibility with an external/backend wire shape is unavoidable, isolate it at the narrow wire boundary and do not expose it as a preferred frontend API.
+
+### Temporary Migration Shim: `stripLegacySaveAsMigration`
+
+`stripLegacySaveAsMigration` exists only as temporary cleanup debt from the migration-contract transition. Do not add new callers, re-export it as a public pattern, or build abstractions/features/tests that depend on it. When touching any schema-changing dependency chain that still sends `save_as_migration`, remove that legacy field from the caller and types, use `apply_mode` instead, and delete the shim once the remaining in-repo callers are gone.
+
 ## Skills Directory
 
 Before starting work, inspect and use relevant skills in `.agents/` and `.agents/skills/`. If a `.agent/` directory exists, inspect it too. Follow any applicable skill instructions for the current task.

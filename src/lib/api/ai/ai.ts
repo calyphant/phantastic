@@ -1,18 +1,25 @@
 import { readSseStream } from "./stream";
+import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import type {
+  AiExplainRequest,
+  AiGenerateSqlRequest,
+  AiOptimizeRequest,
+  AiOptimizeResponse,
+  AiQuotaResponse,
   AiSqlMigrationRequest,
+  AiStatusResponse,
   AiStreamEvent,
   AiStreamOptions,
   AiStreamResult,
   AiStructuredSchemaChangeRequest,
+  AiTaskRequest,
+  AiTaskResponse,
+  AiTaskStreamOptions,
   ApiError,
   ResponseMeta,
   SchemaChangeResult,
   SseChunkEvent,
-  AiTaskRequest,
-  AiTaskResponse,
-  AiTaskStreamOptions,
 } from "../types";
 
 function hasType(event: SseChunkEvent): event is Extract<SseChunkEvent, { type: string }> {
@@ -31,82 +38,86 @@ const RECOMMENDED_SSE_HEADERS = [
   { key: "content-encoding", expected: "none" },
 ] as const;
 
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function apiErrorFromUnknown(value: unknown, fallback: string): ApiError {
+  if (isRecord(value)) {
+    const error = typeof value.error === "string" ? value.error : fallback;
+    const code = typeof value.code === "string" ? value.code : "HTTP_ERROR";
+    return { ...value, error, code } as ApiError;
+  }
+
+  return { error: fallback, code: "HTTP_ERROR" };
+}
+
 export class AiApi {
   constructor(private client: ApiClient) {}
 
   status() {
-    return this.client.request<{
-      available: boolean;
-      default_model: string;
-      thinking_model: string;
-    }>("/ai/status");
+    return this.client.request<AiStatusResponse>("/ai/status");
   }
+
   quota() {
-    return this.client.request<{
-      tier: string;
-      daily_limit: number;
-      used_today: number;
-      remaining: number;
-      unlimited: boolean;
-      resets_at: string;
-    }>("/ai/quota");
+    return this.client.request<AiQuotaResponse>("/ai/quota");
   }
 
   schemaChange(connectionId: string, body: AiStructuredSchemaChangeRequest) {
-    return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/schema-change`, {
+    return this.client.request<SchemaChangeResult>(`/ai/${pathPart(connectionId)}/schema-change`, {
       method: "POST",
-      body,
+      body: stripLegacySaveAsMigration(body),
     });
   }
 
   acceptSqlMigration(connectionId: string, body: AiSqlMigrationRequest) {
-    return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/sql/migration`, {
+    return this.client.request<SchemaChangeResult>(`/ai/${pathPart(connectionId)}/sql/migration`, {
       method: "POST",
-      body,
+      body: stripLegacySaveAsMigration(body),
       expectedStatuses: [201, 200, 202],
     });
   }
 
-  generateSql(
-    connectionId: string,
-    body: { natural_language: string; use_thinking_model?: boolean }
-  ) {
-    return this.client.requestRaw(`/ai/${connectionId}/sql`, { method: "POST", body });
+  generateSql(connectionId: string, body: AiGenerateSqlRequest) {
+    return this.client.requestRaw(`/ai/${pathPart(connectionId)}/sql`, { method: "POST", body });
   }
 
   generateSqlStream(
     connectionId: string,
-    body: { natural_language: string; use_thinking_model?: boolean },
+    body: AiGenerateSqlRequest,
     options: AiStreamOptions = {}
   ): Promise<AiStreamResult> {
-    return this.aiStream(`/ai/${connectionId}/sql`, body, options);
+    return this.aiStream(`/ai/${pathPart(connectionId)}/sql`, body, options);
   }
 
-  explain(connectionId: string, body: { sql: string; use_thinking_model?: boolean }) {
-    return this.client.requestRaw(`/ai/${connectionId}/explain`, { method: "POST", body });
+  explain(connectionId: string, body: AiExplainRequest) {
+    return this.client.requestRaw(`/ai/${pathPart(connectionId)}/explain`, {
+      method: "POST",
+      body,
+    });
   }
 
   explainStream(
     connectionId: string,
-    body: { sql: string; use_thinking_model?: boolean },
+    body: AiExplainRequest,
     options: AiStreamOptions = {}
   ): Promise<AiStreamResult> {
-    return this.aiStream(`/ai/${connectionId}/explain`, body, options);
+    return this.aiStream(`/ai/${pathPart(connectionId)}/explain`, body, options);
   }
 
-  optimize(connectionId: string, body: { sql: string; use_thinking_model?: boolean }) {
-    return this.client.request<{
-      suggestions: {
-        indexes: string[];
-        rewrites: Array<{ original: string; improved: string; reason: string }>;
-        warnings: string[];
-      };
-      model_used: string;
-    }>(`/ai/${connectionId}/optimize`, { method: "POST", body });
+  optimize(connectionId: string, body: AiOptimizeRequest) {
+    return this.client.request<AiOptimizeResponse>(`/ai/${pathPart(connectionId)}/optimize`, {
+      method: "POST",
+      body,
+    });
   }
 
   task(connectionId: string, body: AiTaskRequest) {
-    return this.client.request<AiTaskResponse>(`/ai/${connectionId}/task`, {
+    return this.client.request<AiTaskResponse>(`/ai/${pathPart(connectionId)}/task`, {
       method: "POST",
       body,
     });
@@ -134,7 +145,7 @@ export class AiApi {
       });
     }
 
-    return this.aiStream(`/ai/${connectionId}/task`, body, options);
+    return this.aiStream(`/ai/${pathPart(connectionId)}/task`, body, options);
   }
 
   private async aiStream(
@@ -142,12 +153,37 @@ export class AiApi {
     body: unknown,
     options: AiStreamOptions
   ): Promise<AiStreamResult> {
-    const response = await this.client.requestRaw(path, {
-      method: "POST",
-      body,
-      headers: options.headers,
-      signal: options.signal,
-    });
+    let response: Response;
+    try {
+      response = await this.client.requestRaw(path, {
+        method: "POST",
+        body,
+        headers: options.headers,
+        signal: options.signal,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "AI stream transport failed";
+      const aborted =
+        options.signal?.aborted ||
+        (error instanceof DOMException && error.name === "AbortError") ||
+        /abort/i.test(message);
+      if (aborted) options.onAbort?.("Stream aborted by caller.");
+      return {
+        ok: false,
+        level: "error",
+        error: {
+          error: message,
+          code: aborted ? "ABORTED" : "TRANSPORT_ERROR",
+          detail: { cause: aborted ? "aborted" : "network_or_timeout" },
+        },
+        meta: {
+          status: 0,
+          contentType: null,
+          headers: new Headers(),
+        },
+      };
+    }
+
     const meta = this.toMeta(response);
 
     if (!response.ok) {
@@ -291,13 +327,16 @@ export class AiApi {
     const rateLimitDetail = this.extractRateLimitDetail(meta.headers);
 
     try {
-      const parsed = (await response.json()) as ApiError;
+      const parsed = apiErrorFromUnknown(
+        await response.json(),
+        response.statusText || "Request failed"
+      );
       if (response.status === 429) {
         return {
           ...parsed,
           code: parsed.code || "RATE_LIMITED",
           detail: {
-            ...(typeof parsed.detail === "object" && parsed.detail ? parsed.detail : {}),
+            ...(isRecord(parsed.detail) ? parsed.detail : {}),
             ...(rateLimitDetail ?? {}),
           },
         };

@@ -590,12 +590,21 @@
     disabling = true;
     startApplyStatusPolling();
 
-    const r = await api.engine.extensions.disable(connId, disableTarget.name, disableCascade, {
-      apply_mode: "now",
+    const disableInput = {
+      cascade: disableCascade,
+      apply_mode: "now" as const,
       confirmed: Boolean(confirmToken),
       confirm_token: confirmToken ?? null,
       migration_label: `Disable extension ${disableTarget.name}`,
-    });
+    };
+    const v = api.engine.extensions.validateDisableInput(disableTarget.name, disableInput);
+    if (!v.valid) {
+      toast.error("Invalid input", v.errors.join(", "));
+      disabling = false;
+      return;
+    }
+
+    const r = await api.engine.extensions.disable(connId, disableTarget.name, disableInput);
 
     await handleExtensionMutation("disable", disableTarget, r);
     disabling = false;

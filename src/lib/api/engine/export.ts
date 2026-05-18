@@ -1,27 +1,22 @@
-import type { ApiResult } from "../types";
+import type {
+  ApiResult,
+  BlobDownloadAnalysis,
+  BlobDownloadOptions,
+  ExportStatsHeaders,
+} from "../types";
 
-export interface ExportStatsHeaders {
-  database?: string;
-  tables?: number;
-  views?: number;
-  matViews?: number;
-  enums?: number;
-}
+export type { BlobDownloadAnalysis, BlobDownloadOptions, ExportStatsHeaders } from "../types";
 
-export interface BlobDownloadAnalysis {
-  ok: boolean;
-  filename: string;
-  usedFallbackFilename: boolean;
-  contentType?: string | null;
-  expectedContentTypes?: string[];
-  warnings: string[];
-  stats?: ExportStatsHeaders;
-  requestId?: string;
-}
+const DEFAULT_DOWNLOAD_FILENAME = "download";
 
-export interface BlobDownloadOptions {
-  expectedContentTypes?: string[];
-  appendAnchorToDom?: boolean;
+function normalizeFilename(value: string | undefined, fallbackName: string): string {
+  const candidate = (value ?? fallbackName).trim() || DEFAULT_DOWNLOAD_FILENAME;
+  return Array.from(candidate)
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      return code <= 31 || code === 127 || char === "/" || char === "\\" ? "_" : char;
+    })
+    .join("");
 }
 
 function extractFilenameFromContentDisposition(
@@ -64,6 +59,11 @@ function parseExportStats(headers: Headers): ExportStatsHeaders | undefined {
   return hasValue ? stats : undefined;
 }
 
+function contentTypeMatches(contentType: string | null | undefined, expected: string[]): boolean {
+  const normalized = (contentType ?? "").toLowerCase();
+  return expected.some((candidate) => normalized.includes(candidate.toLowerCase()));
+}
+
 export function analyzeBlobDownload(
   result: ApiResult<Blob>,
   fallbackName: string,
@@ -80,21 +80,15 @@ export function analyzeBlobDownload(
     warnings.push("Missing Content-Disposition filename; fallback filename used.");
   }
 
-  if (result.ok && expected && expected.length > 0) {
-    const normalized = (contentType ?? "").toLowerCase();
-    const matchesExpected = expected.some((candidate) =>
-      normalized.includes(candidate.toLowerCase())
+  if (result.ok && expected && expected.length > 0 && !contentTypeMatches(contentType, expected)) {
+    warnings.push(
+      `Unexpected content type '${contentType ?? "unknown"}'; expected one of: ${expected.join(", ")}.`
     );
-    if (!matchesExpected) {
-      warnings.push(
-        `Unexpected content type '${contentType ?? "unknown"}'; expected one of: ${expected.join(", ")}.`
-      );
-    }
   }
 
   return {
     ok: result.ok,
-    filename: filename ?? fallbackName,
+    filename: normalizeFilename(filename, fallbackName),
     usedFallbackFilename: !filename,
     contentType,
     expectedContentTypes: expected,
@@ -108,14 +102,18 @@ export async function downloadBlob(
   result: ApiResult<Blob>,
   fallbackName: string,
   options: BlobDownloadOptions = {}
-) {
+): Promise<ApiResult<Blob>> {
   const analysis = analyzeBlobDownload(result, fallbackName, options);
-  if (!result.ok) return result;
+  if (!result.ok) {
+    options.onAnalysis?.(analysis);
+    return result;
+  }
 
   if (typeof document === "undefined") {
     analysis.warnings.push(
       "Document is unavailable; download cannot be initiated in this runtime."
     );
+    options.onAnalysis?.(analysis);
     return result;
   }
 
@@ -132,6 +130,7 @@ export async function downloadBlob(
     anchor.click();
   }
 
+  options.onAnalysis?.(analysis);
   setTimeout(() => URL.revokeObjectURL(href), 0);
   return result;
 }
