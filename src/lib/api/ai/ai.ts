@@ -1,5 +1,4 @@
 import { readSseStream } from "./stream";
-import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import type {
   AiExplainRequest,
@@ -70,14 +69,14 @@ export class AiApi {
   schemaChange(connectionId: string, body: AiStructuredSchemaChangeRequest) {
     return this.client.request<SchemaChangeResult>(`/ai/${pathPart(connectionId)}/schema-change`, {
       method: "POST",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
     });
   }
 
   acceptSqlMigration(connectionId: string, body: AiSqlMigrationRequest) {
     return this.client.request<SchemaChangeResult>(`/ai/${pathPart(connectionId)}/sql/migration`, {
       method: "POST",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
       expectedStatuses: [201, 200, 202],
     });
   }

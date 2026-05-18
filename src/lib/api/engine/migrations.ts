@@ -1,4 +1,3 @@
-import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import type {
   ApiFailure,
@@ -72,14 +71,14 @@ export class MigrationsApi {
   ): Promise<ApiResult<MigrationValidationResponse>> {
     return this.client.request(`/migrations/${pathPart(connectionId)}/validate`, {
       method: "POST",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
     });
   }
 
   create(connectionId: string, body: MigrationCreateRequest): Promise<ApiResult<Migration>> {
     return this.client.request(`/migrations/${pathPart(connectionId)}`, {
       method: "POST",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
       expectedStatuses: [201],
     });
   }
@@ -89,7 +88,7 @@ export class MigrationsApi {
     body: ManualMigrationCreateRequest
   ): Promise<ApiResult<Migration>> {
     return this.create(connectionId, {
-      ...stripLegacySaveAsMigration(body),
+      ...(body),
       generated_by: "manual",
     });
   }
@@ -115,7 +114,7 @@ export class MigrationsApi {
       `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/apply`,
       {
         method: "POST",
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
       }
     );
   }
@@ -138,7 +137,7 @@ export class MigrationsApi {
       `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/resolve`,
       {
         method: "POST",
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
       }
     );
   }
@@ -149,7 +148,7 @@ export class MigrationsApi {
   ): Promise<ApiResult<T>> {
     return this.client.request(`/migrations/${pathPart(connectionId)}/apply-all`, {
       method: "POST",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
     });
   }
 

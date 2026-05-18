@@ -545,7 +545,6 @@
             ? ("pending" as const)
             : undefined,
       dry_run: mode === "preview",
-      save_as_migration: mode === "migration" ? true : undefined,
       migration_label: mode === "migration" ? migrationLabel?.trim() || null : null,
     };
   }

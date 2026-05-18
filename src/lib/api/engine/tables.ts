@@ -1,4 +1,3 @@
-import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import { readSseStream } from "../ai/stream";
 import { analyzeBlobDownload } from "./export";
@@ -124,7 +123,7 @@ export class TablesApi {
       {
         method: "POST",
         query: { schema_name },
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
       }
     );
   }
@@ -217,7 +216,7 @@ export class TablesApi {
       {
         method: "POST",
         query: apiQueryParams(query),
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
         expectedStatuses: [201],
       }
     );
@@ -251,7 +250,7 @@ export class TablesApi {
       `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/bulk-delete`,
       {
         method: "POST",
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
       }
     );
   }
@@ -261,7 +260,7 @@ export class TablesApi {
       `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/rows/bulk-update`,
       {
         method: "POST",
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
       }
     );
   }
@@ -317,14 +316,14 @@ export class TablesApi {
   addSchemaColumn(connectionId: string, tableName: string, body: TableAddSchemaColumnRequest) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/columns`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
   addSchemaIndex(connectionId: string, tableName: string, body: TableAddSchemaIndexRequest) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/indexes`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
@@ -335,35 +334,35 @@ export class TablesApi {
   ) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/constraints/unique`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
   addSchemaPolicy(connectionId: string, tableName: string, body: TableAddSchemaPolicyRequest) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/${pathPart(tableName)}/schema/policies`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
   addImportMissingColumns(connectionId: string, body: TableAddImportMissingColumnsRequest) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/import/schema/add-missing-columns`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
   createImportTable(connectionId: string, body: TableCreateImportTableRequest) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/import/schema/create-table`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
   addPostImportIndexes(connectionId: string, body: TableAddPostImportIndexesRequest) {
     return this.client.request<SchemaChangeResult>(
       `/tables/${pathPart(connectionId)}/import/schema/add-post-import-indexes`,
-      { method: "POST", body: stripLegacySaveAsMigration(body) }
+      { method: "POST", body: (body) }
     );
   }
 
@@ -372,7 +371,7 @@ export class TablesApi {
       `/tables/${pathPart(connectionId)}/import/init`,
       {
         method: "POST",
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
       }
     );
   }
@@ -382,7 +381,7 @@ export class TablesApi {
       `/tables/${pathPart(connectionId)}/import/chunk`,
       {
         method: "POST",
-        body: stripLegacySaveAsMigration(body),
+        body: (body),
         expectedStatuses: [202],
         successLevelByStatus: { 202: "info" },
       }

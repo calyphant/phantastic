@@ -308,7 +308,6 @@
       schema_name: "public",
       apply_mode: "pending",
       dry_run: false,
-      save_as_migration: true,
       confirmed: Boolean(confirmToken),
       confirm_token: confirmToken ?? null,
       backup_source_id: backupId,

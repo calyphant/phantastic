@@ -1,4 +1,3 @@
-import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import type {
   ApiFailure,
@@ -58,7 +57,7 @@ export class ExtensionApi {
   ): Promise<ApiResult<T>> {
     return this.client.request(`/extensions/${pathPart(connectionId)}/enable`, {
       method: "POST",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
       expectedStatuses: [201, 200, 202],
     });
   }
@@ -70,7 +69,7 @@ export class ExtensionApi {
   ): Promise<ApiResult<T>> {
     return this.client.request(`/extensions/${pathPart(connectionId)}/${pathPart(extensionName)}`, {
       method: "DELETE",
-      body: stripLegacySaveAsMigration(body),
+      body: (body),
       expectedStatuses: [200, 202],
     });
   }
