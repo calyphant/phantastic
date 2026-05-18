@@ -6,6 +6,7 @@ import type {
   ObjectSchemaEpoch,
   SchemaChangeAffectedObject,
   SchemaChangeConflict,
+  SchemaChangeConflictOption,
   SchemaChangeConfirmationChallenge,
   SchemaChangeControllerState,
   SchemaChangeDisposition,
@@ -141,7 +142,28 @@ function normalizeConflict(item: unknown): SchemaChangeConflict | null {
     severity: asString(record.severity) ?? undefined,
     message: asString(record.message) ?? undefined,
     affected_objects: compactMap(record.affected_objects, normalizeAffectedObject),
-    options: compactMap(record.options, asRecord),
+    options: compactMap(record.options, normalizeConflictOption),
+  };
+}
+
+function normalizeConflictOption(item: unknown): SchemaChangeConflictOption | null {
+  const record = asRecord(item);
+  if (!record) return null;
+
+  const strategy = asString(record.strategy);
+  const label = asString(record.label);
+  if (!strategy || !label) return null;
+
+  return {
+    ...record,
+    strategy,
+    label,
+    message: asString(record.message),
+    requires_target_migration: asBoolean(record.requires_target_migration) ?? undefined,
+    requires_confirmation: asBoolean(record.requires_confirmation) ?? undefined,
+    requires_reason: asBoolean(record.requires_reason) ?? undefined,
+    permission_required: asString(record.permission_required),
+    disabled_reason: asString(record.disabled_reason),
   };
 }
 

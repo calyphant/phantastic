@@ -13,6 +13,7 @@ import type {
   MigrationInputValidationResult,
   MigrationListQuery,
   MigrationResolveRequest,
+  SchemaChangeConflictOption,
   MigrationStatusLabel,
   MigrationTimelineState,
   MigrationValidateRequest,
@@ -28,6 +29,7 @@ export type {
   MigrationInputValidationResult,
   MigrationListQuery,
   MigrationResolveRequest,
+  SchemaChangeConflictOption,
 } from "../types";
 
 function pathPart(value: string): string {
@@ -183,16 +185,44 @@ export class MigrationsApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateResolveInput(input: MigrationResolveRequest): MigrationInputValidationResult {
+  validateResolveInput(
+    input: MigrationResolveRequest,
+    conflictOptions?: SchemaChangeConflictOption[] | null
+  ): MigrationInputValidationResult {
     const errors: string[] = [];
-    const requiresTarget = input.strategy === "rebase" || input.strategy === "squash";
+    const selectedOption =
+      conflictOptions?.find((option) => option.strategy === input.strategy) ?? null;
+    const requiresTarget =
+      selectedOption?.requires_target_migration ??
+      (input.strategy === "rebase" || input.strategy === "squash");
+    const requiresReason =
+      selectedOption?.requires_reason ?? (input.strategy === "skip" || input.strategy === "squash");
+    const requiresConfirmation = selectedOption?.requires_confirmation ?? false;
 
     if (requiresTarget && !input.target_migration_id) {
-      errors.push("target_migration_id is required for rebase and squash strategies.");
+      errors.push("target_migration_id is required for this resolve strategy.");
     }
 
     if (!requiresTarget && input.target_migration_id) {
-      errors.push("target_migration_id should be omitted for accept and skip strategies.");
+      errors.push("target_migration_id should be omitted for this resolve strategy.");
+    }
+
+    if (requiresReason && !input.reason?.trim()) {
+      errors.push("reason is required for this resolve strategy.");
+    }
+
+    if (requiresConfirmation && input.confirmed !== true) {
+      errors.push("confirmed must be true for this resolve strategy.");
+    }
+
+    if (input.confirmed === true && !input.confirm_token?.trim()) {
+      errors.push("confirm_token is required when confirmed is true.");
+    }
+
+    if (selectedOption?.disabled_reason) {
+      errors.push(
+        `this resolve strategy is currently unavailable: ${selectedOption.disabled_reason}`
+      );
     }
 
     return { valid: errors.length === 0, errors };
