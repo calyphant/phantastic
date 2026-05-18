@@ -894,6 +894,20 @@ export interface SchemaChangeAffectedObject {
   [key: string]: unknown;
 }
 
+export interface SchemaChangeConfirmationChallenge {
+  required: boolean;
+  token: string | null;
+  reason?: string | null;
+  risk_level?: SchemaChangeRiskLevel | null;
+  expires_at?: ISODateTime | null;
+  preview_checksum?: string | null;
+  required_phrase?: string | null;
+  affected_objects?: SchemaChangeAffectedObject[];
+  message?: string | null;
+  action_identity?: string | null;
+  [key: string]: unknown;
+}
+
 export interface SchemaChangeWarning {
   code: string;
   message?: string;
@@ -1030,6 +1044,7 @@ export interface SchemaChangeResult {
   next_actions?: SchemaChangeNextAction[];
   requires_confirmation?: boolean;
   confirm_token?: string | null;
+  confirmation?: SchemaChangeConfirmationChallenge | null;
   extensions_required?: string[];
   applied?: boolean;
   schema_epoch?: number | null;
@@ -1056,6 +1071,7 @@ export interface SqlPreviewResponse extends Partial<SchemaChangeResult> {
   error?: string | null;
   requires_confirmation?: boolean;
   confirm_token?: string | null;
+  confirmation?: SchemaChangeConfirmationChallenge | null;
   message?: string | null;
   extensions_required?: string[];
   migration_id?: UUID | null;
@@ -1146,6 +1162,7 @@ export interface VisualMigrationContractResponse {
   apply_lease_state?: ApplyLeaseStateWire | null;
   requires_confirmation?: boolean | null;
   confirm_token?: string | null;
+  confirmation?: SchemaChangeConfirmationChallenge | null;
   extensions_required?: string[] | null;
   applied?: boolean | null;
   schema_epoch?: number | null;
@@ -1252,6 +1269,7 @@ export interface CanonicalSchemaChangeResult {
   apply_lease_state: ApplyLeaseState | null;
   requires_confirmation: boolean;
   confirm_token: string | null;
+  confirmation: SchemaChangeConfirmationChallenge | null;
   extensions_required: string[];
   applied: boolean | null;
   epochs: VisualMigrationEpochState;
@@ -1293,6 +1311,7 @@ export interface VisualMigrationViewModel {
   lease_state: ApplyLeaseState | null;
   requires_confirmation: boolean;
   confirm_token: string | null;
+  confirmation: SchemaChangeConfirmationChallenge | null;
   extensions_required: string[];
   applied: boolean | null;
   epochs: VisualMigrationEpochState;

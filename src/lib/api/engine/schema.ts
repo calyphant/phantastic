@@ -107,6 +107,7 @@ export type {
 export {
   createSchemaChangeController,
   extractCanonicalWarnings,
+  extractConfirmationChallenge,
   extractConfirmationToken,
   extractEpochState,
   extractNextActions,
