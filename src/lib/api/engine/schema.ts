@@ -1,5 +1,5 @@
 import type { ApiClient } from "../client";
-import { stripLegacySaveAsMigration } from "../schema-change";
+import { createSchemaChangeController, stripLegacySaveAsMigration } from "../schema-change";
 import type {
   ApiFailure,
   ApiResult,
@@ -60,7 +60,7 @@ import type {
   SchemaDiffResult,
   SchemaTableDetails,
   SchemaRlsOperationRequest,
-  SqlPreviewResponse,
+  VisualMigrationContractResponse,
 } from "../types";
 
 export type {
@@ -177,11 +177,11 @@ function apiQueryParams<T extends object>(query: T | undefined): ApiQueryParams 
   return query as ApiQueryParams | undefined;
 }
 
-function mutationUiState(response: SqlPreviewResponse): SchemaMutationUiState {
-  if (response.error) return "error";
-  if (response.requires_confirmation || (response.extensions_required?.length ?? 0) > 0)
-    return "warning";
-  if (response.dry_run) return "info";
+function mutationUiState(response: VisualMigrationContractResponse): SchemaMutationUiState {
+  const controller = createSchemaChangeController(response);
+  if (controller.canonical.error) return "error";
+  if (controller.requires_confirmation || controller.canonical.extensions_required.length > 0) return "warning";
+  if (controller.canonical.dry_run) return "info";
   return "success";
 }
 
@@ -281,7 +281,7 @@ export class SchemaApi {
   createTable(
     connectionId: string,
     body: CreateTableRequest
-  ): Promise<ApiResult<SqlPreviewResponse>> {
+  ): Promise<ApiResult<SchemaChangeResult>> {
     return this.client.request(`/schema/${pathPart(connectionId)}/tables`, {
       method: "POST",
       body: stripLegacySaveAsMigration(body),
@@ -296,7 +296,7 @@ export class SchemaApi {
   }
 
   createPolicy(connectionId: string, tableName: string, body: SchemaPolicyCreateRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies`,
       { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
@@ -308,7 +308,7 @@ export class SchemaApi {
     policyName: string,
     body: SchemaPolicyAlterRequest
   ) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
       { method: "PATCH", body: stripLegacySaveAsMigration(body) }
     );
@@ -320,42 +320,42 @@ export class SchemaApi {
     policyName: string,
     body: SchemaPolicyDropRequest
   ) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
       { method: "DELETE", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   enableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/enable`,
       { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   disableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/disable`,
       { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   forceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/force`,
       { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   noForceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/no-force`,
       { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   renameTable(connectionId: string, tableName: string, body: RenameTableRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rename`,
       { method: "PATCH", body: stripLegacySaveAsMigration(body) }
     );
@@ -366,7 +366,7 @@ export class SchemaApi {
     tableName: string,
     query: SchemaConfirmableQuery & { cascade?: boolean }
   ) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}`,
       {
         method: "DELETE",
@@ -376,35 +376,35 @@ export class SchemaApi {
   }
 
   addColumn(connectionId: string, body: AddColumnRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${pathPart(connectionId)}/columns`, {
+    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/columns`, {
       method: "POST",
       body: stripLegacySaveAsMigration(body),
     });
   }
 
   alterColumn(connectionId: string, body: AlterColumnRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${pathPart(connectionId)}/columns`, {
+    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/columns`, {
       method: "PATCH",
       body: stripLegacySaveAsMigration(body),
     });
   }
 
   dropColumn(connectionId: string, body: DropColumnRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${pathPart(connectionId)}/columns`, {
+    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/columns`, {
       method: "DELETE",
       body: stripLegacySaveAsMigration(body),
     });
   }
 
   createIndex(connectionId: string, body: CreateIndexRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${pathPart(connectionId)}/indexes`, {
+    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/indexes`, {
       method: "POST",
       body: stripLegacySaveAsMigration(body),
     });
   }
 
   dropIndex(connectionId: string, indexName: string, query: SchemaConfirmableQuery) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/indexes/${pathPart(indexName)}`,
       {
         method: "DELETE",
@@ -414,7 +414,7 @@ export class SchemaApi {
   }
 
   addForeignKey(connectionId: string, body: AddForeignKeyRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/constraints/fk`,
       {
         method: "POST",
@@ -424,7 +424,7 @@ export class SchemaApi {
   }
 
   addCheckConstraint(connectionId: string, body: AddCheckConstraintRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/constraints/check`,
       {
         method: "POST",
@@ -434,7 +434,7 @@ export class SchemaApi {
   }
 
   addUniqueConstraint(connectionId: string, body: AddUniqueConstraintRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/constraints/unique`,
       {
         method: "POST",
@@ -444,7 +444,7 @@ export class SchemaApi {
   }
 
   addPrimaryKey(connectionId: string, body: AddPrimaryKeyRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/constraints/pk`,
       {
         method: "POST",
@@ -454,14 +454,14 @@ export class SchemaApi {
   }
 
   alterForeignKey(connectionId: string, constraintName: string, body: AlterForeignKeyRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/constraints/fk/${pathPart(constraintName)}`,
       { method: "PATCH", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   dropConstraint(connectionId: string, constraintName: string, body: DropConstraintRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/constraints/${pathPart(constraintName)}`,
       { method: "DELETE", body: stripLegacySaveAsMigration(body) }
     );
@@ -474,14 +474,14 @@ export class SchemaApi {
   }
 
   createEnum(connectionId: string, body: CreateEnumRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${pathPart(connectionId)}/enums`, {
+    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/enums`, {
       method: "POST",
       body: stripLegacySaveAsMigration(body),
     });
   }
 
   addEnumValue(connectionId: string, enumName: string, body: AddEnumValueRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}/values`,
       { method: "POST", body: stripLegacySaveAsMigration(body) }
     );
@@ -489,7 +489,7 @@ export class SchemaApi {
 
   renameEnumValue(connectionId: string, enumName: string, body: RenameEnumValueRequest) {
     const { old_value: oldValue, ...requestBody } = body;
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}/values/${pathPart(oldValue)}`,
       { method: "PATCH", body: stripLegacySaveAsMigration(requestBody) }
     );
@@ -501,14 +501,14 @@ export class SchemaApi {
     value: string,
     body: DropEnumValueRequest = {}
   ) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}/values/${pathPart(value)}`,
       { method: "DELETE", body: stripLegacySaveAsMigration(body) }
     );
   }
 
   dropEnum(connectionId: string, enumName: string, body: DropEnumRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}`,
       {
         method: "DELETE",
@@ -518,7 +518,7 @@ export class SchemaApi {
   }
 
   setTableComment(connectionId: string, tableName: string, body: SetTableCommentRequest) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/comment`,
       { method: "PUT", body: stripLegacySaveAsMigration(body) }
     );
@@ -530,7 +530,7 @@ export class SchemaApi {
     columnName: string,
     body: SetColumnCommentRequest
   ) {
-    return this.client.request<SqlPreviewResponse>(
+    return this.client.request<SchemaChangeResult>(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/columns/${pathPart(columnName)}/comment`,
       { method: "PUT", body: stripLegacySaveAsMigration(body) }
     );
@@ -694,7 +694,7 @@ export class SchemaApi {
     return { valid: errors.length === 0, errors };
   }
 
-  mutationUiState(response: SqlPreviewResponse): SchemaMutationUiState {
+  mutationUiState(response: VisualMigrationContractResponse): SchemaMutationUiState {
     return mutationUiState(response);
   }
 

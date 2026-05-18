@@ -1052,8 +1052,8 @@ export type MigrationApplyStatusResponse = ApplyLeaseState;
 export type HttpMigrationGeneratedBy = "manual" | "diff" | "ai";
 
 export interface SqlPreviewResponse extends Partial<SchemaChangeResult> {
-  sql: string[];
-  dry_run: boolean;
+  sql?: string[];
+  dry_run?: boolean;
   error?: string | null;
   requires_confirmation?: boolean;
   confirm_token?: string | null;
