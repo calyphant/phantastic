@@ -920,7 +920,7 @@ export interface SchemaChangeConflict {
   severity?: SchemaChangeConflictSeverity | string;
   message?: string;
   affected_objects?: SchemaChangeAffectedObject[];
-  options?: Array<Record<string, unknown>>;
+  options?: SchemaChangeConflictOption[];
   [key: string]: unknown;
 }
 
@@ -992,7 +992,7 @@ export interface PendingSchemaChange {
   object_type?: string | null;
   object_name?: string | null;
   conflict_severity?: SchemaChangeConflictSeverity | string | null;
-  conflict_options?: Array<Record<string, unknown>>;
+  conflict_options?: SchemaChangeConflictOption[];
   conflict_codes?: string[];
   risk_level?: SchemaChangeRiskLevel | null;
   affected_objects?: SchemaChangeAffectedObject[];
@@ -1030,7 +1030,7 @@ export interface SchemaChangeResult {
   risk_reasons?: string[];
   conflicts?: SchemaChangeConflict[];
   conflict_severity?: SchemaChangeConflictSeverity | string | null;
-  conflict_options?: Array<Record<string, unknown>>;
+  conflict_options?: SchemaChangeConflictOption[];
   conflict_codes?: string[];
   warnings?: SchemaChangeWarning[];
   source_domain?: string | null;
@@ -1989,10 +1989,24 @@ export interface MigrationListQuery {
 
 export type MigrationResolveStrategy = "accept" | "rebase" | "skip" | "squash";
 
+export interface SchemaChangeConflictOption {
+  strategy: MigrationResolveStrategy | (string & {});
+  label: string;
+  message?: string | null;
+  requires_target_migration?: boolean;
+  requires_confirmation?: boolean;
+  requires_reason?: boolean;
+  permission_required?: string | null;
+  disabled_reason?: string | null;
+  [key: string]: unknown;
+}
+
 export interface MigrationResolveRequest {
   strategy: MigrationResolveStrategy;
   target_migration_id?: UUID | string | null;
   reason?: string | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
 }
 
 export interface MigrationCreateRequest
@@ -2078,7 +2092,7 @@ export interface Migration {
   affected_objects?: SchemaChangeAffectedObject[];
   warnings?: SchemaChangeWarning[];
   conflict_severity?: SchemaChangeConflictSeverity | string | null;
-  conflict_options?: Array<Record<string, unknown>>;
+  conflict_options?: SchemaChangeConflictOption[];
   conflict_codes?: string[];
   next_actions?: SchemaChangeNextAction[];
   schema_epoch?: number | null;
@@ -2122,6 +2136,7 @@ export interface MigrationConflictReport {
     blocker_label: string;
     conflict_type: string;
     affected_objects: string[];
+    affected_object_details?: SchemaChangeAffectedObject[];
     description: string;
   }>;
   resolution_options: Array<"accept" | "rebase" | "skip" | "squash">;
