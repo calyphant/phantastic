@@ -176,13 +176,13 @@ Register migration and wait because another migration is running or previous mig
 
 ## Unified Response Shape
 
-Schema-changing endpoints should eventually return a unified response shape so the frontend stays sane.
+Schema-changing endpoints should eventually return a unified response shape so the frontend stays sane. Status values in this response use the canonical hyphenated wire vocabulary; rollout-era snake_case spellings such as `needs_review` are temporary aliases that clients normalize at the API boundary, not plan vocabulary.
 
 Example:
 
 ```json
 {
-  "status": "applied | pending | queued | blocked | needs_review | failed",
+  "status": "applied | pending | queued | blocked | dependency-missing | needs-review | failed | applying | refresh-needed",
   "message": "Column added.",
   "migration": {
     "id": "...",
@@ -260,8 +260,8 @@ Examples:
 
 ```json
 [
-  {"type": "table", "schema": "public", "name": "users", "operation": "alter"},
-  {"type": "column", "schema": "public", "table": "users", "name": "email", "operation": "add"}
+  { "type": "table", "schema": "public", "name": "users", "operation": "alter" },
+  { "type": "column", "schema": "public", "table": "users", "name": "email", "operation": "add" }
 ]
 ```
 
@@ -269,17 +269,21 @@ Examples:
 
 ```json
 [
-  {"type": "table", "schema": "public", "name": "orders", "operation": "alter_security"},
-  {"type": "policy", "schema": "public", "table": "orders", "name": "orders_select_own", "operation": "add"}
+  { "type": "table", "schema": "public", "name": "orders", "operation": "alter_security" },
+  {
+    "type": "policy",
+    "schema": "public",
+    "table": "orders",
+    "name": "orders_select_own",
+    "operation": "add"
+  }
 ]
 ```
 
 ### Install Extension
 
 ```json
-[
-  {"type": "extension", "schema": null, "name": "postgis", "operation": "install"}
-]
+[{ "type": "extension", "schema": null, "name": "postgis", "operation": "install" }]
 ```
 
 ## Risk Levels
@@ -829,16 +833,16 @@ Recommended behavior:
 
 Examples:
 
-| Change | Active row edits | Behavior |
-|---|---:|---|
-| Add nullable column | yes | allow, notify/refresh |
-| Add comment | yes | allow |
-| Add index concurrently | yes | allow/background |
-| Add NOT NULL column without default | yes/no | review/block |
-| Drop column | yes | warn/confirm |
-| Rename column | yes | warn/confirm |
-| Alter column type | yes | warn/confirm |
-| Enable restrictive RLS | yes | warn/confirm |
+| Change                              | Active row edits | Behavior              |
+| ----------------------------------- | ---------------: | --------------------- |
+| Add nullable column                 |              yes | allow, notify/refresh |
+| Add comment                         |              yes | allow                 |
+| Add index concurrently              |              yes | allow/background      |
+| Add NOT NULL column without default |           yes/no | review/block          |
+| Drop column                         |              yes | warn/confirm          |
+| Rename column                       |              yes | warn/confirm          |
+| Alter column type                   |              yes | warn/confirm          |
+| Enable restrictive RLS              |              yes | warn/confirm          |
 
 ### Scenario 2: Two Users Edit Same Table Schema
 
@@ -1262,14 +1266,7 @@ Background migration execution should still:
 - Respect parent chain.
 - Record errors.
 
-Future statuses:
-
-```text
-background_queued
-background_running
-background_failed
-background_applied
-```
+Future background transitions should reuse canonical schema-change statuses (`queued`, `applying`, `failed`, `applied`) and carry detailed background reason codes separately.
 
 ## Future Schema Simulation
 

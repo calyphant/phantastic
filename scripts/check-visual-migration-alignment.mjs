@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 const files = {
   packageJson: "package.json",
   contract: "src/visual-migration-api-contract.md",
+  integrationConflictPlan: "src/visual-migration-integration-conflict-plan.md",
   matrix: "src/visual-migration-route-coverage.md",
   schemaChange: "src/lib/api/schema-change.ts",
   lifecycle: "src/lib/utils/schema-lifecycle.ts",
@@ -70,6 +71,40 @@ function assertAnyContains(name, text, snippets) {
   }
 }
 
+function extractConstArrayItems(name, text, constName) {
+  const pattern = new RegExp(`const ${constName} = new Set<[^>]+>\\(\\[([\\s\\S]*?)\\]\\);`);
+  const match = text.match(pattern);
+  if (!match) throw new Error(`${name} is missing ${constName}`);
+  return [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+}
+
+function extractFunctionBody(name, text, functionName) {
+  const signature = `function ${functionName}`;
+  const start = text.indexOf(signature);
+  if (start === -1) throw new Error(`${name} is missing ${functionName}`);
+  const bodyStart = text.indexOf("{", start);
+  if (bodyStart === -1) throw new Error(`${name} is missing ${functionName} body`);
+
+  let depth = 0;
+  for (let index = bodyStart; index < text.length; index += 1) {
+    if (text[index] === "{") depth += 1;
+    if (text[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(bodyStart + 1, index);
+    }
+  }
+
+  throw new Error(`${name} has an unterminated ${functionName} body`);
+}
+
+function assertSameItems(name, actual, expected) {
+  const actualJson = JSON.stringify(actual);
+  const expectedJson = JSON.stringify(expected);
+  if (actualJson !== expectedJson) {
+    throw new Error(`${name} mismatch:\nactual: ${actualJson}\nexpected: ${expectedJson}`);
+  }
+}
+
 const canonicalStatuses = [
   "applied",
   "pending",
@@ -87,13 +122,118 @@ for (const status of canonicalStatuses) {
   assertContains("schemaChangeStatuses set", source.schemaChange, `"${status}"`);
 }
 
-for (const notApplied of canonicalStatuses.filter((status) => status !== "applied")) {
-  assertMatch(
-    `not-applied status ${notApplied}`,
-    source.schemaChange,
-    new RegExp(`const notAppliedStatuses[\\s\\S]*"${notApplied}"`)
+assertSameItems(
+  "schemaChangeStatuses canonical order",
+  extractConstArrayItems("schema-change helper", source.schemaChange, "schemaChangeStatuses"),
+  canonicalStatuses
+);
+
+const neverAppliedStatuses = [
+  "pending",
+  "queued",
+  "blocked",
+  "dependency-missing",
+  "needs-review",
+  "failed",
+  "applying",
+  "refresh-needed",
+];
+
+assertSameItems(
+  "notAppliedStatuses canonical order",
+  extractConstArrayItems("schema-change helper", source.schemaChange, "notAppliedStatuses"),
+  neverAppliedStatuses
+);
+
+for (const notApplied of neverAppliedStatuses) {
+  assertContains("contract status table", source.contract, `| \`${notApplied}\``);
+}
+
+const isAppliedSchemaChangeBody = extractFunctionBody(
+  "schema-change helper",
+  source.schemaChange,
+  "isAppliedSchemaChange"
+);
+const notAppliedGuardIndex = isAppliedSchemaChangeBody.indexOf(
+  "if (mustNotTreatAsAppliedSchemaChange(response)) return false;"
+);
+const appliedTrueIndex = isAppliedSchemaChangeBody.indexOf("response.applied === true");
+if (
+  notAppliedGuardIndex === -1 ||
+  appliedTrueIndex === -1 ||
+  notAppliedGuardIndex > appliedTrueIndex
+) {
+  throw new Error(
+    "isAppliedSchemaChange must reject every notAppliedStatuses value before accepting applied=true"
   );
 }
+
+assertAllContains("canonical normalization feeds disposition", source.schemaChange, [
+  "status: asStatus(record.status)",
+  "disposition: schemaChangeDisposition(canonical)",
+]);
+
+assertAllContains("schema-change status alias boundary", source.schemaChange, [
+  "const schemaChangeStatusAliases",
+  'dependency_missing: "dependency-missing"',
+  'needs_review: "needs-review"',
+  'refresh_needed: "refresh-needed"',
+  "const aliased = schemaChangeStatusAliases[value]",
+]);
+const asStatusBody = extractFunctionBody("schema-change helper", source.schemaChange, "asStatus");
+const aliasLookupIndex = asStatusBody.indexOf("const aliased = schemaChangeStatusAliases[value]");
+const canonicalLookupIndex = asStatusBody.indexOf("schemaChangeStatuses.has");
+if (
+  aliasLookupIndex === -1 ||
+  canonicalLookupIndex === -1 ||
+  aliasLookupIndex > canonicalLookupIndex
+) {
+  throw new Error(
+    "asStatus must normalize temporary snake_case aliases before checking canonical statuses"
+  );
+}
+assertAllContains("schema-change status guards", source.schemaChange, [
+  "const status = asStatus(response.status);",
+  "status != null && notAppliedStatuses.has(status)",
+  "if (mustNotTreatAsAppliedSchemaChange(response)) return false;",
+  'return status === "applied" || response.applied === true;',
+]);
+const schemaChangeStatusType = source.types.slice(
+  source.types.indexOf("export type SchemaChangeStatus ="),
+  source.types.indexOf("export type SchemaChangeRiskLevel =")
+);
+assertNotContains(
+  "SchemaChangeStatus snake_case drift",
+  schemaChangeStatusType,
+  '| "needs_review"'
+);
+assertNotContains(
+  "SchemaChangeStatus snake_case drift",
+  schemaChangeStatusType,
+  '| "refresh_needed"'
+);
+assertNotContains(
+  "SchemaChangeStatus snake_case drift",
+  schemaChangeStatusType,
+  '| "dependency_missing"'
+);
+assertContains(
+  "integration conflict plan canonical status vocabulary",
+  source.integrationConflictPlan,
+  '"status": "applied | pending | queued | blocked | dependency-missing | needs-review | failed | applying | refresh-needed"'
+);
+assertAllContains("visual migration docs canonical vocabulary guidance", source.contract, [
+  "schema-change response statuses use hyphenated backend wire values",
+  "Temporary snake_case aliases are accepted only by the frontend API normalizer",
+]);
+assertAllContains(
+  "integration plan canonical vocabulary guidance",
+  source.integrationConflictPlan,
+  [
+    "Status values in this response use the canonical hyphenated wire vocabulary",
+    "rollout-era snake_case spellings such as `needs_review` are temporary aliases",
+  ]
+);
 
 assertAllContains("confirmation challenge", source.schemaChange, [
   "CONFIRMATION_CHALLENGE",
@@ -101,7 +241,7 @@ assertAllContains("confirmation challenge", source.schemaChange, [
   "isConfirmationRequiredSchemaChange",
 ]);
 assertAllContains("review-required detection", source.schemaChange, [
-  'response.status === "needs-review"',
+  'status === "needs-review"',
   'response.apply_mode === "review_required"',
   "extractNextActions(response).some",
 ]);
