@@ -6,6 +6,7 @@ import type {
   ObjectSchemaEpoch,
   SchemaChangeAffectedObject,
   SchemaChangeConflict,
+  SchemaChangeConfirmationChallenge,
   SchemaChangeControllerState,
   SchemaChangeDisposition,
   SchemaChangeNextAction,
@@ -225,6 +226,7 @@ function normalizeSchemaChangeResult(value: unknown): SchemaChangeResult | null 
     next_actions: compactMap(record.next_actions, normalizeNextAction),
     requires_confirmation: asBoolean(record.requires_confirmation) ?? undefined,
     confirm_token: asString(record.confirm_token),
+    confirmation: normalizeConfirmationChallenge(record),
     extensions_required: compactStrings(record.extensions_required),
     applied: asBoolean(record.applied) ?? undefined,
     schema_epoch: asNumber(record.schema_epoch),
@@ -234,6 +236,58 @@ function normalizeSchemaChangeResult(value: unknown): SchemaChangeResult | null 
     current_schema_epoch: asNumber(record.current_schema_epoch),
     client_schema_epoch: asNumber(record.client_schema_epoch),
   };
+}
+
+function normalizeConfirmationChallenge(
+  source: Record<string, unknown>
+): SchemaChangeConfirmationChallenge | null {
+  const candidate = asRecord(source.confirmation) ?? source;
+  const required = asBoolean(candidate.required) ?? asBoolean(source.requires_confirmation) ?? false;
+  const token = asString(candidate.token) ?? asString(source.confirm_token);
+  const reason = asString(candidate.reason);
+  const risk_level = asRiskLevel(candidate.risk_level);
+  const expires_at = asString(candidate.expires_at);
+  const preview_checksum = asString(candidate.preview_checksum);
+  const required_phrase = asString(candidate.required_phrase);
+  const affected_objects = compactMap(candidate.affected_objects, normalizeAffectedObject);
+  const message = asString(candidate.message);
+  const action_identity = asString(candidate.action_identity);
+
+  if (
+    !required &&
+    !token &&
+    !reason &&
+    !risk_level &&
+    !expires_at &&
+    !preview_checksum &&
+    !required_phrase &&
+    affected_objects.length === 0 &&
+    !message &&
+    !action_identity
+  ) {
+    return null;
+  }
+
+  return {
+    ...candidate,
+    required,
+    token,
+    reason,
+    risk_level,
+    expires_at,
+    preview_checksum,
+    required_phrase,
+    affected_objects,
+    message,
+    action_identity,
+  };
+}
+
+export function extractConfirmationChallenge(
+  response: VisualMigrationContractResponse | null | undefined
+): SchemaChangeConfirmationChallenge | null {
+  if (!response) return null;
+  return normalizeConfirmationChallenge(response);
 }
 
 function normalizeImportSchemaChangeOffer(item: unknown): ImportSchemaChangeOffer | null {
@@ -299,6 +353,8 @@ export function extractConfirmationToken(
   response: VisualMigrationContractResponse | null | undefined
 ): string | null {
   if (!response) return null;
+  const confirmation = normalizeConfirmationChallenge(response);
+  if (confirmation?.token) return confirmation.token;
 
   const topLevelToken = asString(response.confirm_token);
   if (topLevelToken) return topLevelToken;
@@ -316,7 +372,9 @@ export function isConfirmationRequiredSchemaChange(
   response: VisualMigrationContractResponse | null | undefined
 ): boolean {
   if (!response) return false;
+  const confirmation = normalizeConfirmationChallenge(response);
   return (
+    confirmation?.required === true ||
     response.requires_confirmation === true ||
     response.code === "CONFIRMATION_REQUIRED" ||
     extractCanonicalWarnings(response).some((warning) => warning.code === "CONFIRMATION_CHALLENGE")
@@ -423,6 +481,7 @@ export function normalizeSchemaChangeResponse(
   const record = response ?? {};
   const warnings = extractCanonicalWarnings(record);
   const confirmToken = extractConfirmationToken(record);
+  const confirmation = normalizeConfirmationChallenge(record);
   const epochs = extractEpochState(record);
 
   return {
@@ -447,6 +506,7 @@ export function normalizeSchemaChangeResponse(
     apply_lease_state: normalizeApplyLeaseState(record.apply_lease_state),
     requires_confirmation: isConfirmationRequiredSchemaChange(record),
     confirm_token: confirmToken,
+    confirmation,
     extensions_required: compactStrings(record.extensions_required),
     applied: asBoolean(record.applied),
     epochs,
@@ -522,6 +582,7 @@ export function toVisualMigrationViewModel(
     lease_state: normalized.apply_lease_state,
     requires_confirmation: normalized.requires_confirmation,
     confirm_token: normalized.confirm_token,
+    confirmation: normalized.confirmation,
     extensions_required: normalized.extensions_required,
     applied: normalized.applied,
     epochs,

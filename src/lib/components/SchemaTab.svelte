@@ -3,6 +3,7 @@
   import { onDestroy, onMount } from "svelte";
   import {
     createCalyphantApi,
+    extractConfirmationChallenge,
     extractConfirmationToken,
     isConfirmationRequiredSchemaChange,
     isReviewRequiredSchemaChange,
@@ -342,7 +343,7 @@
   }
 
   function confirmationToken(response: SqlPreviewResponse): string | null {
-    return extractConfirmationToken(response);
+    return extractConfirmationChallenge(response)?.token ?? extractConfirmationToken(response);
   }
 
   function confirmationRetryFields(token: string | null | undefined) {
@@ -352,7 +353,8 @@
   }
 
   function isConfirmationBlocked(response: SqlPreviewResponse): boolean {
-    return isConfirmationRequiredSchemaChange(response);
+    const confirmation = extractConfirmationChallenge(response);
+    return confirmation?.required === true || isConfirmationRequiredSchemaChange(response);
   }
 
   function isReviewBlocked(response: SqlPreviewResponse): boolean {
