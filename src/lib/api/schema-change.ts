@@ -31,6 +31,14 @@ const schemaChangeStatuses = new Set<SchemaChangeStatus>([
   "refresh-needed",
 ]);
 
+// Accept rollout-era snake_case spellings only at the wire boundary so the rest of
+// the frontend keeps a single hyphenated schema-change status vocabulary.
+const schemaChangeStatusAliases: Readonly<Record<string, SchemaChangeStatus>> = {
+  dependency_missing: "dependency-missing",
+  needs_review: "needs-review",
+  refresh_needed: "refresh-needed",
+};
+
 const notAppliedStatuses = new Set<SchemaChangeStatus>([
   "pending",
   "queued",
@@ -65,7 +73,10 @@ function asNumber(value: unknown): number | null {
 }
 
 function asStatus(value: unknown): SchemaChangeStatus | null {
-  return typeof value === "string" && schemaChangeStatuses.has(value as SchemaChangeStatus)
+  if (typeof value !== "string") return null;
+  const aliased = schemaChangeStatusAliases[value];
+  if (aliased) return aliased;
+  return schemaChangeStatuses.has(value as SchemaChangeStatus)
     ? (value as SchemaChangeStatus)
     : null;
 }
@@ -334,8 +345,9 @@ export function isReviewRequiredSchemaChange(
   response: VisualMigrationContractResponse | null | undefined
 ): boolean {
   if (!response) return false;
+  const status = asStatus(response.status);
   return (
-    response.status === "needs-review" ||
+    status === "needs-review" ||
     response.apply_mode === "review_required" ||
     isReviewCode(response.code) ||
     extractCanonicalWarnings(response).some((warning) => isReviewCode(warning.code)) ||
@@ -366,7 +378,7 @@ export function isStaleSchemaResponse(
   response: VisualMigrationContractResponse | null | undefined
 ): boolean {
   if (!response) return false;
-  return response.code === "STALE_SCHEMA" || response.status === "refresh-needed";
+  return response.code === "STALE_SCHEMA" || asStatus(response.status) === "refresh-needed";
 }
 
 export function staleSchemaResponseFromFailure(
@@ -374,10 +386,10 @@ export function staleSchemaResponseFromFailure(
 ): VisualMigrationContractResponse | null {
   const detail = asRecord(failure.error.detail);
   const fallback: VisualMigrationContractResponse = {
+    ...(detail ?? {}),
     code: failure.error.code,
     status: asStatus(detail?.status) ?? undefined,
     message: failure.error.error,
-    ...(detail ?? {}),
   };
   return isStaleSchemaResponse(fallback) ? fallback : null;
 }
@@ -393,19 +405,22 @@ export function mustNotTreatAsAppliedSchemaChange(
 export function isAppliedSchemaChange(
   response: VisualMigrationContractResponse | null | undefined
 ): boolean {
-  if (!response || mustNotTreatAsAppliedSchemaChange(response)) return false;
-  return response.status === "applied" || response.applied === true;
+  if (!response) return false;
+  const status = asStatus(response.status);
+  if (mustNotTreatAsAppliedSchemaChange(response)) return false;
+  return status === "applied" || response.applied === true;
 }
 
 export function isBlockedSchemaChange(
   response: VisualMigrationContractResponse | null | undefined
 ): boolean {
   if (!response) return false;
+  const status = asStatus(response.status);
   return (
-    response.status === "blocked" ||
-    response.status === "dependency-missing" ||
-    response.status === "failed" ||
-    response.status === "refresh-needed" ||
+    status === "blocked" ||
+    status === "dependency-missing" ||
+    status === "failed" ||
+    status === "refresh-needed" ||
     response.error != null
   );
 }
@@ -414,7 +429,8 @@ export function isQueuedOrApplying(
   response: VisualMigrationContractResponse | null | undefined
 ): boolean {
   if (!response) return false;
-  if (response.status === "queued" || response.status === "applying") return true;
+  const status = asStatus(response.status);
+  if (status === "queued" || status === "applying") return true;
   const lease = normalizeApplyLeaseState(response.apply_lease_state);
   return lease?.applying === true;
 }

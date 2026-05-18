@@ -90,14 +90,14 @@ Converted schema-changing requests normalize around:
 }
 ```
 
-| Field | Type | Meaning |
-|---|---:|---|
-| `apply_mode` | enum/null | Requested registry behavior. New canonical field. |
+| Field               |         Type | Meaning                                                                                                                                  |
+| ------------------- | -----------: | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `apply_mode`        |    enum/null | Requested registry behavior. New canonical field.                                                                                        |
 | `base_schema_epoch` | integer/null | Connection schema epoch observed by the frontend when preparing the request. Used for stale-schema protection before registration/apply. |
-| `confirmed` | boolean | User confirmed a risky/destructive/security-sensitive apply. |
-| `confirm_token` | string/null | Server-issued opaque confirmation challenge token. Raw values are not stored in migration metadata. |
-| `dry_run` | boolean | Preview only. Must not register a migration or mutate the target DB. |
-| `save_as_migration` | boolean/null | Legacy compatibility field accepted on some schema editor routes. Prefer `apply_mode`. |
+| `confirmed`         |      boolean | User confirmed a risky/destructive/security-sensitive apply.                                                                             |
+| `confirm_token`     |  string/null | Server-issued opaque confirmation challenge token. Raw values are not stored in migration metadata.                                      |
+| `dry_run`           |      boolean | Preview only. Must not register a migration or mutate the target DB.                                                                     |
+| `save_as_migration` | boolean/null | Legacy compatibility field accepted on some schema editor routes. Prefer `apply_mode`.                                                   |
 
 Allowed `apply_mode` values:
 
@@ -105,24 +105,24 @@ Allowed `apply_mode` values:
 ["now", "pending", "review_required", "background", "queued"]
 ```
 
-| Apply mode | Frontend expectation |
-|---|---|
-| `now` | Register migration first, then attempt apply if validation, conflicts, confirmation/review, parent/order, prerequisites, and apply-lock checks pass. |
-| `pending` | Register migration and leave it unapplied. |
-| `review_required` | Register migration and return `needs-review`; do not apply. |
-| `background` | Register migration and enqueue background apply through the registry worker path. |
-| `queued` | Register migration and leave queued for later guarded apply. |
+| Apply mode        | Frontend expectation                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `now`             | Register migration first, then attempt apply if validation, conflicts, confirmation/review, parent/order, prerequisites, and apply-lock checks pass. |
+| `pending`         | Register migration and leave it unapplied.                                                                                                           |
+| `review_required` | Register migration and return `needs-review`; do not apply.                                                                                          |
+| `background`      | Register migration and enqueue background apply through the registry worker path.                                                                    |
+| `queued`          | Register migration and leave queued for later guarded apply.                                                                                         |
 
 Legacy compatibility rules:
 
-| Incoming request | Registry behavior |
-|---|---|
-| `dry_run=true` | Preview-only. No migration registration. No target DB mutation. |
-| `dry_run=true` + `save_as_migration=true` | Invalid contradictory request. |
-| `save_as_migration=true` | Maps to `apply_mode=pending`. |
-| `save_as_migration=false` | Maps to `apply_mode=now` and registers before apply on converted routes. |
-| explicit `apply_mode` | Registers before apply on converted routes. |
-| default non-preview request | Maps to `apply_mode=now` and registers before apply on converted routes. |
+| Incoming request                                               | Registry behavior                                                                                                                                                      |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dry_run=true`                                                 | Preview-only. No migration registration. No target DB mutation.                                                                                                        |
+| `dry_run=true` + `save_as_migration=true`                      | Invalid contradictory request.                                                                                                                                         |
+| `save_as_migration=true`                                       | Maps to `apply_mode=pending`.                                                                                                                                          |
+| `save_as_migration=false`                                      | Maps to `apply_mode=now` and registers before apply on converted routes.                                                                                               |
+| explicit `apply_mode`                                          | Registers before apply on converted routes.                                                                                                                            |
+| default non-preview request                                    | Maps to `apply_mode=now` and registers before apply on converted routes.                                                                                               |
 | non-preview request on migration-backed schema-changing routes | Must register a migration before any target DB mutation. There is no supported direct-mutation escape hatch for routes that are in the visual-migration rollout scope. |
 
 ### Recommended client metadata
@@ -231,7 +231,7 @@ Frontend rules:
 
 ### Status names
 
-Frontend schema-change response statuses:
+Frontend schema-change response statuses use hyphenated backend wire values. Temporary snake_case aliases are accepted only by the frontend API normalizer during backend rollout and must not appear in new examples or UI state tables.
 
 ```json
 [
@@ -239,6 +239,7 @@ Frontend schema-change response statuses:
   "pending",
   "queued",
   "blocked",
+  "dependency-missing",
   "needs-review",
   "failed",
   "applying",
@@ -246,27 +247,28 @@ Frontend schema-change response statuses:
 ]
 ```
 
-| Status | UI state | User action |
-|---|---|---|
-| `applied` | Success | Refresh schema/table state and update epoch cache. |
-| `pending` | Saved migration | Show in pending migrations/timeline. |
-| `queued` | Queued/background | Show queued/applying affordance and poll/subscribe for status. |
-| `blocked` | Cannot proceed | Show `code`, `message`, warnings/conflicts, and next action. |
-| `needs-review` | Review required | Route user to review UI. |
-| `failed` | Apply failed | Show error and keep migration visible. |
-| `applying` | In progress | Disable duplicate apply controls. |
-| `refresh-needed` | Client stale | Prompt schema refresh before retry. |
+| Status               | UI state             | User action                                                              |
+| -------------------- | -------------------- | ------------------------------------------------------------------------ |
+| `applied`            | Success              | Refresh schema/table state and update epoch cache.                       |
+| `pending`            | Saved migration      | Show in pending migrations/timeline.                                     |
+| `queued`             | Queued/background    | Show queued/applying affordance and poll/subscribe for status.           |
+| `blocked`            | Cannot proceed       | Show `code`, `message`, warnings/conflicts, and next action.             |
+| `dependency-missing` | Missing prerequisite | Show extension/dependency prerequisites and block apply until satisfied. |
+| `needs-review`       | Review required      | Route user to review UI.                                                 |
+| `failed`             | Apply failed         | Show error and keep migration visible.                                   |
+| `applying`           | In progress          | Disable duplicate apply controls.                                        |
+| `refresh-needed`     | Client stale         | Prompt schema refresh before retry.                                      |
 
 Derived migration statuses for list/tree/detail views:
 
-| Record condition | Derived status |
-|---|---|
-| `applied=true` | `applied` |
-| `error is not null` | `failed` |
-| `syntax_valid=false` | `blocked_validation` |
-| `has_conflict=true` | `blocked_conflict` |
-| active apply lease exists | `applying` |
-| unapplied with no blockers | `pending` |
+| Record condition           | Derived status       |
+| -------------------------- | -------------------- |
+| `applied=true`             | `applied`            |
+| `error is not null`        | `failed`             |
+| `syntax_valid=false`       | `blocked_validation` |
+| `has_conflict=true`        | `blocked_conflict`   |
+| active apply lease exists  | `applying`           |
+| unapplied with no blockers | `pending`            |
 
 ### Warning and blocked/error codes
 
@@ -281,58 +283,58 @@ Warnings are objects in `warnings`:
 
 Current warning codes produced by registry and schema-change layers:
 
-| Warning code | Meaning | UI guidance |
-|---|---|---|
-| `EXTENSIONS_REQUIRED` | Change relies on one or more extensions. | Show dependency notice. |
-| `CONFIRMATION_REQUIRED` | Risk level requires confirmation before apply. | Prepare confirmation UI. |
-| `CONFIRMATION_CHALLENGE` | Backend issued a single-use confirmation token. | Store token only long enough for confirmed retry. |
-| `SCHEMA_CHANGE_CONFLICTS` | Conflict classifier found pending related changes. | Render severity, conflicts, and backend options. |
-| `MIGRATION_CONFLICTS` | Migration apply/detail conflict metadata is attached to a blocked migration response. | Render summary/options from the payload and route to conflict resolution. |
-| `RISK_LEVEL` | Risky, destructive, or security-sensitive affected objects involved. | Highlight risk, reasons, and affected objects. |
-| `EXTENSION_DEPENDENCIES` | Extension dependency list exists in intent. | Show dependency chain. |
-| `ACTIVE_ROW_EDITS` | Active row edits exist on affected tables. | Show table/user context and continue only if response status allows it. |
-| `PARENT_NOT_APPLIED` | Parent migration must apply first. | Link to predecessor migration. |
-| `PENDING_PREDECESSORS` | Earlier pending migrations block this apply. | Offer apply pending predecessors / queue behind. |
-| `EXTENSION_PREREQUISITE_MISSING` | Required extension is not installed. | Offer extension install flow. |
-| `EXTENSION_DEPENDENCY_MISSING` | Extension dependency chain incomplete. | Show missing dependencies. |
+| Warning code                     | Meaning                                                                               | UI guidance                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `EXTENSIONS_REQUIRED`            | Change relies on one or more extensions.                                              | Show dependency notice.                                                   |
+| `CONFIRMATION_REQUIRED`          | Risk level requires confirmation before apply.                                        | Prepare confirmation UI.                                                  |
+| `CONFIRMATION_CHALLENGE`         | Backend issued a single-use confirmation token.                                       | Store token only long enough for confirmed retry.                         |
+| `SCHEMA_CHANGE_CONFLICTS`        | Conflict classifier found pending related changes.                                    | Render severity, conflicts, and backend options.                          |
+| `MIGRATION_CONFLICTS`            | Migration apply/detail conflict metadata is attached to a blocked migration response. | Render summary/options from the payload and route to conflict resolution. |
+| `RISK_LEVEL`                     | Risky, destructive, or security-sensitive affected objects involved.                  | Highlight risk, reasons, and affected objects.                            |
+| `EXTENSION_DEPENDENCIES`         | Extension dependency list exists in intent.                                           | Show dependency chain.                                                    |
+| `ACTIVE_ROW_EDITS`               | Active row edits exist on affected tables.                                            | Show table/user context and continue only if response status allows it.   |
+| `PARENT_NOT_APPLIED`             | Parent migration must apply first.                                                    | Link to predecessor migration.                                            |
+| `PENDING_PREDECESSORS`           | Earlier pending migrations block this apply.                                          | Offer apply pending predecessors / queue behind.                          |
+| `EXTENSION_PREREQUISITE_MISSING` | Required extension is not installed.                                                  | Offer extension install flow.                                             |
+| `EXTENSION_DEPENDENCY_MISSING`   | Extension dependency chain incomplete.                                                | Show missing dependencies.                                                |
 
 Stable blocked/error codes the frontend should understand:
 
-| Code | Status | Meaning | Recommended UI action |
-|---|---|---|---|
-| `EMPTY_SQL` | `blocked` | Plan contains no executable SQL. | Show validation error; keep editor open. |
-| `AFFECTED_OBJECTS_REQUIRED` | `blocked` | Structured plan omitted affected objects. | Show backend bug/validation failure; do not retry unchanged. |
-| `INVALID_EXTENSION_NAME` | `blocked` | Required extension list contains blank names. | Highlight extension field. |
-| `CONNECTION_NOT_FOUND` | `blocked` | Connection missing or inaccessible in workspace. | Refresh connections / show access error. |
-| `USER_PERMISSION_DENIED` | `blocked` | User lacks editor/admin/owner access. | Show permissions error. |
-| `INSUFFICIENT_PRIVILEGES` | `blocked` | Target DB role is read-only or lacks DDL privileges. | Show database privilege guidance. |
-| `STALE_SCHEMA` | `blocked` or `refresh-needed` | Client schema epoch does not match backend epoch. | Prompt refresh and retry with current epochs. |
-| `VALIDATION_BLOCKED` | `blocked` | SQL failed migration validation. | Show validation details. |
-| `SYNTAX_VALIDATION_FAILED` | `blocked` | Manual/migration-domain apply found invalid SQL syntax. | Show SQL validation error and require a new/fixed migration. |
-| `CONFLICT_BLOCKED` | `blocked` | Existing baseline conflict detected. | Show conflicts and resolution options. |
-| `POLICY_RLS_OVERLAP` | conflict detail | Pending policy/RLS changes overlap on the same table. | Show security-sensitive overlap review and avoid client-side reclassification. |
-| `UNRESOLVED_CONFLICTS` | `blocked` | Migration-domain apply found unresolved migration conflicts. | Show conflict review/resolve actions before apply. |
-| `SCHEMA_CONFLICT_REVIEW_REQUIRED` | `needs-review` | Conflict classifier requires review. | Route to review; show conflict report/options. |
-| `SCHEMA_CONFLICT_HARD_BLOCK` | `blocked` | Conflict classifier detected a hard blocker. | Cancel/rework/refresh; do not apply. |
-| `CONFIRMATION_REQUIRED` | `blocked` | Risky/destructive/security-sensitive apply requires confirmation. | Show confirmation modal. |
-| `CONFIRMATION_INVALID` | `blocked` | Confirmation token is invalid, expired, replayed, or mismatched. | Request a new confirmation challenge. |
-| `REVIEW_REQUIRED` | `needs-review` | Migration is registered but requires review. | Route to review. |
-| `ROW_PRESENCE_REVIEW_REQUIRED` | `needs-review` | Active row edits exist on a risky affected table. | Route to review or ask users to finish edits. |
-| `ROW_PRESENCE_UNSAFE_APPLY` | `blocked` | Active row edits exist on an unsafe affected table. | Ask users to finish/clear edits before apply. |
-| `PARENT_NOT_APPLIED` | `blocked` | Parent migration not applied. | Apply parent first. |
-| `PENDING_PREDECESSORS` | `blocked` | Earlier active-chain migration must apply first. | Apply/queue predecessors. |
-| `EXTENSION_PREREQUISITE_MISSING` | `blocked` | Required extension missing. | Install extension first. |
-| `EXTENSION_DEPENDENCY_MISSING` | `blocked` | Extension dependency missing. | Install dependency first. |
-| `APPLY_LOCK_CONTENTION` | `blocked` | Another apply is running for this connection. | Show in-progress state; retry/poll. |
-| `BACKGROUND_APPLY_DEFERRED` | `queued` | Background apply could not start now because lease is held. | Show queued state. |
-| `BACKGROUND_APPLY_ENQUEUE_FAILED` | `failed` | Backend registered migration but failed to queue background apply. | Show retry apply option. |
-| `UNSUPPORTED_GENERATED_BY` | `blocked` | HTTP migration create attempted a generated-by source outside `manual`, `diff`, or `ai`. | Use the owning workflow for auto/restore records. |
-| `MIGRATION_SAFETY_CHECKS_REQUIRED` | `blocked` | HTTP migration create attempted to skip validation or conflict checks. | Retry without skip flags; do not expose bypass controls. |
-| `IMPORT_SCHEMA_NOT_READY` | `blocked` | Import chunks were submitted before required schema migrations applied. | Keep import paused and route user to apply required migrations. |
-| `MIGRATION_CREATE_FAILED` | `blocked` | Migration service rejected creation. | Show backend message. |
-| `APPLY_FAILED` | `failed` | Apply execution failed. | Show failure and keep migration visible. |
-| `MIGRATION_NOT_FOUND` | `blocked` | Apply requested a missing registry-backed migration. | Refresh migration list. |
-| `IDEMPOTENT_REPLAY` | current record status | Matching visual migration already exists. | Reconcile UI to the returned migration; do not create a duplicate item. |
+| Code                               | Status                        | Meaning                                                                                  | Recommended UI action                                                          |
+| ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `EMPTY_SQL`                        | `blocked`                     | Plan contains no executable SQL.                                                         | Show validation error; keep editor open.                                       |
+| `AFFECTED_OBJECTS_REQUIRED`        | `blocked`                     | Structured plan omitted affected objects.                                                | Show backend bug/validation failure; do not retry unchanged.                   |
+| `INVALID_EXTENSION_NAME`           | `blocked`                     | Required extension list contains blank names.                                            | Highlight extension field.                                                     |
+| `CONNECTION_NOT_FOUND`             | `blocked`                     | Connection missing or inaccessible in workspace.                                         | Refresh connections / show access error.                                       |
+| `USER_PERMISSION_DENIED`           | `blocked`                     | User lacks editor/admin/owner access.                                                    | Show permissions error.                                                        |
+| `INSUFFICIENT_PRIVILEGES`          | `blocked`                     | Target DB role is read-only or lacks DDL privileges.                                     | Show database privilege guidance.                                              |
+| `STALE_SCHEMA`                     | `blocked` or `refresh-needed` | Client schema epoch does not match backend epoch.                                        | Prompt refresh and retry with current epochs.                                  |
+| `VALIDATION_BLOCKED`               | `blocked`                     | SQL failed migration validation.                                                         | Show validation details.                                                       |
+| `SYNTAX_VALIDATION_FAILED`         | `blocked`                     | Manual/migration-domain apply found invalid SQL syntax.                                  | Show SQL validation error and require a new/fixed migration.                   |
+| `CONFLICT_BLOCKED`                 | `blocked`                     | Existing baseline conflict detected.                                                     | Show conflicts and resolution options.                                         |
+| `POLICY_RLS_OVERLAP`               | conflict detail               | Pending policy/RLS changes overlap on the same table.                                    | Show security-sensitive overlap review and avoid client-side reclassification. |
+| `UNRESOLVED_CONFLICTS`             | `blocked`                     | Migration-domain apply found unresolved migration conflicts.                             | Show conflict review/resolve actions before apply.                             |
+| `SCHEMA_CONFLICT_REVIEW_REQUIRED`  | `needs-review`                | Conflict classifier requires review.                                                     | Route to review; show conflict report/options.                                 |
+| `SCHEMA_CONFLICT_HARD_BLOCK`       | `blocked`                     | Conflict classifier detected a hard blocker.                                             | Cancel/rework/refresh; do not apply.                                           |
+| `CONFIRMATION_REQUIRED`            | `blocked`                     | Risky/destructive/security-sensitive apply requires confirmation.                        | Show confirmation modal.                                                       |
+| `CONFIRMATION_INVALID`             | `blocked`                     | Confirmation token is invalid, expired, replayed, or mismatched.                         | Request a new confirmation challenge.                                          |
+| `REVIEW_REQUIRED`                  | `needs-review`                | Migration is registered but requires review.                                             | Route to review.                                                               |
+| `ROW_PRESENCE_REVIEW_REQUIRED`     | `needs-review`                | Active row edits exist on a risky affected table.                                        | Route to review or ask users to finish edits.                                  |
+| `ROW_PRESENCE_UNSAFE_APPLY`        | `blocked`                     | Active row edits exist on an unsafe affected table.                                      | Ask users to finish/clear edits before apply.                                  |
+| `PARENT_NOT_APPLIED`               | `blocked`                     | Parent migration not applied.                                                            | Apply parent first.                                                            |
+| `PENDING_PREDECESSORS`             | `blocked`                     | Earlier active-chain migration must apply first.                                         | Apply/queue predecessors.                                                      |
+| `EXTENSION_PREREQUISITE_MISSING`   | `blocked`                     | Required extension missing.                                                              | Install extension first.                                                       |
+| `EXTENSION_DEPENDENCY_MISSING`     | `blocked`                     | Extension dependency missing.                                                            | Install dependency first.                                                      |
+| `APPLY_LOCK_CONTENTION`            | `blocked`                     | Another apply is running for this connection.                                            | Show in-progress state; retry/poll.                                            |
+| `BACKGROUND_APPLY_DEFERRED`        | `queued`                      | Background apply could not start now because lease is held.                              | Show queued state.                                                             |
+| `BACKGROUND_APPLY_ENQUEUE_FAILED`  | `failed`                      | Backend registered migration but failed to queue background apply.                       | Show retry apply option.                                                       |
+| `UNSUPPORTED_GENERATED_BY`         | `blocked`                     | HTTP migration create attempted a generated-by source outside `manual`, `diff`, or `ai`. | Use the owning workflow for auto/restore records.                              |
+| `MIGRATION_SAFETY_CHECKS_REQUIRED` | `blocked`                     | HTTP migration create attempted to skip validation or conflict checks.                   | Retry without skip flags; do not expose bypass controls.                       |
+| `IMPORT_SCHEMA_NOT_READY`          | `blocked`                     | Import chunks were submitted before required schema migrations applied.                  | Keep import paused and route user to apply required migrations.                |
+| `MIGRATION_CREATE_FAILED`          | `blocked`                     | Migration service rejected creation.                                                     | Show backend message.                                                          |
+| `APPLY_FAILED`                     | `failed`                      | Apply execution failed.                                                                  | Show failure and keep migration visible.                                       |
+| `MIGRATION_NOT_FOUND`              | `blocked`                     | Apply requested a missing registry-backed migration.                                     | Refresh migration list.                                                        |
+| `IDEMPOTENT_REPLAY`                | current record status         | Matching visual migration already exists.                                                | Reconcile UI to the returned migration; do not create a duplicate item.        |
 
 ---
 
@@ -342,24 +344,27 @@ Schema-change and migration apply responses may include `next_actions` to create
 
 ```json
 [
-  {"code": "refresh_schema", "label": "Refresh schema and retry"},
-  {"code": "confirm_change", "label": "Confirm this schema change"},
-  {"code": "review_conflicts", "label": "Review migration conflicts"},
-  {"code": "resolve_conflicts", "label": "Resolve conflicts before applying"},
-  {"code": "apply_predecessors", "label": "Apply earlier pending migrations first"},
-  {"code": "apply_parent", "label": "Apply the parent migration first"},
-  {"code": "wait_for_apply", "label": "Wait for the active migration to finish"},
-  {"code": "install_extensions", "label": "Install required extensions first"},
-  {"code": "apply_required_import_schema", "label": "Apply required import schema migrations first"},
-  {"code": "request_editor_access", "label": "Request editor, admin, or owner access"},
-  {"code": "check_connection", "label": "Check the connection and workspace"},
-  {"code": "fix_request", "label": "Fix the schema change request and retry"},
-  {"code": "fix_sql", "label": "Fix the SQL and create a new migration"},
-  {"code": "request_review", "label": "Request migration review"},
-  {"code": "monitor_apply_status", "label": "Monitor apply status"},
-  {"code": "preview_sql", "label": "Review SQL preview"},
-  {"code": "fix_and_retry", "label": "Fix the failed migration and retry"},
-  {"code": "review_blocker", "label": "Review the blocker and retry"}
+  { "code": "refresh_schema", "label": "Refresh schema and retry" },
+  { "code": "confirm_change", "label": "Confirm this schema change" },
+  { "code": "review_conflicts", "label": "Review migration conflicts" },
+  { "code": "resolve_conflicts", "label": "Resolve conflicts before applying" },
+  { "code": "apply_predecessors", "label": "Apply earlier pending migrations first" },
+  { "code": "apply_parent", "label": "Apply the parent migration first" },
+  { "code": "wait_for_apply", "label": "Wait for the active migration to finish" },
+  { "code": "install_extensions", "label": "Install required extensions first" },
+  {
+    "code": "apply_required_import_schema",
+    "label": "Apply required import schema migrations first"
+  },
+  { "code": "request_editor_access", "label": "Request editor, admin, or owner access" },
+  { "code": "check_connection", "label": "Check the connection and workspace" },
+  { "code": "fix_request", "label": "Fix the schema change request and retry" },
+  { "code": "fix_sql", "label": "Fix the SQL and create a new migration" },
+  { "code": "request_review", "label": "Request migration review" },
+  { "code": "monitor_apply_status", "label": "Monitor apply status" },
+  { "code": "preview_sql", "label": "Review SQL preview" },
+  { "code": "fix_and_retry", "label": "Fix the failed migration and retry" },
+  { "code": "review_blocker", "label": "Review the blocker and retry" }
 ]
 ```
 
@@ -379,20 +384,20 @@ The migrations domain owns lineage, validation, metadata persistence, conflict h
 
 All `/migrations` endpoints belong to the migrations domain and should be documented/rendered with migration-domain semantics.
 
-| Endpoint | Purpose | Frontend/API handshake |
-|---|---|---|
-| `GET /migrations/{connection_id}` | List migration timeline for a connection. | Render `status`, `pending_predecessor_count`, risk fields, conflict metadata, confirmation state, and epoch fields when present. |
-| `GET /migrations/{connection_id}/conflicts` | Fetch unresolved migration conflicts. | Show backend conflict report/options; do not reclassify in the client. |
-| `GET /migrations/{connection_id}/apply-status` | Inspect the active connection-level apply lease. | Use for duplicate-submit prevention and polling while a migration is applying. |
-| `POST /migrations/{connection_id}/validate` | Validate migration SQL syntax without creating/applying a migration. | Use for manual SQL editor preflight; show `validation_error` when `syntax_valid=false`. |
-| `POST /migrations/{connection_id}` | Create a manual/diff/AI SQL migration from HTTP. | Creates a `MigrationRecord`; HTTP callers may only use `generated_by=manual`, `diff`, or `ai`, and cannot skip validation/conflict checks. |
-| `GET /migrations/{connection_id}/{migration_id}` | Fetch migration detail. | Use this as the source of truth after queued/background/apply-lock states. |
-| `DELETE /migrations/{connection_id}/{migration_id}` | Delete an unapplied migration. | Remove/update timeline only after successful response. |
-| `POST /migrations/{connection_id}/{migration_id}/apply` | Apply one migration. | Re-runs parent/order/validation/conflict/schema-change guards and may return `MigrationResponse` or `SchemaChangeResult`. |
-| `POST /migrations/{connection_id}/{migration_id}/rollback` | Roll back an applied migration when rollback SQL exists. | Render rollback result as migration-domain state, not schema-editor state. |
-| `POST /migrations/{connection_id}/{migration_id}/resolve` | Resolve/rebase/skip/squash conflict state. | Update conflict UI from returned migration record. |
-| `POST /migrations/{connection_id}/apply-all` | Apply active-series pending migrations as a batch. | Uses one connection-level apply lease; schema-change items return guarded schema-change results. |
-| `GET /migrations/{connection_id}/{migration_id}/export` | Export migration SQL/content. | Download/export flow; no schema mutation by itself. |
+| Endpoint                                                   | Purpose                                                              | Frontend/API handshake                                                                                                                     |
+| ---------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /migrations/{connection_id}`                          | List migration timeline for a connection.                            | Render `status`, `pending_predecessor_count`, risk fields, conflict metadata, confirmation state, and epoch fields when present.           |
+| `GET /migrations/{connection_id}/conflicts`                | Fetch unresolved migration conflicts.                                | Show backend conflict report/options; do not reclassify in the client.                                                                     |
+| `GET /migrations/{connection_id}/apply-status`             | Inspect the active connection-level apply lease.                     | Use for duplicate-submit prevention and polling while a migration is applying.                                                             |
+| `POST /migrations/{connection_id}/validate`                | Validate migration SQL syntax without creating/applying a migration. | Use for manual SQL editor preflight; show `validation_error` when `syntax_valid=false`.                                                    |
+| `POST /migrations/{connection_id}`                         | Create a manual/diff/AI SQL migration from HTTP.                     | Creates a `MigrationRecord`; HTTP callers may only use `generated_by=manual`, `diff`, or `ai`, and cannot skip validation/conflict checks. |
+| `GET /migrations/{connection_id}/{migration_id}`           | Fetch migration detail.                                              | Use this as the source of truth after queued/background/apply-lock states.                                                                 |
+| `DELETE /migrations/{connection_id}/{migration_id}`        | Delete an unapplied migration.                                       | Remove/update timeline only after successful response.                                                                                     |
+| `POST /migrations/{connection_id}/{migration_id}/apply`    | Apply one migration.                                                 | Re-runs parent/order/validation/conflict/schema-change guards and may return `MigrationResponse` or `SchemaChangeResult`.                  |
+| `POST /migrations/{connection_id}/{migration_id}/rollback` | Roll back an applied migration when rollback SQL exists.             | Render rollback result as migration-domain state, not schema-editor state.                                                                 |
+| `POST /migrations/{connection_id}/{migration_id}/resolve`  | Resolve/rebase/skip/squash conflict state.                           | Update conflict UI from returned migration record.                                                                                         |
+| `POST /migrations/{connection_id}/apply-all`               | Apply active-series pending migrations as a batch.                   | Uses one connection-level apply lease; schema-change items return guarded schema-change results.                                           |
+| `GET /migrations/{connection_id}/{migration_id}/export`    | Export migration SQL/content.                                        | Download/export flow; no schema mutation by itself.                                                                                        |
 
 ### Migration validation and apply-status endpoints
 
@@ -450,7 +455,6 @@ Active response:
 
 Migration list/detail/apply-blocked payloads may also include `apply_lease_state`; when attached to a specific migration item, it can include `is_current_migration` so the frontend can distinguish “this migration is applying” from “another migration on this connection is applying.”
 
-
 ### HTTP-created migration safety contract
 
 HTTP-created migration records are intentionally stricter than internal service calls:
@@ -480,7 +484,6 @@ Frontend rules:
 - Server rejects unsupported values with `UNSUPPORTED_GENERATED_BY`.
 - Server rejects safety bypass attempts with `MIGRATION_SAFETY_CHECKS_REQUIRED`.
 - Even when SQL was already previewed or AI-reviewed, creation still validates SQL, checks conflicts, assigns parent/series lineage, and later apply still observes parent/order/apply-lease guards.
-
 
 ### Registry entry point and responsibilities
 
@@ -839,11 +842,11 @@ Migration-domain apply endpoints return structured blocker details instead of pl
   "code": "UNRESOLVED_CONFLICTS",
   "message": "Migration has unresolved conflicts.",
   "pending_predecessor_count": 0,
-  "conflicts": [{"summary": "Same table changed by another pending migration"}],
-  "warnings": [{"code": "MIGRATION_CONFLICTS", "severity": "warning"}],
+  "conflicts": [{ "summary": "Same table changed by another pending migration" }],
+  "warnings": [{ "code": "MIGRATION_CONFLICTS", "severity": "warning" }],
   "next_actions": [
-    {"code": "review_conflicts", "label": "Review migration conflicts"},
-    {"code": "resolve_conflicts", "label": "Resolve conflicts or force apply after review"}
+    { "code": "review_conflicts", "label": "Review migration conflicts" },
+    { "code": "resolve_conflicts", "label": "Resolve conflicts or force apply after review" }
   ],
   "sql": ["ALTER TABLE public.users ADD COLUMN email text"],
   "apply_lease_state": null
@@ -980,7 +983,7 @@ Event payloads use this identity/refresh envelope:
   "metadata": {
     "refresh_targets": {
       "schema": true,
-      "tables": [{"schema_name": "public", "table_name": "users"}]
+      "tables": [{ "schema_name": "public", "table_name": "users" }]
     }
   }
 }
@@ -1015,53 +1018,53 @@ The schema domain owns visual/editor intent validation and SQL/down-SQL compilat
 
 All `/schema` endpoints belong under the schema domain in this contract. Schema-changing `/schema` endpoints either dry-run without mutation/registration or register through the migrations domain before apply.
 
-| Endpoint | Purpose | Frontend/API handshake |
-|---|---|---|
-| `GET /schema/column-types` | Read supported column types. | Read-only capabilities/metadata; not a migration-backed mutation. |
-| `GET /schema/index-methods` | Read supported index methods. | Read-only capabilities/metadata; use to build index forms. |
-| `GET /schema/policy-capabilities` | Read policy/RLS expression capabilities. | Read-only capabilities/metadata for policy UI. |
-| `GET /schema/{connection_id}` | Read schema overview. | Use for schema browser refresh after applied migrations. |
-| `GET /schema/{connection_id}/tables` | List schema tables. | Read side; may be refreshed after `applied`. |
-| `GET /schema/{connection_id}/schema-epochs` | Read connection/table/object epochs. | Fetch before schema editor/row editor submits stale-sensitive requests. |
-| `GET /schema/{connection_id}/pending-changes` | Read pending changes for schema/table/object banners. | Render pending/risk/conflict summaries from backend output. |
-| `GET /schema/{connection_id}/tables/{table_name}` | Read table detail. | Includes epoch additions; use as fresh table-editor state. |
-| `POST /schema/{connection_id}/tables` | Create table. | Registry-backed for non-dry-run; bundles child columns/indexes/constraints/RLS/policies when submitted as one visual action. |
-| `PATCH /schema/{connection_id}/tables/{table_name}/rename` | Rename table. | Registry-backed; include affected table object and risk metadata. |
-| `DELETE /schema/{connection_id}/tables/{table_name}` | Drop table. | Destructive registry-backed operation; expect confirmation/review according to response. |
-| `POST /schema/{connection_id}/columns` | Add column. | Registry-backed; nullable add is generally `safe`, NOT NULL without default is `risky`. |
-| `PATCH /schema/{connection_id}/columns` | Alter column. | Registry-backed; type/bounds/nullability changes can be `risky` or `destructive`. |
-| `DELETE /schema/{connection_id}/columns` | Drop column. | Destructive registry-backed operation. |
-| `POST /schema/{connection_id}/indexes` | Create index. | Registry-backed; concurrent builds default toward background/queued behavior. |
-| `DELETE /schema/{connection_id}/indexes/{index_name}` | Drop index. | Registry-backed; risk may increase when usage metadata exists. |
-| `POST /schema/{connection_id}/constraints/fk` | Add foreign key. | Registry-backed; populated-table validation can be `risky`. |
-| `POST /schema/{connection_id}/constraints/check` | Add check constraint. | Registry-backed; populated-table validation can be `risky`. |
-| `POST /schema/{connection_id}/constraints/unique` | Add unique constraint. | Registry-backed; populated-table validation can be `risky`. |
-| `DELETE /schema/{connection_id}/constraints/{constraint_name}` | Drop constraint. | Registry-backed; risk depends on constraint type/cascade. |
-| `GET /schema/{connection_id}/tables/{table_name}/policies` | List policies for a table. | Read side for policy editor. |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/enable` | Enable RLS. | Security-sensitive registry-backed operation. |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/disable` | Disable RLS. | Security-sensitive registry-backed operation; confirmation usually required. |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/force` | Force RLS. | Security-sensitive registry-backed operation. |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/no-force` | Disable FORCE RLS. | Security-sensitive registry-backed operation. |
-| `POST /schema/{connection_id}/tables/{table_name}/policies` | Create policy. | Security-sensitive registry-backed operation; stores policy AST/security intent. |
-| `PATCH /schema/{connection_id}/tables/{table_name}/policies/{policy_name}` | Alter/rename policy. | Security-sensitive registry-backed operation; stores before/patch/after metadata when available. |
-| `DELETE /schema/{connection_id}/tables/{table_name}/policies/{policy_name}` | Drop policy. | Security-sensitive/destructive policy operation; confirmation/review according to response. |
-| `GET /schema/{connection_id}/enums` | List enums. | Read side for enum editor. |
-| `POST /schema/{connection_id}/enums` | Create enum. | Registry-backed. |
-| `POST /schema/{connection_id}/enums/{enum_name}/values` | Add enum value. | Registry-backed; generally `normal`. |
-| `PATCH /schema/{connection_id}/enums/{enum_name}/values/{value}` | Rename enum value. | Registry-backed; `risky`/`destructive` depending on semantic compatibility. |
-| `DELETE /schema/{connection_id}/enums/{enum_name}/values/{value}` | Drop enum value. | Preview-only/blocked; use reviewed replacement/backfill workflow. |
-| `DELETE /schema/{connection_id}/enums/{enum_name}` | Drop enum. | Destructive registry-backed operation. |
-| `PUT /schema/{connection_id}/tables/{table_name}/comment` | Set table comment. | Registry-backed metadata DDL. |
-| `PUT /schema/{connection_id}/tables/{table_name}/columns/{column_name}/comment` | Set column comment. | Registry-backed metadata DDL. |
-| `POST /schema/{connection_id}/diff` | Diff two live connections. | Read/diff workflow; accepted SQL must be registered through `diff-migration`. |
-| `POST /schema/{connection_id}/diff-against-sql` | Diff live schema against provided SQL text. | Async/read workflow; no target mutation. |
-| `POST /schema/{connection_id}/diff-against-calyph` | Diff live schema against uploaded `.calyph` file. | Async/read workflow; no target mutation. |
-| `POST /schema/{connection_id}/history-diff` | Diff two migration history points. | Read/diff workflow; accepted SQL must still register as a migration. |
-| `POST /schema/{connection_id}/snapshot` | Capture pre-edit schema snapshot. | Read/snapshot workflow used by auto migration. |
-| `POST /schema/{connection_id}/auto-migrate` | Generate migration from snapshot diff. | Owning auto workflow; resulting migration uses guarded migration-domain registration. |
-| `POST /schema/{connection_id}/diff-migration` | Register reviewed schema-diff SQL as a migration. | Uses `generated_by=diff`; validation/conflict checks are forced. |
-| `POST /schema/diff` | Start legacy schema diff job. | Background diff/read workflow; not direct target schema mutation. |
-| `GET /schema/diff/{job_id}/status` | Read legacy schema diff job status. | Poll job status; execute accepted changes through migration-backed paths. |
+| Endpoint                                                                        | Purpose                                               | Frontend/API handshake                                                                                                       |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET /schema/column-types`                                                      | Read supported column types.                          | Read-only capabilities/metadata; not a migration-backed mutation.                                                            |
+| `GET /schema/index-methods`                                                     | Read supported index methods.                         | Read-only capabilities/metadata; use to build index forms.                                                                   |
+| `GET /schema/policy-capabilities`                                               | Read policy/RLS expression capabilities.              | Read-only capabilities/metadata for policy UI.                                                                               |
+| `GET /schema/{connection_id}`                                                   | Read schema overview.                                 | Use for schema browser refresh after applied migrations.                                                                     |
+| `GET /schema/{connection_id}/tables`                                            | List schema tables.                                   | Read side; may be refreshed after `applied`.                                                                                 |
+| `GET /schema/{connection_id}/schema-epochs`                                     | Read connection/table/object epochs.                  | Fetch before schema editor/row editor submits stale-sensitive requests.                                                      |
+| `GET /schema/{connection_id}/pending-changes`                                   | Read pending changes for schema/table/object banners. | Render pending/risk/conflict summaries from backend output.                                                                  |
+| `GET /schema/{connection_id}/tables/{table_name}`                               | Read table detail.                                    | Includes epoch additions; use as fresh table-editor state.                                                                   |
+| `POST /schema/{connection_id}/tables`                                           | Create table.                                         | Registry-backed for non-dry-run; bundles child columns/indexes/constraints/RLS/policies when submitted as one visual action. |
+| `PATCH /schema/{connection_id}/tables/{table_name}/rename`                      | Rename table.                                         | Registry-backed; include affected table object and risk metadata.                                                            |
+| `DELETE /schema/{connection_id}/tables/{table_name}`                            | Drop table.                                           | Destructive registry-backed operation; expect confirmation/review according to response.                                     |
+| `POST /schema/{connection_id}/columns`                                          | Add column.                                           | Registry-backed; nullable add is generally `safe`, NOT NULL without default is `risky`.                                      |
+| `PATCH /schema/{connection_id}/columns`                                         | Alter column.                                         | Registry-backed; type/bounds/nullability changes can be `risky` or `destructive`.                                            |
+| `DELETE /schema/{connection_id}/columns`                                        | Drop column.                                          | Destructive registry-backed operation.                                                                                       |
+| `POST /schema/{connection_id}/indexes`                                          | Create index.                                         | Registry-backed; concurrent builds default toward background/queued behavior.                                                |
+| `DELETE /schema/{connection_id}/indexes/{index_name}`                           | Drop index.                                           | Registry-backed; risk may increase when usage metadata exists.                                                               |
+| `POST /schema/{connection_id}/constraints/fk`                                   | Add foreign key.                                      | Registry-backed; populated-table validation can be `risky`.                                                                  |
+| `POST /schema/{connection_id}/constraints/check`                                | Add check constraint.                                 | Registry-backed; populated-table validation can be `risky`.                                                                  |
+| `POST /schema/{connection_id}/constraints/unique`                               | Add unique constraint.                                | Registry-backed; populated-table validation can be `risky`.                                                                  |
+| `DELETE /schema/{connection_id}/constraints/{constraint_name}`                  | Drop constraint.                                      | Registry-backed; risk depends on constraint type/cascade.                                                                    |
+| `GET /schema/{connection_id}/tables/{table_name}/policies`                      | List policies for a table.                            | Read side for policy editor.                                                                                                 |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/enable`                   | Enable RLS.                                           | Security-sensitive registry-backed operation.                                                                                |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/disable`                  | Disable RLS.                                          | Security-sensitive registry-backed operation; confirmation usually required.                                                 |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/force`                    | Force RLS.                                            | Security-sensitive registry-backed operation.                                                                                |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/no-force`                 | Disable FORCE RLS.                                    | Security-sensitive registry-backed operation.                                                                                |
+| `POST /schema/{connection_id}/tables/{table_name}/policies`                     | Create policy.                                        | Security-sensitive registry-backed operation; stores policy AST/security intent.                                             |
+| `PATCH /schema/{connection_id}/tables/{table_name}/policies/{policy_name}`      | Alter/rename policy.                                  | Security-sensitive registry-backed operation; stores before/patch/after metadata when available.                             |
+| `DELETE /schema/{connection_id}/tables/{table_name}/policies/{policy_name}`     | Drop policy.                                          | Security-sensitive/destructive policy operation; confirmation/review according to response.                                  |
+| `GET /schema/{connection_id}/enums`                                             | List enums.                                           | Read side for enum editor.                                                                                                   |
+| `POST /schema/{connection_id}/enums`                                            | Create enum.                                          | Registry-backed.                                                                                                             |
+| `POST /schema/{connection_id}/enums/{enum_name}/values`                         | Add enum value.                                       | Registry-backed; generally `normal`.                                                                                         |
+| `PATCH /schema/{connection_id}/enums/{enum_name}/values/{value}`                | Rename enum value.                                    | Registry-backed; `risky`/`destructive` depending on semantic compatibility.                                                  |
+| `DELETE /schema/{connection_id}/enums/{enum_name}/values/{value}`               | Drop enum value.                                      | Preview-only/blocked; use reviewed replacement/backfill workflow.                                                            |
+| `DELETE /schema/{connection_id}/enums/{enum_name}`                              | Drop enum.                                            | Destructive registry-backed operation.                                                                                       |
+| `PUT /schema/{connection_id}/tables/{table_name}/comment`                       | Set table comment.                                    | Registry-backed metadata DDL.                                                                                                |
+| `PUT /schema/{connection_id}/tables/{table_name}/columns/{column_name}/comment` | Set column comment.                                   | Registry-backed metadata DDL.                                                                                                |
+| `POST /schema/{connection_id}/diff`                                             | Diff two live connections.                            | Read/diff workflow; accepted SQL must be registered through `diff-migration`.                                                |
+| `POST /schema/{connection_id}/diff-against-sql`                                 | Diff live schema against provided SQL text.           | Async/read workflow; no target mutation.                                                                                     |
+| `POST /schema/{connection_id}/diff-against-calyph`                              | Diff live schema against uploaded `.calyph` file.     | Async/read workflow; no target mutation.                                                                                     |
+| `POST /schema/{connection_id}/history-diff`                                     | Diff two migration history points.                    | Read/diff workflow; accepted SQL must still register as a migration.                                                         |
+| `POST /schema/{connection_id}/snapshot`                                         | Capture pre-edit schema snapshot.                     | Read/snapshot workflow used by auto migration.                                                                               |
+| `POST /schema/{connection_id}/auto-migrate`                                     | Generate migration from snapshot diff.                | Owning auto workflow; resulting migration uses guarded migration-domain registration.                                        |
+| `POST /schema/{connection_id}/diff-migration`                                   | Register reviewed schema-diff SQL as a migration.     | Uses `generated_by=diff`; validation/conflict checks are forced.                                                             |
+| `POST /schema/diff`                                                             | Start legacy schema diff job.                         | Background diff/read workflow; not direct target schema mutation.                                                            |
+| `GET /schema/diff/{job_id}/status`                                              | Read legacy schema diff job status.                   | Poll job status; execute accepted changes through migration-backed paths.                                                    |
 
 ### Schema editor route coverage
 
@@ -1176,21 +1179,21 @@ Frontend behavior:
 
 The backend is authoritative for final risk classification. Frontend can use this matrix for default copy and pre-submit affordances:
 
-| Operation family | Typical backend risk | Frontend pre-submit guidance |
-|---|---|---|
-| Add nullable column | `safe` | Allow normal submit; show migration mode selector. |
-| Add `NOT NULL` column without default | `risky` | Explain existing rows may block apply; expect warning/review/confirmation depending on settings. |
-| Alter column type/default/nullability | `risky` or `destructive` | Show data-loss/validation warning and require explicit user review of SQL preview. |
-| Drop table / drop column / drop enum | `destructive` | Use destructive styling and expect confirmation for immediate/background apply by default. |
-| Create index | `normal`; concurrent builds default toward `background` | Show queued/background progress for concurrent builds. |
-| Drop index | `normal` or `risky` from usage metadata | Show performance warning when backend reports index usage. |
-| Add FK/check/unique constraint | `normal` or `risky` if populated table metadata indicates existing rows must validate | Warn that existing rows may reject apply. |
-| Drop constraint | `risky` or `destructive` when cascade/dependency risk exists | Show data-integrity warning. |
-| Enable/disable/force/no-force RLS | `security_sensitive` | Use security-sensitive styling; expect confirmation/review according to settings. |
-| Create/alter/drop policy | `security_sensitive` | Show policy AST/security intent when available; route to review when backend returns `needs-review`. |
-| Create enum / add enum value | `normal` | Normal migration UX. |
-| Rename enum value | `risky` or `destructive` | Warn about application compatibility and data semantics. |
-| Drop enum value | preview-only/blocked | Do not offer direct apply; guide to reviewed replacement/backfill workflow. |
+| Operation family                      | Typical backend risk                                                                  | Frontend pre-submit guidance                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Add nullable column                   | `safe`                                                                                | Allow normal submit; show migration mode selector.                                                   |
+| Add `NOT NULL` column without default | `risky`                                                                               | Explain existing rows may block apply; expect warning/review/confirmation depending on settings.     |
+| Alter column type/default/nullability | `risky` or `destructive`                                                              | Show data-loss/validation warning and require explicit user review of SQL preview.                   |
+| Drop table / drop column / drop enum  | `destructive`                                                                         | Use destructive styling and expect confirmation for immediate/background apply by default.           |
+| Create index                          | `normal`; concurrent builds default toward `background`                               | Show queued/background progress for concurrent builds.                                               |
+| Drop index                            | `normal` or `risky` from usage metadata                                               | Show performance warning when backend reports index usage.                                           |
+| Add FK/check/unique constraint        | `normal` or `risky` if populated table metadata indicates existing rows must validate | Warn that existing rows may reject apply.                                                            |
+| Drop constraint                       | `risky` or `destructive` when cascade/dependency risk exists                          | Show data-integrity warning.                                                                         |
+| Enable/disable/force/no-force RLS     | `security_sensitive`                                                                  | Use security-sensitive styling; expect confirmation/review according to settings.                    |
+| Create/alter/drop policy              | `security_sensitive`                                                                  | Show policy AST/security intent when available; route to review when backend returns `needs-review`. |
+| Create enum / add enum value          | `normal`                                                                              | Normal migration UX.                                                                                 |
+| Rename enum value                     | `risky` or `destructive`                                                              | Warn about application compatibility and data semantics.                                             |
+| Drop enum value                       | preview-only/blocked                                                                  | Do not offer direct apply; guide to reviewed replacement/backfill workflow.                          |
 
 Frontend must still render backend `risk_level`, `risk_reasons`, `requires_confirmation`, `warnings`, and `code` from the actual response because settings, table statistics, active row edits, extension state, and conflict state can change the final handshake.
 
@@ -1343,33 +1346,33 @@ The tables domain owns row editing/import surfaces and several table-grid/import
 
 All `/tables` endpoints belong under the tables domain in this contract. Row data endpoints are not schema migrations, but they participate in stale-schema/epoch handshakes. Table schema shortcut and import schema suggestion endpoints are registry-backed.
 
-| Endpoint | Purpose | Frontend/API handshake |
-|---|---|---|
-| `GET /tables/{connection_id}` | List tables / table metadata for grid entry. | Read side; use for table browser state. |
-| `POST /tables/{connection_id}/{table_name}/rows/query` | Query rows. | Data read; not migration-backed. |
-| `GET /tables/{connection_id}/{table_name}/stream` | Stream rows. | Data read stream; not migration-backed. |
-| `POST /tables/{connection_id}/{table_name}/rows` | Insert row. | Send epoch fields for stale-schema protection when available. |
-| `PATCH /tables/{connection_id}/{table_name}/rows/{pk_value}` | Update row. | Send epoch fields; backend may return `STALE_SCHEMA`. |
-| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}` | Delete row. | Data mutation; not schema migration. |
-| `POST /tables/{connection_id}/{table_name}/rows/bulk-delete` | Bulk delete rows. | Data mutation; not schema migration. |
-| `POST /tables/{connection_id}/{table_name}/rows/bulk-update` | Bulk update rows. | Send epoch fields; backend may narrow stale checks by affected columns/objects. |
-| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/undo` | Undo row edit. | Data mutation; not schema migration. |
-| `GET /tables/{connection_id}/{table_name}/pk` | Read primary-key metadata. | Read side for grid editing. |
-| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/lock` | Claim row-edit lock. | Presence signal used by schema apply warnings/blocks. |
-| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}/lock` | Release row-edit lock. | Clears presence signal. |
-| `PUT /tables/{connection_id}/{table_name}/rows/{pk_value}/lock` | Renew row-edit lock. | Keeps presence signal active. |
-| `GET /tables/{connection_id}/{table_name}/locks` | List active row locks. | Read side for presence UI. |
-| `POST /tables/{connection_id}/{table_name}/schema/columns` | Table-grid add column shortcut. | Registry-backed schema change. |
-| `POST /tables/{connection_id}/{table_name}/schema/indexes` | Table-grid add index shortcut. | Registry-backed schema change. |
-| `POST /tables/{connection_id}/{table_name}/schema/constraints/unique` | Table-grid add unique constraint shortcut. | Registry-backed schema change. |
-| `POST /tables/{connection_id}/{table_name}/schema/policies` | Table-grid add policy shortcut. | Registry-backed security-sensitive policy change. |
-| `POST /tables/{connection_id}/import/schema/add-missing-columns` | Import suggested add columns. | Registry-backed schema suggestion before/import-adjacent to data import. |
-| `POST /tables/{connection_id}/import/schema/create-table` | Import suggested create table. | Registry-backed schema suggestion. |
-| `POST /tables/{connection_id}/import/schema/add-post-import-indexes` | Import suggested post-import indexes. | Registry-backed schema suggestion. |
-| `POST /tables/{connection_id}/import/init` | Initialize chunked import. | Detects missing table/columns, offers/registers required schema migrations when possible, returns plan offers, and blocks chunks until required migrations apply. |
-| `POST /tables/{connection_id}/import/chunk` | Import data chunk. | Data/import workflow; not schema migration. |
-| `GET /tables/{connection_id}/{table_name}/export/csv` | Export rows as CSV. | Read/export workflow. |
-| `GET /tables/{connection_id}/{table_name}/export/json` | Export rows as JSON. | Read/export workflow. |
+| Endpoint                                                              | Purpose                                      | Frontend/API handshake                                                                                                                                            |
+| --------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /tables/{connection_id}`                                         | List tables / table metadata for grid entry. | Read side; use for table browser state.                                                                                                                           |
+| `POST /tables/{connection_id}/{table_name}/rows/query`                | Query rows.                                  | Data read; not migration-backed.                                                                                                                                  |
+| `GET /tables/{connection_id}/{table_name}/stream`                     | Stream rows.                                 | Data read stream; not migration-backed.                                                                                                                           |
+| `POST /tables/{connection_id}/{table_name}/rows`                      | Insert row.                                  | Send epoch fields for stale-schema protection when available.                                                                                                     |
+| `PATCH /tables/{connection_id}/{table_name}/rows/{pk_value}`          | Update row.                                  | Send epoch fields; backend may return `STALE_SCHEMA`.                                                                                                             |
+| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}`         | Delete row.                                  | Data mutation; not schema migration.                                                                                                                              |
+| `POST /tables/{connection_id}/{table_name}/rows/bulk-delete`          | Bulk delete rows.                            | Data mutation; not schema migration.                                                                                                                              |
+| `POST /tables/{connection_id}/{table_name}/rows/bulk-update`          | Bulk update rows.                            | Send epoch fields; backend may narrow stale checks by affected columns/objects.                                                                                   |
+| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/undo`      | Undo row edit.                               | Data mutation; not schema migration.                                                                                                                              |
+| `GET /tables/{connection_id}/{table_name}/pk`                         | Read primary-key metadata.                   | Read side for grid editing.                                                                                                                                       |
+| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`      | Claim row-edit lock.                         | Presence signal used by schema apply warnings/blocks.                                                                                                             |
+| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`    | Release row-edit lock.                       | Clears presence signal.                                                                                                                                           |
+| `PUT /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`       | Renew row-edit lock.                         | Keeps presence signal active.                                                                                                                                     |
+| `GET /tables/{connection_id}/{table_name}/locks`                      | List active row locks.                       | Read side for presence UI.                                                                                                                                        |
+| `POST /tables/{connection_id}/{table_name}/schema/columns`            | Table-grid add column shortcut.              | Registry-backed schema change.                                                                                                                                    |
+| `POST /tables/{connection_id}/{table_name}/schema/indexes`            | Table-grid add index shortcut.               | Registry-backed schema change.                                                                                                                                    |
+| `POST /tables/{connection_id}/{table_name}/schema/constraints/unique` | Table-grid add unique constraint shortcut.   | Registry-backed schema change.                                                                                                                                    |
+| `POST /tables/{connection_id}/{table_name}/schema/policies`           | Table-grid add policy shortcut.              | Registry-backed security-sensitive policy change.                                                                                                                 |
+| `POST /tables/{connection_id}/import/schema/add-missing-columns`      | Import suggested add columns.                | Registry-backed schema suggestion before/import-adjacent to data import.                                                                                          |
+| `POST /tables/{connection_id}/import/schema/create-table`             | Import suggested create table.               | Registry-backed schema suggestion.                                                                                                                                |
+| `POST /tables/{connection_id}/import/schema/add-post-import-indexes`  | Import suggested post-import indexes.        | Registry-backed schema suggestion.                                                                                                                                |
+| `POST /tables/{connection_id}/import/init`                            | Initialize chunked import.                   | Detects missing table/columns, offers/registers required schema migrations when possible, returns plan offers, and blocks chunks until required migrations apply. |
+| `POST /tables/{connection_id}/import/chunk`                           | Import data chunk.                           | Data/import workflow; not schema migration.                                                                                                                       |
+| `GET /tables/{connection_id}/{table_name}/export/csv`                 | Export rows as CSV.                          | Read/export workflow.                                                                                                                                             |
+| `GET /tables/{connection_id}/{table_name}/export/json`                | Export rows as JSON.                         | Read/export workflow.                                                                                                                                             |
 
 ### Table-grid schema routes
 
@@ -1394,7 +1397,6 @@ POST /tables/{connection_id}/import/schema/create-table
 POST /tables/{connection_id}/import/schema/add-post-import-indexes
 ```
 
-
 ### Import init readiness handshake
 
 `POST /tables/{connection_id}/import/init` accepts row-import intent plus optional schema definitions:
@@ -1405,12 +1407,8 @@ POST /tables/{connection_id}/import/schema/add-post-import-indexes
   "schema_name": "public",
   "columns": ["id", "email"],
   "total_expected_rows": 1000,
-  "column_definitions": [
-    {"name": "email", "data_type": "TEXT"}
-  ],
-  "post_import_indexes": [
-    {"name": "ix_users_email", "columns": ["email"], "method": "btree"}
-  ],
+  "column_definitions": [{ "name": "email", "data_type": "TEXT" }],
+  "post_import_indexes": [{ "name": "ix_users_email", "columns": ["email"], "method": "btree" }],
   "apply_mode": "pending",
   "base_schema_epoch": 12,
   "confirmed": false,
@@ -1450,9 +1448,7 @@ Possible response when import is ready for data chunks:
   "chunk_size_limit": 5000,
   "status": "ready_for_chunks",
   "required_schema_changes": [],
-  "optional_schema_changes": [
-    {"kind": "post_import_index", "blocking": false}
-  ],
+  "optional_schema_changes": [{ "kind": "post_import_index", "blocking": false }],
   "schema_epoch_metadata": {
     "schema_epoch": 42,
     "object_schema_epochs": [],
@@ -1523,11 +1519,11 @@ Row-write request bodies may include these fields in addition to row data:
 }
 ```
 
-| Field | Type | Meaning |
-|---|---:|---|
-| `base_schema_epoch` | integer/null | Connection schema epoch observed by the client. |
-| `base_table_epoch` | integer/null | Durable table/object epoch observed for the target table. Preferred fast path for table-specific stale checks. |
-| `base_object_epochs` | array | Optional full epoch array returned by read endpoints. Backend derives the target table epoch from this when `base_table_epoch` is omitted. |
+| Field                |         Type | Meaning                                                                                                                                    |
+| -------------------- | -----------: | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `base_schema_epoch`  | integer/null | Connection schema epoch observed by the client.                                                                                            |
+| `base_table_epoch`   | integer/null | Durable table/object epoch observed for the target table. Preferred fast path for table-specific stale checks.                             |
+| `base_object_epochs` |        array | Optional full epoch array returned by read endpoints. Backend derives the target table epoch from this when `base_table_epoch` is omitted. |
 
 ### Row-write stale-epoch scope
 
@@ -1584,13 +1580,13 @@ The extensions domain owns extension install/uninstall surfaces. Extension opera
 
 All `/extensions` endpoints belong under the extensions domain in this contract.
 
-| Endpoint | Purpose | Frontend/API handshake |
-|---|---|---|
-| `GET /extensions/{connection_id}` | List extension catalogue/availability for a connection. | Read side for extension UI. |
-| `GET /extensions/{connection_id}/installed` | List installed extensions. | Use to refresh capabilities after applied install/uninstall. |
-| `GET /extensions/{connection_id}/{extension_name}` | Read extension detail. | Use for install/uninstall confirmation copy. |
-| `POST /extensions/{connection_id}/enable` | Register/apply extension install. | Security-sensitive registry-backed schema change; may require confirmation/review. |
-| `DELETE /extensions/{connection_id}/{extension_name}` | Register/apply extension uninstall. | Security-sensitive/privileged registry-backed schema change. |
+| Endpoint                                              | Purpose                                                 | Frontend/API handshake                                                             |
+| ----------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `GET /extensions/{connection_id}`                     | List extension catalogue/availability for a connection. | Read side for extension UI.                                                        |
+| `GET /extensions/{connection_id}/installed`           | List installed extensions.                              | Use to refresh capabilities after applied install/uninstall.                       |
+| `GET /extensions/{connection_id}/{extension_name}`    | Read extension detail.                                  | Use for install/uninstall confirmation copy.                                       |
+| `POST /extensions/{connection_id}/enable`             | Register/apply extension install.                       | Security-sensitive registry-backed schema change; may require confirmation/review. |
+| `DELETE /extensions/{connection_id}/{extension_name}` | Register/apply extension uninstall.                     | Security-sensitive/privileged registry-backed schema change.                       |
 
 ### Extension install/uninstall coverage
 
@@ -1665,16 +1661,16 @@ The AI domain owns AI-assisted structured schema-change suggestions, SQL generat
 
 All `/ai` endpoints belong under the AI domain in this contract.
 
-| Endpoint | Purpose | Frontend/API handshake |
-|---|---|---|
-| `GET /ai/status` | Read AI provider/system status. | Read side; no schema mutation. |
-| `GET /ai/quota` | Read user/workspace AI quota. | Read side; no schema mutation. |
-| `POST /ai/{connection_id}/schema-change` | Submit structured AI schema-change intent. | Registry-backed for supported structured actions; backend compiles SQL. |
-| `POST /ai/{connection_id}/sql` | Generate SQL-only text. | Preview-only; does not register or execute. |
+| Endpoint                                 | Purpose                                           | Frontend/API handshake                                                                                        |
+| ---------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET /ai/status`                         | Read AI provider/system status.                   | Read side; no schema mutation.                                                                                |
+| `GET /ai/quota`                          | Read user/workspace AI quota.                     | Read side; no schema mutation.                                                                                |
+| `POST /ai/{connection_id}/schema-change` | Submit structured AI schema-change intent.        | Registry-backed for supported structured actions; backend compiles SQL.                                       |
+| `POST /ai/{connection_id}/sql`           | Generate SQL-only text.                           | Preview-only; does not register or execute.                                                                   |
 | `POST /ai/{connection_id}/sql/migration` | Register reviewed/accepted AI SQL as a migration. | Uses `generated_by=ai`; validation/conflict checks are forced; AI conflict explanation remains advisory only. |
-| `POST /ai/{connection_id}/explain` | Explain SQL/schema/query. | Advisory/read AI flow; not schema migration. |
-| `POST /ai/{connection_id}/task` | AI task assistant. | Advisory/assistant flow unless it routes to structured schema-change endpoint. |
-| `POST /ai/{connection_id}/optimize` | AI optimization advice. | Advisory/read AI flow; not schema migration by itself. |
+| `POST /ai/{connection_id}/explain`       | Explain SQL/schema/query.                         | Advisory/read AI flow; not schema migration.                                                                  |
+| `POST /ai/{connection_id}/task`          | AI task assistant.                                | Advisory/assistant flow unless it routes to structured schema-change endpoint.                                |
+| `POST /ai/{connection_id}/optimize`      | AI optimization advice.                           | Advisory/read AI flow; not schema migration by itself.                                                        |
 
 ### AI structured schema-change route
 
@@ -1745,18 +1741,18 @@ Backups and restore endpoints belong under the backups/restore domain. Most back
 
 ### Backup/restore endpoints
 
-| Endpoint | Purpose | Frontend/API handshake |
-|---|---|---|
-| `GET /backups/{connection_id}` | List backups. | Read side for backup history. |
-| `POST /backups/{connection_id}` | Start backup. | Background backup workflow; not schema migration. |
-| `POST /backups/{connection_id}/{backup_id}/restore` | Start restore. | Restore workflow can produce migration/restore records; render job state and migration identity when returned. |
-| `GET /backups/restore/{job_id}/status` | Poll restore job. | Refresh restore/migration state after completion. |
-| `GET /backups/{connection_id}/{backup_id}/download` | Download backup. | File download; no schema mutation. |
-| `POST /backups/{connection_id}/diff` | Start backup/schema diff. | Diff workflow; accepted changes should flow through migration-backed paths. |
-| `DELETE /backups/{connection_id}/{backup_id}` | Delete backup. | Backup lifecycle operation. |
-| `POST /backups/{connection_id}/schedule` | Create/update schedule. | Backup schedule operation. |
-| `GET /backups/{connection_id}/schedule` | Read schedule. | Backup schedule read. |
-| `DELETE /backups/{connection_id}/schedule` | Delete schedule. | Backup schedule operation. |
+| Endpoint                                            | Purpose                   | Frontend/API handshake                                                                                         |
+| --------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET /backups/{connection_id}`                      | List backups.             | Read side for backup history.                                                                                  |
+| `POST /backups/{connection_id}`                     | Start backup.             | Background backup workflow; not schema migration.                                                              |
+| `POST /backups/{connection_id}/{backup_id}/restore` | Start restore.            | Restore workflow can produce migration/restore records; render job state and migration identity when returned. |
+| `GET /backups/restore/{job_id}/status`              | Poll restore job.         | Refresh restore/migration state after completion.                                                              |
+| `GET /backups/{connection_id}/{backup_id}/download` | Download backup.          | File download; no schema mutation.                                                                             |
+| `POST /backups/{connection_id}/diff`                | Start backup/schema diff. | Diff workflow; accepted changes should flow through migration-backed paths.                                    |
+| `DELETE /backups/{connection_id}/{backup_id}`       | Delete backup.            | Backup lifecycle operation.                                                                                    |
+| `POST /backups/{connection_id}/schedule`            | Create/update schedule.   | Backup schedule operation.                                                                                     |
+| `GET /backups/{connection_id}/schedule`             | Read schedule.            | Backup schedule read.                                                                                          |
+| `DELETE /backups/{connection_id}/schedule`          | Delete schedule.          | Backup schedule operation.                                                                                     |
 
 ### Migration-producing backup/restore workflows
 
@@ -1784,35 +1780,29 @@ Frontend actions:
 Backend route inventory uses:
 
 ```json
-[
-  "migration-backed",
-  "direct-mutation",
-  "preview-only",
-  "missing-route",
-  "future-only"
-]
+["migration-backed", "direct-mutation", "preview-only", "missing-route", "future-only"]
 ```
 
-| Inventory status | Meaning |
-|---|---|
-| `migration-backed` | Route/workflow creates migration records before apply. |
-| `direct-mutation` | Route has a path that can execute SQL directly. Transitional status only; schema-changing routes in the visual-migration rollout scope should not remain in this state. |
-| `preview-only` | Route only previews or does not mutate schema. |
-| `missing-route` | Product action is planned but route is absent. |
-| `future-only` | Not part of current non-future implementation. |
+| Inventory status   | Meaning                                                                                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `migration-backed` | Route/workflow creates migration records before apply.                                                                                                                  |
+| `direct-mutation`  | Route has a path that can execute SQL directly. Transitional status only; schema-changing routes in the visual-migration rollout scope should not remain in this state. |
+| `preview-only`     | Route only previews or does not mutate schema.                                                                                                                          |
+| `missing-route`    | Product action is planned but route is absent.                                                                                                                          |
+| `future-only`      | Not part of current non-future implementation.                                                                                                                          |
 
 ### Domain coverage targets
 
 Use this inventory as the target route/workflow coverage to compare against the implementation. If a product surface is absent or not wired to these routes, track it as an implementation gap even if this table lists the target behavior.
 
-| Domain | Registry-backed / migration-backed coverage | Preview-only / special handling |
-|---|---|---|
-| Schema editor | Tables, columns, indexes, constraints, RLS/policies, enums, comments | Enum-value drop is preview-only/blocked. |
-| Tables | Table-grid schema shortcuts and import schema suggestions | Row data import/chunk routes are data workflows, not schema-change registration. |
-| Extensions | Extension install/uninstall | Extension-dependent schema changes block until install is explicit and applied. |
-| AI | Structured schema changes for supported actions and accepted AI SQL migrations | AI SQL-only generation is preview-only until accepted through `/ai/{connection_id}/sql/migration`. |
-| Migrations | Manual SQL, HTTP diff/AI migrations, auto-generated migrations, apply/apply-all/resolve/rollback | Apply endpoints are not visual schema editors but must respect ordering/lease/validation rules; HTTP create cannot skip validation/conflict checks. |
-| Backups/restore | Restore migrations / records | Restore-specific semantics may differ from visual schema-change metadata. |
+| Domain          | Registry-backed / migration-backed coverage                                                      | Preview-only / special handling                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema editor   | Tables, columns, indexes, constraints, RLS/policies, enums, comments                             | Enum-value drop is preview-only/blocked.                                                                                                            |
+| Tables          | Table-grid schema shortcuts and import schema suggestions                                        | Row data import/chunk routes are data workflows, not schema-change registration.                                                                    |
+| Extensions      | Extension install/uninstall                                                                      | Extension-dependent schema changes block until install is explicit and applied.                                                                     |
+| AI              | Structured schema changes for supported actions and accepted AI SQL migrations                   | AI SQL-only generation is preview-only until accepted through `/ai/{connection_id}/sql/migration`.                                                  |
+| Migrations      | Manual SQL, HTTP diff/AI migrations, auto-generated migrations, apply/apply-all/resolve/rollback | Apply endpoints are not visual schema editors but must respect ordering/lease/validation rules; HTTP create cannot skip validation/conflict checks. |
+| Backups/restore | Restore migrations / records                                                                     | Restore-specific semantics may differ from visual schema-change metadata.                                                                           |
 
 ---
 
@@ -1891,6 +1881,10 @@ Do not refresh as if schema changed for:
 - `queued`;
 - `needs-review`;
 - `blocked`;
+- `dependency-missing`;
+- `failed`;
+- `applying`;
+- `refresh-needed`;
 - dry-run preview.
 
 ### Minimal frontend implementation checklist
