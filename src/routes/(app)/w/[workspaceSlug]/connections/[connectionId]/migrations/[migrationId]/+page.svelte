@@ -7,8 +7,15 @@
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    applyLeaseFromLifecycle,
+    isApplyLeaseActive,
+    lifecycleMatchesConnection,
+    shouldPollApplyStatusFromLifecycle,
+    shouldRefreshSchemaFromLifecycle,
+  } from "$lib/utils/schema-lifecycle";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { ApplyLeaseState, Migration, PendingSchemaChange, SignalEvent } from "$lib/api";
+  import type { ApplyLeaseState, Migration, PendingSchemaChange } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -19,15 +26,46 @@
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
 
   function migrationContract(m: Migration): Record<string, unknown> {
+    const restoreRecord = m.generated_by === "restore";
     return {
       ...m,
-      migration_id: m.id,
+      status: m.status ?? (m.applied ? "applied" : "pending"),
+      migration_id: m.restore_migration_id ?? m.id,
       migration_version: m.version,
       migration_label: m.label,
-      sql: [m.up_sql],
+      source_domain: m.source_domain ?? (restoreRecord ? "backups.restore" : "migrations"),
+      source_action: m.source_action ?? (restoreRecord ? "restore" : "migration"),
+      sql: m.up_sql ? [m.up_sql] : [],
       conflicts: m.conflict_report?.conflicts ?? [],
-      message: m.message ?? m.error ?? null,
+      message:
+        m.message ??
+        m.error ??
+        (restoreRecord && !m.down_sql
+          ? "Restore record is informational; rollback must be handled manually."
+          : null),
+      warnings: [
+        ...(m.warnings ?? []),
+        ...(restoreRecord && !m.down_sql
+          ? [
+              {
+                code: "RESTORE_ROLLBACK_MANUAL",
+                message:
+                  m.rollback_unavailable_reason ??
+                  "This restore record has no executable rollback SQL. Revert manually or restore from another backup.",
+              },
+            ]
+          : []),
+      ],
+      advisory_only: m.advisory_only ?? restoreRecord,
     };
+  }
+
+  function restoreRollbackManualReason(m: Migration): string | null {
+    if (m.generated_by !== "restore" || m.down_sql) return null;
+    return (
+      m.rollback_unavailable_reason ??
+      "Restore records without down SQL are informational. To undo this restore, create a manual migration or restore a different backup."
+    );
   }
 
   function scopedToast(
@@ -64,25 +102,6 @@
   let copiedUp = $state(false);
   let copiedDown = $state(false);
 
-  function isLifecycleEvent(event: Event): event is CustomEvent<SignalEvent> {
-    return event instanceof CustomEvent && typeof event.detail?.event === "string";
-  }
-
-  function isConnectionEvent(event: SignalEvent): event is SignalEvent & { connection_id: string } {
-    return "connection_id" in event && event.connection_id === connId;
-  }
-
-  function isApplyLeaseActive(state: ApplyLeaseState | null): boolean {
-    if (!state) return false;
-    if (state.applying) return true;
-    const record = state as Record<string, unknown>;
-    const status = typeof record.status === "string" ? record.status : null;
-    const phase = typeof record.phase === "string" ? record.phase : null;
-    return (
-      status === "queued" || status === "applying" || phase === "queued" || phase === "applying"
-    );
-  }
-
   async function refreshApplyStatus(): Promise<ApplyLeaseState | null> {
     if (!connId || pollingApplyStatus) return applyStatusState;
     pollingApplyStatus = true;
@@ -112,26 +131,15 @@
     applyStatusTimer = null;
   }
 
-  function reconcileLifecycle(event: SignalEvent) {
-    if (!isConnectionEvent(event)) return;
-    if ("apply_lease_state" in event && event.apply_lease_state !== undefined) {
-      applyStatusState = event.apply_lease_state as ApplyLeaseState | null;
-    }
-
-    if (
-      event.event === "migration_registered" ||
-      event.event === "migration_apply_started" ||
-      event.event === "migration_applied" ||
-      event.event === "migration_failed" ||
-      event.event === "migration_rolled_back"
-    ) {
-      load();
+  function reconcileLifecycle(event: Event) {
+    if (!lifecycleMatchesConnection(event, connId)) return;
+    const lease = applyLeaseFromLifecycle(event);
+    if (lease !== undefined) applyStatusState = lease ?? null;
+    if (shouldPollApplyStatusFromLifecycle(event) || isApplyLeaseActive(applyStatusState)) {
+      startApplyStatusPolling();
       refreshApplyStatus();
     }
-
-    if (event.event === "migration_apply_started" || isApplyLeaseActive(applyStatusState)) {
-      startApplyStatusPolling();
-    }
+    if (shouldRefreshSchemaFromLifecycle(event)) load();
   }
 
   async function loadPendingChanges() {
@@ -320,8 +328,7 @@
   });
 
   function handleLifecycleRefresh(event: Event) {
-    if (!isLifecycleEvent(event)) return;
-    reconcileLifecycle(event.detail);
+    reconcileLifecycle(event);
   }
 
   function handleConnectionRestored() {
@@ -545,6 +552,24 @@
           <span class="meta-val">{migration.down_sql ? "Yes" : "No"}</span>
         </div>
       </div>
+
+      {#if restoreRollbackManualReason(migration)}
+        <div class="mig-info mig-info--restore">
+          <div class="mig-info__head">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <circle cx="7" cy="7" r="5.5" stroke="var(--warning)" stroke-width="1.2" />
+              <path
+                d="M7 4.5v3M7 9v.5"
+                stroke="var(--warning)"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              />
+            </svg>
+            Rollback is manual for this restore record
+          </div>
+          <p>{restoreRollbackManualReason(migration)}</p>
+        </div>
+      {/if}
 
       <!-- ── Error ── -->
       {#if migration.error}
@@ -1063,22 +1088,46 @@
     font-family: var(--font-mono);
   }
 
-  /* ── Error box ── */
-  .mig-error {
-    background: color-mix(in oklab, var(--error) 6%, var(--surface-subtle));
-    border: 1px solid var(--error-border);
+  /* ── Error/info boxes ── */
+  .mig-error,
+  .mig-info {
     border-radius: var(--radius-lg);
     padding: 0.875rem 1rem;
   }
 
-  .mig-error__head {
+  .mig-error {
+    background: color-mix(in oklab, var(--error) 6%, var(--surface-subtle));
+    border: 1px solid var(--error-border);
+  }
+
+  .mig-info {
+    background: color-mix(in oklab, var(--warning) 7%, var(--surface-subtle));
+    border: 1px solid var(--warning-border);
+  }
+
+  .mig-info p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+  }
+
+  .mig-error__head,
+  .mig-info__head {
     display: flex;
     align-items: center;
     gap: 7px;
     font-size: 0.8125rem;
     font-weight: 700;
-    color: var(--error);
     margin-bottom: 0.5rem;
+  }
+
+  .mig-error__head {
+    color: var(--error);
+  }
+
+  .mig-info__head {
+    color: var(--warning);
   }
 
   .mig-error__text {

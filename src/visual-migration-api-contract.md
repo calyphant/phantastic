@@ -2,7 +2,7 @@
 
 ## Shared Cross-Domain Contract
 
-This document is the frontend/API contract for the visual-migration backend work completed so far, including the Step 9 and Step 10 rollout-completion work. It is organized by backend domain so frontend clients can map each product surface to the owning API behavior and still share one state machine for schema-changing operations.
+This document is the frontend/API contract for the visual-migration rollout across Steps 1 through 10. It is organized by backend domain so frontend clients can map each product surface to the owning API behavior and still share one state machine for schema-changing operations. It is a contract and review guide, not an implementation status report.
 
 Core rule:
 
@@ -123,7 +123,7 @@ Legacy compatibility rules:
 | `save_as_migration=false` | Maps to `apply_mode=now` and registers before apply on converted routes. |
 | explicit `apply_mode` | Registers before apply on converted routes. |
 | default non-preview request | Maps to `apply_mode=now` and registers before apply on converted routes. |
-| non-preview request on completed Step 9/10 routes | Must register a migration before any target DB mutation. There is no supported direct-mutation escape hatch for completed schema-changing routes. |
+| non-preview request on migration-backed schema-changing routes | Must register a migration before any target DB mutation. There is no supported direct-mutation escape hatch for routes that are in the visual-migration rollout scope. |
 
 ### Recommended client metadata
 
@@ -1411,7 +1411,7 @@ POST /tables/{connection_id}/import/schema/add-post-import-indexes
   "post_import_indexes": [
     {"name": "ix_users_email", "columns": ["email"], "method": "btree"}
   ],
-  "schema_change_apply_mode": "pending",
+  "apply_mode": "pending",
   "base_schema_epoch": 12,
   "confirmed": false,
   "confirm_token": null
@@ -1796,14 +1796,14 @@ Backend route inventory uses:
 | Inventory status | Meaning |
 |---|---|
 | `migration-backed` | Route/workflow creates migration records before apply. |
-| `direct-mutation` | Route has a path that can execute SQL directly. Transitional status only; current Step 9/10 inventory should not contain completed schema-changing routes in this state. |
+| `direct-mutation` | Route has a path that can execute SQL directly. Transitional status only; schema-changing routes in the visual-migration rollout scope should not remain in this state. |
 | `preview-only` | Route only previews or does not mutate schema. |
 | `missing-route` | Product action is planned but route is absent. |
 | `future-only` | Not part of current non-future implementation. |
 
-### Current domain coverage
+### Domain coverage targets
 
-The current inventory no longer has `missing-route` entries.
+Use this inventory as the target route/workflow coverage to compare against the implementation. If a product surface is absent or not wired to these routes, track it as an implementation gap even if this table lists the target behavior.
 
 | Domain | Registry-backed / migration-backed coverage | Preview-only / special handling |
 |---|---|---|
@@ -1920,17 +1920,17 @@ Frontend can safely do the following now:
 
 ---
 
-## Finalization Gaps
+## Implementation Review Notes
 
-No Step 9 or Step 10 backend/API-contract gaps remain in this repository for the completed visual-migration rollout. The current contract covers:
+Use this section to verify every Step 1 through Step 10 route and product surface against the implementation. In-scope coverage to check includes:
 
 - migration-backed schema editor, table-grid, import schema, extension, policy/RLS, AI structured, AI accepted SQL, schema-diff SQL, manual SQL, auto-generated, and restore workflows;
-- no supported direct-mutation path for completed non-dry-run schema-changing routes;
+- absence of supported direct-mutation paths for non-dry-run schema-changing routes in the visual-migration rollout scope;
 - validation/conflict checks for HTTP-created manual/diff/AI migrations;
 - import-required schema-change blocking before chunk ingestion;
 - manual QA execution evidence and full/targeted test evidence.
 
-Future hardening items that are outside the Step 9/10 definition of done but still useful for product/API maturity:
+Known product/API hardening items that remain useful while reviewing implementation maturity:
 
 1. Make idempotency race-proof with a DB-level idempotency key or advisory lock around lookup/create.
 2. Continue expanding classifier coverage as new schema operations are added.
@@ -1943,9 +1943,9 @@ Future hardening items that are outside the Step 9/10 definition of done but sti
 
 ## Contract Stability Notes
 
-This document reflects the backend state after the Step 1 through Step 10 visual-migration completion work, including route-coverage, apply-lease, read-contract, row-write stale-protection, import schema readiness, risk/confirmation/review, row-presence, policy metadata, extension-dependency, lifecycle-event, post-apply-refresh, manual-validation, AI/diff SQL migration registration, restore migration registration, manual QA evidence, and apply-status follow-ups.
+This document reflects the intended Step 1 through Step 10 visual-migration contract areas to verify, including route coverage, apply leases, read contracts, row-write stale protection, import schema readiness, risk/confirmation/review, row presence, policy metadata, extension dependency behavior, lifecycle events, post-apply refresh, manual validation, AI/diff SQL migration registration, restore migration registration, manual QA evidence, and apply-status follow-ups.
 
-Stable now:
+Contract vocabulary intended to remain stable:
 
 - enum names;
 - schema-change result field vocabulary;

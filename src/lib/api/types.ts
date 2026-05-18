@@ -179,10 +179,12 @@ export interface AiStructuredSchemaChangeRequest extends SchemaChangeCompatibili
 export interface AiSqlMigrationRequest extends SchemaChangeCompatibilityFields {
   label: string;
   migration_label?: string | null;
-  up_sql: string;
+  sql: string;
+  up_sql?: string;
   down_sql?: string;
   original_prompt?: string;
   ai_explanation?: string;
+  advisory_conflict_explanation?: string;
   conflict_explanation?: string;
 }
 
@@ -416,6 +418,7 @@ export type SchemaChangeStatus =
   | "pending"
   | "queued"
   | "blocked"
+  | "dependency-missing"
   | "needs-review"
   | "failed"
   | "applying"
@@ -724,6 +727,21 @@ export interface CanonicalSchemaChangeResult {
   parser_fallback_objects: SchemaChangeAffectedObject[];
 }
 
+export type SchemaChangeDisposition =
+  | "empty"
+  | "preview"
+  | "applied"
+  | "registered"
+  | "pending"
+  | "queued"
+  | "needs-review"
+  | "blocked"
+  | "applying"
+  | "failed"
+  | "refresh-needed";
+
+export type SchemaChangeRenderer = "SchemaChangeStatePanel";
+
 export interface VisualMigrationViewModel {
   status: SchemaChangeStatus | null;
   code: string | null;
@@ -759,6 +777,41 @@ export interface VisualMigrationViewModel {
     is_applied: boolean;
     is_blocked: boolean;
     is_queued_or_applying: boolean;
+    must_not_treat_as_applied: boolean;
+    schema_may_have_changed: boolean;
+    should_render_state: boolean;
+    requires_review: boolean;
+    requires_schema_refresh: boolean;
+  };
+}
+
+export interface SchemaChangeControllerState {
+  raw: VisualMigrationContractResponse;
+  canonical: CanonicalSchemaChangeResult;
+  view: VisualMigrationViewModel;
+  renderer: SchemaChangeRenderer;
+  should_render: boolean;
+  disposition: SchemaChangeDisposition;
+  status: SchemaChangeStatus | null;
+  code: string | null;
+  migration_id: UUID | null;
+  risk_level: SchemaChangeRiskLevel | null;
+  conflicts: SchemaChangeConflict[];
+  warnings: SchemaChangeWarning[];
+  next_actions: SchemaChangeNextAction[];
+  requires_confirmation: boolean;
+  apply_lease_state: ApplyLeaseState | null;
+  epochs: VisualMigrationEpochState;
+  flags: {
+    is_applied: boolean;
+    must_not_treat_as_applied: boolean;
+    is_registered: boolean;
+    is_idempotent_replay: boolean;
+    is_blocked: boolean;
+    is_queued_or_applying: boolean;
+    requires_review: boolean;
+    requires_schema_refresh: boolean;
+    schema_may_have_changed: boolean;
   };
 }
 
@@ -1133,6 +1186,13 @@ export interface Migration {
   object_schema_epochs?: ObjectSchemaEpoch[];
   current_schema_epoch?: number | null;
   client_schema_epoch?: number | null;
+  restore_session_id?: UUID | string | null;
+  restore_backup_id?: UUID | string | null;
+  restore_migration_id?: UUID | string | null;
+  rollback_unavailable_reason?: string | null;
+  advisory_conflict_explanation?: string | null;
+  advisory_only?: boolean | null;
+  parser_fallback_objects?: SchemaChangeAffectedObject[];
   created_at: ISODateTime;
 }
 
@@ -1300,6 +1360,18 @@ export interface BackupRestorePhase2Result {
   skipped_rows: Record<string, number>;
   schema_version: string;
   restore_migration_id: UUID | null;
+  migration_id?: UUID | null;
+  migration_version?: string | null;
+  migration_label?: string | null;
+  parent_id?: UUID | null;
+  series_id?: UUID | null;
+  pending_predecessor_count?: number | null;
+  generated_by?: "restore" | string | null;
+  down_sql?: string | null;
+  rollback_unavailable_reason?: string | null;
+  advisory_conflict_explanation?: string | null;
+  advisory_only?: boolean | null;
+  parser_fallback_objects?: SchemaChangeAffectedObject[];
   audit_warning: boolean;
 }
 

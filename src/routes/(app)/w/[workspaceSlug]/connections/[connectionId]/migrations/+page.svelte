@@ -8,13 +8,20 @@
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    applyLeaseFromLifecycle,
+    isApplyLeaseActive,
+    lifecycleEventDetail,
+    lifecycleMatchesConnection,
+    shouldPollApplyStatusFromLifecycle,
+    shouldRefreshSchemaFromLifecycle,
+  } from "$lib/utils/schema-lifecycle";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type {
     ApplyLeaseState,
     Migration,
     MigrationConflictReport,
     PendingSchemaChange,
-    SignalEvent,
   } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -25,15 +32,46 @@
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
 
   function migrationContract(m: Migration): Record<string, unknown> {
+    const restoreRecord = m.generated_by === "restore";
     return {
       ...m,
-      migration_id: m.id,
+      status: m.status ?? (m.applied ? "applied" : "pending"),
+      migration_id: m.restore_migration_id ?? m.id,
       migration_version: m.version,
       migration_label: m.label,
-      sql: [m.up_sql],
+      source_domain: m.source_domain ?? (restoreRecord ? "backups.restore" : "migrations"),
+      source_action: m.source_action ?? (restoreRecord ? "restore" : "migration"),
+      sql: m.up_sql ? [m.up_sql] : [],
       conflicts: m.conflict_report?.conflicts ?? [],
-      message: m.message ?? m.error ?? null,
+      message:
+        m.message ??
+        m.error ??
+        (restoreRecord && !m.down_sql
+          ? "Restore record is informational; rollback must be handled manually."
+          : null),
+      warnings: [
+        ...(m.warnings ?? []),
+        ...(restoreRecord && !m.down_sql
+          ? [
+              {
+                code: "RESTORE_ROLLBACK_MANUAL",
+                message:
+                  m.rollback_unavailable_reason ??
+                  "This restore record has no executable rollback SQL. Revert manually or restore from another backup.",
+              },
+            ]
+          : []),
+      ],
+      advisory_only: m.advisory_only ?? restoreRecord,
     };
+  }
+
+  function restoreRollbackManualReason(m: Migration): string | null {
+    if (m.generated_by !== "restore" || m.down_sql) return null;
+    return (
+      m.rollback_unavailable_reason ??
+      "Restore records without down SQL are informational. To undo this restore, create a manual migration or restore a different backup."
+    );
   }
 
   function scopedToast(status: number | undefined, title: string, msg?: string) {
@@ -57,6 +95,9 @@
   let createUpSql = $state("");
   let createDownSql = $state("");
   let creating = $state(false);
+  let validatingCreateSql = $state(false);
+  let createValidationError = $state<string | null>(null);
+  let createValidationCheckedSql = $state("");
 
   // ─── Actions ─────────────────────────────────────────────────────────
   let applyingId = $state<string | null>(null);
@@ -117,7 +158,11 @@
 
   const connectionApplyLeaseActive = $derived(isApplyLeaseActive(applyStatusState));
   const applyControlsDisabled = $derived(
-    applyingAll || applyingId !== null || rollingBackId !== null || connectionApplyLeaseActive
+    applyingAll ||
+      applyingId !== null ||
+      rollingBackId !== null ||
+      pollingApplyStatus ||
+      connectionApplyLeaseActive
   );
 
   const filtered = $derived(() => {
@@ -146,25 +191,6 @@
     return "Unknown";
   }
 
-  function isLifecycleEvent(event: Event): event is CustomEvent<SignalEvent> {
-    return event instanceof CustomEvent && typeof event.detail?.event === "string";
-  }
-
-  function isConnectionEvent(event: SignalEvent): event is SignalEvent & { connection_id: string } {
-    return "connection_id" in event && event.connection_id === connId;
-  }
-
-  function isApplyLeaseActive(state: ApplyLeaseState | null): boolean {
-    if (!state) return false;
-    if (state.applying) return true;
-    const record = state as Record<string, unknown>;
-    const status = typeof record.status === "string" ? record.status : null;
-    const phase = typeof record.phase === "string" ? record.phase : null;
-    return (
-      status === "queued" || status === "applying" || phase === "queued" || phase === "applying"
-    );
-  }
-
   async function refreshApplyStatus(): Promise<ApplyLeaseState | null> {
     if (!connId || pollingApplyStatus) return applyStatusState;
     pollingApplyStatus = true;
@@ -178,6 +204,17 @@
       pollingApplyStatus = false;
     }
     return applyStatusState;
+  }
+
+  async function ensureApplyLeaseAvailable(): Promise<boolean> {
+    const state = await refreshApplyStatus();
+    if (!isApplyLeaseActive(state)) return true;
+    startApplyStatusPolling();
+    toast.warning(
+      "Migration apply in progress",
+      "Wait for the active connection-level apply lease to finish before starting another apply."
+    );
+    return false;
   }
 
   function startApplyStatusPolling() {
@@ -194,26 +231,16 @@
     applyStatusTimer = null;
   }
 
-  function reconcileLifecycle(event: SignalEvent) {
-    if (!isConnectionEvent(event)) return;
-    if ("apply_lease_state" in event && event.apply_lease_state !== undefined) {
-      applyStatusState = event.apply_lease_state as ApplyLeaseState | null;
-    }
-
-    if (
-      event.event === "migration_registered" ||
-      event.event === "migration_apply_started" ||
-      event.event === "migration_applied" ||
-      event.event === "migration_failed" ||
-      event.event === "migration_rolled_back"
-    ) {
-      load();
+  function reconcileLifecycle(event: Event) {
+    if (!lifecycleMatchesConnection(event, connId)) return;
+    const lease = applyLeaseFromLifecycle(event);
+    if (lease !== undefined) applyStatusState = lease ?? null;
+    if (shouldPollApplyStatusFromLifecycle(event) || isApplyLeaseActive(applyStatusState)) {
+      startApplyStatusPolling();
       refreshApplyStatus();
     }
-
-    if (event.event === "migration_apply_started" || isApplyLeaseActive(applyStatusState)) {
-      startApplyStatusPolling();
-    }
+    const detail = lifecycleEventDetail(event);
+    if (detail?.event === "migration_registered" || shouldRefreshSchemaFromLifecycle(event)) load();
   }
 
   $effect(() => {
@@ -223,17 +250,20 @@
 
   // ─── Actions ──────────────────────────────────────────────────────────
   async function applyOne(m: Migration) {
-    if (connectionApplyLeaseActive) return;
+    if (!(await ensureApplyLeaseAvailable())) return;
     applyingId = m.id;
-    await refreshApplyStatus();
     startApplyStatusPolling();
     try {
       const r = await api.engine.migrations.apply(connId, m.id);
       if (r.ok) {
         if (r.data.apply_lease_state !== undefined) applyStatusState = r.data.apply_lease_state;
-        toast.success("Migration applied", m.label);
-        if (r.data.applied || r.data.status === "applied") await load();
-        else await refreshApplyStatus();
+        if (r.data.applied || r.data.status === "applied") {
+          toast.success("Migration applied", m.label);
+          await load();
+        } else {
+          toast.info("Migration apply started", "Tracking final status from the apply lease.");
+          await refreshApplyStatus();
+        }
       } else {
         const k = api.engine.migrations.classifyFailure(r);
         const msgs: Record<string, string> = {
@@ -253,18 +283,21 @@
   }
 
   async function applyAll() {
-    if (connectionApplyLeaseActive) return;
+    if (!(await ensureApplyLeaseAvailable())) return;
     applyingAll = true;
     confirmApplyAll = false;
-    await refreshApplyStatus();
     startApplyStatusPolling();
     try {
       const r = await api.engine.migrations.applyAll(connId);
       if (r.ok) {
-        const n = r.data.filter((m) => m.applied).length;
-        toast.success(`Applied ${n} migration${n !== 1 ? "s" : ""} (active path)`);
-        if (r.data.some((m) => m.applied || m.status === "applied")) await load();
-        else await refreshApplyStatus();
+        const n = r.data.filter((m) => m.applied || m.status === "applied").length;
+        if (n > 0) {
+          toast.success(`Applied ${n} migration${n !== 1 ? "s" : ""} (active path)`);
+          await load();
+        } else {
+          toast.info("Apply-all started", "Tracking final status from the apply lease.");
+          await refreshApplyStatus();
+        }
       } else scopedToast(r.meta.status, "Apply-all failed", r.error.error);
     } catch {
       toast.error("Network error");
@@ -275,7 +308,7 @@
   }
 
   async function rollbackOne(m: Migration) {
-    if (connectionApplyLeaseActive) return;
+    if (!(await ensureApplyLeaseAvailable())) return;
     if (!m.down_sql) {
       toast.error("No rollback SQL");
       return;
@@ -344,18 +377,46 @@
     }
   }
 
+  async function preflightCreateSql(): Promise<boolean> {
+    const upSql = createUpSql.trim();
+    createValidationCheckedSql = upSql;
+    createValidationError = null;
+    validatingCreateSql = true;
+    try {
+      const result = await api.engine.migrations.validate(connId, { up_sql: upSql });
+      if (result.ok) {
+        createValidationError = result.data.syntax_valid
+          ? null
+          : result.data.validation_error || "SQL validation failed.";
+        return result.data.syntax_valid;
+      }
+      createValidationError = result.error.error || "SQL validation failed.";
+      return false;
+    } finally {
+      validatingCreateSql = false;
+    }
+  }
+
   async function createMigration() {
+    if (connectionApplyLeaseActive) {
+      toast.warning(
+        "Migration apply in progress",
+        "Wait for the active apply lease before creating another migration."
+      );
+      return;
+    }
     if (!createLabel.trim() || !createUpSql.trim()) {
       toast.error("Label and Up SQL required.");
       return;
     }
     creating = true;
     try {
-      const r = await api.engine.migrations.create(connId, {
+      if (!(await preflightCreateSql())) return;
+
+      const r = await api.engine.migrations.createManual(connId, {
         label: createLabel.trim(),
         up_sql: createUpSql.trim(),
         down_sql: createDownSql.trim() || undefined,
-        generated_by: "manual",
       });
       if (r.ok) {
         if (r.data.has_conflict)
@@ -365,6 +426,8 @@
         createLabel = "";
         createUpSql = "";
         createDownSql = "";
+        createValidationError = null;
+        createValidationCheckedSql = "";
         await load();
       } else {
         const k = api.engine.migrations.classifyFailure(r);
@@ -379,6 +442,16 @@
     } finally {
       creating = false;
     }
+  }
+
+  $effect(() => {
+    if (createUpSql.trim() !== createValidationCheckedSql) createValidationError = null;
+  });
+
+  function closeCreateForm() {
+    showCreate = false;
+    createValidationError = null;
+    createValidationCheckedSql = "";
   }
 
   function fmtDate(iso: string | null): string {
@@ -402,8 +475,7 @@
   }
 
   function handleLifecycleRefresh(event: Event) {
-    if (!isLifecycleEvent(event)) return;
-    reconcileLifecycle(event.detail);
+    reconcileLifecycle(event);
   }
 
   function handleConnectionRestored() {
@@ -631,11 +703,7 @@
           >
           New migration
         </h2>
-        <button
-          class="btn btn--ghost btn--icon"
-          onclick={() => (showCreate = false)}
-          aria-label="Close"
-        >
+        <button class="btn btn--ghost btn--icon" onclick={closeCreateForm} aria-label="Close">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
             ><path
               d="M2 2l10 10M12 2L2 12"
@@ -676,7 +744,12 @@
               placeholder="CREATE INDEX CONCURRENTLY …"
               rows={7}
             ></textarea>
-            <span class="field__hint">Runs on apply.</span>
+            <span class="field__hint"
+              >Runs on apply. It is validated before a manual migration is created.</span
+            >
+            {#if createValidationError}
+              <div class="field__error" role="alert">{createValidationError}</div>
+            {/if}
           </div>
           <div class="field">
             <label class="field__label" for="cf-down"
@@ -695,13 +768,19 @@
       </div>
 
       <div class="create-form__footer">
-        <button class="btn btn--ghost" onclick={() => (showCreate = false)}>Cancel</button>
+        <button class="btn btn--ghost" onclick={closeCreateForm}>Cancel</button>
         <button
           class="btn btn--primary"
           onclick={createMigration}
-          disabled={creating || !createLabel.trim() || !createUpSql.trim()}
+          disabled={creating ||
+            validatingCreateSql ||
+            connectionApplyLeaseActive ||
+            !createLabel.trim() ||
+            !createUpSql.trim()}
         >
-          {#if creating}<span class="spin"></span>Creating…{:else}Create migration{/if}
+          {#if validatingCreateSql}<span class="spin"></span>Validating…{:else if creating}<span
+              class="spin"
+            ></span>Creating…{:else}Create migration{/if}
         </button>
       </div>
     </div>
@@ -948,6 +1027,20 @@
                   </span>
                 {/if}
               </div>
+
+              {#if restoreRollbackManualReason(m)}
+                <div class="card__info card__info--restore">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
+                    ><circle cx="5.5" cy="5.5" r="4" stroke="currentColor" stroke-width="1" /><path
+                      d="M5.5 3.4v2.4M5.5 7.4v.3"
+                      stroke="currentColor"
+                      stroke-width="1"
+                      stroke-linecap="round"
+                    /></svg
+                  >
+                  Rollback unavailable — manual restore reversal required.
+                </div>
+              {/if}
 
               <!-- Error -->
               {#if m.error}
@@ -1243,7 +1336,7 @@
 
       <div class="modal__footer">
         <button class="btn btn--ghost" onclick={() => (confirmApplyAll = false)}>Cancel</button>
-        <button class="btn btn--warning" onclick={applyAll} disabled={connectionApplyLeaseActive}>
+        <button class="btn btn--warning" onclick={applyAll} disabled={applyControlsDisabled}>
           Apply {activePending.length} migration{activePending.length !== 1 ? "s" : ""}
         </button>
       </div>
@@ -1558,6 +1651,18 @@
     line-height: 1.4;
   }
 
+  .field__error {
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--error-border);
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--error) 7%, var(--surface));
+    color: var(--error);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+
   /* ════════════════════════════════════════
      TABS
   ════════════════════════════════════════ */
@@ -1790,14 +1895,26 @@
     margin-top: 2px;
   }
 
-  .card__error {
+  .card__error,
+  .card__info {
     display: flex;
     align-items: flex-start;
     gap: 6px;
     font-size: 0.75rem;
-    color: var(--error);
     line-height: 1.4;
     margin-top: 2px;
+  }
+
+  .card__error {
+    color: var(--error);
+  }
+
+  .card__info {
+    color: var(--info);
+  }
+
+  .card__info--restore {
+    color: var(--warning);
   }
 
   /* ─── Badges & pills ─── */

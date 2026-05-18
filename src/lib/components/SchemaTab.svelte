@@ -13,6 +13,12 @@
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    addSchemaLifecycleListeners,
+    lifecycleMatchesConnection,
+    removeSchemaLifecycleListeners,
+    shouldRefreshSchemaFromLifecycle,
+  } from "$lib/utils/schema-lifecycle";
   import type {
     PendingSchemaChange,
     SchemaTableDetails,
@@ -532,9 +538,15 @@
   function mutationOptions(mode: SchemaMutationMode, migrationLabel?: string | null) {
     return {
       ...currentEpochFields(),
+      apply_mode:
+        mode === "apply"
+          ? ("now" as const)
+          : mode === "migration"
+            ? ("pending" as const)
+            : undefined,
       dry_run: mode === "preview",
       save_as_migration: mode === "migration" ? true : undefined,
-      migration_label: mode === "migration" ? migrationLabel?.trim() || null : undefined,
+      migration_label: mode === "migration" ? migrationLabel?.trim() || null : null,
     };
   }
 
@@ -1928,19 +1940,9 @@
   );
   const tableCommentSummary = $derived(details?.comment?.trim() || "No comment");
 
-  function shouldRefreshEpochState(event: Event): boolean {
-    if (!(event instanceof CustomEvent)) return true;
-    const eventName = event.detail?.event;
-    return (
-      eventName === "schema_changed" ||
-      eventName === "table_schema_epoch_changed" ||
-      eventName === "migration_applied" ||
-      event.detail?.status === "applied"
-    );
-  }
-
   function handleEpochRefreshEvent(event: Event) {
-    if (!shouldRefreshEpochState(event)) return;
+    if (!lifecycleMatchesConnection(event, connId) || !shouldRefreshSchemaFromLifecycle(event))
+      return;
     Promise.all([loadSchemaEpochs(true), loadPendingChanges()]);
   }
 
@@ -1957,9 +1959,7 @@
   onMount(() => {
     window.addEventListener("online", handleOnline);
     window.addEventListener("calyphant:connection-restored", handleEpochRefreshEvent);
-    window.addEventListener("calyphant:migration_lifecycle", handleEpochRefreshEvent);
-    window.addEventListener("calyphant:schema_changed", handleEpochRefreshEvent);
-    window.addEventListener("calyphant:table_schema_epoch_changed", handleEpochRefreshEvent);
+    addSchemaLifecycleListeners(handleEpochRefreshEvent);
     window.addEventListener(
       "calyphant:policy_metadata_refresh_required",
       handlePolicyMetadataRefresh
@@ -1969,9 +1969,7 @@
   onDestroy(() => {
     window.removeEventListener("online", handleOnline);
     window.removeEventListener("calyphant:connection-restored", handleEpochRefreshEvent);
-    window.removeEventListener("calyphant:migration_lifecycle", handleEpochRefreshEvent);
-    window.removeEventListener("calyphant:schema_changed", handleEpochRefreshEvent);
-    window.removeEventListener("calyphant:table_schema_epoch_changed", handleEpochRefreshEvent);
+    removeSchemaLifecycleListeners(handleEpochRefreshEvent);
     window.removeEventListener(
       "calyphant:policy_metadata_refresh_required",
       handlePolicyMetadataRefresh

@@ -1,0 +1,48 @@
+# Frontend Agent Operating Instructions
+
+## Prime Directive: No Half Implementation
+
+This is the single rule that overrides everything else.
+
+A task is either complete or it is not started.
+
+Half implementation is worse than no implementation because it creates false confidence, hidden bugs, and debt that compounds. Every frontend output must satisfy this Completion Contract:
+
+```text
+For every feature, route, component, API client, state flow, or UI system touched:
+  ✓ Every touched frontend layer is fully implemented (route/page → component → store/state → API client → types → tests/checks)
+  ✓ Every loading, empty, success, warning, blocked, and error state is handled in the UI
+  ✓ Every async operation has its await, cancellation/cleanup where applicable, timeout or polling boundary where applicable, and visible failure mode
+  ✓ Every API request/response shape is typed completely — no `any`, no placeholder `...`, no optional field that the UI actually requires
+  ✓ Every lifecycle/event subscription has connection/scope filtering, duplicate-listener protection, and teardown on destroy
+  ✓ Every mutation path is guarded against duplicate submit, stale state, permission/read-only state, and backend-declared blockers
+  ✓ Every schema-changing UI path is backend-authoritative: no client-invented SQL, risk, conflict, confirmation, migration identity, or epoch state
+  ✓ If a route, redirect, package script, regression check, or visual state is needed, it is implemented — not merely described
+  ✓ If a test/check is needed to prevent drift, it is written and wired into package scripts when appropriate
+```
+
+If any touched frontend layer is incomplete, the output is rejected and must be restarted. Partial outputs with "you can fill in the rest" annotations are forbidden.
+
+## Governing Principle
+
+The work must be pragmatic.
+
+For every requested step and substep, show references for how it is handled and how its dependencies are handled. Be exhaustive and precise. Code must obey deterministic state flow, browser/runtime constraints, accessibility expectations, and the project’s existing frontend architecture.
+
+## Frontend Scope Expectations
+
+When changing frontend behavior, verify all relevant dependencies and surfaces:
+
+- Svelte route/page files, layouts, load functions, redirects, and navigation behavior.
+- Shared components, UI primitives, stores, utilities, and derived state.
+- API client methods, request bodies, response types, failure classifiers, and expected statuses.
+- Lifecycle events, polling loops, timers, stream readers, abort controllers, and teardown paths.
+- Permission/read-only states, active leases/locks, stale epochs, pending changes, and backend-declared blockers.
+- User-visible copy, accessibility labels, disabled states, focus/keyboard behavior, and responsive layout where touched.
+- Static regression scripts, type checks, lint/format expectations, and route coverage documentation when contract behavior is involved.
+
+Do not create a UI affordance unless the backing state, API behavior, error handling, and verification path are also complete.
+
+## Skills Directory
+
+Before starting work, inspect and use relevant skills in `.agents/` and `.agents/skills/`. If a `.agent/` directory exists, inspect it too. Follow any applicable skill instructions for the current task.

@@ -6,6 +6,12 @@
   import { createCalyphantApi } from "$lib/api";
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    addSchemaLifecycleListeners,
+    lifecycleMatchesConnection,
+    removeSchemaLifecycleListeners,
+    shouldRefreshSchemaFromLifecycle,
+  } from "$lib/utils/schema-lifecycle";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { PendingSchemaChange, SchemaTableSummary } from "$lib/api";
 
@@ -77,20 +83,11 @@
   }
 
   // Listen for schema/table epoch events from parent WS (via page store broadcast)
-  function handleSchemaChanged() {
+  function handleLifecycleRefresh(event: Event) {
+    if (!lifecycleMatchesConnection(event, connId) || !shouldRefreshSchemaFromLifecycle(event))
+      return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => loadTables(true), 250);
-  }
-
-  function handleLifecycleRefresh(event: Event) {
-    if (
-      event instanceof CustomEvent &&
-      event.detail?.event !== "migration_applied" &&
-      event.detail?.status !== "applied"
-    ) {
-      return;
-    }
-    loadTables(true);
   }
 
   // Filtered + searched tables
@@ -140,7 +137,7 @@
   }
 
   function navigateToTable(name: string) {
-    goto(`/w/${slug}/connections/${connId}/schema/${name}`);
+    goto(`/w/${slug}/connections/${connId}/tables/${name}`);
   }
 
   onMount(() => {
@@ -148,9 +145,7 @@
     if (typeof window === "undefined") return;
 
     // Listen for broadcast from parent layout
-    window.addEventListener("calyphant:schema_changed", handleSchemaChanged);
-    window.addEventListener("calyphant:table_schema_epoch_changed", handleSchemaChanged);
-    window.addEventListener("calyphant:migration_lifecycle", handleLifecycleRefresh);
+    addSchemaLifecycleListeners(handleLifecycleRefresh);
     window.addEventListener("calyphant:connection-restored", handleLifecycleRefresh);
   });
 
@@ -158,9 +153,7 @@
     if (debounceTimer) clearTimeout(debounceTimer);
     if (typeof window === "undefined") return;
 
-    window.removeEventListener("calyphant:schema_changed", handleSchemaChanged);
-    window.removeEventListener("calyphant:table_schema_epoch_changed", handleSchemaChanged);
-    window.removeEventListener("calyphant:migration_lifecycle", handleLifecycleRefresh);
+    removeSchemaLifecycleListeners(handleLifecycleRefresh);
     window.removeEventListener("calyphant:connection-restored", handleLifecycleRefresh);
   });
 </script>
@@ -407,7 +400,7 @@
     <div class="table-list">
       {#each filtered() as table (table.name)}
         <a
-          href="/w/{slug}/connections/{connId}/schema/{table.name}"
+          href="/w/{slug}/connections/{connId}/tables/{table.name}"
           class="table-row"
           onkeydown={(e) => {
             if (e.key === "Enter") {
