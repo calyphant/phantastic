@@ -102,6 +102,145 @@ export interface DiagnosticsHandshakeReport {
   warnings: DiagnosticsHandshakeWarning[];
 }
 
+export type AdminDiagnosticHealth = "healthy" | "degraded" | "failing";
+
+export interface AdminUserSummary {
+  id: UUID;
+  email: string;
+  full_name: string | null;
+  tier: Tier;
+  is_active: boolean;
+  is_verified: boolean;
+  is_superadmin: boolean;
+  created_at: ISODateTime;
+}
+
+export interface AdminUserDetails extends AdminUserSummary {
+  preferences: Record<string, unknown>;
+}
+
+export interface AdminUsersQuery {
+  search?: string;
+  tier?: Tier;
+  is_active?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminUsersResponse {
+  users: AdminUserSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminSetTierRequest {
+  tier: Tier;
+}
+
+export interface AdminSetTierResponse {
+  tier: Tier;
+}
+
+export interface AdminBanRequest {
+  ban: boolean;
+}
+
+export interface AdminBanResponse {
+  banned: boolean;
+}
+
+export interface AdminVerifyResponse {
+  verified: boolean;
+}
+
+export interface AdminStatsResponse {
+  users: {
+    total: number;
+    new_last_30_days: number;
+    by_tier: Partial<Record<Tier, number>>;
+  };
+  connections: number;
+  backups: number;
+  migrations_applied: number;
+}
+
+export interface AdminAuditQuery {
+  filter_user_id?: string;
+  action?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminAuditLog {
+  id: UUID;
+  user_id: UUID;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  diff: { before: Record<string, unknown>; after: Record<string, unknown> };
+  ip_address: string;
+  created_at: ISODateTime;
+}
+
+export interface AdminAuditResponse {
+  logs: AdminAuditLog[];
+}
+
+export interface AdminSetFlagRequest {
+  flag_name: string;
+  user_id: UUID;
+  enabled: boolean;
+  ttl_days?: number;
+}
+
+export interface AdminSetFlagResponse {
+  set: boolean;
+  flag: string;
+  user_id: UUID;
+  enabled: boolean;
+}
+
+export interface AdminRemoveFlagResponse {
+  removed: true;
+}
+
+export interface AdminValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type AdminFailureKind =
+  | "validation_error"
+  | "not_found"
+  | "insufficient_privileges"
+  | "cannot_ban_superadmin"
+  | "unknown";
+
+export interface SystemHealthResponse {
+  status: "ok";
+  env: string;
+}
+
+export type SystemReadinessStatus = "ok" | "degraded";
+
+export interface SystemReadinessChecks {
+  database: string;
+  redis: string;
+  [checkName: string]: string;
+}
+
+export interface SystemReadinessResponse {
+  status: SystemReadinessStatus;
+  checks: SystemReadinessChecks;
+  version: string;
+  environment: string;
+}
+
+export type SystemReadinessHealth = "healthy" | "degraded";
+
+export type SystemFailureKind = "service_unavailable" | "unknown";
+
 export interface ApiSuccess<T> {
   ok: true;
   level: Exclude<MessageLevel, "error">;
@@ -117,6 +256,31 @@ export interface ApiFailure {
 }
 
 export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
+
+export interface ExportStatsHeaders {
+  database?: string;
+  tables?: number;
+  views?: number;
+  matViews?: number;
+  enums?: number;
+}
+
+export interface BlobDownloadAnalysis {
+  ok: boolean;
+  filename: string;
+  usedFallbackFilename: boolean;
+  contentType?: string | null;
+  expectedContentTypes?: string[];
+  warnings: string[];
+  stats?: ExportStatsHeaders;
+  requestId?: string;
+}
+
+export interface BlobDownloadOptions {
+  expectedContentTypes?: string[];
+  appendAnchorToDom?: boolean;
+  onAnalysis?: (analysis: BlobDownloadAnalysis) => void;
+}
 
 export type SqlStatementType =
   | "select"
@@ -165,15 +329,37 @@ export interface AiTaskRequest {
   use_thinking_model?: boolean;
 }
 
+export type AiStructuredSchemaChangeAction =
+  | "create_table"
+  | "alter_table"
+  | "add_column"
+  | "alter_column"
+  | "drop_column"
+  | "create_index"
+  | "drop_index"
+  | "add_constraint"
+  | "drop_constraint"
+  | "create_policy"
+  | "alter_policy"
+  | "drop_policy"
+  | "enable_rls"
+  | "disable_rls"
+  | "install_extension"
+  | "create_enum"
+  | "alter_enum"
+  | "import_schema"
+  | (string & {});
+
+export type AiSchemaChangePayload = Record<string, unknown>;
+
 export interface AiStructuredSchemaChangeRequest extends SchemaChangeCompatibilityFields {
   intent: string;
-  action?: string;
+  action?: AiStructuredSchemaChangeAction;
   schema_name?: string;
   migration_label?: string | null;
-  payload?: Record<string, unknown>;
-  context?: Record<string, unknown>;
+  payload?: AiSchemaChangePayload;
+  context?: AiSchemaChangePayload;
   use_thinking_model?: boolean;
-  [key: string]: unknown;
 }
 
 export interface AiSqlMigrationRequest extends SchemaChangeCompatibilityFields {
@@ -248,6 +434,64 @@ export interface AuthTokens {
   token_type: "bearer";
 }
 
+export interface AuthRegisterRequest {
+  email: string;
+  password: string;
+  full_name?: string;
+  plan?: string;
+}
+
+export interface AuthRegisterResponse {
+  message: string;
+  requires_verification: boolean;
+}
+
+export interface AuthVerifyEmailRequest {
+  token: string;
+}
+
+export interface AuthResendVerificationRequest {
+  email: string;
+}
+
+export interface AuthMessageResponse {
+  message: string;
+}
+
+export interface AuthLoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface AuthRefreshRequest {
+  refresh_token?: string | null;
+  workspace_id?: string;
+}
+
+export interface AuthForgotPasswordRequest {
+  email: string;
+}
+
+export interface AuthResetPasswordRequest {
+  token: string;
+  new_password: string;
+}
+
+export interface AuthValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type AuthFailureKind =
+  | "invalid_credentials"
+  | "requires_verification"
+  | "inactive_account"
+  | "invalid_refresh_token"
+  | "token_invalid_or_expired"
+  | "rate_limited"
+  | "validation_error"
+  | "unknown";
+
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
@@ -284,6 +528,36 @@ export interface UserPreferences {
   show_row_counts: boolean;
   notifications: NotificationSettings;
 }
+
+export type UserProfileUpdateRequest = Partial<Pick<UserProfile, "full_name" | "avatar_url">>;
+
+export type UserPreferencesPatch = Partial<UserPreferences>;
+
+export interface UserPreferencesPatchRequest {
+  updates: UserPreferencesPatch;
+}
+
+export interface UserApiKeysResponse {
+  api_keys: ApiKeyPreview[];
+}
+
+export interface UserApiKeyCreateRequest {
+  name: string;
+  expires_at?: ISODateTime | null;
+}
+
+export interface UserValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type UserFailureKind =
+  | "unauthenticated"
+  | "not_found"
+  | "validation_error"
+  | "rate_limited"
+  | "forbidden"
+  | "unknown";
 
 export interface ApiKeyPreview {
   id: UUID;
@@ -332,6 +606,93 @@ export interface ShareLink {
   created_at: ISODateTime;
 }
 
+export interface TeamWorkspacesResponse {
+  workspaces: Workspace[];
+}
+
+export interface TeamWorkspaceCreateRequest {
+  name: string;
+}
+
+export interface TeamWorkspaceResolveResponse {
+  workspace_id: UUID;
+  subdomain: string;
+  redirect_url: string;
+}
+
+export interface TeamWorkspaceSubdomainRequest {
+  subdomain: string;
+}
+
+export interface TeamWorkspaceSubdomainResponse {
+  updated: boolean;
+  subdomain: string;
+}
+
+export interface TeamMembersResponse {
+  members: WorkspaceMember[];
+}
+
+export interface TeamInviteRequest {
+  email: string;
+  role: WorkspaceRole;
+}
+
+export interface TeamInviteResponse {
+  token: string;
+  email: string;
+  expires_at: ISODateTime;
+}
+
+export interface TeamAcceptInviteResponse {
+  workspace_id: UUID;
+  role: WorkspaceRole;
+}
+
+export interface TeamUpdateMemberRoleRequest {
+  role: WorkspaceRole;
+}
+
+export interface TeamUpdateMemberRoleResponse {
+  updated: boolean;
+}
+
+export interface TeamTransferOwnershipRequest {
+  target_user_id: UUID;
+}
+
+export interface TeamTransferOwnershipResponse {
+  transferred: boolean;
+  workspace_id: UUID;
+  new_owner: UUID;
+}
+
+export interface TeamShareLinkCreateRequest {
+  label?: string;
+  expires_in_days?: number | null;
+  max_uses?: number | null;
+}
+
+export interface TeamShareLinksResponse {
+  share_links: ShareLink[];
+}
+
+export interface TeamValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type TeamFailureKind =
+  | "not_found"
+  | "insufficient_role"
+  | "tier_limit"
+  | "member_limit"
+  | "rate_limited"
+  | "invite_invalid"
+  | "sole_owner_cannot_leave"
+  | "validation_error"
+  | "unknown";
+
 export type CloudProvider =
   | "neon"
   | "supabase"
@@ -345,6 +706,52 @@ export type CloudProvider =
   | (string & {});
 
 export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "error" | (string & {});
+
+export interface ConnectionTestRequest {
+  url: string;
+}
+
+export interface ConnectionCreateRequest {
+  url: string;
+  name: string;
+  keep_alive_enabled?: boolean;
+  keep_alive_interval_seconds?: number;
+}
+
+export interface ConnectionUpdateRequest {
+  name?: string;
+  keep_alive_enabled?: boolean;
+  keep_alive_interval_seconds?: number;
+}
+
+export interface ConnectionListQuery {
+  limit?: number;
+  offset?: number;
+}
+
+export interface ConnectionPingResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface ConnectionHeartbeatResponse {
+  status: "acknowledged";
+}
+
+export type ConnectionFailureKind =
+  | "not_found"
+  | "keep_alive_forbidden"
+  | "connection_conflict"
+  | "invalid_connection_url"
+  | "connection_test_failed"
+  | "validation_error"
+  | "rate_limited"
+  | "unknown";
+
+export interface ConnectionValidationResult {
+  valid: boolean;
+  errors: string[];
+}
 
 export interface ConnectionCapabilities {
   has_pgvector?: boolean;
@@ -432,6 +839,41 @@ export type SchemaChangeRiskLevel =
   | "security_sensitive"
   | (string & {});
 
+export type SchemaChangeSourceDomain =
+  | "schema"
+  | "tables"
+  | "policy"
+  | "import"
+  | "ai"
+  | "diff"
+  | "manual"
+  | "backup"
+  | "extension"
+  | (string & {});
+
+export type SchemaChangeConflictSeverity =
+  | "informational"
+  | "requires_ordering"
+  | "requires_review"
+  | "hard_block"
+  | (string & {});
+
+export interface SchemaChangeRegistrationMetadata {
+  source_domain?: SchemaChangeSourceDomain | null;
+  source_action?: string | null;
+  intent?: Record<string, unknown> | null;
+  affected_objects?: SchemaChangeAffectedObject[];
+  risk_level?: SchemaChangeRiskLevel | null;
+  risk_reasons?: string[];
+  base_schema_epoch?: number | null;
+  extensions_required?: string[];
+  generated_sql_preview?: boolean;
+  rollback_available?: boolean;
+  confirmation_required?: boolean;
+  created_from_visual_intent?: boolean;
+  backup_id?: UUID | string | null;
+}
+
 export interface SchemaChangeCompatibilityFields {
   apply_mode?: SchemaChangeApplyMode | null;
   base_schema_epoch?: number | null;
@@ -462,7 +904,7 @@ export interface SchemaChangeWarning {
 
 export interface SchemaChangeConflict {
   code?: string;
-  severity?: string;
+  severity?: SchemaChangeConflictSeverity | string;
   message?: string;
   affected_objects?: SchemaChangeAffectedObject[];
   options?: Array<Record<string, unknown>>;
@@ -536,7 +978,7 @@ export interface PendingSchemaChange {
   table_name?: string | null;
   object_type?: string | null;
   object_name?: string | null;
-  conflict_severity?: string | null;
+  conflict_severity?: SchemaChangeConflictSeverity | string | null;
   conflict_options?: Array<Record<string, unknown>>;
   conflict_codes?: string[];
   risk_level?: SchemaChangeRiskLevel | null;
@@ -544,6 +986,9 @@ export interface PendingSchemaChange {
   status?: SchemaChangeStatus | string | null;
   source_domain?: string | null;
   source_action?: string | null;
+  parent_id?: UUID | string | null;
+  series_id?: UUID | string | null;
+  base_schema_epoch?: number | null;
   extensions_required?: string[];
   extension_name?: string | null;
   message?: string | null;
@@ -571,12 +1016,18 @@ export interface SchemaChangeResult {
   risk_level?: SchemaChangeRiskLevel;
   risk_reasons?: string[];
   conflicts?: SchemaChangeConflict[];
-  conflict_severity?: string | null;
+  conflict_severity?: SchemaChangeConflictSeverity | string | null;
   conflict_options?: Array<Record<string, unknown>>;
   conflict_codes?: string[];
   warnings?: SchemaChangeWarning[];
   source_domain?: string | null;
   source_action?: string | null;
+  intent?: Record<string, unknown> | null;
+  generated_sql_preview?: boolean;
+  rollback_available?: boolean;
+  confirmation_required?: boolean;
+  created_from_visual_intent?: boolean;
+  backup_id?: UUID | string | null;
   next_actions?: SchemaChangeNextAction[];
   requires_confirmation?: boolean;
   confirm_token?: string | null;
@@ -647,8 +1098,93 @@ export interface ImportInitResponse {
   };
 }
 
-export type VisualMigrationContractResponse = Partial<SchemaChangeResult & SqlPreviewResponse> &
-  Record<string, unknown>;
+export type SchemaChangeWarningWire =
+  | string
+  | (Partial<SchemaChangeWarning> & Record<string, unknown>);
+
+export type SchemaChangeNextActionWire =
+  | SchemaChangeNextAction
+  | (Partial<SchemaChangeNextAction> & Record<string, unknown>);
+
+export type SchemaChangeAffectedObjectWire =
+  | SchemaChangeAffectedObject
+  | (Partial<SchemaChangeAffectedObject> & Record<string, unknown>);
+
+export type SchemaChangeConflictWire =
+  | SchemaChangeConflict
+  | (Partial<SchemaChangeConflict> & Record<string, unknown>);
+
+export type ObjectSchemaEpochWire =
+  | ObjectSchemaEpoch
+  | (Partial<ObjectSchemaEpoch> & Record<string, unknown>);
+
+export type ApplyLeaseStateWire =
+  | ApplyLeaseState
+  | (Partial<ApplyLeaseState> & Record<string, unknown>);
+
+export interface VisualMigrationContractResponse {
+  status?: SchemaChangeStatus | string | null;
+  code?: string | null;
+  message?: string | null;
+  sql?: string | string[] | null;
+  dry_run?: boolean | null;
+  error?: string | null;
+  migration_id?: UUID | string | null;
+  migration_version?: string | null;
+  version?: string | null;
+  migration_label?: string | null;
+  label?: string | null;
+  parent_id?: UUID | string | null;
+  series_id?: UUID | string | null;
+  pending_predecessor_count?: number | null;
+  affected_objects?: SchemaChangeAffectedObjectWire[] | null;
+  risk_level?: SchemaChangeRiskLevel | string | null;
+  risk_reasons?: string[] | null;
+  conflicts?: SchemaChangeConflictWire[] | null;
+  warnings?: SchemaChangeWarningWire[] | null;
+  health_checks?: SchemaChangeWarningWire[] | null;
+  next_actions?: SchemaChangeNextActionWire[] | null;
+  apply_lease_state?: ApplyLeaseStateWire | null;
+  requires_confirmation?: boolean | null;
+  confirm_token?: string | null;
+  extensions_required?: string[] | null;
+  applied?: boolean | null;
+  schema_epoch?: number | null;
+  object_schema_epochs?: ObjectSchemaEpoch[] | null;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+  current_table_epoch?: number | null;
+  client_table_epoch?: number | null;
+  changed_columns?: string[] | null;
+  affected_columns?: string[] | null;
+  changed_objects?: SchemaChangeAffectedObjectWire[] | null;
+  stale_scope?: string | null;
+  schema_epoch_metadata?: VisualMigrationEpochMetadataWire | null;
+  required_schema_changes?: ImportSchemaChangeOfferWire[] | null;
+  optional_schema_changes?: ImportSchemaChangeOfferWire[] | null;
+  advisory_conflict_explanation?: string | null;
+  advisory_only?: boolean | null;
+  parser_fallback_objects?: SchemaChangeAffectedObjectWire[] | null;
+  apply_mode?: SchemaChangeApplyMode | string | null;
+  [key: string]: unknown;
+}
+
+export interface VisualMigrationEpochMetadataWire {
+  schema_epoch?: number | null;
+  object_schema_epochs?: ObjectSchemaEpochWire[] | null;
+  pending_schema_changes?: Array<Record<string, unknown>> | null;
+  [key: string]: unknown;
+}
+
+export type ImportSchemaChangeOfferWire =
+  | ImportSchemaChangeOffer
+  | (Partial<ImportSchemaChangeOffer> & {
+      kind?: string;
+      blocking?: boolean;
+      registration?: SchemaChangeResult | null;
+      missing_column_definitions?: string[];
+      [key: string]: unknown;
+    });
 
 export interface VisualMigrationIdentityView {
   migration_id: UUID | null;
@@ -1049,6 +1585,287 @@ export interface CreateTableRequest extends SchemaOperationOptions {
 
 export type SchemaMutationUiState = "success" | "info" | "warning" | "error";
 
+export type SchemaOperationFields = SchemaChangeCompatibilityFields & {
+  migration_label?: string | null;
+};
+
+export type SchemaConfirmableQuery = SchemaOperationFields & {
+  schema_name?: string;
+  confirm_token?: string | null;
+};
+
+export interface RenameTableRequest extends SchemaOperationFields {
+  new_name: string;
+  schema_name?: string;
+}
+
+export interface AddColumnRequest extends SchemaOperationFields {
+  table_name: string;
+  schema_name?: string;
+  column: CreateTableRequest["columns"][number];
+}
+
+export interface AlterColumnRequest extends SchemaOperationFields {
+  table_name: string;
+  column_name: string;
+  schema_name?: string;
+  new_name?: string;
+  new_type?: string;
+  set_nullable?: boolean;
+  set_default?: string | null;
+  drop_default?: boolean;
+}
+
+export interface DropColumnRequest extends SchemaOperationFields {
+  table_name: string;
+  column_name: string;
+  schema_name?: string;
+  cascade?: boolean;
+}
+
+export interface CreateIndexRequest extends SchemaOperationFields {
+  table_name: string;
+  schema_name?: string;
+  index: NonNullable<CreateTableRequest["indexes"]>[number];
+  concurrently?: boolean;
+}
+
+export interface AddForeignKeyRequest extends SchemaOperationFields {
+  table: string;
+  name: string;
+  columns: string[];
+  ref_table: string;
+  ref_columns: string[];
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  schema_name?: string;
+  ref_schema?: string | null;
+}
+
+export interface AddCheckConstraintRequest extends SchemaOperationFields {
+  table: string;
+  name: string;
+  column_name: string;
+  constraint: { operator: string; value?: unknown };
+  schema_name?: string;
+}
+
+export interface AddUniqueConstraintRequest extends SchemaOperationFields {
+  table: string;
+  name: string;
+  columns: string[];
+  schema_name?: string;
+}
+
+export interface AddPrimaryKeyRequest extends SchemaOperationFields {
+  table: string;
+  name?: string | null;
+  columns: string[];
+  schema_name?: string;
+}
+
+export interface AlterForeignKeyRequest extends SchemaOperationFields {
+  table: string;
+  schema_name?: string;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
+}
+
+export interface DropConstraintRequest extends SchemaOperationFields {
+  table: string;
+  schema_name?: string;
+  cascade?: boolean;
+}
+
+export interface CreateEnumRequest extends SchemaOperationFields {
+  name: string;
+  values: string[];
+  schema_name?: string;
+}
+
+export interface AddEnumValueRequest extends SchemaOperationFields {
+  value: string;
+  schema_name?: string;
+  before?: string | null;
+  after?: string | null;
+}
+
+export interface RenameEnumValueRequest extends SchemaOperationFields {
+  old_value: string;
+  new_value: string;
+  schema_name?: string;
+}
+
+export interface DropEnumValueRequest extends SchemaOperationFields {
+  schema_name?: string;
+}
+
+export interface DropEnumRequest extends SchemaOperationFields {
+  schema_name?: string;
+  cascade?: boolean;
+}
+
+export interface SetTableCommentRequest extends SchemaOperationFields {
+  comment: string | null;
+  schema_name?: string;
+}
+
+export interface SetColumnCommentRequest extends SchemaOperationFields {
+  comment: string | null;
+  schema_name?: string;
+}
+
+export interface SchemaExportStatsHeaders {
+  database?: string;
+  tables?: number;
+  views?: number;
+  matViews?: number;
+  enums?: number;
+}
+
+export interface SchemaExportAnalysis {
+  ok: boolean;
+  filename: string;
+  usedFallbackFilename: boolean;
+  contentType?: string | null;
+  expectedContentTypes: string[];
+  warnings: string[];
+  stats?: SchemaExportStatsHeaders;
+  requestId?: string;
+}
+
+export interface SchemaColumnTypesResponse {
+  column_types: Array<{
+    type: string;
+    name: string;
+    requires_extension: string | null;
+    smart_defaults?: Array<{ label: string; value: string }>;
+    vector_dimension_presets?: Record<string, number>;
+    vector_dimensions_min?: number;
+    vector_dimensions_max?: number;
+  }>;
+}
+
+export interface SchemaIndexMethodsResponse {
+  index_methods: Array<{
+    method: string;
+    requires_extension: string | null;
+    description: string;
+    with_options: string[];
+  }>;
+}
+
+export interface SchemaTablesResponse {
+  tables: SchemaTableSummary[];
+  total: number;
+}
+
+export interface SchemaEnumsResponse {
+  enums: Array<{ name: string; schema: string; values: string[] }>;
+  total: number;
+}
+
+export interface SchemaTableExportQuery {
+  schema_name?: string;
+  include_indexes?: boolean;
+  include_constraints?: boolean;
+  include_drop?: boolean;
+}
+
+export type SchemaTableExportResponse = SchemaTableDetails & { sql: string };
+
+export interface SchemaSnapshotCreateResponse {
+  snapshot_id: string;
+  captured_at: string;
+  table_count: number;
+  redis_available: boolean;
+}
+
+export interface SchemaAutoMigrateRequest {
+  snapshot_id: string;
+  label: string;
+  schema_name?: string;
+}
+
+export interface SchemaAutoMigrateResponse {
+  created: boolean;
+  migration_id?: UUID | string;
+  version?: string;
+  label?: string;
+  up_sql?: string;
+  down_sql?: string;
+  changes?: Array<{
+    kind: string;
+    object_type: string;
+    object_name: string;
+    is_destructive: boolean;
+  }>;
+  message: string;
+}
+
+export interface SchemaHistoryDiffRequest {
+  from_order_index: number;
+  to_order_index: number;
+  semantic?: boolean;
+  scratch_url?: string | null;
+}
+
+export interface SchemaHistoryDiffResponse {
+  from_version: string;
+  to_version: string;
+  migration_count: number;
+  changes: Array<Record<string, unknown>>;
+  up_sql: string;
+  down_sql: string;
+  has_destructive_changes: boolean;
+  summary: string;
+}
+
+export interface SchemaDiffRequest {
+  source_connection_id: string;
+  target_connection_id: string;
+  schema_name?: string;
+}
+
+export interface SchemaLiveDiffRequest {
+  target_connection_id: string;
+  source_label?: string;
+  target_label?: string;
+  schema_name?: string;
+}
+
+export interface SchemaDiffMigrationRequest extends SchemaChangeCompatibilityFields {
+  label: string;
+  up_sql: string;
+  down_sql?: string;
+  source?: string | null;
+  schema_name?: string;
+  migration_label?: string | null;
+  backup_source_id?: UUID | string | null;
+  backup_target_id?: UUID | string | null;
+}
+
+export interface SchemaDiffAgainstSqlRequest {
+  schema_sql: string;
+  live_label?: string;
+  sql_label?: string;
+  schema_name?: string;
+}
+
+export type SchemaFailureKind =
+  | "validation_error"
+  | "read_only"
+  | "tier_limit"
+  | "requires_confirmation"
+  | "rate_limited"
+  | "not_found"
+  | "unknown";
+
+export interface SchemaInputValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
 export type JobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "TIMEOUT" | "FAILED";
 
 export interface AsyncJob<T> {
@@ -1146,6 +1963,70 @@ export interface SchemaSnapshot {
   extensions: Array<Record<string, unknown>>;
 }
 
+export interface MigrationListQuery {
+  applied?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export type MigrationResolveStrategy = "accept" | "rebase" | "skip" | "squash";
+
+export interface MigrationResolveRequest {
+  strategy: MigrationResolveStrategy;
+  target_migration_id?: UUID | string | null;
+  reason?: string | null;
+}
+
+export interface MigrationCreateRequest
+  extends SchemaChangeCompatibilityFields, SchemaChangeRegistrationMetadata {
+  label: string;
+  up_sql: string;
+  down_sql?: string;
+  generated_by?: HttpMigrationGeneratedBy;
+}
+
+export type ManualMigrationCreateRequest = Omit<MigrationCreateRequest, "generated_by">;
+
+export interface MigrationValidateRequest {
+  up_sql: string;
+}
+
+export interface MigrationApplyRequest {
+  force_apply?: boolean;
+  force_reason?: string | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+  backup_id?: UUID | string | null;
+  queue_if_blocked?: boolean;
+  apply_all_before?: boolean;
+}
+
+export interface MigrationExportResponse {
+  filename: string;
+  content: string;
+}
+
+export type MigrationFailureKind =
+  | "insufficient_privileges"
+  | "conflict_blocking"
+  | "apply_order_blocked"
+  | "apply_lease_active"
+  | "requires_confirmation"
+  | "stale_schema"
+  | "syntax_invalid"
+  | "already_applied"
+  | "rollback_not_allowed"
+  | "not_found"
+  | "execution_failed"
+  | "invalid_request"
+  | "rate_limited"
+  | "unknown";
+
+export interface MigrationInputValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
 export interface Migration {
   id: UUID;
   connection_id: UUID;
@@ -1178,7 +2059,7 @@ export interface Migration {
   risk_reasons?: string[];
   affected_objects?: SchemaChangeAffectedObject[];
   warnings?: SchemaChangeWarning[];
-  conflict_severity?: string | null;
+  conflict_severity?: SchemaChangeConflictSeverity | string | null;
   conflict_options?: Array<Record<string, unknown>>;
   conflict_codes?: string[];
   next_actions?: SchemaChangeNextAction[];
@@ -1186,6 +2067,13 @@ export interface Migration {
   object_schema_epochs?: ObjectSchemaEpoch[];
   current_schema_epoch?: number | null;
   client_schema_epoch?: number | null;
+  intent?: Record<string, unknown> | null;
+  generated_sql_preview?: boolean;
+  rollback_available?: boolean;
+  confirmation_required?: boolean;
+  created_from_visual_intent?: boolean;
+  backup_id?: UUID | string | null;
+  base_schema_epoch?: number | null;
   restore_session_id?: UUID | string | null;
   restore_backup_id?: UUID | string | null;
   restore_migration_id?: UUID | string | null;
@@ -1221,6 +2109,120 @@ export interface MigrationConflictReport {
   resolution_options: Array<"accept" | "rebase" | "skip" | "squash">;
   summary: string;
 }
+
+export interface ExecuteSqlRequest {
+  sql: string;
+  requested_limit?: number;
+}
+
+export interface StreamSqlRequest {
+  sql: string;
+  chunk_size?: number;
+}
+
+export interface QueryCancelRequest {
+  pid: number;
+}
+
+export interface QueryCancelResponse {
+  cancelled: boolean;
+  pid: number;
+  message: string;
+}
+
+export interface ExplainSqlRequest {
+  sql: string;
+  analyze?: boolean;
+  buffers?: boolean;
+}
+
+export interface ExplainSqlResponse {
+  plan: Record<string, unknown> | Array<Record<string, unknown>>;
+  text_plan: string | null;
+  analyzed: boolean;
+}
+
+export interface ExplainAiSqlRequest {
+  sql: string;
+  use_thinking_model?: boolean;
+}
+
+export interface ExplainAiSqlResponse {
+  model: string;
+  payload: Record<string, unknown> | null;
+  explanation: string;
+}
+
+export interface DescribeSqlRequest {
+  sql: string;
+}
+
+export interface DescribeSqlResponse {
+  columns: Array<{
+    name: string;
+    pg_type: string;
+    kind: "numeric" | "temporal" | "categorical";
+    nullable: boolean;
+  }>;
+}
+
+export interface QueryHistoryQuery {
+  limit?: number;
+  offset?: number;
+}
+
+export interface QueryHistoryResponse {
+  history: QueryHistoryItem[];
+}
+
+export interface SavedQueriesResponse {
+  saved: SavedQuery[];
+}
+
+export interface SaveQueryInput {
+  name: string;
+  sql: string;
+  description?: string;
+  tags?: string[];
+  is_public?: boolean;
+}
+
+export interface SaveQueryResponse {
+  id: UUID;
+  name: string;
+  workspace_id: UUID;
+}
+
+export interface QueryValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export interface QueryStreamOptions {
+  signal?: AbortSignal;
+  headers?: HeadersInit;
+}
+
+export interface QueryStreamSuccess {
+  ok: true;
+  level: Exclude<MessageLevel, "error">;
+  stream: AsyncGenerator<SseChunkEvent>;
+  response: Response;
+  meta: ResponseMeta;
+}
+
+export type QueryStreamResult = QueryStreamSuccess | ApiFailure;
+
+export type QueryFailureKind =
+  | "query_execution_failed"
+  | "timeout"
+  | "insufficient_privileges"
+  | "unauthenticated"
+  | "rate_limited"
+  | "unavailable"
+  | "validation_error"
+  | "not_found"
+  | "unknown";
 
 export interface QueryExecutionResult {
   columns: string[];
@@ -1268,6 +2270,235 @@ export interface TableRowsResponse {
   offset: number;
 }
 
+export interface TablesListResponse {
+  tables: TableInfo[];
+}
+
+export type TableFilterOperator =
+  | "eq"
+  | "neq"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "like"
+  | "ilike"
+  | "is_null"
+  | "is_not_null"
+  | "in";
+
+export type TableSchemaShortcutOptions = SchemaChangeCompatibilityFields & {
+  migration_label?: string | null;
+  schema_name?: string;
+};
+
+export interface TableQueryFilter {
+  column: string;
+  operator: TableFilterOperator;
+  value?: unknown;
+}
+
+export interface TableSort {
+  column: string;
+  direction?: "asc" | "desc";
+}
+
+export interface TableQueryRequest {
+  filters?: TableQueryFilter[];
+  sort?: TableSort[];
+  limit?: number;
+  offset?: number;
+  columns?: string[] | null;
+}
+
+export interface TableStreamOptions {
+  signal?: AbortSignal;
+  headers?: HeadersInit;
+}
+
+export interface TableStreamSuccess {
+  ok: true;
+  level: Exclude<MessageLevel, "error">;
+  stream: AsyncGenerator<SseChunkEvent>;
+  response: Response;
+  meta: ResponseMeta;
+}
+
+export type TableStreamResult = TableStreamSuccess | ApiFailure;
+
+export interface TableSchemaQuery {
+  schema_name?: string;
+}
+
+export interface TablePrimaryKeyQuery extends TableSchemaQuery {
+  pk_column?: string;
+}
+
+export interface TableDeleteRowQuery extends TablePrimaryKeyQuery {
+  confirmed?: boolean;
+  cascade?: boolean;
+}
+
+export interface TableExportQuery extends TableSchemaQuery {
+  limit?: number;
+}
+
+export type TableRowData = Record<string, unknown>;
+
+export interface TableInsertRowRequest extends RowWriteEpochFields {
+  data: TableRowData;
+}
+
+export type TableRowMutationResponse = TableRowData;
+
+export interface TableUpdateRowRequest extends RowWriteEpochFields {
+  data: TableRowData;
+  row_version?: TableRowData;
+}
+
+export type TableDeleteRowResponse =
+  | {
+      confirmed: false;
+      row: TableRowData;
+      message: string;
+    }
+  | {
+      confirmed: true;
+      deleted: boolean;
+      row: TableRowData;
+    };
+
+export interface TableBulkDeleteRequest {
+  pk_column: string;
+  pk_values: string[];
+  confirmed?: boolean;
+  cascade?: boolean;
+}
+
+export type TableBulkDeleteResponse =
+  | { confirmed: false; would_delete: number; sample_pks: string[]; message: string }
+  | { confirmed: true; deleted: number };
+
+export interface TableBulkUpdateRequest extends RowWriteEpochFields {
+  pk_column: string;
+  rows: TableRowData[];
+  confirmed?: boolean;
+}
+
+export type TableBulkUpdateResponse =
+  | {
+      confirmed: false;
+      preview: Array<{
+        pk: string;
+        status: "would_update" | "not_found" | "locked" | "stale";
+        current: TableRowData;
+        proposed: TableRowData;
+        changes: Record<string, { from: unknown; to: unknown }>;
+        lock_holder: RowLockHolder | null;
+        stale_conflicts: Array<{ column: string; expected: unknown; actual: unknown }>;
+      }>;
+      summary: { would_update: number; not_found: number; locked: number; stale: number };
+    }
+  | {
+      updated: number;
+      results: Array<{ pk: string; status: "updated" | "not_found" }>;
+    };
+
+export interface TableUndoRowResponse {
+  undone: boolean;
+  pk_column: string;
+  pk_value: string;
+  table: string;
+  schema: string;
+  restored_row: TableRowData;
+}
+
+export interface TablePrimaryKeyResponse {
+  pk_column: string;
+  columns: string[];
+}
+
+export interface TableClaimLockResponse {
+  conflict: boolean;
+  holder: RowLockHolder;
+  lock_key: string;
+  ttl: number;
+  redis_available: boolean;
+}
+
+export interface TableRenewLockResponse {
+  renewed: boolean;
+}
+
+export interface TableReleaseLockResponse {
+  released: boolean;
+}
+
+export interface TableLocksResponse {
+  locks: Array<RowLockHolder & { pk_value: string }>;
+}
+
+export interface TableAddSchemaColumnRequest extends TableSchemaShortcutOptions {
+  column: CreateTableRequest["columns"][number];
+}
+
+export interface TableAddSchemaIndexRequest extends TableSchemaShortcutOptions {
+  index: NonNullable<CreateTableRequest["indexes"]>[number];
+}
+
+export interface TableAddSchemaUniqueConstraintRequest extends TableSchemaShortcutOptions {
+  constraint: NonNullable<CreateTableRequest["unique_constraints"]>[number];
+}
+
+export interface TableAddSchemaPolicyRequest extends TableSchemaShortcutOptions {
+  policy: SchemaPolicyCreateRequest["policy"];
+}
+
+export interface TableAddImportMissingColumnsRequest extends SchemaChangeCompatibilityFields {
+  table_name: string;
+  schema_name?: string;
+  columns: CreateTableRequest["columns"];
+  migration_label?: string | null;
+}
+
+export type TableCreateImportTableRequest = SchemaChangeCompatibilityFields & CreateTableRequest;
+
+export interface TableAddPostImportIndexesRequest extends SchemaChangeCompatibilityFields {
+  table_name: string;
+  schema_name?: string;
+  indexes?: CreateTableRequest["indexes"];
+  post_import_indexes?: CreateTableRequest["indexes"];
+  migration_label?: string | null;
+}
+
+export interface TableImportChunkRequest extends RowWriteEpochFields {
+  import_session_id: string;
+  chunk_index: number;
+  rows: TableRowData[];
+}
+
+export interface TableImportChunkResponse {
+  chunk_index: number;
+  inserted: number;
+  status: "accepted";
+}
+
+export interface TableValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type TableFailureKind =
+  | "not_found"
+  | "locked"
+  | "stale"
+  | "conflict"
+  | "validation_error"
+  | "rate_limited"
+  | "tier_limited"
+  | "insufficient_privileges"
+  | "unknown";
+
 export interface RowLockHolder {
   user_id: UUID;
   user_email: string;
@@ -1307,6 +2538,42 @@ export interface ExtensionListResponse {
   total_available: number;
 }
 
+export interface ExtensionEnableRequest extends SchemaChangeCompatibilityFields {
+  name: string;
+  schema_name?: string;
+  migration_label?: string | null;
+}
+
+export interface ExtensionDisableRequest extends SchemaChangeCompatibilityFields {
+  cascade?: boolean;
+  migration_label?: string | null;
+}
+
+export interface ExtensionDisableResponse {
+  message: string;
+}
+
+export type ExtensionMutationResponse = ExtensionInfo | SchemaChangeResult;
+
+export type ExtensionDisableMutationResponse = ExtensionDisableResponse | SchemaChangeResult;
+
+export type ExtensionFailureKind =
+  | "invalid_request"
+  | "not_available"
+  | "requires_superuser"
+  | "dependent_objects"
+  | "dependency_missing"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
+
+export type ExtensionMetadataCompleteness = "complete" | "partial";
+
+export interface ExtensionValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
 export interface InstalledExtensionsResponse {
   extensions: ExtensionInfo[];
   count: number;
@@ -1324,11 +2591,76 @@ export interface AdminExtensionsRecalculateResponse {
   force_refresh_external: boolean;
 }
 
+export type BackupFormat = "calyph" | "sql";
+
+export type BackupStatus = "pending" | "running" | "completed" | "failed" | "restored";
+
+export interface BackupListResponse {
+  backups: BackupRecord[];
+}
+
+export interface BackupCreateRequest {
+  label: string;
+  format: BackupFormat;
+  schema_only?: boolean;
+}
+
+export interface BackupCreateResponse {
+  id: UUID;
+  status: "pending";
+  size_bytes: null;
+  part_count: number;
+  schema_version: string | null;
+  schema_order_index: number | null;
+}
+
+export type BackupRestoreStrategy = "skip" | "overwrite" | "review";
+
+export interface BackupRestoreRequest {
+  strategy: BackupRestoreStrategy | null;
+  restore_session_id?: UUID | string;
+  per_row_overrides?: Record<string, unknown> | null;
+}
+
+export interface BackupDownloadResponse {
+  url: string;
+  expires_in: number;
+  part: number;
+  total_parts: number;
+}
+
+export interface BackupDiffRequest {
+  backup_a_id: UUID | string;
+  backup_b_id: UUID | string;
+}
+
+export interface BackupScheduleRequest {
+  cron: string;
+  label_template: string;
+  format: BackupFormat;
+  schema_only?: boolean;
+}
+
+export type BackupFailureKind =
+  | "invalid_request"
+  | "storage_limit"
+  | "concurrent_backup"
+  | "concurrent_job_limit"
+  | "tier_forbidden"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
+
+export interface BackupValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
 export interface BackupRecord {
   id: UUID;
   label: string;
-  format: "calyph" | "sql";
-  status: "pending" | "running" | "completed" | "failed" | "restored";
+  format: BackupFormat;
+  status: BackupStatus;
   size_bytes: number | null;
   part_count: number;
   total_rows: number | null;
@@ -1383,7 +2715,7 @@ export interface BackupSchedule {
   connection_id?: UUID;
   cron: string;
   label_template: string;
-  format: "calyph" | "sql";
+  format: BackupFormat;
   schema_only: boolean;
   enabled: boolean;
   next_run: ISODateTime;
@@ -1403,6 +2735,309 @@ export interface BillingPlan {
   limits: Record<string, number>;
   features: string[];
 }
+
+export type BillingCurrency = "NGN" | "USD";
+
+export type BillingCheckoutTier = "builder" | "team" | "mega_team";
+
+export interface BillingPlansResponse {
+  supported_currencies: BillingCurrency[];
+  plans: BillingPlan[];
+}
+
+export interface BillingMeResponse {
+  tier: Tier;
+  workspace_id: UUID;
+  status: string;
+  billing_currency: BillingCurrency;
+  current_period_end: ISODateTime;
+  cancelled_at: ISODateTime | null;
+}
+
+export interface BillingCheckoutRequest {
+  tier: BillingCheckoutTier;
+  currency: BillingCurrency;
+  redirect_url: string;
+  workspace_id?: UUID;
+}
+
+export interface BillingCheckoutResponse {
+  payment_link: string;
+  tx_ref: string;
+  amount: number;
+  amount_display: string;
+  currency: BillingCurrency;
+}
+
+export interface BillingLimitsResponse {
+  tier: Tier;
+  limits: Record<string, number>;
+  features: string[];
+}
+
+export interface BillingInvoice {
+  id: UUID;
+  amount_minor: number;
+  amount_display: string;
+  currency: BillingCurrency;
+  status: string;
+  tier: Tier;
+  created_at: ISODateTime;
+}
+
+export interface BillingInvoicesResponse {
+  invoices: BillingInvoice[];
+}
+
+export interface BillingContactSalesResponse {
+  tier: "enterprise";
+  checkout_enabled: false;
+  message: string;
+  email: string;
+}
+
+export interface BillingValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type BillingFailureKind =
+  | "contact_sales_required"
+  | "insufficient_workspace_role"
+  | "validation_error"
+  | "rate_limited"
+  | "unauthenticated"
+  | "unknown";
+
+export interface MonitoringSchemaQuery {
+  schema_name?: string;
+}
+
+export interface MonitoringOverviewResponse {
+  total_size: string;
+  total_bytes?: number;
+  active_connections?: number;
+  max_connections?: number;
+  tables?: number;
+  indexes?: number;
+  cache_hit_ratio?: number;
+  database_name?: string;
+  pg_version?: string;
+  monitoring_available: boolean;
+  restricted_features?: string[];
+  restriction_message?: string;
+}
+
+export interface MonitoringTableMetric {
+  table_name: string;
+  total_size: string;
+  table_size: string;
+  index_size: string;
+  total_bytes: number;
+  row_estimate: number;
+  has_indexes: boolean;
+  xid_age: number;
+}
+
+export interface MonitoringTablesResponse {
+  tables: MonitoringTableMetric[];
+  restricted: boolean;
+  restriction_message?: string;
+}
+
+export interface MonitoringIndexMetric {
+  index_name: string;
+  table_name: string;
+  size: string;
+  size_bytes: number;
+  scans: number;
+  tuples_read: number;
+  tuples_fetched: number;
+  is_unique: boolean;
+  is_primary: boolean;
+  is_unused: boolean;
+}
+
+export interface MonitoringIndexesResponse {
+  indexes: MonitoringIndexMetric[];
+  restricted: boolean;
+  restriction_message?: string;
+}
+
+export interface MonitoringQueriesQuery {
+  min_ms?: number;
+  limit?: number;
+}
+
+export interface MonitoringQueryMetric {
+  query: string;
+  calls: number;
+  avg_ms: number;
+  total_ms: number;
+  min_ms: number;
+  max_ms: number;
+  rows: number;
+  cache_hit_pct: number;
+}
+
+export interface MonitoringQueriesResponse {
+  queries: MonitoringQueryMetric[];
+  restricted: boolean;
+  restriction_message?: string;
+}
+
+export interface MonitoringLockMetric {
+  pid: number;
+  mode: string;
+  granted: boolean;
+  locktype: string;
+  table_name: string | null;
+  query: string | null;
+  state: string | null;
+  duration: string;
+  wait_event_type: string | null;
+  wait_event: string | null;
+}
+
+export interface MonitoringLocksResponse {
+  locks: MonitoringLockMetric[];
+  restricted?: boolean;
+  restriction_message?: string;
+}
+
+export interface MonitoringConnectionsResponse {
+  active: number;
+  idle: number;
+  idle_in_transaction: number;
+  waiting_on_lock: number;
+  total: number;
+  max_connections: number;
+}
+
+export interface MonitoringCacheResponse {
+  heap_read: number;
+  heap_hit: number;
+  table_cache_hit_ratio: number;
+  idx_read: number;
+  idx_hit: number;
+  index_cache_hit_ratio: number;
+}
+
+export interface MonitoringBloatMetric {
+  schemaname: string;
+  tablename: string;
+  real_size: string;
+  bloat_size: string;
+  bloat_ratio_pct: number;
+}
+
+export interface MonitoringBloatResponse {
+  bloat: MonitoringBloatMetric[];
+  restricted: boolean;
+  restriction_message?: string;
+}
+
+export interface MonitoringRecommendationsQuery extends MonitoringSchemaQuery {
+  min_ms?: number;
+}
+
+export interface MonitoringRecommendation {
+  title: string;
+  reason: string;
+  impact: "low" | "medium" | "high";
+  sql: string;
+  table: string;
+  affected_queries: string[];
+}
+
+export interface MonitoringRecommendationsResponse {
+  connection_id: UUID | string;
+  schema: string;
+  recommendation_count: number;
+  recommendations: MonitoringRecommendation[];
+  note: string;
+}
+
+export interface MonitoringApplyRecommendationRequest {
+  sql: string;
+  label: string;
+  apply_immediately?: boolean;
+}
+
+export interface MonitoringApplyRecommendationResponse {
+  migration_id: UUID | string;
+  version: string;
+  label: string;
+  sql: string;
+  syntax_valid: boolean;
+  applied: boolean;
+  apply_error: string | null;
+  message: string;
+}
+
+export interface MonitoringAvailabilityInput {
+  restricted?: boolean;
+  monitoring_available?: boolean;
+}
+
+export type MonitoringAvailabilityState = "success" | "warning";
+
+export interface MonitoringValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type MonitoringFailureKind =
+  | "rate_limited"
+  | "validation_error"
+  | "insufficient_privileges"
+  | "not_found"
+  | "unknown";
+
+export interface NotificationsListQuery {
+  unread_only?: boolean;
+  include_deleted?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export type NotificationsListResponse = PlatformNotification[];
+
+export interface NotificationsUnreadCountResponse {
+  unread: number;
+}
+
+export interface NotificationMarkReadResponse {
+  read: true;
+}
+
+export interface NotificationPinQuery {
+  pin_state: boolean;
+}
+
+export interface NotificationPinResponse {
+  is_pinned: boolean;
+}
+
+export interface NotificationArchiveResponse {
+  archived: true;
+}
+
+export interface NotificationRestoreResponse {
+  restored: true;
+}
+
+export interface NotificationsValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export type NotificationsFailureKind =
+  | "not_found"
+  | "validation_error"
+  | "unauthenticated"
+  | "rate_limited"
+  | "unknown";
 
 export interface PlatformNotification {
   id: UUID;
@@ -1439,6 +3074,45 @@ export interface AiStreamDiagnostics {
   missingRecommendedHeaders: string[];
 }
 
+export interface AiStatusResponse {
+  available: boolean;
+  default_model: string;
+  thinking_model: string;
+}
+
+export interface AiQuotaResponse {
+  tier: string;
+  daily_limit: number;
+  used_today: number;
+  remaining: number;
+  unlimited: boolean;
+  resets_at: string;
+}
+
+export interface AiGenerateSqlRequest {
+  natural_language: string;
+  use_thinking_model?: boolean;
+}
+
+export interface AiExplainRequest {
+  sql: string;
+  use_thinking_model?: boolean;
+}
+
+export interface AiOptimizeRequest {
+  sql: string;
+  use_thinking_model?: boolean;
+}
+
+export interface AiOptimizeResponse {
+  suggestions: {
+    indexes: string[];
+    rewrites: Array<{ original: string; improved: string; reason: string }>;
+    warnings: string[];
+  };
+  model_used: string;
+}
+
 export interface AiStreamSuccess {
   ok: true;
   level: Exclude<MessageLevel, "error">;
@@ -1468,6 +3142,27 @@ export type SseChunkEvent =
       rows: Record<string, unknown>[];
       count: number;
     };
+
+export interface WorkspaceSocketOptions {
+  baseWsUrl: string;
+  workspaceId: string;
+  token: string;
+  onEvent?: (event: SignalEvent) => void;
+  onClose?: (ev: CloseEvent) => void;
+  onOpen?: () => void;
+  onError?: (error: unknown) => void;
+  onReconnectScheduled?: (delayMs: number, attempt: number, code: number) => void;
+  autoReconnect?: boolean;
+  reconnectMinDelayMs?: number;
+  reconnectMaxDelayMs?: number;
+  schemaChangedDebounceMs?: number;
+}
+
+export type WorkspaceSocketControlMessage = { type: "ping" } | { type: "pong" };
+
+export type WorkspaceSocketInboundMessage = SignalEvent | WorkspaceSocketControlMessage;
+
+export type WorkspaceSocketSendPayload = Record<string, unknown>;
 
 export type SignalEvent =
   | {

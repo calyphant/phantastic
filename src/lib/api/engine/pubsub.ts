@@ -1,19 +1,70 @@
 import { env } from "$env/dynamic/public";
-import type { SignalEvent } from "../types";
+import type {
+  SignalEvent,
+  WorkspaceSocketInboundMessage,
+  WorkspaceSocketOptions,
+  WorkspaceSocketSendPayload,
+} from "../types";
 
-export interface WorkspaceSocketOptions {
-  baseWsUrl: string;
-  workspaceId: string;
-  token: string;
-  onEvent?: (event: SignalEvent) => void;
-  onClose?: (ev: CloseEvent) => void;
-  onOpen?: () => void;
-  onError?: (error: unknown) => void;
-  onReconnectScheduled?: (delayMs: number, attempt: number, code: number) => void;
-  autoReconnect?: boolean;
-  reconnectMinDelayMs?: number;
-  reconnectMaxDelayMs?: number;
-  schemaChangedDebounceMs?: number;
+export type { WorkspaceSocketOptions, WorkspaceSocketSendPayload } from "../types";
+
+type SignalRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is SignalRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isControlMessage(
+  value: SignalRecord
+): value is Extract<WorkspaceSocketInboundMessage, { type: string }> {
+  return value.type === "ping" || value.type === "pong";
+}
+
+function isSignalEvent(value: unknown): value is SignalEvent {
+  if (!isRecord(value) || !isString(value.event) || !isString(value.workspace_id)) return false;
+
+  switch (value.event) {
+    case "schema_changed":
+      return (
+        isString(value.connection_id) && isString(value.change_kind) && isString(value.object_name)
+      );
+    case "table_schema_epoch_changed":
+      return isString(value.connection_id) && isString(value.table_name);
+    case "policy_metadata_refresh_required":
+    case "connection_capabilities_changed":
+    case "migration_registered":
+    case "migration_apply_started":
+    case "migration_applied":
+    case "migration_failed":
+    case "migration_rolled_back":
+      return isString(value.connection_id);
+    case "member_joined":
+      return isString(value.entity_id) && isString(value.role);
+    case "member_left":
+    case "workspace_deleted":
+      return value.entity_id == null || isString(value.entity_id);
+    case "row_lock_claimed":
+      return (
+        isString(value.connection_id) &&
+        isString(value.schema) &&
+        isString(value.table) &&
+        isString(value.pk_value) &&
+        isRecord(value.holder)
+      );
+    case "row_lock_released":
+      return (
+        isString(value.connection_id) &&
+        isString(value.schema) &&
+        isString(value.table) &&
+        isString(value.pk_value)
+      );
+    default:
+      return false;
+  }
 }
 
 export class WorkspacePubSub {
@@ -25,14 +76,14 @@ export class WorkspacePubSub {
   private schemaChangedDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingSchemaEvent: Extract<SignalEvent, { event: "schema_changed" }> | null = null;
 
-  connect(options: WorkspaceSocketOptions) {
+  connect(options: WorkspaceSocketOptions): WebSocket {
     this.latestOptions = options;
     this.shouldReconnect = options.autoReconnect ?? true;
     this.clearReconnectTimer();
     this.clearSchemaChangedDebounce();
 
     const base = this.buildBaseWsUrl(options.baseWsUrl);
-    const url = new URL(`${base}/teams/workspaces/${options.workspaceId}/ws`);
+    const url = new URL(`${base}/teams/workspaces/${encodeURIComponent(options.workspaceId)}/ws`);
     url.searchParams.set("token", options.token);
 
     this.socket = new WebSocket(url.toString());
@@ -43,29 +94,19 @@ export class WorkspacePubSub {
     };
 
     this.socket.onmessage = (event) => {
-      let payload: SignalEvent | { type?: string };
-      try {
-        payload = JSON.parse(event.data) as SignalEvent | { type?: string };
-      } catch (error) {
-        options.onError?.(error);
+      const payload = this.parseMessage(event.data, options);
+      if (!payload) return;
+
+      if (isControlMessage(payload)) {
+        if (payload.type === "ping") this.sendRaw({ type: "pong" }, options.onError);
         return;
       }
 
-      if ((payload as { type?: string }).type === "ping") {
-        this.sendRaw({ type: "pong" }, options.onError);
+      if (this.isSchemaChangedEvent(payload)) {
+        this.handleSchemaChangedEvent(payload, options);
         return;
       }
-
-      if ((payload as { type?: string }).type === "pong") {
-        return;
-      }
-
-      const signal = payload as SignalEvent;
-      if (this.isSchemaChangedEvent(signal)) {
-        this.handleSchemaChangedEvent(signal, options);
-        return;
-      }
-      options.onEvent?.(signal);
+      options.onEvent?.(payload);
     };
 
     this.socket.onclose = (ev) => {
@@ -82,10 +123,14 @@ export class WorkspacePubSub {
       }
     };
 
+    this.socket.onerror = (event) => {
+      options.onError?.(event);
+    };
+
     return this.socket;
   }
 
-  send(payload: Record<string, unknown>) {
+  send(payload: WorkspaceSocketSendPayload): boolean {
     return this.sendRaw(payload, this.latestOptions?.onError);
   }
 
@@ -108,6 +153,35 @@ export class WorkspacePubSub {
     this.socket = null;
   }
 
+  private parseMessage(
+    data: unknown,
+    options: WorkspaceSocketOptions
+  ): WorkspaceSocketInboundMessage | null {
+    if (typeof data !== "string") {
+      options.onError?.(new Error("Workspace websocket message was not a string."));
+      return null;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data);
+    } catch (error) {
+      options.onError?.(error);
+      return null;
+    }
+
+    if (!isRecord(parsed)) {
+      options.onError?.(new Error("Workspace websocket message was not an object."));
+      return null;
+    }
+
+    if (isControlMessage(parsed)) return parsed;
+    if (isSignalEvent(parsed)) return parsed;
+
+    options.onError?.(new Error("Workspace websocket message had an unknown event shape."));
+    return null;
+  }
+
   private scheduleReconnect(closeCode: number) {
     if (!this.latestOptions) return;
 
@@ -115,9 +189,11 @@ export class WorkspacePubSub {
     const minDelay = this.latestOptions.reconnectMinDelayMs ?? (rateLimited ? 5000 : 1000);
     const maxDelay = this.latestOptions.reconnectMaxDelayMs ?? 30000;
 
-    const baseBackoff = Math.min(minDelay * 2 ** this.reconnectAttempts, maxDelay);
+    const safeMinDelay = Math.max(minDelay, 0);
+    const safeMaxDelay = Math.max(maxDelay, safeMinDelay);
+    const baseBackoff = Math.min(safeMinDelay * 2 ** this.reconnectAttempts, safeMaxDelay);
     const jitter = Math.floor(Math.random() * Math.max(100, baseBackoff * 0.2));
-    const backoff = Math.min(baseBackoff + jitter, maxDelay);
+    const backoff = Math.min(baseBackoff + jitter, safeMaxDelay);
     this.reconnectAttempts += 1;
 
     this.latestOptions.onReconnectScheduled?.(backoff, this.reconnectAttempts, closeCode);
@@ -167,15 +243,13 @@ export class WorkspacePubSub {
   private isSchemaChangedEvent(
     event: SignalEvent
   ): event is Extract<SignalEvent, { event: "schema_changed" }> {
-    return (
-      event.event === "schema_changed" &&
-      "connection_id" in event &&
-      "change_kind" in event &&
-      "object_name" in event
-    );
+    return event.event === "schema_changed";
   }
 
-  private sendRaw(payload: Record<string, unknown>, onError?: (error: unknown) => void): boolean {
+  private sendRaw(
+    payload: WorkspaceSocketSendPayload,
+    onError?: (error: unknown) => void
+  ): boolean {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       onError?.(new Error("WebSocket is not open."));
       return false;
@@ -199,7 +273,6 @@ export class WorkspacePubSub {
       trimmed = publicApiBaseUrl ? `${publicApiBaseUrl}/${trimmed}` : `/${trimmed}`;
     }
 
-    // Replace http:// or https:// with ws:// or wss://
     trimmed = trimmed.replace(/^http:\/\//i, "ws://").replace(/^https:\/\//i, "wss://");
 
     if (/\/api\/v1$/i.test(trimmed)) return trimmed;

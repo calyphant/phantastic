@@ -1,91 +1,112 @@
+import { stripLegacySaveAsMigration } from "../schema-change";
 import type { ApiClient } from "../client";
 import type {
   ApiFailure,
   ApiResult,
+  ExtensionDisableMutationResponse,
+  ExtensionDisableRequest,
+  ExtensionFailureKind,
   ExtensionInfo,
   ExtensionListResponse,
+  ExtensionMetadataCompleteness,
+  ExtensionMutationResponse,
+  ExtensionValidationResult,
+  ExtensionEnableRequest,
   InstalledExtensionsResponse,
-  SchemaChangeCompatibilityFields,
-  SchemaChangeResult,
 } from "../types";
 
-export interface ExtensionEnableInput extends SchemaChangeCompatibilityFields {
-  name: string;
-  schema_name?: string;
-  migration_label?: string | null;
+export type {
+  ExtensionDisableMutationResponse,
+  ExtensionDisableRequest,
+  ExtensionEnableRequest,
+  ExtensionFailureKind,
+  ExtensionMetadataCompleteness,
+  ExtensionMutationResponse,
+  ExtensionValidationResult,
+} from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
 }
 
-export interface ExtensionEnableValidation {
-  valid: boolean;
-  errors: string[];
+function validExtensionName(value: string): boolean {
+  return /^[\w-]+$/.test(value);
+}
+
+function validSchemaName(value: string): boolean {
+  return /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value);
 }
 
 export class ExtensionApi {
   constructor(private client: ApiClient) {}
 
   list(connectionId: string): Promise<ApiResult<ExtensionListResponse>> {
-    return this.client.request(`/extensions/${connectionId}`);
+    return this.client.request(`/extensions/${pathPart(connectionId)}`);
   }
 
   installed(connectionId: string): Promise<ApiResult<InstalledExtensionsResponse>> {
-    return this.client.request(`/extensions/${connectionId}/installed`);
+    return this.client.request(`/extensions/${pathPart(connectionId)}/installed`);
   }
 
   get(connectionId: string, extensionName: string): Promise<ApiResult<ExtensionInfo>> {
-    return this.client.request(`/extensions/${connectionId}/${extensionName}`);
+    return this.client.request(`/extensions/${pathPart(connectionId)}/${pathPart(extensionName)}`);
   }
 
-  enable<T = ExtensionInfo | SchemaChangeResult>(
+  enable<T = ExtensionMutationResponse>(
     connectionId: string,
-    body: ExtensionEnableInput
+    body: ExtensionEnableRequest
   ): Promise<ApiResult<T>> {
-    return this.client.request(`/extensions/${connectionId}/enable`, {
+    return this.client.request(`/extensions/${pathPart(connectionId)}/enable`, {
       method: "POST",
-      body,
+      body: stripLegacySaveAsMigration(body),
       expectedStatuses: [201, 200, 202],
     });
   }
 
-  disable<T = { message: string } | SchemaChangeResult>(
+  disable<T = ExtensionDisableMutationResponse>(
     connectionId: string,
     extensionName: string,
-    cascade = false,
-    options: SchemaChangeCompatibilityFields & {
-      migration_label?: string | null;
-    } = {}
+    body: ExtensionDisableRequest = {}
   ): Promise<ApiResult<T>> {
-    return this.client.request(`/extensions/${connectionId}/${extensionName}`, {
+    return this.client.request(`/extensions/${pathPart(connectionId)}/${pathPart(extensionName)}`, {
       method: "DELETE",
-      body: { cascade, ...options },
+      body: stripLegacySaveAsMigration(body),
       expectedStatuses: [200, 202],
     });
   }
 
-  validateEnableInput(input: ExtensionEnableInput): ExtensionEnableValidation {
-    const errors: string[] = [];
+  validateEnableInput(input: ExtensionEnableRequest): ExtensionValidationResult {
+    const errors = this.validateExtensionName(input.name).errors;
 
-    if (!/^[\w-]+$/.test(input.name)) {
-      errors.push("Extension name must match ^[\\w-]+$.");
-    }
-
-    if (input.schema_name != null && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(input.schema_name)) {
-      errors.push("Schema name must match ^[a-zA-Z_][a-zA-Z0-9_]*$.");
+    if (input.schema_name != null && !validSchemaName(input.schema_name)) {
+      errors.push("schema_name must match ^[a-zA-Z_][a-zA-Z0-9_]*$.");
     }
 
     return { valid: errors.length === 0, errors };
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "invalid_request"
-    | "not_available"
-    | "requires_superuser"
-    | "dependent_objects"
-    | "dependency_missing"
-    | "not_found"
-    | "unknown" {
+  validateDisableInput(
+    extensionName: string,
+    input: ExtensionDisableRequest = {}
+  ): ExtensionValidationResult {
+    const errors = this.validateExtensionName(extensionName).errors;
+    if (input.cascade != null && typeof input.cascade !== "boolean") {
+      errors.push("cascade must be a boolean when provided.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  validateExtensionName(extensionName: string): ExtensionValidationResult {
+    const errors: string[] = [];
+    if (!validExtensionName(extensionName)) {
+      errors.push("extension name must match ^[\\w-]+$.");
+    }
+    return { valid: errors.length === 0, errors };
+  }
+
+  classifyFailure(failure: ApiFailure): ExtensionFailureKind {
     if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 429) return "rate_limited";
 
     const message = `${failure.error.code ?? ""} ${failure.error.error} ${JSON.stringify(
       failure.error.detail ?? ""
@@ -95,7 +116,7 @@ export class ExtensionApi {
       return "dependency_missing";
     }
 
-    if (failure.meta.status === 400 || failure.meta.status === 409) {
+    if (failure.meta.status === 400 || failure.meta.status === 403 || failure.meta.status === 409) {
       if (message.includes("superuser") || message.includes("insufficient privileges")) {
         return "requires_superuser";
       }
@@ -111,7 +132,7 @@ export class ExtensionApi {
     return "unknown";
   }
 
-  classifyMetadata(info: ExtensionInfo): "complete" | "partial" {
+  classifyMetadata(info: ExtensionInfo): ExtensionMetadataCompleteness {
     if (info.is_curated) return "complete";
     if (info.category === "other" || info.docs_url == null) return "partial";
     return "complete";

@@ -9,6 +9,7 @@ import type {
   SchemaChangeControllerState,
   SchemaChangeDisposition,
   SchemaChangeNextAction,
+  SchemaChangeResult,
   SchemaChangeRiskLevel,
   SchemaChangeStatus,
   SchemaChangeWarning,
@@ -74,14 +75,31 @@ function compactStrings(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string" && item.length > 0);
 }
 
-function compactRecords<T>(value: unknown): T[] {
+function compactMap<T>(value: unknown, normalize: (item: unknown) => T | null): T[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is T => asRecord(item) !== null);
+  return value.map(normalize).filter((item): item is T => item !== null);
 }
 
 function asSqlArray(value: unknown): string[] {
   if (typeof value === "string") return [value];
   return compactStrings(value);
+}
+
+function normalizeAffectedObject(item: unknown): SchemaChangeAffectedObject | null {
+  const record = asRecord(item);
+  if (!record) return null;
+
+  const type = asString(record.type) ?? asString(record.object_type);
+  if (!type) return null;
+
+  return {
+    ...record,
+    type,
+    schema_name: asString(record.schema_name),
+    table_name: asString(record.table_name),
+    name: asString(record.name) ?? asString(record.object_name),
+    operation: asString(record.operation),
+  };
 }
 
 function normalizeWarning(item: unknown): SchemaChangeWarning | null {
@@ -93,7 +111,26 @@ function normalizeWarning(item: unknown): SchemaChangeWarning | null {
   const code = asString(record.code) ?? asString(record.type) ?? asString(record.warning);
   if (!code) return null;
 
-  return { ...record, code } as SchemaChangeWarning;
+  return {
+    ...record,
+    code,
+    message: asString(record.message) ?? undefined,
+    extensions: compactStrings(record.extensions),
+  };
+}
+
+function normalizeConflict(item: unknown): SchemaChangeConflict | null {
+  const record = asRecord(item);
+  if (!record) return null;
+
+  return {
+    ...record,
+    code: asString(record.code) ?? undefined,
+    severity: asString(record.severity) ?? undefined,
+    message: asString(record.message) ?? undefined,
+    affected_objects: compactMap(record.affected_objects, normalizeAffectedObject),
+    options: compactMap(record.options, asRecord),
+  };
 }
 
 function normalizeNextAction(item: unknown): SchemaChangeNextAction | null {
@@ -103,7 +140,107 @@ function normalizeNextAction(item: unknown): SchemaChangeNextAction | null {
   const code = asString(record.code) ?? asString(record.action);
   if (!code) return null;
 
-  return { ...record, code } as SchemaChangeNextAction;
+  return {
+    ...record,
+    code,
+    label: asString(record.label) ?? undefined,
+    message: asString(record.message) ?? undefined,
+    target: asString(record.target) ?? undefined,
+  };
+}
+
+function normalizeObjectSchemaEpoch(item: unknown): ObjectSchemaEpoch | null {
+  const record = asRecord(item);
+  if (!record) return null;
+
+  const schemaName = asString(record.schema_name);
+  const objectType = asString(record.object_type);
+  const objectName = asString(record.object_name);
+  const epoch = asNumber(record.epoch);
+
+  if (!schemaName || !objectType || !objectName || epoch === null) return null;
+
+  return {
+    schema_name: schemaName,
+    table_name: asString(record.table_name),
+    object_type: objectType,
+    object_name: objectName,
+    epoch,
+  };
+}
+
+function normalizeApplyLeaseState(value: unknown): ApplyLeaseState | null {
+  const record = asRecord(value);
+  if (!record) return null;
+
+  const applying = asBoolean(record.applying);
+  if (applying === null) return null;
+
+  return {
+    ...record,
+    applying,
+    migration_id: asString(record.migration_id),
+    migration_version: asString(record.migration_version),
+    migration_label: asString(record.migration_label),
+    started_at: asString(record.started_at),
+    user_id: asString(record.user_id),
+    is_current_migration: asBoolean(record.is_current_migration) ?? undefined,
+  };
+}
+
+function normalizeSchemaChangeResult(value: unknown): SchemaChangeResult | null {
+  const record = asRecord(value);
+  if (!record) return null;
+
+  const status = asStatus(record.status);
+  if (!status) return null;
+
+  return {
+    ...record,
+    status,
+    code: asString(record.code),
+    message: asString(record.message),
+    migration_id: asString(record.migration_id),
+    migration_version: asString(record.migration_version),
+    migration_label: asString(record.migration_label),
+    parent_id: asString(record.parent_id),
+    series_id: asString(record.series_id),
+    sql: asSqlArray(record.sql),
+    affected_objects: compactMap(record.affected_objects, normalizeAffectedObject),
+    risk_level: asRiskLevel(record.risk_level) ?? undefined,
+    risk_reasons: compactStrings(record.risk_reasons),
+    conflicts: compactMap(record.conflicts, normalizeConflict),
+    warnings: compactMap(record.warnings, normalizeWarning),
+    next_actions: compactMap(record.next_actions, normalizeNextAction),
+    requires_confirmation: asBoolean(record.requires_confirmation) ?? undefined,
+    confirm_token: asString(record.confirm_token),
+    extensions_required: compactStrings(record.extensions_required),
+    applied: asBoolean(record.applied) ?? undefined,
+    schema_epoch: asNumber(record.schema_epoch),
+    object_schema_epochs: compactMap(record.object_schema_epochs, normalizeObjectSchemaEpoch),
+    pending_predecessor_count: asNumber(record.pending_predecessor_count) ?? undefined,
+    apply_lease_state: normalizeApplyLeaseState(record.apply_lease_state),
+    current_schema_epoch: asNumber(record.current_schema_epoch),
+    client_schema_epoch: asNumber(record.client_schema_epoch),
+  };
+}
+
+function normalizeImportSchemaChangeOffer(item: unknown): ImportSchemaChangeOffer | null {
+  const record = asRecord(item);
+  if (!record) return null;
+
+  const kind = asString(record.kind);
+  const blocking = asBoolean(record.blocking);
+  if (!kind || blocking === null) return null;
+
+  return {
+    ...record,
+    kind,
+    label: asString(record.label) ?? undefined,
+    blocking,
+    registration: normalizeSchemaChangeResult(record.registration),
+    missing_column_definitions: compactStrings(record.missing_column_definitions),
+  };
 }
 
 function normalizeEpochMetadata(value: unknown): VisualMigrationEpochMetadata | null {
@@ -112,14 +249,37 @@ function normalizeEpochMetadata(value: unknown): VisualMigrationEpochMetadata | 
 
   return {
     schema_epoch: asNumber(record.schema_epoch),
-    object_schema_epochs: compactRecords<ObjectSchemaEpoch>(record.object_schema_epochs),
-    pending_schema_changes: compactRecords<Record<string, unknown>>(record.pending_schema_changes),
+    object_schema_epochs: compactMap(record.object_schema_epochs, normalizeObjectSchemaEpoch),
+    pending_schema_changes: compactMap(record.pending_schema_changes, asRecord),
   };
+}
+
+function asRiskLevel(value: unknown): SchemaChangeRiskLevel | null {
+  const riskLevel = asString(value);
+  return riskLevel ? (riskLevel as SchemaChangeRiskLevel) : null;
 }
 
 function isReviewCode(value: unknown): boolean {
   const code = asString(value)?.toLowerCase();
   return code != null && (code.includes("review") || code.includes("approval"));
+}
+
+export function stripLegacySaveAsMigration<T extends object>(
+  input: T
+): Omit<T, "save_as_migration">;
+export function stripLegacySaveAsMigration(input: null | undefined): undefined;
+export function stripLegacySaveAsMigration<T extends object>(
+  input: T | null | undefined
+): Omit<T, "save_as_migration"> | undefined;
+export function stripLegacySaveAsMigration<T extends object>(
+  input: T | null | undefined
+): Omit<T, "save_as_migration"> | undefined {
+  if (input == null) return undefined;
+
+  const { save_as_migration: _legacySaveAsMigration, ...rest } = input as T & {
+    save_as_migration?: unknown;
+  };
+  return rest;
 }
 
 export function extractCanonicalWarnings(
@@ -189,14 +349,14 @@ export function extractEpochState(
   const record = response ?? {};
   return {
     schema_epoch: asNumber(record.schema_epoch),
-    object_schema_epochs: compactRecords<ObjectSchemaEpoch>(record.object_schema_epochs),
+    object_schema_epochs: compactMap(record.object_schema_epochs, normalizeObjectSchemaEpoch),
     current_schema_epoch: asNumber(record.current_schema_epoch),
     client_schema_epoch: asNumber(record.client_schema_epoch),
     current_table_epoch: asNumber(record.current_table_epoch),
     client_table_epoch: asNumber(record.client_table_epoch),
     changed_columns: compactStrings(record.changed_columns),
     affected_columns: compactStrings(record.affected_columns),
-    changed_objects: compactRecords<SchemaChangeAffectedObject>(record.changed_objects),
+    changed_objects: compactMap(record.changed_objects, normalizeAffectedObject),
     stale_scope: asString(record.stale_scope),
     schema_epoch_metadata: normalizeEpochMetadata(record.schema_epoch_metadata),
   };
@@ -255,8 +415,8 @@ export function isQueuedOrApplying(
 ): boolean {
   if (!response) return false;
   if (response.status === "queued" || response.status === "applying") return true;
-  const lease = asRecord(response.apply_lease_state);
-  return asBoolean(lease?.applying) === true;
+  const lease = normalizeApplyLeaseState(response.apply_lease_state);
+  return lease?.applying === true;
 }
 
 export function normalizeSchemaChangeResponse(
@@ -280,29 +440,29 @@ export function normalizeSchemaChangeResponse(
     parent_id: asString(record.parent_id),
     series_id: asString(record.series_id),
     pending_predecessor_count: asNumber(record.pending_predecessor_count),
-    affected_objects: compactRecords<SchemaChangeAffectedObject>(record.affected_objects),
-    risk_level: asString(record.risk_level) as SchemaChangeRiskLevel | null,
+    affected_objects: compactMap(record.affected_objects, normalizeAffectedObject),
+    risk_level: asRiskLevel(record.risk_level),
     risk_reasons: compactStrings(record.risk_reasons),
-    conflicts: compactRecords<SchemaChangeConflict>(record.conflicts),
+    conflicts: compactMap(record.conflicts, normalizeConflict),
     warnings,
     next_actions: extractNextActions(record),
-    apply_lease_state: asRecord(record.apply_lease_state) as ApplyLeaseState | null,
+    apply_lease_state: normalizeApplyLeaseState(record.apply_lease_state),
     requires_confirmation: isConfirmationRequiredSchemaChange(record),
     confirm_token: confirmToken,
     extensions_required: compactStrings(record.extensions_required),
     applied: asBoolean(record.applied),
     epochs,
-    required_schema_changes: compactRecords<ImportSchemaChangeOffer>(
-      record.required_schema_changes
+    required_schema_changes: compactMap(
+      record.required_schema_changes,
+      normalizeImportSchemaChangeOffer
     ),
-    optional_schema_changes: compactRecords<ImportSchemaChangeOffer>(
-      record.optional_schema_changes
+    optional_schema_changes: compactMap(
+      record.optional_schema_changes,
+      normalizeImportSchemaChangeOffer
     ),
     advisory_conflict_explanation: asString(record.advisory_conflict_explanation),
     advisory_only: asBoolean(record.advisory_only),
-    parser_fallback_objects: compactRecords<SchemaChangeAffectedObject>(
-      record.parser_fallback_objects
-    ),
+    parser_fallback_objects: compactMap(record.parser_fallback_objects, normalizeAffectedObject),
   };
 }
 

@@ -1,131 +1,142 @@
 import type { ApiClient } from "../client";
 import type {
+  AdminAuditQuery,
+  AdminAuditResponse,
+  AdminBanRequest,
+  AdminBanResponse,
   AdminDiagnosticCheck,
+  AdminDiagnosticHealth,
   AdminDiagnosticsFailureKind,
   AdminDiagnosticsOverviewResponse,
   AdminDiagnosticsSingleResponse,
   AdminExtensionsRecalculateRequest,
   AdminExtensionsRecalculateResponse,
+  AdminFailureKind,
+  AdminRemoveFlagResponse,
+  AdminSetFlagRequest,
+  AdminSetFlagResponse,
+  AdminSetTierRequest,
+  AdminSetTierResponse,
+  AdminStatsResponse,
+  AdminUserDetails,
+  AdminUsersQuery,
+  AdminUsersResponse,
+  AdminValidationResult,
+  AdminVerifyResponse,
   ApiFailure,
   DiagnosticStatus,
   DiagnosticsHandshakeReport,
   DiagnosticsHandshakeWarning,
-  Tier,
 } from "../types";
+
+export type {
+  AdminAuditQuery,
+  AdminAuditResponse,
+  AdminBanRequest,
+  AdminBanResponse,
+  AdminDiagnosticHealth,
+  AdminDiagnosticsFailureKind,
+  AdminDiagnosticsOverviewResponse,
+  AdminDiagnosticsSingleResponse,
+  AdminExtensionsRecalculateRequest,
+  AdminExtensionsRecalculateResponse,
+  AdminFailureKind,
+  AdminRemoveFlagResponse,
+  AdminSetFlagRequest,
+  AdminSetFlagResponse,
+  AdminSetTierRequest,
+  AdminSetTierResponse,
+  AdminStatsResponse,
+  AdminUserDetails,
+  AdminUsersQuery,
+  AdminUsersResponse,
+  AdminValidationResult,
+  AdminVerifyResponse,
+} from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
+}
+
+type ApiQueryParams = Record<
+  string,
+  string | number | boolean | Array<string | number | boolean> | null | undefined
+>;
+
+function apiQueryParams<T extends object>(query: T | undefined): ApiQueryParams | undefined {
+  return query as ApiQueryParams | undefined;
+}
 
 export class AdminApi {
   constructor(private client: ApiClient) {}
 
-  users(query?: {
-    search?: string;
-    tier?: Tier;
-    is_active?: boolean;
-    limit?: number;
-    offset?: number;
-  }) {
-    return this.client.request<{
-      users: Array<{
-        id: string;
-        email: string;
-        full_name: string | null;
-        tier: Tier;
-        is_active: boolean;
-        is_verified: boolean;
-        is_superadmin: boolean;
-        created_at: string;
-      }>;
-      total: number;
-      limit: number;
-      offset: number;
-    }>("/admin/users", { query });
+  users(query?: AdminUsersQuery) {
+    return this.client.request<AdminUsersResponse>("/admin/users", {
+      query: apiQueryParams(query),
+    });
   }
 
   user(id: string) {
-    return this.client.request<{
-      id: string;
-      email: string;
-      full_name: string | null;
-      tier: Tier;
-      is_active: boolean;
-      is_verified: boolean;
-      is_superadmin: boolean;
-      created_at: string;
-      preferences: Record<string, unknown>;
-    }>(`/admin/users/${id}`);
+    return this.client.request<AdminUserDetails>(`/admin/users/${pathPart(id)}`);
   }
 
-  setTier(id: string, tier: Tier) {
-    return this.client.request<{ tier: Tier }>(`/admin/users/${id}/tier`, {
+  setTier(id: string, tier: AdminSetTierRequest["tier"]) {
+    const body: AdminSetTierRequest = { tier };
+    return this.client.request<AdminSetTierResponse>(`/admin/users/${pathPart(id)}/tier`, {
       method: "PATCH",
-      body: { tier },
+      body,
     });
   }
 
   ban(id: string, ban: boolean) {
-    return this.client.request<{ banned: boolean }>(`/admin/users/${id}/ban`, {
+    const body: AdminBanRequest = { ban };
+    return this.client.request<AdminBanResponse>(`/admin/users/${pathPart(id)}/ban`, {
       method: "PATCH",
-      body: { ban },
+      body,
     });
   }
 
   verify(id: string) {
-    return this.client.request<{ verified: boolean }>(`/admin/users/${id}/verify`, {
+    return this.client.request<AdminVerifyResponse>(`/admin/users/${pathPart(id)}/verify`, {
       method: "PATCH",
     });
   }
 
   stats() {
-    return this.client.request<{
-      users: {
-        total: number;
-        new_last_30_days: number;
-        by_tier: Partial<Record<Tier, number>>;
-      };
-      connections: number;
-      backups: number;
-      migrations_applied: number;
-    }>("/admin/stats");
+    return this.client.request<AdminStatsResponse>("/admin/stats");
   }
 
-  audit(query?: { filter_user_id?: string; action?: string; limit?: number; offset?: number }) {
-    return this.client.request<{
-      logs: Array<{
-        id: string;
-        user_id: string;
-        action: string;
-        resource_type: string;
-        resource_id: string;
-        diff: { before: Record<string, unknown>; after: Record<string, unknown> };
-        ip_address: string;
-        created_at: string;
-      }>;
-    }>("/admin/audit", { query });
+  audit(query?: AdminAuditQuery) {
+    return this.client.request<AdminAuditResponse>("/admin/audit", {
+      query: apiQueryParams(query),
+    });
   }
 
-  setFlag(body: { flag_name: string; user_id: string; enabled: boolean; ttl_days?: number }) {
-    return this.client.request<{
-      set: boolean;
-      flag: string;
-      user_id: string;
-      enabled: boolean;
-    }>("/admin/flags", { method: "POST", body });
+  setFlag(body: AdminSetFlagRequest) {
+    return this.client.request<AdminSetFlagResponse>("/admin/flags", { method: "POST", body });
   }
 
   removeFlag(flagName: string, targetUserId: string) {
-    return this.client.request<{ removed: true }>(`/admin/flags/${flagName}/${targetUserId}`, {
-      method: "DELETE",
-    });
+    return this.client.request<AdminRemoveFlagResponse>(
+      `/admin/flags/${pathPart(flagName)}/${pathPart(targetUserId)}`,
+      {
+        method: "DELETE",
+      }
+    );
   }
 
   recalculateExtensionsCatalogue(body: AdminExtensionsRecalculateRequest = {}) {
-    return this.client.request<AdminExtensionsRecalculateResponse>("/admin/extensions/recalculate", {
-      method: "POST",
-      body: {
-        force_refresh_external: body.force_refresh_external ?? false,
-      },
-      expectedStatuses: [200],
-      successLevelByStatus: { 200: "success" },
-    });
+    return this.client.request<AdminExtensionsRecalculateResponse>(
+      "/admin/extensions/recalculate",
+      {
+        method: "POST",
+        body: {
+          force_refresh_external: body.force_refresh_external ?? false,
+        },
+        expectedStatuses: [200],
+        successLevelByStatus: { 200: "success" },
+      }
+    );
   }
 
   diagnosticsOverview() {
@@ -137,14 +148,17 @@ export class AdminApi {
   }
 
   diagnosticsCheck(checkId: string) {
-    return this.client.request<AdminDiagnosticsSingleResponse>(`/admin/diagnostics/${checkId}`, {
-      method: "GET",
-      expectedStatuses: [200],
-      successLevelByStatus: { 200: "success" },
-    });
+    return this.client.request<AdminDiagnosticsSingleResponse>(
+      `/admin/diagnostics/${pathPart(checkId)}`,
+      {
+        method: "GET",
+        expectedStatuses: [200],
+        successLevelByStatus: { 200: "success" },
+      }
+    );
   }
 
-  validateDiagnosticsCheckId(checkId: string): { valid: boolean; errors: string[] } {
+  validateDiagnosticsCheckId(checkId: string): AdminValidationResult {
     const errors: string[] = [];
     if (!checkId.trim()) {
       errors.push("check_id is required.");
@@ -152,13 +166,13 @@ export class AdminApi {
     if (checkId.length > 120) {
       errors.push("check_id must be 120 characters or fewer.");
     }
-    if (!/^[a-z0-9_\-]+$/i.test(checkId)) {
+    if (!/^[a-z0-9_-]+$/i.test(checkId)) {
       errors.push("check_id must contain only letters, numbers, underscores, or hyphens.");
     }
     return { valid: errors.length === 0, errors };
   }
 
-  classifyDiagnosticStatus(status: DiagnosticStatus): "healthy" | "degraded" | "failing" {
+  classifyDiagnosticStatus(status: DiagnosticStatus): AdminDiagnosticHealth {
     if (status === "error") return "failing";
     if (status === "warning") return "degraded";
     return "healthy";
@@ -237,11 +251,7 @@ export class AdminApi {
     return { valid: warnings.length === 0, warnings };
   }
 
-  validateUsersQuery(query?: {
-    search?: string;
-    limit?: number;
-    offset?: number;
-  }): { valid: boolean; errors: string[] } {
+  validateUsersQuery(query?: AdminUsersQuery): AdminValidationResult {
     const errors: string[] = [];
     if (!query) return { valid: true, errors };
     if (query.limit != null && (query.limit < 1 || query.limit > 200)) {
@@ -256,12 +266,7 @@ export class AdminApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateAuditQuery(query?: {
-    filter_user_id?: string;
-    action?: string;
-    limit?: number;
-    offset?: number;
-  }): { valid: boolean; errors: string[] } {
+  validateAuditQuery(query?: AdminAuditQuery): AdminValidationResult {
     const errors: string[] = [];
     if (!query) return { valid: true, errors };
     if (query.limit != null && (query.limit < 1 || query.limit > 500)) {
@@ -273,12 +278,7 @@ export class AdminApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateFlagInput(body: {
-    flag_name: string;
-    user_id: string;
-    enabled: boolean;
-    ttl_days?: number;
-  }): { valid: boolean; errors: string[] } {
+  validateFlagInput(body: AdminSetFlagRequest): AdminValidationResult {
     const errors: string[] = [];
     if (!body.flag_name.trim()) errors.push("flag_name is required.");
     if (!body.user_id.trim()) errors.push("user_id is required.");
@@ -288,18 +288,15 @@ export class AdminApi {
     return { valid: errors.length === 0, errors };
   }
 
-  classifyFailure(
-    failure: { meta: { status: number }; error: { error: string; detail?: unknown } }
-  ):
-    | "validation_error"
-    | "not_found"
-    | "insufficient_privileges"
-    | "cannot_ban_superadmin"
-    | "unknown" {
+  classifyFailure(failure: ApiFailure): AdminFailureKind {
     if (failure.meta.status === 404) return "not_found";
     if (failure.meta.status === 403) return "insufficient_privileges";
+    if (failure.error.code.toUpperCase() === "CANNOT_BAN_SUPERADMIN") {
+      return "cannot_ban_superadmin";
+    }
     if (failure.meta.status === 422 || failure.meta.status === 400) {
-      const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+      const message =
+        `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
       if (message.includes("cannot ban a superadmin")) return "cannot_ban_superadmin";
       return "validation_error";
     }
@@ -371,7 +368,11 @@ export class AdminApi {
       });
     }
 
-    if (typeof check.duration_ms !== "number" || !Number.isFinite(check.duration_ms) || check.duration_ms < 0) {
+    if (
+      typeof check.duration_ms !== "number" ||
+      !Number.isFinite(check.duration_ms) ||
+      check.duration_ms < 0
+    ) {
       warnings.push({
         code: "invalid_check_duration",
         message: "duration_ms must be a finite number >= 0.",

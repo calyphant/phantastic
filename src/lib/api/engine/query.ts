@@ -4,92 +4,71 @@ import type {
   ApiError,
   ApiFailure,
   ApiResult,
+  DescribeSqlResponse,
+  ExecuteSqlRequest,
+  ExplainAiSqlRequest,
+  ExplainAiSqlResponse,
   ExplainEligibility,
+  ExplainSqlRequest,
+  ExplainSqlResponse,
+  QueryCancelRequest,
+  QueryCancelResponse,
   QueryExecutionResult,
-  QueryHistoryItem,
-  SavedQuery,
+  QueryFailureKind,
+  QueryHistoryQuery,
+  QueryHistoryResponse,
+  QueryStreamOptions,
+  QueryStreamResult,
+  QueryValidationResult,
+  SaveQueryInput,
+  SaveQueryResponse,
+  SavedQueriesResponse,
   SqlStatementType,
-  SseChunkEvent,
+  StreamSqlRequest,
 } from "../types";
 
-export interface ExecuteSqlRequest {
-  sql: string;
-  requested_limit?: number;
+export type {
+  DescribeSqlResponse,
+  ExecuteSqlRequest,
+  ExplainAiSqlRequest,
+  ExplainAiSqlResponse,
+  ExplainSqlRequest,
+  ExplainSqlResponse,
+  QueryCancelRequest,
+  QueryCancelResponse,
+  QueryFailureKind,
+  QueryHistoryQuery,
+  QueryHistoryResponse,
+  QueryStreamOptions,
+  QueryStreamResult,
+  QueryValidationResult,
+  SaveQueryInput,
+  SaveQueryResponse,
+  SavedQueriesResponse,
+  StreamSqlRequest,
+} from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
 }
 
-export interface StreamSqlRequest {
-  sql: string;
-  chunk_size?: number;
-}
+type ApiQueryParams = Record<
+  string,
+  string | number | boolean | Array<string | number | boolean> | null | undefined
+>;
 
-export interface ExplainSqlRequest {
-  sql: string;
-  analyze?: boolean;
-  buffers?: boolean;
+function apiQueryParams<T extends object>(query: T | undefined): ApiQueryParams | undefined {
+  return query as ApiQueryParams | undefined;
 }
-
-export interface ExplainSqlResponse {
-  plan: Record<string, unknown> | Array<Record<string, unknown>>;
-  text_plan: string | null;
-  analyzed: boolean;
-}
-
-export interface ExplainAiSqlRequest {
-  sql: string;
-  use_thinking_model?: boolean;
-}
-
-export interface ExplainAiSqlResponse {
-  model: string;
-  payload: Record<string, unknown> | null;
-  explanation: string;
-}
-
-export interface DescribeSqlResponse {
-  columns: Array<{
-    name: string;
-    pg_type: string;
-    kind: "numeric" | "temporal" | "categorical";
-    nullable: boolean;
-  }>;
-}
-
-export interface QueryHistoryQuery {
-  limit?: number;
-  offset?: number;
-}
-
-export interface SaveQueryInput {
-  name: string;
-  sql: string;
-  description?: string;
-  tags?: string[];
-  is_public?: boolean;
-}
-
-export interface QueryValidationResult {
-  valid: boolean;
-  errors: string[];
-}
-
-export interface QueryStreamOptions {
-  signal?: AbortSignal;
-  headers?: HeadersInit;
-}
-
-export interface QueryStreamSuccess {
-  ok: true;
-  stream: AsyncGenerator<SseChunkEvent>;
-  response: Response;
-}
-
-export type QueryStreamResult = QueryStreamSuccess | ApiFailure;
 
 export class QueryApi {
   constructor(private client: ApiClient) {}
 
   execute(connectionId: string, body: ExecuteSqlRequest): Promise<ApiResult<QueryExecutionResult>> {
-    return this.client.request(`/query/${connectionId}/execute`, { method: "POST", body });
+    return this.client.request(`/query/${pathPart(connectionId)}/execute`, {
+      method: "POST",
+      body,
+    });
   }
 
   async executeStrict(
@@ -116,7 +95,10 @@ export class QueryApi {
   }
 
   stream(connectionId: string, body: StreamSqlRequest): Promise<Response> {
-    return this.client.requestRaw(`/query/${connectionId}/stream`, { method: "POST", body });
+    return this.client.requestRaw(`/query/${pathPart(connectionId)}/stream`, {
+      method: "POST",
+      body,
+    });
   }
 
   async streamEvents(
@@ -124,7 +106,7 @@ export class QueryApi {
     body: StreamSqlRequest,
     options: QueryStreamOptions = {}
   ): Promise<QueryStreamResult> {
-    const response = await this.client.requestRaw(`/query/${connectionId}/stream`, {
+    const response = await this.client.requestRaw(`/query/${pathPart(connectionId)}/stream`, {
       method: "POST",
       body,
       signal: options.signal,
@@ -175,26 +157,32 @@ export class QueryApi {
 
     return {
       ok: true,
+      level: "success",
       stream: readSseStream(response.body),
       response,
+      meta,
     };
   }
 
-  cancel(
-    connectionId: string,
-    pid: number
-  ): Promise<ApiResult<{ cancelled: boolean; pid: number; message: string }>> {
-    return this.client.request(`/query/${connectionId}/cancel`, { method: "POST", body: { pid } });
+  cancel(connectionId: string, pid: number): Promise<ApiResult<QueryCancelResponse>> {
+    const body: QueryCancelRequest = { pid };
+    return this.client.request(`/query/${pathPart(connectionId)}/cancel`, {
+      method: "POST",
+      body,
+    });
   }
 
   async explain(
     connectionId: string,
     body: ExplainSqlRequest
   ): Promise<ApiResult<ExplainSqlResponse>> {
-    const result = await this.client.request<ExplainSqlResponse>(`/query/${connectionId}/explain`, {
-      method: "POST",
-      body,
-    });
+    const result = await this.client.request<ExplainSqlResponse>(
+      `/query/${pathPart(connectionId)}/explain`,
+      {
+        method: "POST",
+        body,
+      }
+    );
 
     if (result.ok) return result;
 
@@ -241,10 +229,13 @@ export class QueryApi {
     connectionId: string,
     body: ExplainAiSqlRequest
   ): Promise<ApiResult<ExplainAiSqlResponse>> {
-    const result = await this.client.request<ExplainAiSqlResponse>(`/query/${connectionId}/explain-ai`, {
-      method: "POST",
-      body,
-    });
+    const result = await this.client.request<ExplainAiSqlResponse>(
+      `/query/${pathPart(connectionId)}/explain-ai`,
+      {
+        method: "POST",
+        body,
+      }
+    );
 
     if (result.ok) return result;
 
@@ -311,7 +302,7 @@ export class QueryApi {
   }
 
   describe(connectionId: string, sql: string): Promise<ApiResult<DescribeSqlResponse>> {
-    return this.client.request(`/query/${connectionId}/describe`, {
+    return this.client.request(`/query/${pathPart(connectionId)}/describe`, {
       method: "POST",
       body: { sql },
     });
@@ -320,34 +311,26 @@ export class QueryApi {
   history(
     connectionId: string,
     query?: QueryHistoryQuery
-  ): Promise<ApiResult<{ history: QueryHistoryItem[] }>> {
-    return this.client.request(`/query/${connectionId}/history`, {
-      query: this.normalizeHistoryQuery(query) as
-        | Record<
-            string,
-            string | number | boolean | Array<string | number | boolean> | null | undefined
-          >
-        | undefined,
+  ): Promise<ApiResult<QueryHistoryResponse>> {
+    return this.client.request(`/query/${pathPart(connectionId)}/history`, {
+      query: apiQueryParams(this.normalizeHistoryQuery(query)),
     });
   }
 
   clearHistory(connectionId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/query/${connectionId}/history`, {
+    return this.client.request(`/query/${pathPart(connectionId)}/history`, {
       method: "DELETE",
       responseType: "void",
       expectedStatuses: [204],
     });
   }
 
-  saved(connectionId: string): Promise<ApiResult<{ saved: SavedQuery[] }>> {
-    return this.client.request(`/query/${connectionId}/saved`);
+  saved(connectionId: string): Promise<ApiResult<SavedQueriesResponse>> {
+    return this.client.request(`/query/${pathPart(connectionId)}/saved`);
   }
 
-  save(
-    connectionId: string,
-    body: SaveQueryInput
-  ): Promise<ApiResult<{ id: string; name: string; workspace_id: string }>> {
-    return this.client.request(`/query/${connectionId}/saved`, {
+  save(connectionId: string, body: SaveQueryInput): Promise<ApiResult<SaveQueryResponse>> {
+    return this.client.request(`/query/${pathPart(connectionId)}/saved`, {
       method: "POST",
       body,
       expectedStatuses: [201],
@@ -355,7 +338,7 @@ export class QueryApi {
   }
 
   deleteSaved(connectionId: string, queryId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/query/${connectionId}/saved/${queryId}`, {
+    return this.client.request(`/query/${pathPart(connectionId)}/saved/${pathPart(queryId)}`, {
       method: "DELETE",
       responseType: "void",
       expectedStatuses: [204],
@@ -430,18 +413,7 @@ export class QueryApi {
     return "success";
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "query_execution_failed"
-    | "timeout"
-    | "insufficient_privileges"
-    | "unauthenticated"
-    | "rate_limited"
-    | "unavailable"
-    | "validation_error"
-    | "not_found"
-    | "unknown" {
+  classifyFailure(failure: ApiFailure): QueryFailureKind {
     if (failure.meta.status === 404) return "not_found";
     if (failure.meta.status === 401) return "unauthenticated";
     if (failure.meta.status === 403) return "insufficient_privileges";
@@ -527,8 +499,9 @@ export class QueryApi {
   private normalizeHistoryQuery(query?: QueryHistoryQuery): QueryHistoryQuery | undefined {
     if (!query) return undefined;
     const normalized: QueryHistoryQuery = { ...query };
-    if (normalized.limit != null) normalized.limit = Math.min(Math.max(normalized.limit, 1), 200);
-    if (normalized.offset != null) normalized.offset = Math.max(normalized.offset, 0);
+    if (normalized.limit != null)
+      normalized.limit = Math.min(Math.max(Math.trunc(normalized.limit), 1), 200);
+    if (normalized.offset != null) normalized.offset = Math.max(Math.trunc(normalized.offset), 0);
     return normalized;
   }
 

@@ -3,100 +3,147 @@ import type {
   ApiFailure,
   ApiResult,
   ShareLink,
+  TeamAcceptInviteResponse,
+  TeamFailureKind,
+  TeamInviteRequest,
+  TeamInviteResponse,
+  TeamMembersResponse,
+  TeamShareLinkCreateRequest,
+  TeamShareLinksResponse,
+  TeamTransferOwnershipRequest,
+  TeamTransferOwnershipResponse,
+  TeamUpdateMemberRoleRequest,
+  TeamUpdateMemberRoleResponse,
+  TeamValidationResult,
+  TeamWorkspaceCreateRequest,
+  TeamWorkspaceResolveResponse,
+  TeamWorkspacesResponse,
+  TeamWorkspaceSubdomainRequest,
+  TeamWorkspaceSubdomainResponse,
   Workspace,
-  WorkspaceMember,
   WorkspaceRole,
 } from "../types";
+
+export type {
+  TeamAcceptInviteResponse,
+  TeamFailureKind,
+  TeamInviteRequest,
+  TeamInviteResponse,
+  TeamMembersResponse,
+  TeamShareLinkCreateRequest,
+  TeamShareLinksResponse,
+  TeamTransferOwnershipRequest,
+  TeamTransferOwnershipResponse,
+  TeamUpdateMemberRoleRequest,
+  TeamUpdateMemberRoleResponse,
+  TeamValidationResult,
+  TeamWorkspaceCreateRequest,
+  TeamWorkspaceResolveResponse,
+  TeamWorkspacesResponse,
+  TeamWorkspaceSubdomainRequest,
+  TeamWorkspaceSubdomainResponse,
+} from "../types";
+
+function pathPart(value: string): string {
+  return encodeURIComponent(value);
+}
+
+const WORKSPACE_ROLES: readonly WorkspaceRole[] = ["owner", "admin", "editor", "viewer"];
 
 export class TeamsApi {
   constructor(private client: ApiClient) {}
 
-  listWorkspaces(): Promise<ApiResult<{ workspaces: Workspace[] }>> {
+  listWorkspaces(): Promise<ApiResult<TeamWorkspacesResponse>> {
     return this.client.request("/teams/workspaces");
   }
 
   createWorkspace(name: string): Promise<ApiResult<Workspace>> {
+    const body: TeamWorkspaceCreateRequest = { name };
     return this.client.request("/teams/workspaces", {
       method: "POST",
-      body: { name },
+      body,
       expectedStatuses: [201],
     });
   }
 
   deleteWorkspace(workspaceId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}`, {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}`, {
       method: "DELETE",
       responseType: "void",
       expectedStatuses: [204],
     });
   }
 
-  resolveSubdomain(
-    workspaceId: string
-  ): Promise<ApiResult<{ workspace_id: string; subdomain: string; redirect_url: string }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/resolve`);
+  resolveSubdomain(workspaceId: string): Promise<ApiResult<TeamWorkspaceResolveResponse>> {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/resolve`);
   }
 
   setSubdomain(
     workspaceId: string,
     subdomain: string
-  ): Promise<ApiResult<{ updated: boolean; subdomain: string }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/subdomain`, {
+  ): Promise<ApiResult<TeamWorkspaceSubdomainResponse>> {
+    const body: TeamWorkspaceSubdomainRequest = { subdomain };
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/subdomain`, {
       method: "PATCH",
-      body: { subdomain },
+      body,
     });
   }
 
-  listMembers(workspaceId: string): Promise<ApiResult<{ members: WorkspaceMember[] }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/members`);
+  listMembers(workspaceId: string): Promise<ApiResult<TeamMembersResponse>> {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/members`);
   }
 
-  invite(
-    workspaceId: string,
-    payload: { email: string; role: WorkspaceRole }
-  ): Promise<ApiResult<{ token: string; email: string; expires_at: string }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/invite`, {
+  invite(workspaceId: string, payload: TeamInviteRequest): Promise<ApiResult<TeamInviteResponse>> {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/invite`, {
       method: "POST",
       body: payload,
       expectedStatuses: [201],
     });
   }
 
-  acceptInvite(token: string): Promise<ApiResult<{ workspace_id: string; role: WorkspaceRole }>> {
-    return this.client.request(`/teams/invites/${token}/accept`, { method: "POST" });
+  acceptInvite(token: string): Promise<ApiResult<TeamAcceptInviteResponse>> {
+    return this.client.request(`/teams/invites/${pathPart(token)}/accept`, { method: "POST" });
   }
 
   updateMemberRole(
     workspaceId: string,
     targetUserId: string,
     role: WorkspaceRole
-  ): Promise<ApiResult<{ updated: boolean }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/members/${targetUserId}`, {
-      method: "PATCH",
-      body: { role },
-    });
+  ): Promise<ApiResult<TeamUpdateMemberRoleResponse>> {
+    const body: TeamUpdateMemberRoleRequest = { role };
+    return this.client.request(
+      `/teams/workspaces/${pathPart(workspaceId)}/members/${pathPart(targetUserId)}`,
+      {
+        method: "PATCH",
+        body,
+      }
+    );
   }
 
   removeMember(workspaceId: string, targetUserId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/members/${targetUserId}`, {
-      method: "DELETE",
-      responseType: "void",
-      expectedStatuses: [204],
-    });
+    return this.client.request(
+      `/teams/workspaces/${pathPart(workspaceId)}/members/${pathPart(targetUserId)}`,
+      {
+        method: "DELETE",
+        responseType: "void",
+        expectedStatuses: [204],
+      }
+    );
   }
 
   transferOwnership(
     workspaceId: string,
     target_user_id: string
-  ): Promise<ApiResult<{ transferred: boolean; workspace_id: string; new_owner: string }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/transfer-ownership`, {
+  ): Promise<ApiResult<TeamTransferOwnershipResponse>> {
+    const body: TeamTransferOwnershipRequest = { target_user_id };
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/transfer-ownership`, {
       method: "POST",
-      body: { target_user_id },
+      body,
     });
   }
 
   leaveWorkspace(workspaceId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/leave`, {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/leave`, {
       method: "DELETE",
       responseType: "void",
       expectedStatuses: [204],
@@ -105,35 +152,38 @@ export class TeamsApi {
 
   createShareLink(
     workspaceId: string,
-    payload: { label?: string; expires_in_days?: number | null; max_uses?: number | null }
+    payload: TeamShareLinkCreateRequest
   ): Promise<ApiResult<ShareLink>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/share-links`, {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/share-links`, {
       method: "POST",
       body: payload,
       expectedStatuses: [201],
     });
   }
 
-  listShareLinks(workspaceId: string): Promise<ApiResult<{ share_links: ShareLink[] }>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/share-links`);
+  listShareLinks(workspaceId: string): Promise<ApiResult<TeamShareLinksResponse>> {
+    return this.client.request(`/teams/workspaces/${pathPart(workspaceId)}/share-links`);
   }
 
   revokeShareLink(workspaceId: string, token: string): Promise<ApiResult<void>> {
-    return this.client.request(`/teams/workspaces/${workspaceId}/share-links/${token}`, {
-      method: "DELETE",
-      responseType: "void",
-      expectedStatuses: [204],
-    });
+    return this.client.request(
+      `/teams/workspaces/${pathPart(workspaceId)}/share-links/${pathPart(token)}`,
+      {
+        method: "DELETE",
+        responseType: "void",
+        expectedStatuses: [204],
+      }
+    );
   }
 
-  validateWorkspaceName(name: string): { valid: boolean; errors: string[] } {
+  validateWorkspaceName(name: string): TeamValidationResult {
     const errors: string[] = [];
     if (!name.trim()) errors.push("name is required.");
     if (name.length > 80) errors.push("name must be 80 characters or fewer.");
     return { valid: errors.length === 0, errors };
   }
 
-  validateSubdomain(subdomain: string): { valid: boolean; errors: string[] } {
+  validateSubdomain(subdomain: string): TeamValidationResult {
     const errors: string[] = [];
     if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(subdomain)) {
       errors.push(
@@ -143,19 +193,19 @@ export class TeamsApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateInviteInput(input: { email: string; role: WorkspaceRole }): { valid: boolean; errors: string[] } {
+  validateInviteInput(input: TeamInviteRequest): TeamValidationResult {
     const errors: string[] = [];
     const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email);
     if (!looksLikeEmail) errors.push("email must be a valid email address.");
-    if (!input.role) errors.push("role is required.");
+    if (!WORKSPACE_ROLES.includes(input.role)) errors.push("role must be a valid workspace role.");
     return { valid: errors.length === 0, errors };
   }
 
-  validateShareLinkInput(input: {
-    expires_in_days?: number | null;
-    max_uses?: number | null;
-  }): { valid: boolean; errors: string[] } {
+  validateShareLinkInput(input: TeamShareLinkCreateRequest): TeamValidationResult {
     const errors: string[] = [];
+    if (input.label != null && input.label.length > 100) {
+      errors.push("label must be 100 characters or fewer.");
+    }
     if (input.expires_in_days != null && input.expires_in_days <= 0) {
       errors.push("expires_in_days must be greater than 0 when provided.");
     }
@@ -165,27 +215,26 @@ export class TeamsApi {
     return { valid: errors.length === 0, errors };
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "not_found"
-    | "insufficient_role"
-    | "tier_limit"
-    | "member_limit"
-    | "rate_limited"
-    | "invite_invalid"
-    | "sole_owner_cannot_leave"
-    | "validation_error"
-    | "unknown" {
+  classifyFailure(failure: ApiFailure): TeamFailureKind {
     if (failure.meta.status === 404) return "not_found";
     if (failure.meta.status === 429) return "rate_limited";
     if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
     if (failure.meta.status === 403) return "insufficient_role";
 
-    const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    const errorCode = failure.error.code.toUpperCase();
+    if (errorCode === "TIER_LIMIT_EXCEEDED") return "tier_limit";
+    if (errorCode === "MEMBER_LIMIT_EXCEEDED") return "member_limit";
+    if (errorCode === "INVITE_INVALID") return "invite_invalid";
+    if (errorCode === "SOLE_OWNER_CANNOT_LEAVE") return "sole_owner_cannot_leave";
+
+    const message =
+      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
     if (message.includes("workspace member limit")) return "member_limit";
     if (message.includes("team tier") || message.includes("not on team tier")) return "tier_limit";
-    if (message.includes("invite") && (message.includes("expired") || message.includes("already"))) {
+    if (
+      message.includes("invite") &&
+      (message.includes("expired") || message.includes("already"))
+    ) {
       return "invite_invalid";
     }
     if (message.includes("sole owner")) return "sole_owner_cannot_leave";
