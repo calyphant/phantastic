@@ -112,7 +112,6 @@
       ...currentEpochFields(),
       apply_mode: "now",
       dry_run: false,
-      save_as_migration: false,
       migration_label: migrationLabel?.trim() || null,
     };
   }

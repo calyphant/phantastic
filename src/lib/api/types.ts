@@ -883,7 +883,6 @@ export interface SchemaChangeCompatibilityFields {
   confirm_token?: string | null;
   migration_label?: string | null;
   dry_run?: boolean;
-  save_as_migration?: boolean | null;
 }
 
 export interface SchemaChangeAffectedObject {

@@ -86,7 +86,6 @@ Converted schema-changing requests normalize around:
   "confirmed": false,
   "confirm_token": null,
   "dry_run": false,
-  "save_as_migration": null
 }
 ```
 
@@ -97,7 +96,6 @@ Converted schema-changing requests normalize around:
 | `confirmed`         |      boolean | User confirmed a risky/destructive/security-sensitive apply.                                                                             |
 | `confirm_token`     |  string/null | Server-issued opaque confirmation challenge token. Raw values are not stored in migration metadata.                                      |
 | `dry_run`           |      boolean | Preview only. Must not register a migration or mutate the target DB.                                                                     |
-| `save_as_migration` | boolean/null | Legacy compatibility field accepted on some schema editor routes. Prefer `apply_mode`.                                                   |
 
 Allowed `apply_mode` values:
 
@@ -118,9 +116,6 @@ Legacy compatibility rules:
 | Incoming request                                               | Registry behavior                                                                                                                                                      |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dry_run=true`                                                 | Preview-only. No migration registration. No target DB mutation.                                                                                                        |
-| `dry_run=true` + `save_as_migration=true`                      | Invalid contradictory request.                                                                                                                                         |
-| `save_as_migration=true`                                       | Maps to `apply_mode=pending`.                                                                                                                                          |
-| `save_as_migration=false`                                      | Maps to `apply_mode=now` and registers before apply on converted routes.                                                                                               |
 | explicit `apply_mode`                                          | Registers before apply on converted routes.                                                                                                                            |
 | default non-preview request                                    | Maps to `apply_mode=now` and registers before apply on converted routes.                                                                                               |
 | non-preview request on migration-backed schema-changing routes | Must register a migration before any target DB mutation. There is no supported direct-mutation escape hatch for routes that are in the visual-migration rollout scope. |
@@ -1140,7 +1135,6 @@ Do not send:
 ```json
 {
   "dry_run": true,
-  "save_as_migration": true
 }
 ```
 

@@ -124,8 +124,8 @@ This includes both pending and immediately applied changes.
 
 ```text
 Wrong:
-  save_as_migration=false -> execute directly with no migration
-  save_as_migration=true  -> create migration
+  (legacy) direct execution toggle removed
+  all schema changes register migrations
 
 Target:
   always register migration

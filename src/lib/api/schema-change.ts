@@ -275,24 +275,6 @@ function isReviewCode(value: unknown): boolean {
   return code != null && (code.includes("review") || code.includes("approval"));
 }
 
-export function stripLegacySaveAsMigration<T extends object>(
-  input: T
-): Omit<T, "save_as_migration">;
-export function stripLegacySaveAsMigration(input: null | undefined): undefined;
-export function stripLegacySaveAsMigration<T extends object>(
-  input: T | null | undefined
-): Omit<T, "save_as_migration"> | undefined;
-export function stripLegacySaveAsMigration<T extends object>(
-  input: T | null | undefined
-): Omit<T, "save_as_migration"> | undefined {
-  if (input == null) return undefined;
-
-  const { save_as_migration: _legacySaveAsMigration, ...rest } = input as T & {
-    save_as_migration?: unknown;
-  };
-  return rest;
-}
-
 export function extractCanonicalWarnings(
   response: VisualMigrationContractResponse | null | undefined
 ): SchemaChangeWarning[] {
