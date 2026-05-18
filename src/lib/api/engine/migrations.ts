@@ -22,6 +22,15 @@ export interface MigrationResolveInput {
   target_migration_id?: string | null;
 }
 
+export interface HttpMigrationCreateInput {
+  label: string;
+  up_sql: string;
+  down_sql?: string;
+  generated_by?: HttpMigrationGeneratedBy;
+}
+
+export type ManualMigrationCreateInput = Omit<HttpMigrationCreateInput, "generated_by">;
+
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
@@ -60,20 +69,19 @@ export class MigrationsApi {
     });
   }
 
-  create(
-    connectionId: string,
-    body: {
-      label: string;
-      up_sql: string;
-      down_sql?: string;
-      generated_by?: HttpMigrationGeneratedBy;
-    }
-  ): Promise<ApiResult<Migration>> {
+  create(connectionId: string, body: HttpMigrationCreateInput): Promise<ApiResult<Migration>> {
     return this.client.request(`/migrations/${connectionId}`, {
       method: "POST",
       body,
       expectedStatuses: [201],
     });
+  }
+
+  createManual(
+    connectionId: string,
+    body: ManualMigrationCreateInput
+  ): Promise<ApiResult<Migration>> {
+    return this.create(connectionId, { ...body, generated_by: "manual" });
   }
 
   get(connectionId: string, migrationId: string): Promise<ApiResult<Migration>> {

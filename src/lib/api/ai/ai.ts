@@ -63,7 +63,7 @@ export class AiApi {
     return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/sql/migration`, {
       method: "POST",
       body,
-      expectedStatuses: [201, 200],
+      expectedStatuses: [201, 200, 202],
     });
   }
 

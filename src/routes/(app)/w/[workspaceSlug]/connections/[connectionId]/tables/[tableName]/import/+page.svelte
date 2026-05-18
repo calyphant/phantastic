@@ -9,13 +9,26 @@
     staleSchemaResponseFromFailure,
   } from "$lib/api";
   import type { ApiFailure } from "$lib/api";
+  import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    addSchemaLifecycleListeners,
+    applyLeaseFromLifecycle,
+    isApplyLeaseActive,
+    lifecycleMatchesConnection,
+    removeSchemaLifecycleListeners,
+    shouldPollApplyStatusFromLifecycle,
+    shouldRefreshSchemaFromLifecycle,
+  } from "$lib/utils/schema-lifecycle";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type {
+    ApplyLeaseState,
     CreateTableRequest,
     ImportInitResponse,
     ImportSchemaChangeOffer,
+    PendingSchemaChange,
+    RowWriteEpochFields,
     SchemaEpochsResponse,
   } from "$lib/api";
 
@@ -65,15 +78,78 @@
   let schemaEpochMetadata = $state<ImportInitResponse["schema_epoch_metadata"] | null>(null);
   let missingColumnDefinitions = $state<Record<string, CreateTableRequest["columns"][number]>>({});
   let schemaActionBusy = $state<string | null>(null);
+  let pendingChanges = $state<PendingSchemaChange[]>([]);
+  let applyStatusState = $state<ApplyLeaseState | null>(null);
+  let applyStatusTimer: ReturnType<typeof setInterval> | null = null;
+  let pollingApplyStatus = $state(false);
   let aborted = $state(false);
   let abortController = $state<AbortController | null>(null);
 
   const CHUNK_SIZE = 5000;
+  const connectionApplyLeaseActive = $derived(isApplyLeaseActive(applyStatusState));
 
   function scopedErrorMessage(status: number | undefined, fallback: string): string {
     const scoped = workspaceScopedStatusMessage(status);
     if (scoped) toast.error(scoped.title, scoped.message);
     return scoped?.message ?? fallback;
+  }
+
+  async function loadPendingChanges() {
+    if (!connId || !tableName) return;
+    const result = await api.engine.schema.pendingChanges(connId, {
+      schema_name: "public",
+      table_name: tableName,
+    });
+    if (result.ok) pendingChanges = result.data.pending_schema_changes ?? [];
+  }
+
+  async function refreshApplyStatus(): Promise<ApplyLeaseState | null> {
+    if (!connId || pollingApplyStatus) return applyStatusState;
+    pollingApplyStatus = true;
+    try {
+      const result = await api.engine.migrations.applyStatus(connId);
+      if (result.ok) applyStatusState = result.data;
+    } finally {
+      pollingApplyStatus = false;
+    }
+    return applyStatusState;
+  }
+
+  function startApplyStatusPolling() {
+    if (applyStatusTimer) return;
+    applyStatusTimer = setInterval(async () => {
+      const state = await refreshApplyStatus();
+      if (!schemaActionBusy && !isApplyLeaseActive(state)) stopApplyStatusPolling();
+    }, 1500);
+  }
+
+  function stopApplyStatusPolling() {
+    if (!applyStatusTimer) return;
+    clearInterval(applyStatusTimer);
+    applyStatusTimer = null;
+  }
+
+  async function ensureApplyLeaseAvailable(): Promise<boolean> {
+    const state = await refreshApplyStatus();
+    if (!isApplyLeaseActive(state)) return true;
+    startApplyStatusPolling();
+    toast.warning(
+      "Schema change in progress",
+      "Wait for the active apply lease before importing or registering import schema changes."
+    );
+    return false;
+  }
+
+  function handleLifecycleEvent(event: Event) {
+    if (!lifecycleMatchesConnection(event, connId)) return;
+    const lease = applyLeaseFromLifecycle(event);
+    if (lease !== undefined) applyStatusState = lease ?? null;
+    if (shouldPollApplyStatusFromLifecycle(event) || isApplyLeaseActive(applyStatusState))
+      startApplyStatusPolling();
+    if (shouldRefreshSchemaFromLifecycle(event)) {
+      loadSchemaEpochs();
+      loadPendingChanges();
+    }
   }
 
   // ── Load DB columns ──
@@ -389,6 +465,35 @@
     phase = "schema_required";
   }
 
+  function importReadyForChunks(
+    response: ImportInitResponse | null
+  ): response is ImportInitResponse & {
+    status: "ready_for_chunks";
+    import_session_id: string;
+  } {
+    return response?.status === "ready_for_chunks" && Boolean(response.import_session_id);
+  }
+
+  function importReadinessEpochFields(): RowWriteEpochFields {
+    if (!schemaEpochMetadata)
+      return schemaEpochFieldsFromResponse(schemaEpochs, tableName, "public");
+    return schemaEpochFieldsFromResponse(
+      {
+        schema_name: "public",
+        table_name: tableName,
+        schema_epoch: schemaEpochMetadata.schema_epoch,
+        object_schema_epochs: schemaEpochMetadata.object_schema_epochs,
+      } as unknown as SchemaEpochsResponse,
+      tableName,
+      "public"
+    );
+  }
+
+  function requiredOfferReviewHref(offer: ImportSchemaChangeOffer): string {
+    const target = offerMigrationId(offer) ?? offerMigrationVersion(offer);
+    return target ? migrationApplyHref(target) : `/w/${slug}/connections/${connId}/migrations`;
+  }
+
   function updateMissingColumnDefinition(
     column: string,
     patch: Partial<CreateTableRequest["columns"][number]>
@@ -414,8 +519,9 @@
   async function runSchemaSuggestionAction(
     kind: "missing_columns" | "create_table" | "post_indexes"
   ) {
-    if (!connId || !tableName || schemaActionBusy) return;
+    if (!connId || !tableName || schemaActionBusy || !(await ensureApplyLeaseAvailable())) return;
     schemaActionBusy = kind;
+    startApplyStatusPolling();
     try {
       const epochFields = schemaEpochFieldsFromResponse(schemaEpochs, tableName, "public");
       const missingDefinitions = definitionsForMissingColumns();
@@ -429,6 +535,7 @@
               schema_name: "public",
               columns: missingDefinitions.length ? missingDefinitions : importTableDefinitions,
               migration_label: `Add import columns for ${tableName}`,
+              apply_mode: "pending",
               ...epochFields,
             })
           : kind === "create_table"
@@ -438,6 +545,7 @@
                 columns: importTableDefinitions,
                 if_not_exists: true,
                 migration_label: `Create import table ${tableName}`,
+                apply_mode: "pending",
                 ...epochFields,
               })
             : await api.engine.tables.addPostImportIndexes(connId, {
@@ -446,6 +554,7 @@
                 indexes,
                 post_import_indexes: indexes,
                 migration_label: `Add post-import indexes for ${tableName}`,
+                apply_mode: "pending",
                 ...epochFields,
               });
 
@@ -462,11 +571,13 @@
       }
     } finally {
       schemaActionBusy = null;
+      await refreshApplyStatus();
     }
   }
 
   // ── Start import ──
   async function startImport() {
+    if (!(await ensureApplyLeaseAvailable())) return;
     if (!connId || !tableName) {
       toast.error("Missing connection or table information.");
       return;
@@ -503,6 +614,7 @@
       post_import_indexes: suggestedPostImportIndexes.length
         ? suggestedPostImportIndexes
         : undefined,
+      apply_mode: "pending",
       ...schemaEpochFieldsFromResponse(schemaEpochs, tableName, "public"),
     });
 
@@ -538,8 +650,11 @@
       return;
     }
 
-    if (initResult.data.status !== "ready_for_chunks") {
-      importError = `Unsupported import init status: ${initResult.data.status}`;
+    if (!importReadyForChunks(initResult.data)) {
+      importError =
+        initResult.data.status === "ready_for_chunks"
+          ? "Import session was not created. Rerun the readiness check before uploading chunks."
+          : `Unsupported import init status: ${initResult.data.status}`;
       phase = "error";
       return;
     }
@@ -571,10 +686,17 @@
       if (aborted || abortController.signal.aborted) break;
 
       const chunk = chunks[i];
+      if (!importReadyForChunks(importSchemaState) || !importSessionId) {
+        importError = "Import chunks are blocked until the readiness contract is ready_for_chunks.";
+        phase = "error";
+        return;
+      }
+
       const result = await api.engine.tables.importChunk(connId, {
-        import_session_id: importSessionId!,
+        import_session_id: importSessionId,
         chunk_index: i,
         rows: chunk,
+        ...importReadinessEpochFields(),
       });
 
       if (!result.ok) {
@@ -618,7 +740,12 @@
   }
 
   async function refreshSchemaAndReset() {
-    await Promise.all([loadDbColumns(), loadSchemaEpochs()]);
+    await Promise.all([
+      loadDbColumns(),
+      loadSchemaEpochs(),
+      loadPendingChanges(),
+      refreshApplyStatus(),
+    ]);
     reset();
   }
 
@@ -653,11 +780,19 @@
   }
 
   onMount(async () => {
-    await Promise.all([loadDbColumns(), loadSchemaEpochs()]);
+    await Promise.all([
+      loadDbColumns(),
+      loadSchemaEpochs(),
+      loadPendingChanges(),
+      refreshApplyStatus(),
+    ]);
+    addSchemaLifecycleListeners(handleLifecycleEvent);
   });
 
   onDestroy(() => {
     abortController?.abort();
+    stopApplyStatusPolling();
+    removeSchemaLifecycleListeners(handleLifecycleEvent);
   });
 </script>
 
@@ -666,6 +801,14 @@
 </svelte:head>
 
 <div class="import-page">
+  <PendingChangeBanners
+    changes={pendingChanges}
+    connectionId={connId}
+    workspaceSlug={slug}
+    title="Import table pending changes"
+    emptyTitle=""
+    onrefresh={loadPendingChanges}
+  />
   <!-- Header -->
   <div class="page-header">
     <div class="page-header__left">
@@ -1030,7 +1173,11 @@
             <span class="stat-pill">{parsedHeaders.length - mappedCount} skipped</span>
             <span class="stat-pill">{fmtNum(totalRowCount)} rows to import</span>
           </div>
-          <button class="btn-import" onclick={startImport} disabled={mappedCount === 0}>
+          <button
+            class="btn-import"
+            onclick={startImport}
+            disabled={mappedCount === 0 || connectionApplyLeaseActive}
+          >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
               <path
                 d="M7 2v8M4 7l3 3 3-3"
@@ -1137,11 +1284,9 @@
                 <div class="schema-offer-card__top">
                   <span class="schema-offer-kind">{offer.kind}</span>
                   <strong>{migrationLabel ?? "Required migration"}</strong>
-                  {#if migrationId}
-                    <a class="schema-offer-link" href={migrationApplyHref(migrationId)}
-                      >Review/apply migration</a
-                    >
-                  {/if}
+                  <a class="schema-offer-link" href={requiredOfferReviewHref(offer)}
+                    >Review/apply migration</a
+                  >
                 </div>
                 {#if migrationId || migrationVersion || migrationLabel}
                   <dl class="migration-identity">
@@ -1244,14 +1389,14 @@
           <button
             class="btn-ghost-sm"
             onclick={() => runSchemaSuggestionAction("missing_columns")}
-            disabled={schemaActionBusy !== null}
+            disabled={schemaActionBusy !== null || connectionApplyLeaseActive}
           >
             {schemaActionBusy === "missing_columns" ? "Registering…" : "Add missing columns"}
           </button>
           <button
             class="btn-ghost-sm"
             onclick={() => runSchemaSuggestionAction("create_table")}
-            disabled={schemaActionBusy !== null}
+            disabled={schemaActionBusy !== null || connectionApplyLeaseActive}
           >
             {schemaActionBusy === "create_table" ? "Registering…" : "Create import table"}
           </button>
@@ -1259,11 +1404,16 @@
             class="btn-ghost-sm"
             onclick={() => runSchemaSuggestionAction("post_indexes")}
             disabled={schemaActionBusy !== null ||
+              connectionApplyLeaseActive ||
               !importSchemaState?.optional_schema_changes?.length}
           >
             {schemaActionBusy === "post_indexes" ? "Registering…" : "Add post-import indexes"}
           </button>
-          <button class="btn-primary" onclick={rerunInit} disabled={schemaActionBusy !== null}>
+          <button
+            class="btn-primary"
+            onclick={rerunInit}
+            disabled={schemaActionBusy !== null || connectionApplyLeaseActive}
+          >
             Rerun readiness check
           </button>
           <a
@@ -1386,7 +1536,9 @@
               <button
                 class="btn-ghost-sm"
                 onclick={() => runSchemaSuggestionAction("post_indexes")}
-                disabled={schemaActionBusy !== null || !postImportIndexes()?.length}
+                disabled={schemaActionBusy !== null ||
+                  connectionApplyLeaseActive ||
+                  !postImportIndexes()?.length}
               >
                 {schemaActionBusy === "post_indexes"
                   ? "Registering…"

@@ -12,7 +12,9 @@
     "test:redirects": "node scripts/check-redirects.mjs",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "lint": "prettier --check . && eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test:tables-import": "node scripts/check-tables-import-regressions.mjs",
+    "test:visual-migration": "node scripts/check-visual-migration-alignment.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.0.2",

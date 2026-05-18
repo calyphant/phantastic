@@ -417,7 +417,11 @@ export class TablesApi {
 
   importChunk(
     connectionId: string,
-    body: { import_session_id: string; chunk_index: number; rows: Record<string, unknown>[] }
+    body: {
+      import_session_id: string;
+      chunk_index: number;
+      rows: Record<string, unknown>[];
+    } & RowWriteEpochFields
   ) {
     return this.client.request<{ chunk_index: number; inserted: number; status: "accepted" }>(
       `/tables/${connectionId}/import/chunk`,

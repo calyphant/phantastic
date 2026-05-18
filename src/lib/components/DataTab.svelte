@@ -11,6 +11,12 @@
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    addSchemaLifecycleListeners,
+    lifecycleMatchesConnection,
+    removeSchemaLifecycleListeners,
+    shouldRefreshSchemaFromLifecycle,
+  } from "$lib/utils/schema-lifecycle";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type {
     ApiFailure,
@@ -515,10 +521,10 @@
             cascade: true,
           });
           if (r2.ok) toast.success("Row deleted (cascade)");
-          else showScopedError(r2.meta.status, "Delete failed", r2.error.error ?? "");
+          else handleWriteFailure(r2, "Delete failed", r2.error.error ?? "");
           await loadRows(true);
         }
-      } else showScopedError(r1.meta.status, "Delete failed", r1.error.error ?? "");
+      } else handleWriteFailure(r1, "Delete failed", r1.error.error ?? "");
     } catch {
       toast.error("Network error");
     }
@@ -534,7 +540,8 @@
     if (r.ok && "would_delete" in r.data) {
       bulkDeletePreview = { would_delete: r.data.would_delete, sample_pks: r.data.sample_pks };
       confirmBulkDelete = true;
-    } else showScopedError(r.meta.status, "Couldn't preview delete");
+    } else if (!r.ok) handleWriteFailure(r, "Couldn't preview delete", r.error.error ?? "");
+    else toast.error("Couldn't preview delete");
   }
 
   async function executeBulkDelete() {
@@ -552,7 +559,8 @@
         confirmBulkDelete = false;
         bulkDeletePreview = null;
         await loadRows(true);
-      } else showScopedError(r.meta.status, "Bulk delete failed");
+      } else if (!r.ok) handleWriteFailure(r, "Bulk delete failed", r.error.error ?? "");
+      else toast.error("Bulk delete failed");
     } catch {
       toast.error("Network error");
     } finally {
@@ -720,19 +728,9 @@
     previewBulkDelete();
   }
 
-  function shouldRefreshEpochState(event: Event): boolean {
-    if (!(event instanceof CustomEvent)) return true;
-    const eventName = event.detail?.event;
-    return (
-      eventName === "schema_changed" ||
-      eventName === "table_schema_epoch_changed" ||
-      eventName === "migration_applied" ||
-      event.detail?.status === "applied"
-    );
-  }
-
   function handleEpochRefreshEvent(event: Event) {
-    if (!shouldRefreshEpochState(event)) return;
+    if (!lifecycleMatchesConnection(event, connId) || !shouldRefreshSchemaFromLifecycle(event))
+      return;
     Promise.all([loadSchemaEpochs(), loadPendingChanges()]);
   }
 
@@ -745,17 +743,13 @@
     await loadRows();
     window.addEventListener("online", handleOnline);
     window.addEventListener("calyphant:connection-restored", handleEpochRefreshEvent);
-    window.addEventListener("calyphant:migration_lifecycle", handleEpochRefreshEvent);
-    window.addEventListener("calyphant:schema_changed", handleEpochRefreshEvent);
-    window.addEventListener("calyphant:table_schema_epoch_changed", handleEpochRefreshEvent);
+    addSchemaLifecycleListeners(handleEpochRefreshEvent);
   });
 
   onDestroy(() => {
     window.removeEventListener("online", handleOnline);
     window.removeEventListener("calyphant:connection-restored", handleEpochRefreshEvent);
-    window.removeEventListener("calyphant:migration_lifecycle", handleEpochRefreshEvent);
-    window.removeEventListener("calyphant:schema_changed", handleEpochRefreshEvent);
-    window.removeEventListener("calyphant:table_schema_epoch_changed", handleEpochRefreshEvent);
+    removeSchemaLifecycleListeners(handleEpochRefreshEvent);
     if (lockRenewTimer) clearInterval(lockRenewTimer);
     if (undoTimeout) clearTimeout(undoTimeout);
     if (editingPk) api.engine.tables.releaseLock(connId, tableName, editingPk).catch(() => {});

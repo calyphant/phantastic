@@ -33,6 +33,15 @@
   const reviewRequired = $derived(
     isReviewRequiredSchemaChange(response as VisualMigrationContractResponse | null)
   );
+  const dependencyChain = $derived(
+    uniqueStrings([
+      ...stringsFromUnknown(raw.dependencies),
+      ...stringsFromUnknown(raw.dependency_chain),
+      ...stringsFromUnknown(raw.required_dependencies),
+      ...stringsFromUnknown(raw.missing_dependencies),
+      ...state.extensions_required,
+    ])
+  );
   const hasContent = $derived(
     showEmpty ||
       hasRenderableSchemaChangeState(response as VisualMigrationContractResponse | null) ||
@@ -48,6 +57,25 @@
     if (typeof value === "number" && Number.isFinite(value)) return String(value);
     if (typeof value === "boolean") return value ? "Yes" : "No";
     return null;
+  }
+
+  function stringsFromUnknown(value: unknown): string[] {
+    if (typeof value === "string" && value.length > 0) return [value];
+    if (!Array.isArray(value)) return [];
+    return value
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const record = item as Record<string, unknown>;
+          return asText(record.name) ?? asText(record.extension) ?? asText(record.extension_name);
+        }
+        return null;
+      })
+      .filter((item): item is string => item !== null);
+  }
+
+  function uniqueStrings(values: string[]): string[] {
+    return values.filter((item, index, all) => all.indexOf(item) === index);
   }
 
   function displayValue(value: unknown): string {
@@ -90,8 +118,20 @@
 
   function statusTone(status: string | null): string {
     if (status === "applied") return "success";
-    if (status === "blocked" || status === "failed" || status === "refresh-needed") return "danger";
-    if (status === "queued" || status === "applying" || status === "pending") return "warning";
+    if (
+      status === "blocked" ||
+      status === "dependency-missing" ||
+      status === "failed" ||
+      status === "refresh-needed"
+    )
+      return "danger";
+    if (
+      status === "queued" ||
+      status === "applying" ||
+      status === "pending" ||
+      status === "needs-review"
+    )
+      return "warning";
     return "neutral";
   }
 
@@ -129,6 +169,10 @@
       "conflict_severity",
       "source_domain",
       "source_action",
+      "extension_name",
+      "extension_display_name",
+      "privileged",
+      "security_sensitive",
       "requires_confirmation",
       "applied",
       "schema_epoch",
@@ -153,6 +197,10 @@
       normalized.next_actions.length > 0 ||
       normalized.apply_lease_state !== null ||
       normalized.extensions_required.length > 0 ||
+      stringsFromUnknown(record.dependencies).length > 0 ||
+      stringsFromUnknown(record.dependency_chain).length > 0 ||
+      stringsFromUnknown(record.required_dependencies).length > 0 ||
+      stringsFromUnknown(record.missing_dependencies).length > 0 ||
       normalized.epochs.object_schema_epochs.length > 0 ||
       normalized.epochs.changed_columns.length > 0 ||
       normalized.epochs.changed_objects.length > 0 ||
@@ -329,6 +377,23 @@
           <span>source action</span><code>{fieldText("source_action", raw.source_action)}</code>
         </div>
       {/if}
+      {#if fieldPresent("extension_name", raw.extension_name)}
+        <div class="schema-state-kv">
+          <span>extension</span><code>{fieldText("extension_name", raw.extension_name)}</code>
+        </div>
+      {/if}
+      {#if fieldPresent("privileged", raw.privileged)}
+        <div class="schema-state-kv">
+          <span>privileged</span><strong>{fieldText("privileged", raw.privileged)}</strong>
+        </div>
+      {/if}
+      {#if fieldPresent("security_sensitive", raw.security_sensitive)}
+        <div class="schema-state-kv">
+          <span>security sensitive</span><strong
+            >{fieldText("security_sensitive", raw.security_sensitive)}</strong
+          >
+        </div>
+      {/if}
       {#if fieldPresent("advisory_only", state.advisory_only)}
         <div class="schema-state-kv">
           <span>advisory only</span><strong
@@ -409,6 +474,13 @@
       <details class="schema-state-section" open>
         <summary>extensions required <span>{state.extensions_required.length}</span></summary>
         {@render StringList(state.extensions_required)}
+      </details>
+    {/if}
+
+    {#if dependencyChain.length > 0}
+      <details class="schema-state-section" open>
+        <summary>dependency chain <span>{dependencyChain.length}</span></summary>
+        {@render StringList(dependencyChain)}
       </details>
     {/if}
 

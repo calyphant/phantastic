@@ -42,7 +42,7 @@ export class ExtensionApi {
     return this.client.request(`/extensions/${connectionId}/enable`, {
       method: "POST",
       body,
-      expectedStatuses: [201, 200],
+      expectedStatuses: [201, 200, 202],
     });
   }
 
@@ -57,7 +57,7 @@ export class ExtensionApi {
     return this.client.request(`/extensions/${connectionId}/${extensionName}`, {
       method: "DELETE",
       body: { cascade, ...options },
-      expectedStatuses: [200],
+      expectedStatuses: [200, 202],
     });
   }
 
@@ -82,13 +82,20 @@ export class ExtensionApi {
     | "not_available"
     | "requires_superuser"
     | "dependent_objects"
+    | "dependency_missing"
     | "not_found"
     | "unknown" {
     if (failure.meta.status === 404) return "not_found";
 
-    if (failure.meta.status === 400) {
-      const message =
-        `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
+    const message = `${failure.error.code ?? ""} ${failure.error.error} ${JSON.stringify(
+      failure.error.detail ?? ""
+    )}`.toLowerCase();
+
+    if (message.includes("missing dependency") || message.includes("dependency missing")) {
+      return "dependency_missing";
+    }
+
+    if (failure.meta.status === 400 || failure.meta.status === 409) {
       if (message.includes("superuser") || message.includes("insufficient privileges")) {
         return "requires_superuser";
       }
