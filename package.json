@@ -16,7 +16,8 @@
     "test:tables-import": "node scripts/check-tables-import-regressions.mjs",
     "test:visual-migration": "node scripts/check-visual-migration-alignment.mjs",
     "test:schema-change-normalization": "node scripts/test-schema-change-normalization.mjs",
-    "test": "npm run test:schema-change-normalization && npm run test:redirects && npm run test:tables-import && npm run test:visual-migration"
+    "test": "npm run test:schema-change-normalization && npm run test:redirects && npm run test:tables-import && npm run test:visual-migration && npm run test:failure-classifier",
+    "test:failure-classifier": "node scripts/test-failure-classifier.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.0.2",
