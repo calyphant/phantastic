@@ -11,7 +11,7 @@
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
   // Read URL flags
-  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
+  const redirectTo = $derived.by(() => sanitizeRedirect($page.url.searchParams.get("redirect")));
   const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
   const justVerified = $derived($page.url.searchParams.get("verified") === "1");
   const justReset = $derived($page.url.searchParams.get("reset") === "1");
@@ -21,16 +21,24 @@
   let loading = $state(false);
   let errors = $state({ email: "", password: "", form: "" });
 
+  function sanitizeRedirect(target: string | null): string {
+    if (!target) return "/workspaces";
+    if (!target.startsWith("/") || target.startsWith("//")) return "/workspaces";
+    return target;
+  }
+
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     errors = { email: "", password: "", form: "" };
 
-    // Basic guard
-    if (!email.trim()) {
-      errors.email = "Please enter your email.";
+    const emailValidation = api.iam.auth.validateEmail(email.trim());
+    if (!emailValidation.valid) {
+      errors.email = "Please enter a valid email.";
       return;
     }
-    if (!password.trim()) {
+
+    const passwordValidation = api.iam.auth.validatePassword(password);
+    if (!passwordValidation.valid) {
       errors.password = "Please enter your password.";
       return;
     }

@@ -3,6 +3,7 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
 
   import { untrack } from "svelte";
 
@@ -14,17 +15,12 @@
   let done = $state(false);
   let error = $state("");
 
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     error = "";
 
-    if (!email.trim()) {
-      error = "Enter your email address first.";
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
+    const validation = api.iam.auth.validateEmail(email.trim());
+    if (!validation.valid) {
       error = "That doesn't look like a valid email.";
       return;
     }
@@ -33,7 +29,12 @@
     try {
       const result = await api.iam.auth.resendVerification(email.trim());
       if (!result.ok) {
-        error = result.error.error ?? "Couldn't send the email. Try again in a moment.";
+        const failureType = api.iam.auth.classifyFailure(result);
+        error =
+          failureType === "rate_limited"
+            ? "Too many attempts. Please wait a moment and try again."
+            : (result.error.error ?? "Couldn't send the email. Try again in a moment.");
+        toast.error("Couldn't send verification", error);
         return;
       }
       done = true;
