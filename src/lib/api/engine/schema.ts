@@ -1,5 +1,8 @@
 import type { ApiClient } from "../client";
-import { createSchemaChangeController } from "../schema-change";
+import {
+  createSchemaChangeController,
+  decodeSchemaMutationContract,
+} from "../schema-change";
 import type {
   ApiFailure,
   ApiResult,
@@ -221,6 +224,18 @@ export function schemaEpochFieldsFromResponse(
 export class SchemaApi {
   constructor(private client: ApiClient) {}
 
+  private async requestSchemaMutation(
+    path: string,
+    options: Parameters<ApiClient["request"]>[1]
+  ): Promise<ApiResult<SchemaChangeResult>> {
+    const result = await this.client.request<unknown>(path, options);
+    if (!result.ok) return result;
+    const decoded = decodeSchemaMutationContract(result.data);
+    return decoded
+      ? { ...result, data: decoded }
+      : { ...result, data: result.data as SchemaChangeResult };
+  }
+
   columnTypes() {
     return this.client.request<SchemaColumnTypesResponse>("/schema/column-types");
   }
@@ -283,7 +298,7 @@ export class SchemaApi {
     connectionId: string,
     body: CreateTableRequest
   ): Promise<ApiResult<SchemaChangeResult>> {
-    return this.client.request(`/schema/${pathPart(connectionId)}/tables`, {
+    return this.requestSchemaMutation(`/schema/${pathPart(connectionId)}/tables`, {
       method: "POST",
       body: (body),
     });
@@ -297,7 +312,7 @@ export class SchemaApi {
   }
 
   createPolicy(connectionId: string, tableName: string, body: SchemaPolicyCreateRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies`,
       { method: "POST", body: (body) }
     );
@@ -309,7 +324,7 @@ export class SchemaApi {
     policyName: string,
     body: SchemaPolicyAlterRequest
   ) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
       { method: "PATCH", body: (body) }
     );
@@ -321,42 +336,42 @@ export class SchemaApi {
     policyName: string,
     body: SchemaPolicyDropRequest
   ) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
       { method: "DELETE", body: (body) }
     );
   }
 
   enableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/enable`,
       { method: "POST", body: (body) }
     );
   }
 
   disableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/disable`,
       { method: "POST", body: (body) }
     );
   }
 
   forceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/force`,
       { method: "POST", body: (body) }
     );
   }
 
   noForceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/no-force`,
       { method: "POST", body: (body) }
     );
   }
 
   renameTable(connectionId: string, tableName: string, body: RenameTableRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rename`,
       { method: "PATCH", body: (body) }
     );
@@ -367,7 +382,7 @@ export class SchemaApi {
     tableName: string,
     query: SchemaConfirmableQuery & { cascade?: boolean }
   ) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}`,
       {
         method: "DELETE",
@@ -377,35 +392,35 @@ export class SchemaApi {
   }
 
   addColumn(connectionId: string, body: AddColumnRequest) {
-    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/columns`, {
+    return this.requestSchemaMutation(`/schema/${pathPart(connectionId)}/columns`, {
       method: "POST",
       body: (body),
     });
   }
 
   alterColumn(connectionId: string, body: AlterColumnRequest) {
-    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/columns`, {
+    return this.requestSchemaMutation(`/schema/${pathPart(connectionId)}/columns`, {
       method: "PATCH",
       body: (body),
     });
   }
 
   dropColumn(connectionId: string, body: DropColumnRequest) {
-    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/columns`, {
+    return this.requestSchemaMutation(`/schema/${pathPart(connectionId)}/columns`, {
       method: "DELETE",
       body: (body),
     });
   }
 
   createIndex(connectionId: string, body: CreateIndexRequest) {
-    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/indexes`, {
+    return this.requestSchemaMutation(`/schema/${pathPart(connectionId)}/indexes`, {
       method: "POST",
       body: (body),
     });
   }
 
   dropIndex(connectionId: string, indexName: string, query: SchemaConfirmableQuery) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/indexes/${pathPart(indexName)}`,
       {
         method: "DELETE",
@@ -415,7 +430,7 @@ export class SchemaApi {
   }
 
   addForeignKey(connectionId: string, body: AddForeignKeyRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/constraints/fk`,
       {
         method: "POST",
@@ -425,7 +440,7 @@ export class SchemaApi {
   }
 
   addCheckConstraint(connectionId: string, body: AddCheckConstraintRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/constraints/check`,
       {
         method: "POST",
@@ -435,7 +450,7 @@ export class SchemaApi {
   }
 
   addUniqueConstraint(connectionId: string, body: AddUniqueConstraintRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/constraints/unique`,
       {
         method: "POST",
@@ -445,7 +460,7 @@ export class SchemaApi {
   }
 
   addPrimaryKey(connectionId: string, body: AddPrimaryKeyRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/constraints/pk`,
       {
         method: "POST",
@@ -455,14 +470,14 @@ export class SchemaApi {
   }
 
   alterForeignKey(connectionId: string, constraintName: string, body: AlterForeignKeyRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/constraints/fk/${pathPart(constraintName)}`,
       { method: "PATCH", body: (body) }
     );
   }
 
   dropConstraint(connectionId: string, constraintName: string, body: DropConstraintRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/constraints/${pathPart(constraintName)}`,
       { method: "DELETE", body: (body) }
     );
@@ -475,14 +490,14 @@ export class SchemaApi {
   }
 
   createEnum(connectionId: string, body: CreateEnumRequest) {
-    return this.client.request<SchemaChangeResult>(`/schema/${pathPart(connectionId)}/enums`, {
+    return this.requestSchemaMutation(`/schema/${pathPart(connectionId)}/enums`, {
       method: "POST",
       body: (body),
     });
   }
 
   addEnumValue(connectionId: string, enumName: string, body: AddEnumValueRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}/values`,
       { method: "POST", body: (body) }
     );
@@ -490,7 +505,7 @@ export class SchemaApi {
 
   renameEnumValue(connectionId: string, enumName: string, body: RenameEnumValueRequest) {
     const { old_value: oldValue, ...requestBody } = body;
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}/values/${pathPart(oldValue)}`,
       { method: "PATCH", body: (requestBody) }
     );
@@ -502,14 +517,14 @@ export class SchemaApi {
     value: string,
     body: DropEnumValueRequest = {}
   ) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}/values/${pathPart(value)}`,
       { method: "DELETE", body: (body) }
     );
   }
 
   dropEnum(connectionId: string, enumName: string, body: DropEnumRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/enums/${pathPart(enumName)}`,
       {
         method: "DELETE",
@@ -519,7 +534,7 @@ export class SchemaApi {
   }
 
   setTableComment(connectionId: string, tableName: string, body: SetTableCommentRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/comment`,
       { method: "PUT", body: (body) }
     );
@@ -531,7 +546,7 @@ export class SchemaApi {
     columnName: string,
     body: SetColumnCommentRequest
   ) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/columns/${pathPart(columnName)}/comment`,
       { method: "PUT", body: (body) }
     );
@@ -558,7 +573,7 @@ export class SchemaApi {
   }
 
   diffMigration(connectionId: string, body: SchemaDiffMigrationRequest) {
-    return this.client.request<SchemaChangeResult>(
+    return this.requestSchemaMutation(
       `/schema/${pathPart(connectionId)}/diff-migration`,
       {
         method: "POST",

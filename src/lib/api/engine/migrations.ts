@@ -1,4 +1,8 @@
 import type { ApiClient } from "../client";
+import {
+  decodeConflictReportContract,
+  decodeMigrationActionContract,
+} from "../schema-change";
 import type {
   ApiFailure,
   ApiResult,
@@ -57,6 +61,25 @@ function queryRecord(
 export class MigrationsApi {
   constructor(private client: ApiClient) {}
 
+  private async requestDecodedMutation<T>(
+    path: string,
+    options: Parameters<ApiClient["request"]>[1]
+  ): Promise<ApiResult<T>> {
+    const result = await this.client.request<T>(path, options);
+    if (!result.ok) return result;
+    const decoded = decodeMigrationActionContract(result.data);
+    return decoded ? ({ ...result, data: decoded as T }) : result;
+  }
+
+  private async requestDecodedConflicts(
+    path: string
+  ): Promise<ApiResult<MigrationConflictReport>> {
+    const result = await this.client.request<MigrationConflictReport>(path);
+    if (!result.ok) return result;
+    const decoded = decodeConflictReportContract(result.data);
+    return decoded ? { ...result, data: decoded } : result;
+  }
+
   list(connectionId: string, query?: MigrationListQuery): Promise<ApiResult<Migration[]>> {
     const normalizedQuery = this.normalizeListQuery(query);
     return this.client.request(`/migrations/${pathPart(connectionId)}`, {
@@ -65,7 +88,7 @@ export class MigrationsApi {
   }
 
   conflicts(connectionId: string): Promise<ApiResult<MigrationConflictReport>> {
-    return this.client.request(`/migrations/${pathPart(connectionId)}/conflicts`);
+    return this.requestDecodedConflicts(`/migrations/${pathPart(connectionId)}/conflicts`);
   }
 
   applyStatus(connectionId: string): Promise<ApiResult<MigrationApplyStatusResponse>> {
@@ -117,13 +140,10 @@ export class MigrationsApi {
     migrationId: string,
     body: MigrationApplyRequest = { force_apply: false }
   ): Promise<ApiResult<T>> {
-    return this.client.request(
-      `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/apply`,
-      {
-        method: "POST",
-        body: body,
-      }
-    );
+    return this.requestDecodedMutation<T>(`/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/apply`, {
+      method: "POST",
+      body: body,
+    });
   }
 
   rollback(connectionId: string, migrationId: string): Promise<ApiResult<Migration>> {
@@ -153,7 +173,7 @@ export class MigrationsApi {
     connectionId: string,
     body: MigrationApplyRequest = { force_apply: false }
   ): Promise<ApiResult<MigrationApplyAllResult>> {
-    return this.client.request(`/migrations/${pathPart(connectionId)}/apply-all`, {
+    return this.requestDecodedMutation<MigrationApplyAllResult>(`/migrations/${pathPart(connectionId)}/apply-all`, {
       method: "POST",
       body: body,
     });

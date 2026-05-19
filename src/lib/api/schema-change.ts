@@ -1,3 +1,4 @@
+/** All schema/migration wire payloads must be normalized here; no downstream alias/status parsing. */
 import type {
   ApiFailure,
   ApplyLeaseState,
@@ -18,11 +19,17 @@ import type {
   SchemaChangeRiskLevel,
   SchemaChangeStatus,
   SchemaChangeWarning,
+  MigrationApplyAllResult,
+  MigrationApplyResult,
+  MigrationConflictReport,
   VisualMigrationContractResponse,
   VisualMigrationEpochMetadata,
   VisualMigrationEpochState,
   VisualMigrationViewModel,
 } from "./types";
+
+declare const decoderValidatedBrand: unique symbol;
+export type DecoderValidated<T> = T & { readonly [decoderValidatedBrand]: "decoder-validated" };
 
 const schemaChangeStatuses = new Set<SchemaChangeStatus>([
   "applied",
@@ -261,6 +268,74 @@ function normalizeSchemaChangeResult(value: unknown): SchemaChangeResult | null 
     current_schema_epoch: asNumber(record.current_schema_epoch),
     client_schema_epoch: asNumber(record.client_schema_epoch),
   };
+}
+
+export function decodeSchemaMutationContract(
+  payload: unknown
+): DecoderValidated<SchemaChangeResult> | null {
+  const normalized = normalizeSchemaChangeResult(payload);
+  return normalized as DecoderValidated<SchemaChangeResult> | null;
+}
+
+export function decodeMigrationActionContract(
+  payload: unknown
+): DecoderValidated<MigrationApplyResult | MigrationApplyAllResult> | null {
+  const normalized = normalizeSchemaChangeResult(payload);
+  if (!normalized) return null;
+  const record = asRecord(payload) ?? {};
+  return { ...record, ...normalized } as DecoderValidated<
+    MigrationApplyResult | MigrationApplyAllResult
+  >;
+}
+
+export function decodeConflictReportContract(
+  payload: unknown
+): DecoderValidated<MigrationConflictReport> | null {
+  const record = asRecord(payload);
+  if (!record) return null;
+  const pending_count = asNumber(record.pending_count);
+  const conflicted_count = asNumber(record.conflicted_count);
+  const has_divergent_heads = asBoolean(record.has_divergent_heads);
+  if (pending_count === null || conflicted_count === null || has_divergent_heads === null) return null;
+
+  return {
+    pending_count,
+    conflicted_count,
+    active_pending_count: asNumber(record.active_pending_count) ?? undefined,
+    archived_pending_count: asNumber(record.archived_pending_count) ?? undefined,
+    has_divergent_heads,
+    divergent_head_versions: compactStrings(record.divergent_head_versions),
+    conflicts: compactMap(record.conflicts, (item) => {
+      const conflict = asRecord(item);
+      if (!conflict) return null;
+      const migration_id = asString(conflict.migration_id);
+      const migration_version = asString(conflict.migration_version);
+      const migration_label = asString(conflict.migration_label);
+      const blocker_id = asString(conflict.blocker_id);
+      const blocker_version = asString(conflict.blocker_version);
+      const blocker_label = asString(conflict.blocker_label);
+      const conflict_type = asString(conflict.conflict_type);
+      const description = asString(conflict.description);
+      if (!migration_id || !migration_version || !migration_label || !blocker_id || !blocker_version || !blocker_label || !conflict_type || !description) return null;
+      return {
+        migration_id,
+        migration_version,
+        migration_label,
+        blocker_id,
+        blocker_version,
+        blocker_label,
+        conflict_type,
+        affected_objects: compactStrings(conflict.affected_objects),
+        affected_object_details: compactMap(conflict.affected_object_details, normalizeAffectedObject),
+        description,
+      };
+    }),
+    resolution_options: compactStrings(record.resolution_options).filter(
+      (option): option is "accept" | "rebase" | "skip" | "squash" =>
+        option === "accept" || option === "rebase" || option === "skip" || option === "squash"
+    ),
+    summary: asString(record.summary) ?? "",
+  } as DecoderValidated<MigrationConflictReport>;
 }
 
 function normalizeConfirmationChallenge(
