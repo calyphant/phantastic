@@ -2,6 +2,9 @@ import type {
   ApiFailure,
   ApplyLeaseState,
   CanonicalSchemaChangeResult,
+  ImportInitResponse,
+  ImportReadinessViewModel,
+  ImportInitStatus,
   ImportSchemaChangeOffer,
   ObjectSchemaEpoch,
   SchemaChangeAffectedObject,
@@ -328,6 +331,42 @@ function normalizeImportSchemaChangeOffer(item: unknown): ImportSchemaChangeOffe
     registration: normalizeSchemaChangeResult(record.registration),
     missing_column_definitions: compactStrings(record.missing_column_definitions),
   };
+}
+
+function normalizeImportInitStatus(value: unknown): ImportInitStatus | null {
+  return value === "ready_for_chunks" || value === "schema_changes_required" ? value : null;
+}
+
+export function toImportReadinessViewModel(
+  response: ImportInitResponse | null | undefined
+): ImportReadinessViewModel {
+  const requiredSchemaChanges = compactMap(
+    response?.required_schema_changes,
+    normalizeImportSchemaChangeOffer
+  );
+  const optionalSchemaChanges = compactMap(
+    response?.optional_schema_changes,
+    normalizeImportSchemaChangeOffer
+  );
+  const status = normalizeImportInitStatus(response?.status);
+  const hasBlockingRequiredSchemaChanges = requiredSchemaChanges.some((offer) => offer.blocking);
+  return {
+    status,
+    schemaChangesRequired:
+      status === "schema_changes_required" || hasBlockingRequiredSchemaChanges,
+    requiredSchemaChanges,
+    optionalSchemaChanges,
+    hasBlockingRequiredSchemaChanges,
+    schemaEpochMetadata: response?.schema_epoch_metadata ?? null,
+  };
+}
+
+export function canSendImportChunks(response: ImportInitResponse | null | undefined): boolean {
+  const readiness = toImportReadinessViewModel(response);
+  return (
+    readiness.status === "ready_for_chunks" &&
+    readiness.hasBlockingRequiredSchemaChanges === false
+  );
 }
 
 function normalizeEpochMetadata(value: unknown): VisualMigrationEpochMetadata | null {

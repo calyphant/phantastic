@@ -1113,6 +1113,15 @@ export interface ImportInitResponse {
   };
 }
 
+export interface ImportReadinessViewModel {
+  status: ImportInitStatus | null;
+  schemaChangesRequired: boolean;
+  requiredSchemaChanges: ImportSchemaChangeOffer[];
+  optionalSchemaChanges: ImportSchemaChangeOffer[];
+  hasBlockingRequiredSchemaChanges: boolean;
+  schemaEpochMetadata: ImportInitResponse["schema_epoch_metadata"] | null;
+}
+
 export type SchemaChangeWarningWire =
   | string
   | (Partial<SchemaChangeWarning> & Record<string, unknown>);
