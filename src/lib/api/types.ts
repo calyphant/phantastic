@@ -820,6 +820,32 @@ export type ConnectionTestResult = ConnectionTestResultSuccess | ConnectionTestR
 
 export type SchemaChangeApplyMode = "now" | "pending" | "review_required" | "background" | "queued";
 
+export type SchemaChangeRiskBucket = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+
+export interface SchemaChangeConfirmationState {
+  requires_confirmation: boolean;
+  confirmed: boolean;
+}
+
+export interface SchemaChangeOperationContext {
+  apply_mode?: SchemaChangeApplyMode | null;
+  dry_run?: boolean;
+}
+
+export interface SchemaChangePolicyEvaluationInput extends SchemaChangeOperationContext {
+  risk_bucket: SchemaChangeRiskBucket;
+  confirmation: SchemaChangeConfirmationState;
+}
+
+export type SchemaChangePolicyDecisionStatus = "allow" | "warn" | "reject" | "requires_confirmation";
+
+export interface SchemaChangePolicyDecision {
+  status: SchemaChangePolicyDecisionStatus;
+  reasons: string[];
+  warnings: string[];
+  requires_confirmation: boolean;
+}
+
 export type SchemaChangeStatus =
   | "applied"
   | "pending"
