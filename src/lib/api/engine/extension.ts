@@ -2,13 +2,12 @@ import type { ApiClient } from "../client";
 import type {
   ApiFailure,
   ApiResult,
-  ExtensionDisableMutationResponse,
   ExtensionDisableRequest,
   ExtensionFailureKind,
   ExtensionInfo,
   ExtensionListResponse,
   ExtensionMetadataCompleteness,
-  ExtensionMutationResponse,
+  ExtensionSchemaChangeResult,
   ExtensionValidationResult,
   ExtensionEnableRequest,
   InstalledExtensionsResponse,
@@ -21,6 +20,7 @@ export type {
   ExtensionFailureKind,
   ExtensionMetadataCompleteness,
   ExtensionMutationResponse,
+  ExtensionSchemaChangeResult,
   ExtensionValidationResult,
 } from "../types";
 
@@ -51,25 +51,25 @@ export class ExtensionApi {
     return this.client.request(`/extensions/${pathPart(connectionId)}/${pathPart(extensionName)}`);
   }
 
-  enable<T = ExtensionMutationResponse>(
+  enable<T = ExtensionSchemaChangeResult>(
     connectionId: string,
     body: ExtensionEnableRequest
   ): Promise<ApiResult<T>> {
     return this.client.request(`/extensions/${pathPart(connectionId)}/enable`, {
       method: "POST",
-      body: (body),
+      body: body,
       expectedStatuses: [201, 200, 202],
     });
   }
 
-  disable<T = ExtensionDisableMutationResponse>(
+  disable<T = ExtensionSchemaChangeResult>(
     connectionId: string,
     extensionName: string,
     body: ExtensionDisableRequest = {}
   ): Promise<ApiResult<T>> {
     return this.client.request(`/extensions/${pathPart(connectionId)}/${pathPart(extensionName)}`, {
       method: "DELETE",
-      body: (body),
+      body: body,
       expectedStatuses: [200, 202],
     });
   }

@@ -24,9 +24,10 @@
     ApiFailure,
     ApiResult,
     ApplyLeaseState,
+    ExtensionDisableMutationResponse,
     ExtensionInfo,
+    ExtensionMutationResponse,
     PendingSchemaChange,
-    SchemaChangeResult,
   } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -36,8 +37,13 @@
 
   type ExtensionOperation = "enable" | "disable";
   type ExtensionMutationResult = ApiResult<
-    ExtensionInfo | SchemaChangeResult | { message: string }
+    ExtensionMutationResponse | ExtensionDisableMutationResponse
   >;
+  type ExtensionOperationState = {
+    label: string;
+    variant: "pending" | "queued" | "review" | "blocked" | "applied";
+    disablesAction: boolean;
+  };
   type ExtensionRecord = ExtensionInfo & Record<string, unknown>;
 
   // ── State ──
@@ -127,7 +133,7 @@
     const record = asRecord(data);
     return {
       ...record,
-      source_domain: record.source_domain ?? "extensions",
+      source_domain: record.source_domain ?? "extension",
       source_action: record.source_action ?? operation,
       extension_name: record.extension_name ?? extension.name,
       extension_display_name: record.extension_display_name ?? extension.display_name,
@@ -294,6 +300,38 @@
     extensionState = null;
     extensionStateTarget = null;
     extensionStateOperation = null;
+  }
+
+  function extensionOperationState(ext: ExtensionInfo): ExtensionOperationState | null {
+    if (extensionStateTarget?.name !== ext.name || !extensionStateOperation || !extensionState) {
+      return null;
+    }
+
+    if (extensionController.flags.requires_review) {
+      return { label: "Needs review", variant: "review", disablesAction: true };
+    }
+
+    if (extensionController.flags.is_blocked || stateDependencyMissing()) {
+      return { label: "Blocked", variant: "blocked", disablesAction: false };
+    }
+
+    if (extensionController.flags.is_applied) {
+      return { label: "Refresh pending", variant: "applied", disablesAction: true };
+    }
+
+    if (extensionController.flags.is_queued_or_applying) {
+      return {
+        label: extensionController.status === "applying" ? "Applying" : "Queued",
+        variant: "queued",
+        disablesAction: true,
+      };
+    }
+
+    if (extensionController.status === "pending" || extensionController.flags.is_registered) {
+      return { label: "Pending migration", variant: "pending", disablesAction: true };
+    }
+
+    return null;
   }
 
   async function loadPendingChanges() {
@@ -496,6 +534,7 @@
         "Review required",
         controller.canonical.message ?? "This extension change must be reviewed before applying."
       );
+      closeOperationModal(operation);
       return;
     }
 
@@ -505,6 +544,7 @@
         controller.canonical.message ??
           "The backend registered this change, but it is pending and has not applied yet."
       );
+      closeOperationModal(operation);
       return;
     }
 
@@ -514,6 +554,7 @@
         controller.canonical.message ??
           "The backend accepted this change but has not applied it yet."
       );
+      closeOperationModal(operation);
       return;
     }
 
@@ -529,6 +570,7 @@
           ? `Migration ${controller.canonical.migration_version} is ready for review.`
           : "Open migrations to review or apply it."
       );
+      closeOperationModal(operation);
       return;
     }
 
@@ -549,7 +591,7 @@
   }
 
   async function confirmEnable(confirmToken?: string | null) {
-    if (!enableTarget || !(await ensureApplyLeaseAvailable())) return;
+    if (enabling || !enableTarget || !(await ensureApplyLeaseAvailable())) return;
     enabling = true;
     startApplyStatusPolling();
 
@@ -586,7 +628,7 @@
   }
 
   async function confirmDisable(confirmToken?: string | null) {
-    if (!disableTarget || !(await ensureApplyLeaseAvailable())) return;
+    if (disabling || !disableTarget || !(await ensureApplyLeaseAvailable())) return;
     disabling = true;
     startApplyStatusPolling();
 
@@ -858,6 +900,7 @@
     <div class="ext-grid">
       {#each filtered() as ext (ext.name)}
         {@const color = categoryColors[ext.category] ?? "#6b7280"}
+        {@const opState = extensionOperationState(ext)}
         <div
           class="ext-card"
           class:ext-card--installed={ext.installed}
@@ -932,6 +975,11 @@
               {/if}
             </div>
             <div class="ext-card__badges">
+              {#if opState}
+                <span class="badge-migration badge-migration--{opState.variant}"
+                  >{opState.label}</span
+                >
+              {/if}
               {#if ext.installed}
                 <span class="badge-installed">
                   <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
@@ -1005,27 +1053,29 @@
               <button
                 class="btn-disable"
                 onclick={() => openDisable(ext)}
-                disabled={isReadOnly}
+                disabled={isReadOnly || opState?.disablesAction}
                 type="button"
               >
-                Remove
+                {opState?.disablesAction ? opState.label : "Remove"}
               </button>
             {:else}
               <button
                 class="btn-enable"
                 onclick={() => openEnable(ext)}
-                disabled={isReadOnly}
+                disabled={isReadOnly || opState?.disablesAction}
                 type="button"
               >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <path
-                    d="M6 1v10M1 6h10"
-                    stroke="currentColor"
-                    stroke-width="1.4"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                Install
+                {#if !opState?.disablesAction}
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <path
+                      d="M6 1v10M1 6h10"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                {/if}
+                {opState?.disablesAction ? opState.label : "Install"}
               </button>
             {/if}
           </div>
@@ -1845,6 +1895,45 @@
     color: var(--success);
     text-transform: uppercase;
     letter-spacing: 0.05em;
+  }
+
+  .badge-migration {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.625rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .badge-migration--pending {
+    background: color-mix(in oklab, var(--brand) 12%, transparent);
+    border: 1px solid var(--brand-border);
+    color: var(--brand);
+  }
+
+  .badge-migration--queued {
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    color: var(--warning);
+  }
+
+  .badge-migration--review {
+    background: color-mix(in oklab, var(--brand) 16%, var(--warning-subtle));
+    border: 1px solid color-mix(in oklab, var(--brand) 45%, var(--warning-border));
+    color: color-mix(in oklab, var(--brand) 70%, var(--warning));
+  }
+
+  .badge-migration--blocked {
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    color: var(--error);
+  }
+
+  .badge-migration--applied {
+    background: var(--success-subtle);
+    border: 1px solid var(--success-border);
+    color: var(--success);
   }
 
   .badge-super {
