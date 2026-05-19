@@ -2116,6 +2116,40 @@ export interface Migration {
   created_at: ISODateTime;
 }
 
+export interface MigrationApplyResult extends SchemaChangeResult {
+  migration?: Migration | null;
+  updated_migration?: Migration | null;
+  migration_record?: Migration | null;
+}
+
+export interface MigrationApplyAttemptResult extends Partial<SchemaChangeResult> {
+  migration_id: UUID;
+  migration_version?: string | null;
+  migration_label?: string | null;
+  status: SchemaChangeStatus;
+  applied?: boolean;
+  migration?: Migration | null;
+  result?: MigrationApplyResult | null;
+  blockers?: SchemaChangeNextAction[];
+  conflicts?: SchemaChangeConflict[];
+  next_actions?: SchemaChangeNextAction[];
+  message?: string | null;
+}
+
+export interface MigrationApplyAllResult extends SchemaChangeResult {
+  migrations: MigrationApplyResult[];
+  results?: MigrationApplyAttemptResult[];
+  preflight_blockers: SchemaChangeNextAction[];
+  apply_lease_state: ApplyLeaseState | null;
+  conflicts: SchemaChangeConflict[];
+  next_actions: SchemaChangeNextAction[];
+  applied_count?: number;
+  blocked_count?: number;
+  queued_count?: number;
+  reviewed_count?: number;
+  failed_count?: number;
+}
+
 export type MigrationStatusLabel = "Active/Applied" | "Unapplied/Active" | "Archived/Orphaned";
 
 export type MigrationTimelineState = "applied_active" | "pending_active" | "pending_archived";

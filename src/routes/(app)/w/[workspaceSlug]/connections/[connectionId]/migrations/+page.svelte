@@ -4,7 +4,7 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { onDestroy, onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi, createSchemaChangeController } from "$lib/api";
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
@@ -22,6 +22,7 @@
     Migration,
     MigrationConflictReport,
     PendingSchemaChange,
+    SchemaChangeControllerState,
   } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -106,6 +107,7 @@
   let applyingAll = $state(false);
   let confirmApplyAll = $state(false);
   let applyStatusState = $state<ApplyLeaseState | null>(null);
+  let lastApplyController = $state<SchemaChangeControllerState | null>(null);
   let applyStatusTimer: ReturnType<typeof setInterval> | null = null;
   let pollingApplyStatus = $state(false);
   let resolvingId = $state<string | null>(null);
@@ -140,6 +142,9 @@
   // ─── Derived counts ───────────────────────────────────────────────────
   const activePending = $derived(
     migrations.filter((m) => api.engine.migrations.timelineState(m) === "pending_active")
+  );
+  const applyQueue = $derived(
+    migrations.filter((m) => api.engine.migrations.shouldDisplayInApplyQueue(m))
   );
   const archivedPending = $derived(
     migrations.filter((m) => api.engine.migrations.timelineState(m) === "pending_archived")
@@ -248,6 +253,27 @@
     else stopApplyStatusPolling();
   });
 
+  function showApplyOutcome(controller: SchemaChangeControllerState, successTitle: string) {
+    const message =
+      controller.canonical.message ?? controller.canonical.next_actions[0]?.message ?? undefined;
+    if (controller.flags.is_applied) toast.success(successTitle, message);
+    else if (
+      controller.flags.is_blocked ||
+      controller.flags.requires_review ||
+      controller.flags.requires_schema_refresh
+    )
+      toast.warning(
+        "Apply needs attention",
+        message ?? "Review the backend apply state before retrying."
+      );
+    else if (controller.flags.is_queued_or_applying)
+      toast.info(
+        "Migration apply queued",
+        message ?? "Tracking final status from the apply lease."
+      );
+    else toast.info("Migration apply state updated", message);
+  }
+
   // ─── Actions ──────────────────────────────────────────────────────────
   async function applyOne(m: Migration) {
     if (!(await ensureApplyLeaseAvailable())) return;
@@ -256,14 +282,13 @@
     try {
       const r = await api.engine.migrations.apply(connId, m.id);
       if (r.ok) {
-        if (r.data.apply_lease_state !== undefined) applyStatusState = r.data.apply_lease_state;
-        if (r.data.applied || r.data.status === "applied") {
-          toast.success("Migration applied", m.label);
-          await load();
-        } else {
-          toast.info("Migration apply started", "Tracking final status from the apply lease.");
-          await refreshApplyStatus();
-        }
+        const controller = createSchemaChangeController(r.data);
+        lastApplyController = controller;
+        if (controller.apply_lease_state !== undefined)
+          applyStatusState = controller.apply_lease_state;
+        showApplyOutcome(controller, "Migration applied");
+        await load();
+        if (!controller.flags.is_applied) await refreshApplyStatus();
       } else {
         const k = api.engine.migrations.classifyFailure(r);
         const msgs: Record<string, string> = {
@@ -290,14 +315,19 @@
     try {
       const r = await api.engine.migrations.applyAll(connId);
       if (r.ok) {
-        const n = r.data.filter((m) => m.applied || m.status === "applied").length;
-        if (n > 0) {
-          toast.success(`Applied ${n} migration${n !== 1 ? "s" : ""} (active path)`);
-          await load();
-        } else {
-          toast.info("Apply-all started", "Tracking final status from the apply lease.");
-          await refreshApplyStatus();
-        }
+        const controller = createSchemaChangeController(r.data);
+        lastApplyController = controller;
+        if (controller.apply_lease_state !== undefined)
+          applyStatusState = controller.apply_lease_state;
+        const appliedCount =
+          r.data.applied_count ??
+          r.data.migrations.filter((m) => m.applied || m.status === "applied").length;
+        showApplyOutcome(
+          controller,
+          `Applied ${appliedCount} migration${appliedCount !== 1 ? "s" : ""} (active path)`
+        );
+        await load();
+        if (!controller.flags.is_applied) await refreshApplyStatus();
       } else scopedToast(r.meta.status, "Apply-all failed", r.error.error);
     } catch {
       toast.error("Network error");
@@ -556,7 +586,7 @@
     </div>
 
     <div class="pg__header-actions">
-      {#if !isReadOnly && activePending.length > 0 && !hasConflicts}
+      {#if !isReadOnly && applyQueue.length > 0 && !hasConflicts}
         <button
           class="btn btn--warning"
           onclick={() => (confirmApplyAll = true)}
@@ -572,7 +602,7 @@
                 stroke-linejoin="round"
               /></svg
             >
-            Apply active ({activePending.length})
+            Apply active ({applyQueue.length})
           {/if}
         </button>
       {/if}
@@ -609,6 +639,13 @@
       </button>
     </div>
   </header>
+
+  {#if lastApplyController?.should_render}
+    <SchemaChangeStatePanel
+      response={lastApplyController.raw}
+      title="Latest migration apply state"
+    />
+  {/if}
 
   <!-- ─── Active Series notice ── -->
   {#if !loading && archivedPending.length > 0}
@@ -1162,7 +1199,7 @@
               </button>
 
               <!-- Apply -->
-              {#if isPending && !hasConflict && m.syntax_valid}
+              {#if api.engine.migrations.canApply(m)}
                 <button
                   class="card-btn card-btn--apply"
                   onclick={() => applyOne(m)}
@@ -1298,11 +1335,12 @@
         </div>
         <div>
           <h2 class="modal__title">
-            Apply {activePending.length} active-path migration{activePending.length !== 1
-              ? "s"
-              : ""}?
+            Apply {applyQueue.length} active-path migration{applyQueue.length !== 1 ? "s" : ""}?
           </h2>
-          <p class="modal__sub">Active path only. Archived branches are untouched.</p>
+          <p class="modal__sub">
+            Active path only. Archived branches, blocked migrations, lease-blocked migrations, and
+            confirmation-gated migrations are untouched.
+          </p>
         </div>
       </div>
 
@@ -1337,7 +1375,7 @@
       <div class="modal__footer">
         <button class="btn btn--ghost" onclick={() => (confirmApplyAll = false)}>Cancel</button>
         <button class="btn btn--warning" onclick={applyAll} disabled={applyControlsDisabled}>
-          Apply {activePending.length} migration{activePending.length !== 1 ? "s" : ""}
+          Apply {applyQueue.length} migration{applyQueue.length !== 1 ? "s" : ""}
         </button>
       </div>
     </div>

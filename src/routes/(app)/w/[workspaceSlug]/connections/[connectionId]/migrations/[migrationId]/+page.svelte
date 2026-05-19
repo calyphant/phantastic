@@ -3,7 +3,7 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { onDestroy, onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi, createSchemaChangeController } from "$lib/api";
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
@@ -15,7 +15,12 @@
     shouldRefreshSchemaFromLifecycle,
   } from "$lib/utils/schema-lifecycle";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { ApplyLeaseState, Migration, PendingSchemaChange } from "$lib/api";
+  import type {
+    ApplyLeaseState,
+    Migration,
+    PendingSchemaChange,
+    SchemaChangeControllerState,
+  } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -88,6 +93,7 @@
   let applying = $state(false);
   let rollingBack = $state(false);
   let applyStatusState = $state<ApplyLeaseState | null>(null);
+  let lastApplyController = $state<SchemaChangeControllerState | null>(null);
   let applyStatusTimer: ReturnType<typeof setInterval> | null = null;
   let pollingApplyStatus = $state(false);
   let exporting = $state(false);
@@ -168,11 +174,35 @@
     startApplyStatusPolling();
     const r = await api.engine.migrations.apply(connId, migId);
     if (r.ok) {
-      if (r.data.apply_lease_state !== undefined) applyStatusState = r.data.apply_lease_state;
-      toast.success("Migration applied", migration.label);
-      migration = r.data;
-      if (r.data.applied || r.data.status === "applied") await loadPendingChanges();
-      else await refreshApplyStatus();
+      const controller = createSchemaChangeController(r.data);
+      lastApplyController = controller;
+      if (controller.apply_lease_state !== undefined)
+        applyStatusState = controller.apply_lease_state;
+      const updatedMigration = api.engine.migrations.migrationFromApplyResult(r.data);
+      if (updatedMigration) migration = updatedMigration;
+      const message =
+        controller.canonical.message ?? controller.canonical.next_actions[0]?.message ?? undefined;
+      if (controller.flags.is_applied) {
+        toast.success("Migration applied", migration.label);
+        await loadPendingChanges();
+      } else if (
+        controller.flags.is_blocked ||
+        controller.flags.requires_review ||
+        controller.flags.requires_schema_refresh
+      ) {
+        toast.warning(
+          "Apply needs attention",
+          message ?? "Review the backend apply state before retrying."
+        );
+        await refreshApplyStatus();
+      } else {
+        toast.info(
+          "Migration apply queued",
+          message ?? "Tracking final status from the apply lease."
+        );
+        await refreshApplyStatus();
+      }
+      await load();
     } else {
       const kind = api.engine.migrations.classifyFailure(r);
       const msgs: Record<string, string> = {
@@ -308,13 +338,7 @@
     restore: "From restore",
   };
 
-  const canApply = $derived(
-    migration &&
-      !migration.applied &&
-      migration.syntax_valid &&
-      !migration.has_conflict &&
-      !isReadOnly
-  );
+  const canApply = $derived(migration && !isReadOnly && api.engine.migrations.canApply(migration));
   const canRollback = $derived(
     migration && migration.applied && !!migration.down_sql && !isReadOnly
   );
@@ -654,6 +678,13 @@
           {pollingApplyStatus ? "Checking…" : "Refresh status"}
         </button>
       </div>
+    {/if}
+
+    {#if lastApplyController?.should_render}
+      <SchemaChangeStatePanel
+        response={lastApplyController.raw}
+        title="Latest migration apply state"
+      />
     {/if}
 
     <SchemaChangeStatePanel response={migrationContract(migration)} title="Migration contract" />
