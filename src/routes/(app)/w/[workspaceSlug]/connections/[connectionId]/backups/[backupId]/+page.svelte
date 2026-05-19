@@ -24,6 +24,7 @@
     Connection,
     ApplyLeaseState,
     PendingSchemaChange,
+    SchemaChangeResult,
   } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -76,29 +77,38 @@
     ["builder", "team", "mega_team", "enterprise"].includes(user?.tier ?? "")
   );
 
-  function restoreContract(result: BackupRestorePhase2Result): Record<string, unknown> {
+
+  function restoreCanonicalSchemaChange(result: BackupRestorePhase2Result): SchemaChangeResult {
     const migrationId = result.migration_id ?? result.restore_migration_id;
     const rollbackManual = !result.down_sql;
+    const canonical: Partial<SchemaChangeResult> = result.schema_change ?? {};
     return {
-      ...result,
-      status: "applied",
-      code: "backup_restore_completed",
-      message: `Restored ${result.restored_tables.length} table${result.restored_tables.length === 1 ? "" : "s"}.`,
-      migration_id: migrationId,
-      migration_version: result.migration_version ?? result.schema_version,
-      migration_label: result.migration_label ?? "Backup restore",
-      parent_id: result.parent_id ?? null,
-      series_id: result.series_id ?? null,
-      pending_predecessor_count: result.pending_predecessor_count ?? null,
-      source_domain: "backups.restore",
-      source_action: "restore",
-      generated_by: result.generated_by ?? "restore",
-      affected_objects: result.restored_tables.map((table) => ({
-        type: "table",
-        name: table,
-        operation: "restore",
-      })),
+      ...canonical,
+      status: canonical.status ?? "applied",
+      code: canonical.code ?? "backup_restore_completed",
+      message:
+        canonical.message ??
+        `Restored ${result.restored_tables.length} table${result.restored_tables.length === 1 ? "" : "s"}.`,
+      migration_id: canonical.migration_id ?? migrationId,
+      migration_version: canonical.migration_version ?? result.migration_version ?? result.schema_version,
+      migration_label: canonical.migration_label ?? result.migration_label ?? "Backup restore",
+      parent_id: canonical.parent_id ?? result.parent_id ?? null,
+      series_id: canonical.series_id ?? result.series_id ?? null,
+      pending_predecessor_count:
+        canonical.pending_predecessor_count ?? result.pending_predecessor_count ?? undefined,
+      source_domain: canonical.source_domain ?? "backups.restore",
+      source_action: canonical.source_action ?? "restore",
+      generated_by: canonical.generated_by ?? result.generated_by ?? "restore",
+      backup_id: canonical.backup_id ?? result.backup_id ?? backupId,
+      restore_session_id: canonical.restore_session_id ?? result.restore_session_id ?? restoreSessionId,
+      restore_backup_id: canonical.restore_backup_id ?? result.restore_backup_id ?? backupId,
+      rollback_unavailable_reason:
+        canonical.rollback_unavailable_reason ?? result.rollback_unavailable_reason ?? null,
+      affected_objects:
+        canonical.affected_objects ??
+        result.restored_tables.map((table) => ({ type: "table", name: table, operation: "restore" })),
       warnings: [
+        ...(canonical.warnings ?? []),
         ...(result.audit_warning
           ? [{ code: "audit_warning", message: "Restore completed with an audit warning." }]
           : []),
@@ -113,13 +123,18 @@
             ]
           : []),
       ],
-      applied: true,
-      advisory_only: result.advisory_only ?? rollbackManual,
-    };
+      applied: canonical.applied ?? true,
+      advisory_only: canonical.advisory_only ?? result.advisory_only ?? rollbackManual,
+    } satisfies SchemaChangeResult;
+  }
+
+  function restoreContract(result: BackupRestorePhase2Result): Record<string, unknown> {
+    return restoreCanonicalSchemaChange(result);
   }
 
   function restoreMigrationHref(result: BackupRestorePhase2Result): string {
-    const migrationId = result.migration_id ?? result.restore_migration_id;
+    const canonical = restoreCanonicalSchemaChange(result);
+    const migrationId = canonical.migration_id ?? result.migration_id ?? result.restore_migration_id;
     return migrationId
       ? `/w/${slug}/connections/${connId}/migrations/${migrationId}`
       : `/w/${slug}/connections/${connId}/migrations`;

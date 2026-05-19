@@ -2773,6 +2773,9 @@ export interface BackupRestorePhase2Result {
   skipped_rows: Record<string, number>;
   schema_version: string;
   restore_migration_id: UUID | null;
+  restore_session_id?: UUID | string | null;
+  restore_backup_id?: UUID | string | null;
+  backup_id?: UUID | string | null;
   migration_id?: UUID | null;
   migration_version?: string | null;
   migration_label?: string | null;
@@ -2785,6 +2788,7 @@ export interface BackupRestorePhase2Result {
   advisory_conflict_explanation?: string | null;
   advisory_only?: boolean | null;
   parser_fallback_objects?: SchemaChangeAffectedObject[];
+  schema_change?: SchemaChangeResult | null;
   audit_warning: boolean;
 }
 

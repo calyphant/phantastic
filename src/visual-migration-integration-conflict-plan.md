@@ -1161,8 +1161,8 @@ Backups should integrate with risky/destructive migrations.
 Recommended behavior:
 
 - Destructive migrations recommend or require backup.
-- Migration metadata stores backup ID.
-- Rollback flow can reference backup if down SQL is unavailable or unsafe.
+- Migration metadata stores backup ID and restore provenance (`backup_id`, `restore_session_id`, `restore_backup_id`, `generated_by=restore`).
+- Rollback flow can reference backup if down SQL is unavailable or unsafe, and should store `rollback_unavailable_reason` for explicit fallback handling.
 
 ## Shared Backend Service Proposal
 
