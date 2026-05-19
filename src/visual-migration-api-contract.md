@@ -1760,8 +1760,9 @@ These workflows are migration-backed or migration-record-producing today:
 Frontend actions:
 
 - Treat migration identity and migration status as authoritative.
+- Restore phase-2 and restore job status responses must include canonical `schema_change` state (`pending`, `queued`, `needs-review`, `blocked`, `applying`, `failed`, `applied`) before a restore is rendered as migration-auditable in timeline UI.
 - Reuse the same timeline/list/detail rendering for risk, conflicts, epochs, parent/series, and apply status when those fields are present.
-- For restore migrations, do not assume every record has the same visual schema-change metadata as registry-backed editor routes.
+- For restore migrations, keep restore-only metadata (`restore_session_id`, `restore_backup_id`, `restored_tables`, row conflict summaries) separate from canonical `schema_change` state.
 - Restore records use `generated_by=restore`, run through validation/conflict checks with a validated workspace DB URL, and are force-marked applied when the restore bookkeeping record is written.
 - Restore informational records have no executable rollback SQL; render rollback as unavailable/manual rather than offering a normal rollback button.
 

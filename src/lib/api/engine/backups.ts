@@ -13,6 +13,7 @@ import type {
   BackupSchedule,
   BackupScheduleRequest,
   BackupValidationResult,
+  SchemaChangeResult,
   SchemaDiffResult,
 } from "../types";
 
@@ -57,6 +58,12 @@ export class BackupsApi {
 
   restoreStatus(jobId: string): Promise<ApiResult<BackupRestoreJob>> {
     return this.client.request<BackupRestoreJob>(`/backups/restore/${pathPart(jobId)}/status`);
+  }
+
+
+  restoreSchemaChange(result: BackupRestoreJob["result"]): SchemaChangeResult | null {
+    if (!result || result.phase !== 2) return null;
+    return result.schema_change ?? null;
   }
 
   download(
