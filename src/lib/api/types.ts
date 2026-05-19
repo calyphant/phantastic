@@ -2616,13 +2616,18 @@ export interface ExtensionDisableRequest extends SchemaChangeCompatibilityFields
   migration_label?: string | null;
 }
 
-export interface ExtensionDisableResponse {
-  message: string;
+export interface ExtensionSchemaChangeResult extends SchemaChangeResult {
+  source_domain?: "extension" | "extensions" | null;
+  source_action?: "enable" | "install" | "disable" | "remove" | string | null;
+  extension_name?: string | null;
+  extension?: ExtensionInfo | null;
+  extension_info?: ExtensionInfo | null;
+  refreshed_extension?: ExtensionInfo | null;
 }
 
-export type ExtensionMutationResponse = ExtensionInfo | SchemaChangeResult;
+export type ExtensionMutationResponse = ExtensionSchemaChangeResult;
 
-export type ExtensionDisableMutationResponse = ExtensionDisableResponse | SchemaChangeResult;
+export type ExtensionDisableMutationResponse = ExtensionSchemaChangeResult;
 
 export type ExtensionFailureKind =
   | "invalid_request"
