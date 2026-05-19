@@ -4,7 +4,9 @@ import type {
   ApiResult,
   ManualMigrationCreateRequest,
   Migration,
+  MigrationApplyAllResult,
   MigrationApplyRequest,
+  MigrationApplyResult,
   MigrationApplyStatusResponse,
   MigrationConflictReport,
   MigrationCreateRequest,
@@ -14,6 +16,7 @@ import type {
   MigrationListQuery,
   MigrationResolveRequest,
   SchemaChangeConflictOption,
+  SchemaChangeNextAction,
   MigrationStatusLabel,
   MigrationTimelineState,
   MigrationValidateRequest,
@@ -22,7 +25,9 @@ import type {
 
 export type {
   ManualMigrationCreateRequest,
+  MigrationApplyAllResult,
   MigrationApplyRequest,
+  MigrationApplyResult,
   MigrationCreateRequest,
   MigrationExportResponse,
   MigrationFailureKind,
@@ -73,14 +78,14 @@ export class MigrationsApi {
   ): Promise<ApiResult<MigrationValidationResponse>> {
     return this.client.request(`/migrations/${pathPart(connectionId)}/validate`, {
       method: "POST",
-      body: (body),
+      body: body,
     });
   }
 
   create(connectionId: string, body: MigrationCreateRequest): Promise<ApiResult<Migration>> {
     return this.client.request(`/migrations/${pathPart(connectionId)}`, {
       method: "POST",
-      body: (body),
+      body: body,
       expectedStatuses: [201],
     });
   }
@@ -90,7 +95,7 @@ export class MigrationsApi {
     body: ManualMigrationCreateRequest
   ): Promise<ApiResult<Migration>> {
     return this.create(connectionId, {
-      ...(body),
+      ...body,
       generated_by: "manual",
     });
   }
@@ -107,7 +112,7 @@ export class MigrationsApi {
     });
   }
 
-  apply<T = Migration>(
+  apply<T = MigrationApplyResult>(
     connectionId: string,
     migrationId: string,
     body: MigrationApplyRequest = { force_apply: false }
@@ -116,7 +121,7 @@ export class MigrationsApi {
       `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/apply`,
       {
         method: "POST",
-        body: (body),
+        body: body,
       }
     );
   }
@@ -139,18 +144,18 @@ export class MigrationsApi {
       `/migrations/${pathPart(connectionId)}/${pathPart(migrationId)}/resolve`,
       {
         method: "POST",
-        body: (body),
+        body: body,
       }
     );
   }
 
-  applyAll<T = Migration[]>(
+  applyAll(
     connectionId: string,
     body: MigrationApplyRequest = { force_apply: false }
-  ): Promise<ApiResult<T>> {
+  ): Promise<ApiResult<MigrationApplyAllResult>> {
     return this.client.request(`/migrations/${pathPart(connectionId)}/apply-all`, {
       method: "POST",
-      body: (body),
+      body: body,
     });
   }
 
@@ -307,12 +312,116 @@ export class MigrationsApi {
     }
   }
 
+  applyReadiness(migration: Migration): { can_apply: boolean; blockers: SchemaChangeNextAction[] } {
+    const blockers: SchemaChangeNextAction[] = [];
+    const timeline = this.timelineState(migration);
+
+    if (timeline !== "pending_active") {
+      blockers.push({
+        code: timeline === "applied_active" ? "already_applied" : "not_on_active_path",
+        label: timeline === "applied_active" ? "Already applied" : "Not on active path",
+        message:
+          timeline === "applied_active"
+            ? "This migration has already been applied."
+            : "Only active-path pending migrations can be applied.",
+      });
+    }
+
+    if (migration.has_conflict) {
+      blockers.push({
+        code: "conflict_blocking",
+        label: "Resolve conflicts",
+        message: "Backend conflict metadata marks this migration as blocked.",
+      });
+    }
+
+    if (!migration.syntax_valid) {
+      blockers.push({
+        code: "syntax_invalid",
+        label: "Fix SQL syntax",
+        message: "The migration SQL must validate before apply.",
+      });
+    }
+
+    if ((migration.pending_predecessor_count ?? 0) > 0) {
+      blockers.push({
+        code: "apply_order_blocked",
+        label: "Apply predecessors first",
+        message: `${migration.pending_predecessor_count} predecessor migration${
+          migration.pending_predecessor_count === 1 ? " is" : "s are"
+        } still pending.`,
+      });
+    }
+
+    if (migration.apply_lease_state?.applying) {
+      blockers.push({
+        code: "apply_lease_active",
+        label: "Apply lease active",
+        message: "Another migration apply is already running for this connection.",
+      });
+    }
+
+    if (migration.confirmation_required) {
+      blockers.push({
+        code: "requires_confirmation",
+        label: "Confirmation required",
+        message: "The backend requires an explicit confirmation before this migration can apply.",
+      });
+    }
+
+    if (
+      migration.current_schema_epoch != null &&
+      migration.client_schema_epoch != null &&
+      migration.current_schema_epoch !== migration.client_schema_epoch
+    ) {
+      blockers.push({
+        code: "stale_schema",
+        label: "Refresh schema",
+        message: "The migration was prepared against an older schema epoch.",
+      });
+    }
+
+    switch (migration.status) {
+      case "applied":
+        blockers.push({ code: "already_applied", label: "Already applied" });
+        break;
+      case "blocked":
+      case "dependency-missing":
+        blockers.push({ code: "backend_blocked", label: "Backend blocked" });
+        break;
+      case "needs-review":
+        blockers.push({ code: "requires_review", label: "Review required" });
+        break;
+      case "queued":
+      case "applying":
+        blockers.push({ code: "apply_queued_or_running", label: "Apply queued or running" });
+        break;
+      case "refresh-needed":
+        blockers.push({ code: "stale_schema", label: "Refresh schema" });
+        break;
+      case "failed":
+        blockers.push({ code: "backend_failed", label: "Backend marked failed" });
+        break;
+      case "pending":
+      case undefined:
+        break;
+      default:
+        blockers.push({ code: "unknown_backend_status", label: "Unknown backend status" });
+    }
+
+    return { can_apply: blockers.length === 0, blockers };
+  }
+
   canApply(migration: Migration): boolean {
-    return this.timelineState(migration) === "pending_active";
+    return this.applyReadiness(migration).can_apply;
   }
 
   shouldDisplayInApplyQueue(migration: Migration): boolean {
     return this.canApply(migration);
+  }
+
+  migrationFromApplyResult(result: MigrationApplyResult): Migration | null {
+    return result.migration ?? result.updated_migration ?? result.migration_record ?? null;
   }
 
   private inferTimelineState(
