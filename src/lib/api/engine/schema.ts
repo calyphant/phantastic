@@ -228,6 +228,11 @@ export function schemaEpochFieldsFromResponse(
 export class SchemaApi {
   constructor(private client: ApiClient) {}
 
+  // New schema endpoint checklist (keep endpoint implementations contract-safe):
+  // 1) Decode response at the API boundary via schema-change decoders before returning data.
+  // 2) Classify failures through shared failure-classifier helpers (never route-local heuristics).
+  // 3) Run/attach preflight validation for endpoint inputs whenever mutation semantics allow it.
+
   private async requestSchemaMutation(
     path: string,
     options: Parameters<ApiClient["request"]>[1]

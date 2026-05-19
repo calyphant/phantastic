@@ -1882,6 +1882,21 @@ Do not refresh as if schema changed for:
 - `refresh-needed`;
 - dry-run preview.
 
+### Frontend API change checklist reference
+
+When adding or changing frontend API endpoints in `src/lib/api/engine/schema.ts` or `src/lib/api/engine/migrations.ts`, use the in-file checklist comments as required review gates:
+
+1. Decode response payloads first using shared schema-change/migration decoders.
+2. Classify request failures through shared failure classifier helpers.
+3. Add preflight validation when endpoint query/body contracts make validation possible.
+
+Migration-plan invariants to verify on every schema-changing endpoint:
+
+- Status consistency: only `status="applied"` is applied; pending/queued/blocked/needs-review/applying are non-applied states.
+- Epoch handling: treat `schema_epoch` + `object_schema_epochs` as durable apply outputs and `current_schema_epoch` + `client_schema_epoch` as stale diagnostics.
+- Confirmation token handling: pass `confirm_token` opaquely; do not parse/rewrite tokens client-side.
+- Apply ordering signals: preserve backend ordering/lease signals (`parent_id`, `series_id`, `pending_predecessor_count`, `apply_lease_state`) without client reinterpretation.
+
 ### Minimal frontend implementation checklist
 
 Frontend can safely do the following now:

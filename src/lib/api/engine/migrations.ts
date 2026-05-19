@@ -62,6 +62,11 @@ function queryRecord(
 export class MigrationsApi {
   constructor(private client: ApiClient) {}
 
+  // New migration endpoint checklist (apply before exposing any new route helper):
+  // 1) Decode response with shared schema-change/migration decoders at the wire boundary.
+  // 2) Classify failures via shared failure-classifier utilities for consistent UX states.
+  // 3) Include preflight validation for request bodies/queries when endpoint contracts allow.
+
   private async requestDecodedMutation<T>(
     path: string,
     options: Parameters<ApiClient["request"]>[1]
