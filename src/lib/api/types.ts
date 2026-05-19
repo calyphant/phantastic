@@ -820,7 +820,7 @@ export type ConnectionTestResult = ConnectionTestResultSuccess | ConnectionTestR
 
 export type SchemaChangeApplyMode = "now" | "pending" | "review_required" | "background" | "queued";
 
-export type SchemaChangeRiskBucket = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+export type SchemaChangeRiskBucket = "safe" | "normal" | "risky" | "destructive" | "security-sensitive";
 
 export interface SchemaChangeConfirmationState {
   requires_confirmation: boolean;
@@ -862,7 +862,7 @@ export type SchemaChangeRiskLevel =
   | "normal"
   | "risky"
   | "destructive"
-  | "security_sensitive"
+  | "security-sensitive"
   | (string & {});
 
 export type SchemaChangeSourceDomain =
