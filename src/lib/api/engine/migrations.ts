@@ -1,4 +1,5 @@
 import type { ApiClient } from "../client";
+import { classifyMigrationFailure } from "../failure-classifier";
 import {
   decodeConflictReportContract,
   decodeMigrationActionContract,
@@ -268,43 +269,7 @@ export class MigrationsApi {
   }
 
   classifyFailure(failure: ApiFailure): MigrationFailureKind {
-    if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 403) return "insufficient_privileges";
-    if (failure.meta.status === 429) return "rate_limited";
-    if (failure.meta.status === 500) return "execution_failed";
-
-    if (failure.meta.status === 400 || failure.meta.status === 409 || failure.meta.status === 422) {
-      const message =
-        `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
-      if (message.includes("apply lease") || message.includes("currently applying")) {
-        return "apply_lease_active";
-      }
-      if (
-        message.includes("parent") ||
-        message.includes("out of order") ||
-        message.includes("predecessor")
-      ) {
-        return "apply_order_blocked";
-      }
-      if (message.includes("confirm_token") || message.includes("requires confirmation")) {
-        return "requires_confirmation";
-      }
-      if (message.includes("stale_schema") || message.includes("schema epoch"))
-        return "stale_schema";
-      if (message.includes("conflict")) return "conflict_blocking";
-      if (message.includes("syntax")) return "syntax_invalid";
-      if (message.includes("already applied")) return "already_applied";
-      if (
-        message.includes("rollback") ||
-        message.includes("down sql") ||
-        message.includes("not applied")
-      ) {
-        return "rollback_not_allowed";
-      }
-      return "invalid_request";
-    }
-
-    return "unknown";
+    return classifyMigrationFailure(failure);
   }
 
   classifyMigrationState(migration: Migration): "success" | "warning" | "error" {

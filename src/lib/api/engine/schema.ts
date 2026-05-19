@@ -1,4 +1,5 @@
 import type { ApiClient } from "../client";
+import { classifySchemaFailure } from "../failure-classifier";
 import {
   createSchemaChangeController,
   decodeSchemaMutationContract,
@@ -723,20 +724,6 @@ export class SchemaApi {
   }
 
   classifyFailure(failure: ApiFailure): SchemaFailureKind {
-    if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 429) return "rate_limited";
-    if (failure.meta.status === 400 || failure.meta.status === 422) return "validation_error";
-
-    const code = failure.error.code.toUpperCase();
-    if (code === "READ_ONLY_CONNECTION") return "read_only";
-    if (code === "TIER_LIMIT_EXCEEDED") return "tier_limit";
-
-    const message =
-      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
-    if (message.includes("confirm_token") || message.includes("requires confirmation")) {
-      return "requires_confirmation";
-    }
-
-    return "unknown";
+    return classifySchemaFailure(failure);
   }
 }
