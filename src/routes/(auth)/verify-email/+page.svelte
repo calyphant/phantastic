@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { toast } from "$lib/stores/toast.svelte";
 
   const token = $derived($page.url.searchParams.get("token"));
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -17,6 +18,7 @@
   onMount(() => {
     if (!token) {
       viewState = "invalid";
+      toast.error("Email verification failed", "Your verification link is invalid.");
       return;
     }
 
@@ -41,10 +43,15 @@
           } else {
             viewState = "invalid";
           }
+          toast.error(
+            "Email verification failed",
+            result.error.error ?? "Please request a new verification email."
+          );
         }
       })
       .catch(() => {
         viewState = "error";
+        toast.error("Email verification failed", "Please request a new verification email.");
       });
 
     return () => clearInterval(timer);
@@ -81,7 +88,7 @@
       </div>
       <h1 class="state__title">You're verified!</h1>
       <p class="state__body">
-        Your email is confirmed. We'll take you to your workspace in
+        Your email is confirmed. We'll take you to onboarding in
         <strong>{countdown}s</strong>…
       </p>
       <a href="/onboarding" class="btn-primary">Go now →</a>

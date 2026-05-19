@@ -2,6 +2,7 @@
 <script lang="ts">
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import { toast } from "$lib/stores/toast.svelte";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -10,17 +11,12 @@
   let done = $state(false);
   let error = $state("");
 
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     error = "";
 
-    if (!email.trim()) {
-      error = "Enter your email address.";
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
+    const validation = api.iam.auth.validateEmail(email.trim());
+    if (!validation.valid) {
       error = "That doesn't look like a valid email.";
       return;
     }
@@ -29,8 +25,12 @@
     try {
       const result = await api.iam.auth.forgotPassword(email.trim());
       if (!result.ok) {
+        const failureType = api.iam.auth.classifyFailure(result);
         error =
-          result.error.error ?? "Couldn't send the email. Check your connection and try again.";
+          failureType === "rate_limited"
+            ? "Too many attempts. Please wait a moment and try again."
+            : (result.error.error ?? "Couldn't send the email. Check your connection and try again.");
+        toast.error("Couldn't send reset link", error);
         return;
       }
       done = true;

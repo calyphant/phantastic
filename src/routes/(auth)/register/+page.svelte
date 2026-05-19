@@ -7,6 +7,7 @@
   import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
   import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import type { AuthRegisterRequest } from "$lib/api/types";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -19,8 +20,6 @@
   let loading = $state(false);
   let done = $state(false); // Show "check inbox" state
   let errors = $state({ name: "", email: "", password: "", form: "" });
-
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   const pwdValid = $derived({
     length: password.length >= 8,
@@ -44,16 +43,19 @@
       ok = false;
     }
 
-    if (!email.trim()) {
-      e.email = "We need your email to create your account.";
-      ok = false;
-    } else if (!EMAIL_RE.test(email.trim())) {
-      e.email = "That doesn't look like a valid email.";
-      ok = false;
-    }
-
-    if (!password) {
-      e.password = "Pick a password to protect your account.";
+    const authValidation = api.iam.auth.validateRegisterInput({
+      full_name: name.trim(),
+      email: email.trim(),
+      password,
+      ...(plan ? { plan } : {}),
+    });
+    if (!authValidation.valid) {
+      if (authValidation.errors.some((entry) => entry.includes("email"))) {
+        e.email = "That doesn't look like a valid email.";
+      }
+      if (authValidation.errors.some((entry) => entry.includes("password"))) {
+        e.password = "Password must be at least 8 characters.";
+      }
       ok = false;
     } else if (!isStrongPassword) {
       e.password = "Password needs to be stronger — check the requirements below.";
@@ -70,7 +72,7 @@
 
     loading = true;
     try {
-      const body: { full_name: string; email: string; password: string; plan?: string } = {
+      const body: AuthRegisterRequest = {
         full_name: name.trim(),
         email: email.trim(),
         password,

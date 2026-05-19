@@ -64,21 +64,23 @@
 
     submitting = true;
     try {
-      const result = await api.iam.auth.resetPassword({
-        token: token ?? "",
-        new_password: password,
-      });
+      const payload = { token: token ?? "", new_password: password };
+      const inputValidation = api.iam.auth.validateResetPasswordInput(payload);
+      if (!inputValidation.valid) {
+        errors.form = "Please check your password and reset link, then try again.";
+        return;
+      }
+      const result = await api.iam.auth.resetPassword(payload);
 
       if (result.ok) {
         viewState = "success";
         toast.success("Password updated!", "Sign in with your new password.");
         setTimeout(() => goto("/login?reset=1"), 2500);
       } else {
-        const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
-        if (result.meta.status === 410 || detail.includes("expired")) {
-          viewState = "expired";
-        } else if (result.meta.status === 404) {
-          viewState = "invalid";
+        const failureType = api.iam.auth.classifyFailure(result);
+        if (failureType === "token_invalid_or_expired") {
+          const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
+          viewState = result.meta.status === 410 || detail.includes("expired") ? "expired" : "invalid";
         } else {
           errors.form = result.error.error ?? "Something went wrong. Try again.";
         }
