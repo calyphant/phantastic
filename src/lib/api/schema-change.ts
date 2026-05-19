@@ -481,7 +481,9 @@ function normalizeEpochMetadata(value: unknown): VisualMigrationEpochMetadata | 
 
 function asRiskLevel(value: unknown): SchemaChangeRiskLevel | null {
   const riskLevel = asString(value);
-  return riskLevel ? (riskLevel as SchemaChangeRiskLevel) : null;
+  if (!riskLevel) return null;
+  if (riskLevel === "security_sensitive") return "security-sensitive";
+  return riskLevel as SchemaChangeRiskLevel;
 }
 
 function isReviewCode(value: unknown): boolean {
