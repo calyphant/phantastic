@@ -1,6 +1,7 @@
 import type { ApiClient } from "../client";
 import { readSseStream } from "../ai/stream";
 import { analyzeBlobDownload } from "./export";
+import { canSendImportChunks, toImportReadinessViewModel } from "../schema-change";
 import type {
   ApiError,
   ApiFailure,
@@ -386,6 +387,14 @@ export class TablesApi {
         successLevelByStatus: { 202: "info" },
       }
     );
+  }
+
+  canSendImportChunks(initResponse: ImportInitResponse | null | undefined): boolean {
+    return canSendImportChunks(initResponse);
+  }
+
+  importReadiness(initResponse: ImportInitResponse | null | undefined) {
+    return toImportReadinessViewModel(initResponse);
   }
 
   exportCsv(connectionId: string, tableName: string, query?: TableExportQuery) {

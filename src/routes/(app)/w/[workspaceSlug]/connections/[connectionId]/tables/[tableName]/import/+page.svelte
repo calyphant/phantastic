@@ -8,6 +8,7 @@
     schemaEpochFieldsFromResponse,
     staleSchemaResponseFromFailure,
   } from "$lib/api";
+  import { canSendImportChunks, toImportReadinessViewModel } from "$lib/api/schema-change";
   import type { ApiFailure } from "$lib/api";
   import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
   import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
@@ -457,21 +458,13 @@
   }
 
   function setSchemaRequiredState(response: ImportInitResponse, fallbackMessage?: string) {
+    const readiness = toImportReadinessViewModel(response);
     importSchemaState = response;
-    schemaEpochMetadata = response.schema_epoch_metadata ?? null;
+    schemaEpochMetadata = readiness.schemaEpochMetadata;
     collectMissingColumnDefinitions(response);
     importError =
       response.message ?? fallbackMessage ?? "Schema changes are required before importing.";
     phase = "schema_required";
-  }
-
-  function importReadyForChunks(
-    response: ImportInitResponse | null
-  ): response is ImportInitResponse & {
-    status: "ready_for_chunks";
-    import_session_id: string;
-  } {
-    return response?.status === "ready_for_chunks" && Boolean(response.import_session_id);
   }
 
   function importReadinessEpochFields(): RowWriteEpochFields {
@@ -650,7 +643,7 @@
       return;
     }
 
-    if (!importReadyForChunks(initResult.data)) {
+    if (!canSendImportChunks(initResult.data) || !initResult.data.import_session_id) {
       importError =
         initResult.data.status === "ready_for_chunks"
           ? "Import session was not created. Rerun the readiness check before uploading chunks."
@@ -686,7 +679,7 @@
       if (aborted || abortController.signal.aborted) break;
 
       const chunk = chunks[i];
-      if (!importReadyForChunks(importSchemaState) || !importSessionId) {
+      if (!canSendImportChunks(importSchemaState) || !importSessionId) {
         importError = "Import chunks are blocked until the readiness contract is ready_for_chunks.";
         phase = "error";
         return;

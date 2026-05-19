@@ -24,7 +24,7 @@ function assertMatch(name, text, pattern) {
 }
 
 // Row-write epoch protection must be preserved for every mutating row surface.
-assertContains("insertRow body", source.tablesApi, "body: { data, ...epochFields }");
+assertContains("insertRow body", source.tablesApi, "const body: TableInsertRowRequest = { data, ...epochFields };");
 assertMatch(
   "updateRow body type",
   source.tablesApi,
@@ -59,17 +59,27 @@ assertContains(
 
 // Import chunks must be gated by readiness and must carry the readiness epoch fields.
 assertContains(
-  "ready_for_chunks guard helper",
+  "readiness guard helper call",
   source.importPage,
-  'response?.status === "ready_for_chunks"'
+  "canSendImportChunks(initResult.data)"
 );
 assertContains(
   "chunk blocked until ready_for_chunks",
   source.importPage,
   "Import chunks are blocked until the readiness contract is ready_for_chunks."
 );
+assertContains(
+  "chunk guard helper call",
+  source.importPage,
+  "!canSendImportChunks(importSchemaState) || !importSessionId"
+);
 assertContains("chunk epoch fields", source.importPage, "...importReadinessEpochFields(),");
 assertContains("schema_changes_required phase", source.importPage, 'phase = "schema_required";');
+assertContains(
+  "tables api readiness controller",
+  source.tablesApi,
+  "canSendImportChunks(initResponse"
+);
 
 // Required import schema offers must always provide a route to migration review/apply.
 assertContains(
