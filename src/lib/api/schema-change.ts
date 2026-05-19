@@ -1,4 +1,28 @@
-/** All schema/migration wire payloads must be normalized here; no downstream alias/status parsing. */
+/**
+ * Schema-change decoder contract (canonical source for API-layer normalization).
+ *
+ * Canonical status vocabulary: applied | pending | queued | blocked | dependency-missing |
+ * needs-review | failed | applying | refresh-needed.
+ *
+ * Alias boundary rule: rollout-era aliases (for example snake_case status names) are accepted
+ * only at this wire decoder boundary and must be normalized before reaching callers.
+ *
+ * Decoder-first requirement: engine APIs must decode/normalize wire payloads in this module
+ * before UI/store logic reads status, epoch, conflict, warning, or confirmation state.
+ *
+ * Failure-classification precedence: shape/contract decode runs before domain failure
+ * classification so classifiers operate on canonical statuses and fields.
+ *
+ * Migration-plan invariants carried through decoded payloads:
+ * - Status consistency: `applied` is authoritative; queued/pending/review/blocked/applying
+ *   statuses are never treated as applied.
+ * - Epoch handling: `schema_epoch` and `object_schema_epochs` are durable apply outputs;
+ *   `current_schema_epoch` + `client_schema_epoch` are stale-schema diagnostics.
+ * - Confirmation token handling: confirm tokens are opaque challenge values passed through
+ *   unchanged and never reinterpreted by frontend policy.
+ * - Apply ordering signals: `parent_id`, `series_id`, `pending_predecessor_count`, and
+ *   `apply_lease_state` remain backend-authoritative ordering/lease indicators.
+ */
 import type {
   ApiFailure,
   ApplyLeaseState,
