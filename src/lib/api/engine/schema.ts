@@ -1,4 +1,5 @@
 import type { ApiClient } from "../client";
+import { evaluateSchemaChangePolicy } from "../schema-change-policy";
 import { classifySchemaFailure } from "../failure-classifier";
 import {
   createSchemaChangeController,
@@ -51,6 +52,8 @@ import type {
   SchemaTablesResponse,
   PendingSchemaChangesResponse,
   SchemaChangeCompatibilityFields,
+  SchemaChangePolicyDecision,
+  SchemaChangeRiskBucket,
   SchemaChangeResult,
   SchemaEpochsResponse,
   SchemaEpochsQuery,
@@ -700,12 +703,47 @@ export class SchemaApi {
     return { valid: errors.length === 0, errors };
   }
 
-  validateSchemaOperationMode(input: SchemaChangeCompatibilityFields): SchemaInputValidationResult {
-    const errors: string[] = [];
-    if (input.dry_run === true && input.apply_mode != null) {
-      errors.push("dry_run and apply_mode are mutually exclusive.");
+  validateSchemaOperationMode(
+    input: SchemaChangeCompatibilityFields,
+    policy?: {
+      risk_bucket: SchemaChangeRiskBucket;
+      requires_confirmation: boolean;
     }
-    return { valid: errors.length === 0, errors };
+  ): SchemaInputValidationResult {
+    const decision = this.evaluateSchemaOperationPolicy(input, policy);
+    const errors = [...decision.reasons];
+    return { valid: decision.status !== "reject", errors };
+  }
+
+  evaluateSchemaOperationPolicy(
+    input: SchemaChangeCompatibilityFields,
+    policy?: {
+      risk_bucket: SchemaChangeRiskBucket;
+      requires_confirmation: boolean;
+    }
+  ): SchemaChangePolicyDecision {
+    if (!policy) {
+      const reasons: string[] = [];
+      if (input.dry_run === true && input.apply_mode != null) {
+        reasons.push("dry_run and apply_mode are mutually exclusive.");
+      }
+      return {
+        status: reasons.length > 0 ? "reject" : "allow",
+        reasons,
+        warnings: [],
+        requires_confirmation: false,
+      };
+    }
+
+    return evaluateSchemaChangePolicy({
+      apply_mode: input.apply_mode,
+      dry_run: input.dry_run,
+      risk_bucket: policy.risk_bucket,
+      confirmation: {
+        requires_confirmation: policy.requires_confirmation,
+        confirmed: input.confirmed === true,
+      },
+    });
   }
 
   mutationUiState(response: VisualMigrationContractResponse): SchemaMutationUiState {
