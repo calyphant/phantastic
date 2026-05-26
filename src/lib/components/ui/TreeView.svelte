@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { SvelteSet } from 'svelte/reactivity';
-  import TreeNode from '$lib/components/ui/TreeNode.svelte';
+  import { SvelteSet } from "svelte/reactivity";
+  import TreeNode from "$lib/components/ui/TreeNode.svelte";
 
   // ─── Types ────────────────────────────────────────────────────────────────
   interface ThemeTokens {
@@ -25,19 +25,18 @@
     theme: ThemeTokens;
   }
 
-  let { data, theme: T }: Props = $props();
+  let { data, theme }: Props = $props();
+  const T = $derived(theme);
 
   // ─── Collapse state ───────────────────────────────────────────────────────
   // Keyed by JSON.stringify(path) — same scheme as the graph view collapse,
   // so keyboard shortcuts could share state if needed in future.
-  let collapsedKeys = $state(new SvelteSet<string>());
+  let collapsedKeys = new SvelteSet<string>();
 
   function toggle(path: (string | number)[]) {
     const k = JSON.stringify(path);
     if (collapsedKeys.has(k)) collapsedKeys.delete(k);
     else collapsedKeys.add(k);
-    // Re-assign to trigger Svelte 5 reactivity on the Set
-    collapsedKeys = new SvelteSet(collapsedKeys);
   }
 </script>
 
@@ -72,16 +71,14 @@
 >
   {#if data === null || data === undefined}
     <span class="tree-empty">null</span>
-
-  {:else if typeof data !== 'object'}
+  {:else if typeof data !== "object"}
     <!-- Primitive root — edge case, render directly -->
     <span class="tree-primitive" style="color:{T.value}">{JSON.stringify(data)}</span>
-
   {:else}
     <!-- hideRoot=true: iterate top-level keys without a root wrapper label -->
-    {#each (Array.isArray(data) ? (data as unknown[]).map((_, i) => i) : Object.keys(data as object)) as ck (ck)}
+    {#each Array.isArray(data) ? (data as unknown[]).map((_, i) => i) : Object.keys(data as object) as ck (ck)}
       <TreeNode
-        value={(data as Record<string|number, unknown>)[ck]}
+        value={(data as Record<string | number, unknown>)[ck]}
         keyName={ck}
         path={[ck]}
         depth={0}
@@ -108,8 +105,8 @@
     padding: 12px 16px;
     box-sizing: border-box;
     font-family:
-      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-      'Liberation Mono', 'Courier New', monospace;
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+      monospace;
     font-size: 13px;
     font-weight: 500;
     line-height: 1.65;
@@ -118,9 +115,17 @@
     scrollbar-color: var(--tree-div) transparent;
   }
 
-  .tree-root::-webkit-scrollbar       { width: 6px; height: 6px; }
-  .tree-root::-webkit-scrollbar-track { background: transparent; }
-  .tree-root::-webkit-scrollbar-thumb { background: var(--tree-div); border-radius: 3px; }
+  .tree-root::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .tree-root::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .tree-root::-webkit-scrollbar-thumb {
+    background: var(--tree-div);
+    border-radius: 3px;
+  }
 
   .tree-empty,
   .tree-primitive {

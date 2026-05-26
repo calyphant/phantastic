@@ -278,7 +278,7 @@
   }
 
   // DOM-based text measurement with cache (mirrors calculateNodeSize.ts)
-  const sizeCache = new Map<string, { width: number; height: number }>();
+  const sizeCache = new SvelteMap<string, { width: number; height: number }>();
 
   function measureNodeSize(text: string | [string, string][], single = false): { width: number; height: number } {
     const cacheKey = `${JSON.stringify(text)}-${single}`;
@@ -485,7 +485,7 @@
     };
 
     const result = await (elk as { layout: (g: ElkNode) => Promise<ElkNode> }).layout(graph);
-    const posMap = new Map<string, { x: number; y: number }>();
+    const posMap = new SvelteMap<string, { x: number; y: number }>();
     for (const child of result.children ?? []) posMap.set(child.id, { x: child.x ?? 0, y: child.y ?? 0 });
 
     nodes = ns.map(n => { const pos = posMap.get(n.id); return pos ? { ...n, ...pos } : n; });
@@ -827,8 +827,8 @@
         <div class="tb-menu">
           <button class="tb-menu-btn">Tools <span class="chevron">▾</span></button>
           <div class="tb-dropdown">
-            <button class="tb-drop-item" onclick={() => { try { jsonInput = JSON.stringify(JSON.parse(jsonInput), null, 2); } catch{} }}>Format JSON</button>
-            <button class="tb-drop-item" onclick={() => { try { jsonInput = JSON.stringify(JSON.parse(jsonInput)); } catch{} }}>Minify JSON</button>
+            <button class="tb-drop-item" onclick={() => { try { jsonInput = JSON.stringify(JSON.parse(jsonInput), null, 2); } catch(e){ void e; } }}>Format JSON</button>
+            <button class="tb-drop-item" onclick={() => { try { jsonInput = JSON.stringify(JSON.parse(jsonInput)); } catch(e){ void e; } }}>Minify JSON</button>
           </div>
         </div>
       </div>
@@ -904,7 +904,7 @@
               {fileFormat.toUpperCase()} <span class="chevron">▾</span>
             </button>
             <div class="format-dropdown">
-              {#each ['json','yaml','xml','csv'] as fmt}
+              {#each ['json','yaml','xml','csv'] as fmt (fmt)}
                 <button class="format-item" class:active={fileFormat === fmt} onclick={() => fileFormat = fmt as FileFormat}>{fmt.toUpperCase()}</button>
               {/each}
             </div>
@@ -987,6 +987,7 @@
                     stroke-linejoin="round"
                     marker-end={hov ? 'url(#arr-h)' : 'url(#arr)'}
                     style="cursor:pointer;transition:stroke 120ms ease,stroke-width 120ms ease;"
+                    role="presentation"
                     onmouseenter={() => hoveredEdge = ee.id}
                     onmouseleave={() => hoveredEdge = null}
                   />
@@ -1053,10 +1054,10 @@
                         >
                           {#if isContainer && rowPath}
                             <!-- svelte-ignore a11y_click_events_have_key_events -->
-                            <!-- svelte-ignore a11y_no_static_element_interactions -->
                             <span
                               class="collapse-btn"
                               data-collapse-path={JSON.stringify(rowPath)}
+                              tabindex="0"
                               onclick={(e) => { e.stopPropagation(); toggleCollapse(rowPath!); }}
                               title={rowIsCollapsed ? 'Expand' : 'Collapse'}
                               role="button"
@@ -1215,7 +1216,7 @@
         <!-- Tree view -->
         <div class="tree-wrap" style="background:{T.bg};color:{T.text};">
           {#if parsedJson !== null}
-            <TreeView data={parsedJson} {darkMode} {T} />
+            <TreeView data={parsedJson} theme={T} />
           {/if}
         </div>
       {/if}
@@ -1229,8 +1230,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="modal-overlay" onclick={() => modalOpen = false}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="modal" onclick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+    <div class="modal" tabindex="-1" onclick={e => e.stopPropagation()} role="dialog" aria-modal="true">
       <div class="modal-header">
         <strong class="modal-title">Node Content</strong>
         <button class="modal-close" onclick={() => modalOpen = false} aria-label="Close modal">×</button>
@@ -1273,18 +1273,18 @@
       </div>
       <div class="modal-section" style="display:flex;flex-direction:column;gap:12px;">
         <div>
-          <label style="font-size:11px;opacity:0.6;display:block;margin-bottom:4px;">File Name</label>
-          <input class="dl-input" bind:value={downloadFilename} />
+          <label for="dl-filename" style="font-size:11px;opacity:0.6;display:block;margin-bottom:4px;">File Name</label>
+          <input id="dl-filename" class="dl-input" bind:value={downloadFilename} />
         </div>
         <div style="display:flex;gap:4px;">
-          {#each ['png','jpeg','svg'] as fmt}
+          {#each ['png','jpeg','svg'] as fmt (fmt)}
             <button class="fmt-seg" class:active={downloadFmt === fmt} onclick={() => downloadFmt = fmt as 'png'|'jpeg'|'svg'}>{fmt.toUpperCase()}</button>
           {/each}
         </div>
         <div>
-          <label style="font-size:11px;opacity:0.6;display:block;margin-bottom:4px;">Background Color</label>
+          <label for="dl-bg" style="font-size:11px;opacity:0.6;display:block;margin-bottom:4px;">Background Color</label>
           <div style="display:flex;align-items:center;gap:8px;">
-            <input type="color" bind:value={downloadBg} style="width:36px;height:36px;border:none;background:none;cursor:pointer;padding:0;" />
+            <input id="dl-bg" type="color" bind:value={downloadBg} style="width:36px;height:36px;border:none;background:none;cursor:pointer;padding:0;" />
             <input class="dl-input" bind:value={downloadBg} style="font-size:12px;" />
           </div>
         </div>
