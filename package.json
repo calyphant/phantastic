@@ -67,6 +67,7 @@
     "@sentry/sveltekit": "^10.45.0",
     "@tanstack/svelte-virtual": "^3.13.23",
     "class-variance-authority": "^0.7.1",
+    "elkjs": "^0.11.1",
     "lucide-react": "^1.8.0",
     "lucide-svelte": "^1.0.1",
     "radix-ui": "^1.4.3",
