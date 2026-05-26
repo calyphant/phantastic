@@ -68,6 +68,8 @@
     "@tanstack/svelte-virtual": "^3.13.23",
     "class-variance-authority": "^0.7.1",
     "elkjs": "^0.11.1",
+    "html-to-image": "^1.11.13",
+    "jsonc-parser": "^3.3.1",
     "lucide-react": "^1.8.0",
     "lucide-svelte": "^1.0.1",
     "radix-ui": "^1.4.3",
