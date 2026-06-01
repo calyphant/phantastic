@@ -570,6 +570,11 @@
   function zoomOut() { if (containerEl) zoomAt(containerEl.clientWidth / 2, containerEl.clientHeight / 2, -1); }
 
   function onWheel(e: WheelEvent) {
+    // Only intercept scroll events when zoom-on-scroll is enabled OR when the
+    // browser signals a pinch-to-zoom gesture (ctrlKey is set by all major
+    // browsers for trackpad pinch). Otherwise let the event bubble naturally
+    // so the page can still scroll when gesturesEnabled is off.
+    if (!gesturesEnabled && !e.ctrlKey) return;
     e.preventDefault();
     const rect = containerEl!.getBoundingClientRect();
     zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1 : -1);
@@ -596,6 +601,9 @@
     if (collapsed.has(key)) collapsed.delete(key);
     else collapsed.add(key);
     collapsed = new SvelteSet(collapsed);
+    // Show spinner immediately — before the 60ms debounce inside runLayout() fires.
+    loading = true;
+    void runLayout();
   }
 
   function isCollapsed(path: (string | number)[]): boolean {
@@ -665,10 +673,26 @@
   });
 
   // ─── Mount ────────────────────────────────────────────────────────────────
-  onMount(async () => {
-    const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
-    elk = new ELK();
-    await rebuild();
+  onMount(() => {
+    // ResizeObserver is created synchronously so its cleanup can be returned
+    // directly. onMount's type only allows a sync cleanup or Promise<never> —
+    // an async callback that returns a cleanup function doesn't satisfy it.
+    const ro = new ResizeObserver(() => {
+      if (nodes.length > 0 && !loading) fitView();
+    });
+    if (containerEl) ro.observe(containerEl);
+
+    // ELK and the initial rebuild are async; fire them as a void IIFE so the
+    // outer onMount callback stays synchronous.
+    void (async () => {
+      const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
+      elk = new ELK();
+      await rebuild();
+    })();
+
+    return () => {
+      ro.disconnect();
+    };
   });
 
   // ─── Node modal ───────────────────────────────────────────────────────────
@@ -1101,7 +1125,8 @@
           {/if}
 
           <!-- Secure badge (bottom right, mirrors SecureInfo.tsx) -->
-          <div class="secure-badge" title="Your data is processed locally on your device.">
+          <!-- Tooltip is rendered via the .secure-badge::after pseudo-element; no JS needed. -->
+          <div class="secure-badge">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:#0ca678"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
           </div>
 
@@ -1282,11 +1307,27 @@
           {/each}
         </div>
         <div>
-          <label for="dl-bg" style="font-size:11px;opacity:0.6;display:block;margin-bottom:4px;">Background Color</label>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <input id="dl-bg" type="color" bind:value={downloadBg} style="width:36px;height:36px;border:none;background:none;cursor:pointer;padding:0;" />
-            <input class="dl-input" bind:value={downloadBg} style="font-size:12px;" />
+          <label for="dl-bg-input" style="font-size:11px;opacity:0.6;display:block;margin-bottom:4px;">Background Color</label>
+          <!-- Preset swatches — clicking sets downloadBg immediately. -->
+          <div class="swatch-grid">
+            {#each ['#B80000','#DB3E00','#FCCB00','#008B02','#006B76','#1273DE','#004DCF','#5300EB','#EB9694','#FAD0C3','#FEF3BD','#C1E1C5','#BEDADC','#C4DEF6','#BED3F3','#D4C4FB','transparent'] as sw (sw)}
+              <button
+                class="swatch-btn"
+                class:swatch-selected={downloadBg === sw}
+                style="background:{sw === 'transparent' ? 'transparent' : sw};"
+                onclick={() => downloadBg = sw}
+                title={sw}
+                aria-label={sw}
+              >
+                {#if sw === 'transparent'}
+                  <!-- Checkerboard pattern rendered via CSS to indicate transparency. -->
+                  <span class="swatch-transparent"></span>
+                {/if}
+              </button>
+            {/each}
           </div>
+          <!-- Allow the user to also type an arbitrary CSS color string. -->
+          <input id="dl-bg-input" class="dl-input" bind:value={downloadBg} style="font-size:12px;" placeholder="e.g. #FFFFFF or transparent" />
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;">
           <button class="dl-btn" onclick={exportImage}>
@@ -1632,7 +1673,31 @@
     justify-content: center;
     cursor: default;
     backdrop-filter: blur(12px);
+    /* Required for the absolutely-positioned tooltip pseudo-element. */
+    isolation: isolate;
   }
+
+  /* CSS-only tooltip — no JS required. */
+  .secure-badge::after {
+    content: 'Your data is processed locally on your device.';
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    white-space: nowrap;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-weight: 400;
+    padding: 4px 10px;
+    border-radius: 6px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 120ms ease;
+    z-index: 10;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+  }
+  .secure-badge:hover::after { opacity: 1; }
 
   /* ── Floating bottom toolbar ── */
   .float-toolbar {
@@ -1964,4 +2029,42 @@
     transition: background 120ms ease;
   }
   .dl-btn:hover { background: #099268; }
+
+  /* ── Download modal swatch grid ── */
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .swatch-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    position: relative;
+    transition: border-color 100ms ease, transform 100ms ease;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
+  }
+  .swatch-btn:hover { transform: scale(1.15); }
+  .swatch-btn.swatch-selected { border-color: #3b82f6; }
+
+  /* Checkerboard overlay for the transparent swatch. */
+  .swatch-transparent {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 2px;
+    background-image:
+      linear-gradient(45deg, #888 25%, transparent 25%),
+      linear-gradient(-45deg, #888 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #888 75%),
+      linear-gradient(-45deg, transparent 75%, #888 75%);
+    background-size: 6px 6px;
+    background-position: 0 0, 0 3px, 3px -3px, -3px 0;
+    opacity: 0.45;
+  }
 </style>
