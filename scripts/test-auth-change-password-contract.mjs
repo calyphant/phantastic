@@ -65,7 +65,7 @@ assert.match(cookies, /return readAuthCookie\(ACCESS_COOKIE\)/);
 
 assert.match(
   profilePage,
-  /import \{ persistAuthTokens, readAccessToken \} from "\$lib\/utils\/auth-cookies"/
+  /import \{ clearAuthTokens, persistAuthTokens, readAccessToken \} from "\$lib\/utils\/auth-cookies"/
 );
 assert.match(
   profilePage,
@@ -75,6 +75,21 @@ assert.match(
   profilePage,
   /changePassword\(\n\s+\{ old_password: currentPwd, new_password: newPwd \},\n\s+readAccessToken\(\)/
 );
+assert.match(
+  profilePage,
+  /import PasswordInput from "\$lib\/components\/ui\/PasswordInput\.svelte"/
+);
+assert.match(
+  profilePage,
+  /import PasswordGenerator from "\$lib\/components\/ui\/PasswordGenerator\.svelte"/
+);
+assert.match(profilePage, /<PasswordInput\n\s+bind:value=\{currentPwd\}/);
+assert.match(profilePage, /<PasswordInput\n\s+bind:value=\{newPwd\}/);
+assert.match(profilePage, /<PasswordInput\n\s+bind:value=\{confirmPwd\}/);
+assert.match(profilePage, /showStrength/);
+assert.match(profilePage, /<PasswordGenerator onapply=\{applyGeneratedPassword\}/);
+assert.match(profilePage, /function applyGeneratedPassword\(password: string\)/);
+assert.match(profilePage, /if \(changingPassword\) return/);
 assert.match(profilePage, /classifyChangePasswordFailure\(result\)/);
 assert.match(profilePage, /failureType === "invalid_current_password"/);
 assert.match(profilePage, /failureType === "password_reused"/);
@@ -84,6 +99,9 @@ assert.match(profilePage, /persistAuthTokens\(result\.data\)/);
 assert.match(profilePage, /Password changed\. We replaced your stored tokens/);
 assert.match(profilePage, /security email may arrive shortly/);
 assert.doesNotMatch(profilePage, /forgot password<\/a\s*>\s*flow/);
+assert.doesNotMatch(profilePage, /id="current-pwd"\n\s+type="password"/);
+assert.doesNotMatch(profilePage, /id="new-pwd"\n\s+type="password"/);
+assert.doesNotMatch(profilePage, /id="confirm-pwd"\n\s+type="password"/);
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);

@@ -2,8 +2,11 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
+  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
+  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
   import { toast } from "$lib/stores/toast.svelte";
-  import { persistAuthTokens, readAccessToken } from "$lib/utils/auth-cookies";
+  import { clearAuthTokens, persistAuthTokens, readAccessToken } from "$lib/utils/auth-cookies";
 
   const user = $derived($page.data?.user);
   const api = createCalyphantApi();
@@ -20,6 +23,11 @@
   let emailChangeErrors = $state({ email: "", password: "", form: "" });
   let requestingEmailChange = $state(false);
   let emailChangeRequested = $state(false);
+  let emailChangeConfirmState = $state<
+    "idle" | "confirming" | "success" | "invalid" | "rate_limited" | "unavailable" | "error"
+  >("idle");
+  let emailChangeConfirmMessage = $state("");
+  let handledEmailChangeToken = "";
 
   // Delete account
   let showDeleteConfirm = $state(false);
@@ -48,6 +56,27 @@
         avatarUrl = result.data.avatar_url ?? "";
       })
       .catch(() => {});
+  });
+
+  const emailChangeToken = $derived.by(() => $page.url.searchParams.get("token")?.trim() ?? "");
+
+  $effect(() => {
+    const token = emailChangeToken;
+    if (!token || token === handledEmailChangeToken) return;
+
+    handledEmailChangeToken = token;
+    showEmailSection = true;
+    emailChangeRequested = false;
+    emailChangeErrors = { email: "", password: "", form: "" };
+    emailChangeConfirmState = "confirming";
+    emailChangeConfirmMessage = "";
+
+    let active = true;
+    confirmEmailChange(token, () => active);
+
+    return () => {
+      active = false;
+    };
   });
 
   const initials = $derived(() => {
@@ -102,6 +131,54 @@
       errors.form = "Network error. Check your connection.";
     } finally {
       loading = false;
+    }
+  }
+
+  async function confirmEmailChange(token: string, isActive: () => boolean) {
+    const validation = api.iam.auth.validateChangeEmailConfirmInput({ token });
+    if (!validation.valid) {
+      emailChangeConfirmState = "invalid";
+      emailChangeConfirmMessage = "This email-change link is missing or malformed.";
+      return;
+    }
+
+    try {
+      const result = await api.iam.auth.confirmEmailChange({ token });
+      if (!isActive()) return;
+
+      if (result.ok) {
+        clearAuthTokens();
+        emailChangeConfirmState = "success";
+        emailChangeConfirmMessage =
+          "Your email was changed. Existing sessions were invalidated, so sign in again when you leave this page.";
+        newEmail = "";
+        emailChangePwd = "";
+        toast.success(
+          "Email changed",
+          "Sign in again with your new email address when you're ready."
+        );
+        return;
+      }
+
+      const failureType = api.iam.auth.classifyChangeEmailConfirmFailure(result);
+      if (failureType === "token_invalid_or_expired" || failureType === "validation") {
+        emailChangeConfirmState = "invalid";
+        emailChangeConfirmMessage =
+          "This email-change link is expired, already used, stale, or no longer available.";
+      } else if (failureType === "rate_limited") {
+        emailChangeConfirmState = "rate_limited";
+        emailChangeConfirmMessage = "Too many confirmation attempts. Wait a moment and try again.";
+      } else if (failureType === "temporarily_unavailable") {
+        emailChangeConfirmState = "unavailable";
+        emailChangeConfirmMessage = "Email-change confirmation is temporarily unavailable.";
+      } else {
+        emailChangeConfirmState = "error";
+        emailChangeConfirmMessage = result.error.error ?? "Could not confirm the email change.";
+      }
+    } catch {
+      if (!isActive()) return;
+      emailChangeConfirmState = "error";
+      emailChangeConfirmMessage = "Network error. Check your connection and try again.";
     }
   }
 
@@ -163,7 +240,16 @@
     }
   }
 
+  function applyGeneratedPassword(password: string) {
+    newPwd = password;
+    confirmPwd = password;
+    pwdErrors = { ...pwdErrors, new: "", confirm: "", form: "" };
+    passwordChanged = false;
+  }
+
   async function changePassword() {
+    if (changingPassword) return;
+
     pwdErrors = { current: "", new: "", confirm: "", form: "" };
     passwordChanged = false;
 
@@ -338,6 +424,8 @@
               showEmailSection = !showEmailSection;
               emailChangeRequested = false;
               emailChangeErrors = { email: "", password: "", form: "" };
+              emailChangeConfirmState = "idle";
+              emailChangeConfirmMessage = "";
             }}
           >
             {showEmailSection ? "Cancel email change" : "Change email"}
@@ -347,18 +435,35 @@
 
       {#if showEmailSection}
         <div class="email-change-form animate-fade-in">
-          <div class="form-row">
-            <div class="form-field">
-              <label for="new-email" class="field-label">New email address</label>
-              <input
-                id="new-email"
-                type="email"
-                bind:value={newEmail}
-                class="field-input {emailChangeErrors.email ? 'field-input--error' : ''}"
-                autocomplete="email"
-              />
-              {#if emailChangeErrors.email}<p class="field-error">{emailChangeErrors.email}</p>{/if}
+          {#if emailChangeConfirmState !== "idle"}
+            <div
+              class:form-success-banner={emailChangeConfirmState === "success"}
+              class:form-error-banner={emailChangeConfirmState !== "success"}
+              role={emailChangeConfirmState === "success" ? "status" : "alert"}
+            >
+              {#if emailChangeConfirmState === "confirming"}
+                <span class="spinner spinner--inline"></span>
+                Confirming your email change…
+              {:else}
+                {emailChangeConfirmMessage}
+              {/if}
             </div>
+            {#if emailChangeConfirmState === "success"}
+              <a href="/login" class="btn-outline-sm btn-outline-sm--inline"
+                >Sign in with new email</a
+              >
+            {/if}
+          {/if}
+
+          <div class="form-row">
+            <EmailInput
+              bind:value={newEmail}
+              error={emailChangeErrors.email}
+              label="New email address"
+              name="new-email"
+              autocomplete="email"
+              disabled={requestingEmailChange || emailChangeConfirmState === "confirming"}
+            />
             <div class="form-field">
               <label for="email-change-password" class="field-label">Current password</label>
               <input
@@ -367,6 +472,7 @@
                 bind:value={emailChangePwd}
                 class="field-input {emailChangeErrors.password ? 'field-input--error' : ''}"
                 autocomplete="current-password"
+                disabled={requestingEmailChange || emailChangeConfirmState === "confirming"}
               />
               {#if emailChangeErrors.password}<p class="field-error">
                   {emailChangeErrors.password}
@@ -386,7 +492,11 @@
             The response is intentionally generic and does not reveal whether another account owns
             the new email.
           </p>
-          <button class="btn-save" onclick={requestEmailChange} disabled={requestingEmailChange}>
+          <button
+            class="btn-save"
+            onclick={requestEmailChange}
+            disabled={requestingEmailChange || emailChangeConfirmState === "confirming"}
+          >
             {#if requestingEmailChange}<span class="spinner"></span>{/if}
             {requestingEmailChange ? "Sending…" : "Send confirmation link"}
           </button>
@@ -435,47 +545,48 @@
             numbers, and symbols.
           </p>
         </div>
-        <button class="btn-outline-sm" onclick={() => (showPasswordSection = !showPasswordSection)}>
+        <button
+          class="btn-outline-sm"
+          onclick={() => (showPasswordSection = !showPasswordSection)}
+          disabled={changingPassword}
+        >
           {showPasswordSection ? "Cancel" : "Change password"}
         </button>
       </div>
 
       {#if showPasswordSection}
         <div class="pwd-form animate-fade-in">
-          <div class="form-field">
-            <label for="current-pwd" class="field-label">Current password</label>
-            <input
-              id="current-pwd"
-              type="password"
-              bind:value={currentPwd}
-              class="field-input"
-              autocomplete="current-password"
-            />
-            {#if pwdErrors.current}<p class="field-error">{pwdErrors.current}</p>{/if}
-          </div>
+          <PasswordInput
+            bind:value={currentPwd}
+            name="current-pwd"
+            label="Current password"
+            autocomplete="current-password"
+            error={pwdErrors.current}
+            disabled={changingPassword}
+          />
           <div class="form-row">
-            <div class="form-field">
-              <label for="new-pwd" class="field-label">New password</label>
-              <input
-                id="new-pwd"
-                type="password"
+            <div class="password-field-stack">
+              <PasswordInput
                 bind:value={newPwd}
-                class="field-input"
+                name="new-pwd"
+                label="New password"
                 autocomplete="new-password"
+                showStrength
+                error={pwdErrors.new}
+                disabled={changingPassword}
               />
-              {#if pwdErrors.new}<p class="field-error">{pwdErrors.new}</p>{/if}
+              {#if !changingPassword}
+                <PasswordGenerator onapply={applyGeneratedPassword} />
+              {/if}
             </div>
-            <div class="form-field">
-              <label for="confirm-pwd" class="field-label">Confirm new password</label>
-              <input
-                id="confirm-pwd"
-                type="password"
-                bind:value={confirmPwd}
-                class="field-input"
-                autocomplete="new-password"
-              />
-              {#if pwdErrors.confirm}<p class="field-error">{pwdErrors.confirm}</p>{/if}
-            </div>
+            <PasswordInput
+              bind:value={confirmPwd}
+              name="confirm-pwd"
+              label="Confirm new password"
+              autocomplete="new-password"
+              error={pwdErrors.confirm}
+              disabled={changingPassword}
+            />
           </div>
           {#if pwdErrors.form}
             <div class="form-error-banner">{pwdErrors.form}</div>
@@ -814,6 +925,13 @@
     color: var(--success);
   }
 
+  .form-success-banner,
+  .form-error-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   .form-error-banner {
     padding: 0.625rem 0.875rem;
     background: var(--error-subtle);
@@ -859,6 +977,12 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
+  }
+
+  .password-field-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
   }
 
   /* Danger */
@@ -954,9 +1078,14 @@
     flex-shrink: 0;
   }
 
-  .btn-outline-sm:hover {
+  .btn-outline-sm:hover:not(:disabled) {
     border-color: var(--border-strong);
     color: var(--text-primary);
+  }
+
+  .btn-outline-sm:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   .btn-danger-outline {
@@ -1009,6 +1138,11 @@
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
+  }
+
+  .spinner--inline {
+    border-color: color-mix(in srgb, var(--error) 25%, transparent);
+    border-top-color: var(--error);
   }
 
   @keyframes spin {
