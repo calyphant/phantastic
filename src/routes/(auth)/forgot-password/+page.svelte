@@ -1,39 +1,82 @@
 <!-- src/routes/(auth)/forgot-password/+page.svelte -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
   import { toast } from "$lib/stores/toast.svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
+  const FORGOT_PASSWORD_COOLDOWN_SECONDS = 60;
 
   let email = $state("");
+  let submittedEmail = $state("");
   let loading = $state(false);
   let done = $state(false);
   let error = $state("");
+  let cooldownRemaining = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+  function clearCooldown() {
+    if (cooldownTimer) {
+      clearInterval(cooldownTimer);
+      cooldownTimer = null;
+    }
+  }
+
+  function startCooldown() {
+    clearCooldown();
+    cooldownRemaining = FORGOT_PASSWORD_COOLDOWN_SECONDS;
+    cooldownTimer = setInterval(() => {
+      cooldownRemaining -= 1;
+      if (cooldownRemaining <= 0) {
+        cooldownRemaining = 0;
+        clearCooldown();
+      }
+    }, 1000);
+  }
+
+  onDestroy(clearCooldown);
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     error = "";
 
-    const validation = api.iam.auth.validateEmail(email.trim());
+    if (cooldownRemaining > 0) {
+      error = `Please wait ${cooldownRemaining}s before requesting another reset link.`;
+      return;
+    }
+
+    const normalizedEmail = email.trim();
+    const validation = api.iam.auth.validateForgotPasswordInput({ email: normalizedEmail });
     if (!validation.valid) {
-      error = "That doesn't look like a valid email.";
+      error = "Enter a valid email address under 255 characters.";
       return;
     }
 
     loading = true;
     try {
-      const result = await api.iam.auth.forgotPassword(email.trim());
+      const result = await api.iam.auth.forgotPassword({ email: normalizedEmail });
       if (!result.ok) {
-        const failureType = api.iam.auth.classifyFailure(result);
-        error =
-          failureType === "rate_limited"
-            ? "Too many attempts. Please wait a moment and try again."
-            : (result.error.error ?? "Couldn't send the email. Check your connection and try again.");
+        const failureType = api.iam.auth.classifyForgotPasswordFailure(result);
+        if (failureType === "rate_limited") {
+          error = "Too many password reset requests. Please wait and try again.";
+          startCooldown();
+        } else if (failureType === "temporarily_unavailable") {
+          error = "Password reset is temporarily unavailable. Please try again shortly.";
+        } else if (failureType === "validation") {
+          error = "Enter a valid email address under 255 characters.";
+        } else {
+          error =
+            result.error.error ?? "Couldn't send the email. Check your connection and try again.";
+        }
         toast.error("Couldn't send reset link", error);
         return;
       }
+
+      submittedEmail = normalizedEmail;
       done = true;
+      startCooldown();
+      toast.success("Check your email", "If an account exists, reset instructions were sent.");
     } catch {
       error = "Couldn't send the email. Check your connection and try again.";
     } finally {
@@ -64,26 +107,28 @@
       </div>
       <h1 class="state__title">Check your email</h1>
       <p class="state__body">
-        If <strong class="em">{email}</strong> has an account, you'll get a reset link shortly. It expires
-        in 15 minutes.
+        If an account exists for <strong class="em">{submittedEmail}</strong>, password reset
+        instructions have been sent.
       </p>
       <div class="state__tips">
-        <p>No email?</p>
+        <p>Use the newest email</p>
         <ul>
-          <li>Check your spam or junk folder</li>
-          <li>Make sure you used the right email</li>
-          <li>Wait a minute and try again</li>
+          <li>Older reset links may stop working after a newer request.</li>
+          <li>Check spam or junk folders if the message is delayed.</li>
+          <li>This page never confirms whether an account exists.</li>
         </ul>
       </div>
       <button
         type="button"
         class="btn-ghost-small"
+        disabled={cooldownRemaining > 0}
         onclick={() => {
           done = false;
           email = "";
+          error = "";
         }}
       >
-        Try a different email
+        {cooldownRemaining > 0 ? `Try again in ${cooldownRemaining}s` : "Try a different email"}
       </button>
       <a href="/login" class="btn-ghost">Back to sign in</a>
     </div>
@@ -104,8 +149,7 @@
       </div>
       <h1 class="card__title">Reset your password</h1>
       <p class="card__sub">
-        Tell us your email and we'll send you a link to reset your password. It's quick — takes less
-        than a minute.
+        Enter your email and we'll send reset instructions if the account can receive them.
       </p>
     </div>
 
@@ -115,17 +159,25 @@
         {error}
         label="Your email address"
         placeholder="the one you signed up with"
+        disabled={loading || cooldownRemaining > 0}
       />
 
-      <button type="submit" class="btn-primary" disabled={loading}>
+      <button type="submit" class="btn-primary" disabled={loading || cooldownRemaining > 0}>
         {#if loading}
           <span class="spinner"></span>
           Sending reset link…
+        {:else if cooldownRemaining > 0}
+          Try again in {cooldownRemaining}s
         {:else}
           Send reset link
         {/if}
       </button>
     </form>
+
+    <p class="privacy-note">
+      We always show the same response, so this form does not reveal whether an email has an
+      account.
+    </p>
 
     <p class="card__switch">
       Remember it now?
@@ -133,6 +185,7 @@
     </p>
   {/if}
 </div>
+
 <style>
   .card {
     width: 100%;
@@ -198,11 +251,19 @@
     color: var(--color-text-primary);
     margin: 0;
   }
-  .card__sub {
+  .card__sub,
+  .privacy-note {
     font-size: 0.875rem;
     color: var(--color-text-secondary);
     margin: 0;
     line-height: 1.55;
+  }
+  .privacy-note {
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface-raised);
+    text-align: left;
   }
 
   .state {
@@ -259,93 +320,84 @@
   }
 
   .form {
+    width: 100%;
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    width: 100%;
-    text-align: left;
   }
-
-  .btn-primary {
-    width: 100%;
-    display: flex;
+  .btn-primary,
+  .btn-ghost,
+  .btn-ghost-small {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 0.75rem 1rem;
-    background: var(--color-accent);
-    color: #fff;
-    font-family: var(--font-body);
-    font-size: 0.9375rem;
+    border-radius: 10px;
     font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
+    text-decoration: none;
     transition:
-      background 0.15s,
-      transform 0.12s;
-    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+      transform 0.15s ease,
+      background 0.15s ease,
+      border-color 0.15s ease,
+      opacity 0.15s ease;
   }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+  .btn-primary {
+    width: 100%;
+    min-height: 44px;
+    border: none;
+    background: var(--brand);
+    color: white;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+  .btn-primary:hover:not(:disabled),
+  .btn-ghost-small:hover:not(:disabled) {
     transform: translateY(-1px);
   }
-  .btn-primary:disabled {
-    opacity: 0.65;
+  .btn-primary:disabled,
+  .btn-ghost-small:disabled {
+    opacity: 0.6;
     cursor: not-allowed;
   }
-
+  .btn-ghost {
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+  }
+  .btn-ghost:hover {
+    color: var(--color-text-primary);
+  }
+  .btn-ghost-small {
+    background: transparent;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-secondary);
+    min-height: 40px;
+    padding: 0 1rem;
+    cursor: pointer;
+  }
   .spinner {
     width: 16px;
     height: 16px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: #fff;
     border-radius: 50%;
-    animation: spin 0.7s linear infinite;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: white;
+    animation: spin 0.8s linear infinite;
+    margin-right: 0.5rem;
   }
   @keyframes spin {
     to {
       transform: rotate(360deg);
     }
   }
-
-  .btn-ghost-small {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 0.8125rem;
-    color: var(--color-accent);
-    font-weight: 500;
-    padding: 0;
-    transition: color 0.15s;
-    font-family: var(--font-body);
-  }
-  .btn-ghost-small:hover {
-    color: var(--color-accent-hover);
-  }
-
-  .btn-ghost {
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    text-decoration: none;
-    transition: color 0.15s;
-  }
-  .btn-ghost:hover {
-    color: var(--color-text-primary);
-  }
-
   .card__switch {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     color: var(--color-text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
-    margin-left: 4px;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    text-decoration: underline;
   }
 </style>

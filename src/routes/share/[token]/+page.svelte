@@ -4,12 +4,18 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { clearAuthTokens, persistAuthTokens, readRefreshToken } from "$lib/utils/auth-cookies";
 
   const token = $derived($page.params.token);
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
-  type State = "loading" | "success" | "invalid" | "expired" | "auth_required";
+  type State =
+    | "loading"
+    | "success"
+    | "invalid"
+    | "expired"
+    | "auth_required"
+    | "workspace_required";
 
   let viewState = $state<State>("loading");
   let workspaceSlug = $state<string | null>(null);
@@ -23,27 +29,44 @@
       return;
     }
 
-    // Try to accept the share link
     try {
       const acceptResult = await api.iam.teams.acceptInvite(token);
 
       if (acceptResult.ok) {
         const data = acceptResult.data as { workspace_id: string; workspace_name?: string };
-        workspaceSlug = data.workspace_id; // We'll redirect with this
+        workspaceSlug = data.workspace_id;
         workspaceName = data.workspace_name || null;
         viewState = "success";
 
-        // Refresh token with new workspace context
+        const refreshToken = readRefreshToken();
+        if (!refreshToken) {
+          clearAuthTokens();
+          viewState = "auth_required";
+          return;
+        }
+
         const refreshResult = await api.iam.auth.refresh({
-          refresh_token: null,
+          refresh_token: refreshToken,
           workspace_id: data.workspace_id,
         });
 
         if (refreshResult.ok) {
           persistAuthTokens(refreshResult.data);
+          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
+          return;
         }
 
-        setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
+        const refreshFailure = api.iam.auth.classifyRefreshFailure(refreshResult);
+        if (refreshFailure === "session_invalid" || refreshFailure === "invalid_token_type") {
+          clearAuthTokens();
+          viewState = "auth_required";
+        } else if (refreshFailure === "workspace_forbidden") {
+          viewState = "workspace_required";
+          error = "Choose an available workspace before opening this invite.";
+        } else {
+          viewState = "invalid";
+          error = refreshResult.error.error ?? "Could not enter this workspace.";
+        }
       } else if (acceptResult.meta.status === 401) {
         viewState = "auth_required";
       } else {
@@ -110,6 +133,26 @@
         <div class="progress-bar">
           <div class="progress-bar__fill"></div>
         </div>
+      </div>
+    {:else if viewState === "workspace_required"}
+      <div class="state">
+        <div class="icon-circle icon-circle--warn">
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+          </svg>
+        </div>
+        <h1 class="state__title">Choose a workspace</h1>
+        <p class="state__body">{error}</p>
+        <a href="/workspaces" class="btn-primary">View workspaces</a>
       </div>
     {:else if viewState === "auth_required"}
       <div class="state">
@@ -205,6 +248,7 @@
     </div>
   </div>
 </div>
+
 <style>
   .shell {
     min-height: 100dvh;

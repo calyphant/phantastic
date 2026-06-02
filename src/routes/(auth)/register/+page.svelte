@@ -1,6 +1,5 @@
 <!-- src/routes/(auth)/register/+page.svelte -->
 <script lang="ts">
-  import { goto } from "$app/navigation";
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
@@ -9,9 +8,9 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { AuthRegisterRequest } from "$lib/api/types";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
-  // Silent plan capture from ?plan= param
+  // Plan changes copy only; POST /register does not accept a plan field.
   const plan = $derived($page.url.searchParams.get("plan") ?? null);
 
   let name = $state("");
@@ -47,7 +46,6 @@
       full_name: name.trim(),
       email: email.trim(),
       password,
-      ...(plan ? { plan } : {}),
     });
     if (!authValidation.valid) {
       if (authValidation.errors.some((entry) => entry.includes("email"))) {
@@ -77,7 +75,6 @@
         email: email.trim(),
         password,
       };
-      if (plan) body.plan = plan;
 
       const result = await api.iam.auth.register(body);
       if (result.ok && result.meta.status === 202) {
@@ -87,14 +84,14 @@
       }
 
       if (!result.ok) {
-        if (result.meta.status === 409) {
-          errors.email = "That email is already registered. Try signing in.";
-          toast.error("Email already registered", "Taking you to sign in...");
-          setTimeout(() => goto("/login"), 2500);
-        } else {
-          errors.form = result.error.error ?? "Something went wrong. Try again.";
-          toast.error("Registration failed", errors.form);
-        }
+        const failureType = api.iam.auth.classifyRegisterFailure(result);
+        errors.form =
+          failureType === "rate_limited"
+            ? "Too many attempts. Please wait a moment and try again."
+            : failureType === "temporarily_unavailable"
+              ? "Registration is temporarily unavailable. Please try again shortly."
+              : (result.error.error ?? "Something went wrong. Try again.");
+        toast.error("Registration failed", errors.form);
         return;
       }
 
@@ -247,6 +244,7 @@
     </p>
   </div>
 {/if}
+
 <style>
   .card {
     width: 100%;

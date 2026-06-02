@@ -1,25 +1,45 @@
 <!-- src/routes/(auth)/resend-verification/+page.svelte -->
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
   import { toast } from "$lib/stores/toast.svelte";
 
-  import { untrack } from "svelte";
+  const api = createCalyphantApi();
+  const RESEND_COOLDOWN_SECONDS = 60;
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  // Pre-fill from URL param if coming from login or register
+  // Pre-fill only; the generic 202 response must not reveal account state.
   let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
   let loading = $state(false);
   let done = $state(false);
   let error = $state("");
+  let cooldown = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
+
+  onDestroy(() => {
+    if (cooldownTimer) clearInterval(cooldownTimer);
+  });
+
+  function startCooldown() {
+    cooldown = RESEND_COOLDOWN_SECONDS;
+    if (cooldownTimer) clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      cooldown = Math.max(0, cooldown - 1);
+      if (cooldown === 0 && cooldownTimer) {
+        clearInterval(cooldownTimer);
+        cooldownTimer = undefined;
+      }
+    }, 1000);
+  }
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     error = "";
+    if (cooldown > 0) return;
 
-    const validation = api.iam.auth.validateEmail(email.trim());
+    const normalizedEmail = email.trim();
+    const validation = api.iam.auth.validateResendVerificationInput({ email: normalizedEmail });
     if (!validation.valid) {
       error = "That doesn't look like a valid email.";
       return;
@@ -27,17 +47,20 @@
 
     loading = true;
     try {
-      const result = await api.iam.auth.resendVerification(email.trim());
+      const result = await api.iam.auth.resendVerification({ email: normalizedEmail });
       if (!result.ok) {
-        const failureType = api.iam.auth.classifyFailure(result);
+        const failureType = api.iam.auth.classifyResendVerificationFailure(result);
         error =
           failureType === "rate_limited"
             ? "Too many attempts. Please wait a moment and try again."
-            : (result.error.error ?? "Couldn't send the email. Try again in a moment.");
+            : failureType === "temporarily_unavailable"
+              ? "Resend verification is temporarily unavailable. Please try again shortly."
+              : (result.error.error ?? "Couldn't send the email. Try again in a moment.");
         toast.error("Couldn't send verification", error);
         return;
       }
       done = true;
+      startCooldown();
     } catch {
       error = "Couldn't send the email. Try again in a moment.";
     } finally {
@@ -68,9 +91,12 @@
       </div>
       <h1 class="state__title">Email on its way</h1>
       <p class="state__body">
-        If <strong class="em">{email}</strong> has an account, you'll get the link in the next minute
-        or two. Don't forget to check your spam folder.
+        If <strong class="em">{email}</strong> is waiting for verification, the newest usable link will
+        be in your inbox shortly. Use the newest email if more than one arrives.
       </p>
+      {#if cooldown > 0}
+        <p class="cooldown" role="timer">You can request another email in {cooldown}s.</p>
+      {/if}
       <a href="/login" class="btn-ghost">← Back to sign in</a>
     </div>
   {:else}
@@ -90,17 +116,20 @@
       </div>
       <h1 class="card__title">Resend verification</h1>
       <p class="card__sub">
-        Enter your email and we'll send a fresh link. Links are valid for 24 hours.
+        Enter your email and we'll send a generic check-your-inbox confirmation. Links are valid for
+        24 hours.
       </p>
     </div>
 
     <form onsubmit={handleSubmit} class="form" novalidate>
       <EmailInput bind:value={email} {error} label="Your email address" />
 
-      <button type="submit" class="btn-primary" disabled={loading}>
+      <button type="submit" class="btn-primary" disabled={loading || cooldown > 0}>
         {#if loading}
           <span class="spinner"></span>
           Sending…
+        {:else if cooldown > 0}
+          Try again in {cooldown}s
         {:else}
           Send verification email
         {/if}
@@ -113,6 +142,7 @@
     </p>
   {/if}
 </div>
+
 <style>
   .card {
     width: 100%;
@@ -200,6 +230,12 @@
     line-height: 1.6;
     max-width: 30ch;
   }
+  .cooldown {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.8125rem;
+  }
+
   .em {
     color: var(--color-text-primary);
     font-style: normal;

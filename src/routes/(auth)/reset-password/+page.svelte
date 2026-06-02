@@ -2,18 +2,27 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
   import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import { clearAuthTokens } from "$lib/utils/auth-cookies";
 
-  const token = $derived($page.url.searchParams.get("token"));
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const token = $derived($page.url.searchParams.get("token") ?? "");
+  const api = createCalyphantApi();
 
-  type PageState = "idle" | "loading" | "success" | "expired" | "invalid";
+  type PageState =
+    | "idle"
+    | "loading"
+    | "success"
+    | "invalid"
+    | "rate_limited"
+    | "unavailable"
+    | "support";
 
   let viewState = $state<PageState>("loading");
+  let redirectTimer: ReturnType<typeof setTimeout> | null = null;
 
   onMount(() => {
     if (token) {
@@ -29,22 +38,37 @@
   let errors = $state({ password: "", confirm: "", form: "" });
 
   const pwdValid = $derived({
-    length: password.length >= 8,
+    length: password.length >= 8 && password.length <= 128,
     lowercase: /[a-z]/.test(password),
     uppercase: /[A-Z]/.test(password),
     number: /[0-9]/.test(password),
     symbol: /[!@#$%^&*()_+\-=[\]{}|;':",.<>?]/.test(password),
   });
-  const isStrong = $derived(Object.values(pwdValid).every(Boolean));
+
+  function clearRedirectTimer() {
+    if (redirectTimer) {
+      clearTimeout(redirectTimer);
+      redirectTimer = null;
+    }
+  }
+
+  onDestroy(clearRedirectTimer);
 
   function validate(): boolean {
     const e = { password: "", confirm: "", form: "" };
     let ok = true;
-    if (!password) {
-      e.password = "Pick a new password.";
+    const inputValidation = api.iam.auth.validateResetPasswordInput({
+      token,
+      new_password: password,
+    });
+
+    if (inputValidation.errors.some((entry) => entry.includes("token"))) {
+      e.form = "This reset link is invalid or expired. Request a fresh password reset email.";
+      viewState = "invalid";
       ok = false;
-    } else if (!isStrong) {
-      e.password = "Password needs to be stronger — check the requirements.";
+    }
+    if (inputValidation.errors.some((entry) => entry.includes("password"))) {
+      e.password = "Password must be 8–128 characters.";
       ok = false;
     }
     if (!confirm) {
@@ -64,23 +88,25 @@
 
     submitting = true;
     try {
-      const payload = { token: token ?? "", new_password: password };
-      const inputValidation = api.iam.auth.validateResetPasswordInput(payload);
-      if (!inputValidation.valid) {
-        errors.form = "Please check your password and reset link, then try again.";
-        return;
-      }
+      const payload = { token, new_password: password };
       const result = await api.iam.auth.resetPassword(payload);
 
       if (result.ok) {
+        clearAuthTokens();
         viewState = "success";
         toast.success("Password updated!", "Sign in with your new password.");
-        setTimeout(() => goto("/login?reset=1"), 2500);
+        clearRedirectTimer();
+        redirectTimer = setTimeout(() => goto("/login?reset=1"), 2500);
       } else {
-        const failureType = api.iam.auth.classifyFailure(result);
-        if (failureType === "token_invalid_or_expired") {
-          const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
-          viewState = result.meta.status === 410 || detail.includes("expired") ? "expired" : "invalid";
+        const failureType = api.iam.auth.classifyResetPasswordFailure(result);
+        if (failureType === "token_invalid_or_expired" || failureType === "validation") {
+          viewState = "invalid";
+        } else if (failureType === "user_not_found") {
+          viewState = "support";
+        } else if (failureType === "rate_limited") {
+          viewState = "rate_limited";
+        } else if (failureType === "temporarily_unavailable") {
+          viewState = "unavailable";
         } else {
           errors.form = result.error.error ?? "Something went wrong. Try again.";
         }
@@ -103,31 +129,7 @@
 </svelte:head>
 
 <div class="card">
-  {#if viewState === "expired"}
-    <div class="state" role="alert">
-      <div class="icon-circle icon-circle--warn">
-        <svg
-          width="26"
-          height="26"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="8" x2="12" y2="12" />
-          <line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
-      </div>
-      <h1 class="state__title">Link expired</h1>
-      <p class="state__body">
-        Reset links are only good for 15 minutes and this one has run out. Request a fresh one — it
-        only takes a second.
-      </p>
-      <a href="/forgot-password" class="btn-primary">Get a new link</a>
-      <a href="/login" class="btn-ghost">Back to sign in</a>
-    </div>
-  {:else if viewState === "invalid"}
+  {#if viewState === "invalid"}
     <div class="state" role="alert">
       <div class="icon-circle icon-circle--error">
         <svg
@@ -145,8 +147,8 @@
       </div>
       <h1 class="state__title">Invalid reset link</h1>
       <p class="state__body">
-        This link doesn't look right, or it's already been used. Each reset link works once. If you
-        need to reset again, start fresh.
+        This link may be invalid, expired, already used, or replaced by a newer reset email. Start
+        fresh or use the newest password-reset email.
       </p>
       <a href="/forgot-password" class="btn-primary">Request a new link</a>
       <a href="/login" class="btn-ghost">Back to sign in</a>
@@ -167,13 +169,81 @@
         </svg>
       </div>
       <h1 class="state__title">Password updated</h1>
-      <p class="state__body">Your new password is set. Taking you to sign in now…</p>
+      <p class="state__body">
+        Your new password is set and old sessions were cleared. Taking you to sign in now…
+      </p>
       <div class="redirect-bar">
         <div class="redirect-bar__fill"></div>
       </div>
     </div>
+  {:else if viewState === "rate_limited"}
+    <div class="state" role="alert">
+      <div class="icon-circle icon-circle--warn">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      </div>
+      <h1 class="state__title">Too many attempts</h1>
+      <p class="state__body">Wait a moment, then try the newest password-reset email again.</p>
+      <a href="/forgot-password" class="btn-primary">Start over</a>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
+    </div>
+  {:else if viewState === "unavailable"}
+    <div class="state" role="alert">
+      <div class="icon-circle icon-circle--error">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path
+            d="m10.29 3.86-8.3 14.38A1 1 0 0 0 2.82 20h16.36a1 1 0 0 0 .83-1.76L11.71 3.86a1 1 0 0 0-1.42 0Z"
+          />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      </div>
+      <h1 class="state__title">Password reset is temporarily unavailable</h1>
+      <p class="state__body">Try again shortly. We fail closed before consuming the reset token.</p>
+      <a href="/forgot-password" class="btn-primary">Request a new link</a>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
+    </div>
+  {:else if viewState === "support"}
+    <div class="state" role="alert">
+      <div class="icon-circle icon-circle--warn">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <h1 class="state__title">Reset could not finish</h1>
+      <p class="state__body">
+        The account was unavailable after the token was consumed. Contact support or restart
+        recovery.
+      </p>
+      <a href="/forgot-password" class="btn-primary">Start over</a>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
+    </div>
   {:else}
-    <!-- Idle — form -->
     <div class="card__head">
       <div class="icon-circle icon-circle--neutral">
         <svg
@@ -220,7 +290,6 @@
         placeholder="Type it again"
       />
 
-      <!-- Match indicator -->
       {#if password && confirm}
         <div
           class="match"
@@ -268,6 +337,7 @@
     </form>
   {/if}
 </div>
+
 <style>
   .card {
     width: 100%;
