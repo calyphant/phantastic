@@ -8,53 +8,88 @@
   import { toast } from "$lib/stores/toast.svelte";
 
   const token = $derived($page.url.searchParams.get("token"));
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
-  type State = "verifying" | "success" | "expired" | "invalid" | "error";
+  type State = "verifying" | "in_progress" | "success" | "expired" | "invalid" | "error";
+
+  const MAX_VERIFY_ATTEMPTS = 3;
+  const VERIFY_RETRY_DELAY_MS = 1800;
+
   let viewState = $state<State>("verifying");
   let countdown = $state(5);
-  let timer: ReturnType<typeof setInterval>;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
-    if (!token) {
-      viewState = "invalid";
-      toast.error("Email verification failed", "Your verification link is invalid.");
-      return;
+    let active = true;
+
+    function clearTimers() {
+      if (timer) clearInterval(timer);
+      if (retryTimer) clearTimeout(retryTimer);
     }
 
-    api.iam.auth
-      .verifyEmail(token)
-      .then((result) => {
+    function startSuccessRedirect() {
+      timer = setInterval(() => {
+        countdown -= 1;
+        if (countdown <= 0) {
+          clearTimers();
+          goto("/onboarding", { invalidateAll: true });
+        }
+      }, 1000);
+    }
+
+    async function verify(attempt: number) {
+      if (!token) {
+        viewState = "invalid";
+        toast.error("Email verification failed", "Your verification link is invalid.");
+        return;
+      }
+
+      viewState = attempt === 1 ? "verifying" : "in_progress";
+
+      try {
+        const result = await api.iam.auth.verifyEmail({ token });
+        if (!active) return;
+
         if (result.ok) {
           persistAuthTokens(result.data);
           viewState = "success";
-          // Countdown redirect
-          timer = setInterval(() => {
-            countdown -= 1;
-            if (countdown <= 0) {
-              clearInterval(timer);
-              goto("/onboarding", { invalidateAll: true });
-            }
-          }, 1000);
-        } else {
-          const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
-          if (result.meta.status === 410 || detail.includes("expired")) {
-            viewState = "expired";
-          } else {
-            viewState = "invalid";
-          }
-          toast.error(
-            "Email verification failed",
-            result.error.error ?? "Please request a new verification email."
-          );
+          startSuccessRedirect();
+          return;
         }
-      })
-      .catch(() => {
+
+        const failureType = api.iam.auth.classifyVerifyEmailFailure(result);
+        if (failureType === "verification_in_progress" && attempt < MAX_VERIFY_ATTEMPTS) {
+          viewState = "in_progress";
+          retryTimer = setTimeout(() => void verify(attempt + 1), VERIFY_RETRY_DELAY_MS);
+          return;
+        }
+
+        if (failureType === "token_invalid_or_expired") {
+          viewState = "expired";
+        } else if (failureType === "validation") {
+          viewState = "invalid";
+        } else {
+          viewState = "error";
+        }
+
+        toast.error(
+          "Email verification failed",
+          result.error.error ?? "Please request a new verification email."
+        );
+      } catch {
+        if (!active) return;
         viewState = "error";
         toast.error("Email verification failed", "Please request a new verification email.");
-      });
+      }
+    }
 
-    return () => clearInterval(timer);
+    void verify(1);
+
+    return () => {
+      active = false;
+      clearTimers();
+    };
   });
 </script>
 
@@ -70,6 +105,14 @@
       </div>
       <h1 class="state__title">Verifying your email…</h1>
       <p class="state__body">Hang tight, just a second.</p>
+    </div>
+  {:else if viewState === "in_progress"}
+    <div class="state state--loading" role="status">
+      <div class="loader" aria-label="Verification already in progress…">
+        <span></span><span></span><span></span>
+      </div>
+      <h1 class="state__title">Verification already in progress</h1>
+      <p class="state__body">We're checking again automatically. Keep this tab open.</p>
     </div>
   {:else if viewState === "success"}
     <div class="state state--success" role="status">
@@ -142,7 +185,6 @@
       <a href="/resend-verification" class="btn-ghost">Request a new link</a>
     </div>
   {:else}
-    <!-- error -->
     <div class="state" role="alert">
       <div class="icon-circle icon-circle--error">
         <svg
@@ -169,6 +211,7 @@
     </div>
   {/if}
 </div>
+
 <style>
   .card {
     width: 100%;

@@ -21,6 +21,21 @@ function buildCookie(name: string, value: string, maxAgeSeconds: number): string
   return parts.join("; ");
 }
 
+export function readAuthCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.split("; ").find((entry) => entry.startsWith(`${name}=`));
+  if (!match) return null;
+  return decodeURIComponent(match.slice(name.length + 1));
+}
+
+export function readAccessToken(): string | null {
+  return readAuthCookie(ACCESS_COOKIE);
+}
+
+export function readRefreshToken(): string | null {
+  return readAuthCookie(REFRESH_COOKIE);
+}
+
 export function persistAuthTokens(tokens: AuthTokens): void {
   if (typeof document === "undefined") return;
   document.cookie = buildCookie(ACCESS_COOKIE, tokens.access_token, ACCESS_MAX_AGE_SECONDS);

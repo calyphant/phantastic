@@ -29,6 +29,19 @@ The work must be pragmatic.
 
 For every requested step and substep, show references for how it is handled and how its dependencies are handled. Be exhaustive and precise. Code must obey deterministic state flow, browser/runtime constraints, accessibility expectations, and the project’s existing frontend architecture.
 
+
+## Response discipline
+
+Keep responses direct and high signal. Do not pad answers with redundant
+explanations, repeated context, textbook background, or long summaries unless the
+user explicitly asks for depth. State the important result, the necessary reason,
+and the concrete next action only.
+
+
+## Response Style
+
+Default to the shortest response that fully answers the question. No filler, no preamble, no summaries. Length should match complexity — not add to it.
+
 ## Frontend Scope Expectations
 
 When changing frontend behavior, verify all relevant dependencies and surfaces:

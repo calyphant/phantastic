@@ -1,6 +1,7 @@
 <!-- src/routes/(auth)/login/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
+  import { onDestroy, untrack } from "svelte";
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
@@ -8,7 +9,8 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { persistAuthTokens } from "$lib/utils/auth-cookies";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
+  const LOGIN_COOLDOWN_SECONDS = 60;
 
   // Read URL flags
   const redirectTo = $derived.by(() => sanitizeRedirect($page.url.searchParams.get("redirect")));
@@ -16,10 +18,28 @@
   const justVerified = $derived($page.url.searchParams.get("verified") === "1");
   const justReset = $derived($page.url.searchParams.get("reset") === "1");
 
-  let email = $state("");
+  let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
   let password = $state("");
   let loading = $state(false);
   let errors = $state({ email: "", password: "", form: "" });
+  let cooldown = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
+
+  onDestroy(() => {
+    if (cooldownTimer) clearInterval(cooldownTimer);
+  });
+
+  function startCooldown() {
+    cooldown = LOGIN_COOLDOWN_SECONDS;
+    if (cooldownTimer) clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      cooldown = Math.max(0, cooldown - 1);
+      if (cooldown === 0 && cooldownTimer) {
+        clearInterval(cooldownTimer);
+        cooldownTimer = undefined;
+      }
+    }, 1000);
+  }
 
   function sanitizeRedirect(target: string | null): string {
     if (!target) return "/workspaces";
@@ -30,30 +50,48 @@
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     errors = { email: "", password: "", form: "" };
+    if (cooldown > 0) return;
 
-    const emailValidation = api.iam.auth.validateEmail(email.trim());
-    if (!emailValidation.valid) {
-      errors.email = "Please enter a valid email.";
-      return;
-    }
-
-    const passwordValidation = api.iam.auth.validatePassword(password);
-    if (!passwordValidation.valid) {
-      errors.password = "Please enter your password.";
+    const normalizedEmail = email.trim();
+    const validation = api.iam.auth.validateLoginInput({ email: normalizedEmail, password });
+    if (!validation.valid) {
+      if (validation.errors.some((entry) => entry.includes("email"))) {
+        errors.email = "Please enter a valid email.";
+      }
+      if (validation.errors.some((entry) => entry.includes("password"))) {
+        errors.password = "Password must be 8–128 characters.";
+      }
       return;
     }
 
     loading = true;
     try {
-      const result = await api.iam.auth.login({ email: email.trim(), password });
+      const result = await api.iam.auth.login({ email: normalizedEmail, password });
 
       if (!result.ok) {
-        const failureType = api.iam.auth.classifyFailure(result);
+        const failureType = api.iam.auth.classifyLoginFailure(result);
         if (failureType === "requires_verification") {
-          goto(`/login?requires_verification=1&email=${encodeURIComponent(email.trim())}`);
+          await goto(`/login?requires_verification=1&email=${encodeURIComponent(normalizedEmail)}`);
           return;
         }
-        errors.form = result.error.error ?? "Wrong email or password. Give it another try.";
+        if (failureType === "rate_limited") {
+          startCooldown();
+          errors.form = "Too many login attempts. Please wait before trying again.";
+          return;
+        }
+        if (failureType === "temporarily_unavailable") {
+          errors.form = "Login is temporarily unavailable. Please try again shortly.";
+          return;
+        }
+        if (failureType === "account_inactive") {
+          errors.form = "This account is inactive. Contact support if you think this is a mistake.";
+          return;
+        }
+        if (failureType === "account_blocked") {
+          errors.form = "This account cannot sign in yet. Check your email or contact support.";
+          return;
+        }
+        errors.form = "Wrong email or password. Give it another try.";
         return;
       }
 
@@ -76,7 +114,7 @@
   <!-- Identity mark -->
   <div class="card__head">
     <h1 class="card__title">Welcome back</h1>
-    <p class="card__sub">Sign in to your workspace</p>
+    <p class="card__sub">Sign in to your account</p>
   </div>
 
   <!-- Inline banners -->
@@ -121,7 +159,7 @@
       >
       <span>
         Check your inbox — we sent you a verification link.
-        <a href="/resend-verification">Didn't get it?</a>
+        <a href="/resend-verification?email={encodeURIComponent(email)}">Didn't get it?</a>
       </span>
     </div>
   {/if}
@@ -144,10 +182,16 @@
       <a href="/forgot-password" class="forgot-link">Forgot your password?</a>
     </div>
 
-    <button type="submit" class="btn-primary" disabled={loading}>
+    {#if cooldown > 0}
+      <p class="cooldown" role="timer">Try signing in again in {cooldown}s.</p>
+    {/if}
+
+    <button type="submit" class="btn-primary" disabled={loading || cooldown > 0}>
       {#if loading}
         <span class="spinner"></span>
         Signing in…
+      {:else if cooldown > 0}
+        Try again in {cooldown}s
       {:else}
         Sign in
       {/if}
@@ -159,6 +203,7 @@
     <a href="/register">Create one free</a>
   </p>
 </div>
+
 <style>
   .card {
     width: 100%;
@@ -254,6 +299,13 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
+  }
+
+  .cooldown {
+    margin: -0.25rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: 0.8125rem;
+    text-align: center;
   }
 
   .form__error {
