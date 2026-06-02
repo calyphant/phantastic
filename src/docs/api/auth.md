@@ -677,7 +677,7 @@ Confirms the pending email change using the single-use token sent to the request
 
 **Frontend intent**
 
-Use this route from the email-change confirmation screen opened by the link in the new inbox. A successful response means the account email changed and old sessions were invalidated.
+Use this route from the Profile settings email-change confirmation state opened by the link in the new inbox. A successful response means the account email changed and old sessions were invalidated.
 
 **Authentication**
 
@@ -714,8 +714,8 @@ No response body is returned.
 
 **Frontend behavior**
 
-- On `204`, show success and send the user to login.
-- Do not keep using old tokens after success; the account auth version changed.
+- On `204`, show success in Profile settings without automatically redirecting.
+- Do not keep using old tokens after success; the account auth version changed. Offer sign-in as the user's next explicit action.
 - On `400`, show an invalid/expired-link state and tell the user to restart email change from account settings.
 - Enforce the token length/character rules before submitting. Backend validation remains authoritative.
 
