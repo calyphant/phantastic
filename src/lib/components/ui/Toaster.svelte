@@ -1,12 +1,11 @@
 <!-- src/lib/components/ui/Toaster.svelte -->
 <script lang="ts">
   import { toast } from '$lib/stores/toast.svelte';
-  import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-svelte';
-
+  import { CircleCheck, CircleX, TriangleAlert, Info, X } from '@lucide/svelte';
   const icons = {
-    success: CheckCircle2,
-    error: XCircle,
-    warning: AlertTriangle,
+    success: CircleCheck,
+    error: CircleX,
+    warning: TriangleAlert,
     info: Info,
   } as const;
 </script>
