@@ -9,6 +9,11 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import {
+    hasPreparedWorkspaceScope,
+    prepareWorkspaceEntry,
+    workspaceEntryFailureMessage,
+  } from "$lib/utils/workspace-entry";
 
   import type { LayoutData } from "./$types";
 
@@ -20,6 +25,7 @@
   // WS connection
   let wsConnected = $state(false);
   let wsError = $state(false);
+  let destroyed = false;
 
   const api = createCalyphantApi({
     baseUrl: "/api/v1",
@@ -57,11 +63,21 @@
   });
 
   // WS setup
-  onMount(() => {
-    if (!workspace?.id) {
+  onMount(async () => {
+    if (!workspace?.id || !slug) {
       toast.error("Workspace not found");
       goto("/workspaces");
       return;
+    }
+
+    if (!hasPreparedWorkspaceScope(workspace.id)) {
+      const entry = await prepareWorkspaceEntry({ id: workspace.id, slug });
+      if (destroyed) return;
+      if (!entry.ok) {
+        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(entry));
+        goto("/workspaces");
+        return;
+      }
     }
 
     const token = readAccessTokenFromCookie();
@@ -128,6 +144,7 @@
   });
 
   onDestroy(() => {
+    destroyed = true;
     api.engine.pubsub.disconnect();
   });
 

@@ -1,10 +1,10 @@
 <!-- src/routes/share/[token]/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import { clearAuthTokens, persistAuthTokens, readRefreshToken } from "$lib/utils/auth-cookies";
+  import { clearAuthTokens } from "$lib/utils/auth-cookies";
+  import { enterWorkspace } from "$lib/utils/workspace-entry";
 
   const token = $derived($page.params.token);
   const api = createCalyphantApi();
@@ -33,39 +33,33 @@
       const acceptResult = await api.iam.teams.acceptInvite(token);
 
       if (acceptResult.ok) {
-        const data = acceptResult.data as { workspace_id: string; workspace_name?: string };
-        workspaceSlug = data.workspace_id;
+        const data = acceptResult.data as {
+          workspace_id: string;
+          workspace_slug?: string;
+          workspace_name?: string;
+        };
+        workspaceSlug = data.workspace_slug ?? data.workspace_id;
         workspaceName = data.workspace_name || null;
         viewState = "success";
 
-        const refreshToken = readRefreshToken();
-        if (!refreshToken) {
+        const entry = await enterWorkspace({ id: data.workspace_id, slug: workspaceSlug });
+
+        if (entry.ok) return;
+
+        if (
+          entry.reason === "missing_refresh_token" ||
+          entry.reason === "session_invalid" ||
+          entry.reason === "invalid_token_type" ||
+          entry.reason === "validation"
+        ) {
           clearAuthTokens();
           viewState = "auth_required";
-          return;
-        }
-
-        const refreshResult = await api.iam.auth.refresh({
-          refresh_token: refreshToken,
-          workspace_id: data.workspace_id,
-        });
-
-        if (refreshResult.ok) {
-          persistAuthTokens(refreshResult.data);
-          setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
-          return;
-        }
-
-        const refreshFailure = api.iam.auth.classifyRefreshFailure(refreshResult);
-        if (refreshFailure === "session_invalid" || refreshFailure === "invalid_token_type") {
-          clearAuthTokens();
-          viewState = "auth_required";
-        } else if (refreshFailure === "workspace_forbidden") {
+        } else if (entry.reason === "workspace_forbidden") {
           viewState = "workspace_required";
           error = "Choose an available workspace before opening this invite.";
         } else {
           viewState = "invalid";
-          error = refreshResult.error.error ?? "Could not enter this workspace.";
+          error = entry.message;
         }
       } else if (acceptResult.meta.status === 401) {
         viewState = "auth_required";
