@@ -1,8 +1,8 @@
 <!-- src/routes/(app)/workspaces/new/+page.svelte -->
 <script lang="ts">
-  import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -34,8 +34,13 @@
       }
 
       const data = result.data;
+      const entry = await enterWorkspace({ id: data.id, slug: data.slug });
+      if (!entry.ok) {
+        error = workspaceEntryFailureMessage(entry);
+        return;
+      }
+
       toast.success("Workspace created", `"${data.name}" is ready.`);
-      goto(`/w/${data.slug}`);
     } catch {
       error = "Network error. Check your connection.";
     } finally {
@@ -118,6 +123,7 @@
     </div>
   </div>
 </div>
+
 <style>
   .new-ws-page {
     min-height: calc(100vh - 52px);

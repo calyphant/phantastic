@@ -72,6 +72,23 @@ assert.match(verifyPage, /return \(\) => \{\n\s+active = false;\n\s+clearTimers\
 assert.doesNotMatch(verifyPage, /\.trim\(\)/);
 assert.doesNotMatch(verifyPage, /status === 410/);
 
+assert.match(verifyPage, /RESEND_COOLDOWN_SECONDS = 60/);
+assert.match(
+  verifyPage,
+  /let resendEmail = \$state\(untrack\(\(\) => \$page\.url\.searchParams\.get\("email"\) \?\? ""\)\)/
+);
+assert.match(verifyPage, /validateResendVerificationInput\(\{ email: normalizedEmail \}\)/);
+assert.match(verifyPage, /resendVerification\(\{ email: normalizedEmail \}\)/);
+assert.match(verifyPage, /classifyResendVerificationFailure\(result\)/);
+assert.match(verifyPage, /recoveryState = "check_inbox"/);
+assert.match(verifyPage, /startCooldown\(\)/);
+assert.match(verifyPage, /role="timer"/);
+assert.match(
+  verifyPage,
+  /For privacy, resend responses never reveal whether an email is registered\./
+);
+assert.doesNotMatch(verifyPage, /persistAuthTokens\(result\.data, \{/);
+
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);
   assert.notEqual(start, -1, `Missing block start: ${startPattern}`);

@@ -5,6 +5,7 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -21,6 +22,7 @@
   let workspaces = $state<Workspace[]>([]);
   let loading = $state(true);
   let deleting = $state<string | null>(null);
+  let entering = $state<string | null>(null);
   let confirmDelete = $state<string | null>(null);
 
   const user = $derived($page.data?.user);
@@ -43,6 +45,19 @@
       toast.error("Couldn't load workspaces");
     } finally {
       loading = false;
+    }
+  }
+
+  async function openWorkspace(ws: Workspace) {
+    if (entering || deleting) return;
+    entering = ws.id;
+    try {
+      const result = await enterWorkspace({ id: ws.id, slug: ws.slug });
+      if (!result.ok) {
+        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(result));
+      }
+    } finally {
+      entering = null;
     }
   }
 
@@ -98,7 +113,9 @@
 <div class="ws-page">
   <div class="ws-page__head">
     <div>
-      <h1 class="ws-page__title">Workspaces{user?.name ? ` for ${user.name.split(" ")[0]}` : ""}</h1>
+      <h1 class="ws-page__title">
+        Workspaces{user?.name ? ` for ${user.name.split(" ")[0]}` : ""}
+      </h1>
       <p class="ws-page__sub">
         Each workspace holds your database connections, team, and settings. Pick one to dive in.
       </p>
@@ -193,7 +210,13 @@
               </div>
             </div>
           {:else}
-            <a href="/w/{ws.slug}" class="ws-card__link">
+            <button
+              type="button"
+              class="ws-card__link"
+              onclick={() => openWorkspace(ws)}
+              disabled={entering === ws.id}
+              aria-busy={entering === ws.id}
+            >
               <div
                 class="ws-card__icon"
                 style="background: {tierColors[ws.billing_tier] ??
@@ -204,7 +227,7 @@
                   class="ws-card__initial"
                   style="color: {tierColors[ws.billing_tier] ?? 'var(--brand)'}"
                 >
-                  {ws.name[0].toUpperCase()}
+                  {entering === ws.id ? "…" : ws.name[0].toUpperCase()}
                 </span>
               </div>
               <div class="ws-card__body">
@@ -234,7 +257,7 @@
                   stroke-linejoin="round"
                 />
               </svg>
-            </a>
+            </button>
 
             {#if ws.role === "owner" || ws.role === "admin"}
               <button
@@ -277,6 +300,7 @@
     </div>
   {/if}
 </div>
+
 <style>
   .ws-page {
     max-width: 900px;
@@ -372,8 +396,18 @@
     align-items: center;
     gap: 1rem;
     padding: 1.25rem;
+    width: 100%;
+    border: 0;
+    text-align: left;
     text-decoration: none;
     color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .ws-card__link:disabled {
+    cursor: wait;
+    opacity: 0.72;
   }
 
   .ws-card__icon {

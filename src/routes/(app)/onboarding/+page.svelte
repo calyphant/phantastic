@@ -4,6 +4,12 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import {
+    enterWorkspace,
+    prepareWorkspaceEntry,
+    workspaceEntryFailureMessage,
+    type WorkspaceEntryTarget,
+  } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -23,7 +29,7 @@
   // Workspace form
   let workspaceName = $state("");
   let workspaceError = $state("");
-  let createdWorkspaceSlug = $state<string | null>(null);
+  let createdWorkspace = $state<WorkspaceEntryTarget | null>(null);
 
   // Connection form
   let dbUrl = $state("");
@@ -56,7 +62,12 @@
         return;
       }
       const data = result.data;
-      createdWorkspaceSlug = data.slug;
+      createdWorkspace = { id: data.id, slug: data.slug };
+      const entry = await prepareWorkspaceEntry(createdWorkspace);
+      if (!entry.ok) {
+        workspaceError = workspaceEntryFailureMessage(entry);
+        return;
+      }
       goTo("connect");
     } catch {
       workspaceError = "Couldn't reach the server. Check your connection.";
@@ -113,11 +124,20 @@
     goTo("done");
   }
 
-  function finish() {
-    if (createdWorkspaceSlug) {
-      goto(`/w/${createdWorkspaceSlug}`);
-    } else {
+  async function finish() {
+    if (!createdWorkspace) {
       goto("/workspaces");
+      return;
+    }
+
+    loading = true;
+    try {
+      const entry = await enterWorkspace(createdWorkspace);
+      if (!entry.ok) {
+        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(entry));
+      }
+    } finally {
+      loading = false;
     }
   }
 
@@ -486,8 +506,8 @@
             </div>
           </div>
 
-          <button class="btn-finish" onclick={finish}>
-            Open my workspace
+          <button class="btn-finish" onclick={finish} disabled={loading}>
+            {loading ? "Opening workspace…" : "Open my workspace"}
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path
                 d="M3 8h10M9 4l4 4-4 4"
@@ -503,6 +523,7 @@
     </div>
   </main>
 </div>
+
 <style>
   .onboarding-shell {
     min-height: 100dvh;
@@ -954,7 +975,8 @@
     transform: translateY(-1px);
   }
 
-  .btn-next:disabled {
+  .btn-next:disabled,
+  .btn-finish:disabled {
     opacity: 0.65;
     cursor: not-allowed;
   }
