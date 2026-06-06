@@ -240,6 +240,18 @@ assertIncludes(
   "if (!storage) return true;",
   "session allows refresh when lock storage is unavailable"
 );
+assertIncludes(session, "REFRESH_LOCK_RENEW_MS", "session renews held refresh locks");
+assertIncludes(
+  session,
+  "function renewRefreshLock(owner: string): void",
+  "session extends active locks"
+);
+assertIncludes(
+  session,
+  "setInterval(() => renewRefreshLock(owner), REFRESH_LOCK_RENEW_MS)",
+  "session keeps the lock alive while refresh is in flight"
+);
+assertIncludes(session, "clearInterval(renewal)", "session stops lock renewal after refresh completes");
 assertIncludes(session, "BroadcastChannel", "session broadcasts refresh outcomes across tabs");
 assert.doesNotMatch(session, /refresh_token:\s*null/, "session must not send null refresh token");
 

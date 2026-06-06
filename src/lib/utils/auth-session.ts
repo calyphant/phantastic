@@ -20,6 +20,7 @@ export type RefreshSessionResult =
 const api = createCalyphantApi();
 const REFRESH_LOCK_KEY = "caly_refresh_lock";
 const REFRESH_LOCK_TTL_MS = 8_000;
+const REFRESH_LOCK_RENEW_MS = REFRESH_LOCK_TTL_MS / 2;
 const REFRESH_LOCK_POLL_MS = 120;
 const REFRESH_CHANNEL = "calyphant-auth-refresh";
 
@@ -49,6 +50,22 @@ function getRefreshLockStorage(): Storage | null {
   }
 }
 
+function writeRefreshLock(storage: Storage, owner: string): boolean | null {
+  try {
+    storage.setItem(
+      REFRESH_LOCK_KEY,
+      JSON.stringify({ owner, expiresAt: now() + REFRESH_LOCK_TTL_MS })
+    );
+
+    const stored = JSON.parse(storage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
+      owner?: string;
+    };
+    return stored.owner === owner;
+  } catch {
+    return null;
+  }
+}
+
 function tryAcquireRefreshLock(owner: string): boolean {
   const storage = getRefreshLockStorage();
   if (!storage) return true;
@@ -65,19 +82,32 @@ function tryAcquireRefreshLock(owner: string): boolean {
         storage.removeItem(REFRESH_LOCK_KEY);
       }
     }
-
-    storage.setItem(
-      REFRESH_LOCK_KEY,
-      JSON.stringify({ owner, expiresAt: now() + REFRESH_LOCK_TTL_MS })
-    );
-
-    const stored = JSON.parse(storage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
-      owner?: string;
-    };
-    return stored.owner === owner;
   } catch {
     return true;
   }
+
+  const acquired = writeRefreshLock(storage, owner);
+  return acquired ?? true;
+}
+
+function renewRefreshLock(owner: string): void {
+  const storage = getRefreshLockStorage();
+  if (!storage) return;
+
+  try {
+    const lock = JSON.parse(storage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
+      owner?: string;
+    };
+    if (lock.owner === owner) writeRefreshLock(storage, owner);
+  } catch {
+    // Refresh tokens are single-use, so a lock owner that cannot renew must not throw
+    // and abandon the in-flight request.
+  }
+}
+
+function startRefreshLockRenewal(owner: string): ReturnType<typeof setInterval> | null {
+  if (!getRefreshLockStorage()) return null;
+  return setInterval(() => renewRefreshLock(owner), REFRESH_LOCK_RENEW_MS);
 }
 
 function releaseRefreshLock(owner: string): void {
@@ -111,7 +141,14 @@ async function acquireRefreshLock(): Promise<{ owner: string; release: () => voi
 
   while (now() < deadline) {
     if (tryAcquireRefreshLock(owner)) {
-      return { owner, release: () => releaseRefreshLock(owner) };
+      const renewal = startRefreshLockRenewal(owner);
+      return {
+        owner,
+        release: () => {
+          if (renewal) clearInterval(renewal);
+          releaseRefreshLock(owner);
+        },
+      };
     }
     await sleep(REFRESH_LOCK_POLL_MS);
   }
