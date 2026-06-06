@@ -225,6 +225,21 @@ assertIncludes(
 assertIncludes(session, "clearAuthTokens();", "session clears unrefreshable sessions");
 assertIncludes(session, "refreshInFlight", "session coordinates same-tab refresh calls");
 assertIncludes(session, "REFRESH_LOCK_KEY", "session coordinates cross-tab refresh calls");
+assertIncludes(
+  session,
+  "function getRefreshLockStorage(): Storage | null",
+  "session isolates refresh lock storage access"
+);
+assertIncludes(
+  session,
+  "return typeof globalThis.localStorage === \"undefined\" ? null : globalThis.localStorage;",
+  "session catches denied localStorage access"
+);
+assertIncludes(
+  session,
+  "if (!storage) return true;",
+  "session allows refresh when lock storage is unavailable"
+);
 assertIncludes(session, "BroadcastChannel", "session broadcasts refresh outcomes across tabs");
 assert.doesNotMatch(session, /refresh_token:\s*null/, "session must not send null refresh token");
 

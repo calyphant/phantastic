@@ -41,45 +41,60 @@ function now(): number {
   return Date.now();
 }
 
-function tryAcquireRefreshLock(owner: string): boolean {
-  if (typeof localStorage === "undefined") return true;
-
-  const raw = localStorage.getItem(REFRESH_LOCK_KEY);
-  if (raw) {
-    try {
-      const lock = JSON.parse(raw) as { owner?: string; expiresAt?: number };
-      if (lock.owner && lock.expiresAt && lock.expiresAt > now() && lock.owner !== owner) {
-        return false;
-      }
-    } catch {
-      localStorage.removeItem(REFRESH_LOCK_KEY);
-    }
+function getRefreshLockStorage(): Storage | null {
+  try {
+    return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage;
+  } catch {
+    return null;
   }
+}
 
-  localStorage.setItem(
-    REFRESH_LOCK_KEY,
-    JSON.stringify({ owner, expiresAt: now() + REFRESH_LOCK_TTL_MS })
-  );
+function tryAcquireRefreshLock(owner: string): boolean {
+  const storage = getRefreshLockStorage();
+  if (!storage) return true;
 
   try {
-    const stored = JSON.parse(localStorage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
+    const raw = storage.getItem(REFRESH_LOCK_KEY);
+    if (raw) {
+      try {
+        const lock = JSON.parse(raw) as { owner?: string; expiresAt?: number };
+        if (lock.owner && lock.expiresAt && lock.expiresAt > now() && lock.owner !== owner) {
+          return false;
+        }
+      } catch {
+        storage.removeItem(REFRESH_LOCK_KEY);
+      }
+    }
+
+    storage.setItem(
+      REFRESH_LOCK_KEY,
+      JSON.stringify({ owner, expiresAt: now() + REFRESH_LOCK_TTL_MS })
+    );
+
+    const stored = JSON.parse(storage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
       owner?: string;
     };
     return stored.owner === owner;
   } catch {
-    return false;
+    return true;
   }
 }
 
 function releaseRefreshLock(owner: string): void {
-  if (typeof localStorage === "undefined") return;
+  const storage = getRefreshLockStorage();
+  if (!storage) return;
+
   try {
-    const lock = JSON.parse(localStorage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
+    const lock = JSON.parse(storage.getItem(REFRESH_LOCK_KEY) ?? "{}") as {
       owner?: string;
     };
-    if (lock.owner === owner) localStorage.removeItem(REFRESH_LOCK_KEY);
+    if (lock.owner === owner) storage.removeItem(REFRESH_LOCK_KEY);
   } catch {
-    localStorage.removeItem(REFRESH_LOCK_KEY);
+    try {
+      storage.removeItem(REFRESH_LOCK_KEY);
+    } catch {
+      // Storage access can be denied after the lock was acquired; same-tab in-flight state still unwinds.
+    }
   }
 }
 
