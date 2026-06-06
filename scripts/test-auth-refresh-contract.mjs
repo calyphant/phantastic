@@ -172,6 +172,11 @@ assertIncludes(
   "cookies persist replacement tokens with remember policy"
 );
 assertIncludes(cookies, "readAuthRememberPreference(): boolean", "cookies expose remember policy");
+assertIncludes(
+  cookies,
+  "remember ? ACCESS_MAX_AGE_SECONDS : undefined",
+  "access cookie follows remember policy"
+);
 assertIncludes(cookies, "clearAuthTokens(): void", "cookies clear invalid sessions");
 
 assertIncludes(session, "export type RefreshScope", "session exposes refresh scopes");
