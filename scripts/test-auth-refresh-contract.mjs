@@ -174,6 +174,11 @@ assertIncludes(
 assertIncludes(cookies, "readAuthRememberPreference(): boolean", "cookies expose remember policy");
 assertIncludes(
   cookies,
+  "const remember = options.remember ?? readAuthRememberPreference();",
+  "token replacements preserve stored remember policy"
+);
+assertIncludes(
+  cookies,
   "remember ? ACCESS_MAX_AGE_SECONDS : undefined",
   "access cookie follows remember policy"
 );
@@ -237,8 +242,28 @@ assertIncludes(
 );
 assertIncludes(
   session,
-  "if (!storage) return true;",
-  "session allows refresh when lock storage is unavailable"
+  'if (!storage) return "unavailable";',
+  "session does not bypass refresh locking when storage is unavailable"
+);
+assertIncludes(
+  session,
+  "function acquireBrowserRefreshLock(owner: string): Promise<RefreshLockHandle | null>",
+  "session uses browser lock fallback when storage is unavailable"
+);
+assertIncludes(
+  session,
+  "if (!locks) return null;",
+  "session fails visibly without safe fallback locking"
+);
+assertIncludes(
+  session,
+  'if (attempt === "unavailable")',
+  "session branches storage denial into fallback coordination"
+);
+assert.doesNotMatch(
+  session,
+  /if \(!storage\) return true;/,
+  "session must not treat unavailable storage as acquired lock"
 );
 assertIncludes(session, "REFRESH_LOCK_RENEW_MS", "session renews held refresh locks");
 assertIncludes(

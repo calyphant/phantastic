@@ -24,6 +24,17 @@ const REFRESH_LOCK_RENEW_MS = REFRESH_LOCK_TTL_MS / 2;
 const REFRESH_LOCK_POLL_MS = 120;
 const REFRESH_CHANNEL = "calyphant-auth-refresh";
 
+type RefreshLockAttempt = "acquired" | "busy" | "unavailable";
+type RefreshLockHandle = { owner: string; release: () => void };
+
+interface RefreshLockManager {
+  request<T>(
+    name: string,
+    options: { mode: "exclusive"; ifAvailable: true },
+    callback: (lock: unknown | null) => T | Promise<T>
+  ): Promise<T>;
+}
+
 let refreshInFlight: { scopeKey: string; promise: Promise<RefreshSessionResult> } | null = null;
 
 function scopeKey(scope: RefreshScope): string {
@@ -50,6 +61,17 @@ function getRefreshLockStorage(): Storage | null {
   }
 }
 
+function getRefreshLockManager(): RefreshLockManager | null {
+  try {
+    const navigatorWithLocks = globalThis.navigator as
+      | (Navigator & { locks?: RefreshLockManager })
+      | undefined;
+    return navigatorWithLocks?.locks ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function writeRefreshLock(storage: Storage, owner: string): boolean | null {
   try {
     storage.setItem(
@@ -66,9 +88,9 @@ function writeRefreshLock(storage: Storage, owner: string): boolean | null {
   }
 }
 
-function tryAcquireRefreshLock(owner: string): boolean {
+function tryAcquireRefreshLock(owner: string): RefreshLockAttempt {
   const storage = getRefreshLockStorage();
-  if (!storage) return true;
+  if (!storage) return "unavailable";
 
   try {
     const raw = storage.getItem(REFRESH_LOCK_KEY);
@@ -76,18 +98,19 @@ function tryAcquireRefreshLock(owner: string): boolean {
       try {
         const lock = JSON.parse(raw) as { owner?: string; expiresAt?: number };
         if (lock.owner && lock.expiresAt && lock.expiresAt > now() && lock.owner !== owner) {
-          return false;
+          return "busy";
         }
       } catch {
         storage.removeItem(REFRESH_LOCK_KEY);
       }
     }
   } catch {
-    return true;
+    return "unavailable";
   }
 
   const acquired = writeRefreshLock(storage, owner);
-  return acquired ?? true;
+  if (acquired === null) return "unavailable";
+  return acquired ? "acquired" : "busy";
 }
 
 function renewRefreshLock(owner: string): void {
@@ -108,6 +131,42 @@ function renewRefreshLock(owner: string): void {
 function startRefreshLockRenewal(owner: string): ReturnType<typeof setInterval> | null {
   if (!getRefreshLockStorage()) return null;
   return setInterval(() => renewRefreshLock(owner), REFRESH_LOCK_RENEW_MS);
+}
+
+async function acquireBrowserRefreshLock(owner: string): Promise<RefreshLockHandle | null> {
+  const locks = getRefreshLockManager();
+  if (!locks) return null;
+
+  let resolveAcquired: (lock: RefreshLockHandle | null) => void = () => {};
+  const acquired = new Promise<RefreshLockHandle | null>((resolve) => {
+    resolveAcquired = resolve;
+  });
+
+  const held = locks.request(
+    REFRESH_LOCK_KEY,
+    { mode: "exclusive", ifAvailable: true },
+    async (lock) => {
+      if (!lock) {
+        resolveAcquired(null);
+        return;
+      }
+
+      await new Promise<void>((releaseLock) => {
+        let released = false;
+        resolveAcquired({
+          owner,
+          release: () => {
+            if (released) return;
+            released = true;
+            releaseLock();
+          },
+        });
+      });
+    }
+  );
+
+  void held.catch(() => resolveAcquired(null));
+  return acquired;
 }
 
 function releaseRefreshLock(owner: string): void {
@@ -135,12 +194,13 @@ function broadcastAuthRefresh(type: "tokens_refreshed" | "session_cleared"): voi
   channel.close();
 }
 
-async function acquireRefreshLock(): Promise<{ owner: string; release: () => void } | null> {
+async function acquireRefreshLock(): Promise<RefreshLockHandle | null> {
   const owner = ownerId();
   const deadline = now() + REFRESH_LOCK_TTL_MS;
 
   while (now() < deadline) {
-    if (tryAcquireRefreshLock(owner)) {
+    const attempt = tryAcquireRefreshLock(owner);
+    if (attempt === "acquired") {
       const renewal = startRefreshLockRenewal(owner);
       return {
         owner,
@@ -149,6 +209,9 @@ async function acquireRefreshLock(): Promise<{ owner: string; release: () => voi
           releaseRefreshLock(owner);
         },
       };
+    }
+    if (attempt === "unavailable") {
+      return acquireBrowserRefreshLock(owner);
     }
     await sleep(REFRESH_LOCK_POLL_MS);
   }
