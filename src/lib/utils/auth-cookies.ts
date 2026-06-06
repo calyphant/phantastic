@@ -47,8 +47,12 @@ export function readAuthRememberPreference(): boolean {
 
 export function persistAuthTokens(tokens: AuthTokens, options: PersistAuthTokenOptions = {}): void {
   if (typeof document === "undefined") return;
-  const remember = options.remember ?? true;
-  document.cookie = buildCookie(ACCESS_COOKIE, tokens.access_token, ACCESS_MAX_AGE_SECONDS);
+  const remember = options.remember ?? readAuthRememberPreference();
+  document.cookie = buildCookie(
+    ACCESS_COOKIE,
+    tokens.access_token,
+    remember ? ACCESS_MAX_AGE_SECONDS : undefined
+  );
   document.cookie = buildCookie(
     REFRESH_COOKIE,
     tokens.refresh_token,

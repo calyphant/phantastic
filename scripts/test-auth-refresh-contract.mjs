@@ -172,6 +172,16 @@ assertIncludes(
   "cookies persist replacement tokens with remember policy"
 );
 assertIncludes(cookies, "readAuthRememberPreference(): boolean", "cookies expose remember policy");
+assertIncludes(
+  cookies,
+  "const remember = options.remember ?? readAuthRememberPreference();",
+  "token replacements preserve stored remember policy"
+);
+assertIncludes(
+  cookies,
+  "remember ? ACCESS_MAX_AGE_SECONDS : undefined",
+  "access cookie follows remember policy"
+);
 assertIncludes(cookies, "clearAuthTokens(): void", "cookies clear invalid sessions");
 
 assertIncludes(session, "export type RefreshScope", "session exposes refresh scopes");
@@ -220,6 +230,53 @@ assertIncludes(
 assertIncludes(session, "clearAuthTokens();", "session clears unrefreshable sessions");
 assertIncludes(session, "refreshInFlight", "session coordinates same-tab refresh calls");
 assertIncludes(session, "REFRESH_LOCK_KEY", "session coordinates cross-tab refresh calls");
+assertIncludes(
+  session,
+  "function getRefreshLockStorage(): Storage | null",
+  "session isolates refresh lock storage access"
+);
+assertIncludes(
+  session,
+  "return typeof globalThis.localStorage === \"undefined\" ? null : globalThis.localStorage;",
+  "session catches denied localStorage access"
+);
+assertIncludes(
+  session,
+  'if (!storage) return "unavailable";',
+  "session does not bypass refresh locking when storage is unavailable"
+);
+assertIncludes(
+  session,
+  "function acquireBrowserRefreshLock(owner: string): Promise<RefreshLockHandle | null>",
+  "session uses browser lock fallback when storage is unavailable"
+);
+assertIncludes(
+  session,
+  "if (!locks) return null;",
+  "session fails visibly without safe fallback locking"
+);
+assertIncludes(
+  session,
+  'if (attempt === "unavailable")',
+  "session branches storage denial into fallback coordination"
+);
+assert.doesNotMatch(
+  session,
+  /if \(!storage\) return true;/,
+  "session must not treat unavailable storage as acquired lock"
+);
+assertIncludes(session, "REFRESH_LOCK_RENEW_MS", "session renews held refresh locks");
+assertIncludes(
+  session,
+  "function renewRefreshLock(owner: string): void",
+  "session extends active locks"
+);
+assertIncludes(
+  session,
+  "setInterval(() => renewRefreshLock(owner), REFRESH_LOCK_RENEW_MS)",
+  "session keeps the lock alive while refresh is in flight"
+);
+assertIncludes(session, "clearInterval(renewal)", "session stops lock renewal after refresh completes");
 assertIncludes(session, "BroadcastChannel", "session broadcasts refresh outcomes across tabs");
 assert.doesNotMatch(session, /refresh_token:\s*null/, "session must not send null refresh token");
 
