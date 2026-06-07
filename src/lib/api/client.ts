@@ -26,7 +26,7 @@ export class ApiClient {
     const response = await this.fetcher(this.url(path), {
       method: options.method ?? "GET",
       headers: this.headers(options),
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: serializeRequestBody(options.body),
       signal: options.signal,
     });
 
@@ -51,7 +51,7 @@ export class ApiClient {
 
   private headers(options: RequestOptions): Headers {
     const headers = new Headers(options.headers);
-    if (options.body !== undefined && !headers.has("Content-Type")) {
+    if (shouldSerializeAsJson(options.body) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
     const token = options.token ?? (options.auth ? this.getAccessToken?.() : undefined);
@@ -82,4 +82,26 @@ function responseMeta(response: Response): ResponseMeta {
     headers: response.headers,
     contentType: response.headers.get("content-type") ?? "",
   };
+}
+
+function serializeRequestBody(body: unknown): BodyInit | undefined {
+  if (body === undefined) return undefined;
+  if (isRawRequestBody(body)) return body;
+  return JSON.stringify(body);
+}
+
+function shouldSerializeAsJson(body: unknown): boolean {
+  return body !== undefined && !isRawRequestBody(body);
+}
+
+function isRawRequestBody(body: unknown): body is BodyInit {
+  return (
+    typeof body === "string" ||
+    (typeof FormData !== "undefined" && body instanceof FormData) ||
+    (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) ||
+    (typeof Blob !== "undefined" && body instanceof Blob) ||
+    body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(body) ||
+    (typeof ReadableStream !== "undefined" && body instanceof ReadableStream)
+  );
 }
