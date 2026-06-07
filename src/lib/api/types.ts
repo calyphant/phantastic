@@ -117,10 +117,206 @@ export interface AuthResetPasswordRequest {
   new_password: string;
 }
 
+export type UserAvatarSource = "custom" | "platform";
+
+export type UserAvatar =
+  | {
+      source: "custom";
+      url: string;
+      platform_avatar_slug: null;
+    }
+  | {
+      source: "platform";
+      url: string;
+      platform_avatar_slug: string;
+    };
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  avatar: UserAvatar | null;
+  tier: string;
+  is_verified: boolean;
+  created_at: string;
+}
+
+export type UserPatchMeRequest =
+  | {
+      full_name: string;
+      platform_avatar_slug?: string;
+    }
+  | {
+      full_name?: string;
+      platform_avatar_slug: string;
+    };
+
+export interface UserPlatformAvatarOption {
+  slug: string;
+  display_name: string;
+  avatar_url: string;
+}
+
+export interface UserAvatarOptionsResponse {
+  avatars: UserPlatformAvatarOption[];
+}
+
+export interface UserAvatarUploadRequest {
+  file: File;
+}
+
+export type UserPreferencesTheme = "light" | "dark" | "system";
+
+export interface UserNotificationPreferences {
+  email: boolean;
+  in_app: boolean;
+  security_alerts: boolean;
+  team_activity: boolean;
+  schema_migrations: boolean;
+  backup_alerts: boolean;
+  billing_alerts: boolean;
+  platform_updates: boolean;
+}
+
+export interface UserPreferences {
+  theme: UserPreferencesTheme;
+  default_schema: string;
+  query_limit: number;
+  auto_save_queries: boolean;
+  show_row_counts: boolean;
+  notifications: UserNotificationPreferences;
+}
+
+export type UserNotificationPreferenceUpdates = Partial<UserNotificationPreferences>;
+
+export interface UserPreferenceUpdates {
+  theme?: UserPreferencesTheme;
+  default_schema?: string;
+  auto_save_queries?: boolean;
+  show_row_counts?: boolean;
+  notifications?: UserNotificationPreferenceUpdates;
+}
+
+export interface UserPatchPreferencesRequest {
+  updates: UserPreferenceUpdates;
+}
+
+export interface UserApiKey {
+  id: string;
+  name: string;
+  preview: string;
+  workspace_id: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface UserApiKeysResponse {
+  api_keys: UserApiKey[];
+}
+
+export interface UserCreateApiKeyRequest {
+  name: string;
+  expires_at?: string | null;
+  workspace_id?: string;
+}
+
+export interface UserCreateApiKeyResponse {
+  id: string;
+  name: string;
+  workspace_id: string;
+  key: string;
+  preview: string;
+  warning: string;
+}
+
+export type UserAccountAuthFailureType =
+  | "auth_missing"
+  | "token_expired"
+  | "invalid_token"
+  | "invalid_token_type"
+  | "account_inactive"
+  | "workspace_membership_inactive"
+  | "token_revoked"
+  | "workspace_inactive"
+  | "workspace_token_revoked"
+  | "share_guest_session_invalid"
+  | "api_key_invalid_or_expired"
+  | "api_access_suspended"
+  | "share_guest_forbidden"
+  | "api_key_database_not_ready"
+  | "auth_database_not_ready";
+
+export type UserGetMeFailureType = UserAccountAuthFailureType | "user_not_found" | "unknown";
+
+export type UserDeleteMeFailureType =
+  | UserAccountAuthFailureType
+  | "interactive_access_token_required"
+  | "custom_avatar_cleanup_failed"
+  | "unknown";
+
+export type UserPatchMeFailureType =
+  | UserAccountAuthFailureType
+  | "user_not_found"
+  | "validation"
+  | "unknown";
+
+export type UserAvatarOptionsFailureType =
+  | "auth_missing"
+  | "auth_invalid"
+  | "share_guest_forbidden"
+  | "unknown";
+
+export type UserAvatarUploadFailureType =
+  | "auth_missing"
+  | "auth_invalid"
+  | "share_guest_forbidden"
+  | "user_not_found"
+  | "file_too_large"
+  | "unsupported_media_type"
+  | "invalid_image"
+  | "avatar_service_unavailable"
+  | "validation"
+  | "unknown";
+
+export type UserAvatarDeleteFailureType =
+  | "auth_missing"
+  | "auth_invalid"
+  | "share_guest_forbidden"
+  | "user_not_found"
+  | "custom_avatar_cleanup_failed"
+  | "unknown";
+
+export type UserPreferencesFailureType =
+  | "auth_missing"
+  | "auth_invalid"
+  | "share_guest_forbidden"
+  | "user_not_found"
+  | "unknown";
+
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
 }
+
+export type UserPatchPreferencesFailureType = UserPreferencesFailureType | "validation";
+
+export type UserApiKeysFailureType = UserAccountAuthFailureType | "unknown";
+
+export type UserCreateApiKeyFailureType =
+  | UserAccountAuthFailureType
+  | "workspace_context_required"
+  | "workspace_scope_mismatch"
+  | "workspace_membership_missing"
+  | "validation"
+  | "unknown";
+
+export type UserDeleteApiKeyFailureType =
+  | UserAccountAuthFailureType
+  | "api_key_not_found"
+  | "validation"
+  | "unknown";
 
 export type AuthRegisterFailureType =
   | "validation"

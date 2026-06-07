@@ -23,7 +23,22 @@
     "test:auth-change-email-confirm": "node scripts/test-auth-change-email-confirm-contract.mjs",
     "test:auth-refresh": "node scripts/test-auth-refresh-contract.mjs",
     "test:auth-forgot-password": "node scripts/test-auth-forgot-password-contract.mjs",
-    "test:auth-reset-password": "node scripts/test-auth-reset-password-contract.mjs"
+    "test:auth-reset-password": "node scripts/test-auth-reset-password-contract.mjs",
+    "test:auth-domain": "node scripts/test-auth-domain-contract.mjs",
+    "test:auth": "npm run test:auth-domain && npm run test:auth-register && npm run test:auth-verify-email && npm run test:auth-resend-verification && npm run test:auth-login && npm run test:auth-change-password && npm run test:auth-change-email-request && npm run test:auth-change-email-confirm && npm run test:auth-refresh && npm run test:auth-forgot-password && npm run test:auth-reset-password",
+    "test:users-get-me": "node scripts/test-users-get-me-contract.mjs",
+    "test:users-delete-me": "node scripts/test-users-delete-me-contract.mjs",
+    "test:users-patch-me": "node scripts/test-users-patch-me-contract.mjs",
+    "test:users-avatar-options": "node scripts/test-users-avatar-options-contract.mjs",
+    "test:users-upload-avatar": "node scripts/test-users-upload-avatar-contract.mjs",
+    "test:users-delete-avatar": "node scripts/test-users-delete-avatar-contract.mjs",
+    "test:users-get-preferences": "node scripts/test-users-get-preferences-contract.mjs",
+    "test:users-patch-preferences": "node scripts/test-users-patch-preferences-contract.mjs",
+    "test:users-get-api-keys": "node scripts/test-users-get-api-keys-contract.mjs",
+    "test:users-create-api-key": "node scripts/test-users-create-api-key-contract.mjs",
+    "test:users-delete-api-key": "node scripts/test-users-delete-api-key-contract.mjs",
+    "test:users-domain": "node scripts/test-users-domain-contract.mjs",
+    "test:users": "npm run test:users-domain && npm run test:users-get-me && npm run test:users-delete-me && npm run test:users-patch-me && npm run test:users-avatar-options && npm run test:users-upload-avatar && npm run test:users-delete-avatar && npm run test:users-get-preferences && npm run test:users-patch-preferences && npm run test:users-get-api-keys && npm run test:users-create-api-key && npm run test:users-delete-api-key"
   },
   "devDependencies": {
     "@eslint/compat": "^2.0.2",
