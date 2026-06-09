@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const teamsDoc = readFileSync("src/docs/api/teams.md", "utf8");
 const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
+const invitePage = readFileSync("src/routes/share/[token]/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeDoc = sectionBetween(
@@ -53,7 +54,7 @@ const response = matchBlock(types, /export interface TeamsAcceptInviteResponse \
 for (const field of ["workspace_id: string;", "role: TeamsWorkspaceRole;"]) {
   assert.ok(response.includes(field), `accept response includes ${field}`);
 }
-assert.doesNotMatch(response, /access_token|refresh_token|token:|email|expires_at|joined_at/);
+assert.doesNotMatch(response, /access_token|refresh_token|token:|email|expires_at|joined_at|workspace_slug|workspace_name/);
 
 const failureType = matchDeclaration(types, /export type TeamsAcceptInviteFailureType =/);
 for (const failure of [
@@ -93,6 +94,14 @@ assert.match(acceptInvite, /signal,/);
 assert.match(acceptInvite, /expectedStatuses: \[200\]/);
 assert.doesNotMatch(acceptInvite, /body:/);
 assert.doesNotMatch(acceptInvite, /expectedStatuses: \[201\]|expectedStatuses: \[204\]/);
+
+assert.match(invitePage, /api\.iam\.teams\.acceptInvite\(token\)/);
+assert.match(invitePage, /api\.iam\.teams\.listWorkspaces\(\)/);
+assert.match(invitePage, /workspace\.id === acceptResult\.data\.workspace_id/);
+assert.match(invitePage, /workspaceSlug = acceptedWorkspace\.slug/);
+assert.match(invitePage, /workspaceName = acceptedWorkspace\.name/);
+assert.match(invitePage, /slug: acceptedWorkspace\.slug/);
+assert.doesNotMatch(invitePage, /workspace_slug|workspace_name|workspaceSlug = .*workspace_id/);
 
 const classifier = matchMethodBlock(
   teamsApi,

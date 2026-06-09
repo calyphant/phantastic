@@ -33,16 +33,34 @@
       const acceptResult = await api.iam.teams.acceptInvite(token);
 
       if (acceptResult.ok) {
-        const data = acceptResult.data as {
-          workspace_id: string;
-          workspace_slug?: string;
-          workspace_name?: string;
-        };
-        workspaceSlug = data.workspace_slug ?? data.workspace_id;
-        workspaceName = data.workspace_name || null;
+        const workspacesResult = await api.iam.teams.listWorkspaces();
+        if (!workspacesResult.ok) {
+          if (workspacesResult.meta.status === 401) {
+            viewState = "auth_required";
+          } else {
+            viewState = "workspace_required";
+            error = workspacesResult.error.error ?? "Choose the accepted workspace before opening it.";
+          }
+          return;
+        }
+
+        const acceptedWorkspace = workspacesResult.data.workspaces.find(
+          (workspace) => workspace.id === acceptResult.data.workspace_id
+        );
+        if (!acceptedWorkspace) {
+          viewState = "workspace_required";
+          error = "Choose the accepted workspace before opening it.";
+          return;
+        }
+
+        workspaceSlug = acceptedWorkspace.slug;
+        workspaceName = acceptedWorkspace.name;
         viewState = "success";
 
-        const entry = await enterWorkspace({ id: data.workspace_id, slug: workspaceSlug });
+        const entry = await enterWorkspace({
+          id: acceptResult.data.workspace_id,
+          slug: acceptedWorkspace.slug,
+        });
 
         if (entry.ok) return;
 
