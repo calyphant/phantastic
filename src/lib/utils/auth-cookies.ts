@@ -1,6 +1,7 @@
 import type { AuthTokens } from "$lib/api";
 
 const ACCESS_COOKIE = "caly_access";
+const ACCOUNT_ACCESS_COOKIE = "caly_account_access";
 const REFRESH_COOKIE = "caly_refresh";
 const REMEMBER_COOKIE = "caly_remember";
 const ACCESS_MAX_AGE_SECONDS = 60 * 60; // 1 hour
@@ -8,6 +9,7 @@ const REFRESH_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 export interface PersistAuthTokenOptions {
   remember?: boolean;
+  accessScope?: "current" | "account";
 }
 
 function buildCookie(name: string, value: string, maxAgeSeconds?: number): string {
@@ -37,6 +39,10 @@ export function readAccessToken(): string | null {
   return readAuthCookie(ACCESS_COOKIE);
 }
 
+export function readAccountAccessToken(): string | null {
+  return readAuthCookie(ACCOUNT_ACCESS_COOKIE);
+}
+
 export function readRefreshToken(): string | null {
   return readAuthCookie(REFRESH_COOKIE);
 }
@@ -48,8 +54,9 @@ export function readAuthRememberPreference(): boolean {
 export function persistAuthTokens(tokens: AuthTokens, options: PersistAuthTokenOptions = {}): void {
   if (typeof document === "undefined") return;
   const remember = options.remember ?? readAuthRememberPreference();
+  const accessCookie = options.accessScope === "account" ? ACCOUNT_ACCESS_COOKIE : ACCESS_COOKIE;
   document.cookie = buildCookie(
-    ACCESS_COOKIE,
+    accessCookie,
     tokens.access_token,
     remember ? ACCESS_MAX_AGE_SECONDS : undefined
   );
@@ -68,6 +75,7 @@ export function persistAuthTokens(tokens: AuthTokens, options: PersistAuthTokenO
 export function clearAuthTokens(): void {
   if (typeof document === "undefined") return;
   document.cookie = `${ACCESS_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
+  document.cookie = `${ACCOUNT_ACCESS_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
   document.cookie = `${REFRESH_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
   document.cookie = `${REMEMBER_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
 }

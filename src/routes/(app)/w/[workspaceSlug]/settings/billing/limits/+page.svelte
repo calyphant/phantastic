@@ -27,7 +27,7 @@
     const [limitsResult, connectionsResult, membersResult] = await Promise.all([
       api.platform.billing.limits(),
       api.engine.connections.list({ limit: 1 }),
-      api.iam.teams.listMembers(workspace?.id),
+      api.iam.teams.listWorkspaceMembers(workspace?.id ?? ""),
     ]);
 
     if (limitsResult.ok) limitsData = limitsResult.data;

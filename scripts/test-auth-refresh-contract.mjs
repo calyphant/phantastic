@@ -171,6 +171,13 @@ assertIncludes(
   "persistAuthTokens(tokens: AuthTokens, options: PersistAuthTokenOptions = {})",
   "cookies persist replacement tokens with remember policy"
 );
+assertIncludes(cookies, 'accessScope?: "current" | "account";', "cookies type scoped access writes");
+assertIncludes(cookies, 'const ACCOUNT_ACCESS_COOKIE = "caly_account_access";', "cookies keep account access separate");
+assertIncludes(
+  cookies,
+  'const accessCookie = options.accessScope === "account" ? ACCOUNT_ACCESS_COOKIE : ACCESS_COOKIE;',
+  "account refresh does not overwrite selected workspace access cookie"
+);
 assertIncludes(cookies, "readAuthRememberPreference(): boolean", "cookies expose remember policy");
 assertIncludes(
   cookies,
@@ -205,10 +212,16 @@ assertIncludes(
   "{ refresh_token: refreshToken, workspace_id: scope.workspaceId }",
   "session sends workspace-scoped refresh only for selected workspace"
 );
+assertIncludes(session, "persistAuthTokens(result.data, {", "session stores rotated tokens");
 assertIncludes(
   session,
-  "persistAuthTokens(result.data, { remember: readAuthRememberPreference() })",
+  "remember: readAuthRememberPreference(),",
   "session stores rotated tokens with original remember policy"
+);
+assertIncludes(
+  session,
+  'accessScope: scope.kind === "account" ? "account" : "current",',
+  "account refresh stores account access without clobbering workspace access"
 );
 assertIncludes(session, "classifyRefreshFailure(result)", "session classifies refresh failures");
 assertIncludes(session, 'failureType === "session_invalid"', "session handles invalid session");

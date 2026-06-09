@@ -54,7 +54,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.teams.listMembers(workspace?.id);
+      const result = await api.iam.teams.listWorkspaceMembers(workspace?.id ?? "");
       if (result.ok) {
         members = result.data.members ?? [];
       } else {
@@ -77,7 +77,7 @@
 
     inviting = true;
     try {
-      const result = await api.iam.teams.invite(workspace?.id, {
+      const result = await api.iam.teams.inviteWorkspaceMember(workspace?.id ?? "", {
         email: inviteEmail.trim(),
         role: inviteRole,
       });
@@ -100,7 +100,9 @@
   async function changeRole(userId: string, newRole: WorkspaceRole) {
     updatingRole = userId;
     try {
-      const result = await api.iam.teams.updateMemberRole(workspace?.id, userId, newRole);
+      const result = await api.iam.teams.updateWorkspaceMemberRole(workspace?.id ?? "", userId, {
+        role: newRole,
+      });
       if (result.ok) {
         members = members.map((m) => (m.user_id === userId ? { ...m, role: newRole } : m));
         toast.success("Role updated");
@@ -117,7 +119,7 @@
   async function removeMember(userId: string) {
     removing = userId;
     try {
-      const result = await api.iam.teams.removeMember(workspace?.id, userId);
+      const result = await api.iam.teams.removeWorkspaceMember(workspace?.id ?? "", userId);
       if (result.ok) {
         members = members.filter((m) => m.user_id !== userId);
         confirmRemove = null;

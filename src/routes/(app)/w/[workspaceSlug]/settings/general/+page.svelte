@@ -75,7 +75,7 @@
     if (deleteConfirmText !== workspace?.name) return;
     deleting = true;
     try {
-      const result = await api.iam.teams.deleteWorkspace(workspace?.id);
+      const result = await api.iam.teams.deleteWorkspace(workspace?.id ?? "");
       if (result.ok) {
         toast.success("Workspace deleted");
         goto("/workspaces");

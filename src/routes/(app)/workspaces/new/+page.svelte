@@ -27,7 +27,7 @@
     loading = true;
 
     try {
-      const result = await api.iam.teams.createWorkspace(name.trim());
+      const result = await api.iam.teams.createWorkspace({ name: name.trim() });
       if (!result.ok) {
         error = result.error.error ?? "Something went wrong. Try again.";
         return;

@@ -66,7 +66,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.teams.listShareLinks(workspace?.id);
+      const result = await api.iam.teams.listWorkspaceShareLinks(workspace?.id ?? "");
       if (result.ok) {
         links = result.data.share_links ?? [];
       } else {
@@ -88,7 +88,7 @@
 
     creating = true;
     try {
-      const result = await api.iam.teams.createShareLink(workspace?.id, {
+      const result = await api.iam.teams.createWorkspaceShareLink(workspace?.id ?? "", {
         label: label.trim(),
         expires_in_days: expiryToDays(expiry),
         max_uses: maxUsesToNum(maxUses),
@@ -113,7 +113,7 @@
   async function revoke(token: string) {
     revoking = token;
     try {
-      const result = await api.iam.teams.revokeShareLink(workspace?.id, token);
+      const result = await api.iam.teams.revokeWorkspaceShareLink(workspace?.id ?? "", token);
       if (result.ok) {
         links = links.filter((l) => l.token !== token);
         confirmRevoke = null;
