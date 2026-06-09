@@ -117,6 +117,343 @@ export interface AuthResetPasswordRequest {
   new_password: string;
 }
 
+export type TeamsWorkspaceRole = "owner" | "admin" | "editor" | "viewer";
+
+export interface TeamsWorkspace {
+  id: string;
+  name: string;
+  slug: string;
+  subdomain: string | null;
+  billing_tier: string;
+  role: TeamsWorkspaceRole;
+  created_at: string;
+}
+
+export interface TeamsListWorkspacesResponse {
+  workspaces: TeamsWorkspace[];
+}
+
+export interface TeamsWorkspaceMember {
+  user_id: string;
+  role: TeamsWorkspaceRole;
+  joined_at: string;
+}
+
+export interface TeamsListWorkspaceMembersResponse {
+  members: TeamsWorkspaceMember[];
+}
+
+export interface TeamsInviteWorkspaceMemberRequest {
+  email: string;
+  role?: TeamsWorkspaceRole;
+}
+
+export interface TeamsInviteWorkspaceMemberResponse {
+  token: string;
+  email: string;
+  expires_at: string;
+}
+
+export interface TeamsAcceptInviteResponse {
+  workspace_id: string;
+  role: TeamsWorkspaceRole;
+}
+
+export interface TeamsCreateWorkspaceShareLinkRequest {
+  label?: string;
+  expires_in_days?: number | null;
+  max_uses?: number | null;
+}
+
+export interface TeamsWorkspaceShareLink {
+  id: string;
+  workspace_id: string;
+  token: string;
+  share_url: string;
+  label: string;
+  role: "viewer";
+  expires_at: string | null;
+  max_uses: number | null;
+  use_count: number;
+  created_at: string;
+}
+
+export interface TeamsListWorkspaceShareLinksResponse {
+  share_links: TeamsWorkspaceShareLink[];
+}
+
+export interface TeamsCreateWorkspaceShareLinkResponse extends TeamsWorkspaceShareLink {
+  is_active: true;
+}
+
+export interface TeamsRedeemShareLinkRequest {
+  guest_session_token?: string | null;
+}
+
+export interface TeamsShareLinkRedemption {
+  id: string;
+  idempotency_key: string | null;
+  redeemed_at: string;
+  expires_at: string | null;
+  idempotent_replay: boolean;
+  resumed_session: boolean;
+}
+
+export interface TeamsRedeemShareLinkResponse extends TeamsWorkspaceShareLink {
+  guest_session_token: string;
+  token_type: "bearer";
+  redemption: TeamsShareLinkRedemption;
+}
+
+export interface TeamsWorkspaceWebSocketPingMessage {
+  type: "ping";
+}
+
+export interface TeamsWorkspaceWebSocketPongMessage {
+  type: "pong";
+}
+
+export interface TeamsWorkspaceSignalEvent {
+  event: string;
+  workspace_id: string;
+  entity_id: string | null;
+  role: string | null;
+  [key: string]: unknown;
+}
+
+export type TeamsWorkspaceWebSocketClientMessage = TeamsWorkspaceWebSocketPingMessage;
+
+export type TeamsWorkspaceWebSocketServerMessage =
+  | TeamsWorkspaceWebSocketPingMessage
+  | TeamsWorkspaceWebSocketPongMessage
+  | TeamsWorkspaceSignalEvent;
+
+export type TeamsWorkspaceWebSocketCloseCode = 4001 | 4003 | 1008;
+
+export type TeamsWorkspaceWebSocketCloseType =
+  | "missing_token"
+  | "access_revoked_or_invalid"
+  | "rate_limited"
+  | "unknown";
+
+export interface TeamsUpdateWorkspaceMemberRoleRequest {
+  role: TeamsWorkspaceRole;
+}
+
+export interface TeamsUpdateWorkspaceMemberRoleResponse {
+  updated: true;
+}
+
+export interface TeamsTransferWorkspaceOwnershipRequest {
+  target_user_id: string;
+}
+
+export interface TeamsTransferWorkspaceOwnershipResponse {
+  transferred: true;
+  workspace_id: string;
+  new_owner: string;
+}
+
+export interface TeamsCreateWorkspaceRequest {
+  name: string;
+}
+
+export interface TeamsCreateWorkspaceResponse {
+  id: string;
+  name: string;
+  slug: string;
+  subdomain: string | null;
+  billing_tier: string;
+}
+
+export interface TeamsResolveWorkspaceResponse {
+  workspace_id: string;
+  subdomain: string | null;
+  redirect_url: string | null;
+}
+
+export interface TeamsUpdateWorkspaceSubdomainRequest {
+  subdomain?: string | null;
+}
+
+export interface TeamsUpdateWorkspaceSubdomainResponse {
+  updated: true;
+  subdomain: string;
+}
+
+export type TeamsAccountAuthFailureType =
+  | "auth_missing"
+  | "token_expired"
+  | "invalid_token"
+  | "invalid_token_type"
+  | "account_inactive"
+  | "token_revoked"
+  | "api_key_invalid_or_expired"
+  | "share_guest_session_invalid"
+  | "api_key_database_not_ready"
+  | "auth_database_not_ready";
+
+export type TeamsListWorkspacesFailureType =
+  | TeamsAccountAuthFailureType
+  | "interactive_account_access_required"
+  | "share_guest_forbidden"
+  | "unknown";
+
+export type TeamsCreateWorkspaceFailureType =
+  | TeamsAccountAuthFailureType
+  | "interactive_account_access_required"
+  | "share_guest_forbidden"
+  | "validation"
+  | "unknown";
+
+export type TeamsResolveWorkspaceFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_scope_mismatch"
+  | "workspace_membership_missing"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsUpdateWorkspaceSubdomainFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "owner_role_required"
+  | "subdomain_tier_unavailable"
+  | "workspace_not_found"
+  | "subdomain_unavailable"
+  | "validation"
+  | "unknown";
+
+export type TeamsDeleteWorkspaceFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "owner_role_required"
+  | "current_owner_required"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsListWorkspaceMembersFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "workspace_membership_missing"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsInviteWorkspaceMemberFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "admin_role_required"
+  | "invite_role_hierarchy_violation"
+  | "workspace_member_limit_reached"
+  | "workspace_not_found"
+  | "invite_rate_limited"
+  | "invite_rate_limit_unavailable"
+  | "validation"
+  | "unknown";
+
+export type TeamsAcceptInviteFailureType =
+  | TeamsAccountAuthFailureType
+  | "invite_not_found_or_accepted"
+  | "invite_expired"
+  | "invite_email_mismatch"
+  | "already_workspace_member"
+  | "workspace_member_limit_reached"
+  | "interactive_account_access_required"
+  | "share_guest_forbidden"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsUpdateWorkspaceMemberRoleFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "admin_role_required"
+  | "target_role_not_manageable"
+  | "assigned_role_not_allowed"
+  | "member_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsRemoveWorkspaceMemberFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "admin_role_required"
+  | "target_role_not_removable"
+  | "member_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsTransferWorkspaceOwnershipFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_inactive"
+  | "target_not_workspace_member"
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "current_owner_required"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsLeaveWorkspaceFailureType =
+  | TeamsAccountAuthFailureType
+  | "sole_owner_cannot_leave"
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "validation"
+  | "unknown";
+
+export type TeamsCreateWorkspaceShareLinkFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "admin_role_required"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsListWorkspaceShareLinksFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "admin_role_required"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsRevokeWorkspaceShareLinkFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "admin_role_required"
+  | "workspace_not_found"
+  | "share_link_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsRedeemShareLinkFailureType =
+  | "share_link_not_found_or_exhausted"
+  | "validation"
+  | "unknown";
+
+export type TeamsRedeemWorkspaceShareLinkFailureType =
+  | "share_link_not_found_or_exhausted"
+  | "validation"
+  | "unknown";
+
 export type UserAvatarSource = "custom" | "platform";
 
 export type UserAvatar =
