@@ -2,6 +2,7 @@
 <script lang="ts">
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
   import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -27,7 +28,16 @@
     loading = true;
 
     try {
-      const result = await api.iam.teams.createWorkspace(name.trim());
+      const accountSession = await refreshAccountSession();
+      if (!accountSession.ok) {
+        error = accountSession.message;
+        return;
+      }
+
+      const result = await api.iam.teams.createWorkspace(
+        { name: name.trim() },
+        accountSession.accessToken
+      );
       if (!result.ok) {
         error = result.error.error ?? "Something went wrong. Try again.";
         return;

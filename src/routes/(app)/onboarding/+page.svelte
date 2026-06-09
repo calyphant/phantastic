@@ -4,6 +4,7 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
   import {
     enterWorkspace,
     prepareWorkspaceEntry,
@@ -56,7 +57,16 @@
     workspaceError = "";
     loading = true;
     try {
-      const result = await api.iam.teams.createWorkspace(workspaceName.trim());
+      const accountSession = await refreshAccountSession();
+      if (!accountSession.ok) {
+        workspaceError = accountSession.message;
+        return;
+      }
+
+      const result = await api.iam.teams.createWorkspace(
+        { name: workspaceName.trim() },
+        accountSession.accessToken
+      );
       if (!result.ok) {
         workspaceError = result.error.error ?? "Something went wrong. Try again.";
         return;

@@ -6,6 +6,7 @@ declare global {
 
     interface Locals {
       accessToken: string | null;
+      accountAccessToken: string | null;
       refreshToken: string | null;
       user: {
         id: string;

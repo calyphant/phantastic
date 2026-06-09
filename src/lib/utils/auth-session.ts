@@ -283,7 +283,10 @@ async function performRefresh(scope: RefreshScope): Promise<RefreshSessionResult
     );
 
     if (result.ok) {
-      persistAuthTokens(result.data, { remember: readAuthRememberPreference() });
+      persistAuthTokens(result.data, {
+        remember: readAuthRememberPreference(),
+        accessScope: scope.kind === "account" ? "account" : "current",
+      });
       broadcastAuthRefresh("tokens_refreshed");
       return { ok: true, accessToken: result.data.access_token, tokens: result.data, scope };
     }

@@ -5,7 +5,12 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import {
+    enterWorkspace,
+    prepareWorkspaceEntry,
+    workspaceEntryFailureMessage,
+  } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -35,7 +40,21 @@
         goto("/login");
         return;
       }
-      const result = await api.iam.teams.listWorkspaces();
+      const accountSession = await refreshAccountSession();
+      if (!accountSession.ok) {
+        toast.error(accountSession.message);
+        if (
+          accountSession.reason === "missing_refresh_token" ||
+          accountSession.reason === "session_invalid" ||
+          accountSession.reason === "invalid_token_type" ||
+          accountSession.reason === "validation"
+        ) {
+          goto("/login");
+        }
+        return;
+      }
+
+      const result = await api.iam.teams.listWorkspaces(accountSession.accessToken);
       if (result.ok) {
         workspaces = result.data.workspaces ?? [];
       } else {
@@ -62,9 +81,24 @@
   }
 
   async function deleteWorkspace(id: string) {
+    const targetWorkspace = workspaces.find((workspace) => workspace.id === id);
+    if (!targetWorkspace) {
+      toast.error("Choose a valid workspace before deleting it.");
+      return;
+    }
+
     deleting = id;
     try {
-      const result = await api.iam.teams.deleteWorkspace(id);
+      const entry = await prepareWorkspaceEntry({
+        id: targetWorkspace.id,
+        slug: targetWorkspace.slug,
+      });
+      if (!entry.ok) {
+        toast.error("Couldn't prepare workspace deletion", workspaceEntryFailureMessage(entry));
+        return;
+      }
+
+      const result = await api.iam.teams.deleteWorkspace(id, entry.refresh.accessToken);
       if (result.ok) {
         workspaces = workspaces.filter((w) => w.id !== id);
         toast.success("Workspace deleted");

@@ -9,10 +9,10 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
   const client = new ApiClient({
     baseUrl: "/api/v1",
     fetchImpl: fetch,
-    getAccessToken: () => locals.accessToken,
+    getAccessToken: () => locals.accountAccessToken,
   });
   const teamsApi = new TeamsApi(client);
-  const result = await teamsApi.listWorkspaces();
+  const result = await teamsApi.listWorkspaces(locals.accountAccessToken);
 
   if (!result.ok) redirect(302, "/workspaces");
   const workspace = (result.data.workspaces ?? []).find(

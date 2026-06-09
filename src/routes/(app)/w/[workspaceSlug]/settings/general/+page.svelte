@@ -5,9 +5,10 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({ baseUrl: "/api/v1", getAccessToken: readAccessToken });
 
   const workspace = $derived($page.data?.workspace);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
@@ -75,7 +76,7 @@
     if (deleteConfirmText !== workspace?.name) return;
     deleting = true;
     try {
-      const result = await api.iam.teams.deleteWorkspace(workspace?.id);
+      const result = await api.iam.teams.deleteWorkspace(workspace?.id ?? "");
       if (result.ok) {
         toast.success("Workspace deleted");
         goto("/workspaces");

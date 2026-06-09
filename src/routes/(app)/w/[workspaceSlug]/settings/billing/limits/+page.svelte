@@ -4,8 +4,9 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({ baseUrl: "/api/v1", getAccessToken: readAccessToken });
   const workspace = $derived($page.data?.workspace);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
 
@@ -27,7 +28,7 @@
     const [limitsResult, connectionsResult, membersResult] = await Promise.all([
       api.platform.billing.limits(),
       api.engine.connections.list({ limit: 1 }),
-      api.iam.teams.listMembers(workspace?.id),
+      api.iam.teams.listWorkspaceMembers(workspace?.id ?? ""),
     ]);
 
     if (limitsResult.ok) limitsData = limitsResult.data;
