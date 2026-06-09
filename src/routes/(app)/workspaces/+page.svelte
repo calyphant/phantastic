@@ -5,6 +5,7 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
   import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
@@ -35,7 +36,21 @@
         goto("/login");
         return;
       }
-      const result = await api.iam.teams.listWorkspaces();
+      const accountSession = await refreshAccountSession();
+      if (!accountSession.ok) {
+        toast.error(accountSession.message);
+        if (
+          accountSession.reason === "missing_refresh_token" ||
+          accountSession.reason === "session_invalid" ||
+          accountSession.reason === "invalid_token_type" ||
+          accountSession.reason === "validation"
+        ) {
+          goto("/login");
+        }
+        return;
+      }
+
+      const result = await api.iam.teams.listWorkspaces(accountSession.accessToken);
       if (result.ok) {
         workspaces = result.data.workspaces ?? [];
       } else {

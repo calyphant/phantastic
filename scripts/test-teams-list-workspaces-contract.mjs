@@ -6,6 +6,8 @@ const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
 const client = readFileSync("src/lib/api/client.ts", "utf8");
 const index = readFileSync("src/lib/api/index.ts", "utf8");
+const workspacesPage = readFileSync("src/routes/(app)/workspaces/+page.svelte", "utf8");
+const invitePage = readFileSync("src/routes/share/[token]/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 assert.match(teamsDoc, /#### GET \/workspaces/);
@@ -89,6 +91,10 @@ assert.match(listWorkspaces, /auth: interactiveAccessToken === undefined/);
 assert.match(listWorkspaces, /signal,/);
 assert.match(listWorkspaces, /expectedStatuses: \[200\]/);
 assert.doesNotMatch(listWorkspaces, /body:/);
+assert.match(workspacesPage, /refreshAccountSession\(\)/);
+assert.match(workspacesPage, /listWorkspaces\(accountSession\.accessToken\)/);
+assert.match(invitePage, /refreshAccountSession\(\)/);
+assert.match(invitePage, /listWorkspaces\(accountSession\.accessToken\)/);
 
 const classifier = matchBlock(
   teamsApi,

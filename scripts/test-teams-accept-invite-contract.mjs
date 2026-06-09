@@ -95,8 +95,9 @@ assert.match(acceptInvite, /expectedStatuses: \[200\]/);
 assert.doesNotMatch(acceptInvite, /body:/);
 assert.doesNotMatch(acceptInvite, /expectedStatuses: \[201\]|expectedStatuses: \[204\]/);
 
-assert.match(invitePage, /api\.iam\.teams\.acceptInvite\(token\)/);
-assert.match(invitePage, /api\.iam\.teams\.listWorkspaces\(\)/);
+assert.match(invitePage, /refreshAccountSession\(\)/);
+assert.match(invitePage, /api\.iam\.teams\.acceptInvite\(token, accountSession\.accessToken\)/);
+assert.match(invitePage, /api\.iam\.teams\.listWorkspaces\(accountSession\.accessToken\)/);
 assert.match(invitePage, /workspace\.id === acceptResult\.data\.workspace_id/);
 assert.match(invitePage, /workspaceSlug = acceptedWorkspace\.slug/);
 assert.match(invitePage, /workspaceName = acceptedWorkspace\.name/);

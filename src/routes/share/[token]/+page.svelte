@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { clearAuthTokens } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
   import { enterWorkspace } from "$lib/utils/workspace-entry";
 
   const token = $derived($page.params.token);
@@ -30,10 +31,27 @@
     }
 
     try {
-      const acceptResult = await api.iam.teams.acceptInvite(token);
+      const accountSession = await refreshAccountSession();
+      if (!accountSession.ok) {
+        if (
+          accountSession.reason === "missing_refresh_token" ||
+          accountSession.reason === "session_invalid" ||
+          accountSession.reason === "invalid_token_type" ||
+          accountSession.reason === "validation"
+        ) {
+          clearAuthTokens();
+          viewState = "auth_required";
+        } else {
+          viewState = "invalid";
+          error = accountSession.message;
+        }
+        return;
+      }
+
+      const acceptResult = await api.iam.teams.acceptInvite(token, accountSession.accessToken);
 
       if (acceptResult.ok) {
-        const workspacesResult = await api.iam.teams.listWorkspaces();
+        const workspacesResult = await api.iam.teams.listWorkspaces(accountSession.accessToken);
         if (!workspacesResult.ok) {
           if (workspacesResult.meta.status === 401) {
             viewState = "auth_required";

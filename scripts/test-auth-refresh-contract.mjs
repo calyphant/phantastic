@@ -341,15 +341,33 @@ assertIncludes(
   'target.startsWith("/w/")',
   "login keeps redirects account-scoped by rejecting direct workspace URLs"
 );
+assertIncludes(workspacesPage, "refreshAccountSession()", "workspace list refreshes account scope");
+assertIncludes(
+  workspacesPage,
+  "listWorkspaces(accountSession.accessToken)",
+  "workspace list uses account-scoped access token"
+);
 assertIncludes(
   workspacesPage,
   "enterWorkspace({ id: ws.id, slug: ws.slug })",
   "workspace list enters workspace through scoped entry helper"
 );
+assertIncludes(newWorkspacePage, "refreshAccountSession()", "new workspace refreshes account scope");
+assertIncludes(
+  newWorkspacePage,
+  "accountSession.accessToken",
+  "new workspace uses account-scoped access token"
+);
 assertIncludes(
   newWorkspacePage,
   "enterWorkspace({ id: data.id, slug: data.slug })",
   "new workspace page enters created workspace through scoped entry helper"
+);
+assertIncludes(onboardingPage, "refreshAccountSession()", "onboarding refreshes account scope");
+assertIncludes(
+  onboardingPage,
+  "accountSession.accessToken",
+  "onboarding workspace creation uses account-scoped access token"
 );
 assertIncludes(
   onboardingPage,
@@ -376,10 +394,21 @@ assertIncludes(
   "if (destroyed) return;",
   "workspace layout cancels async setup after teardown"
 );
+assertIncludes(sharePage, "refreshAccountSession()", "share page refreshes account scope");
 assertIncludes(
   sharePage,
-  "enterWorkspace({ id: data.workspace_id, slug: workspaceSlug })",
-  "share page enters accepted workspace through scoped entry helper"
+  "acceptInvite(token, accountSession.accessToken)",
+  "share page accepts invites with account-scoped access token"
+);
+assertIncludes(
+  sharePage,
+  "listWorkspaces(accountSession.accessToken)",
+  "share page resolves accepted workspace slug with account-scoped access token"
+);
+assertIncludes(
+  sharePage,
+  "slug: acceptedWorkspace.slug",
+  "share page enters accepted workspace through resolved slug"
 );
 assertIncludes(
   sharePage,
