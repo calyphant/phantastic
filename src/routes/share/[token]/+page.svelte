@@ -3,110 +3,55 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import { clearAuthTokens } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { enterWorkspace } from "$lib/utils/workspace-entry";
 
   const token = $derived($page.params.token);
   const api = createCalyphantApi();
+  const SHARE_GUEST_SESSION_PREFIX = "caly_share_guest:";
 
-  type State =
-    | "loading"
-    | "success"
-    | "invalid"
-    | "expired"
-    | "auth_required"
-    | "workspace_required";
+  type State = "loading" | "success" | "invalid" | "expired";
 
   let viewState = $state<State>("loading");
-  let workspaceSlug = $state<string | null>(null);
-  let workspaceName = $state<string | null>(null);
+  let shareLabel = $state<string | null>(null);
   let error = $state("");
+
+  function storedGuestSession(shareToken: string): string | null {
+    if (typeof sessionStorage === "undefined") return null;
+    return sessionStorage.getItem(`${SHARE_GUEST_SESSION_PREFIX}${shareToken}`);
+  }
+
+  function storeGuestSession(shareToken: string, guestSessionToken: string): void {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.setItem(`${SHARE_GUEST_SESSION_PREFIX}${shareToken}`, guestSessionToken);
+  }
 
   onMount(async () => {
     if (!token) {
       viewState = "invalid";
-      error = "This invite link is not valid.";
+      error = "This share link is not valid.";
       return;
     }
 
     try {
-      const accountSession = await refreshAccountSession();
-      if (!accountSession.ok) {
-        if (
-          accountSession.reason === "missing_refresh_token" ||
-          accountSession.reason === "session_invalid" ||
-          accountSession.reason === "invalid_token_type" ||
-          accountSession.reason === "validation"
-        ) {
-          clearAuthTokens();
-          viewState = "auth_required";
-        } else {
-          viewState = "invalid";
-          error = accountSession.message;
-        }
+      const guestSessionToken = storedGuestSession(token);
+      const result = await api.iam.teams.redeemShareLink(
+        token,
+        guestSessionToken ? { guest_session_token: guestSessionToken } : undefined
+      );
+
+      if (result.ok) {
+        storeGuestSession(token, result.data.guest_session_token);
+        shareLabel = result.data.label;
+        viewState = "success";
         return;
       }
 
-      const acceptResult = await api.iam.teams.acceptInvite(token, accountSession.accessToken);
-
-      if (acceptResult.ok) {
-        const workspacesResult = await api.iam.teams.listWorkspaces(accountSession.accessToken);
-        if (!workspacesResult.ok) {
-          if (workspacesResult.meta.status === 401) {
-            viewState = "auth_required";
-          } else {
-            viewState = "workspace_required";
-            error = workspacesResult.error.error ?? "Choose the accepted workspace before opening it.";
-          }
-          return;
-        }
-
-        const acceptedWorkspace = workspacesResult.data.workspaces.find(
-          (workspace) => workspace.id === acceptResult.data.workspace_id
-        );
-        if (!acceptedWorkspace) {
-          viewState = "workspace_required";
-          error = "Choose the accepted workspace before opening it.";
-          return;
-        }
-
-        workspaceSlug = acceptedWorkspace.slug;
-        workspaceName = acceptedWorkspace.name;
-        viewState = "success";
-
-        const entry = await enterWorkspace({
-          id: acceptResult.data.workspace_id,
-          slug: acceptedWorkspace.slug,
-        });
-
-        if (entry.ok) return;
-
-        if (
-          entry.reason === "missing_refresh_token" ||
-          entry.reason === "session_invalid" ||
-          entry.reason === "invalid_token_type" ||
-          entry.reason === "validation"
-        ) {
-          clearAuthTokens();
-          viewState = "auth_required";
-        } else if (entry.reason === "workspace_forbidden") {
-          viewState = "workspace_required";
-          error = "Choose an available workspace before opening this invite.";
-        } else {
-          viewState = "invalid";
-          error = entry.message;
-        }
-      } else if (acceptResult.meta.status === 401) {
-        viewState = "auth_required";
+      const failure = api.iam.teams.classifyRedeemShareLinkFailure(result);
+      if (failure === "share_link_not_found_or_exhausted") {
+        viewState = "expired";
+        error = "This share link is expired, revoked, exhausted, or no longer available.";
       } else {
-        const msg = (acceptResult.error.error ?? "").toLowerCase();
-        if (msg.includes("expired") || msg.includes("invalid")) {
-          viewState = "expired";
-        } else {
-          viewState = "invalid";
-          error = acceptResult.error.error ?? "This invite link is not valid.";
-        }
+        viewState = "invalid";
+        error = result.error.error ?? "This share link is not valid.";
       }
     } catch {
       viewState = "invalid";
@@ -116,7 +61,7 @@
 </script>
 
 <svelte:head>
-  <title>Workspace Invite — Calyphant</title>
+  <title>Workspace Share Link — Calyphant</title>
 </svelte:head>
 
 <div class="shell">
@@ -140,8 +85,8 @@
             />
           </svg>
         </div>
-        <h1 class="state__title">Checking your invite…</h1>
-        <p class="state__sub">Just a second while we verify this link.</p>
+        <h1 class="state__title">Opening share link…</h1>
+        <p class="state__sub">Just a second while we prepare viewer access.</p>
       </div>
     {:else if viewState === "success"}
       <div class="state">
@@ -156,15 +101,12 @@
             />
           </svg>
         </div>
-        <h1 class="state__title">You're in!</h1>
+        <h1 class="state__title">Share link opened</h1>
         <p class="state__sub">
-          You've joined {workspaceName || "the workspace"}. Taking you there now…
+          Viewer access for {shareLabel || "this workspace"} is ready in this browser session.
         </p>
-        <div class="progress-bar">
-          <div class="progress-bar__fill"></div>
-        </div>
       </div>
-    {:else if viewState === "workspace_required"}
+    {:else if viewState === "expired"}
       <div class="state">
         <div class="icon-circle icon-circle--warn">
           <svg
@@ -180,184 +122,92 @@
             <path d="M12 16h.01" />
           </svg>
         </div>
-        <h1 class="state__title">Choose a workspace</h1>
+        <h1 class="state__title">Share link unavailable</h1>
         <p class="state__body">{error}</p>
-        <a href="/workspaces" class="btn-primary">View workspaces</a>
-      </div>
-    {:else if viewState === "auth_required"}
-      <div class="state">
-        <div class="icon-ring icon-ring--brand">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <rect
-              x="6"
-              y="13"
-              width="16"
-              height="10"
-              rx="2"
-              stroke="var(--brand)"
-              stroke-width="1.5"
-            />
-            <path
-              d="M10 13V9a4 4 0 0 1 8 0v4"
-              stroke="var(--brand)"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">Sign in first</h1>
-        <p class="state__sub">
-          You need a Calyphant account to accept this invite. Sign in or create a free account — the
-          invite will be waiting.
-        </p>
-        <div class="actions">
-          <a href="/login?redirect=/share/{token}" class="btn-primary">Sign in</a>
-          <a href="/register?redirect=/share/{token}" class="btn-outline">Create account</a>
-        </div>
-      </div>
-    {:else if viewState === "expired"}
-      <div class="state">
-        <div class="icon-ring icon-ring--warning">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <circle cx="14" cy="14" r="10" stroke="var(--warning)" stroke-width="1.5" />
-            <path
-              d="M14 9v5M14 17.5v.5"
-              stroke="var(--warning)"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <h1 class="state__title">Link expired</h1>
-        <p class="state__sub">
-          This invite has expired or already been used. Ask the workspace owner to send a fresh one.
-        </p>
-        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
       </div>
     {:else}
       <div class="state">
-        <div class="icon-ring icon-ring--error">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <circle cx="14" cy="14" r="10" stroke="var(--error)" stroke-width="1.5" />
-            <path
-              d="M10 10l8 8M18 10L10 18"
-              stroke="var(--error)"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
+        <div class="icon-circle icon-circle--error">
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <path d="M15 9l-6 6" />
+            <path d="M9 9l6 6" />
           </svg>
         </div>
-        <h1 class="state__title">Invalid invite</h1>
-        <p class="state__sub">
-          {error || "This link doesn't look right. It may have been revoked."}
-        </p>
-        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
+        <h1 class="state__title">Invalid share link</h1>
+        <p class="state__body">{error}</p>
+        <a href="/" class="btn-primary">Go home</a>
       </div>
     {/if}
-
-    <!-- Branding -->
-    <div class="card__brand">
-      <div class="brand-icon">
-        <svg width="16" height="16" viewBox="0 0 28 28" fill="none">
-          <path
-            d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-          <circle cx="14" cy="14" r="2.5" fill="white" />
-          <path
-            d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-        </svg>
-      </div>
-      <span>Calyphant</span>
-    </div>
   </div>
 </div>
 
 <style>
   .shell {
-    min-height: 100dvh;
+    position: relative;
+    min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--bg);
-    padding: 2rem 1rem;
-    position: relative;
+    padding: 2rem;
     overflow: hidden;
+    background: var(--bg-primary);
   }
 
   .shell__bg {
-    position: fixed;
+    position: absolute;
     inset: 0;
-    pointer-events: none;
+    overflow: hidden;
   }
 
   .blob {
     position: absolute;
-    border-radius: 50%;
-    filter: blur(80px);
-    opacity: 0.07;
+    border-radius: 999px;
+    filter: blur(60px);
+    opacity: 0.35;
   }
 
   .b1 {
-    width: 500px;
-    height: 500px;
+    width: 420px;
+    height: 420px;
     background: var(--brand);
-    top: -100px;
+    top: -120px;
     left: -100px;
   }
 
   .b2 {
-    width: 400px;
-    height: 400px;
+    width: 360px;
+    height: 360px;
     background: var(--pulse);
     bottom: -100px;
-    right: -50px;
+    right: -80px;
   }
 
   .grid-pattern {
     position: absolute;
     inset: 0;
-    background-image:
-      linear-gradient(color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px),
-      linear-gradient(
-        90deg,
-        color-mix(in srgb, var(--border) 50%, transparent) 1px,
-        transparent 1px
-      );
-    background-size: 40px 40px;
-    opacity: 0.4;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    opacity: 0.18;
   }
 
   .card {
     position: relative;
-    width: 100%;
-    max-width: 420px;
-    background: var(--surface);
+    width: min(480px, 100%);
+    padding: 3rem 2.5rem;
     border: 1px solid var(--border);
-    border-radius: 20px;
-    padding: 3rem 2.5rem 2rem;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
-    animation: card-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-
-  @keyframes card-in {
-    from {
-      opacity: 0;
-      transform: translateY(20px) scale(0.97);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
+    border-radius: 28px;
+    background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
+    box-shadow: 0 24px 80px color-mix(in srgb, var(--shadow) 30%, transparent);
+    backdrop-filter: blur(20px);
   }
 
   .state {
@@ -366,72 +216,10 @@
     align-items: center;
     text-align: center;
     gap: 1rem;
-    padding-bottom: 2rem;
   }
 
-  .icon-ring {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 2px solid;
-    animation: pop-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both;
-  }
-
-  @keyframes pop-in {
-    from {
-      transform: scale(0);
-      opacity: 0;
-    }
-    to {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-
-  .icon-ring--success {
-    background: color-mix(in oklab, var(--success) 10%, transparent);
-    border-color: color-mix(in oklab, var(--success) 30%, transparent);
-  }
-
-  .icon-ring--brand {
-    background: var(--brand-subtle);
-    border-color: var(--brand-border);
-  }
-
-  .icon-ring--warning {
-    background: color-mix(in oklab, var(--warning) 10%, transparent);
-    border-color: color-mix(in oklab, var(--warning) 30%, transparent);
-  }
-
-  .icon-ring--error {
-    background: color-mix(in oklab, var(--error) 10%, transparent);
-    border-color: color-mix(in oklab, var(--error) 30%, transparent);
-  }
-
-  .state__title {
-    font-size: 1.625rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    letter-spacing: -0.025em;
-    margin: 0;
-    font-family: var(--font-mono);
-  }
-
-  .state__sub {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    margin: 0;
-    max-width: 30ch;
-  }
-
-  .spinner-lg {
-    animation: spin 1s linear infinite;
-    width: 40px;
-    height: 40px;
+  .spinner-lg svg {
+    animation: spin 0.9s linear infinite;
   }
 
   @keyframes spin {
@@ -440,103 +228,56 @@
     }
   }
 
-  .progress-bar {
-    width: 100%;
-    height: 3px;
-    background: var(--border);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-
-  .progress-bar__fill {
-    height: 100%;
-    background: var(--success);
-    border-radius: 999px;
-    animation: fill 2s linear both;
-  }
-
-  @keyframes fill {
-    from {
-      width: 0%;
-    }
-    to {
-      width: 100%;
-    }
-  }
-
-  .actions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-    width: 100%;
-  }
-
-  .btn-primary {
+  .icon-ring,
+  .icon-circle {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.75rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    text-decoration: none;
-    font-family: var(--font-sans);
-    transition:
-      background 0.15s,
-      transform 0.12s;
   }
 
-  .btn-primary:hover {
-    background: var(--brand-hover);
-    transform: translateY(-1px);
+  .icon-ring--success {
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--success) 28%, transparent);
   }
 
-  .btn-outline {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.6875rem 1.5rem;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    font-weight: 500;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    text-decoration: none;
-    font-family: var(--font-sans);
-    transition:
-      border-color 0.15s,
-      color 0.15s;
+  .icon-circle--warn {
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+    color: var(--warning);
   }
 
-  .btn-outline:hover {
-    border-color: var(--border-strong);
+  .icon-circle--error {
+    background: color-mix(in srgb, var(--error) 14%, transparent);
+    color: var(--error);
+  }
+
+  .state__title {
+    margin: 0;
+    font-size: 1.8rem;
+    font-weight: 750;
+    letter-spacing: -0.03em;
     color: var(--text-primary);
   }
 
-  .card__brand {
-    border-top: 1px solid var(--border);
-    padding-top: 1.25rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
-    font-weight: 600;
+  .state__sub,
+  .state__body {
+    margin: 0;
     color: var(--text-muted);
+    line-height: 1.6;
   }
 
-  .brand-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    background: var(--brand);
-    display: flex;
+  .btn-primary {
+    margin-top: 0.75rem;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0.85rem 1.25rem;
+    border-radius: 999px;
+    background: var(--brand);
+    color: white;
+    text-decoration: none;
+    font-weight: 700;
   }
 </style>

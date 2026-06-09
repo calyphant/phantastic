@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 const teamsDoc = readFileSync("src/docs/api/teams.md", "utf8");
 const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
+const teamSettingsPage = readFileSync("src/routes/(app)/w/[workspaceSlug]/settings/team/+page.svelte", "utf8");
+const limitsPage = readFileSync("src/routes/(app)/w/[workspaceSlug]/settings/billing/limits/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeDoc = sectionBetween(
@@ -86,6 +88,11 @@ assert.match(listWorkspaceMembers, /signal,/);
 assert.match(listWorkspaceMembers, /expectedStatuses: \[200\]/);
 assert.doesNotMatch(listWorkspaceMembers, /body:/);
 assert.doesNotMatch(listWorkspaceMembers, /method: "POST"|method: "PATCH"|method: "DELETE"/);
+
+assert.match(teamSettingsPage, /getAccessToken: readAccessToken/);
+assert.match(teamSettingsPage, /listWorkspaceMembers\(workspace\?\.id \?\? ""\)/);
+assert.match(limitsPage, /getAccessToken: readAccessToken/);
+assert.match(limitsPage, /listWorkspaceMembers\(workspace\?\.id \?\? ""\)/);
 
 const classifier = matchBlock(
   teamsApi,

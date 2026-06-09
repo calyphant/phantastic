@@ -15,6 +15,8 @@ const workspacesPage = read("src/routes/(app)/workspaces/+page.svelte");
 const newWorkspacePage = read("src/routes/(app)/workspaces/new/+page.svelte");
 const onboardingPage = read("src/routes/(app)/onboarding/+page.svelte");
 const workspaceLayout = read("src/routes/(app)/w/[workspaceSlug]/+layout.svelte");
+const workspaceServerLayout = read("src/routes/(app)/w/[workspaceSlug]/+layout.server.ts");
+const hooks = read("src/hooks.server.ts");
 
 function assertIncludes(haystack, needle, label) {
   assert.ok(haystack.includes(needle), `${label}: expected to include ${needle}`);
@@ -173,6 +175,9 @@ assertIncludes(
 );
 assertIncludes(cookies, 'accessScope?: "current" | "account";', "cookies type scoped access writes");
 assertIncludes(cookies, 'const ACCOUNT_ACCESS_COOKIE = "caly_account_access";', "cookies keep account access separate");
+assertIncludes(hooks, 'event.cookies.get("caly_account_access")', "server reads account access cookie");
+assertIncludes(hooks, "event.locals.accountAccessToken", "server exposes account access token");
+assertIncludes(hooks, "const tokenCandidates = [accessToken, accountAccessToken];", "server falls back to account token for app shell auth");
 assertIncludes(
   cookies,
   'const accessCookie = options.accessScope === "account" ? ACCOUNT_ACCESS_COOKIE : ACCESS_COOKIE;',
@@ -390,56 +395,32 @@ assertIncludes(
   "workspace layout prepares workspace scope for direct workspace route entry"
 );
 assertIncludes(
+  workspaceServerLayout,
+  "getAccessToken: () => locals.accountAccessToken",
+  "workspace server layout configures Teams account-route auth from account access only"
+);
+assertIncludes(
+  workspaceServerLayout,
+  "listWorkspaces(locals.accountAccessToken)",
+  "workspace server layout resolves slug with account-scoped access only"
+);
+assertIncludes(
   workspaceLayout,
   "if (destroyed) return;",
   "workspace layout cancels async setup after teardown"
 );
-assertIncludes(sharePage, "refreshAccountSession()", "share page refreshes account scope");
+assertIncludes(sharePage, "redeemShareLink(", "share page redeems public workspace share links");
 assertIncludes(
   sharePage,
-  "acceptInvite(token, accountSession.accessToken)",
-  "share page accepts invites with account-scoped access token"
-);
-assertIncludes(
-  sharePage,
-  "listWorkspaces(accountSession.accessToken)",
-  "share page resolves accepted workspace slug with account-scoped access token"
+  "guest_session_token: guestSessionToken",
+  "share page resumes existing guest sessions"
 );
 assertIncludes(
   sharePage,
-  "slug: acceptedWorkspace.slug",
-  "share page enters accepted workspace through resolved slug"
+  "storeGuestSession(token, result.data.guest_session_token)",
+  "share page stores redeemed guest session token"
 );
-assertIncludes(
-  sharePage,
-  'entry.reason === "session_invalid"',
-  "share page handles invalid session"
-);
-assertIncludes(
-  sharePage,
-  'entry.reason === "invalid_token_type"',
-  "share page handles invalid token type"
-);
-assertIncludes(
-  sharePage,
-  'entry.reason === "workspace_forbidden"',
-  "share page handles workspace forbidden"
-);
-assertIncludes(sharePage, "clearAuthTokens();", "share page clears unrefreshable sessions");
-assert.doesNotMatch(
-  sharePage,
-  /api\.iam\.auth\.refresh/,
-  "share page delegates refresh to workspace entry/session helpers"
-);
-assert.doesNotMatch(
-  sharePage,
-  /refreshWorkspaceSession/,
-  "share page does not call workspace refresh directly"
-);
-assert.doesNotMatch(
-  sharePage,
-  /refresh_token:\s*null/,
-  "share page must not send null refresh token"
-);
+assert.doesNotMatch(sharePage, /acceptInvite|refreshAccountSession/, "share page does not treat share links as invites");
+assert.doesNotMatch(sharePage, /refresh_token:\s*null/, "share page must not send null refresh token");
 
 console.log("Auth refresh contract is aligned.");

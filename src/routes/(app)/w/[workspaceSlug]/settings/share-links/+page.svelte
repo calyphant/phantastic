@@ -4,10 +4,11 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { ShareLink } from "$lib/api";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({ baseUrl: "/api/v1", getAccessToken: readAccessToken });
   const workspace = $derived($page.data?.workspace);
   const currentUser = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);

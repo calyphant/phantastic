@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 const teamsDoc = readFileSync("src/docs/api/teams.md", "utf8");
 const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
-const invitePage = readFileSync("src/routes/share/[token]/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeDoc = sectionBetween(
@@ -94,15 +93,6 @@ assert.match(acceptInvite, /signal,/);
 assert.match(acceptInvite, /expectedStatuses: \[200\]/);
 assert.doesNotMatch(acceptInvite, /body:/);
 assert.doesNotMatch(acceptInvite, /expectedStatuses: \[201\]|expectedStatuses: \[204\]/);
-
-assert.match(invitePage, /refreshAccountSession\(\)/);
-assert.match(invitePage, /api\.iam\.teams\.acceptInvite\(token, accountSession\.accessToken\)/);
-assert.match(invitePage, /api\.iam\.teams\.listWorkspaces\(accountSession\.accessToken\)/);
-assert.match(invitePage, /workspace\.id === acceptResult\.data\.workspace_id/);
-assert.match(invitePage, /workspaceSlug = acceptedWorkspace\.slug/);
-assert.match(invitePage, /workspaceName = acceptedWorkspace\.name/);
-assert.match(invitePage, /slug: acceptedWorkspace\.slug/);
-assert.doesNotMatch(invitePage, /workspace_slug|workspace_name|workspaceSlug = .*workspace_id/);
 
 const classifier = matchMethodBlock(
   teamsApi,

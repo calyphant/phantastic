@@ -6,7 +6,11 @@
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
+  import {
+    enterWorkspace,
+    prepareWorkspaceEntry,
+    workspaceEntryFailureMessage,
+  } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -77,9 +81,24 @@
   }
 
   async function deleteWorkspace(id: string) {
+    const targetWorkspace = workspaces.find((workspace) => workspace.id === id);
+    if (!targetWorkspace) {
+      toast.error("Choose a valid workspace before deleting it.");
+      return;
+    }
+
     deleting = id;
     try {
-      const result = await api.iam.teams.deleteWorkspace(id);
+      const entry = await prepareWorkspaceEntry({
+        id: targetWorkspace.id,
+        slug: targetWorkspace.slug,
+      });
+      if (!entry.ok) {
+        toast.error("Couldn't prepare workspace deletion", workspaceEntryFailureMessage(entry));
+        return;
+      }
+
+      const result = await api.iam.teams.deleteWorkspace(id, entry.refresh.accessToken);
       if (result.ok) {
         workspaces = workspaces.filter((w) => w.id !== id);
         toast.success("Workspace deleted");

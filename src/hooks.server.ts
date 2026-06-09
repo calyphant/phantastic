@@ -17,14 +17,18 @@ if (dsn) {
 
 const sessionHandle: Handle = async ({ event, resolve }) => {
   const accessToken = event.cookies.get("caly_access") ?? null;
+  const accountAccessToken = event.cookies.get("caly_account_access") ?? null;
   const refreshToken = event.cookies.get("caly_refresh") ?? null;
 
   event.locals.accessToken = accessToken;
+  event.locals.accountAccessToken = accountAccessToken;
   event.locals.refreshToken = refreshToken;
   event.locals.user = null;
 
-  if (accessToken) {
-    const claims = decodeJwtClaims(accessToken);
+  const tokenCandidates = [accessToken, accountAccessToken];
+  for (const token of tokenCandidates) {
+    if (!token) continue;
+    const claims = decodeJwtClaims(token);
 
     // Only populate locals if the token is valid AND not expired.
     // If expired, locals.user remains null, forcing a redirect to login,
@@ -37,6 +41,7 @@ const sessionHandle: Handle = async ({ event, resolve }) => {
         tier: claims.tier ?? "explorer",
         is_superadmin: claims.is_superadmin ?? false,
       };
+      break;
     }
   }
 

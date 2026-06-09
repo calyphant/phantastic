@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const teamsDoc = readFileSync("src/docs/api/teams.md", "utf8");
 const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
+const shareLinksPage = readFileSync("src/routes/(app)/w/[workspaceSlug]/settings/share-links/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeDoc = sectionBetween(
@@ -122,6 +123,9 @@ assert.doesNotMatch(
   listWorkspaceShareLinks,
   /body:|method: "POST"|method: "DELETE"|method: "PATCH"|expectedStatuses: \[201\]|expectedStatuses: \[204\]/
 );
+
+assert.match(shareLinksPage, /getAccessToken: readAccessToken/);
+assert.match(shareLinksPage, /listWorkspaceShareLinks\(workspace\?\.id \?\? ""\)/);
 
 const classifier = matchMethodBlock(
   teamsApi,
