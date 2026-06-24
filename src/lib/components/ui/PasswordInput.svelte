@@ -1,6 +1,6 @@
 <!-- src/lib/components/ui/PasswordInput.svelte -->
 <script lang="ts">
-  import { Lock, Eye, EyeOff, Check, Circle } from '@lucide/svelte';
+  import { Lock, Eye, EyeOff, Check, Circle } from 'lucide-svelte';
   import type { HTMLInputAttributes } from 'svelte/elements';
 
   interface Props {

@@ -1,6 +1,6 @@
 <!-- src/lib/components/ui/EmailInput.svelte -->
 <script lang="ts">
-  import { Mail } from '@lucide/svelte';
+  import { Mail } from 'lucide-svelte';
   import type { HTMLInputAttributes } from 'svelte/elements';
 
   interface Props {

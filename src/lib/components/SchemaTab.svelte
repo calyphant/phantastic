@@ -1,29 +1,9 @@
 <!-- src/lib/components/SchemaTab.svelte -->
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
-  import {
-    createCalyphantApi,
-    extractConfirmationChallenge,
-    extractConfirmationToken,
-    isConfirmationRequiredSchemaChange,
-    isReviewRequiredSchemaChange,
-    isStaleSchemaResponse,
-    schemaEpochFieldsFromResponse,
-    staleSchemaResponseFromFailure,
-  } from "$lib/api";
-  import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
-  import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
+  import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import {
-    addSchemaLifecycleListeners,
-    lifecycleMatchesConnection,
-    removeSchemaLifecycleListeners,
-    shouldRefreshSchemaFromLifecycle,
-  } from "$lib/utils/schema-lifecycle";
   import type {
-    PendingSchemaChange,
     SchemaTableDetails,
-    ApiFailure,
     SchemaColumn,
     SchemaIndex,
     SchemaForeignKey,
@@ -32,10 +12,8 @@
     SchemaPolicyDefinition,
     SchemaPolicyExpression,
     SchemaPolicyCommand,
-    SchemaEpochsResponse,
     SchemaPolicyMode,
     SqlPreviewResponse,
-    VisualMigrationContractResponse,
   } from "$lib/api";
 
   // ── AST builder types ──
@@ -190,11 +168,6 @@
   >([]);
   let policyCapabilities = $state<SchemaPolicyCapabilities | null>(null);
   let metaLoaded = $state(false);
-  let schemaEpochs = $state<SchemaEpochsResponse | null>(null);
-  let loadingSchemaEpochs = $state(false);
-  let loadedSchemaEpochKey = $state<string | null>(null);
-  let pendingChanges = $state<PendingSchemaChange[]>([]);
-  let objectPendingChanges = $state<PendingSchemaChange[]>([]);
   const emptyIndexes: SchemaIndex[] = [];
   const emptyForeignKeys: SchemaForeignKey[] = [];
   const defaultPolicyCommands: SchemaPolicyCommand[] = [
@@ -220,111 +193,8 @@
   }
 
   $effect(() => {
-    if (details) {
-      loadMeta();
-      hydrateEpochsFromDetails(details);
-      loadSchemaEpochs();
-      loadPendingChanges();
-    }
+    if (details) loadMeta();
   });
-
-  function hydrateEpochsFromDetails(tableDetails: SchemaTableDetails | null) {
-    if (!tableDetails) return;
-    if (tableDetails.schema_epochs) {
-      schemaEpochs = tableDetails.schema_epochs;
-      return;
-    }
-    if (tableDetails.schema_epoch != null || tableDetails.object_schema_epochs) {
-      schemaEpochs = {
-        schema_name: tableDetails.schema,
-        table_name: tableDetails.name,
-        schema_epoch: tableDetails.schema_epoch ?? 0,
-        object_schema_epochs: tableDetails.object_schema_epochs ?? [],
-      };
-    }
-  }
-
-  async function loadPendingChanges() {
-    if (!connId || !tableName) return;
-    const result = await api.engine.schema.pendingChanges(connId, {
-      schema_name: details?.schema ?? "public",
-      table_name: tableName,
-    });
-    if (result.ok) pendingChanges = result.data.pending_schema_changes ?? [];
-  }
-
-  async function loadObjectPendingChanges(object_type: string, object_name: string) {
-    if (!connId || !object_name) return;
-    const result = await api.engine.schema.pendingChanges(connId, {
-      schema_name: details?.schema ?? "public",
-      table_name: tableName,
-      object_type,
-      object_name,
-    });
-    if (result.ok) objectPendingChanges = result.data.pending_schema_changes ?? [];
-  }
-
-  async function loadSchemaEpochs(force = false) {
-    const schemaName = details?.schema ?? "public";
-    const key = `${connId}:${schemaName}:${tableName}`;
-    if (!connId || !tableName || loadingSchemaEpochs || (!force && loadedSchemaEpochKey === key))
-      return;
-    loadingSchemaEpochs = true;
-    try {
-      const result = await api.engine.schema.schemaEpochs(connId, {
-        schema_name: schemaName,
-        table_name: tableName,
-        object_type: "table",
-        object_name: tableName,
-      });
-      if (result.ok) {
-        schemaEpochs = result.data;
-        loadedSchemaEpochKey = key;
-      }
-    } finally {
-      loadingSchemaEpochs = false;
-    }
-  }
-
-  function currentEpochFields() {
-    return schemaEpochFieldsFromResponse(schemaEpochs, tableName, details?.schema ?? "public");
-  }
-
-  function updateEpochsFromResponse(response: VisualMigrationContractResponse | null | undefined) {
-    if (!response) return;
-    if (response.schema_epoch == null && !Array.isArray(response.object_schema_epochs)) return;
-    schemaEpochs = {
-      schema_name: details?.schema ?? "public",
-      table_name: tableName,
-      schema_epoch: Number(response.schema_epoch ?? schemaEpochs?.schema_epoch ?? 0),
-      object_schema_epochs: Array.isArray(response.object_schema_epochs)
-        ? response.object_schema_epochs
-        : (schemaEpochs?.object_schema_epochs ?? []),
-      current_schema_epoch:
-        typeof response.current_schema_epoch === "number"
-          ? response.current_schema_epoch
-          : undefined,
-      current_table_epoch:
-        typeof response.current_table_epoch === "number" ? response.current_table_epoch : undefined,
-    };
-  }
-
-  async function refreshPendingAndSchema() {
-    await Promise.all([loadSchemaEpochs(true), loadPendingChanges()]);
-    await onrefresh();
-  }
-
-  async function refreshAfterStaleSchema() {
-    await refreshPendingAndSchema();
-  }
-
-  function handleSchemaFailure(result: ApiFailure, label = "Failed"): boolean {
-    const stale = staleSchemaResponseFromFailure(result);
-    if (!stale) return false;
-    showSqlPreview(stale as SqlPreviewResponse, label, refreshAfterStaleSchema);
-    toast.warning("Schema refresh needed", stale.message ?? "Refresh the schema and try again.");
-    return true;
-  }
 
   const routeWorkspaceSlug = $derived(workspaceSlug || slug);
   const schemaIndexes = $derived(details?.indexes ?? emptyIndexes);
@@ -342,29 +212,8 @@
     return value.replaceAll("_", " ");
   }
 
-  function confirmationToken(response: SqlPreviewResponse): string | null {
-    return extractConfirmationChallenge(response)?.token ?? extractConfirmationToken(response);
-  }
-
-  function confirmationRetryFields(token: string | null | undefined) {
-    return token
-      ? { apply_mode: "now" as const, confirmed: true, confirm_token: token }
-      : { apply_mode: "now" as const };
-  }
-
-  function isConfirmationBlocked(response: SqlPreviewResponse): boolean {
-    const confirmation = extractConfirmationChallenge(response);
-    return confirmation?.required === true || isConfirmationRequiredSchemaChange(response);
-  }
-
-  function isReviewBlocked(response: SqlPreviewResponse): boolean {
-    return isReviewRequiredSchemaChange(response);
-  }
-
-  function canApplySchemaResponse(response: SqlPreviewResponse): boolean {
-    if (isReviewBlocked(response)) return false;
-    if (isConfirmationBlocked(response)) return confirmationToken(response) !== null;
-    return true;
+  function confirmToken(token: string | null | undefined): string | undefined {
+    return token ?? undefined;
   }
 
   function toDomIdPart(value: string | number): string {
@@ -539,15 +388,9 @@
 
   function mutationOptions(mode: SchemaMutationMode, migrationLabel?: string | null) {
     return {
-      ...currentEpochFields(),
-      apply_mode:
-        mode === "apply"
-          ? ("now" as const)
-          : mode === "migration"
-            ? ("pending" as const)
-            : undefined,
       dry_run: mode === "preview",
-      migration_label: mode === "migration" ? migrationLabel?.trim() || null : null,
+      save_as_migration: mode === "migration" ? true : undefined,
+      migration_label: mode === "migration" ? migrationLabel?.trim() || null : undefined,
     };
   }
 
@@ -575,8 +418,7 @@
     return (
       responseWarnings(response).length > 0 ||
       (response.extensions_required?.length ?? 0) > 0 ||
-      isConfirmationBlocked(response) ||
-      isReviewBlocked(response) ||
+      !!response.requires_confirmation ||
       !!response.migration_id ||
       !!response.migration_version ||
       !!response.migration_label
@@ -589,14 +431,6 @@
     mode: SchemaMutationMode,
     response: SqlPreviewResponse
   ) {
-    updateEpochsFromResponse(response);
-    if (isStaleSchemaResponse(response)) {
-      showSqlPreview(response, resultLabel, refreshAfterStaleSchema);
-      return;
-    }
-    if (mode === "apply" || mode === "migration") {
-      loadPendingChanges();
-    }
     if (mode === "migration" || hasOperationDetails(response)) {
       showSqlPreview(response, resultLabel);
       return;
@@ -612,7 +446,7 @@
   ) {
     sqlPreview = res;
     sqlPreviewLabel = label;
-    sqlPreviewAction = onApply && canApplySchemaResponse(res) ? onApply : null;
+    sqlPreviewAction = onApply ?? null;
     sqlPreviewMigrationAction = onSaveMigration ?? null;
     sqlPreviewMigrationLabel = res.migration_label ?? "";
   }
@@ -712,7 +546,6 @@
 
   function openColEdit(col: SchemaColumn) {
     if (isReadOnly) return;
-    loadObjectPendingChanges("column", col.name);
     expandedCol = col.name;
     addingColumn = false;
     editColOriginal = col;
@@ -736,7 +569,6 @@
 
   function openAddColumn() {
     if (isReadOnly) return;
-    loadObjectPendingChanges("table", tableName);
     addingColumn = true;
     expandedCol = "__new__";
     editColOriginal = null;
@@ -745,7 +577,6 @@
   }
 
   function closeColEdit() {
-    objectPendingChanges = [];
     expandedCol = null;
     addingColumn = false;
     editColOriginal = null;
@@ -776,7 +607,7 @@
           ...mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          if (!handleSchemaFailure(res, "Add column")) toast.error("Failed", res.error.error);
+          toast.error("Failed", res.error.error);
           return;
         }
         if (mode === "preview") {
@@ -807,7 +638,7 @@
           ...mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          if (!handleSchemaFailure(res, "Alter column")) toast.error("Failed", res.error.error);
+          toast.error("Failed", res.error.error);
           return;
         }
         if (mode === "preview") {
@@ -895,21 +726,21 @@
       const res = await api.engine.schema.dropColumn(connId, {
         table_name: tableName,
         column_name: colName,
+        confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+        confirm_token: confirmTokenValue ?? undefined,
         ...mutationOptions(mode, migrationLabel),
-        ...(mode === "apply" && confirmTokenValue
-          ? confirmationRetryFields(confirmTokenValue)
-          : {}),
       });
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
-      if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+      if (mode === "preview" || res.data.requires_confirmation) {
         showSqlPreview(
           res.data,
           `Drop column ${colName}`,
-          () => dropColumnOperation(colName, "apply", null, confirmationToken(res.data)),
-          (label) => dropColumnOperation(colName, "migration", label, confirmationToken(res.data))
+          () => dropColumnOperation(colName, "apply", null, confirmToken(res.data.confirm_token)),
+          (label) =>
+            dropColumnOperation(colName, "migration", label, confirmToken(res.data.confirm_token))
         );
         return;
       }
@@ -962,12 +793,10 @@
 
   function openAddIndex() {
     if (isReadOnly) return;
-    loadObjectPendingChanges("index", idxForm.name || tableName);
     addingIndex = true;
     loadMeta();
   }
   function closeAddIndex() {
-    objectPendingChanges = [];
     addingIndex = false;
     idxForm = {
       name: "",
@@ -1007,7 +836,7 @@
         ...mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
       if (mode === "preview") {
@@ -1035,19 +864,21 @@
   ) {
     const res = await api.engine.schema.dropIndex(connId, indexName, {
       schema_name: "public",
+      confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+      confirm_token: confirmToken(confirmTokenValue),
       ...mutationOptions(mode, migrationLabel),
-      ...(mode === "apply" && confirmTokenValue ? confirmationRetryFields(confirmTokenValue) : {}),
     });
     if (!res.ok) {
-      if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+      toast.error("Failed", res.error.error);
       return;
     }
-    if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+    if (mode === "preview" || res.data.requires_confirmation) {
       showSqlPreview(
         res.data,
         `Drop index ${indexName}`,
-        () => dropIndexOperation(indexName, "apply", null, confirmationToken(res.data)),
-        (label) => dropIndexOperation(indexName, "migration", label, confirmationToken(res.data))
+        () => dropIndexOperation(indexName, "apply", null, confirmToken(res.data.confirm_token)),
+        (label) =>
+          dropIndexOperation(indexName, "migration", label, confirmToken(res.data.confirm_token))
       );
       return;
     }
@@ -1090,11 +921,9 @@
 
   function openAddConstraint(type: "primary_key" | "unique" | "check") {
     if (isReadOnly) return;
-    loadObjectPendingChanges("constraint", constraintForm.name || tableName);
     addingConstraint = type;
   }
   function closeAddConstraint() {
-    objectPendingChanges = [];
     addingConstraint = null;
     constraintForm = {
       name: "",
@@ -1137,7 +966,7 @@
         });
       }
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
       if (mode === "preview") {
@@ -1165,19 +994,21 @@
   ) {
     const res = await api.engine.schema.dropConstraint(connId, name, {
       table: tableName,
+      confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+      confirm_token: confirmTokenValue ?? undefined,
       ...mutationOptions(mode, migrationLabel),
-      ...(mode === "apply" && confirmTokenValue ? confirmationRetryFields(confirmTokenValue) : {}),
     });
     if (!res.ok) {
-      if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+      toast.error("Failed", res.error.error);
       return;
     }
-    if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+    if (mode === "preview" || res.data.requires_confirmation) {
       showSqlPreview(
         res.data,
         `Drop constraint ${name}`,
-        () => dropConstraintOperation(name, "apply", null, confirmationToken(res.data)),
-        (label) => dropConstraintOperation(name, "migration", label, confirmationToken(res.data))
+        () => dropConstraintOperation(name, "apply", null, confirmToken(res.data.confirm_token)),
+        (label) =>
+          dropConstraintOperation(name, "migration", label, confirmToken(res.data.confirm_token))
       );
       return;
     }
@@ -1223,11 +1054,9 @@
 
   function openAddFk() {
     if (isReadOnly) return;
-    loadObjectPendingChanges("foreign_key", fkForm.name || tableName);
     addingFk = true;
   }
   function closeAddFk() {
-    objectPendingChanges = [];
     addingFk = false;
     editingFk = null;
     fkForm = {
@@ -1281,7 +1110,7 @@
             ...mutationOptions(mode, migrationLabel),
           });
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
       if (mode === "preview") {
@@ -1530,8 +1359,8 @@
     }
   }
 
-  async function loadPolicies(force = false) {
-    if (policiesLoaded && !force) return;
+  async function loadPolicies() {
+    if (policiesLoaded) return;
     loadingPolicies = true;
     try {
       const res = await api.engine.schema.listPolicies(connId, tableName);
@@ -1557,25 +1386,25 @@
     togglingRls = true;
     try {
       const body = {
+        confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+        confirm_token: confirmTokenValue ?? undefined,
         ...mutationOptions(mode, migrationLabel),
-        ...(mode === "apply" && confirmTokenValue
-          ? confirmationRetryFields(confirmTokenValue)
-          : {}),
       };
       const res = enable
         ? await api.engine.schema.enableRls(connId, tableName, body)
         : await api.engine.schema.disableRls(connId, tableName, body);
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
       const label = enable ? "Enable RLS" : "Disable RLS";
-      if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+      if (mode === "preview" || res.data.requires_confirmation) {
         showSqlPreview(
           res.data,
           label,
-          () => toggleRls(enable, "apply", null, confirmationToken(res.data)),
-          (saveLabel) => toggleRls(enable, "migration", saveLabel, confirmationToken(res.data))
+          () => toggleRls(enable, "apply", null, confirmToken(res.data.confirm_token)),
+          (saveLabel) =>
+            toggleRls(enable, "migration", saveLabel, confirmToken(res.data.confirm_token))
         );
         return;
       }
@@ -1610,23 +1439,25 @@
     confirmTokenValue?: string | null
   ) {
     const body = {
+      confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+      confirm_token: confirmTokenValue ?? undefined,
       ...mutationOptions(mode, migrationLabel),
-      ...(mode === "apply" && confirmTokenValue ? confirmationRetryFields(confirmTokenValue) : {}),
     };
     const res = force
       ? await api.engine.schema.forceRls(connId, tableName, body)
       : await api.engine.schema.noForceRls(connId, tableName, body);
     if (!res.ok) {
-      if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+      toast.error("Failed", res.error.error);
       return;
     }
     const label = force ? "Force RLS" : "No force RLS";
-    if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+    if (mode === "preview" || res.data.requires_confirmation) {
       showSqlPreview(
         res.data,
         label,
-        () => toggleForceRls(force, "apply", null, confirmationToken(res.data)),
-        (saveLabel) => toggleForceRls(force, "migration", saveLabel, confirmationToken(res.data))
+        () => toggleForceRls(force, "apply", null, confirmToken(res.data.confirm_token)),
+        (saveLabel) =>
+          toggleForceRls(force, "migration", saveLabel, confirmToken(res.data.confirm_token))
       );
       return;
     }
@@ -1637,7 +1468,6 @@
 
   function openAddPolicy() {
     if (isReadOnly) return;
-    loadObjectPendingChanges("policy", tableName);
     addingPolicy = true;
     expandedPolicy = null;
     policyForm = defaultPolicyForm();
@@ -1647,14 +1477,12 @@
   }
 
   function closeAddPolicy() {
-    objectPendingChanges = [];
     addingPolicy = false;
     expandedPolicy = null;
   }
 
   function openEditPolicy(p: SchemaPolicy) {
     if (isReadOnly || !p.editable_visual) return;
-    loadObjectPendingChanges("policy", p.name);
     expandedPolicy = p.name;
     addingPolicy = false;
     policyForm = {
@@ -1691,7 +1519,7 @@
           ...mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+          toast.error("Failed", res.error.error);
           return;
         }
         if (mode === "preview") {
@@ -1718,7 +1546,7 @@
           ...mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+          toast.error("Failed", res.error.error);
           return;
         }
         if (mode === "preview") {
@@ -1749,19 +1577,21 @@
     confirmTokenValue?: string | null
   ) {
     const res = await api.engine.schema.dropPolicy(connId, tableName, name, {
+      confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+      confirm_token: confirmTokenValue ?? undefined,
       ...mutationOptions(mode, migrationLabel),
-      ...(mode === "apply" && confirmTokenValue ? confirmationRetryFields(confirmTokenValue) : {}),
     });
     if (!res.ok) {
-      if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+      toast.error("Failed", res.error.error);
       return;
     }
-    if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+    if (mode === "preview" || res.data.requires_confirmation) {
       showSqlPreview(
         res.data,
         `Drop policy ${name}`,
-        () => dropPolicyOperation(name, "apply", null, confirmationToken(res.data)),
-        (label) => dropPolicyOperation(name, "migration", label, confirmationToken(res.data))
+        () => dropPolicyOperation(name, "apply", null, confirmToken(res.data.confirm_token)),
+        (label) =>
+          dropPolicyOperation(name, "migration", label, confirmToken(res.data.confirm_token))
       );
       return;
     }
@@ -1823,7 +1653,7 @@
         ...mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
       if (mode === "preview") {
@@ -1852,7 +1682,7 @@
         ...mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
       if (mode === "preview") {
@@ -1882,21 +1712,20 @@
     droppingTable = true;
     try {
       const res = await api.engine.schema.dropTable(connId, tableName, {
+        confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+        confirm_token: confirmTokenValue ?? undefined,
         ...mutationOptions(mode, migrationLabel),
-        ...(mode === "apply" && confirmTokenValue
-          ? confirmationRetryFields(confirmTokenValue)
-          : {}),
       });
       if (!res.ok) {
-        if (!handleSchemaFailure(res, "Schema operation")) toast.error("Failed", res.error.error);
+        toast.error("Failed", res.error.error);
         return;
       }
-      if (mode === "preview" || isConfirmationBlocked(res.data) || isReviewBlocked(res.data)) {
+      if (mode === "preview" || res.data.requires_confirmation) {
         showSqlPreview(
           res.data,
           `DROP TABLE ${tableName}`,
-          () => dropTableOperation("apply", null, confirmationToken(res.data)),
-          (label) => dropTableOperation("migration", label, confirmationToken(res.data))
+          () => dropTableOperation("apply", null, confirmToken(res.data.confirm_token)),
+          (label) => dropTableOperation("migration", label, confirmToken(res.data.confirm_token))
         );
         return;
       }
@@ -1940,42 +1769,6 @@
     details?.primary_key.length ? details.primary_key.join(", ") : "No primary key"
   );
   const tableCommentSummary = $derived(details?.comment?.trim() || "No comment");
-
-  function handleEpochRefreshEvent(event: Event) {
-    if (!lifecycleMatchesConnection(event, connId) || !shouldRefreshSchemaFromLifecycle(event))
-      return;
-    Promise.all([loadSchemaEpochs(true), loadPendingChanges()]);
-  }
-
-  function handlePolicyMetadataRefresh(event: Event) {
-    if (event instanceof CustomEvent && event.detail?.connection_id !== connId) return;
-    policiesLoaded = false;
-    if (["overview", "policies"].includes(activeSchemaSection)) loadPolicies(true);
-  }
-
-  function handleOnline() {
-    Promise.all([loadSchemaEpochs(true), loadPendingChanges()]);
-  }
-
-  onMount(() => {
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("calyphant:connection-restored", handleEpochRefreshEvent);
-    addSchemaLifecycleListeners(handleEpochRefreshEvent);
-    window.addEventListener(
-      "calyphant:policy_metadata_refresh_required",
-      handlePolicyMetadataRefresh
-    );
-  });
-
-  onDestroy(() => {
-    window.removeEventListener("online", handleOnline);
-    window.removeEventListener("calyphant:connection-restored", handleEpochRefreshEvent);
-    removeSchemaLifecycleListeners(handleEpochRefreshEvent);
-    window.removeEventListener(
-      "calyphant:policy_metadata_refresh_required",
-      handlePolicyMetadataRefresh
-    );
-  });
 </script>
 
 {#if loading}
@@ -1990,22 +1783,6 @@
   </div>
 {:else}
   <div class="schema-doc">
-    <PendingChangeBanners
-      changes={pendingChanges}
-      connectionId={connId}
-      workspaceSlug={routeWorkspaceSlug}
-      title="Table-level pending changes"
-      emptyTitle=""
-      onrefresh={refreshPendingAndSchema}
-    />
-    <PendingChangeBanners
-      changes={objectPendingChanges}
-      connectionId={connId}
-      workspaceSlug={routeWorkspaceSlug}
-      title="Object-level pending changes"
-      emptyTitle=""
-      onrefresh={refreshPendingAndSchema}
-    />
     {#snippet astNode(
       node: AstNode,
       patch: (id: string, u: (n: AstNode) => AstNode) => void,
@@ -4482,18 +4259,45 @@ WITH CHECK: {policy.with_check ?? "—"}</pre>
       <div class="modal__body">
         {#if sqlPreview.error}
           <div class="sql-preview-error">{sqlPreview.error}</div>
+        {:else}
+          {#each sqlPreview.sql as stmt (stmt)}
+            <pre class="sql-preview-block">{stmt}</pre>
+          {/each}
         {/if}
-        <SchemaChangeStatePanel response={sqlPreview} title={sqlPreviewLabel} />
-        {#if isConfirmationBlocked(sqlPreview) && !confirmationToken(sqlPreview)}
-          <div class="sql-preview-error">
-            Confirmation is required, but the backend did not issue a confirmation token. Apply is
-            disabled until a token is returned.
+        {#if responseWarnings(sqlPreview).length}
+          <div class="sql-preview-warn">
+            <strong>Backend warnings / health checks:</strong>
+            <ul class="operation-list">
+              {#each responseWarnings(sqlPreview) as warning (warning)}
+                <li>{warning}</li>
+              {/each}
+            </ul>
           </div>
         {/if}
-        {#if isReviewBlocked(sqlPreview)}
-          <div class="sql-preview-error">
-            Review is required before this operation can be applied. Apply is disabled until the
-            backend returns an explicit reviewed state.
+        {#if sqlPreview.extensions_required?.length}
+          <div class="sql-preview-warn">
+            <strong>Extensions required:</strong>
+            {sqlPreview.extensions_required.join(", ")}
+          </div>
+        {/if}
+        {#if sqlPreview.requires_confirmation}
+          <div class="sql-preview-warn">
+            This operation requires confirmation before applying. The backend confirmation token
+            will be sent with Apply now.
+          </div>
+        {/if}
+        {#if sqlPreview.migration_id || sqlPreview.migration_version || sqlPreview.migration_label}
+          <div class="sql-preview-info">
+            <strong>Migration metadata:</strong>
+            <ul class="operation-list">
+              {#if sqlPreview.migration_id}<li>
+                  ID: <span class="mono">{sqlPreview.migration_id}</span>
+                </li>{/if}
+              {#if sqlPreview.migration_version}<li>
+                  Version: <span class="mono">{sqlPreview.migration_version}</span>
+                </li>{/if}
+              {#if sqlPreview.migration_label}<li>Label: {sqlPreview.migration_label}</li>{/if}
+            </ul>
           </div>
         {/if}
         {#if sqlPreviewMigrationAction && !sqlPreview.error}
@@ -4526,13 +4330,7 @@ WITH CHECK: {policy.with_check ?? "—"}</pre>
             onclick={applySqlPreview}
             disabled={applyingSqlPreview || savingSqlMigration}
           >
-            {applyingSqlPreview
-              ? "Applying…"
-              : isStaleSchemaResponse(sqlPreview)
-                ? "Refresh schema"
-                : isConfirmationBlocked(sqlPreview)
-                  ? "Confirm & apply"
-                  : "Apply now"}
+            {applyingSqlPreview ? "Applying…" : "Apply now"}
           </button>
         {/if}
       </div>
@@ -5568,6 +5366,24 @@ WITH CHECK: {policy.with_check ?? "—"}</pre>
     color: var(--error);
     font-size: 0.8125rem;
   }
+  .sql-preview-warn {
+    padding: 0.625rem 0.875rem;
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .sql-preview-info {
+    padding: 0.625rem 0.875rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
   .schema-operation-copy {
     padding: 0.75rem;
     background: var(--surface-subtle);
@@ -5582,6 +5398,11 @@ WITH CHECK: {policy.with_check ?? "—"}</pre>
     background: var(--error-subtle);
     border-color: var(--error-border);
     color: var(--error);
+  }
+
+  .operation-list {
+    margin: 0.375rem 0 0;
+    padding-left: 1rem;
   }
 
   .dependency-box,
