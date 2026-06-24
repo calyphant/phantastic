@@ -1,34 +1,10 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/diff/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
-  import {
-    createCalyphantApi,
-    createSchemaChangeController,
-    extractConfirmationToken,
-    schemaEpochFieldsFromResponse,
-  } from "$lib/api";
-  import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
-  import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
+  import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import {
-    addSchemaLifecycleListeners,
-    applyLeaseFromLifecycle,
-    isApplyLeaseActive,
-    lifecycleMatchesConnection,
-    removeSchemaLifecycleListeners,
-    shouldPollApplyStatusFromLifecycle,
-    shouldRefreshSchemaFromLifecycle,
-  } from "$lib/utils/schema-lifecycle";
-  import type {
-    ApplyLeaseState,
-    Connection,
-    PendingSchemaChange,
-    SchemaChangeResult,
-    SchemaDiffChange,
-    SchemaEpochsResponse,
-  } from "$lib/api";
+  import type { SchemaDiffChange, Connection } from "$lib/api";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -46,29 +22,15 @@
   let calyphFileInput = $state<HTMLInputElement | undefined>(undefined);
   let schemaName = $state("public");
 
-  let jobStatus = $state<"idle" | "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "TIMEOUT">(
-    "idle"
-  );
+  let jobStatus = $state<"idle" | "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "TIMEOUT">("idle");
   let jobId = $state<string | null>(null);
   let changes = $state<SchemaDiffChange[]>([]);
   let diffSummary = $state("");
   let diffSourceLabel = $state("");
   let diffTargetLabel = $state("");
-  let diffSql = $state("");
   let hasDestructive = $state(false);
   let errorMsg = $state("");
   let elapsedSecs = $state(0);
-
-  let selectedChangeIndexes = $state<number[]>([]);
-  let reviewedSql = $state(false);
-  let migrationLabel = $state("");
-  let creatingMigration = $state(false);
-  let diffMigrationResponse = $state<SchemaChangeResult | null>(null);
-  let schemaEpochs = $state<SchemaEpochsResponse | null>(null);
-  let pendingChanges = $state<PendingSchemaChange[]>([]);
-  let applyStatusState = $state<ApplyLeaseState | null>(null);
-  let applyStatusTimer: ReturnType<typeof setInterval> | null = null;
-  let pollingApplyStatus = $state(false);
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
@@ -121,71 +83,6 @@
     return map[k] ?? k;
   };
 
-  function buildSelectedSqlBundle(selected: SchemaDiffChange[]): string {
-    const selectedSql = selected
-      .map((change) => change.sql?.trim())
-      .filter((sql): sql is string => Boolean(sql));
-    if (selectedSql.length > 0) return selectedSql.join("\n\n");
-    if (selected.length === changes.length) return diffSql.trim();
-    return "";
-  }
-
-  function changeIndex(change: SchemaDiffChange): number {
-    return changes.indexOf(change);
-  }
-
-  function isChangeSelected(change: SchemaDiffChange): boolean {
-    const idx = changeIndex(change);
-    return idx >= 0 && selectedChangeIndexes.includes(idx);
-  }
-
-  function setChangeSelected(change: SchemaDiffChange, selected: boolean) {
-    const idx = changeIndex(change);
-    if (idx < 0) return;
-    selectedChangeIndexes = selected
-      ? [...selectedChangeIndexes, idx]
-          .filter((value, position, all) => all.indexOf(value) === position)
-          .sort((a, b) => a - b)
-      : selectedChangeIndexes.filter((value) => value !== idx);
-    reviewedSql = false;
-    diffMigrationResponse = null;
-  }
-
-  function selectAllChanges() {
-    selectedChangeIndexes = changes.map((_, idx) => idx);
-    reviewedSql = false;
-    diffMigrationResponse = null;
-  }
-
-  function selectSafeChanges() {
-    selectedChangeIndexes = changes
-      .map((change, idx) => (change.is_destructive ? null : idx))
-      .filter((idx): idx is number => idx !== null);
-    reviewedSql = false;
-    diffMigrationResponse = null;
-  }
-
-  function clearSelectedChanges() {
-    selectedChangeIndexes = [];
-    reviewedSql = false;
-    diffMigrationResponse = null;
-  }
-
-  function diffMigrationTarget(): string | null {
-    return diffMigrationIdentity.migration_id ?? diffMigrationIdentity.migration_version;
-  }
-
-  function diffMigrationHref(): string {
-    const target = diffMigrationTarget();
-    return target
-      ? `/w/${slug}/connections/${connId}/migrations/${target}`
-      : `/w/${slug}/connections/${connId}/migrations`;
-  }
-
-  function currentEpochFields() {
-    return schemaEpochFieldsFromResponse(schemaEpochs, null, schemaName);
-  }
-
   // Filter state
   let filterKind = $state<"all" | "add" | "drop" | "alter">("all");
   let filterDestructive = $state(false);
@@ -204,19 +101,6 @@
   );
 
   const isRunning = $derived(jobStatus === "PENDING" || jobStatus === "PROCESSING");
-  const selectedChanges = $derived(changes.filter((_, idx) => selectedChangeIndexes.includes(idx)));
-  const selectedSqlBundle = $derived(buildSelectedSqlBundle(selectedChanges));
-  const diffMigrationController = $derived(createSchemaChangeController(diffMigrationResponse));
-  const diffMigrationIdentity = $derived(diffMigrationController.canonical);
-  const connectionApplyLeaseActive = $derived(isApplyLeaseActive(applyStatusState));
-  const canCreateDiffMigration = $derived(
-    selectedChanges.length > 0 &&
-      selectedSqlBundle.trim().length > 0 &&
-      reviewedSql &&
-      migrationLabel.trim().length > 0 &&
-      !creatingMigration &&
-      !connectionApplyLeaseActive
-  );
 
   async function loadConnections() {
     try {
@@ -227,86 +111,17 @@
     }
   }
 
-  async function loadPendingChanges() {
-    if (!connId) return;
-    const result = await api.engine.schema.pendingChanges(connId, { schema_name: schemaName });
-    if (result.ok) pendingChanges = result.data.pending_schema_changes ?? [];
-  }
-
-  async function refreshApplyStatus(): Promise<ApplyLeaseState | null> {
-    if (!connId || pollingApplyStatus) return applyStatusState;
-    pollingApplyStatus = true;
-    try {
-      const result = await api.engine.migrations.applyStatus(connId);
-      if (result.ok) applyStatusState = result.data;
-    } finally {
-      pollingApplyStatus = false;
-    }
-    return applyStatusState;
-  }
-
-  function startApplyStatusPolling() {
-    if (applyStatusTimer) return;
-    applyStatusTimer = setInterval(async () => {
-      const state = await refreshApplyStatus();
-      if (!creatingMigration && !isApplyLeaseActive(state)) stopApplyStatusPolling();
-    }, 1500);
-  }
-
-  function stopApplyStatusPolling() {
-    if (!applyStatusTimer) return;
-    clearInterval(applyStatusTimer);
-    applyStatusTimer = null;
-  }
-
-  async function ensureApplyLeaseAvailable(): Promise<boolean> {
-    const state = await refreshApplyStatus();
-    if (!isApplyLeaseActive(state)) return true;
-    startApplyStatusPolling();
-    toast.warning(
-      "Migration apply in progress",
-      "Wait for the active apply lease before registering this diff."
-    );
-    return false;
-  }
-
-  function handleLifecycleEvent(event: Event) {
-    if (!lifecycleMatchesConnection(event, connId)) return;
-    const lease = applyLeaseFromLifecycle(event);
-    if (lease !== undefined) applyStatusState = lease ?? null;
-    if (shouldPollApplyStatusFromLifecycle(event) || isApplyLeaseActive(applyStatusState))
-      startApplyStatusPolling();
-    if (shouldRefreshSchemaFromLifecycle(event)) {
-      loadSchemaEpochs();
-      loadPendingChanges();
-    }
-  }
-
-  async function loadSchemaEpochs() {
-    if (!connId) return;
-    const result = await api.engine.schema.schemaEpochs(connId, { schema_name: schemaName });
-    if (result.ok) schemaEpochs = result.data;
-  }
-
   function startElapsed() {
     elapsedSecs = 0;
-    elapsedTimer = setInterval(() => {
-      elapsedSecs += 1;
-    }, 1000);
+    elapsedTimer = setInterval(() => { elapsedSecs += 1; }, 1000);
   }
 
   function stopElapsed() {
-    if (elapsedTimer) {
-      clearInterval(elapsedTimer);
-      elapsedTimer = null;
-    }
+    if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; }
   }
 
   function stopPolling() {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
   async function pollStatus(id: string) {
@@ -324,13 +139,7 @@
         diffSummary = job.result.summary ?? "";
         diffSourceLabel = job.result.source_label ?? "Source";
         diffTargetLabel = job.result.target_label ?? "Target";
-        diffSql = job.result.sql ?? "";
         hasDestructive = job.result.has_destructive_changes ?? false;
-        selectedChangeIndexes = changes.map((_, idx) => idx);
-        reviewedSql = false;
-        migrationLabel = `${schemaName} diff: ${diffSourceLabel || "source"} to ${diffTargetLabel || "target"}`;
-        diffMigrationResponse = null;
-        loadSchemaEpochs();
       } else if (job.status === "FAILED" || job.status === "TIMEOUT") {
         stopPolling();
         stopElapsed();
@@ -446,88 +255,9 @@
     jobId = null;
     changes = [];
     diffSummary = "";
-    diffSql = "";
     errorMsg = "";
     hasDestructive = false;
     elapsedSecs = 0;
-    selectedChangeIndexes = [];
-    reviewedSql = false;
-    migrationLabel = "";
-    diffMigrationResponse = null;
-  }
-
-  async function registerDiffMigration(confirmToken?: string | null) {
-    if ((!canCreateDiffMigration && !confirmToken) || !(await ensureApplyLeaseAvailable())) return;
-    creatingMigration = true;
-    startApplyStatusPolling();
-    try {
-      const result = await api.engine.schema.diffMigration(connId, {
-        label: migrationLabel.trim(),
-        migration_label: migrationLabel.trim(),
-        up_sql: selectedSqlBundle,
-        down_sql: "",
-        source: diffSourceLabel || sourceType,
-        schema_name: schemaName,
-        apply_mode: "pending",
-        dry_run: false,
-        confirmed: Boolean(confirmToken),
-        confirm_token: confirmToken ?? null,
-        ...currentEpochFields(),
-      });
-
-      if (result.ok) {
-        diffMigrationResponse = result.data;
-        const controller = createSchemaChangeController(result.data);
-        if (controller.flags.is_registered || controller.canonical.migration_id) {
-          toast.success(
-            "Diff migration registered",
-            controller.canonical.migration_label ?? migrationLabel
-          );
-        } else if (controller.requires_confirmation) {
-          toast.warning(
-            "Confirmation required",
-            controller.canonical.message ?? "Review the returned confirmation before continuing."
-          );
-        } else if (controller.flags.requires_review) {
-          toast.warning(
-            "Review required",
-            controller.canonical.message ??
-              "The backend requires review before this diff can be registered."
-          );
-        } else if (controller.flags.is_queued_or_applying) {
-          toast.info(
-            "Diff migration queued",
-            controller.canonical.message ?? "The backend accepted the diff migration request."
-          );
-        } else if (controller.flags.is_blocked) {
-          toast.error(
-            "Diff migration blocked",
-            controller.canonical.error ??
-              controller.canonical.message ??
-              "Resolve conflicts before continuing."
-          );
-        } else {
-          toast.info("Diff migration response received");
-        }
-      } else {
-        toast.error("Couldn't create diff migration", result.error.error ?? "Try again.");
-      }
-    } catch {
-      toast.error("Network error creating diff migration");
-    } finally {
-      creatingMigration = false;
-      await refreshApplyStatus();
-    }
-  }
-
-  async function confirmDiffMigration() {
-    const token = extractConfirmationToken(diffMigrationResponse);
-    if (!token) return;
-    await registerDiffMigration(token);
-  }
-
-  function openDiffMigrationFlow() {
-    goto(diffMigrationHref());
   }
 
   function fmtElapsed(s: number): string {
@@ -535,19 +265,8 @@
     return `${Math.floor(s / 60)}m ${s % 60}s`;
   }
 
-  onMount(() => {
-    loadConnections();
-    loadSchemaEpochs();
-    loadPendingChanges();
-    refreshApplyStatus();
-    addSchemaLifecycleListeners(handleLifecycleEvent);
-  });
-  onDestroy(() => {
-    stopPolling();
-    stopElapsed();
-    stopApplyStatusPolling();
-    removeSchemaLifecycleListeners(handleLifecycleEvent);
-  });
+  onMount(loadConnections);
+  onDestroy(() => { stopPolling(); stopElapsed(); });
 </script>
 
 <svelte:head>
@@ -556,44 +275,20 @@
 
 <a class="back-link" href={backHref}>
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-    <path
-      d="M7.5 2L3 6l4.5 4"
-      stroke="currentColor"
-      stroke-width="1.3"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
+    <path d="M7.5 2L3 6l4.5 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
   Back to connection
 </a>
 
 <div class="diff-page">
-  <PendingChangeBanners
-    changes={pendingChanges}
-    connectionId={connId}
-    workspaceSlug={slug}
-    title="Schema-diff pending changes"
-    emptyTitle=""
-    onrefresh={loadPendingChanges}
-  />
   <!-- Page header -->
   <div class="page-header">
     <div class="page-header__left">
       <div class="page-icon">
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path
-            d="M2 5h6M2 9h4M2 13h7"
-            stroke="var(--success)"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-          <path
-            d="M10 5h6M12 9h4M11 13h5"
-            stroke="var(--error)"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-          <path d="M8 1v16" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="2 2" />
+          <path d="M2 5h6M2 9h4M2 13h7" stroke="var(--success)" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M10 5h6M12 9h4M11 13h5" stroke="var(--error)" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M8 1v16" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="2 2"/>
         </svg>
       </div>
       <div>
@@ -605,13 +300,7 @@
     {#if jobStatus === "COMPLETED" || jobStatus === "FAILED" || jobStatus === "TIMEOUT"}
       <button class="btn-reset" onclick={reset}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-          <path
-            d="M11 6.5A4.5 4.5 0 1 1 6.5 2M11 2v3H8"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
+          <path d="M11 6.5A4.5 4.5 0 1 1 6.5 2M11 2v3H8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         New diff
       </button>
@@ -624,8 +313,8 @@
       <div class="config-card__head">
         <h2 class="config-card__title">Configure diff</h2>
         <p class="config-card__sub">
-          Pick what you want to compare this schema against. We'll run it in the background — no
-          freezes, no timeouts on your end.
+          Pick what you want to compare this schema against.
+          We'll run it in the background — no freezes, no timeouts on your end.
         </p>
       </div>
 
@@ -636,14 +325,9 @@
           onclick={() => (sourceType = "live")}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.2" />
-            <circle cx="7" cy="7" r="2" stroke="currentColor" stroke-width="1.2" />
-            <path
-              d="M7 2v1.5M7 10.5V12M2 7h1.5M10.5 7H12"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-            />
+            <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.2"/>
+            <circle cx="7" cy="7" r="2" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M7 2v1.5M7 10.5V12M2 7h1.5M10.5 7H12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
           </svg>
           Live database
         </button>
@@ -652,12 +336,7 @@
           onclick={() => (sourceType = "sql")}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path
-              d="M2 3.5h10M2 6.5h7M2 9.5h5"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-            />
+            <path d="M2 3.5h10M2 6.5h7M2 9.5h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
           </svg>
           SQL schema
         </button>
@@ -666,19 +345,8 @@
           onclick={() => (sourceType = "calyph")}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path
-              d="M3 2h8l2 2v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M9 2v3h3"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
+            <path d="M3 2h8l2 2v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M9 2v3h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           .calyph backup
         </button>
@@ -691,17 +359,16 @@
             <label class="field__label" for="target-conn">Target database</label>
             <select id="target-conn" class="field__select" bind:value={targetConnectionId}>
               <option value="">— pick a connection —</option>
-              {#each connections.filter((c) => c.id !== connId) as c (c.id)}
+              {#each connections.filter(c => c.id !== connId) as c (c.id)}
                 <option value={c.id}>{c.name} ({c.host}/{c.database})</option>
               {/each}
             </select>
             <p class="field__hint">
-              We'll compare <strong>{conn?.name}</strong> against the database you pick here. Both need
-              to be accessible.
+              We'll compare <strong>{conn?.name}</strong> against the database you pick here. Both need to be accessible.
             </p>
           </div>
 
-          <!-- SQL: paste schema -->
+        <!-- SQL: paste schema -->
         {:else if sourceType === "sql"}
           <div class="field">
             <label class="field__label" for="sql-input">SQL schema</label>
@@ -712,14 +379,10 @@
               placeholder="-- Paste your CREATE TABLE statements here&#10;&#10;CREATE TABLE users (&#10;  id uuid PRIMARY KEY,&#10;  email text NOT NULL,&#10;  ...&#10;);"
               rows="12"
             ></textarea>
-            <p class="field__hint">
-              Paste a .sql dump or any valid PostgreSQL DDL. We'll compare what this schema <em
-                >would</em
-              > have versus what's live.
-            </p>
+            <p class="field__hint">Paste a .sql dump or any valid PostgreSQL DDL. We'll compare what this schema <em>would</em> have versus what's live.</p>
           </div>
 
-          <!-- .calyph: upload file -->
+        <!-- .calyph: upload file -->
         {:else if sourceType === "calyph"}
           <div class="field">
             <label class="field__label" for="calyph-file-input">Backup file</label>
@@ -729,61 +392,27 @@
               role="button"
               tabindex="0"
               onclick={() => calyphFileInput?.click()}
-              onkeydown={(e) => {
-                if (e.key === "Enter" || e.key === " ") calyphFileInput?.click();
-              }}
+              onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") calyphFileInput?.click(); }}
             >
               {#if calyphFile}
                 <div class="file-drop__filled">
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      d="M4 2h8l3 3v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"
-                      stroke="var(--success)"
-                      stroke-width="1.2"
-                    />
-                    <path
-                      d="M10 2v4h3"
-                      stroke="var(--success)"
-                      stroke-width="1.2"
-                      stroke-linecap="round"
-                    />
+                    <path d="M4 2h8l3 3v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" stroke="var(--success)" stroke-width="1.2"/>
+                    <path d="M10 2v4h3" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round"/>
                   </svg>
                   <span>{calyphFile.name}</span>
                   <span class="file-size">{(calyphFile.size / 1024).toFixed(1)} KB</span>
-                  <button
-                    class="file-remove"
-                    aria-label="Remove file"
-                    onclick={(e) => {
-                      e.stopPropagation();
-                      calyphFile = null;
-                    }}
-                  >
+                  <button class="file-remove" aria-label="Remove file" onclick={(e) => { e.stopPropagation(); calyphFile = null; }}>
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                      <path
-                        d="M2 2l8 8M10 2L2 10"
-                        stroke="currentColor"
-                        stroke-width="1.2"
-                        stroke-linecap="round"
-                      />
+                      <path d="M2 2l8 8M10 2L2 10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
                     </svg>
                   </button>
                 </div>
               {:else}
                 <div class="file-drop__empty">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M12 3v12M8 7l4-4 4 4"
-                      stroke="var(--text-muted)"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      d="M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"
-                      stroke="var(--text-muted)"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
+                    <path d="M12 3v12M8 7l4-4 4 4" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round"/>
                   </svg>
                   <p>Click to upload a .calyph backup file</p>
                   <span>or drag and drop</span>
@@ -796,15 +425,9 @@
               accept=".calyph"
               style="display:none"
               bind:this={calyphFileInput}
-              onchange={(e) => {
-                const f = (e.target as HTMLInputElement).files?.[0];
-                if (f) calyphFile = f;
-              }}
+              onchange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) calyphFile = f; }}
             />
-            <p class="field__hint">
-              Download a .calyph backup from the Backups section and upload it here to compare
-              schemas across time.
-            </p>
+            <p class="field__hint">Download a .calyph backup from the Backups section and upload it here to compare schemas across time.</p>
           </div>
         {/if}
 
@@ -819,28 +442,21 @@
         {#if errorMsg}
           <div class="error-box">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2" />
-              <path
-                d="M7 4.5v3M7 9.5v.5"
-                stroke="currentColor"
-                stroke-width="1.4"
-                stroke-linecap="round"
-              />
+              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M7 4.5v3M7 9.5v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
             <p>{errorMsg}</p>
           </div>
         {/if}
 
         <div class="config-actions">
-          <button class="btn-run" onclick={runDiff} disabled={isRunning}>
+          <button
+            class="btn-run"
+            onclick={runDiff}
+            disabled={isRunning}
+          >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path
-                d="M2 4h10M2 7h5M2 10h3M7 7l4 3-4 3V7z"
-                stroke="currentColor"
-                stroke-width="1.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M2 4h10M2 7h5M2 10h3M7 7l4 3-4 3V7z" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             Run diff
           </button>
@@ -851,18 +467,13 @@
       </div>
     </div>
 
-    <!-- Running state -->
+  <!-- Running state -->
   {:else if jobStatus === "PENDING" || jobStatus === "PROCESSING"}
     <div class="running-card">
       <div class="running-spinner">
         <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-          <circle cx="24" cy="24" r="20" stroke="var(--border)" stroke-width="3" />
-          <path
-            d="M24 4a20 20 0 0 1 20 20"
-            stroke="var(--brand)"
-            stroke-width="3"
-            stroke-linecap="round"
-          />
+          <circle cx="24" cy="24" r="20" stroke="var(--border)" stroke-width="3"/>
+          <path d="M24 4a20 20 0 0 1 20 20" stroke="var(--brand)" stroke-width="3" stroke-linecap="round"/>
         </svg>
       </div>
       <div class="running-text">
@@ -870,20 +481,13 @@
           {jobStatus === "PENDING" ? "Job queued…" : "Computing diff…"}
         </h2>
         <p class="running-sub">
-          We're comparing schemas in the background. This takes 5–30 seconds depending on schema
-          size.
+          We're comparing schemas in the background. This takes 5–30 seconds depending on schema size.
         </p>
         <div class="running-meta">
           <span class="running-elapsed">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1" />
-              <path
-                d="M6 3.5V6l2 1.5"
-                stroke="currentColor"
-                stroke-width="1.1"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1"/>
+              <path d="M6 3.5V6l2 1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             {fmtElapsed(elapsedSecs)} elapsed
           </span>
@@ -892,7 +496,7 @@
       </div>
     </div>
 
-    <!-- Results -->
+  <!-- Results -->
   {:else if jobStatus === "COMPLETED"}
     <!-- Summary bar -->
     <div class="results-header">
@@ -902,13 +506,7 @@
           <span>Source: <strong>{diffSourceLabel}</strong></span>
         </div>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M4 8h8M9 4l4 4-4 4"
-            stroke="var(--text-muted)"
-            stroke-width="1.3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
+          <path d="M4 8h8M9 4l4 4-4 4" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <div class="diff-label diff-label--target">
           <span class="diff-label__dot diff-label__dot--target"></span>
@@ -917,7 +515,11 @@
       </div>
 
       <div class="results-header__stats">
-        {#each [{ label: "Added", count: changes.filter((c) => c.kind === "add" || c.kind === "create").length, color: "var(--success)" }, { label: "Dropped", count: changes.filter((c) => c.kind === "drop" || c.kind === "delete").length, color: "var(--error)" }, { label: "Altered", count: changes.filter((c) => c.kind === "alter" || c.kind === "modify" || c.kind === "rename").length, color: "var(--warning)" }] as stat (stat.label)}
+        {#each [
+          { label: "Added", count: changes.filter(c => c.kind === "add" || c.kind === "create").length, color: "var(--success)" },
+          { label: "Dropped", count: changes.filter(c => c.kind === "drop" || c.kind === "delete").length, color: "var(--error)" },
+          { label: "Altered", count: changes.filter(c => c.kind === "alter" || c.kind === "modify" || c.kind === "rename").length, color: "var(--warning)" },
+        ] as stat (stat.label)}
           <div class="stat-pill" style="--sc: {stat.color}">
             <span class="stat-pill__count">{stat.count}</span>
             <span class="stat-pill__label">{stat.label}</span>
@@ -927,18 +529,8 @@
         {#if hasDestructive}
           <div class="destructive-badge">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path
-                d="M6 1.5L10.5 10H1.5L6 1.5z"
-                stroke="currentColor"
-                stroke-width="1.1"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M6 5v2.5M6 9v.5"
-                stroke="currentColor"
-                stroke-width="1.1"
-                stroke-linecap="round"
-              />
+              <path d="M6 1.5L10.5 10H1.5L6 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+              <path d="M6 5v2.5M6 9v.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
             </svg>
             Destructive changes
           </div>
@@ -949,145 +541,18 @@
     {#if diffSummary}
       <div class="summary-box">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <circle cx="7" cy="7" r="5.5" stroke="var(--brand)" stroke-width="1.2" />
-          <path d="M7 5v4M7 4v.5" stroke="var(--brand)" stroke-width="1.2" stroke-linecap="round" />
+          <circle cx="7" cy="7" r="5.5" stroke="var(--brand)" stroke-width="1.2"/>
+          <path d="M7 5v4M7 4v.5" stroke="var(--brand)" stroke-width="1.2" stroke-linecap="round"/>
         </svg>
         <p>{diffSummary}</p>
       </div>
     {/if}
 
-    {#if changes.length > 0}
-      <section class="review-card" aria-labelledby="review-diff-title">
-        <div class="review-card__header">
-          <div>
-            <p class="review-card__eyebrow">Reviewed diff acceptance</p>
-            <h2 id="review-diff-title" class="review-card__title">
-              Build migration from selected SQL
-            </h2>
-            <p class="review-card__sub">
-              Select the reviewed changes to include, inspect the generated SQL bundle, then
-              register it as a normal migration for timeline review and apply.
-            </p>
-          </div>
-          <div class="review-card__stats">
-            <span><strong>{selectedChanges.length}</strong> selected</span>
-            <span
-              ><strong>{selectedSqlBundle ? selectedSqlBundle.split("\n").length : 0}</strong> SQL lines</span
-            >
-          </div>
-        </div>
-
-        <div class="review-toolbar">
-          <button class="review-link" onclick={selectAllChanges}>Select all</button>
-          <button class="review-link" onclick={selectSafeChanges}>Select non-destructive</button>
-          <button class="review-link review-link--muted" onclick={clearSelectedChanges}
-            >Clear</button
-          >
-        </div>
-
-        <div class="review-form">
-          <div class="field">
-            <label class="field__label" for="diff-migration-label">Migration label</label>
-            <input
-              id="diff-migration-label"
-              class="field__input"
-              bind:value={migrationLabel}
-              placeholder="Describe this reviewed diff"
-            />
-          </div>
-
-          <div class="field">
-            <label class="field__label" for="selected-sql-bundle">Selected SQL bundle</label>
-            <textarea
-              id="selected-sql-bundle"
-              class="field__textarea field__textarea--code review-sql"
-              value={selectedSqlBundle || diffSql}
-              rows="10"
-              readonly
-            ></textarea>
-            {#if !selectedSqlBundle}
-              <p class="field__hint field__hint--warning">
-                No selected changes include SQL. Select changes with generated SQL before
-                registering a diff migration.
-              </p>
-            {:else}
-              <p class="field__hint">
-                This bundle is generated only from the selected reviewed changes. The migration will
-                be registered as pending, so the normal migration timeline controls handle apply.
-              </p>
-            {/if}
-          </div>
-
-          <label class="review-confirm">
-            <input type="checkbox" bind:checked={reviewedSql} disabled={!selectedSqlBundle} />
-            <span>I reviewed this SQL bundle and want to create a migration from it.</span>
-          </label>
-
-          <div class="review-actions">
-            <button
-              class="btn-register"
-              onclick={() => registerDiffMigration()}
-              disabled={!canCreateDiffMigration}
-            >
-              {creatingMigration ? "Registering…" : "Register reviewed diff migration"}
-            </button>
-            {#if diffMigrationTarget()}
-              <button class="btn-open-flow" onclick={openDiffMigrationFlow}>
-                Open migration timeline/apply flow
-              </button>
-            {/if}
-          </div>
-        </div>
-
-        {#if diffMigrationResponse}
-          <div class="review-result">
-            <div class="review-result__head">
-              <div>
-                <p class="review-card__eyebrow">Migration response</p>
-                <h3 class="review-result__title">
-                  {diffMigrationIdentity.migration_version ??
-                    diffMigrationIdentity.migration_id ??
-                    "Diff migration"}
-                </h3>
-                {#if diffMigrationIdentity.migration_label}
-                  <p class="review-result__label">{diffMigrationIdentity.migration_label}</p>
-                {/if}
-              </div>
-              <div class="review-result__actions">
-                {#if extractConfirmationToken(diffMigrationResponse)}
-                  <button
-                    class="btn-register btn-register--warning"
-                    onclick={confirmDiffMigration}
-                    disabled={creatingMigration || connectionApplyLeaseActive}
-                  >
-                    {creatingMigration ? "Confirming…" : "Confirm and register"}
-                  </button>
-                {/if}
-                <button class="btn-open-flow" onclick={openDiffMigrationFlow}>
-                  Go to migrations
-                </button>
-              </div>
-            </div>
-            <SchemaChangeStatePanel
-              response={diffMigrationResponse}
-              title="Reviewed diff migration"
-            />
-          </div>
-        {/if}
-      </section>
-    {/if}
-
     {#if changes.length === 0}
       <div class="no-changes">
         <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="16" stroke="var(--success)" stroke-width="1.5" opacity="0.4" />
-          <path
-            d="M13 20l5 5 9-9"
-            stroke="var(--success)"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
+          <circle cx="20" cy="20" r="16" stroke="var(--success)" stroke-width="1.5" opacity="0.4"/>
+          <path d="M13 20l5 5 9-9" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <h2>Schemas are identical</h2>
         <p>No differences found between these two schemas. They match completely.</p>
@@ -1096,7 +561,12 @@
       <!-- Filters -->
       <div class="filter-bar">
         <div class="kind-filters">
-          {#each [{ value: "all", label: "All changes", count: changes.length }, { value: "add", label: "Added", count: changes.filter((c) => c.kind === "add" || c.kind === "create").length }, { value: "drop", label: "Dropped", count: changes.filter((c) => c.kind === "drop" || c.kind === "delete").length }, { value: "alter", label: "Altered", count: changes.filter((c) => c.kind.startsWith("alter") || c.kind === "rename" || c.kind === "modify").length }] as f (f.value)}
+          {#each [
+            { value: "all", label: "All changes", count: changes.length },
+            { value: "add", label: "Added", count: changes.filter(c => c.kind === "add" || c.kind === "create").length },
+            { value: "drop", label: "Dropped", count: changes.filter(c => c.kind === "drop" || c.kind === "delete").length },
+            { value: "alter", label: "Altered", count: changes.filter(c => c.kind.startsWith("alter") || c.kind === "rename" || c.kind === "modify").length },
+          ] as f (f.value)}
             <button
               class="filter-btn {filterKind === f.value ? 'filter-btn--active' : ''}"
               onclick={() => (filterKind = f.value as typeof filterKind)}
@@ -1108,7 +578,7 @@
         </div>
 
         <label class="destructive-filter">
-          <input type="checkbox" bind:checked={filterDestructive} />
+          <input type="checkbox" bind:checked={filterDestructive}/>
           <span>Destructive only</span>
         </label>
       </div>
@@ -1116,7 +586,7 @@
       <!-- Change groups -->
       <div class="changes-list">
         {#each Object.entries(groupedChanges()) as [objectType, typeChanges] (objectType)}
-          {@const visibleChanges = filteredChanges.filter((c) => c.object_type === objectType)}
+          {@const visibleChanges = filteredChanges.filter(c => c.object_type === objectType)}
           {#if visibleChanges.length > 0 && typeChanges.length > 0}
             <div class="change-group">
               <div class="change-group__head">
@@ -1127,30 +597,7 @@
                 {#each visibleChanges as change, idx (idx)}
                   <div class="change-item" class:change-item--destructive={change.is_destructive}>
                     <div class="change-item__left">
-                      <label
-                        class="change-select"
-                        aria-label="Include {change.object_name} in migration"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChangeSelected(change)}
-                          onchange={(event) =>
-                            setChangeSelected(
-                              change,
-                              (event.currentTarget as HTMLInputElement).checked
-                            )}
-                        />
-                      </label>
-                      <span
-                        class="change-kind"
-                        style="color: {kindColor(
-                          change.kind
-                        )}; background: color-mix(in oklab, {kindColor(
-                          change.kind
-                        )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
-                          change.kind
-                        )} 25%, transparent)"
-                      >
+                      <span class="change-kind" style="color: {kindColor(change.kind)}; background: color-mix(in oklab, {kindColor(change.kind)} 10%, transparent); border-color: color-mix(in oklab, {kindColor(change.kind)} 25%, transparent)">
                         {kindLabel(change.kind)}
                       </span>
                       <div class="change-item__names">
@@ -1164,18 +611,8 @@
                       {#if change.is_destructive}
                         <span class="destructive-tag">
                           <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                            <path
-                              d="M5 1L9 8.5H1L5 1z"
-                              stroke="currentColor"
-                              stroke-width="1"
-                              stroke-linejoin="round"
-                            />
-                            <path
-                              d="M5 4v2M5 7.5v.5"
-                              stroke="currentColor"
-                              stroke-width="1"
-                              stroke-linecap="round"
-                            />
+                            <path d="M5 1L9 8.5H1L5 1z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>
+                            <path d="M5 4v2M5 7.5v.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
                           </svg>
                           Destructive
                         </span>
@@ -1211,9 +648,7 @@
     text-decoration: none;
     transition: color 0.15s;
   }
-  .back-link:hover {
-    color: var(--text-primary);
-  }
+  .back-link:hover { color: var(--text-primary); }
 
   .diff-page {
     padding: 1.5rem;
@@ -1233,11 +668,7 @@
     flex-wrap: wrap;
   }
 
-  .page-header__left {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-  }
+  .page-header__left { display: flex; align-items: center; gap: 0.875rem; }
 
   .page-icon {
     width: 40px;
@@ -1280,10 +711,7 @@
     font-family: var(--font-sans);
     transition: all 0.15s;
   }
-  .btn-reset:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
+  .btn-reset:hover { border-color: var(--border-strong); color: var(--text-primary); }
 
   /* Config card */
   .config-card {
@@ -1333,19 +761,11 @@
     cursor: pointer;
     font-family: var(--font-sans);
     white-space: nowrap;
-    transition:
-      color 0.15s,
-      border-color 0.15s;
+    transition: color 0.15s, border-color 0.15s;
   }
 
-  .source-tab:hover {
-    color: var(--text-primary);
-  }
-  .source-tab--active {
-    color: var(--brand);
-    border-bottom-color: var(--brand);
-    font-weight: 600;
-  }
+  .source-tab:hover { color: var(--text-primary); }
+  .source-tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
 
   .config-body {
     padding: 1.25rem;
@@ -1379,12 +799,8 @@
     cursor: pointer;
     transition: border-color 0.15s;
   }
-  .field__select:focus {
-    border-color: var(--brand);
-  }
-  .field__select--sm {
-    max-width: 180px;
-  }
+  .field__select:focus { border-color: var(--brand); }
+  .field__select--sm { max-width: 180px; }
 
   .field__textarea {
     padding: 0.625rem 0.875rem;
@@ -1399,13 +815,8 @@
     line-height: 1.5;
     transition: border-color 0.15s;
   }
-  .field__textarea--code {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-  }
-  .field__textarea:focus {
-    border-color: var(--brand);
-  }
+  .field__textarea--code { font-family: var(--font-mono); font-size: 0.8125rem; }
+  .field__textarea:focus { border-color: var(--brand); }
 
   .field__hint {
     font-size: 0.75rem;
@@ -1419,22 +830,11 @@
     border: 2px dashed var(--border);
     border-radius: var(--radius-lg);
     cursor: pointer;
-    transition:
-      border-color 0.15s,
-      background 0.15s;
+    transition: border-color 0.15s, background 0.15s;
   }
 
-  .file-drop:hover,
-  .file-drop:focus {
-    border-color: var(--brand);
-    background: var(--brand-subtle);
-    outline: none;
-  }
-  .file-drop--filled {
-    border-style: solid;
-    border-color: var(--success-border);
-    background: var(--success-subtle);
-  }
+  .file-drop:hover, .file-drop:focus { border-color: var(--brand); background: var(--brand-subtle); outline: none; }
+  .file-drop--filled { border-style: solid; border-color: var(--success-border); background: var(--success-subtle); }
 
   .file-drop__empty {
     padding: 2rem;
@@ -1446,15 +846,8 @@
     color: var(--text-muted);
     font-size: 0.875rem;
   }
-  .file-drop__empty p {
-    margin: 0;
-    color: var(--text-secondary);
-    font-weight: 500;
-  }
-  .file-drop__empty span {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
+  .file-drop__empty p { margin: 0; color: var(--text-secondary); font-weight: 500; }
+  .file-drop__empty span { font-size: 0.75rem; color: var(--text-muted); }
 
   .file-drop__filled {
     padding: 0.875rem 1.25rem;
@@ -1465,11 +858,7 @@
     font-size: 0.875rem;
     font-weight: 500;
   }
-  .file-size {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-left: auto;
-  }
+  .file-size { font-size: 0.75rem; color: var(--text-muted); margin-left: auto; }
 
   .file-remove {
     background: none;
@@ -1480,9 +869,7 @@
     padding: 2px;
     transition: color 0.12s;
   }
-  .file-remove:hover {
-    color: var(--error);
-  }
+  .file-remove:hover { color: var(--error); }
 
   /* Error box */
   .error-box {
@@ -1496,13 +883,8 @@
     color: var(--error);
     font-size: 0.8125rem;
   }
-  .error-box svg {
-    flex-shrink: 0;
-    margin-top: 1px;
-  }
-  .error-box p {
-    margin: 0;
-  }
+  .error-box svg { flex-shrink: 0; margin-top: 1px; }
+  .error-box p { margin: 0; }
 
   .config-actions {
     display: flex;
@@ -1527,13 +909,8 @@
     font-family: var(--font-sans);
     transition: background 0.15s;
   }
-  .btn-run:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-run:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
+  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .config-actions__note {
     font-size: 0.75rem;
@@ -1558,11 +935,7 @@
     animation: spin 1.2s linear infinite;
   }
 
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
+  @keyframes spin { to { transform: rotate(360deg); } }
 
   .running-title {
     font-size: 1.125rem;
@@ -1606,226 +979,6 @@
     border: 1px solid var(--brand-border);
   }
 
-  .field__input {
-    padding: 0.5rem 0.75rem;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    outline: none;
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
-  }
-
-  .field__input:focus {
-    border-color: var(--brand);
-    box-shadow: 0 0 0 3px var(--focus-ring);
-  }
-
-  .field__hint--warning {
-    color: var(--warning);
-  }
-
-  .review-card {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    padding: 1.125rem;
-    background:
-      linear-gradient(135deg, color-mix(in oklab, var(--brand) 7%, transparent), transparent 42%),
-      var(--surface);
-    border: 1px solid var(--brand-border);
-    border-radius: var(--radius-xl);
-    box-shadow: 0 18px 40px color-mix(in oklab, var(--brand) 7%, transparent);
-  }
-
-  .review-card__header,
-  .review-result__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .review-card__eyebrow {
-    margin: 0 0 0.25rem;
-    font-size: 0.6875rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--brand);
-  }
-
-  .review-card__title,
-  .review-result__title {
-    margin: 0;
-    color: var(--text-primary);
-    font-size: 1rem;
-    font-weight: 750;
-    letter-spacing: -0.02em;
-  }
-
-  .review-card__sub,
-  .review-result__label {
-    margin: 0.35rem 0 0;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    line-height: 1.5;
-    max-width: 70ch;
-  }
-
-  .review-card__stats {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .review-card__stats span {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-    padding: 0.375rem 0.625rem;
-    border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-  .review-card__stats strong {
-    color: var(--text-primary);
-    font-family: var(--font-mono);
-  }
-
-  .review-toolbar,
-  .review-actions,
-  .review-result__actions {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    flex-wrap: wrap;
-  }
-
-  .review-link {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--brand);
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .review-link:hover {
-    text-decoration: underline;
-  }
-
-  .review-link--muted {
-    color: var(--text-muted);
-  }
-
-  .review-form {
-    display: grid;
-    grid-template-columns: minmax(220px, 0.55fr) minmax(320px, 1fr);
-    gap: 1rem;
-  }
-
-  .review-form .review-confirm,
-  .review-form .review-actions,
-  .review-result {
-    grid-column: 1 / -1;
-  }
-
-  .review-sql {
-    min-height: 14rem;
-    background: color-mix(in oklab, var(--surface-subtle) 70%, var(--surface));
-  }
-
-  .review-confirm {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
-    padding: 0.75rem 0.875rem;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    line-height: 1.5;
-  }
-
-  .review-confirm input,
-  .change-select input {
-    accent-color: var(--brand);
-  }
-
-  .btn-register,
-  .btn-open-flow {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 0.5625rem 0.875rem;
-    border-radius: var(--radius-md);
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 750;
-    cursor: pointer;
-    transition:
-      transform 0.15s,
-      border-color 0.15s,
-      background 0.15s;
-  }
-
-  .btn-register {
-    background: var(--brand);
-    color: #fff;
-    border: 1px solid var(--brand);
-  }
-
-  .btn-register--warning {
-    background: var(--warning);
-    border-color: var(--warning);
-  }
-
-  .btn-open-flow {
-    background: var(--surface);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-  }
-
-  .btn-register:hover:not(:disabled),
-  .btn-open-flow:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
-
-  .btn-register:disabled,
-  .btn-open-flow:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .review-result {
-    padding: 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-  }
-
-  .change-select {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.25rem;
-    height: 1.25rem;
-  }
-
   /* Results header */
   .results-header {
     background: var(--surface);
@@ -1854,9 +1007,7 @@
     color: var(--text-secondary);
   }
 
-  .diff-label strong {
-    color: var(--text-primary);
-  }
+  .diff-label strong { color: var(--text-primary); }
 
   .diff-label__dot {
     width: 8px;
@@ -1864,12 +1015,8 @@
     border-radius: 50%;
     flex-shrink: 0;
   }
-  .diff-label__dot--source {
-    background: var(--brand);
-  }
-  .diff-label__dot--target {
-    background: var(--dv-column);
-  }
+  .diff-label__dot--source { background: var(--brand); }
+  .diff-label__dot--target { background: var(--dv-column); }
 
   .results-header__stats {
     display: flex;
@@ -1928,13 +1075,8 @@
     font-size: 0.8125rem;
     color: var(--text-secondary);
   }
-  .summary-box svg {
-    flex-shrink: 0;
-    margin-top: 1px;
-  }
-  .summary-box p {
-    margin: 0;
-  }
+  .summary-box svg { flex-shrink: 0; margin-top: 1px; }
+  .summary-box p { margin: 0; }
 
   /* No changes */
   .no-changes {
@@ -1945,18 +1087,8 @@
     padding: 4rem 2rem;
     text-align: center;
   }
-  .no-changes h2 {
-    font-size: 1.125rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0;
-  }
-  .no-changes p {
-    font-size: 0.875rem;
-    color: var(--text-muted);
-    margin: 0;
-    max-width: 34ch;
-  }
+  .no-changes h2 { font-size: 1.125rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+  .no-changes p { font-size: 0.875rem; color: var(--text-muted); margin: 0; max-width: 34ch; }
 
   /* Filter bar */
   .filter-bar {
@@ -1967,11 +1099,7 @@
     flex-wrap: wrap;
   }
 
-  .kind-filters {
-    display: flex;
-    gap: 0.375rem;
-    flex-wrap: wrap;
-  }
+  .kind-filters { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 
   .filter-btn {
     display: inline-flex;
@@ -1988,21 +1116,10 @@
     font-family: var(--font-sans);
     transition: all 0.15s;
   }
-  .filter-btn:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-  .filter-btn--active {
-    background: var(--brand-subtle);
-    border-color: var(--brand-border);
-    color: var(--brand);
-  }
+  .filter-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .filter-btn--active { background: var(--brand-subtle); border-color: var(--brand-border); color: var(--brand); }
 
-  .filter-count {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    opacity: 0.7;
-  }
+  .filter-count { font-family: var(--font-mono); font-size: 0.6875rem; opacity: 0.7; }
 
   .destructive-filter {
     display: flex;
@@ -2054,10 +1171,7 @@
     border-radius: 999px;
   }
 
-  .change-group__items {
-    display: flex;
-    flex-direction: column;
-  }
+  .change-group__items { display: flex; flex-direction: column; }
 
   .change-item {
     padding: 0.625rem 1.125rem;
@@ -2067,15 +1181,9 @@
     gap: 5px;
     transition: background 0.12s;
   }
-  .change-item:last-child {
-    border-bottom: none;
-  }
-  .change-item:hover {
-    background: var(--surface-subtle);
-  }
-  .change-item--destructive {
-    border-left: 3px solid var(--error);
-  }
+  .change-item:last-child { border-bottom: none; }
+  .change-item:hover { background: var(--surface-subtle); }
+  .change-item--destructive { border-left: 3px solid var(--error); }
 
   .change-item__left {
     display: flex;
@@ -2103,14 +1211,8 @@
     font-size: 0.875rem;
   }
 
-  .change-table {
-    color: var(--text-muted);
-    font-size: 0.8125rem;
-  }
-  .change-name {
-    color: var(--text-primary);
-    font-weight: 600;
-  }
+  .change-table { color: var(--text-muted); font-size: 0.8125rem; }
+  .change-name { color: var(--text-primary); font-weight: 600; }
 
   .change-item__right {
     display: flex;
@@ -2169,21 +1271,8 @@
   }
 
   @media (max-width: 640px) {
-    .diff-page {
-      padding: 1rem;
-    }
-    .results-header {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .running-card {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 1rem;
-      padding: 1.5rem;
-    }
-    .review-form {
-      grid-template-columns: 1fr;
-    }
+    .diff-page { padding: 1rem; }
+    .results-header { flex-direction: column; align-items: flex-start; }
+    .running-card { flex-direction: column; align-items: flex-start; gap: 1rem; padding: 1.5rem; }
   }
 </style>

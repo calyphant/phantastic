@@ -2,32 +2,15 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
   import { toast } from "$lib/stores/toast.svelte";
-  import { clearAuthTokens, persistAuthTokens, readAccessToken } from "$lib/utils/auth-cookies";
 
   const user = $derived($page.data?.user);
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
   let fullName = $state($page.data?.user?.full_name ?? "");
   let avatarUrl = $state("");
   let loading = $state(false);
   let errors = $state({ fullName: "", avatarUrl: "", form: "" });
-
-  // Change email
-  let showEmailSection = $state(false);
-  let newEmail = $state("");
-  let emailChangePwd = $state("");
-  let emailChangeErrors = $state({ email: "", password: "", form: "" });
-  let requestingEmailChange = $state(false);
-  let emailChangeRequested = $state(false);
-  let emailChangeConfirmState = $state<
-    "idle" | "confirming" | "success" | "invalid" | "rate_limited" | "unavailable" | "error"
-  >("idle");
-  let emailChangeConfirmMessage = $state("");
-  let handledEmailChangeToken = "";
 
   // Delete account
   let showDeleteConfirm = $state(false);
@@ -39,9 +22,7 @@
   let currentPwd = $state("");
   let newPwd = $state("");
   let confirmPwd = $state("");
-  let pwdErrors = $state({ current: "", new: "", confirm: "", form: "" });
-  let changingPassword = $state(false);
-  let passwordChanged = $state(false);
+  let pwdErrors = $state({ current: "", new: "", confirm: "" });
 
   // Load profile data on mount
   $effect(() => {
@@ -56,27 +37,6 @@
         avatarUrl = result.data.avatar_url ?? "";
       })
       .catch(() => {});
-  });
-
-  const emailChangeToken = $derived.by(() => $page.url.searchParams.get("token")?.trim() ?? "");
-
-  $effect(() => {
-    const token = emailChangeToken;
-    if (!token || token === handledEmailChangeToken) return;
-
-    handledEmailChangeToken = token;
-    showEmailSection = true;
-    emailChangeRequested = false;
-    emailChangeErrors = { email: "", password: "", form: "" };
-    emailChangeConfirmState = "confirming";
-    emailChangeConfirmMessage = "";
-
-    let active = true;
-    confirmEmailChange(token, () => active);
-
-    return () => {
-      active = false;
-    };
   });
 
   const initials = $derived(() => {
@@ -131,185 +91,6 @@
       errors.form = "Network error. Check your connection.";
     } finally {
       loading = false;
-    }
-  }
-
-  async function confirmEmailChange(token: string, isActive: () => boolean) {
-    const validation = api.iam.auth.validateChangeEmailConfirmInput({ token });
-    if (!validation.valid) {
-      emailChangeConfirmState = "invalid";
-      emailChangeConfirmMessage = "This email-change link is missing or malformed.";
-      return;
-    }
-
-    try {
-      const result = await api.iam.auth.confirmEmailChange({ token });
-      if (!isActive()) return;
-
-      if (result.ok) {
-        clearAuthTokens();
-        emailChangeConfirmState = "success";
-        emailChangeConfirmMessage =
-          "Your email was changed. Existing sessions were invalidated, so sign in again when you leave this page.";
-        newEmail = "";
-        emailChangePwd = "";
-        toast.success(
-          "Email changed",
-          "Sign in again with your new email address when you're ready."
-        );
-        return;
-      }
-
-      const failureType = api.iam.auth.classifyChangeEmailConfirmFailure(result);
-      if (failureType === "token_invalid_or_expired" || failureType === "validation") {
-        emailChangeConfirmState = "invalid";
-        emailChangeConfirmMessage =
-          "This email-change link is expired, already used, stale, or no longer available.";
-      } else if (failureType === "rate_limited") {
-        emailChangeConfirmState = "rate_limited";
-        emailChangeConfirmMessage = "Too many confirmation attempts. Wait a moment and try again.";
-      } else if (failureType === "temporarily_unavailable") {
-        emailChangeConfirmState = "unavailable";
-        emailChangeConfirmMessage = "Email-change confirmation is temporarily unavailable.";
-      } else {
-        emailChangeConfirmState = "error";
-        emailChangeConfirmMessage = result.error.error ?? "Could not confirm the email change.";
-      }
-    } catch {
-      if (!isActive()) return;
-      emailChangeConfirmState = "error";
-      emailChangeConfirmMessage = "Network error. Check your connection and try again.";
-    }
-  }
-
-  async function requestEmailChange() {
-    emailChangeErrors = { email: "", password: "", form: "" };
-    emailChangeRequested = false;
-
-    const normalizedEmail = newEmail.trim();
-    const validation = api.iam.auth.validateChangeEmailRequestInput({
-      current_password: emailChangePwd,
-      new_email: normalizedEmail,
-    });
-    if (!validation.valid) {
-      if (validation.errors.some((entry) => entry.includes("new_email"))) {
-        emailChangeErrors.email = "Enter a valid email address under 255 characters.";
-      }
-      if (validation.errors.some((entry) => entry.includes("current_password"))) {
-        emailChangeErrors.password = "Current password must be 8–128 characters.";
-      }
-      return;
-    }
-
-    requestingEmailChange = true;
-    try {
-      const result = await api.iam.auth.requestEmailChange(
-        { current_password: emailChangePwd, new_email: normalizedEmail },
-        readAccessToken()
-      );
-      if (!result.ok) {
-        const failureType = api.iam.auth.classifyChangeEmailRequestFailure(result);
-        if (failureType === "invalid_current_password") {
-          emailChangeErrors.password = "Current password is incorrect.";
-        } else if (failureType === "auth_invalid") {
-          emailChangeErrors.form =
-            "Your session expired. Sign in again before changing your email.";
-        } else if (failureType === "forbidden") {
-          emailChangeErrors.form = "This session cannot change the account email.";
-        } else if (failureType === "rate_limited") {
-          emailChangeErrors.form = "Too many email-change attempts. Please wait and try again.";
-        } else if (failureType === "temporarily_unavailable") {
-          emailChangeErrors.form =
-            "Email change is temporarily unavailable. Please try again shortly.";
-        } else {
-          emailChangeErrors.form = result.error.error ?? "Could not request an email change.";
-        }
-        return;
-      }
-
-      emailChangeRequested = true;
-      emailChangePwd = "";
-      toast.success(
-        "Check your new email",
-        "If that email can be used, a confirmation link was sent."
-      );
-    } catch {
-      emailChangeErrors.form = "Network error. Check your connection.";
-    } finally {
-      requestingEmailChange = false;
-    }
-  }
-
-  function applyGeneratedPassword(password: string) {
-    newPwd = password;
-    confirmPwd = password;
-    pwdErrors = { ...pwdErrors, new: "", confirm: "", form: "" };
-    passwordChanged = false;
-  }
-
-  async function changePassword() {
-    if (changingPassword) return;
-
-    pwdErrors = { current: "", new: "", confirm: "", form: "" };
-    passwordChanged = false;
-
-    const validation = api.iam.auth.validateChangePasswordInput({
-      old_password: currentPwd,
-      new_password: newPwd,
-    });
-    if (!validation.valid) {
-      if (validation.errors.some((entry) => entry.includes("old_password"))) {
-        pwdErrors.current = "Current password must be 8–128 characters.";
-      }
-      if (validation.errors.some((entry) => entry.includes("new_password"))) {
-        pwdErrors.new = validation.errors.some((entry) => entry.includes("different"))
-          ? "New password must be different from your current password."
-          : "New password must be 8–128 characters.";
-      }
-      return;
-    }
-
-    if (newPwd !== confirmPwd) {
-      pwdErrors.confirm = "Passwords do not match.";
-      return;
-    }
-
-    changingPassword = true;
-    try {
-      const result = await api.iam.auth.changePassword(
-        { old_password: currentPwd, new_password: newPwd },
-        readAccessToken()
-      );
-      if (!result.ok) {
-        const failureType = api.iam.auth.classifyChangePasswordFailure(result);
-        if (failureType === "invalid_current_password") {
-          pwdErrors.current = "Current password is incorrect.";
-        } else if (failureType === "password_reused") {
-          pwdErrors.new = "New password must be different from your current password.";
-        } else if (failureType === "rate_limited") {
-          pwdErrors.form = "Too many password-change attempts. Please wait and try again.";
-        } else if (failureType === "temporarily_unavailable") {
-          pwdErrors.form = "Password change is temporarily unavailable. Please try again shortly.";
-        } else if (failureType === "auth_invalid") {
-          pwdErrors.form = "Your session expired. Sign in again before changing your password.";
-        } else if (failureType === "forbidden") {
-          pwdErrors.form = "This session cannot change the account password.";
-        } else {
-          pwdErrors.form = result.error.error ?? "Could not change your password.";
-        }
-        return;
-      }
-
-      persistAuthTokens(result.data);
-      currentPwd = "";
-      newPwd = "";
-      confirmPwd = "";
-      passwordChanged = true;
-      toast.success("Password changed", "Use the new password next time you sign in.");
-    } catch {
-      pwdErrors.form = "Network error. Check your connection.";
-    } finally {
-      changingPassword = false;
     }
   }
 
@@ -414,94 +195,9 @@
             disabled
             class="field-input field-input--disabled"
           />
-          <p class="field-hint">
-            Your displayed email changes only after you confirm the link sent to the new address.
-          </p>
-          <button
-            type="button"
-            class="btn-outline-sm btn-outline-sm--inline"
-            onclick={() => {
-              showEmailSection = !showEmailSection;
-              emailChangeRequested = false;
-              emailChangeErrors = { email: "", password: "", form: "" };
-              emailChangeConfirmState = "idle";
-              emailChangeConfirmMessage = "";
-            }}
-          >
-            {showEmailSection ? "Cancel email change" : "Change email"}
-          </button>
+          <p class="field-hint">Email can't be changed right now. Contact support if needed.</p>
         </div>
       </div>
-
-      {#if showEmailSection}
-        <div class="email-change-form animate-fade-in">
-          {#if emailChangeConfirmState !== "idle"}
-            <div
-              class:form-success-banner={emailChangeConfirmState === "success"}
-              class:form-error-banner={emailChangeConfirmState !== "success"}
-              role={emailChangeConfirmState === "success" ? "status" : "alert"}
-            >
-              {#if emailChangeConfirmState === "confirming"}
-                <span class="spinner spinner--inline"></span>
-                Confirming your email change…
-              {:else}
-                {emailChangeConfirmMessage}
-              {/if}
-            </div>
-            {#if emailChangeConfirmState === "success"}
-              <a href="/login" class="btn-outline-sm btn-outline-sm--inline"
-                >Sign in with new email</a
-              >
-            {/if}
-          {/if}
-
-          <div class="form-row">
-            <EmailInput
-              bind:value={newEmail}
-              error={emailChangeErrors.email}
-              label="New email address"
-              name="new-email"
-              autocomplete="email"
-              disabled={requestingEmailChange || emailChangeConfirmState === "confirming"}
-            />
-            <div class="form-field">
-              <label for="email-change-password" class="field-label">Current password</label>
-              <input
-                id="email-change-password"
-                type="password"
-                bind:value={emailChangePwd}
-                class="field-input {emailChangeErrors.password ? 'field-input--error' : ''}"
-                autocomplete="current-password"
-                disabled={requestingEmailChange || emailChangeConfirmState === "confirming"}
-              />
-              {#if emailChangeErrors.password}<p class="field-error">
-                  {emailChangeErrors.password}
-                </p>{/if}
-            </div>
-          </div>
-          {#if emailChangeErrors.form}
-            <div class="form-error-banner">{emailChangeErrors.form}</div>
-          {/if}
-          {#if emailChangeRequested}
-            <div class="form-success-banner" role="status">
-              Check the new inbox for a confirmation link. We will keep showing your current email
-              until that link is confirmed.
-            </div>
-          {/if}
-          <p class="field-hint">
-            The response is intentionally generic and does not reveal whether another account owns
-            the new email.
-          </p>
-          <button
-            class="btn-save"
-            onclick={requestEmailChange}
-            disabled={requestingEmailChange || emailChangeConfirmState === "confirming"}
-          >
-            {#if requestingEmailChange}<span class="spinner"></span>{/if}
-            {requestingEmailChange ? "Sending…" : "Send confirmation link"}
-          </button>
-        </div>
-      {/if}
 
       <div class="form-field">
         <label for="avatar-url" class="field-label"
@@ -545,65 +241,53 @@
             numbers, and symbols.
           </p>
         </div>
-        <button
-          class="btn-outline-sm"
-          onclick={() => (showPasswordSection = !showPasswordSection)}
-          disabled={changingPassword}
-        >
+        <button class="btn-outline-sm" onclick={() => (showPasswordSection = !showPasswordSection)}>
           {showPasswordSection ? "Cancel" : "Change password"}
         </button>
       </div>
 
       {#if showPasswordSection}
         <div class="pwd-form animate-fade-in">
-          <PasswordInput
-            bind:value={currentPwd}
-            name="current-pwd"
-            label="Current password"
-            autocomplete="current-password"
-            error={pwdErrors.current}
-            disabled={changingPassword}
-          />
-          <div class="form-row">
-            <div class="password-field-stack">
-              <PasswordInput
-                bind:value={newPwd}
-                name="new-pwd"
-                label="New password"
-                autocomplete="new-password"
-                showStrength
-                error={pwdErrors.new}
-                disabled={changingPassword}
-              />
-              {#if !changingPassword}
-                <PasswordGenerator onapply={applyGeneratedPassword} />
-              {/if}
-            </div>
-            <PasswordInput
-              bind:value={confirmPwd}
-              name="confirm-pwd"
-              label="Confirm new password"
-              autocomplete="new-password"
-              error={pwdErrors.confirm}
-              disabled={changingPassword}
+          <div class="form-field">
+            <label for="current-pwd" class="field-label">Current password</label>
+            <input
+              id="current-pwd"
+              type="password"
+              bind:value={currentPwd}
+              class="field-input"
+              autocomplete="current-password"
             />
+            {#if pwdErrors.current}<p class="field-error">{pwdErrors.current}</p>{/if}
           </div>
-          {#if pwdErrors.form}
-            <div class="form-error-banner">{pwdErrors.form}</div>
-          {/if}
-          {#if passwordChanged}
-            <div class="form-success-banner" role="status">
-              Password changed. We replaced your stored tokens; a security email may arrive shortly.
+          <div class="form-row">
+            <div class="form-field">
+              <label for="new-pwd" class="field-label">New password</label>
+              <input
+                id="new-pwd"
+                type="password"
+                bind:value={newPwd}
+                class="field-input"
+                autocomplete="new-password"
+              />
+              {#if pwdErrors.new}<p class="field-error">{pwdErrors.new}</p>{/if}
             </div>
-          {/if}
+            <div class="form-field">
+              <label for="confirm-pwd" class="field-label">Confirm new password</label>
+              <input
+                id="confirm-pwd"
+                type="password"
+                bind:value={confirmPwd}
+                class="field-input"
+                autocomplete="new-password"
+              />
+              {#if pwdErrors.confirm}<p class="field-error">{pwdErrors.confirm}</p>{/if}
+            </div>
+          </div>
           <p class="field-hint">
-            Successful password changes replace your stored tokens immediately. The security email
-            is best-effort, so this page does not wait for it before showing success.
+            To change your password, use the <a href="/forgot-password" class="link-inline"
+              >forgot password</a
+            > flow — it's the safest way.
           </p>
-          <button class="btn-save" onclick={changePassword} disabled={changingPassword}>
-            {#if changingPassword}<span class="spinner"></span>{/if}
-            {changingPassword ? "Changing…" : "Change password"}
-          </button>
         </div>
       {/if}
     </div>
@@ -670,7 +354,6 @@
     </div>
   </section>
 </div>
-
 <style>
   .settings-page {
     max-width: 680px;
@@ -916,22 +599,6 @@
     text-decoration: underline;
   }
 
-  .form-success-banner {
-    padding: 0.625rem 0.875rem;
-    background: var(--success-subtle);
-    border: 1px solid var(--success-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--success);
-  }
-
-  .form-success-banner,
-  .form-error-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
   .form-error-banner {
     padding: 0.625rem 0.875rem;
     background: var(--error-subtle);
@@ -964,11 +631,6 @@
     max-width: 36ch;
   }
 
-  .btn-outline-sm--inline {
-    width: fit-content;
-  }
-
-  .email-change-form,
   .pwd-form {
     display: flex;
     flex-direction: column;
@@ -977,12 +639,6 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-  }
-
-  .password-field-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
   }
 
   /* Danger */
@@ -1078,14 +734,9 @@
     flex-shrink: 0;
   }
 
-  .btn-outline-sm:hover:not(:disabled) {
+  .btn-outline-sm:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
-  }
-
-  .btn-outline-sm:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
   }
 
   .btn-danger-outline {
@@ -1138,11 +789,6 @@
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
-  }
-
-  .spinner--inline {
-    border-color: color-mix(in srgb, var(--error) 25%, transparent);
-    border-top-color: var(--error);
   }
 
   @keyframes spin {

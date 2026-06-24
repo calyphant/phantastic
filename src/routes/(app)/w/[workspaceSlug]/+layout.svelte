@@ -9,11 +9,6 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
-  import {
-    hasPreparedWorkspaceScope,
-    prepareWorkspaceEntry,
-    workspaceEntryFailureMessage,
-  } from "$lib/utils/workspace-entry";
 
   import type { LayoutData } from "./$types";
 
@@ -25,7 +20,6 @@
   // WS connection
   let wsConnected = $state(false);
   let wsError = $state(false);
-  let destroyed = false;
 
   const api = createCalyphantApi({
     baseUrl: "/api/v1",
@@ -63,21 +57,11 @@
   });
 
   // WS setup
-  onMount(async () => {
-    if (!workspace?.id || !slug) {
+  onMount(() => {
+    if (!workspace?.id) {
       toast.error("Workspace not found");
       goto("/workspaces");
       return;
-    }
-
-    if (!hasPreparedWorkspaceScope(workspace.id)) {
-      const entry = await prepareWorkspaceEntry({ id: workspace.id, slug });
-      if (destroyed) return;
-      if (!entry.ok) {
-        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(entry));
-        goto("/workspaces");
-        return;
-      }
     }
 
     const token = readAccessTokenFromCookie();
@@ -109,42 +93,12 @@
       onEvent: (event) => {
         if (event.event === "schema_changed" && currentPath.includes("/connections")) {
           toast.info("Schema updated", `${event.object_name} changed`);
-          window.dispatchEvent(new CustomEvent("calyphant:schema_changed", { detail: event }));
-        }
-
-        if (event.event === "table_schema_epoch_changed") {
-          window.dispatchEvent(
-            new CustomEvent("calyphant:table_schema_epoch_changed", { detail: event })
-          );
-        }
-
-        if (event.event === "policy_metadata_refresh_required") {
-          window.dispatchEvent(
-            new CustomEvent("calyphant:policy_metadata_refresh_required", { detail: event })
-          );
-        }
-
-        if (event.event === "connection_capabilities_changed") {
-          window.dispatchEvent(
-            new CustomEvent("calyphant:connection_capabilities_changed", { detail: event })
-          );
-        }
-
-        if (
-          event.event === "migration_registered" ||
-          event.event === "migration_apply_started" ||
-          event.event === "migration_applied" ||
-          event.event === "migration_failed" ||
-          event.event === "migration_rolled_back"
-        ) {
-          window.dispatchEvent(new CustomEvent("calyphant:migration_lifecycle", { detail: event }));
         }
       },
     });
   });
 
   onDestroy(() => {
-    destroyed = true;
     api.engine.pubsub.disconnect();
   });
 
@@ -210,12 +164,7 @@
   >
     <!-- Workspace header -->
     <div class="ws-sidebar__header">
-      <a
-        href="/workspaces"
-        class="ws-back-link"
-        data-tooltip="All workspaces"
-        aria-label="All workspaces"
-      >
+      <a href="/workspaces" class="ws-back-link" data-tooltip="All workspaces" aria-label="All workspaces">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
             d="M9 2L4 7l5 5"
@@ -357,7 +306,6 @@
 </div>
 
 <Toaster />
-
 <style>
   .ws-shell {
     display: flex;

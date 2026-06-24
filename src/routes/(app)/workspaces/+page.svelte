@@ -5,12 +5,6 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import {
-    enterWorkspace,
-    prepareWorkspaceEntry,
-    workspaceEntryFailureMessage,
-  } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -27,7 +21,6 @@
   let workspaces = $state<Workspace[]>([]);
   let loading = $state(true);
   let deleting = $state<string | null>(null);
-  let entering = $state<string | null>(null);
   let confirmDelete = $state<string | null>(null);
 
   const user = $derived($page.data?.user);
@@ -40,21 +33,7 @@
         goto("/login");
         return;
       }
-      const accountSession = await refreshAccountSession();
-      if (!accountSession.ok) {
-        toast.error(accountSession.message);
-        if (
-          accountSession.reason === "missing_refresh_token" ||
-          accountSession.reason === "session_invalid" ||
-          accountSession.reason === "invalid_token_type" ||
-          accountSession.reason === "validation"
-        ) {
-          goto("/login");
-        }
-        return;
-      }
-
-      const result = await api.iam.teams.listWorkspaces(accountSession.accessToken);
+      const result = await api.iam.teams.listWorkspaces();
       if (result.ok) {
         workspaces = result.data.workspaces ?? [];
       } else {
@@ -67,38 +46,10 @@
     }
   }
 
-  async function openWorkspace(ws: Workspace) {
-    if (entering || deleting) return;
-    entering = ws.id;
-    try {
-      const result = await enterWorkspace({ id: ws.id, slug: ws.slug });
-      if (!result.ok) {
-        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(result));
-      }
-    } finally {
-      entering = null;
-    }
-  }
-
   async function deleteWorkspace(id: string) {
-    const targetWorkspace = workspaces.find((workspace) => workspace.id === id);
-    if (!targetWorkspace) {
-      toast.error("Choose a valid workspace before deleting it.");
-      return;
-    }
-
     deleting = id;
     try {
-      const entry = await prepareWorkspaceEntry({
-        id: targetWorkspace.id,
-        slug: targetWorkspace.slug,
-      });
-      if (!entry.ok) {
-        toast.error("Couldn't prepare workspace deletion", workspaceEntryFailureMessage(entry));
-        return;
-      }
-
-      const result = await api.iam.teams.deleteWorkspace(id, entry.refresh.accessToken);
+      const result = await api.iam.teams.deleteWorkspace(id);
       if (result.ok) {
         workspaces = workspaces.filter((w) => w.id !== id);
         toast.success("Workspace deleted");
@@ -147,9 +98,7 @@
 <div class="ws-page">
   <div class="ws-page__head">
     <div>
-      <h1 class="ws-page__title">
-        Workspaces{user?.name ? ` for ${user.name.split(" ")[0]}` : ""}
-      </h1>
+      <h1 class="ws-page__title">Workspaces{user?.name ? ` for ${user.name.split(" ")[0]}` : ""}</h1>
       <p class="ws-page__sub">
         Each workspace holds your database connections, team, and settings. Pick one to dive in.
       </p>
@@ -244,13 +193,7 @@
               </div>
             </div>
           {:else}
-            <button
-              type="button"
-              class="ws-card__link"
-              onclick={() => openWorkspace(ws)}
-              disabled={entering === ws.id}
-              aria-busy={entering === ws.id}
-            >
+            <a href="/w/{ws.slug}" class="ws-card__link">
               <div
                 class="ws-card__icon"
                 style="background: {tierColors[ws.billing_tier] ??
@@ -261,7 +204,7 @@
                   class="ws-card__initial"
                   style="color: {tierColors[ws.billing_tier] ?? 'var(--brand)'}"
                 >
-                  {entering === ws.id ? "…" : ws.name[0].toUpperCase()}
+                  {ws.name[0].toUpperCase()}
                 </span>
               </div>
               <div class="ws-card__body">
@@ -291,7 +234,7 @@
                   stroke-linejoin="round"
                 />
               </svg>
-            </button>
+            </a>
 
             {#if ws.role === "owner" || ws.role === "admin"}
               <button
@@ -334,7 +277,6 @@
     </div>
   {/if}
 </div>
-
 <style>
   .ws-page {
     max-width: 900px;
@@ -430,18 +372,8 @@
     align-items: center;
     gap: 1rem;
     padding: 1.25rem;
-    width: 100%;
-    border: 0;
-    text-align: left;
     text-decoration: none;
     color: inherit;
-    background: transparent;
-    cursor: pointer;
-  }
-
-  .ws-card__link:disabled {
-    cursor: wait;
-    opacity: 0.72;
   }
 
   .ws-card__icon {

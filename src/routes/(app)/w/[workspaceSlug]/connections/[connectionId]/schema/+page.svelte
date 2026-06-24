@@ -1,485 +1,3 @@
-<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/+page.svelte -->
-<script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount, onDestroy } from "svelte";
-  import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import PendingChangeBanners from "$lib/components/PendingChangeBanners.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import {
-    addSchemaLifecycleListeners,
-    lifecycleMatchesConnection,
-    removeSchemaLifecycleListeners,
-    shouldRefreshSchemaFromLifecycle,
-  } from "$lib/utils/schema-lifecycle";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { PendingSchemaChange, SchemaTableSummary } from "$lib/api";
-
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
-
-  type TableKind = "table" | "view" | "materialized_view";
-
-  interface TableEntry extends SchemaTableSummary {
-    kind: TableKind;
-  }
-
-  let tables = $state<TableEntry[]>([]);
-  let total = $state(0);
-  let loading = $state(true);
-  let schemaName = $state("public");
-  let search = $state("");
-  let filterKind = $state<"all" | TableKind>("all");
-  let refreshing = $state(false);
-  let pendingChanges = $state<PendingSchemaChange[]>([]);
-
-  function scopedToast(
-    status: number | undefined,
-    fallbackTitle: string,
-    fallbackMessage?: string
-  ) {
-    const scoped = workspaceScopedStatusMessage(status);
-    if (scoped) toast.error(scoped.title, scoped.message);
-    else toast.error(fallbackTitle, fallbackMessage);
-  }
-
-  // Debounce timer for WS schema_changed events
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-  async function loadPendingChanges() {
-    if (!connId) return;
-    const result = await api.engine.schema.pendingChanges(connId, { schema_name: schemaName });
-    if (result.ok) pendingChanges = result.data.pending_schema_changes ?? [];
-  }
-
-  async function loadTables(silent = false) {
-    if (!silent) loading = true;
-    else refreshing = true;
-    try {
-      const [result] = await Promise.all([
-        api.engine.schema.listTables(connId, schemaName),
-        loadPendingChanges(),
-      ]);
-      if (result.ok) {
-        tables = (result.data.tables ?? []) as TableEntry[];
-        total = result.data.total ?? tables.length;
-      } else {
-        if (!silent)
-          scopedToast(
-            result.meta.status,
-            "Couldn't load tables",
-            result.error.error ?? "Try again."
-          );
-      }
-    } catch {
-      if (!silent) toast.error("Network error loading schema");
-    } finally {
-      loading = false;
-      refreshing = false;
-    }
-  }
-
-  // Listen for schema/table epoch events from parent WS (via page store broadcast)
-  function handleLifecycleRefresh(event: Event) {
-    if (!lifecycleMatchesConnection(event, connId) || !shouldRefreshSchemaFromLifecycle(event))
-      return;
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => loadTables(true), 250);
-  }
-
-  // Filtered + searched tables
-  const filtered = $derived(() => {
-    let list = tables;
-    if (filterKind !== "all") list = list.filter((t) => t.kind === filterKind);
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(
-        (t) => t.name.toLowerCase().includes(q) || (t.comment ?? "").toLowerCase().includes(q)
-      );
-    }
-    return list;
-  });
-
-  const counts = $derived(() => ({
-    table: tables.filter((t) => t.kind === "table").length,
-    view: tables.filter((t) => t.kind === "view").length,
-    materialized_view: tables.filter((t) => t.kind === "materialized_view").length,
-  }));
-
-  function kindIcon(kind: TableKind): string {
-    if (kind === "view")
-      return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 7s2-4 6-4 6 4 6 4-2 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="1.5" stroke="currentColor" stroke-width="1.2"/></svg>`;
-    if (kind === "materialized_view")
-      return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 7s2-4 6-4 6 4 6 4-2 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="1.5" fill="currentColor" stroke="currentColor" stroke-width="1.2"/><path d="M1 11h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`;
-    return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M1 5h12M5 5v8" stroke="currentColor" stroke-width="1.2"/></svg>`;
-  }
-
-  function kindColor(kind: TableKind): string {
-    if (kind === "view") return "var(--dv-column)";
-    if (kind === "materialized_view") return "var(--dv-index)";
-    return "var(--dv-table)";
-  }
-
-  function kindLabel(kind: TableKind): string {
-    if (kind === "view") return "View";
-    if (kind === "materialized_view") return "Mat. View";
-    return "Table";
-  }
-
-  function fmtRows(n: number): string {
-    if (n < 0) return "—";
-    if (n >= 1_000_000) return `~${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1_000) return `~${(n / 1_000).toFixed(0)}k`;
-    return String(n);
-  }
-
-  function navigateToTable(name: string) {
-    goto(`/w/${slug}/connections/${connId}/tables/${name}`);
-  }
-
-  onMount(() => {
-    loadTables();
-    if (typeof window === "undefined") return;
-
-    // Listen for broadcast from parent layout
-    addSchemaLifecycleListeners(handleLifecycleRefresh);
-    window.addEventListener("calyphant:connection-restored", handleLifecycleRefresh);
-  });
-
-  onDestroy(() => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    if (typeof window === "undefined") return;
-
-    removeSchemaLifecycleListeners(handleLifecycleRefresh);
-    window.removeEventListener("calyphant:connection-restored", handleLifecycleRefresh);
-  });
-</script>
-
-<svelte:head>
-  <title>Schema — {conn?.name ?? "Connection"}</title>
-</svelte:head>
-
-<div class="schema-page">
-  <!-- Header -->
-  <div class="schema-header">
-    <div class="schema-header__left">
-      <div class="schema-icon">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <rect
-            x="1"
-            y="2"
-            width="16"
-            height="4"
-            rx="1"
-            stroke="var(--dv-table)"
-            stroke-width="1.3"
-          />
-          <rect
-            x="1"
-            y="8.5"
-            width="7"
-            height="4"
-            rx="1"
-            stroke="var(--dv-column)"
-            stroke-width="1.3"
-          />
-          <rect
-            x="10"
-            y="8.5"
-            width="7"
-            height="4"
-            rx="1"
-            stroke="var(--dv-relation)"
-            stroke-width="1.3"
-          />
-          <rect
-            x="1"
-            y="14.5"
-            width="4"
-            height="2.5"
-            rx="0.75"
-            stroke="var(--dv-index)"
-            stroke-width="1.3"
-          />
-        </svg>
-      </div>
-      <div>
-        <h1 class="schema-title">Schema</h1>
-        <p class="schema-sub">
-          {#if !loading}
-            {total} object{total === 1 ? "" : "s"} in
-            <span class="schema-name-chip">{schemaName}</span>
-          {:else}
-            Loading schema…
-          {/if}
-        </p>
-      </div>
-    </div>
-
-    <div class="schema-header__actions">
-      <!-- Schema selector -->
-      <select class="schema-select" bind:value={schemaName} onchange={() => loadTables()}>
-        <option value="public">public</option>
-        <option value="pg_catalog">pg_catalog</option>
-        <option value="information_schema">information_schema</option>
-      </select>
-
-      <!-- Refresh -->
-      <button
-        class="icon-btn {refreshing ? 'icon-btn--spin' : ''}"
-        onclick={() => loadTables(true)}
-        title="Refresh schema"
-        disabled={refreshing}
-      >
-        <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-          <path
-            d="M13 7.5A5.5 5.5 0 1 1 7.5 2M13 2v3.5H9.5"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-
-      <!-- Links to schema tools -->
-      <a href="/w/{slug}/connections/{connId}/schema/diff" class="tool-link">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d="M2 4h10M2 7h5M2 10h3"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-          />
-          <path
-            d="M9 9l2 2-2 2"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        Diff
-      </a>
-      <a href="/w/{slug}/connections/{connId}/schema/history-diff" class="tool-link">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <circle cx="3" cy="7" r="1.2" fill="currentColor" />
-          <circle cx="11" cy="7" r="1.2" fill="currentColor" />
-          <path
-            d="M4.8 7H9.2"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-            stroke-dasharray="2 1.5"
-          />
-        </svg>
-        History Diff
-      </a>
-      <a href="/w/{slug}/connections/{connId}/schema/export" class="tool-link">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d="M7 2v7M4 6l3 3 3-3M2 11h10"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        Export
-      </a>
-      <a href="/w/{slug}/connections/{connId}/schema/enums" class="tool-link">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d="M2 4h10M2 7h10M2 10h5"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-          />
-        </svg>
-        Enums
-      </a>
-    </div>
-  </div>
-
-  <PendingChangeBanners
-    changes={pendingChanges}
-    connectionId={connId}
-    workspaceSlug={slug}
-    title="Schema-level pending changes"
-    emptyTitle=""
-    onrefresh={() => loadTables(true)}
-  />
-
-  <!-- Filter bar -->
-  <div class="filter-bar">
-    <div class="search-wrap">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="search-icon">
-        <circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.2" />
-        <path d="M10 10l2.5 2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-      </svg>
-      <input type="text" bind:value={search} placeholder="Search tables…" class="search-input" />
-      {#if search}
-        <button class="search-clear" onclick={() => (search = "")} aria-label="Clear search">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <path
-              d="M2 2l8 8M10 2L2 10"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-      {/if}
-    </div>
-
-    <div class="kind-filters">
-      {#each [{ value: "all", label: "All", count: total }, { value: "table", label: "Tables", count: counts().table }, { value: "view", label: "Views", count: counts().view }, { value: "materialized_view", label: "Mat. Views", count: counts().materialized_view }] as f (f.value)}
-        <button
-          class="kind-btn {filterKind === f.value ? 'kind-btn--active' : ''}"
-          onclick={() => (filterKind = f.value as typeof filterKind)}
-        >
-          {f.label}
-          <span class="kind-count">{f.count}</span>
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <!-- Table list -->
-  {#if loading}
-    <div class="table-list">
-      {#each { length: 8 } as _, i (i)}
-        <div class="table-skeleton">
-          <div class="skeleton" style="width: 28px; height: 28px; border-radius: 7px;"></div>
-          <div class="table-skeleton__body">
-            <div
-              class="skeleton"
-              style="width: {40 + (i % 4) * 12}%; height: 13px; border-radius: 4px;"
-            ></div>
-            <div
-              class="skeleton"
-              style="width: {20 + (i % 3) * 8}%; height: 10px; border-radius: 4px;"
-            ></div>
-          </div>
-          <div class="skeleton" style="width: 48px; height: 20px; border-radius: 999px;"></div>
-        </div>
-      {/each}
-    </div>
-  {:else if filtered().length === 0}
-    <div class="empty-state">
-      <div class="empty-icon">
-        <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-          <rect
-            x="4"
-            y="4"
-            width="28"
-            height="28"
-            rx="4"
-            stroke="var(--border-strong)"
-            stroke-width="1.5"
-          />
-          <path d="M4 12h28M12 12v20" stroke="var(--border-strong)" stroke-width="1.5" />
-        </svg>
-      </div>
-      <h2 class="empty-title">
-        {search ? `No tables match "${search}"` : "No tables found"}
-      </h2>
-      <p class="empty-sub">
-        {search
-          ? "Try a different search term."
-          : `The ${schemaName} schema doesn't have any tables yet.`}
-      </p>
-      {#if search}
-        <button class="btn-clear-search" onclick={() => (search = "")}>Clear search</button>
-      {/if}
-    </div>
-  {:else}
-    <div class="table-list">
-      {#each filtered() as table (table.name)}
-        <a
-          href="/w/{slug}/connections/{connId}/tables/{table.name}"
-          class="table-row"
-          onkeydown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              navigateToTable(table.name);
-            }
-          }}
-        >
-          <div
-            class="table-row__icon"
-            style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(
-              table.kind
-            )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
-              table.kind
-            )} 25%, transparent);"
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html kindIcon(table.kind)}
-          </div>
-
-          <div class="table-row__info">
-            <div class="table-row__name-row">
-              <span class="table-name">{table.name}</span>
-              {#if table.comment}
-                <span class="table-comment">{table.comment}</span>
-              {/if}
-            </div>
-            <div class="table-row__meta">
-              <span class="table-schema">{schemaName}.{table.name}</span>
-            </div>
-          </div>
-
-          <div class="table-row__right">
-            <span
-              class="kind-chip"
-              style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(
-                table.kind
-              )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
-                table.kind
-              )} 25%, transparent);"
-            >
-              {kindLabel(table.kind)}
-            </span>
-            {#if table.kind !== "view"}
-              <span class="row-est">
-                <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                  <path
-                    d="M1 5.5h9M5.5 1v9"
-                    stroke="currentColor"
-                    stroke-width="1.1"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                {fmtRows(table.row_count_estimate)} rows
-              </span>
-            {/if}
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="table-row__arrow">
-              <path
-                d="M4 7h6M7 4l3 3-3 3"
-                stroke="currentColor"
-                stroke-width="1.3"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-        </a>
-      {/each}
-    </div>
-
-    {#if filtered().length > 0}
-      <p class="list-footer">
-        Showing {filtered().length} of {total} objects · Click any row to inspect columns, indexes, and
-        constraints
-      </p>
-    {/if}
-  {/if}
-</div>
-
 <style>
   .schema-page {
     padding: 1.5rem;
@@ -956,3 +474,441 @@
     }
   }
 </style>
+
+<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { onMount, onDestroy } from "svelte";
+  import { goto } from "$app/navigation";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import type { SchemaTableSummary } from "$lib/api";
+
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+
+  const conn = $derived($page.data?.connection);
+  const slug = $derived($page.data?.workspaceSlug as string);
+  const connId = $derived($page.data?.connectionId as string);
+
+  type TableKind = "table" | "view" | "materialized_view";
+
+  interface TableEntry extends SchemaTableSummary {
+    kind: TableKind;
+  }
+
+  let tables = $state<TableEntry[]>([]);
+  let total = $state(0);
+  let loading = $state(true);
+  let schemaName = $state("public");
+  let search = $state("");
+  let filterKind = $state<"all" | TableKind>("all");
+  let refreshing = $state(false);
+
+  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+    const scoped = workspaceScopedStatusMessage(status);
+    if (scoped) toast.error(scoped.title, scoped.message);
+    else toast.error(fallbackTitle, fallbackMessage);
+  }
+
+  // Debounce timer for WS schema_changed events
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function loadTables(silent = false) {
+    if (!silent) loading = true;
+    else refreshing = true;
+    try {
+      const result = await api.engine.schema.listTables(connId, schemaName);
+      if (result.ok) {
+        tables = (result.data.tables ?? []) as TableEntry[];
+        total = result.data.total ?? tables.length;
+      } else {
+        if (!silent) scopedToast(result.meta.status, "Couldn't load tables", result.error.error ?? "Try again.");
+      }
+    } catch {
+      if (!silent) toast.error("Network error loading schema");
+    } finally {
+      loading = false;
+      refreshing = false;
+    }
+  }
+
+  // Listen for schema_changed events from parent WS (via page store broadcast)
+  function handleSchemaChanged() {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => loadTables(true), 250);
+  }
+
+  // Filtered + searched tables
+  const filtered = $derived(() => {
+    let list = tables;
+    if (filterKind !== "all") list = list.filter((t) => t.kind === filterKind);
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (t) => t.name.toLowerCase().includes(q) || (t.comment ?? "").toLowerCase().includes(q)
+      );
+    }
+    return list;
+  });
+
+  const counts = $derived(() => ({
+    table: tables.filter((t) => t.kind === "table").length,
+    view: tables.filter((t) => t.kind === "view").length,
+    materialized_view: tables.filter((t) => t.kind === "materialized_view").length,
+  }));
+
+  function kindIcon(kind: TableKind): string {
+    if (kind === "view")
+      return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 7s2-4 6-4 6 4 6 4-2 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="1.5" stroke="currentColor" stroke-width="1.2"/></svg>`;
+    if (kind === "materialized_view")
+      return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 7s2-4 6-4 6 4 6 4-2 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="1.5" fill="currentColor" stroke="currentColor" stroke-width="1.2"/><path d="M1 11h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+    return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M1 5h12M5 5v8" stroke="currentColor" stroke-width="1.2"/></svg>`;
+  }
+
+  function kindColor(kind: TableKind): string {
+    if (kind === "view") return "var(--dv-column)";
+    if (kind === "materialized_view") return "var(--dv-index)";
+    return "var(--dv-table)";
+  }
+
+  function kindLabel(kind: TableKind): string {
+    if (kind === "view") return "View";
+    if (kind === "materialized_view") return "Mat. View";
+    return "Table";
+  }
+
+  function fmtRows(n: number): string {
+    if (n < 0) return "—";
+    if (n >= 1_000_000) return `~${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `~${(n / 1_000).toFixed(0)}k`;
+    return String(n);
+  }
+
+  function navigateToTable(name: string) {
+    goto(`/w/${slug}/connections/${connId}/schema/${name}`);
+  }
+
+  onMount(() => {
+    loadTables();
+    if (typeof window === "undefined") return;
+
+    // Listen for broadcast from parent layout
+    window.addEventListener("calyphant:schema_changed", handleSchemaChanged);
+  });
+
+  onDestroy(() => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    if (typeof window === "undefined") return;
+
+    window.removeEventListener("calyphant:schema_changed", handleSchemaChanged);
+  });
+</script>
+
+<svelte:head>
+  <title>Schema — {conn?.name ?? "Connection"}</title>
+</svelte:head>
+
+<div class="schema-page">
+  <!-- Header -->
+  <div class="schema-header">
+    <div class="schema-header__left">
+      <div class="schema-icon">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <rect
+            x="1"
+            y="2"
+            width="16"
+            height="4"
+            rx="1"
+            stroke="var(--dv-table)"
+            stroke-width="1.3"
+          />
+          <rect
+            x="1"
+            y="8.5"
+            width="7"
+            height="4"
+            rx="1"
+            stroke="var(--dv-column)"
+            stroke-width="1.3"
+          />
+          <rect
+            x="10"
+            y="8.5"
+            width="7"
+            height="4"
+            rx="1"
+            stroke="var(--dv-relation)"
+            stroke-width="1.3"
+          />
+          <rect
+            x="1"
+            y="14.5"
+            width="4"
+            height="2.5"
+            rx="0.75"
+            stroke="var(--dv-index)"
+            stroke-width="1.3"
+          />
+        </svg>
+      </div>
+      <div>
+        <h1 class="schema-title">Schema</h1>
+        <p class="schema-sub">
+          {#if !loading}
+            {total} object{total === 1 ? "" : "s"} in
+            <span class="schema-name-chip">{schemaName}</span>
+          {:else}
+            Loading schema…
+          {/if}
+        </p>
+      </div>
+    </div>
+
+    <div class="schema-header__actions">
+      <!-- Schema selector -->
+      <select class="schema-select" bind:value={schemaName} onchange={() => loadTables()}>
+        <option value="public">public</option>
+        <option value="pg_catalog">pg_catalog</option>
+        <option value="information_schema">information_schema</option>
+      </select>
+
+      <!-- Refresh -->
+      <button
+        class="icon-btn {refreshing ? 'icon-btn--spin' : ''}"
+        onclick={() => loadTables(true)}
+        title="Refresh schema"
+        disabled={refreshing}
+      >
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+          <path
+            d="M13 7.5A5.5 5.5 0 1 1 7.5 2M13 2v3.5H9.5"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+
+      <!-- Links to schema tools -->
+      <a href="/w/{slug}/connections/{connId}/schema/diff" class="tool-link">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d="M2 4h10M2 7h5M2 10h3"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
+          <path
+            d="M9 9l2 2-2 2"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        Diff
+      </a>
+      <a href="/w/{slug}/connections/{connId}/schema/history-diff" class="tool-link">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="3" cy="7" r="1.2" fill="currentColor" />
+          <circle cx="11" cy="7" r="1.2" fill="currentColor" />
+          <path
+            d="M4.8 7H9.2"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+            stroke-dasharray="2 1.5"
+          />
+        </svg>
+        History Diff
+      </a>
+      <a href="/w/{slug}/connections/{connId}/schema/export" class="tool-link">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d="M7 2v7M4 6l3 3 3-3M2 11h10"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        Export
+      </a>
+      <a href="/w/{slug}/connections/{connId}/schema/enums" class="tool-link">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d="M2 4h10M2 7h10M2 10h5"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
+        </svg>
+        Enums
+      </a>
+    </div>
+  </div>
+
+  <!-- Filter bar -->
+  <div class="filter-bar">
+    <div class="search-wrap">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="search-icon">
+        <circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.2" />
+        <path d="M10 10l2.5 2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      </svg>
+      <input type="text" bind:value={search} placeholder="Search tables…" class="search-input" />
+      {#if search}
+        <button class="search-clear" onclick={() => (search = "")} aria-label="Clear search">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path
+              d="M2 2l8 8M10 2L2 10"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      {/if}
+    </div>
+
+    <div class="kind-filters">
+      {#each [{ value: "all", label: "All", count: total }, { value: "table", label: "Tables", count: counts().table }, { value: "view", label: "Views", count: counts().view }, { value: "materialized_view", label: "Mat. Views", count: counts().materialized_view }] as f (f.value)}
+        <button
+          class="kind-btn {filterKind === f.value ? 'kind-btn--active' : ''}"
+          onclick={() => (filterKind = f.value as typeof filterKind)}
+        >
+          {f.label}
+          <span class="kind-count">{f.count}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <!-- Table list -->
+  {#if loading}
+    <div class="table-list">
+      {#each { length: 8 } as _, i (i)}
+        <div class="table-skeleton">
+          <div class="skeleton" style="width: 28px; height: 28px; border-radius: 7px;"></div>
+          <div class="table-skeleton__body">
+            <div
+              class="skeleton"
+              style="width: {40 + (i % 4) * 12}%; height: 13px; border-radius: 4px;"
+            ></div>
+            <div
+              class="skeleton"
+              style="width: {20 + (i % 3) * 8}%; height: 10px; border-radius: 4px;"
+            ></div>
+          </div>
+          <div class="skeleton" style="width: 48px; height: 20px; border-radius: 999px;"></div>
+        </div>
+      {/each}
+    </div>
+  {:else if filtered().length === 0}
+    <div class="empty-state">
+      <div class="empty-icon">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+          <rect
+            x="4"
+            y="4"
+            width="28"
+            height="28"
+            rx="4"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+          />
+          <path d="M4 12h28M12 12v20" stroke="var(--border-strong)" stroke-width="1.5" />
+        </svg>
+      </div>
+      <h2 class="empty-title">
+        {search ? `No tables match "${search}"` : "No tables found"}
+      </h2>
+      <p class="empty-sub">
+        {search
+          ? "Try a different search term."
+          : `The ${schemaName} schema doesn't have any tables yet.`}
+      </p>
+      {#if search}
+        <button class="btn-clear-search" onclick={() => (search = "")}>Clear search</button>
+      {/if}
+    </div>
+  {:else}
+    <div class="table-list">
+      {#each filtered() as table (table.name)}
+        <a
+          href="/w/{slug}/connections/{connId}/schema/{table.name}"
+          class="table-row"
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); navigateToTable(table.name); } }}
+        >
+          <div
+            class="table-row__icon"
+            style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(
+              table.kind
+            )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
+              table.kind
+            )} 25%, transparent);"
+          >
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html kindIcon(table.kind)}
+          </div>
+
+          <div class="table-row__info">
+            <div class="table-row__name-row">
+              <span class="table-name">{table.name}</span>
+              {#if table.comment}
+                <span class="table-comment">{table.comment}</span>
+              {/if}
+            </div>
+            <div class="table-row__meta">
+              <span class="table-schema">{schemaName}.{table.name}</span>
+            </div>
+          </div>
+
+          <div class="table-row__right">
+            <span
+              class="kind-chip"
+              style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(
+                table.kind
+              )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
+                table.kind
+              )} 25%, transparent);"
+            >
+              {kindLabel(table.kind)}
+            </span>
+            {#if table.kind !== "view"}
+              <span class="row-est">
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                  <path
+                    d="M1 5.5h9M5.5 1v9"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                {fmtRows(table.row_count_estimate)} rows
+              </span>
+            {/if}
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="table-row__arrow">
+              <path
+                d="M4 7h6M7 4l3 3-3 3"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+        </a>
+      {/each}
+    </div>
+
+    {#if filtered().length > 0}
+      <p class="list-footer">
+        Showing {filtered().length} of {total} objects · Click any row to inspect columns, indexes, and
+        constraints
+      </p>
+    {/if}
+  {/if}
+</div>

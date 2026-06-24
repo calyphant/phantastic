@@ -4,13 +4,6 @@
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import {
-    enterWorkspace,
-    prepareWorkspaceEntry,
-    workspaceEntryFailureMessage,
-    type WorkspaceEntryTarget,
-  } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
@@ -30,7 +23,7 @@
   // Workspace form
   let workspaceName = $state("");
   let workspaceError = $state("");
-  let createdWorkspace = $state<WorkspaceEntryTarget | null>(null);
+  let createdWorkspaceSlug = $state<string | null>(null);
 
   // Connection form
   let dbUrl = $state("");
@@ -57,27 +50,13 @@
     workspaceError = "";
     loading = true;
     try {
-      const accountSession = await refreshAccountSession();
-      if (!accountSession.ok) {
-        workspaceError = accountSession.message;
-        return;
-      }
-
-      const result = await api.iam.teams.createWorkspace(
-        { name: workspaceName.trim() },
-        accountSession.accessToken
-      );
+      const result = await api.iam.teams.createWorkspace(workspaceName.trim());
       if (!result.ok) {
         workspaceError = result.error.error ?? "Something went wrong. Try again.";
         return;
       }
       const data = result.data;
-      createdWorkspace = { id: data.id, slug: data.slug };
-      const entry = await prepareWorkspaceEntry(createdWorkspace);
-      if (!entry.ok) {
-        workspaceError = workspaceEntryFailureMessage(entry);
-        return;
-      }
+      createdWorkspaceSlug = data.slug;
       goTo("connect");
     } catch {
       workspaceError = "Couldn't reach the server. Check your connection.";
@@ -134,20 +113,11 @@
     goTo("done");
   }
 
-  async function finish() {
-    if (!createdWorkspace) {
+  function finish() {
+    if (createdWorkspaceSlug) {
+      goto(`/w/${createdWorkspaceSlug}`);
+    } else {
       goto("/workspaces");
-      return;
-    }
-
-    loading = true;
-    try {
-      const entry = await enterWorkspace(createdWorkspace);
-      if (!entry.ok) {
-        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(entry));
-      }
-    } finally {
-      loading = false;
     }
   }
 
@@ -516,8 +486,8 @@
             </div>
           </div>
 
-          <button class="btn-finish" onclick={finish} disabled={loading}>
-            {loading ? "Opening workspace…" : "Open my workspace"}
+          <button class="btn-finish" onclick={finish}>
+            Open my workspace
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path
                 d="M3 8h10M9 4l4 4-4 4"
@@ -533,7 +503,6 @@
     </div>
   </main>
 </div>
-
 <style>
   .onboarding-shell {
     min-height: 100dvh;
@@ -985,8 +954,7 @@
     transform: translateY(-1px);
   }
 
-  .btn-next:disabled,
-  .btn-finish:disabled {
+  .btn-next:disabled {
     opacity: 0.65;
     cursor: not-allowed;
   }

@@ -1,6 +1,5 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.svelte -->
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
   import { page } from "$app/stores";
   import { onMount, onDestroy } from "svelte";
   import type { Snippet } from "svelte";
@@ -18,8 +17,12 @@
   const slug = $derived(data.workspaceSlug);
   const connId = $derived(data.connectionId);
 
-  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
-  const privilegeWarnings = $derived(conn?.capabilities?.privileges?.privilege_warnings ?? []);
+  const isReadOnly = $derived(
+    conn?.capabilities?.privileges?.is_read_only === true
+  );
+  const privilegeWarnings = $derived(
+    conn?.capabilities?.privileges?.privilege_warnings ?? []
+  );
 
   const currentPath = $derived($page.url.pathname);
 
@@ -91,27 +94,17 @@
     lastHeartbeat = 0;
     startHeartbeat();
     showRestored = true;
-    window.dispatchEvent(new CustomEvent("calyphant:connection-restored", { detail: { connId } }));
-  }
-
-  function handleCapabilitiesChanged(event: Event) {
-    if (event instanceof CustomEvent && event.detail?.connection_id !== connId) return;
-    invalidateAll();
   }
 
   onMount(() => {
     startHeartbeat();
-    window.addEventListener("calyphant:connection_capabilities_changed", handleCapabilitiesChanged);
   });
 
   // Watch for status changes to notify user
   let lastToastStatus = $state<string | null>(null);
   $effect(() => {
     const currentStatus = conn?.status;
-    if (
-      (currentStatus === "error" || currentStatus === "unreachable") &&
-      currentStatus !== lastToastStatus
-    ) {
+    if ((currentStatus === "error" || currentStatus === "unreachable") && currentStatus !== lastToastStatus) {
       toast.error(
         `Connection ${currentStatus}`,
         `Database "${conn.name}" is currently ${currentStatus}. Check your credentials or network.`
@@ -124,10 +117,6 @@
 
   onDestroy(() => {
     stopHeartbeat();
-    window.removeEventListener(
-      "calyphant:connection_capabilities_changed",
-      handleCapabilitiesChanged
-    );
   });
 
   // Nav items — write-restricted ones are dimmed when read-only
@@ -214,183 +203,123 @@
 <RestoredBanner bind:visible={showRestored} />
 
 <NetworkGuard bind:this={guardRef} onRetry={handleRetry} retryLabel="Resume working">
-  <div class="conn-shell">
-    <!-- ── Read-only banner ── -->
-    {#if isReadOnly}
-      <div class="ro-banner">
-        <div class="ro-banner__inner">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <rect
-              x="1"
-              y="6"
-              width="12"
-              height="7"
-              rx="1.5"
-              stroke="currentColor"
-              stroke-width="1.2"
-            />
-            <path
-              d="M3.5 6V4.5a3.5 3.5 0 0 1 7 0V6"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-            />
-          </svg>
-          <p>
-            <strong>Read-only connection.</strong>
-            Schema editing, migrations, and data changes are disabled. Connect with a role that has write
-            privileges to unlock everything.
-          </p>
-          <a href="/w/{slug}/connections/{connId}" class="ro-banner__link">Connection settings →</a>
-        </div>
-      </div>
-    {/if}
-
-    <!-- ── Privilege warnings (non-read-only ones) ── -->
-    {#if privilegeWarnings.length > 0}
-      <div class="priv-warnings">
-        {#each privilegeWarnings as warning (warning)}
-          <div class="priv-warning">
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <path
-                d="M6.5 1.5L11.5 11H1.5L6.5 1.5z"
-                stroke="currentColor"
-                stroke-width="1.1"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M6.5 5v3M6.5 9.5v.5"
-                stroke="currentColor"
-                stroke-width="1.2"
-                stroke-linecap="round"
-              />
-            </svg>
-            <span>{warning}</span>
-          </div>
-        {/each}
-      </div>
-    {/if}
-
-    <!-- ── Connection header ── -->
-    <div class="conn-header">
-      <div class="conn-header__left">
-        <a href="/w/{slug}/connections" class="back-btn" aria-label="Back to connections">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path
-              d="M10 3L5 8l5 5"
-              stroke="currentColor"
-              stroke-width="1.4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </a>
-        <div class="conn-ident">
-          <div class="conn-ident__name-row">
-            <h1 class="conn-ident__name">{conn?.name ?? "Connection"}</h1>
-            <div class="conn-status-pill" style="--sc: {statusColor(conn?.status ?? '')}">
-              <span class="conn-status-dot" class:pulse={conn?.status === "active"}></span>
-              <span>{statusLabel(conn?.status ?? "")}</span>
-            </div>
-            {#if isReadOnly}
-              <span class="ro-chip">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                  <rect
-                    x="0.5"
-                    y="4.5"
-                    width="9"
-                    height="5"
-                    rx="1"
-                    stroke="currentColor"
-                    stroke-width="0.9"
-                  />
-                  <path
-                    d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1"
-                    stroke="currentColor"
-                    stroke-width="0.9"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                Read-only
-              </span>
-            {/if}
-          </div>
-          <p class="conn-ident__meta">
-            <span class="mono">{conn?.host}:{conn?.port}/{conn?.database}</span>
-            <span class="sep">·</span>
-            <span>{conn?.pg_version?.split(" ")[1] ?? conn?.pg_version ?? ""}</span>
-            {#if conn?.cloud_provider && conn.cloud_provider !== "unknown"}
-              <span class="sep">·</span>
-              <span class="capitalize">{conn.cloud_provider.replace("_", " ")}</span>
-            {/if}
-          </p>
-        </div>
-      </div>
-
-      <!-- Mobile nav toggle -->
-      <button
-        type="button"
-        class="mobile-nav-toggle"
-        onclick={() => (mobileNavOpen = !mobileNavOpen)}
-        aria-label="Toggle navigation"
-      >
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path
-            d="M2 5h14M2 9h14M2 13h10"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
+<div class="conn-shell">
+  <!-- ── Read-only banner ── -->
+  {#if isReadOnly}
+    <div class="ro-banner">
+      <div class="ro-banner__inner">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <rect x="1" y="6" width="12" height="7" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M3.5 6V4.5a3.5 3.5 0 0 1 7 0V6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
         </svg>
-      </button>
-    </div>
-
-    <!-- ── Sub-navigation ── -->
-    <nav class="conn-nav" class:conn-nav--open={mobileNavOpen} aria-label="Connection sections">
-      <div class="conn-nav__inner">
-        {#each navItems as item (item.segment)}
-          {@const active = isActive(item.segment)}
-          {@const dimmed = isReadOnly && item.writeOnly}
-          <a
-            href="/w/{slug}/connections/{connId}{item.segment ? `/${item.segment}` : ''}"
-            class="conn-nav__item"
-            class:conn-nav__item--active={active}
-            class:conn-nav__item--dimmed={dimmed}
-            onclick={() => (mobileNavOpen = false)}
-            title={dimmed ? `${item.label} — disabled (read-only connection)` : item.label}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            <span>{item.label}</span>
-            {#if dimmed}
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" class="lock-icon">
-                <rect
-                  x="0.5"
-                  y="4.5"
-                  width="9"
-                  height="5"
-                  rx="1"
-                  stroke="currentColor"
-                  stroke-width="0.9"
-                />
-                <path
-                  d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1"
-                  stroke="currentColor"
-                  stroke-width="0.9"
-                  stroke-linecap="round"
-                />
-              </svg>
-            {/if}
-          </a>
-        {/each}
+        <p>
+          <strong>Read-only connection.</strong>
+          Schema editing, migrations, and data changes are disabled.
+          Connect with a role that has write privileges to unlock everything.
+        </p>
+        <a href="/w/{slug}/connections/{connId}" class="ro-banner__link">Connection settings →</a>
       </div>
-    </nav>
-
-    <!-- ── Page content ── -->
-    <div class="conn-content">
-      {@render children()}
     </div>
+  {/if}
+
+  <!-- ── Privilege warnings (non-read-only ones) ── -->
+  {#if privilegeWarnings.length > 0}
+    <div class="priv-warnings">
+      {#each privilegeWarnings as warning (warning)}
+        <div class="priv-warning">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M6.5 1.5L11.5 11H1.5L6.5 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M6.5 5v3M6.5 9.5v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          <span>{warning}</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  <!-- ── Connection header ── -->
+  <div class="conn-header">
+    <div class="conn-header__left">
+      <a href="/w/{slug}/connections" class="back-btn" aria-label="Back to connections">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <div class="conn-ident">
+        <div class="conn-ident__name-row">
+          <h1 class="conn-ident__name">{conn?.name ?? "Connection"}</h1>
+          <div class="conn-status-pill" style="--sc: {statusColor(conn?.status ?? '')}">
+            <span class="conn-status-dot" class:pulse={conn?.status === 'active'}></span>
+            <span>{statusLabel(conn?.status ?? '')}</span>
+          </div>
+          {#if isReadOnly}
+            <span class="ro-chip">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <rect x="0.5" y="4.5" width="9" height="5" rx="1" stroke="currentColor" stroke-width="0.9"/>
+                <path d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+              </svg>
+              Read-only
+            </span>
+          {/if}
+        </div>
+        <p class="conn-ident__meta">
+          <span class="mono">{conn?.host}:{conn?.port}/{conn?.database}</span>
+          <span class="sep">·</span>
+          <span>{conn?.pg_version?.split(" ")[1] ?? conn?.pg_version ?? ""}</span>
+          {#if conn?.cloud_provider && conn.cloud_provider !== "unknown"}
+            <span class="sep">·</span>
+            <span class="capitalize">{conn.cloud_provider.replace("_", " ")}</span>
+          {/if}
+        </p>
+      </div>
+    </div>
+
+    <!-- Mobile nav toggle -->
+    <button
+      type="button"
+      class="mobile-nav-toggle"
+      onclick={() => (mobileNavOpen = !mobileNavOpen)}
+      aria-label="Toggle navigation"
+    >
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+        <path d="M2 5h14M2 9h14M2 13h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </button>
   </div>
+
+  <!-- ── Sub-navigation ── -->
+  <nav class="conn-nav" class:conn-nav--open={mobileNavOpen} aria-label="Connection sections">
+    <div class="conn-nav__inner">
+      {#each navItems as item (item.segment)}
+        {@const active = isActive(item.segment)}
+        {@const dimmed = isReadOnly && item.writeOnly}
+        <a
+          href="/w/{slug}/connections/{connId}{item.segment ? `/${item.segment}` : ''}"
+          class="conn-nav__item"
+          class:conn-nav__item--active={active}
+          class:conn-nav__item--dimmed={dimmed}
+          onclick={() => (mobileNavOpen = false)}
+          title={dimmed ? `${item.label} — disabled (read-only connection)` : item.label}
+        >
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {@html item.icon}
+          <span>{item.label}</span>
+          {#if dimmed}
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" class="lock-icon">
+              <rect x="0.5" y="4.5" width="9" height="5" rx="1" stroke="currentColor" stroke-width="0.9"/>
+              <path d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+            </svg>
+          {/if}
+        </a>
+      {/each}
+    </div>
+  </nav>
+
+  <!-- ── Page content ── -->
+  <div class="conn-content">
+    {@render children()}
+  </div>
+</div>
 </NetworkGuard>
 
 <style>
@@ -420,9 +349,7 @@
     line-height: 1.4;
   }
 
-  .ro-banner__inner svg {
-    flex-shrink: 0;
-  }
+  .ro-banner__inner svg { flex-shrink: 0; }
 
   .ro-banner__inner p {
     margin: 0;
@@ -430,9 +357,7 @@
     color: var(--text-secondary);
   }
 
-  .ro-banner__inner strong {
-    color: var(--text-primary);
-  }
+  .ro-banner__inner strong { color: var(--text-primary); }
 
   .ro-banner__link {
     font-size: 0.75rem;
@@ -443,9 +368,7 @@
     transition: color 0.15s;
   }
 
-  .ro-banner__link:hover {
-    color: var(--brand-hover);
-  }
+  .ro-banner__link:hover { color: var(--brand-hover); }
 
   /* ── Privilege warnings ── */
   .priv-warnings {
@@ -466,11 +389,7 @@
     line-height: 1.5;
   }
 
-  .priv-warning svg {
-    flex-shrink: 0;
-    color: var(--warning);
-    margin-top: 1px;
-  }
+  .priv-warning svg { flex-shrink: 0; color: var(--warning); margin-top: 1px; }
 
   /* ── Connection header ── */
   .conn-header {
@@ -506,9 +425,7 @@
     background: var(--surface-subtle);
     border: 1px solid var(--border);
     flex-shrink: 0;
-    transition:
-      color 0.15s,
-      background 0.15s;
+    transition: color 0.15s, background 0.15s;
   }
 
   .back-btn:hover {
@@ -517,9 +434,7 @@
     border-color: var(--border-strong);
   }
 
-  .conn-ident {
-    min-width: 0;
-  }
+  .conn-ident { min-width: 0; }
 
   .conn-ident__name-row {
     display: flex;
@@ -569,13 +484,8 @@
   }
 
   @keyframes status-pulse {
-    0%,
-    100% {
-      box-shadow: 0 0 0 2px color-mix(in oklab, var(--sc) 20%, transparent);
-    }
-    50% {
-      box-shadow: 0 0 0 4px color-mix(in oklab, var(--sc) 10%, transparent);
-    }
+    0%, 100% { box-shadow: 0 0 0 2px color-mix(in oklab, var(--sc) 20%, transparent); }
+    50% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--sc) 10%, transparent); }
   }
 
   .ro-chip {
@@ -604,16 +514,9 @@
     flex-wrap: wrap;
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-  }
-  .sep {
-    opacity: 0.4;
-  }
-  .capitalize {
-    text-transform: capitalize;
-  }
+  .mono { font-family: var(--font-mono); font-size: 0.6875rem; }
+  .sep { opacity: 0.4; }
+  .capitalize { text-transform: capitalize; }
 
   .mobile-nav-toggle {
     display: none;
@@ -640,9 +543,7 @@
     scrollbar-width: none;
   }
 
-  .conn-nav::-webkit-scrollbar {
-    display: none;
-  }
+  .conn-nav::-webkit-scrollbar { display: none; }
 
   .conn-nav__inner {
     display: flex;
@@ -664,9 +565,7 @@
     color: var(--text-muted);
     text-decoration: none;
     border-bottom: 2px solid transparent;
-    transition:
-      color 0.15s,
-      border-color 0.15s;
+    transition: color 0.15s, border-color 0.15s;
     white-space: nowrap;
     position: relative;
   }
@@ -701,9 +600,7 @@
 
   /* ── Responsive ── */
   @media (max-width: 768px) {
-    .mobile-nav-toggle {
-      display: flex;
-    }
+    .mobile-nav-toggle { display: flex; }
 
     .conn-nav {
       position: static;
@@ -741,11 +638,7 @@
   }
 
   @media (max-width: 640px) {
-    .conn-header {
-      padding: 0.75rem 1rem;
-    }
-    .conn-ident__meta {
-      display: none;
-    }
+    .conn-header { padding: 0.75rem 1rem; }
+    .conn-ident__meta { display: none; }
   }
 </style>

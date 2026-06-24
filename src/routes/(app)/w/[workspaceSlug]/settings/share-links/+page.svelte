@@ -4,11 +4,10 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { ShareLink } from "$lib/api";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1", getAccessToken: readAccessToken });
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
   const workspace = $derived($page.data?.workspace);
   const currentUser = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
@@ -67,7 +66,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.teams.listWorkspaceShareLinks(workspace?.id ?? "");
+      const result = await api.iam.teams.listShareLinks(workspace?.id);
       if (result.ok) {
         links = result.data.share_links ?? [];
       } else {
@@ -89,7 +88,7 @@
 
     creating = true;
     try {
-      const result = await api.iam.teams.createWorkspaceShareLink(workspace?.id ?? "", {
+      const result = await api.iam.teams.createShareLink(workspace?.id, {
         label: label.trim(),
         expires_in_days: expiryToDays(expiry),
         max_uses: maxUsesToNum(maxUses),
@@ -114,7 +113,7 @@
   async function revoke(token: string) {
     revoking = token;
     try {
-      const result = await api.iam.teams.revokeWorkspaceShareLink(workspace?.id ?? "", token);
+      const result = await api.iam.teams.revokeShareLink(workspace?.id, token);
       if (result.ok) {
         links = links.filter((l) => l.token !== token);
         confirmRevoke = null;

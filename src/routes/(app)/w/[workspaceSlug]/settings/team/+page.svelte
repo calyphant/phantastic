@@ -4,11 +4,10 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { WorkspaceMember, WorkspaceRole } from "$lib/api";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1", getAccessToken: readAccessToken });
+  const api = createCalyphantApi({ baseUrl: "/api/v1" });
   const workspace = $derived($page.data?.workspace);
   const currentUser = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
@@ -55,7 +54,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.teams.listWorkspaceMembers(workspace?.id ?? "");
+      const result = await api.iam.teams.listMembers(workspace?.id);
       if (result.ok) {
         members = result.data.members ?? [];
       } else {
@@ -78,7 +77,7 @@
 
     inviting = true;
     try {
-      const result = await api.iam.teams.inviteWorkspaceMember(workspace?.id ?? "", {
+      const result = await api.iam.teams.invite(workspace?.id, {
         email: inviteEmail.trim(),
         role: inviteRole,
       });
@@ -101,9 +100,7 @@
   async function changeRole(userId: string, newRole: WorkspaceRole) {
     updatingRole = userId;
     try {
-      const result = await api.iam.teams.updateWorkspaceMemberRole(workspace?.id ?? "", userId, {
-        role: newRole,
-      });
+      const result = await api.iam.teams.updateMemberRole(workspace?.id, userId, newRole);
       if (result.ok) {
         members = members.map((m) => (m.user_id === userId ? { ...m, role: newRole } : m));
         toast.success("Role updated");
@@ -120,7 +117,7 @@
   async function removeMember(userId: string) {
     removing = userId;
     try {
-      const result = await api.iam.teams.removeWorkspaceMember(workspace?.id ?? "", userId);
+      const result = await api.iam.teams.removeMember(workspace?.id, userId);
       if (result.ok) {
         members = members.filter((m) => m.user_id !== userId);
         confirmRemove = null;

@@ -3,10 +3,8 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import SchemaChangeStatePanel from "$lib/components/SchemaChangeStatePanel.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { VisualMigrationContractResponse } from "$lib/api";
 
   const api    = createCalyphantApi({ baseUrl: "/api/v1" });
   const conn   = $derived($page.data?.connection);
@@ -42,7 +40,6 @@
   let applied       = $state<Record<string, boolean>>({});
   let expandedIdx   = $state<number | null>(null);
   let labelInputs   = $state<Record<number, string>>({});
-  let applyResults  = $state<Record<number, VisualMigrationContractResponse>>({});
 
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
@@ -131,16 +128,6 @@
     }
 
     applied  = { ...applied, [idx]: true };
-    applyResults = {
-      ...applyResults,
-      [idx]: {
-        ...r.data,
-        migration_version: r.data.version,
-        migration_label: r.data.label,
-        sql: [r.data.sql],
-        message: r.data.message ?? r.data.apply_error,
-      },
-    };
     toast.success("Migration created!", `"${label}" is now in your migrations list. Review and apply it when ready.`);
   }
 
@@ -409,13 +396,6 @@
                   </div>
                   <pre class="sql-block">{rec.sql}</pre>
                 </div>
-
-                {#if applyResults[i]}
-                  <SchemaChangeStatePanel
-                    response={applyResults[i]}
-                    title="AI migration acceptance"
-                  />
-                {/if}
 
                 <!-- Affected queries -->
                 {#if rec.affected_queries.length > 0}
