@@ -2,12 +2,15 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
+  import { onMount } from "svelte";
   import type { Snippet } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { clearAuthTokens } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
 
   let {
     children,
@@ -25,7 +28,18 @@
     };
   } = $props();
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    baseUrl: "/api/v1",
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
+
+  onMount(() => {
+    startRefreshTimer();
+    return () => stopRefreshTimer();
+  });
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
   const isWorkspaceRoute = $derived($page.url.pathname.startsWith("/w/"));
@@ -85,11 +99,6 @@
   };
 
   async function handleLogout() {
-    const result = await api.iam.auth.logout();
-    if (!result.ok) {
-      toast.error("Couldn't log out", result.error.error ?? "Please try again.");
-      return;
-    }
     clearAuthTokens();
     goto("/login");
   }

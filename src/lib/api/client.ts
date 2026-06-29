@@ -9,17 +9,20 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
   fetchImpl?: typeof fetch;
   getAccessToken?: () => string | null | undefined;
+  onUnauthorized?: () => Promise<string | null>;
 }
 
 export class ApiClient {
   readonly baseUrl: string;
   private readonly fetcher: typeof fetch;
   private readonly getAccessToken?: () => string | null | undefined;
+  private readonly onUnauthorized?: () => Promise<string | null>;
 
   constructor(options: ApiClientOptions = {}) {
     this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? env.PUBLIC_API_BASE_URL ?? "");
     this.fetcher = options.fetch ?? options.fetchImpl ?? fetch;
     this.getAccessToken = options.getAccessToken;
+    this.onUnauthorized = options.onUnauthorized;
   }
 
   accessToken(): string | null | undefined {
@@ -45,7 +48,19 @@ export class ApiClient {
       return { ok: true, data: (await readJson(response)) as T, meta };
     }
 
+    if (response.status === 401 && this.isAuthenticatedRequest(options) && this.onUnauthorized) {
+      const newToken = await this.onUnauthorized();
+      if (newToken) {
+        return this.request<T>(path, { ...options, token: newToken, _retried: true } as RequestOptions);
+      }
+    }
+
     return { ok: false, error: normalizeApiError(response.status, await readJson(response)), meta };
+  }
+
+  private isAuthenticatedRequest(options: RequestOptions): boolean {
+    if ((options as RequestOptions & { _retried?: boolean })._retried) return false;
+    return !!(options.token || options.auth || this.getAccessToken);
   }
 
   url(path: string): string {
