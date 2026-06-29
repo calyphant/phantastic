@@ -30,12 +30,19 @@ export interface ApiFailure {
   meta: ResponseMeta;
 }
 
-export type ApiErrorDetail = string | FastApiValidationError[] | RequiresVerificationDetail | null;
+export type ApiErrorDetail =
+  | string
+  | FastApiValidationError[]
+  | RequiresVerificationDetail
+  | BillingStructuredErrorDetail
+  | null;
 
 export interface ApiError {
   error: string;
   detail: ApiErrorDetail;
   status: number;
+  code?: string;
+  request_id?: string;
 }
 
 export interface FastApiValidationError {
@@ -50,6 +57,9 @@ export interface RequiresVerificationDetail {
   message: string;
   requires_verification: true;
 }
+
+
+// ─── Auth ─────────────────────────────────────────────────────────────────
 
 export interface AuthTokens {
   access_token: string;
@@ -116,6 +126,9 @@ export interface AuthResetPasswordRequest {
   token: string;
   new_password: string;
 }
+
+
+// ─── Teams ─────────────────────────────────────────────────────────────────
 
 export type TeamsWorkspaceRole = "owner" | "admin" | "editor" | "viewer";
 
@@ -447,6 +460,9 @@ export type TeamsRedeemShareLinkFailureType =
 export type TeamsRedeemWorkspaceShareLinkFailureType =
   "share_link_not_found_or_exhausted" | "validation" | "unknown";
 
+
+// ─── User ─────────────────────────────────────────────────────────────────
+
 export type UserAvatarSource = "custom" | "platform";
 
 export type UserAvatar =
@@ -632,6 +648,7 @@ export type UserCreateApiKeyFailureType =
   | "validation"
   | "unknown";
 
+// Auth
 export type UserDeleteApiKeyFailureType =
   UserAccountAuthFailureType | "api_key_not_found" | "validation" | "unknown";
 
@@ -720,6 +737,9 @@ export type AuthFailureType =
   | "forbidden"
   | "not_found"
   | "unknown";
+
+
+// ─── AI ─────────────────────────────────────────────────────────────────
 
 export interface AiStatusResponse {
   available: boolean;
@@ -959,3 +979,863 @@ export type AiFailureType =
   | "upstream_ai_error"
   | "ai_unavailable"
   | "unknown";
+
+
+// ─── Extension ─────────────────────────────────────────────────────────────────
+
+export type ExtensionCategory =
+  | "ai"
+  | "data_types"
+  | "geospatial"
+  | "language"
+  | "monitoring"
+  | "performance"
+  | "search"
+  | "security"
+  | "time_series"
+  | "utility"
+  | "other";
+
+export type ExtensionApplyMode = "now" | "pending" | "review_required" | "background" | "queued";
+
+export type ExtensionSchemaChangeStatus =
+  | "applied"
+  | "pending"
+  | "queued"
+  | "blocked"
+  | "needs-review"
+  | "failed"
+  | "applying"
+  | "refresh-needed";
+
+export type ExtensionRiskLevel = "security_sensitive";
+export type ExtensionOperation = "install" | "uninstall";
+
+export interface ExtensionInfo {
+  name: string;
+  default_version: string | null;
+  installed_version: string | null;
+  installed: boolean;
+  display_name: string;
+  description: string;
+  category: ExtensionCategory;
+  requires_superuser: boolean;
+  docs_url: string | null;
+  is_curated: boolean;
+}
+
+export type ExtensionDetail = ExtensionInfo;
+
+export interface ExtensionListResponse {
+  extensions: ExtensionInfo[];
+  installed_count: number;
+  total_available: number;
+}
+
+export interface InstalledExtensionListResponse {
+  extensions: ExtensionInfo[];
+  count: number;
+}
+
+export interface ExtensionEnableRequest {
+  name: string;
+  schema_name?: string;
+  extension_dependencies?: string[];
+  dry_run?: boolean;
+  apply_mode?: ExtensionApplyMode | null;
+  base_schema_epoch?: number | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+}
+
+export interface ExtensionUninstallRequest {
+  cascade?: boolean;
+  extension_dependencies?: string[];
+  dry_run?: boolean;
+  apply_mode?: ExtensionApplyMode | null;
+  base_schema_epoch?: number | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+}
+
+export interface ExtensionAffectedObject {
+  type: "extension";
+  schema_name?: string;
+  name: string;
+  operation: ExtensionOperation;
+}
+
+export interface ExtensionNextAction {
+  code: string;
+  label: string;
+}
+
+export interface ExtensionObjectSchemaEpoch {
+  object_type?: string;
+  object_name?: string;
+  schema_name?: string | null;
+  schema_epoch?: number | null;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+}
+
+export interface ExtensionInstallResult {
+  sql: string[];
+  dry_run: boolean;
+  status: ExtensionSchemaChangeStatus | null;
+  error: string | null;
+  code: string | null;
+  message: string | null;
+  affected_objects: ExtensionAffectedObject[];
+  risk_level: ExtensionRiskLevel;
+  risk_reasons: string[];
+  conflicts: unknown[];
+  warnings: unknown[];
+  next_actions?: ExtensionNextAction[];
+  requires_confirmation: boolean;
+  extensions_required: string[];
+  migration_id: string | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  parent_id?: string | null;
+  series_id?: string | null;
+  applied?: boolean;
+  schema_epoch?: number | null;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+  object_schema_epochs?: ExtensionObjectSchemaEpoch[];
+}
+
+export type ExtensionFailureType =
+  | "unauthenticated"
+  | "workspace_required"
+  | "connection_not_found"
+  | "database_pool_unreachable"
+  | "validation"
+  | "internal_error"
+  | "unknown";
+
+// ─── Connection ─────────────────────────────────────────────────────────────────
+
+export type ConnectionLifecycleState = "baseline_required" | "ready";
+export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "degraded";
+export type ConnectionCloudProvider =
+  | "neon"
+  | "supabase"
+  | "railway"
+  | "render"
+  | "aws_rds"
+  | "google_cloud_sql"
+  | "azure"
+  | "local"
+  | "unknown";
+
+export interface ConnectionExtensionCapability {
+  name: string;
+  default_version: string | null;
+  installed_version: string | null;
+}
+
+export interface ConnectionPrivilegeReport {
+  is_read_only: boolean;
+  can_create_schema: boolean;
+  can_manage_extensions: boolean;
+  can_read_stats: boolean;
+  current_role: string | null;
+  missing_roles: string[];
+  privilege_warnings: string[];
+}
+
+export interface ConnectionCapabilities {
+  has_pgvector?: boolean;
+  has_postgis?: boolean;
+  has_pg_trgm?: boolean;
+  has_uuid_ossp?: boolean;
+  has_pg_stat_statements?: boolean;
+  extensions?: ConnectionExtensionCapability[];
+  privileges?: ConnectionPrivilegeReport;
+  [key: string]: unknown;
+}
+
+export interface ConnectionBaselineState {
+  lifecycle_state: ConnectionLifecycleState;
+  is_ready: boolean;
+  retry_available: boolean;
+  last_attempt_status: "valid_snapshot" | "failed" | null;
+  last_error_code:
+    | "INTROSPECTION_TIMEOUT"
+    | "INTROSPECTION_UNAVAILABLE"
+    | "TARGET_SCHEMA_MISSING"
+    | "INTROSPECTION_INCOMPLETE"
+    | "INTROSPECTION_INCONSISTENT"
+    | "MISSING_EXPLICIT_BASELINE_MARKER"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "CONNECTION_NOT_FOUND"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | null;
+  last_error: string | null;
+  migration_id: string | null;
+  migration_version: string | null;
+}
+
+export interface ConnectionResponse {
+  id: string;
+  workspace_id: string;
+  name: string;
+  slug: string;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  pg_version: string | null;
+  cloud_provider: ConnectionCloudProvider;
+  status: ConnectionStatus;
+  lifecycle_state: ConnectionLifecycleState;
+  last_connected_at: string | null;
+  keep_alive_enabled: boolean;
+  keep_alive_interval_seconds: number;
+  capabilities: ConnectionCapabilities;
+  baseline_state: ConnectionBaselineState;
+  created_at: string;
+}
+
+export interface ConnectionTestRequest {
+  url: string;
+}
+
+export type ConnectionTestResult = ConnectionTestResponse;
+
+export interface ConnectionTestResponse {
+  success: boolean;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  pg_version: string | null;
+  pg_version_num: number | null;
+  cloud_provider: ConnectionCloudProvider | null;
+  capabilities: ConnectionCapabilities | null;
+  was_sleeping: boolean;
+  error: string | null;
+}
+
+export interface ConnectionCreateRequest {
+  url: string;
+  name: string;
+  keep_alive_enabled?: boolean;
+  keep_alive_interval_seconds?: number;
+}
+
+export interface ConnectionListParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface ConnectionListResponse {
+  items: ConnectionResponse[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ConnectionUpdateRequest {
+  name?: string;
+  keep_alive_enabled?: boolean;
+  keep_alive_interval_seconds?: number;
+}
+
+export interface ConnectionPingResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface ConnectionHeartbeatResponse {
+  status: "acknowledged";
+}
+
+export interface ConnectionReonboardBaselineRequest {
+  reason: string;
+}
+
+export type ConnectionAuthFailureType =
+  | "auth_missing"
+  | "token_expired"
+  | "auth_invalid"
+  | "share_guest_forbidden";
+
+export type ConnectionTestFailureType = ConnectionAuthFailureType | "validation" | "unknown";
+export type ConnectionCreateFailureType =
+  | ConnectionAuthFailureType
+  | "keep_alive_tier_required"
+  | "duplicate_connection"
+  | "connection_test_failed"
+  | "validation"
+  | "unknown";
+export type ConnectionListFailureType =
+  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
+  | "workspace_context_required"
+  | "connection_not_found"
+  | "validation"
+  | "unknown";
+export type ConnectionUpdateFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "keep_alive_tier_required"
+  | "connection_not_found"
+  | "duplicate_connection"
+  | "validation"
+  | "unknown";
+export type ConnectionDeleteFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "unknown";
+export type ConnectionPingFailureType =
+  | ConnectionAuthFailureType
+  | "connection_not_found"
+  | "unknown";
+export type ConnectionHeartbeatFailureType =
+  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
+  | "connection_not_found"
+  | "unknown";
+export type ConnectionRefreshFailureType = ConnectionPingFailureType;
+export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
+export type ConnectionReonboardBaselineFailureType =
+  | ConnectionDeleteFailureType
+  | "baseline_conflict"
+  | "validation";
+export type ConnectionFailureType =
+  | ConnectionTestFailureType
+  | ConnectionCreateFailureType
+  | ConnectionListFailureType
+  | ConnectionUpdateFailureType
+  | ConnectionDeleteFailureType
+  | ConnectionPingFailureType
+  | ConnectionHeartbeatFailureType
+  | ConnectionRefreshFailureType
+  | ConnectionRetryBaselineFailureType
+  | ConnectionReonboardBaselineFailureType;
+
+
+// ─── Backups ─────────────────────────────────────────────────────────────────
+
+export type BackupsFormat = "calyph" | "sql";
+
+export type BackupsStatus = "pending" | "running" | "completed" | "failed" | "restored";
+
+export type BackupsRestoreStrategy = "skip" | "overwrite" | "review";
+
+export type BackupsRestoreJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+
+export interface BackupsListBackupsParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface BackupsBackupRecord {
+  id: string;
+  label: string;
+  format: BackupsFormat;
+  status: BackupsStatus;
+  size_bytes: number | null;
+  part_count: number;
+  total_rows: number | null;
+  schema_version: string | null;
+  schema_order_index: number;
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface BackupsListBackupsResponse {
+  backups: BackupsBackupRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface BackupsCreateBackupRequest {
+  label: string;
+  format?: BackupsFormat;
+  schema_only?: boolean;
+}
+
+export interface BackupsCreateBackupResponse {
+  id: string;
+  status: "pending";
+  size_bytes: null;
+  part_count: number;
+  schema_version: string | null;
+  schema_order_index: number;
+}
+
+export type BackupsPerRowOverrides = Record<string, Record<string, BackupsRestoreStrategy>>;
+
+export interface BackupsRestoreBackupRequest {
+  strategy?: BackupsRestoreStrategy | null;
+  restore_session_id?: string | null;
+  per_row_overrides?: BackupsPerRowOverrides | null;
+}
+
+export interface BackupsConflictTableReport {
+  new_rows: number;
+  conflicting_count: number;
+  conflicting_pks: string[];
+}
+
+export type BackupsConflictReport = Record<string, BackupsConflictTableReport>;
+
+export interface BackupsRestorePhaseOneResult {
+  phase: 1;
+  restore_session_id: string;
+  has_conflicts: boolean;
+  conflict_report: BackupsConflictReport;
+  message: string;
+}
+
+export interface BackupsRestorePhaseTwoResult {
+  phase: 2;
+  strategy: BackupsRestoreStrategy;
+  restored_tables: string[];
+  skipped_rows: Record<string, number>;
+  schema_version: string | null;
+  schema_order_index: number;
+  restore_migration_id: string | null;
+  audit_warning: boolean;
+}
+
+export type BackupsRestoreJobResult = BackupsRestorePhaseOneResult | BackupsRestorePhaseTwoResult;
+
+export interface BackupsRestoreJobStatusResponse {
+  job_id: string;
+  status: BackupsRestoreJobStatus;
+  result: BackupsRestoreJobResult | null;
+  error: string | null;
+}
+
+export interface BackupsDownloadResponse {
+  url: string;
+  expires_in: number;
+  part: number;
+  total_parts: number;
+}
+
+export interface BackupsDiffBackupsRequest {
+  backup_a_id: string;
+  backup_b_id: string;
+}
+
+export interface BackupsSchemaChange {
+  kind: string;
+  table: string;
+  column?: string;
+  data_type?: string;
+  is_destructive: boolean;
+}
+
+export interface BackupsDiffBackupSummary {
+  id: string;
+  label: string;
+  schema_version: string | null;
+  schema_order_index: number;
+  part_count: number;
+  created_at: string;
+}
+
+export interface BackupsDiffBackupsResponse {
+  diff_source: "schema_only";
+  from_version: string | null;
+  to_version: string | null;
+  from_index: number;
+  to_index: number;
+  migration_count: number;
+  changes: BackupsSchemaChange[];
+  up_sql: string;
+  down_sql: string;
+  has_destructive_changes: boolean;
+  summary: string;
+  backup_a: BackupsDiffBackupSummary;
+  backup_b: BackupsDiffBackupSummary;
+}
+
+export type BackupsDeleteBackupResponse = void;
+
+export interface BackupsScheduleRequest {
+  cron: string;
+  label_template?: string;
+  format?: BackupsFormat;
+  schema_only?: boolean;
+}
+
+export interface BackupsScheduleSummaryResponse {
+  id: string;
+  connection_id: string;
+  cron: string;
+  next_run: string | null;
+  enabled: boolean;
+}
+
+export interface BackupsScheduleResponse {
+  id: string;
+  cron: string;
+  label_template: string;
+  format: BackupsFormat;
+  schema_only: boolean;
+  enabled: boolean;
+  next_run: string | null;
+  last_run: string | null;
+  last_backup_id: string | null;
+}
+
+export type BackupsDeleteScheduleResponse = void;
+
+export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 422 | 429;
+
+
+// ─── Billing ─────────────────────────────────────────────────────────────────
+
+export type BillingCurrency = "USD" | "NGN";
+export type BillingProductType = "subscription" | "workspace_slot" | "ai_refill";
+export type BillingProvider = "flutterwave";
+export type BillingAvailabilityMode = "enabled" | "disabled" | "sales_only" | "maintenance";
+export type BillingPurchaseIntentStatus =
+  | "pending"
+  | "checkout_created"
+  | "checkout_failed"
+  | "consumed"
+  | "cancelled"
+  | "expired"
+  | "failed";
+export type BillingPaymentStatus =
+  | "pending"
+  | "successful"
+  | "failed"
+  | "refunded"
+  | "partially_refunded"
+  | "disputed";
+export type BillingInvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible";
+export type BillingSubscriptionStatus =
+  | "active"
+  | "past_due"
+  | "grace_period"
+  | "cancelled"
+  | "expired"
+  | "explorer";
+export type BillingPaymentInstrumentType = "card" | "bank" | "wallet" | "provider_customer";
+export type BillingFingerprintQuality = "strong" | "weak";
+export type BillingInstrumentRiskStatus = "unreviewed" | "approved" | "blocked" | "requires_review";
+export type BillingAiGrantType = "monthly_allocation" | "paid_refill" | "rollover";
+export type BillingAiGrantStatus = "active" | "depleted" | "expired";
+export type BillingAiUsageStatus = "settled" | "pending" | "failed";
+
+export interface BillingStructuredErrorDetail {
+  code: BillingErrorCode | string;
+  message: string;
+  field?: string | null;
+  meta: Record<string, unknown>;
+}
+
+export type BillingErrorCode =
+  | "idempotency_key_required"
+  | "idempotency_key_too_long"
+  | "invalid_idempotency_key"
+  | "idempotency_conflict"
+  | "intent_not_reusable"
+  | "checkout_intent_not_reusable"
+  | "checkout_intent_consumed"
+  | "checkout_in_progress"
+  | "redirect_url_required"
+  | "invalid_redirect_url"
+  | "unsupported_product_type"
+  | "unsupported_product"
+  | "checkout_plan_unsupported"
+  | "checkout_product_type_unsupported"
+  | "product_unavailable"
+  | "sales_contact_required"
+  | "product_price_unavailable"
+  | "workspace_required"
+  | "workspace_id_required"
+  | "payment_provider_timeout"
+  | "payment_provider_unavailable"
+  | "payment_instrument_access_denied"
+  | "card_fingerprint_owner_conflict"
+  | "card_fingerprint_payload_conflict"
+  | "not_found"
+  | "PRODUCT_NOT_FOUND"
+  | "purchase_intent_not_found"
+  | "payment_instrument_not_found"
+  | "instrument_has_payment_history"
+  | "instrument_in_use"
+  | "payment_not_found"
+  | "invoice_not_found"
+  | "subscription_not_found"
+  | "cancelled_subscription"
+  | "target_plan_code_required"
+  | "downgrade_plan_unsupported"
+  | "not_a_downgrade"
+  | "downgrade_in_progress"
+  | "upgrade_plan_unsupported"
+  | "upgrade_in_progress"
+  | "balance_calculation_invariant_violated"
+  | "ai_usage_fetch_failed";
+
+export interface BillingPrice {
+  amount_minor: number;
+  amount: string;
+  amount_display: string;
+}
+
+export interface BillingProductAvailability {
+  mode: BillingAvailabilityMode;
+  checkout_supported: boolean;
+  requires_sales: boolean;
+}
+
+export interface BillingProduct {
+  product_type: BillingProductType;
+  product_code: string;
+  description: string;
+  prices: Partial<Record<BillingCurrency, BillingPrice>>;
+  limits: Record<string, number>;
+  features: string[];
+  eligibility: Record<string, boolean>;
+  provider_support: BillingProvider[];
+  availability?: BillingProductAvailability;
+  checkout_supported: boolean;
+  catalog_version?: string;
+}
+
+export interface BillingPlan {
+  tier: string;
+  plan_code: string;
+  prices: Partial<Record<BillingCurrency, number>>;
+  limits: Record<string, number>;
+  features: string[];
+  checkout_supported: boolean;
+}
+
+export interface BillingCheckoutRequest {
+  product_type: "subscription";
+  product_code: "team" | "business";
+  currency: BillingCurrency;
+  redirect_url: string;
+  workspace_id: string;
+  idempotency_key: string;
+}
+
+export interface BillingCheckoutResponse {
+  payment_link: string;
+  tx_ref: string;
+  purchase_intent_id: string;
+  checkout_intent_id: string;
+  amount_minor: number;
+  amount: string;
+  amount_decimal: string;
+  amount_display: string;
+  currency: BillingCurrency;
+  product_type: BillingProductType;
+  product_code: string;
+  expires_at: string | null;
+}
+
+export interface BillingPurchaseIntentRequest {
+  product_type: BillingProductType;
+  product_code: string;
+  currency: BillingCurrency;
+  workspace_id?: string | null;
+  idempotency_key: string;
+}
+
+export interface BillingPurchaseIntent {
+  id: string;
+  workspace_id?: string | null;
+  product_type: BillingProductType;
+  product_code: string;
+  expected_amount_minor: number;
+  currency: BillingCurrency;
+  status: BillingPurchaseIntentStatus;
+  idempotency_key?: string;
+  paid_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BillingPaymentInstrumentMeta {
+  provider_payment_method_id?: string;
+  provider_session_id?: string;
+  provider_event_id?: string;
+}
+
+export interface BillingPaymentInstrumentRequest {
+  idempotency_key: string;
+  provider?: BillingProvider;
+  provider_card_fingerprint?: string | null;
+  provider_session_id?: string | null;
+  fingerprint_quality?: BillingFingerprintQuality | null;
+  instrument_type?: BillingPaymentInstrumentType | null;
+  brand?: string | null;
+  issuer?: string | null;
+  country?: string | null;
+  first6_hash?: string | null;
+  last4?: string | null;
+  exp_month?: number | null;
+  exp_year?: number | null;
+  meta?: BillingPaymentInstrumentMeta;
+}
+
+export interface BillingPaymentInstrument {
+  id: string;
+  provider: BillingProvider | string;
+  fingerprint_quality: BillingFingerprintQuality | null;
+  instrument_type: BillingPaymentInstrumentType | null;
+  brand: string | null;
+  issuer: string | null;
+  country: string | null;
+  last4: string | null;
+  exp_month: number | null;
+  exp_year: number | null;
+  risk_status: BillingInstrumentRiskStatus;
+  created_at: string;
+  meta: BillingPaymentInstrumentMeta;
+}
+
+export interface BillingPayment {
+  id: string;
+  purchase_intent_id: string | null;
+  checkout_intent_id: string | null;
+  invoice_id: string | null;
+  provider: BillingProvider | string;
+  provider_transaction_id: string | null;
+  amount_minor: number;
+  currency: BillingCurrency;
+  status: BillingPaymentStatus;
+  paid_at: string | null;
+  created_at: string;
+  meta: Record<string, unknown>;
+}
+
+export interface BillingInvoice {
+  id: string;
+  invoice_number: string;
+  billing_account_id: string | null;
+  workspace_id: string | null;
+  subtotal_minor: number;
+  tax_minor: number;
+  amount_minor: number;
+  amount_due_minor: number;
+  amount_paid_minor: number;
+  currency: BillingCurrency;
+  status: BillingInvoiceStatus;
+  issued_at: string | null;
+  due_at: string | null;
+  paid_at: string | null;
+  created_at: string;
+  pdf_url: string | null;
+}
+
+export interface BillingInvoicePdfResponse {
+  pdf_url: string | null;
+}
+
+export interface BillingSubscription {
+  id: string | null;
+  plan_code: string | null;
+  status: BillingSubscriptionStatus | null;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  grace_period_started_at: string | null;
+  grace_period_ends_at: string | null;
+  pending_plan_code: string | null;
+  cancel_at_period_end: boolean | null;
+  cancelled_at: string | null;
+  tier?: string | null;
+}
+
+export interface BillingCancelSubscriptionRequest {
+  immediate?: boolean;
+  reason?: string;
+}
+
+export interface BillingResumeSubscriptionRequest {
+  idempotency_key?: string;
+}
+
+export interface BillingPlanChangeRequest {
+  target_plan_code: "team" | "business" | string;
+  idempotency_key?: string;
+  reason?: string;
+}
+
+export interface BillingWorkspaceSlots {
+  workspace_slots_total: number;
+  active_owned_workspace_count: number;
+  workspace_slots_remaining: number;
+  requires_onboarding: boolean;
+}
+
+export interface BillingWorkspaceSlotCheckoutRequest {
+  currency: BillingCurrency;
+  idempotency_key: string;
+  redirect_url: string;
+}
+
+export interface BillingWorkspaceSlotLedgerEntry {
+  id: string;
+  user_id: string;
+  delta: number;
+  reason: string;
+  purchase_intent_id: string | null;
+  payment_id: string | null;
+  created_at: string;
+  meta: Record<string, unknown>;
+}
+
+export interface BillingAiCreditsBalance {
+  workspace_id: string;
+  monthly_remaining: number;
+  paid_refill_remaining: number;
+  rollover_remaining: number;
+  total_remaining: number;
+}
+
+export interface BillingAiRefillCheckoutRequest {
+  product_code: "ai_refill_1000" | "ai_refill_5000" | "ai_refill_10000";
+  currency?: BillingCurrency;
+  idempotency_key: string;
+  redirect_url: string;
+}
+
+export interface BillingAiCreditGrant {
+  id: string;
+  workspace_id: string;
+  grant_type: BillingAiGrantType;
+  quantity_granted: number;
+  quantity_remaining: number;
+  status: BillingAiGrantStatus;
+  expires_at: string | null;
+  rollover_deadline_at: string | null;
+  created_at: string;
+  meta: Record<string, unknown>;
+}
+
+export interface BillingAiCreditGrantsResponse {
+  items: BillingAiCreditGrant[];
+  has_more: boolean;
+}
+
+export interface BillingAiCreditUsageEntry {
+  id: string;
+  workspace_id: string;
+  actor_user_id: string | null;
+  resource: "ai_credit";
+  quantity: number;
+  idempotency_key: string | null;
+  occurred_at: string;
+  source_domain: string;
+  source_id: string | null;
+  status: BillingAiUsageStatus;
+  meta: Record<string, unknown>;
+}
+
+export interface BillingAiCreditUsageResponse {
+  items: BillingAiCreditUsageEntry[];
+  has_more: boolean;
+}
