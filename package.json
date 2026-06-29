@@ -62,8 +62,8 @@
     "test:teams-redeem-share-link": "node scripts/test-teams-redeem-share-link-contract.mjs",
     "test:teams-redeem-workspace-share-link": "node scripts/test-teams-redeem-workspace-share-link-contract.mjs",
     "test:teams-workspace-websocket": "node scripts/test-teams-workspace-websocket-contract.mjs",
-    "test:migrations-domain": "node scripts/test-migrations-domain-contract.mjs"
-    "test:ai-domain": "node scripts/test-ai-domain-contract.mjs"
+    "test:migrations-domain": "node scripts/test-migrations-domain-contract.mjs",
+    "test:ai-domain": "node scripts/test-ai-domain-contract.mjs",
     "test:extensions-contract": "node scripts/test-extensions-contract.mjs",
     "test:extensions": "npm run test:extensions-contract",
     "test:connections-domain": "node scripts/test-connections-domain-contract.mjs",
