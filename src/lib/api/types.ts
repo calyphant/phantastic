@@ -759,6 +759,182 @@ export type AuthFailureType =
   | "not_found"
   | "unknown";
 
+// ─── Backups ─────────────────────────────────────────────────────────────────
+
+export type BackupsFormat = "calyph" | "sql";
+
+export type BackupsStatus = "pending" | "running" | "completed" | "failed" | "restored";
+
+export type BackupsRestoreStrategy = "skip" | "overwrite" | "review";
+
+export type BackupsRestoreJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+
+export interface BackupsListBackupsParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface BackupsBackupRecord {
+  id: string;
+  label: string;
+  format: BackupsFormat;
+  status: BackupsStatus;
+  size_bytes: number | null;
+  part_count: number;
+  total_rows: number | null;
+  schema_version: string | null;
+  schema_order_index: number;
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface BackupsListBackupsResponse {
+  backups: BackupsBackupRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface BackupsCreateBackupRequest {
+  label: string;
+  format?: BackupsFormat;
+  schema_only?: boolean;
+}
+
+export interface BackupsCreateBackupResponse {
+  id: string;
+  status: "pending";
+  size_bytes: null;
+  part_count: number;
+  schema_version: string | null;
+  schema_order_index: number;
+}
+
+export type BackupsPerRowOverrides = Record<string, Record<string, BackupsRestoreStrategy>>;
+
+export interface BackupsRestoreBackupRequest {
+  strategy?: BackupsRestoreStrategy | null;
+  restore_session_id?: string | null;
+  per_row_overrides?: BackupsPerRowOverrides | null;
+}
+
+export interface BackupsConflictTableReport {
+  new_rows: number;
+  conflicting_count: number;
+  conflicting_pks: string[];
+}
+
+export type BackupsConflictReport = Record<string, BackupsConflictTableReport>;
+
+export interface BackupsRestorePhaseOneResult {
+  phase: 1;
+  restore_session_id: string;
+  has_conflicts: boolean;
+  conflict_report: BackupsConflictReport;
+  message: string;
+}
+
+export interface BackupsRestorePhaseTwoResult {
+  phase: 2;
+  strategy: BackupsRestoreStrategy;
+  restored_tables: string[];
+  skipped_rows: Record<string, number>;
+  schema_version: string | null;
+  schema_order_index: number;
+  restore_migration_id: string | null;
+  audit_warning: boolean;
+}
+
+export type BackupsRestoreJobResult = BackupsRestorePhaseOneResult | BackupsRestorePhaseTwoResult;
+
+export interface BackupsRestoreJobStatusResponse {
+  job_id: string;
+  status: BackupsRestoreJobStatus;
+  result: BackupsRestoreJobResult | null;
+  error: string | null;
+}
+
+export interface BackupsDownloadResponse {
+  url: string;
+  expires_in: number;
+  part: number;
+  total_parts: number;
+}
+
+export interface BackupsDiffBackupsRequest {
+  backup_a_id: string;
+  backup_b_id: string;
+}
+
+export interface BackupsSchemaChange {
+  kind: string;
+  table: string;
+  column?: string;
+  data_type?: string;
+  is_destructive: boolean;
+}
+
+export interface BackupsDiffBackupSummary {
+  id: string;
+  label: string;
+  schema_version: string | null;
+  schema_order_index: number;
+  part_count: number;
+  created_at: string;
+}
+
+export interface BackupsDiffBackupsResponse {
+  diff_source: "schema_only";
+  from_version: string | null;
+  to_version: string | null;
+  from_index: number;
+  to_index: number;
+  migration_count: number;
+  changes: BackupsSchemaChange[];
+  up_sql: string;
+  down_sql: string;
+  has_destructive_changes: boolean;
+  summary: string;
+  backup_a: BackupsDiffBackupSummary;
+  backup_b: BackupsDiffBackupSummary;
+}
+
+export type BackupsDeleteBackupResponse = void;
+
+export interface BackupsScheduleRequest {
+  cron: string;
+  label_template?: string;
+  format?: BackupsFormat;
+  schema_only?: boolean;
+}
+
+export interface BackupsScheduleSummaryResponse {
+  id: string;
+  connection_id: string;
+  cron: string;
+  next_run: string | null;
+  enabled: boolean;
+}
+
+export interface BackupsScheduleResponse {
+  id: string;
+  cron: string;
+  label_template: string;
+  format: BackupsFormat;
+  schema_only: boolean;
+  enabled: boolean;
+  next_run: string | null;
+  last_run: string | null;
+  last_backup_id: string | null;
+}
+
+export type BackupsDeleteScheduleResponse = void;
+
+export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 422 | 429;
+
+// ─── Billing ─────────────────────────────────────────────────────────────────
+
 export type BillingCurrency = "USD" | "NGN";
 export type BillingProductType = "subscription" | "workspace_slot" | "ai_refill";
 export type BillingProvider = "flutterwave";

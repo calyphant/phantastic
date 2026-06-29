@@ -58,6 +58,7 @@
     "test:teams-redeem-share-link": "node scripts/test-teams-redeem-share-link-contract.mjs",
     "test:teams-redeem-workspace-share-link": "node scripts/test-teams-redeem-workspace-share-link-contract.mjs",
     "test:teams-workspace-websocket": "node scripts/test-teams-workspace-websocket-contract.mjs",
+    "test:backups-domain": "node scripts/test-backups-domain-contract.mjs",
     "test:billing-domain": "node scripts/test-billing-domain-contract.mjs"
   },
   "devDependencies": {
