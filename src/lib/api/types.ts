@@ -41,6 +41,8 @@ export interface ApiError {
   error: string;
   detail: ApiErrorDetail;
   status: number;
+  code?: string;
+  request_id?: string;
 }
 
 export interface FastApiValidationError {
@@ -769,6 +771,140 @@ export type AuthFailureType =
   | "not_found"
   | "unknown";
 
+
+// ─── Extension ─────────────────────────────────────────────────────────────────
+
+export type ExtensionCategory =
+  | "ai"
+  | "data_types"
+  | "geospatial"
+  | "language"
+  | "monitoring"
+  | "performance"
+  | "search"
+  | "security"
+  | "time_series"
+  | "utility"
+  | "other";
+
+export type ExtensionApplyMode = "now" | "pending" | "review_required" | "background" | "queued";
+
+export type ExtensionSchemaChangeStatus =
+  | "applied"
+  | "pending"
+  | "queued"
+  | "blocked"
+  | "needs-review"
+  | "failed"
+  | "applying"
+  | "refresh-needed";
+
+export type ExtensionRiskLevel = "security_sensitive";
+export type ExtensionOperation = "install" | "uninstall";
+
+export interface ExtensionInfo {
+  name: string;
+  default_version: string | null;
+  installed_version: string | null;
+  installed: boolean;
+  display_name: string;
+  description: string;
+  category: ExtensionCategory;
+  requires_superuser: boolean;
+  docs_url: string | null;
+  is_curated: boolean;
+}
+
+export type ExtensionDetail = ExtensionInfo;
+
+export interface ExtensionListResponse {
+  extensions: ExtensionInfo[];
+  installed_count: number;
+  total_available: number;
+}
+
+export interface InstalledExtensionListResponse {
+  extensions: ExtensionInfo[];
+  count: number;
+}
+
+export interface ExtensionEnableRequest {
+  name: string;
+  schema_name?: string;
+  extension_dependencies?: string[];
+  dry_run?: boolean;
+  apply_mode?: ExtensionApplyMode | null;
+  base_schema_epoch?: number | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+}
+
+export interface ExtensionUninstallRequest {
+  cascade?: boolean;
+  extension_dependencies?: string[];
+  dry_run?: boolean;
+  apply_mode?: ExtensionApplyMode | null;
+  base_schema_epoch?: number | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+}
+
+export interface ExtensionAffectedObject {
+  type: "extension";
+  schema_name?: string;
+  name: string;
+  operation: ExtensionOperation;
+}
+
+export interface ExtensionNextAction {
+  code: string;
+  label: string;
+}
+
+export interface ExtensionObjectSchemaEpoch {
+  object_type?: string;
+  object_name?: string;
+  schema_name?: string | null;
+  schema_epoch?: number | null;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+}
+
+export interface ExtensionInstallResult {
+  sql: string[];
+  dry_run: boolean;
+  status: ExtensionSchemaChangeStatus | null;
+  error: string | null;
+  code: string | null;
+  message: string | null;
+  affected_objects: ExtensionAffectedObject[];
+  risk_level: ExtensionRiskLevel;
+  risk_reasons: string[];
+  conflicts: unknown[];
+  warnings: unknown[];
+  next_actions?: ExtensionNextAction[];
+  requires_confirmation: boolean;
+  extensions_required: string[];
+  migration_id: string | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  parent_id?: string | null;
+  series_id?: string | null;
+  applied?: boolean;
+  schema_epoch?: number | null;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+  object_schema_epochs?: ExtensionObjectSchemaEpoch[];
+}
+
+export type ExtensionFailureType =
+  | "unauthenticated"
+  | "workspace_required"
+  | "connection_not_found"
+  | "database_pool_unreachable"
+  | "validation"
+  | "internal_error"
+  | "unknown";
 
 // ─── Connection ─────────────────────────────────────────────────────────────────
 
