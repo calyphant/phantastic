@@ -57,7 +57,8 @@
     "test:teams-revoke-workspace-share-link": "node scripts/test-teams-revoke-workspace-share-link-contract.mjs",
     "test:teams-redeem-share-link": "node scripts/test-teams-redeem-share-link-contract.mjs",
     "test:teams-redeem-workspace-share-link": "node scripts/test-teams-redeem-workspace-share-link-contract.mjs",
-    "test:teams-workspace-websocket": "node scripts/test-teams-workspace-websocket-contract.mjs"
+    "test:teams-workspace-websocket": "node scripts/test-teams-workspace-websocket-contract.mjs",
+    "test:backups-domain": "node scripts/test-backups-domain-contract.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.1.0",

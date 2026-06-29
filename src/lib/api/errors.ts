@@ -15,6 +15,18 @@ export function detailText(detail: ApiErrorDetail): string | null {
   return null;
 }
 
+export function isPaymentRequiredFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 402;
+}
+
+export function isWorkspaceConcurrencyFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 429;
+}
+
+export function isConflictFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 409;
+}
+
 export function isRequiresVerificationFailure(failure: ApiFailure): boolean {
   const detail = failure.error.detail;
   return (
@@ -49,6 +61,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function defaultMessageForStatus(status: number): string {
   if (status === 400) return "The request could not be completed.";
   if (status === 401) return "Authentication failed.";
+  if (status === 402) return "This workspace plan limit has been reached.";
   if (status === 403) return "This action is not allowed.";
   if (status === 404) return "The requested resource was not found.";
   if (status === 409) return "The request conflicts with the current state.";
