@@ -176,7 +176,7 @@ Create a new workspace for the authenticated interactive account user and make t
 | `id` | UUID string | New workspace identifier. |
 | `name` | string | Persisted workspace display name. |
 | `slug` | string | Backend-generated unique workspace slug. |
-| `subdomain` | string or `null` | `null` on creation; allocated later by subdomain/resolve flows. |
+| `subdomain` | string or `null` | `null` on creation. Eligible owners can allocate or change routing state after the workspace is on `team`, `mega_team`, or `enterprise` billing by calling `PATCH /workspaces/{workspace_id}/subdomain`; `GET /workspaces/{workspace_id}/resolve` is read-only. |
 | `billing_tier` | string | Starts as `explorer` unless backend defaults change. |
 
 **Status Codes**
@@ -1041,7 +1041,6 @@ Creates a read-only guest share link for an active workspace. This is a privileg
   "share_url": "https://app.example.com/share/raw-share-token",
   "label": "Readonly onboarding link",
   "role": "viewer",
-  "is_active": true,
   "expires_at": "2026-06-14T12:00:00+00:00",
   "max_uses": 25,
   "use_count": 0,
@@ -1611,6 +1610,7 @@ Some events close affected sockets instead of only delivering a message:
 | --- | --- | --- | --- |
 | 2026-06-07 | Docs | No | Finished Teams domain-level documentation by replacing the Overview and global Error Codes scaffolds with the domain contract and shared error-shape guidance. |
 | 2026-06-07 | Docs | No | Documented `WebSocket /workspaces/{workspace_id}/ws` with token query authentication, accepted credential types, message formats, close codes, rate limiting, and kill-switch behavior. |
+| 2026-06-07 | Fixed | No | Corrected workspace creation subdomain guidance to route Team+ allocation through `PATCH /workspaces/{workspace_id}/subdomain`, and removed undocumented `is_active` from the create share-link response example. |
 | 2026-06-07 | Docs | No | Documented `POST /workspaces/{workspace_id}/share-links/{token}/redeem` as a workspace-qualified, header-only compatibility redemption route with workspace-token matching, idempotency, active-workspace, and response-token handling. |
 | 2026-06-07 | Docs | No | Documented `POST /share-links/{token}/redeem` as a public token-based share-link redemption route with idempotency, guest-session resume, active-workspace, and response-token handling. |
 | 2026-06-07 | Fixed | No | Made `POST /workspaces/{workspace_id}/transfer-ownership` require workspace-scoped credentials and locked active-workspace owner/member revalidation before transfer. |

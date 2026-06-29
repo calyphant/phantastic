@@ -1,0 +1,5355 @@
+# Migrations Documentation
+
+## Overview
+
+The Migrations domain manages the full lifecycle of database migration scripts — creation, validation, conflict detection, governance approval, ordered execution, rollback, and branch-based series management. The frontend uses this domain to let users author SQL migrations, track their state across a linked-list timeline, apply them against connected PostgreSQL databases, and coordinate multi-developer workflows through conflict resolution, approval workflows, and promotion between environments. All migrations belong to a series (branch) and follow backend-assigned ordering — the frontend never determines execution order.
+
+### Base URL
+
+```txt
+/api/v1/migrations
+```
+
+### Authentication
+
+All routes require `Authorization: Bearer <access_token>`. Unauthenticated requests return `401 Unauthorized`. Expired tokens return `401` with code `token_expired`. Every route enforces a minimum workspace role via governance role checks — the required role is noted per route.
+
+### Headers
+
+| Header | Required | Description |
+| --- | --- | --- |
+| `Authorization` | Yes | `Bearer <token>` — see Authentication |
+| `Content-Type` | Yes (mutations) | `application/json` for POST, PUT, PATCH, DELETE with body |
+| `Idempotency-Key` | Conditional | Sent inside request body (not as header) on apply, approval, and series operation routes. Prevents duplicate execution on retry. |
+
+### Authorization Matrix
+
+| Route Group | Minimum Role | Share-Link |
+| --- | --- | --- |
+| List migrations, get migration, apply-status, conflicts, validate, export, conflict-diff, suggest-rename | Viewer | Blocked |
+| Create migration, delete migration, resolve conflict, approval-requests, approval-comments, explain-conflicts, split | Editor | Blocked |
+| Apply, apply-all, rollback, series activate/archive/restore/rebase/merge, apply-windows, force-audits, notifications, diagnostics, environments, promotion runs | Admin | Blocked |
+| Governance policy (PUT) | Owner | Blocked |
+
+### Migration Lifecycle States
+
+| State | Meaning |
+| --- | --- |
+| `pending` | Created but not yet applied. Ready for review, conflict resolution, or apply. |
+| `applied` | SQL executed against the target database successfully. |
+| `failed` | Apply was attempted but SQL execution failed. Error stored on the record. |
+| `rolled_back` | Previously applied, then rolled back. Returns to pending-like state. |
+| `superseded` | Replaced by a split or squash operation. No longer directly applicable. |
+
+### Conflict Resolution Strategies
+
+| Strategy | Effect |
+| --- | --- |
+| `accept` | Clears the conflict flag. Apply can proceed after manual review. |
+| `rebase` | Moves the migration to run after a target migration. |
+| `skip` | Marks the migration as applied without executing SQL. |
+| `squash` | Merges SQL into a target migration and supersedes this one. |
+| `split` | Splits the migration into multiple smaller migrations. |
+| `convert_to_rename` | Creates a reviewed rename migration from a deterministic suggestion. |
+
+### Series (Branch) Statuses
+
+| Status | Meaning |
+| --- | --- |
+| `active` | The currently active branch. New migrations are created here. |
+| `archived` | Branch archived. Migrations are read-only. |
+| `merged` | Branch merged into another. Migrations are read-only. |
+| `abandoned` | Branch abandoned. Migrations are read-only. |
+
+### Domain-Wide Error Envelope
+
+All error responses use this shape:
+
+```json
+{
+  "detail": {
+    "code": "ERROR_CODE",
+    "message": "Human-readable message.",
+    "next_actions": ["suggested_action_1", "suggested_action_2"]
+  }
+}
+```
+
+Or for simple errors:
+
+```json
+{
+  "detail": "Human-readable error message."
+}
+```
+
+### Domain-Wide Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | User's workspace role is below the minimum required for this route. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | Database connection role lacks DDL privileges. |
+| `APPLY_LOCK_CONTENTION` | 409 | Another migration operation is in progress for this connection. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found in this workspace. |
+| `SERIES_OPERATION_LOCK_CONTENTION` | 409 | Another series operation (rebase, merge) is in progress. |
+| `STALE_IDEMPOTENCY_KEY` | 409 | Idempotency key has expired or the transition was already completed. |
+| `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Another concurrent operation is in progress on this resource, or the resource is in a terminal state. |
+
+---
+
+## GET /{connection_id}
+
+List all migrations for a connection, returning timeline rows with frontend-filterable facets including series membership, governance status, conflict state, and apply-lease awareness.
+
+### Frontend intent
+
+Call this route to populate the migration timeline view. Use the response fields `status`, `derived_status`, `is_active_series`, `is_archived_series`, `actor_kind`, `is_external_capture`, and `provenance` for client-side filtering. Do not request backend query variants for team-member filtering or archived-series toggling — filter locally using the returned facets.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `applied` | boolean | No | — | Filter by applied state. Omit to return all. |
+| `limit` | integer | No | 1–500, default 100 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+```
+GET /migrations/{connection_id}?applied=false&limit=50&offset=0
+```
+
+### Response
+
+Status: `200`
+
+Returns a JSON array of `MigrationResponse` objects.
+
+```json
+[
+  {
+    "id": "uuid",
+    "parent_id": "uuid | null",
+    "series_id": "uuid | null",
+    "series_name": "main",
+    "series_status": "active",
+    "active_series_id": "uuid",
+    "is_active_series": true,
+    "is_archived_series": false,
+    "connection_id": "uuid",
+    "version": "20250115_103000",
+    "label": "add_users_table",
+    "checksum": "sha256:abc123",
+    "up_sql": "CREATE TABLE users (id UUID PRIMARY KEY);",
+    "down_sql": "DROP TABLE users;",
+    "applied": false,
+    "applied_at": null,
+    "rolled_back_at": null,
+    "error": null,
+    "order_index": 1,
+    "generated_by": "manual",
+    "syntax_valid": true,
+    "has_conflict": false,
+    "status": "pending",
+    "derived_status": "pending",
+    "execution_status": "pending",
+    "pending_predecessor_count": 0,
+    "apply_lease_state": null,
+    "risk_level": null,
+    "requires_confirmation": false,
+    "approval_status": null,
+    "force_apply_allowed": false,
+    "created_at": "2025-01-15T10:30:00"
+  }
+]
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable migration identifier. |
+| `parent_id` | UUID or null | Parent migration in the linked list. Null for first in series. |
+| `series_id` | UUID or null | Series (branch) this migration belongs to. |
+| `is_active_series` | boolean | True if this migration belongs to the currently active series. |
+| `is_archived_series` | boolean | True if the migration's series is archived, merged, or abandoned. |
+| `status` | string | Derived status with schema-change overrides (e.g. `needs-review`). Use for display. |
+| `derived_status` | string | Raw derived status without overrides. |
+| `execution_status` | enum | One of: `pending`, `applied`, `failed`, `skipped`, `superseded`. |
+| `pending_predecessor_count` | integer | Number of earlier pending migrations in the same series. |
+| `apply_lease_state` | object or null | Current apply lock state for this connection. |
+| `version` | string | Unique version identifier (timestamp-based). |
+| `label` | string | Human-readable label. |
+| `up_sql` | string | Forward migration SQL. |
+| `down_sql` | string or null | Rollback SQL. Null if no rollback defined. |
+| `applied` | boolean | Whether the migration has been applied. |
+| `order_index` | integer | Backend-assigned execution order. |
+| `generated_by` | string | How created: `manual`, `diff`, `ai`, `auto_migration`, `restore`. |
+| `syntax_valid` | boolean or null | SQL syntax validation result. Null if not yet validated. |
+| `has_conflict` | boolean | Whether the migration has unresolved conflicts. |
+| `risk_level` | string or null | Risk assessment: `normal`, `elevated`, `high`, `critical`. |
+| `requires_confirmation` | boolean | Whether explicit confirmation is required before apply. |
+| `approval_status` | string or null | Governance approval status. |
+| `force_apply_allowed` | boolean | Whether force-apply is permitted per governance policy. |
+
+### Backend behavior
+
+- Validates connection ownership within the workspace.
+- Loads migrations with optional `applied` filter, respecting `limit` and `offset`.
+- Enriches each record with derived status, apply-lease awareness, pending predecessor counts, series context, and governance summaries.
+
+### Frontend behavior
+
+- Use `status` (not `derived_status`) for display — it includes schema-change overrides.
+- Use `is_active_series` and `is_archived_series` to filter the timeline by branch.
+- Use `pending_predecessor_count` to show ordering dependencies.
+- Refetch after any apply, rollback, resolve, or delete operation.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection not found in this workspace. |
+
+---
+
+## GET /{connection_id}/apply-status
+
+Check whether a migration is currently being applied on this connection.
+
+### Frontend intent
+
+Poll this route to show a real-time "apply in progress" indicator. When `applying` is true, disable apply/rollback buttons. Poll every 2–5 seconds during active operations.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+No request body. Path parameter only.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "applying": true,
+  "migration_id": "uuid",
+  "migration_version": "20250115_103000",
+  "started_at": "2025-01-15T10:30:00",
+  "user_id": "uuid"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `applying` | boolean | True if a migration is currently being applied. |
+| `migration_id` | string or null | ID of the migration being applied. Null when idle. |
+| `migration_version` | string or null | Version string of the active migration. |
+| `started_at` | string or null | ISO 8601 timestamp when apply started. |
+| `user_id` | string or null | Who initiated the apply. |
+
+### Backend behavior
+
+- Validates connection ownership within the workspace.
+- Reads the current apply lease from Redis.
+
+### Frontend behavior
+
+- When `applying` is true, disable all apply and rollback controls.
+- When `applying` transitions to false, refetch the migration list.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection not found in this workspace. |
+
+---
+
+## POST /{connection_id}/validate
+
+Validate migration SQL syntax against the target database without creating or applying anything.
+
+### Frontend intent
+
+Call when the user clicks "Validate" in the SQL editor. On `syntax_valid: true`, enable the "Create" button. On `syntax_valid: false`, show `validation_error` inline.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `up_sql` | string | Yes | Min 1 character | The SQL to validate. |
+
+```json
+{
+  "up_sql": "CREATE TABLE users (id UUID PRIMARY KEY);"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "syntax_valid": true,
+  "validation_error": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `syntax_valid` | boolean | Whether the SQL passed syntax validation. |
+| `validation_error` | string or null | Error message. Null when valid. |
+
+### Backend behavior
+
+- Validates connection ownership within the workspace.
+- Dry-run parses the SQL against the live database — no execution.
+
+### Frontend behavior
+
+- Display `validation_error` inline next to the SQL editor on failure.
+- Gate the "Create Migration" button on `syntax_valid: true`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Validation completed (check `syntax_valid` for result). |
+| `403` | Insufficient workspace role. |
+| `404` | Connection not found in this workspace. |
+
+---
+
+## GET /{connection_id}/conflicts
+
+Get a consolidated conflict analysis for all pending migrations on this connection.
+
+### Frontend intent
+
+Call to populate a conflict overview panel. When `conflicted_count` is zero, show "No conflicts". When conflicts exist, render each with resolution options.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+No request body. Path parameter only.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "pending_count": 5,
+  "conflicted_count": 2,
+  "has_divergent_heads": false,
+  "divergent_head_versions": [],
+  "conflicts": [
+    {
+      "migration_id": "uuid",
+      "migration_version": "20250115_103000",
+      "migration_label": "add_users_table",
+      "code": "OBJECT_OVERLAP",
+      "severity": "warning",
+      "message": "Both migrations modify table 'users'"
+    }
+  ],
+  "resolution_options": ["accept", "rebase", "skip", "squash"],
+  "summary": "2 of 5 pending migration(s) have conflicts."
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `pending_count` | integer | Total pending migrations in the active series. |
+| `conflicted_count` | integer | Migrations with unresolved conflicts. |
+| `has_divergent_heads` | boolean | True if the chain has divergent heads. |
+| `conflicts` | array | Each conflict includes migration identity and conflict details. |
+| `resolution_options` | string array | Available strategies. Empty when no conflicts. |
+| `summary` | string | Human-readable summary for display. |
+
+### Backend behavior
+
+- Loads all pending migrations in the active series.
+- Filters to conflicted migrations and extracts conflict details.
+- Checks for divergent heads in the migration chain.
+
+### Frontend behavior
+
+- Use `conflicted_count` for a badge on the conflicts tab.
+- Use `resolution_options` to populate the strategy dropdown.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection not found in this workspace. |
+
+---
+
+## POST /{connection_id}
+
+Create a new migration record. The backend assigns ordering, validates SQL, runs conflict detection, and computes risk analysis. Conflicted migrations are still created but apply is blocked.
+
+### Frontend intent
+
+Call when the user submits the "Create Migration" form. On 201, show the migration with its conflict and risk state. If `has_conflict` is true, prompt the user to resolve before applying.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `label` | string | Yes | 1–255 chars | Human-readable migration label. |
+| `up_sql` | string | Yes | Min 1 char | Forward migration SQL. |
+| `down_sql` | string or null | No | — | Rollback SQL. Omitting disables rollback. |
+| `generated_by` | string | No | One of: `manual`, `diff`, `ai`. Default: `manual` | Other values reserved for internal services. |
+
+```json
+{
+  "label": "add_users_table",
+  "up_sql": "CREATE TABLE users (id UUID PRIMARY KEY, email TEXT NOT NULL UNIQUE);",
+  "down_sql": "DROP TABLE users;",
+  "generated_by": "manual"
+}
+```
+
+### Response
+
+Status: `201`
+
+Returns a `MigrationResponse` object.
+
+```json
+{
+  "id": "uuid",
+  "connection_id": "uuid",
+  "version": "20250115_103000",
+  "label": "add_users_table",
+  "applied": false,
+  "order_index": 3,
+  "syntax_valid": true,
+  "has_conflict": false,
+  "conflict_report": null,
+  "risk_level": "normal",
+  "affected_objects": [{"kind": "table", "name": "users", "schema": "public"}],
+  "requires_confirmation": false,
+  "status": "pending",
+  "created_at": "2025-01-15T10:30:00"
+}
+```
+
+### Backend behavior
+
+- Rejects `generated_by` values other than `manual`, `diff`, `ai` with code `UNSUPPORTED_GENERATED_BY`.
+- Rejects `skip_validation: true` or `skip_conflict_check: true` with code `MIGRATION_SAFETY_CHECKS_REQUIRED`.
+- Validates SQL syntax against the live database.
+- Runs conflict detection against pending migrations.
+- Creates the record even if conflicts are detected — `has_conflict` blocks apply, not creation.
+- Computes risk analysis (risk level, affected objects, extensions required).
+- Returns 403 with `INSUFFICIENT_PRIVILEGES` if the database role is read-only.
+
+### Frontend behavior
+
+- On 201, check `has_conflict`. If true, show conflict resolution UI and disable "Apply".
+- Check `risk_level` and `requires_confirmation` for risk warnings.
+- Refetch the migration list after creation.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Migration created. |
+| `400` | Invalid `generated_by`, safety bypass flags, or SQL validation failure. |
+| `403` | Insufficient workspace role or database role is read-only. |
+| `404` | Connection not found. |
+| `422` | Request body validation failed. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `UNSUPPORTED_GENERATED_BY` | 400 | `generated_by` is not `manual`, `diff`, or `ai`. |
+| `MIGRATION_SAFETY_CHECKS_REQUIRED` | 400 | `skip_validation` or `skip_conflict_check` was `true`. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks write access. |
+
+---
+
+## GET /{connection_id}/{migration_id}
+
+Retrieve a single migration enriched with apply-lease state, governance summary, series context, and predecessor count.
+
+### Frontend intent
+
+Call to populate the migration detail view. Use governance fields to determine which actions to enable.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+No request body. Path parameters only.
+
+### Response
+
+Status: `200`
+
+Returns a single `MigrationResponse` object (same shape as items in `GET /{connection_id}`).
+
+### Backend behavior
+
+- Validates connection and migration ownership within the workspace.
+- Enriches with apply lease, active series, predecessor count, and governance summaries.
+
+### Frontend behavior
+
+- Use `pending_predecessor_count` to show "waiting on N predecessors".
+- Use governance fields to gate the apply button.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection or migration not found. |
+
+---
+
+## DELETE /{connection_id}/{migration_id}
+
+Delete an unapplied migration. Applied migrations must be rolled back first.
+
+### Frontend intent
+
+Call when the user confirms deletion. On 204, remove from the list and refetch.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+No request body. Path parameters only.
+
+### Response
+
+Status: `204 No Content`
+
+No response body.
+
+### Backend behavior
+
+- Returns 400 if the migration is already applied.
+- Deletes the migration record.
+
+### Frontend behavior
+
+- On 204, remove the migration from the local list and refetch.
+- On 400, suggest rolling back before deleting.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `204` | Deleted. |
+| `400` | Migration is applied — must be rolled back before deletion. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection or migration not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks editor role. |
+
+---
+
+## POST /{connection_id}/{migration_id}/apply
+
+Apply a single migration against the target database. Acquires an apply lease to prevent concurrent applies.
+
+### Frontend intent
+
+Call when the user clicks "Apply". On success, update to applied status. On 409, inspect `detail.code` for the blocking reason.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. |
+| `force_reason` | string or null | Conditional | 1–2000 chars, required when `force_apply=true` | Stored in audit history. |
+| `confirmed` | boolean | No | Default: `false` | Required for destructive migrations. |
+| `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` for destructive migrations. |
+| `backup_id` | UUID or null | No | — | Required when backup-before-apply policy applies. |
+| `idempotency_key` | string or null | No | 8–160 chars | For safely retrying apply. |
+
+```json
+{
+  "force_apply": false,
+  "confirmed": true,
+  "confirm_token": "abc12345",
+  "idempotency_key": "apply-20250115-103000"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns a `MigrationResponse` with `applied: true`.
+
+### Backend behavior
+
+- Checks governance rules (approval, apply windows, backup, confirmation) via `check_apply_governance_allowed`.
+- Acquires an apply lease (TTL-based). Returns 409 with `APPLY_LOCK_CONTENTION` on contention.
+- Runs inline external drift detection.
+- Executes SQL against the target database with `lock_timeout=2s` and `statement_timeout=30s`.
+- On success: commits, clears lease, broadcasts WebSocket event, dispatches notification.
+- On failure: broadcasts failure event, clears lease.
+
+### Frontend behavior
+
+- On 200, mark as applied, refetch timeline, invalidate schema caches.
+- On 409, inspect `detail.code`: `APPLY_LOCK_CONTENTION`, `UNRESOLVED_CONFLICTS`, `PENDING_PREDECESSORS`, etc.
+- On 403, show insufficient-privileges message.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Applied successfully. |
+| `400` | Validation failure. |
+| `403` | Insufficient workspace role or database privileges. |
+| `404` | Connection or migration not found. |
+| `409` | Apply blocked. See `detail.code`. |
+| `500` | Unexpected failure. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `APPLY_LOCK_CONTENTION` | 409 | Another apply in progress. |
+| `UNRESOLVED_CONFLICTS` | 409 | Unresolved conflicts. |
+| `PENDING_PREDECESSORS` | 409 | Earlier migrations must be applied first. |
+| `PARENT_NOT_APPLIED` | 409 | Parent migration not applied. |
+| `SYNTAX_VALIDATION_FAILED` | 409 | SQL syntax invalid. |
+| `OUTSIDE_APPLY_WINDOW` | 409 | Migration apply is outside the required scheduled apply window. |
+| `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for this migration (destructive or security-sensitive). |
+| `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying this migration per governance policy. |
+| `STALE_IDEMPOTENCY_KEY` | 409 | Apply transition already completed for this idempotency key. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+
+---
+
+## POST /{connection_id}/{migration_id}/rollback
+
+Roll back an applied migration by executing its `down_sql`.
+
+### Frontend intent
+
+Call when the user clicks "Rollback". On success, update status back to pending. On 400, show the error.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+No request body. Path parameters only.
+
+### Response
+
+Status: `200`
+
+Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populated.
+
+### Backend behavior
+
+- Acquires an apply lease. Returns 409 on contention, proceeds without lease if Redis is unavailable.
+- Executes `down_sql` against the target database.
+- On success: updates record, broadcasts `migration_rolled_back` WebSocket event.
+- Returns 400 if: not applied, no `down_sql`, or restore record.
+- Returns 409 with `BASELINE_ROLLBACK_FORBIDDEN` if the migration is a baseline record.
+
+### Frontend behavior
+
+- On 200, mark as unapplied, refetch timeline, invalidate schema caches.
+- On 400, show the error message.
+- On 409 with `BASELINE_ROLLBACK_FORBIDDEN`, show "Baseline migrations cannot be rolled back" and suggest using the operator recovery flow.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Rollback completed. |
+| `400` | Not applied, no `down_sql`, or restore record. |
+| `403` | Insufficient workspace role or database privileges. |
+| `404` | Connection or migration not found. |
+| `409` | Rollback blocked. See `detail.code`. |
+| `500` | Unexpected failure. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `BASELINE_ROLLBACK_FORBIDDEN` | 409 | Cannot roll back a baseline migration. Use operator recovery flow instead. |
+| `APPLY_LOCK_CONTENTION` | 409 | Another apply/rollback in progress. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+
+---
+
+## POST /{connection_id}/{migration_id}/resolve
+
+Resolve a conflict on a pending migration using a supported resolution strategy.
+
+### Frontend intent
+
+Call after the user selects a resolution strategy. On success, the migration has `has_conflict: false` and can be applied. For `split`, the response shape differs.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `strategy` | string | Yes | One of: `accept`, `rebase`, `skip`, `squash`, `split`, `convert_to_rename` | Resolution strategy. |
+| `target_migration_id` | UUID or null | Conditional | Required for `rebase` and `squash` | Target migration. |
+| `comment` | string or null | No | 1–2000 chars | Optional comment. Required for high-risk resolutions. |
+| `split_groups` | array or null | Conditional | Required for `split`. 2–100 groups. | Statement index groups. |
+| `rename_suggestion_index` | integer | No | 0–100, default 0 | Suggestion index for `convert_to_rename`. |
+
+```json
+{
+  "strategy": "accept",
+  "comment": "Reviewed: safe to run sequentially."
+}
+```
+
+### Response
+
+Status: `200`
+
+For `accept`, `rebase`, `skip`, `squash`, `convert_to_rename`: returns a `MigrationResponse` with `has_conflict: false`.
+
+For `split`: returns a `SplitMigrationResponse` with `contract: "migration_split.v1"` and the new migration list.
+
+### Backend behavior
+
+- `accept`: clears `has_conflict` flag.
+- `rebase`: moves migration after `target_migration_id`, shifts order indexes within the same series.
+- `skip`: marks as applied without executing SQL.
+- `squash`: merges SQL into target, supersedes source.
+- `split`: splits into multiple migrations based on statement groups.
+- `convert_to_rename`: generates a deterministic rename migration.
+
+### Frontend behavior
+
+- On 200 with standard response: clear conflict indicators, enable "Apply".
+- On 200 with split response: replace original with new split migrations.
+- Refetch migration list and conflict report after resolution.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Conflict resolved. |
+| `400` | Invalid strategy, missing fields, or validation failure. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection or migration not found. |
+| `409` | Governance block prevents resolution. |
+
+---
+
+## POST /{connection_id}/apply-all
+
+Apply all pending migrations in the active series in order. Runs projected chain validation before applying.
+
+### Frontend intent
+
+Call when the user clicks "Apply All Pending". On success, update all to applied. On 409, inspect `detail.code`.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. |
+| `force_reason` | string or null | Conditional | 1–2000 chars | Required when `force_apply=true`. |
+| `confirmed` | boolean | No | Default: `false` | Required when any pending migration is destructive. |
+| `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed`. |
+| `backup_id` | UUID or null | No | — | Required when backup policy applies. |
+| `idempotency_key` | string or null | No | 8–160 chars | For safely retrying the batch. |
+
+```json
+{
+  "force_apply": false,
+  "confirmed": true,
+  "confirm_token": "abc12345"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns a JSON array of `MigrationResponse` objects for all applied migrations.
+
+### Backend behavior
+
+- Runs projected chain validation. Returns 409 with `PROJECTED_CHAIN_VALIDATION_FAILED` on hard errors.
+- Validates batch governance inputs across all pending records.
+- Acquires a batch apply lease. Returns 409 with `APPLY_LOCK_CONTENTION` on contention.
+- Applies each migration in order with inline drift detection.
+- On failure in any migration: stops the batch, broadcasts failure event.
+- Always releases the lease in a `finally` block.
+
+### Frontend behavior
+
+- On 200, update all returned migrations and refetch.
+- On 409, show the blocking reason and resolution actions from `detail.next_actions`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | All pending applied. |
+| `400` | Validation failure. |
+| `403` | Insufficient workspace role or database privileges. |
+| `404` | Connection not found. |
+| `409` | Apply blocked. See `detail.code`. |
+| `500` | Unexpected failure. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `PROJECTED_CHAIN_VALIDATION_FAILED` | 409 | Projected chain validation detected hard errors. |
+| `APPLY_LOCK_CONTENTION` | 409 | Another apply in progress. |
+| `BATCH_GOVERNANCE_INPUT_REQUIRED` | 409 | Batch contains destructive or security-sensitive migrations requiring `confirmed`, `confirm_token`, or `backup_id`. |
+| `OUTSIDE_APPLY_WINDOW` | 409 | Migration apply is outside the required scheduled apply window. |
+| `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for a migration in the batch. |
+| `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying per governance policy. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+
+---
+
+## GET /{connection_id}/{migration_id}/export
+
+Export a migration as an Alembic-compatible Python file.
+
+### Frontend intent
+
+Call when the user clicks "Export as Alembic". Trigger a browser download using the returned `filename` and `content`.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+No request body. Path parameters only.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "filename": "20250115_103000_add_users_table.py",
+  "content": "\"\"\"add_users_table\n\nRevision ID: ...\n\"\"\"\n\nfrom alembic import op\nimport sqlalchemy as sa\n\ndef upgrade():\n    op.execute('CREATE TABLE users ...')\n\ndef downgrade():\n    op.execute('DROP TABLE users;')\n"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `filename` | string | Suggested filename: `{version}_{label}.py`. |
+| `content` | string | Full Alembic-compatible Python file content. |
+
+### Backend behavior
+
+- Generates an Alembic file using the migration's version, label, `up_sql`, and `down_sql`.
+
+### Frontend behavior
+
+- Use `filename` as download name, `content` as file body.
+- Trigger browser file download via Blob URL.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Export generated. |
+| `403` | Insufficient workspace role. |
+| `404` | Connection or migration not found. |
+
+---
+
+## POST /{connection_id}/{migration_id}/approval-requests
+
+Create an approval request for a migration. Idempotent by `idempotency_key`; commits the request, governance event, and notification outbox entry in a single transaction.
+
+### Frontend intent
+
+Call this route when the user clicks "Request Approval" on a pending migration that requires review. On 201, show the approval status panel with reviewer list and pending state. On 409, show the conflict reason (e.g. migration not found, approval already exists). Retain the `idempotency_key` in local state so retries are safe.
+
+### Authentication
+
+Bearer token required. Requires **editor** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key for safe retries. |
+| `reason` | string | Yes | 1-2000 characters | Explanation for why approval is requested. |
+| `expires_at` | ISO 8601 datetime | No | Valid datetime or null | Expiration time for the approval request. Null means no expiry. |
+| `backup_id` | UUID | No | Valid UUID or null | Reference to a backup taken before requesting approval. |
+| `requested_reviewer_ids` | list of UUID | No | Max 50 entries, no duplicates | Explicit reviewer list. If empty, all eligible reviewers are notified. |
+
+```json
+{
+  "idempotency_key": "req-approval-abc123",
+  "reason": "Adding index to users table for query performance",
+  "expires_at": "2026-07-01T00:00:00+00:00",
+  "backup_id": null,
+  "requested_reviewer_ids": []
+}
+```
+
+### Response
+
+Status: `201`
+
+Returns an `ApprovalRequestResponse` with the newly created request, including reviewer decisions (initially empty).
+
+```json
+{
+  "id": "UUID",
+  "workspace_id": "UUID",
+  "connection_id": "UUID",
+  "migration_id": "UUID",
+  "status": "pending",
+  "risk_level": "normal",
+  "reason": "Adding index to users table for query performance",
+  "required_approvals": 1,
+  "received_approvals": 0,
+  "created_by": "UUID",
+  "backup_id": null,
+  "expires_at": "2026-07-01T00:00:00+00:00",
+  "created_at": "2026-06-28T12:00:00+00:00",
+  "updated_at": "2026-06-28T12:00:00+00:00",
+  "reviewers": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable approval request identifier. |
+| `status` | string | One of: `pending`, `approved`, `rejected`, `cancelled`, `expired`. |
+| `risk_level` | string | One of: `safe`, `normal`, `risky`, `destructive`, `security_sensitive`. Derived from the migration's schema change analysis. |
+| `required_approvals` | integer | Number of approvals needed, derived from the governance policy for this risk level. |
+| `received_approvals` | integer | Number of approvals received so far. |
+| `reviewers` | list | List of reviewer decision objects (empty initially). |
+
+### Backend behavior
+
+- Validates the connection belongs to the workspace.
+- Validates the caller has at least editor role.
+- Resolves the governance policy to determine `required_approvals` based on the migration's risk level.
+- Creates the approval request, emits a governance event, and enqueues notification outbox entries in one atomic transaction.
+- Idempotent: replaying the same `idempotency_key` returns the original response without side effects.
+
+### Frontend behavior
+
+- On 201, transition the migration card to "Pending Approval" state and show the reviewer panel.
+- Store the `idempotency_key` locally for retry safety.
+- Poll or listen for approval status changes via the approval-status endpoint.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Approval request created. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or migration not found. |
+| `409` | Migration state conflict (e.g. already has an active approval request). |
+
+### Error Codes
+
+```json
+{
+  "detail": {
+    "error": "Human-readable message.",
+    "code": "MIGRATION_NOT_FOUND",
+    "detail": null,
+    "request_id": "UUID"
+  }
+}
+```
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `MIGRATION_NOT_FOUND` | 404 | Migration does not exist for this connection. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found in workspace. |
+| `APPROVAL_NOT_REQUIRED` | 409 | This migration does not require an approval request under the effective governance policy. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks editor role. |
+
+---
+
+## GET /{connection_id}/{migration_id}/approval-status
+
+Get the current approval status for a specific migration. Returns whether approval is required, the current status, reviewer decisions, and expiration state.
+
+### Frontend intent
+
+Call this route to render the approval status badge and reviewer list on a migration detail view. Use it to determine whether the "Apply" button should be enabled or gated behind approval. Poll this endpoint after submitting an approval request or when expecting reviewer activity.
+
+### Authentication
+
+Bearer token required. Requires **viewer** workspace role or above. Share-link guests with workspace access are allowed.
+
+### Request
+
+No request body. Path parameters only.
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | Path parameter. |
+| `migration_id` | UUID | Yes | Valid UUID | Path parameter. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "migration_id": "UUID",
+  "approval_required": true,
+  "status": "pending",
+  "approval_request_id": "UUID",
+  "required_approvals": 2,
+  "received_approvals": 1,
+  "reviewers": [
+    {
+      "id": "UUID",
+      "reviewer_id": "UUID",
+      "decision": "approved",
+      "comment": "Looks good.",
+      "created_at": "2026-06-28T13:00:00+00:00"
+    }
+  ],
+  "rejection_reason": null,
+  "expires_at": "2026-07-01T00:00:00+00:00"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `approval_required` | boolean | Whether the governance policy requires approval for this migration's risk level. |
+| `status` | string | One of: `pending`, `approved`, `rejected`, `cancelled`, `expired`, `not_required`, `missing`. `not_required` means the policy does not require approval. `missing` means approval is required but no request has been created. |
+| `approval_request_id` | UUID or null | The active approval request ID, if one exists. |
+| `required_approvals` | integer | Total approvals needed (0 if not required). |
+| `received_approvals` | integer | Approvals received so far. |
+| `reviewers` | list | Reviewer decision objects with `id`, `reviewer_id`, `decision`, `comment`, `created_at`. |
+| `rejection_reason` | string or null | Reason for rejection, if the request was rejected. |
+| `expires_at` | datetime or null | Expiration timestamp of the approval request, if set. |
+
+### Backend behavior
+
+- Validates connection ownership and caller role.
+- Resolves the governance policy to determine if approval is required for this migration's risk level.
+- Looks up the latest approval request for this migration.
+- Aggregates reviewer decisions and computes received approval count.
+
+### Frontend behavior
+
+- Use `approval_required` and `status` to determine whether to show approval gates on the apply button.
+- When `status` is `missing`, show a "Request Approval" button.
+- When `status` is `pending`, show reviewer progress (`received_approvals` / `required_approvals`).
+- When `status` is `approved`, enable the apply button.
+- When `status` is `rejected`, show the `rejection_reason` and offer "Request Again" option.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Approval status returned. |
+| `403` | Insufficient role or share-link guest (for non-viewer access). |
+| `404` | Connection or migration not found. |
+| `409` | Migration state conflict. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `MIGRATION_NOT_FOUND` | 404 | Migration does not exist. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found in workspace. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+
+---
+
+## POST /{connection_id}/{migration_id}/approval-reviews
+
+Submit a review (approve or reject) for the active approval request on a migration. Idempotent by `idempotency_key`; commits the review, governance event, and notification outbox entry atomically.
+
+### Frontend intent
+
+Call this route when a reviewer clicks "Approve" or "Reject" on a migration approval request. On success, refresh the approval status panel. A rejection requires a comment explaining why.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `decision` | string | Yes | `approved` or `rejected` | The reviewer's decision. |
+| `comment` | string | Conditional | 1-4000 characters | Required when `decision` is `rejected`. Optional for approvals. |
+
+```json
+{
+  "idempotency_key": "review-xyz-789",
+  "decision": "approved",
+  "comment": "Schema change looks safe. Index creation is non-blocking."
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `ApprovalStatusResponse` reflecting the new review state.
+
+```json
+{
+  "migration_id": "UUID",
+  "approval_required": true,
+  "status": "approved",
+  "approval_request_id": "UUID",
+  "required_approvals": 1,
+  "received_approvals": 1,
+  "reviewers": [
+    {
+      "id": "UUID",
+      "reviewer_id": "UUID",
+      "decision": "approved",
+      "comment": "Schema change looks safe.",
+      "created_at": "2026-06-28T14:00:00+00:00"
+    }
+  ],
+  "rejection_reason": null,
+  "expires_at": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | Transitions to `approved` when `received_approvals >= required_approvals`. Transitions to `rejected` on any rejection. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Finds the latest active (pending) approval request for the migration.
+- Records the reviewer decision atomically with a governance event and outbox notification.
+- Self-approval is controlled by the `self_approval_allowed` governance policy flag; if disallowed and the reviewer is the request creator, returns 409.
+- Idempotent: replaying the same `idempotency_key` returns the original outcome.
+
+### Frontend behavior
+
+- On success, refresh the approval status panel.
+- If `status` transitions to `approved`, enable the apply button.
+- If `status` transitions to `rejected`, show the rejection reason and disable apply.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Review recorded. |
+| `403` | Insufficient role, share-link guest, or self-approval forbidden. |
+| `404` | Connection, migration, or approval request not found. |
+| `409` | Approval already resolved, duplicate reviewer decision, or expired request. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `APPROVAL_ALREADY_RESOLVED` | 409 | Approval request is no longer pending. |
+| `APPROVAL_REQUEST_NOT_FOUND` | 404 | No active approval request exists. |
+| `SELF_APPROVAL_FORBIDDEN` | 409 | Reviewer is the same user who created the request and policy disallows it. |
+| `DUPLICATE_REVIEWER_DECISION` | 409 | This reviewer has already submitted a decision. |
+| `EXPIRED_APPROVAL_REQUEST` | 409 | The approval request has expired. |
+| `REVIEWER_REQUIRED` | 409 | A reviewer identity is required to submit a review. |
+| `REJECTION_COMMENT_REQUIRED` | 409 | Rejection requires a comment. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+---
+
+## POST /{connection_id}/{migration_id}/approval-cancel
+
+Cancel the active approval request for a migration. Idempotent; emits a cancellation event and notification outbox side effects.
+
+### Frontend intent
+
+Call this route when the user clicks "Cancel Request" on an active approval request. On success, the migration returns to an unapproved state and a new approval request can be created. Useful when the migration SQL has changed or the request is no longer needed.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `reason` | string | Yes | 1-1000 characters | Reason for cancelling the approval request. |
+
+```json
+{
+  "idempotency_key": "cancel-approval-def456",
+  "reason": "Migration SQL was updated; need fresh review."
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `ApprovalStatusResponse` with `status: "cancelled"`.
+
+```json
+{
+  "migration_id": "UUID",
+  "approval_required": true,
+  "status": "cancelled",
+  "approval_request_id": "UUID",
+  "required_approvals": 1,
+  "received_approvals": 0,
+  "reviewers": [],
+  "rejection_reason": null,
+  "expires_at": null
+}
+```
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Finds the latest active approval request and sets its status to `cancelled`.
+- Emits a governance event and enqueues cancellation notifications atomically.
+- Idempotent: replaying the same `idempotency_key` returns the original response.
+
+### Frontend behavior
+
+- On success, clear the approval status panel and show "Request Approval" button again.
+- Refresh the migration detail to reflect the unapproved state.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Approval request cancelled. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection, migration, or approval request not found. |
+| `409` | Migration state conflict (e.g. already resolved). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `APPROVAL_REQUEST_NOT_FOUND` | 404 | No active approval request exists. |
+| `APPROVAL_ALREADY_RESOLVED` | 409 | Approval request is already approved, rejected, or cancelled. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+---
+
+## POST /{connection_id}/{migration_id}/approval-comments
+
+Add a comment to the approval thread for a migration. Comments are tied to the active approval request and visible to all workspace members with viewer access.
+
+### Frontend intent
+
+Call this route when a user submits a comment in the approval discussion thread on a migration detail view. On 201, append the new comment to the local comment list.
+
+### Authentication
+
+Bearer token required. Requires **editor** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `comment` | string | Yes | 1-4000 characters | The comment text. |
+
+```json
+{
+  "idempotency_key": "comment-ghi789",
+  "comment": "Have we considered adding a partial index instead?"
+}
+```
+
+### Response
+
+Status: `201`
+
+```json
+{
+  "id": "UUID",
+  "workspace_id": "UUID",
+  "connection_id": "UUID",
+  "approval_request_id": "UUID",
+  "migration_id": "UUID",
+  "author_id": "UUID",
+  "comment": "Have we considered adding a partial index instead?",
+  "created_at": "2026-06-28T15:00:00+00:00"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable comment identifier. |
+| `approval_request_id` | UUID | The approval request this comment is attached to. |
+| `author_id` | UUID or null | The user who wrote the comment. |
+| `comment` | string | The comment text. |
+| `created_at` | datetime | When the comment was created. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has editor role.
+- Creates the comment and associates it with the active approval request for this migration.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On 201, append the comment to the discussion thread without a full refetch.
+- Show the author name and timestamp.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Comment created. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection, migration, or approval request not found. |
+| `409` | Migration state conflict. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `APPROVAL_REQUEST_NOT_FOUND` | 404 | No active approval request exists for this migration. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks editor role. |
+
+---
+
+## GET /{connection_id}/{migration_id}/approval-comments
+
+List comments on the approval thread for a migration. Supports filtering by approval request, author, and pagination.
+
+### Frontend intent
+
+Call this route to load the approval discussion thread on a migration detail view. Supports sorting and pagination for long threads.
+
+### Authentication
+
+Bearer token required. Requires **viewer** workspace role or above. Share-link guests with workspace access are allowed.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `approval_request_id` | UUID | No | Valid UUID | Filter comments to a specific approval request. |
+| `author_id` | UUID | No | Valid UUID | Filter comments by author. |
+| `sort_by` | string | No | `created_at` (default) | Sort field. |
+| `sort_direction` | string | No | `asc` or `desc` (default `desc`) | Sort order. |
+| `limit` | integer | No | 1-100, default 50 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "workspace_id": "UUID",
+      "connection_id": "UUID",
+      "approval_request_id": "UUID",
+      "migration_id": "UUID",
+      "author_id": "UUID",
+      "comment": "Looks good to me.",
+      "created_at": "2026-06-28T15:00:00+00:00"
+    }
+  ],
+  "total": 3,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items` | list | List of `ApprovalCommentResponse` objects. |
+| `total` | integer | Total matching comments. |
+| `limit` | integer | Applied page size. |
+| `offset` | integer | Applied offset. |
+
+### Backend behavior
+
+- Validates connection ownership and caller role.
+- Queries comments scoped to the workspace, connection, and migration.
+- Applies optional filters (approval_request_id, author_id) and pagination.
+
+### Frontend behavior
+
+- Render comments in the discussion thread with author name and relative timestamp.
+- Use `total`, `limit`, and `offset` for pagination controls.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Comments returned. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+---
+
+## GET /{connection_id}/approval-requests
+
+List all approval requests for a connection. Supports filtering by status, risk level, migration, creator, expiry range, and pagination with sorting.
+
+### Frontend intent
+
+Call this route to render the approval dashboard or governance overview for a connection. Filter by `status=pending` to show requests awaiting review. Filter by `risk_level` to focus on high-risk migrations.
+
+### Authentication
+
+Bearer token required. Requires **viewer** workspace role or above. Share-link guests with workspace access are allowed.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `status` | string | No | `pending`, `approved`, `rejected`, `cancelled`, `expired` | Filter by approval request status. |
+| `risk_level` | string | No | `safe`, `normal`, `risky`, `destructive`, `security_sensitive` | Filter by migration risk level. |
+| `migration_id` | UUID | No | Valid UUID | Filter to a specific migration. |
+| `created_by` | UUID | No | Valid UUID | Filter by request creator. |
+| `expires_before` | ISO 8601 datetime | No | Valid datetime | Filter to requests expiring before this time. |
+| `expires_after` | ISO 8601 datetime | No | Valid datetime | Filter to requests expiring after this time. |
+| `sort_by` | string | No | `created_at` (default), `updated_at`, `expires_at`, `status`, `risk_level` | Sort field. |
+| `sort_direction` | string | No | `asc` or `desc` (default `desc`) | Sort order. |
+| `limit` | integer | No | 1-100, default 50 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "workspace_id": "UUID",
+      "connection_id": "UUID",
+      "migration_id": "UUID",
+      "status": "pending",
+      "risk_level": "risky",
+      "reason": "Dropping column from production table",
+      "required_approvals": 2,
+      "received_approvals": 1,
+      "created_by": "UUID",
+      "backup_id": "UUID",
+      "expires_at": "2026-07-01T00:00:00+00:00",
+      "created_at": "2026-06-28T12:00:00+00:00",
+      "updated_at": "2026-06-28T14:00:00+00:00",
+      "reviewers": [
+        {
+          "id": "UUID",
+          "reviewer_id": "UUID",
+          "decision": "approved",
+          "comment": "Verified no downstream consumers.",
+          "created_at": "2026-06-28T14:00:00+00:00"
+        }
+      ]
+    }
+  ],
+  "total": 5,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items` | list | List of `ApprovalRequestResponse` objects with embedded `reviewers`. |
+| `total` | integer | Total matching requests. |
+| `limit` | integer | Applied page size. |
+| `offset` | integer | Applied offset. |
+
+### Backend behavior
+
+- Validates connection ownership and caller role.
+- Queries approval requests scoped to the workspace and connection.
+- Applies all optional filters and pagination.
+
+### Frontend behavior
+
+- Render the approval queue with status badges and reviewer progress.
+- Use filters to power the approval dashboard facets.
+- Use `total` for pagination controls.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Approval requests returned. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+---
+
+## GET /{connection_id}/apply-windows
+
+List apply windows for a connection. Apply windows define the time ranges during which migrations of certain risk levels are allowed to be applied.
+
+### Frontend intent
+
+Call this route to render the "Apply Windows" settings panel. Shows all configured maintenance windows with their schedules, active status, and applicable risk levels.
+
+### Authentication
+
+Bearer token required. Requires **viewer** workspace role or above. Share-link guests with workspace access are allowed.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `is_active` | boolean | No | `true` or `false` | Filter by active/inactive windows. |
+| `risk_level` | string | No | `safe`, `normal`, `risky`, `destructive`, `security_sensitive` | Filter by applicable risk level. |
+| `connection_scope` | string | No | `workspace`, `connection`, `all` (default `all`) | Filter by scope. `workspace` = windows that apply to all connections. `connection` = windows specific to this connection. |
+| `sort_by` | string | No | `created_at` (default), `updated_at`, `name`, `timezone`, `is_active` | Sort field. |
+| `sort_direction` | string | No | `asc` or `desc` (default `desc`) | Sort order. |
+| `limit` | integer | No | 1-100, default 50 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "workspace_id": "UUID",
+      "connection_id": "UUID | null",
+      "name": "Weekday maintenance window",
+      "timezone": "America/New_York",
+      "days_of_week": [1, 2, 3, 4, 5],
+      "start_time": "02:00:00",
+      "end_time": "06:00:00",
+      "applies_to_risk_levels": ["risky", "destructive"],
+      "is_active": true,
+      "created_by": "UUID",
+      "created_at": "2026-06-01T12:00:00+00:00",
+      "updated_at": "2026-06-01T12:00:00+00:00"
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable window identifier. |
+| `connection_id` | UUID or null | Null for workspace-scoped windows. |
+| `name` | string | Display name for the window. |
+| `timezone` | string | IANA timezone name for schedule evaluation. |
+| `days_of_week` | list of int | 0 = Monday through 6 = Sunday. |
+| `start_time` | time string | Start of the window (HH:MM:SS). |
+| `end_time` | time string | End of the window (HH:MM:SS). Must be after `start_time` (overnight windows not supported). |
+| `applies_to_risk_levels` | list of string | Risk levels this window governs. Empty means all risk levels. |
+| `is_active` | boolean | Whether this window is currently enforced. |
+
+### Backend behavior
+
+- Validates connection ownership and caller role.
+- Queries windows scoped by workspace, connection, and optional filters.
+
+### Frontend behavior
+
+- Render windows as schedule cards with day/time visualization.
+- Show active/inactive toggle state.
+- Show which risk levels each window covers.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Apply windows returned. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/apply-windows
+
+Create an apply window. The idempotency key is part of the durable mutation contract; a governance event is emitted on creation.
+
+### Frontend intent
+
+Call this route when an admin creates a new maintenance window from the governance settings panel. On 201, append the new window to the local list. Overnight windows (where `end_time <= start_time`) are rejected.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `connection_scope` | string | No | `connection` (default) or `workspace` | Whether this window applies to this connection only or the entire workspace. |
+| `name` | string | Yes | 1-120 characters | Display name. |
+| `timezone` | string | No | 1-80 characters, default `UTC` | IANA timezone name. |
+| `days_of_week` | list of int | Yes | 1-7 entries, values 0-6, no duplicates | Days when the window is active. 0 = Monday, 6 = Sunday. |
+| `start_time` | time | Yes | HH:MM:SS format | Window start time. |
+| `end_time` | time | Yes | HH:MM:SS format, must be after `start_time` | Window end time. Overnight windows are rejected. |
+| `applies_to_risk_levels` | list of string | No | Max 8 entries from risk level enum | Risk levels this window governs. Empty means all. |
+| `is_active` | boolean | No | Default `true` | Whether the window is active on creation. |
+
+```json
+{
+  "idempotency_key": "create-window-abc123",
+  "name": "Weekday maintenance",
+  "timezone": "America/New_York",
+  "days_of_week": [1, 2, 3, 4, 5],
+  "start_time": "02:00:00",
+  "end_time": "06:00:00",
+  "applies_to_risk_levels": ["risky", "destructive"],
+  "is_active": true
+}
+```
+
+### Response
+
+Status: `201`
+
+Returns the created `ApplyWindowResponse`.
+
+```json
+{
+  "id": "UUID",
+  "workspace_id": "UUID",
+  "connection_id": "UUID",
+  "name": "Weekday maintenance",
+  "timezone": "America/New_York",
+  "days_of_week": [1, 2, 3, 4, 5],
+  "start_time": "02:00:00",
+  "end_time": "06:00:00",
+  "applies_to_risk_levels": ["risky", "destructive"],
+  "is_active": true,
+  "created_by": "UUID",
+  "created_at": "2026-06-28T12:00:00+00:00",
+  "updated_at": "2026-06-28T12:00:00+00:00"
+}
+```
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Creates the window and emits a governance event atomically.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On 201, add the window to the local list and show a success toast.
+- Validate that `end_time > start_time` client-side before submitting.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Apply window created. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection not found. |
+| `409` | State conflict (e.g. idempotency key collision with different payload). |
+| `422` | Validation failure (overnight window, invalid days, etc.). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found in workspace. |
+| `GOVERNANCE_POLICY_MALFORMED` | 409 | Invalid timezone or overnight window (end_time must be after start_time). |
+
+---
+
+## PATCH /{connection_id}/apply-windows/{window_id}
+
+Update an existing apply window. Partial update: only included fields are changed. The idempotency key protects retries; commits the update and governance event together.
+
+### Frontend intent
+
+Call this route when an admin edits a maintenance window (rename, reschedule, toggle active, change risk level coverage). On success, replace the window in local state with the response.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `name` | string | No | 1-120 characters | New display name. |
+| `timezone` | string | No | 1-80 characters | New IANA timezone. |
+| `days_of_week` | list of int | No | 1-7 entries, values 0-6, no duplicates | New active days. |
+| `start_time` | time | No | HH:MM:SS format | New start time. |
+| `end_time` | time | No | HH:MM:SS format | New end time. If both `start_time` and `end_time` are provided, `end_time` must be after `start_time`. |
+| `applies_to_risk_levels` | list of string | No | Max 8 entries | New risk level coverage. |
+| `is_active` | boolean | No | — | Toggle active state. |
+
+At least one field besides `idempotency_key` must be provided.
+
+```json
+{
+  "idempotency_key": "update-window-xyz789",
+  "is_active": false
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `ApplyWindowResponse`.
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Applies partial updates to the window.
+- Commits the update and a governance event atomically.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, replace the window object in local state with the full response.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Apply window updated. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or window not found. |
+| `409` | State conflict. |
+| `422` | Validation failure (e.g. no fields provided, overnight window). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `APPLY_WINDOW_NOT_FOUND` | 404 | Window does not exist for this connection/workspace. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `GOVERNANCE_POLICY_MALFORMED` | 409 | Invalid timezone or overnight window (end_time must be after start_time). |
+
+---
+
+## DELETE /{connection_id}/apply-windows/{window_id}
+
+Delete an apply window after explicit confirmation. The idempotency key documents retry intent; a governance event is emitted.
+
+### Frontend intent
+
+Call this route when an admin confirms deletion of a maintenance window. Show a confirmation dialog requiring the user to acknowledge deletion before calling. On success, remove the window from local state.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `confirm_delete` | boolean | Yes | Must be `true` | Explicit deletion confirmation. Request is rejected if `false`. |
+
+```json
+{
+  "idempotency_key": "delete-window-abc123",
+  "confirm_delete": true
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "UUID",
+  "deleted": true
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | The deleted window's identifier. |
+| `deleted` | boolean | Always `true` on success. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Validates `confirm_delete` is `true`.
+- Deletes the window and emits a governance event atomically.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- Show a confirmation dialog before calling.
+- On success, remove the window from the list and show a success toast.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Apply window deleted. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or window not found. |
+| `409` | State conflict. |
+| `422` | `confirm_delete` is `false` or missing. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `APPLY_WINDOW_NOT_FOUND` | 404 | Window does not exist. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+---
+
+## GET /{connection_id}/force-audits
+
+List force-apply audit records for a connection. Each record documents a migration that was force-applied, bypassing normal governance gates, along with the reason, risk level, and snapshot of the governance state at the time.
+
+### Frontend intent
+
+Call this route to render the force-apply audit trail in the governance compliance view. Use filters to investigate specific migrations, actors, or risk levels.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `migration_id` | UUID | No | Valid UUID | Filter to audits for a specific migration. |
+| `forced_by` | UUID | No | Valid UUID | Filter by the user who force-applied. |
+| `risk_level` | string | No | Risk level enum value | Filter by migration risk level. |
+| `created_before` | ISO 8601 datetime | No | Valid datetime | Filter to audits created before this time. |
+| `created_after` | ISO 8601 datetime | No | Valid datetime | Filter to audits created after this time. |
+| `sort_by` | string | No | `created_at` (default), `risk_level` | Sort field. |
+| `sort_direction` | string | No | `asc` or `desc` (default `desc`) | Sort order. |
+| `limit` | integer | No | 1-100, default 50 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "workspace_id": "UUID",
+      "connection_id": "UUID",
+      "migration_id": "UUID",
+      "forced_by": "UUID",
+      "reason": "Emergency hotfix for production outage",
+      "risk_level": "destructive",
+      "conflict_snapshot": {},
+      "approval_snapshot": {},
+      "backup_id": "UUID",
+      "created_at": "2026-06-28T03:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable audit record identifier. |
+| `forced_by` | UUID or null | The user who performed the force-apply. |
+| `reason` | string | The operator-provided reason for force-applying. |
+| `risk_level` | string or null | The migration's risk level at the time of force-apply. |
+| `conflict_snapshot` | object | Snapshot of active conflicts at the time of force-apply. |
+| `approval_snapshot` | object | Snapshot of approval state at the time of force-apply. |
+| `backup_id` | UUID or null | Reference to a backup taken before force-apply. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Queries force-apply audit records scoped by workspace and connection.
+- Applies optional filters and pagination.
+
+### Frontend behavior
+
+- Render audit records in a compliance table with risk level badges.
+- Link each record to the corresponding migration detail.
+- Show the reason and actor for compliance review.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Audit records returned. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection not found. |
+
+---
+
+## PATCH /{connection_id}/force-audits/{audit_id}/retention
+
+Update the retention policy for a specific force-apply audit record. Used to place or remove retention holds on audit records to prevent automatic cleanup.
+
+### Frontend intent
+
+Call this route when an admin toggles the retention hold or sets a custom retention date on a force-apply audit record in the compliance view.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `retention_hold` | boolean | Conditional | — | Set to `true` to prevent automatic cleanup. At least one of `retention_hold` or `retained_until` is required. |
+| `retained_until` | ISO 8601 datetime | Conditional | Valid datetime | Custom retention expiry. At least one of `retention_hold` or `retained_until` is required. |
+| `reason` | string | Yes | 1-1000 characters | Reason for the retention change. |
+
+```json
+{
+  "idempotency_key": "retention-hold-abc123",
+  "retention_hold": true,
+  "retained_until": null,
+  "reason": "Audit record needed for compliance review"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "UUID",
+  "retention_hold": true,
+  "retained_until": null,
+  "updated": true
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | The audit record identifier. |
+| `retention_hold` | boolean | Current retention hold state. |
+| `retained_until` | datetime or null | Custom retention expiry, if set. |
+| `updated` | boolean | Whether the update was applied. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Updates the retention state on the audit record.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, update the retention badge on the audit record.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Retention updated. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or audit record not found. |
+| `409` | State conflict. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `FORCE_AUDIT_NOT_FOUND` | 404 | Audit record does not exist. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+---
+
+## GET /{connection_id}/events
+
+List governance events for a connection. Events form a hash-chained audit log covering all governance actions (approval requests, reviews, cancellations, policy changes, force-applies, window modifications, etc.).
+
+### Frontend intent
+
+Call this route to render the governance event log. Use it for compliance auditing, debugging governance decisions, and tracking who did what and when.
+
+### Authentication
+
+Bearer token required. Requires **viewer** workspace role or above. Share-link guests with workspace access are allowed.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `migration_id` | UUID | No | Valid UUID | Filter events to a specific migration. |
+| `event_type` | string | No | 1-80 characters | Filter by event type (e.g. `approval_request_created`, `migration_applied`). |
+| `actor_id` | UUID | No | Valid UUID | Filter by the actor who triggered the event. |
+| `created_before` | ISO 8601 datetime | No | Valid datetime | Filter to events before this time. |
+| `created_after` | ISO 8601 datetime | No | Valid datetime | Filter to events after this time. |
+| `sort_by` | string | No | `created_at` (default), `event_type` | Sort field. |
+| `sort_direction` | string | No | `asc` or `desc` (default `desc`) | Sort order. |
+| `limit` | integer | No | 1-100, default 50 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "workspace_id": "UUID",
+      "connection_id": "UUID",
+      "migration_id": "UUID | null",
+      "event_type": "approval_request_created",
+      "actor_id": "UUID",
+      "payload": {},
+      "payload_hash": "sha256-hex-string (64 chars)",
+      "previous_event_hash": "sha256-hex-string (64 chars) | null",
+      "redacted_fields": [],
+      "created_at": "2026-06-28T12:00:00+00:00"
+    }
+  ],
+  "total": 42,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable event identifier. |
+| `migration_id` | UUID or null | The migration this event relates to, if applicable. |
+| `event_type` | string | Machine-readable event type. |
+| `actor_id` | UUID or null | The user who triggered the event. |
+| `payload` | object | Event-specific data. |
+| `payload_hash` | string | SHA-256 hash of the payload for tamper detection. |
+| `previous_event_hash` | string or null | Hash of the previous event in the chain. Null for the first event. |
+| `redacted_fields` | list of string | Fields that were redacted from the payload by the redaction policy. |
+
+### Backend behavior
+
+- Validates connection ownership and caller role.
+- Queries events scoped by workspace and connection.
+- Events are hash-chained: each event's `previous_event_hash` references the prior event, forming a tamper-evident log.
+
+### Frontend behavior
+
+- Render events in a timeline view with type badges and actor names.
+- Use `event_type` for filtering and grouping.
+- Show `redacted_fields` as a warning if the redaction policy has hidden information.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Events returned. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+---
+
+## PATCH /{connection_id}/events/{event_id}/retention
+
+Update the retention policy for a specific governance event. Used to place or remove retention holds on events to prevent automatic cleanup.
+
+### Frontend intent
+
+Call this route when an admin toggles the retention hold on a governance event in the event log view. Useful for preserving events that are relevant to ongoing compliance investigations.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `retention_hold` | boolean | Conditional | — | At least one of `retention_hold` or `retained_until` is required. |
+| `retained_until` | ISO 8601 datetime | Conditional | Valid datetime | At least one of `retention_hold` or `retained_until` is required. |
+| `reason` | string | Yes | 1-1000 characters | Reason for the retention change. |
+
+```json
+{
+  "idempotency_key": "event-retain-xyz789",
+  "retention_hold": true,
+  "reason": "Preserving for compliance audit"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "UUID",
+  "retention_hold": true,
+  "retained_until": null,
+  "updated": true
+}
+```
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Updates retention state on the event record.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, update the retention indicator on the event row.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Retention updated. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or event not found. |
+| `409` | State conflict. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `MIGRATION_EVENT_NOT_FOUND` | 404 | Event does not exist. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+---
+
+## GET /{connection_id}/governance-policy
+
+Get the governance policy for a connection. Returns both the directly configured policy (if any) and the effective policy after scope resolution (workspace defaults merged with connection overrides).
+
+### Frontend intent
+
+Call this route to render the governance policy settings panel. Use the `effective_policy` to determine which rules are actually in effect. Use the `policy` to show what has been explicitly configured at this scope.
+
+### Authentication
+
+Bearer token required. Requires **viewer** workspace role or above. Share-link guests with workspace access are allowed.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `environment_id` | UUID | No | Valid UUID | Narrow the scope to a specific environment. |
+| `include_effective` | boolean | No | Default `true` | Whether to include the resolved effective policy. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "requested_scope": {
+    "workspace_id": "UUID",
+    "connection_id": "UUID",
+    "environment_id": null,
+    "scope_kind": "connection"
+  },
+  "policy": {
+    "id": "UUID",
+    "workspace_id": "UUID",
+    "connection_id": "UUID",
+    "environment_id": null,
+    "scope_kind": "connection",
+    "min_approvals_by_risk": {
+      "safe": 0,
+      "normal": 1,
+      "risky": 2,
+      "destructive": 2,
+      "security_sensitive": 2
+    },
+    "review_required_risk_levels": ["risky", "destructive", "security_sensitive"],
+    "backup_required_risk_levels": ["destructive"],
+    "backup_freshness_minutes": 60,
+    "apply_window_required_risk_levels": ["risky", "destructive"],
+    "force_apply_allowed_roles": ["owner", "admin"],
+    "active_series_switch_allowed_roles": ["owner", "admin"],
+    "self_approval_allowed": false,
+    "version": 3,
+    "emergency_force_apply_allowed": true,
+    "force_apply_bypass_apply_windows": false,
+    "event_retention_days": 365,
+    "bundle_retention_days": 90,
+    "ai_advisory_retention_days": 30,
+    "sql_preview_redaction_policy": {},
+    "created_by": "UUID",
+    "created_at": "2026-06-01T12:00:00+00:00",
+    "updated_at": "2026-06-15T12:00:00+00:00"
+  },
+  "effective_policy": {
+    "...same shape as policy..."
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `requested_scope` | object | The scope that was queried: workspace, connection, and optional environment. |
+| `requested_scope.scope_kind` | string | One of: `workspace`, `connection`, `environment`, `connection_environment`. |
+| `policy` | object or null | The policy explicitly configured at this scope. Null if no policy exists at this exact scope. |
+| `effective_policy` | object or null | The resolved policy after merging scope hierarchy. Null only if `include_effective` is `false`. |
+| `min_approvals_by_risk` | object | Map of risk level to required approval count (0-10). |
+| `review_required_risk_levels` | list | Risk levels that require review before apply. |
+| `backup_required_risk_levels` | list | Risk levels that require a backup before apply. |
+| `backup_freshness_minutes` | integer or null | Maximum age (in minutes) of a valid backup. |
+| `apply_window_required_risk_levels` | list | Risk levels that must be applied within an apply window. |
+| `force_apply_allowed_roles` | list | Workspace roles allowed to force-apply. |
+| `active_series_switch_allowed_roles` | list | Workspace roles allowed to switch the active migration series. |
+| `self_approval_allowed` | boolean | Whether the approval request creator can approve their own request. |
+| `version` | integer | Optimistic concurrency version. Supply this as `expected_version` when updating. |
+| `emergency_force_apply_allowed` | boolean | Whether emergency force-apply is permitted. |
+| `force_apply_bypass_apply_windows` | boolean | Whether force-apply ignores apply window restrictions. |
+| `event_retention_days` | integer or null | How long governance events are retained. |
+| `bundle_retention_days` | integer or null | How long promotion bundles are retained. |
+| `ai_advisory_retention_days` | integer or null | How long AI advisory records are retained. |
+| `sql_preview_redaction_policy` | object | Redaction rules for SQL previews in governance responses. |
+
+### Backend behavior
+
+- Validates connection ownership and caller role.
+- Looks up the policy at the requested scope (connection, optionally narrowed by environment).
+- If `include_effective` is true, resolves the full scope hierarchy (workspace -> connection -> environment) and merges to produce the effective policy.
+
+### Frontend behavior
+
+- Use `effective_policy` for all governance gate decisions (approval requirements, window enforcement, etc.).
+- Use `policy` to populate the settings form showing what was explicitly configured.
+- Show `version` to the user and pass it back on updates for optimistic concurrency.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Policy returned. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+---
+
+## PUT /{connection_id}/governance-policy
+
+Create or update the governance policy for a connection. Uses optimistic concurrency via `expected_version` to prevent lost updates. The idempotency key and expected version together define retry and concurrency boundaries. Emits a governance event on change.
+
+### Frontend intent
+
+Call this route when an admin saves changes on the governance policy settings form. Pass the `version` from the last GET response as `expected_version`. On 409 with `OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH`, refetch the policy and prompt the user to re-apply their changes.
+
+### Authentication
+
+Bearer token required. Requires **owner** workspace role. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `expected_version` | integer | Yes | >= 1 | Must match the current policy version. |
+| `min_approvals_by_risk` | object | No | Map of risk level to int (0-10) | Approval counts per risk level. |
+| `review_required_risk_levels` | list of string | No | Max 8 entries, no duplicates | Risk levels requiring review. |
+| `backup_required_risk_levels` | list of string | No | Max 8 entries, no duplicates | Risk levels requiring backup before apply. |
+| `backup_freshness_minutes` | integer | No | 1-525600 | Maximum backup age in minutes. |
+| `apply_window_required_risk_levels` | list of string | No | Max 8 entries, no duplicates | Risk levels requiring apply windows. |
+| `force_apply_allowed_roles` | list of string | No | 1-20 entries, no blanks, no duplicates | Roles allowed to force-apply. |
+| `active_series_switch_allowed_roles` | list of string | No | 1-20 entries, no blanks, no duplicates | Roles allowed to switch active series. |
+| `self_approval_allowed` | boolean | No | — | Whether self-approval is permitted. |
+| `emergency_force_apply_allowed` | boolean | No | — | Whether emergency force-apply is permitted. |
+| `force_apply_bypass_apply_windows` | boolean | No | — | Whether force-apply bypasses window restrictions. |
+| `event_retention_days` | integer | No | 1-3650 | Governance event retention period. |
+| `bundle_retention_days` | integer | No | 1-3650 | Promotion bundle retention period. |
+| `ai_advisory_retention_days` | integer | No | 1-3650 | AI advisory retention period. |
+| `sql_preview_redaction_policy` | object | No | Max 50 rules | Redaction rules for SQL previews. |
+
+At least one policy field besides `idempotency_key` and `expected_version` must be provided.
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `environment_id` | UUID | No | Valid UUID | Narrow the scope to a specific environment. |
+
+```json
+{
+  "idempotency_key": "policy-update-abc123",
+  "expected_version": 3,
+  "min_approvals_by_risk": {
+    "safe": 0,
+    "normal": 1,
+    "risky": 2,
+    "destructive": 2,
+    "security_sensitive": 3
+  },
+  "self_approval_allowed": false
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `GovernancePolicyResponse` with incremented `version`.
+
+```json
+{
+  "id": "UUID",
+  "workspace_id": "UUID",
+  "connection_id": "UUID",
+  "environment_id": null,
+  "scope_kind": "connection",
+  "min_approvals_by_risk": { "safe": 0, "normal": 1, "risky": 2, "destructive": 2, "security_sensitive": 3 },
+  "review_required_risk_levels": ["risky", "destructive", "security_sensitive"],
+  "backup_required_risk_levels": ["destructive"],
+  "backup_freshness_minutes": 60,
+  "apply_window_required_risk_levels": ["risky", "destructive"],
+  "force_apply_allowed_roles": ["owner", "admin"],
+  "active_series_switch_allowed_roles": ["owner", "admin"],
+  "self_approval_allowed": false,
+  "version": 4,
+  "emergency_force_apply_allowed": true,
+  "force_apply_bypass_apply_windows": false,
+  "event_retention_days": 365,
+  "bundle_retention_days": 90,
+  "ai_advisory_retention_days": 30,
+  "sql_preview_redaction_policy": {},
+  "created_by": "UUID",
+  "created_at": "2026-06-01T12:00:00+00:00",
+  "updated_at": "2026-06-28T14:00:00+00:00"
+}
+```
+
+### Backend behavior
+
+- Validates connection ownership and caller has owner role.
+- Checks `expected_version` against the current policy version for optimistic concurrency.
+- Creates the policy if none exists at this scope, or updates the existing one.
+- Increments `version` on every successful update.
+- Emits a governance event recording the policy change.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, update the policy form and stored `version`.
+- On 409 with `OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH`, refetch the policy, show a diff, and prompt the user to re-apply.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Policy created or updated. |
+| `403` | Insufficient role (requires owner) or share-link guest. |
+| `404` | Connection not found. |
+| `409` | Optimistic concurrency version mismatch, or other state conflict. |
+| `422` | Validation failure (no fields to update, invalid risk levels, etc.). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH` | 409 | `expected_version` does not match the current policy version. |
+| `GOVERNANCE_POLICY_MALFORMED` | 400 | Policy fields are invalid. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks owner role. |
+
+---
+
+## GET /{connection_id}/notifications
+
+List notification outbox entries for a connection. The outbox is the durable delivery queue for governance notifications (approval requests, review completions, force-apply alerts, etc.).
+
+### Frontend intent
+
+Call this route to render a notification delivery dashboard in the admin panel. Use it to monitor delivery status, investigate failed deliveries, and manage the notification pipeline.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `status` | string | No | `pending`, `sent`, `failed`, `dead_lettered`, `cancelled` | Filter by delivery status. |
+| `migration_id` | UUID | No | Valid UUID | Filter to notifications for a specific migration. |
+| `recipient_user_id` | UUID | No | Valid UUID | Filter by recipient. |
+| `channel` | string | No | 1-40 characters | Filter by delivery channel (e.g. `email`, `in_app`). |
+| `next_attempt_before` | ISO 8601 datetime | No | Valid datetime | Filter to notifications with next attempt before this time. |
+| `sort_by` | string | No | `next_attempt_at` (default), `created_at`, `status`, `attempt_count` | Sort field. |
+| `sort_direction` | string | No | `asc` (default) or `desc` | Sort order. Default is `asc` (earliest next attempt first). |
+| `limit` | integer | No | 1-100, default 50 | Page size. |
+| `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "workspace_id": "UUID",
+      "connection_id": "UUID",
+      "migration_id": "UUID",
+      "event_id": "UUID",
+      "notification_type": "approval_request_created",
+      "recipient_user_id": "UUID",
+      "channel": "email",
+      "payload": {},
+      "status": "pending",
+      "attempt_count": 0,
+      "next_attempt_at": "2026-06-28T12:05:00+00:00",
+      "last_error": null,
+      "dispatch_token": null,
+      "dispatch_locked_until": null,
+      "claimed_at": null,
+      "created_at": "2026-06-28T12:00:00+00:00",
+      "sent_at": null
+    }
+  ],
+  "total": 12,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Stable notification identifier. |
+| `notification_type` | string | The governance event type that triggered this notification. |
+| `recipient_user_id` | UUID or null | The target user. |
+| `channel` | string | Delivery channel. |
+| `payload` | object | Notification payload (template data). |
+| `status` | string | One of: `pending`, `sent`, `failed`, `dead_lettered`, `cancelled`. |
+| `attempt_count` | integer | Number of delivery attempts. |
+| `next_attempt_at` | datetime | When the next delivery attempt is scheduled. |
+| `last_error` | string or null | Error from the last failed delivery attempt. |
+| `dispatch_token` | UUID or null | Token assigned when the notification is claimed for dispatch. |
+| `dispatch_locked_until` | datetime or null | Lock expiry for the current dispatch attempt. |
+| `claimed_at` | datetime or null | When the notification was claimed for dispatch. |
+| `sent_at` | datetime or null | When the notification was successfully delivered. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Queries the outbox scoped by workspace and connection.
+- Applies optional filters and pagination.
+
+### Frontend behavior
+
+- Render notifications in a delivery dashboard with status badges.
+- Highlight `failed` and `dead_lettered` entries for admin attention.
+- Use filters to investigate specific channels or recipients.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Notifications returned. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/notifications/dispatch
+
+Dispatch pending notifications from the outbox. Claims eligible notifications, attempts delivery, and updates their status. Returns a summary of the dispatch batch.
+
+### Frontend intent
+
+Call this route from the admin notification dashboard to trigger a manual dispatch cycle. Typically used for debugging or flushing stuck notifications. Automated dispatch runs on a background schedule.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `channel` | string | No | 1-40 characters | Dispatch only notifications for this channel. Null means all channels. |
+| `limit` | integer | No | 1-100, default 25 | Maximum notifications to dispatch in this batch. |
+| `lock_seconds` | integer | No | 30-3600, default 300 | How long to lock claimed notifications (prevents double-dispatch). |
+| `max_attempts` | integer | No | 1-20, default 5 | Maximum delivery attempts before dead-lettering. |
+
+```json
+{
+  "channel": "email",
+  "limit": 10,
+  "lock_seconds": 300,
+  "max_attempts": 5
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "dispatch_token": "UUID",
+  "claimed_count": 5,
+  "sent_count": 4,
+  "failed_count": 1,
+  "dead_lettered_count": 0,
+  "items": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `dispatch_token` | UUID | Token for this dispatch batch. |
+| `claimed_count` | integer | Number of notifications claimed for this batch. |
+| `sent_count` | integer | Number successfully delivered. |
+| `failed_count` | integer | Number that failed delivery. |
+| `dead_lettered_count` | integer | Number moved to dead-letter (exceeded max attempts). |
+| `items` | list | The notification entries processed in this batch. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Claims eligible pending notifications with a dispatch lock.
+- Attempts delivery for each claimed notification.
+- Updates status to `sent`, `failed`, or `dead_lettered` based on outcome.
+- Notifications that exceed `max_attempts` are automatically dead-lettered.
+
+### Frontend behavior
+
+- Show a loading spinner during dispatch.
+- On completion, show the dispatch summary (sent/failed/dead-lettered counts).
+- Refresh the notification list to reflect updated statuses.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Dispatch completed. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/notifications/claim
+
+Claim pending notifications for external dispatch. Returns a batch of notifications locked for delivery, along with a `dispatch_token` that must be used to mark each notification as sent or failed.
+
+### Frontend intent
+
+Call this route from an external notification worker that handles delivery outside the main application. The worker claims a batch, delivers each notification, then calls the sent/failed endpoints with the `dispatch_token`. Not typically called from the frontend UI directly.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `channel` | string | No | 1-40 characters | Claim only notifications for this channel. |
+| `limit` | integer | No | 1-100, default 25 | Maximum notifications to claim. |
+| `lock_seconds` | integer | No | 30-3600, default 300 | Lock duration. Uncompleted claims are released after this period. |
+
+```json
+{
+  "channel": "email",
+  "limit": 10,
+  "lock_seconds": 300
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "dispatch_token": "UUID",
+  "items": [],
+  "claimed_count": 5,
+  "locked_until": "2026-06-28T12:10:00+00:00"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `dispatch_token` | UUID | Use this token when calling sent/failed/retry endpoints. |
+| `items` | list | List of claimed `NotificationOutboxResponse` objects. |
+| `claimed_count` | integer | Number of notifications claimed. |
+| `locked_until` | datetime | When the lock expires. Complete dispatch before this time. |
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Claims eligible pending notifications by setting `dispatch_locked_until` and generating a `dispatch_token`.
+- Notifications remain locked until the lock expires or they are marked sent/failed.
+
+### Frontend behavior
+
+- Not typically used from frontend UI. Used by external notification workers.
+- If exposed in admin UI, show the claim batch and locked_until deadline.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Notifications claimed. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/notifications/{notification_id}/sent
+
+Mark a claimed notification as successfully delivered. Requires the `dispatch_token` from the claim/dispatch response.
+
+### Frontend intent
+
+Called by the notification delivery worker after successful delivery. Not typically called from frontend UI.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `dispatch_token` | UUID | Yes | Must match the token from claim/dispatch | Proves ownership of the dispatch lock. |
+| `sent_at` | ISO 8601 datetime | Yes | Valid datetime | When the notification was delivered. |
+
+```json
+{
+  "dispatch_token": "UUID",
+  "sent_at": "2026-06-28T12:06:00+00:00"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `NotificationOutboxResponse` with `status: "sent"`.
+
+### Backend behavior
+
+- Validates connection ownership, caller role, and dispatch token.
+- Sets the notification status to `sent` and records `sent_at`.
+
+### Frontend behavior
+
+- On success, update the notification status in the delivery dashboard.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Notification marked sent. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or notification not found. |
+| `409` | Dispatch token mismatch or notification already completed. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `NOTIFICATION_NOT_FOUND` | 404 | Notification does not exist. |
+| `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Notification dispatch token does not own this outbox row, or notification already completed. |
+
+---
+
+## POST /{connection_id}/notifications/{notification_id}/failed
+
+Mark a claimed notification as failed. Optionally schedules a retry or marks as permanently failed.
+
+### Frontend intent
+
+Called by the notification delivery worker after a failed delivery attempt. Not typically called from frontend UI.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `dispatch_token` | UUID | Yes | Must match the token from claim/dispatch | Proves ownership of the dispatch lock. |
+| `error` | string | Yes | 1-4000 characters | Error description. |
+| `next_attempt_at` | ISO 8601 datetime | No | Valid datetime | When to retry. If null and not permanently failed, uses default backoff. |
+| `permanently_failed` | boolean | No | Default `false` | Set to `true` to move directly to dead-letter. |
+
+```json
+{
+  "dispatch_token": "UUID",
+  "error": "SMTP connection refused",
+  "next_attempt_at": "2026-06-28T12:15:00+00:00",
+  "permanently_failed": false
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `NotificationOutboxResponse` with `status: "failed"` and incremented `attempt_count`.
+
+### Backend behavior
+
+- Validates connection ownership, caller role, and dispatch token.
+- Records the error and increments `attempt_count`.
+- If `permanently_failed` is true, moves the notification to `dead_lettered` status.
+- Otherwise, schedules the next attempt at `next_attempt_at`.
+
+### Frontend behavior
+
+- On success, update the notification status in the delivery dashboard.
+- Highlight permanently failed notifications for admin attention.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Failure recorded. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or notification not found. |
+| `409` | Dispatch token mismatch or notification already completed. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `NOTIFICATION_NOT_FOUND` | 404 | Notification does not exist. |
+| `NOTIFICATION_DISPATCH_PERMANENTLY_FAILED` | 409 | Notification is already permanently failed/dead-lettered. |
+| `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Notification dispatch token does not own this outbox row. |
+
+---
+
+## POST /{connection_id}/notifications/{notification_id}/retry
+
+Reset a failed notification for retry with a new next attempt time. Requires an idempotency key.
+
+### Frontend intent
+
+Call this route when an admin clicks "Retry" on a failed notification in the delivery dashboard. On success, the notification returns to `pending` status with the specified next attempt time.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `next_attempt_at` | ISO 8601 datetime | Yes | Valid datetime | When to reattempt delivery. |
+
+```json
+{
+  "idempotency_key": "retry-notif-abc123",
+  "next_attempt_at": "2026-06-28T13:00:00+00:00"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `NotificationOutboxResponse` with `status: "pending"` and new `next_attempt_at`.
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Resets the notification status to `pending` and sets the new attempt time.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, update the notification in the dashboard to show pending status.
+- Show the scheduled retry time.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Retry scheduled. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or notification not found. |
+| `409` | State conflict (e.g. notification already sent or dead-lettered). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `NOTIFICATION_NOT_FOUND` | 404 | Notification does not exist. |
+| `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Sent or cancelled notifications cannot be retried. |
+
+---
+
+## POST /{connection_id}/notifications/{notification_id}/dead-letter
+
+Move a notification to the dead-letter queue. Dead-lettered notifications are permanently removed from the active delivery pipeline and retained for audit purposes.
+
+### Frontend intent
+
+Call this route when an admin decides a notification will never be deliverable and clicks "Dead Letter" in the delivery dashboard. On success, the notification is removed from the active queue.
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `reason` | string | Yes | 1-4000 characters | Reason for dead-lettering. |
+
+```json
+{
+  "idempotency_key": "deadletter-notif-xyz789",
+  "reason": "Recipient email address is permanently invalid"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `NotificationOutboxResponse` with `status: "dead_lettered"`.
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Sets the notification status to `dead_lettered` and records the reason.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, move the notification to the dead-letter section of the dashboard.
+- Show the reason for dead-lettering.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Notification dead-lettered. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or notification not found. |
+| `409` | State conflict. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `NOTIFICATION_NOT_FOUND` | 404 | Notification does not exist. |
+
+---
+
+## POST /{connection_id}/notifications/{notification_id}/cancel
+
+Cancel a pending notification. Cancelled notifications are removed from the delivery pipeline and retained for audit purposes.
+
+### Frontend intent
+
+Call this route when an admin clicks "Cancel" on a pending notification that is no longer needed (e.g. the approval request was cancelled, making the notification irrelevant).
+
+### Authentication
+
+Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
+| `reason` | string | Yes | 1-4000 characters | Reason for cancelling. |
+
+```json
+{
+  "idempotency_key": "cancel-notif-def456",
+  "reason": "Approval request was cancelled; notification no longer needed"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `NotificationOutboxResponse` with `status: "cancelled"`.
+
+### Backend behavior
+
+- Validates connection ownership and caller has admin role.
+- Sets the notification status to `cancelled` and records the reason.
+- Idempotent by `idempotency_key`.
+
+### Frontend behavior
+
+- On success, update the notification status in the dashboard.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Notification cancelled. |
+| `403` | Insufficient role or share-link guest. |
+| `404` | Connection or notification not found. |
+| `409` | State conflict (e.g. notification already sent). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `NOTIFICATION_NOT_FOUND` | 404 | Notification does not exist. |
+| `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Sent notifications cannot be cancelled. |
+
+---
+
+## GET /environments
+
+List all promotion environments for the workspace, ordered by `promotion_order` ascending then `name` ascending.
+
+### Frontend intent
+
+Call this route to populate the environment selector in the promotion flow or to render the environments management page. The results are pre-sorted by promotion order so the frontend can render them directly without re-sorting.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**. Share-link guests with viewer-level access are allowed.
+
+### Request
+
+No request body. No query parameters.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "workspace_id": "uuid",
+      "connection_id": "uuid",
+      "name": "staging",
+      "kind": "staging",
+      "promotion_order": 1,
+      "requires_approval": true,
+      "requires_backup": false,
+      "created_by": "uuid",
+      "created_at": "2026-06-28T12:00:00+00:00",
+      "updated_at": "2026-06-28T12:00:00+00:00"
+    }
+  ],
+  "total": 1
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items` | array | List of `MigrationEnvironmentResponse` objects. |
+| `total` | integer | Total environments in the workspace. |
+| `items[].id` | UUID | Durable environment identifier. |
+| `items[].workspace_id` | UUID | Owning workspace. |
+| `items[].connection_id` | UUID | Connection this environment is bound to. |
+| `items[].name` | string | Display name. |
+| `items[].kind` | string | One of: `development`, `staging`, `production`, `custom`. |
+| `items[].promotion_order` | integer | Sort rank for the promotion pipeline. Lower is earlier. |
+| `items[].requires_approval` | boolean | Whether promotions to this environment require governance approval. |
+| `items[].requires_backup` | boolean | Whether a backup is required before promotion to this environment. |
+| `items[].created_by` | UUID or null | User who created the environment. |
+| `items[].created_at` | string or null | ISO timestamp. |
+| `items[].updated_at` | string or null | ISO timestamp. |
+
+### Backend behavior
+
+- Validates workspace context and viewer role.
+- Queries all `MigrationEnvironment` rows for the workspace.
+- Orders by `promotion_order` ascending, then `name` ascending.
+- Returns the full list with a total count.
+
+### Frontend behavior
+
+- Render environments in the order returned -- they are pre-sorted by promotion pipeline order.
+- Refresh after creating, updating, or deleting an environment.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Environments returned. |
+| `403` | Insufficient role or no workspace context. |
+
+### Error Codes
+
+Errors use the governance error envelope:
+
+```json
+{
+  "detail": {
+    "code": "INSUFFICIENT_ROLE",
+    "message": "Requires viewer role."
+  }
+}
+```
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role or is a blocked share-link guest. |
+
+---
+
+## POST /environments
+
+Create a new promotion environment bound to a specific connection.
+
+### Frontend intent
+
+Call this route from the "Add Environment" form in the promotion settings page. On 201, add the environment to the list. On 409, show the name conflict message.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Must be a valid connection in the workspace | The connection this environment is bound to. |
+| `name` | string | Yes | 1-80 characters, trimmed, must be non-empty after trim | Display name. Must be unique within the workspace. |
+| `kind` | string | No | One of: `development`, `staging`, `production`, `custom`. Defaults to `custom`. | Classification for governance rules. |
+| `promotion_order` | integer | No | 0-10000. Defaults to 0. | Sort rank in the promotion pipeline. |
+| `requires_approval` | boolean | No | Defaults to `true` | Whether promotions require governance approval. |
+| `requires_backup` | boolean | No | Defaults to `false` | Whether a backup is required before promotion. |
+
+```json
+{
+  "connection_id": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "Staging",
+  "kind": "staging",
+  "promotion_order": 1,
+  "requires_approval": true,
+  "requires_backup": false
+}
+```
+
+### Response
+
+Status: `201`
+
+Returns a single `MigrationEnvironmentResponse` object (same shape as items in the list response).
+
+```json
+{
+  "id": "uuid",
+  "workspace_id": "uuid",
+  "connection_id": "uuid",
+  "name": "Staging",
+  "kind": "staging",
+  "promotion_order": 1,
+  "requires_approval": true,
+  "requires_backup": false,
+  "created_by": "uuid",
+  "created_at": "2026-06-28T12:00:00+00:00",
+  "updated_at": "2026-06-28T12:00:00+00:00"
+}
+```
+
+### Backend behavior
+
+- Validates admin role.
+- Validates that `connection_id` exists in the workspace.
+- Creates the environment row.
+- On `IntegrityError` (duplicate name), rolls back and returns 409.
+- Refreshes and returns the created row.
+
+### Frontend behavior
+
+- On 201, add the environment to the local list and show a success banner.
+- On 409, show "Promotion environment name already exists."
+- On 404, show that the selected connection was not found.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Environment created. |
+| `403` | Insufficient role. |
+| `404` | Connection not found in the workspace. |
+| `409` | Environment name already exists. |
+| `422` | Request body validation failed. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | `connection_id` does not exist in the workspace. |
+| `PROMOTION_ENVIRONMENT_CONFLICT` | 409 | Name already exists. |
+
+---
+
+## PATCH /environments/{environment_id}
+
+Update an existing promotion environment. Partial update -- only fields included in the request body are changed.
+
+### Frontend intent
+
+Call this route from the environment settings panel when the user changes the name, kind, promotion order, or governance flags. On success, refresh the environment detail. On 409, show the conflict message.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `environment_id` | UUID | Yes | Valid UUID | The environment to update. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | No | 1-80 characters, trimmed | New display name. |
+| `kind` | string | No | One of: `development`, `staging`, `production`, `custom` | New classification. |
+| `promotion_order` | integer | No | 0-10000 | New sort rank. |
+| `requires_approval` | boolean | No | -- | Toggle approval requirement. |
+| `requires_backup` | boolean | No | -- | Toggle backup requirement. |
+
+At least one field must be provided; sending an empty body returns 422.
+
+```json
+{
+  "name": "Production",
+  "requires_backup": true
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `MigrationEnvironmentResponse`.
+
+### Backend behavior
+
+- Validates admin role.
+- Looks up the environment by ID scoped to the workspace. Returns 404 if not found.
+- Applies only the fields included in the request (`exclude_unset=True`).
+- On `IntegrityError`, rolls back and returns 409.
+- Refreshes and returns the updated row.
+
+### Frontend behavior
+
+- On 200, update the environment in the local list.
+- On 404, the environment was deleted by another user -- remove it from the UI.
+- On 409, show "Promotion environment update conflicts with an existing environment."
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Environment updated. |
+| `403` | Insufficient role. |
+| `404` | Environment not found. |
+| `409` | Name conflict with another environment. |
+| `422` | No fields provided or validation failure. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `PROMOTION_ENVIRONMENT_NOT_FOUND` | 404 | Environment does not exist in the workspace. |
+| `PROMOTION_ENVIRONMENT_CONFLICT` | 409 | Update conflicts with an existing environment. |
+
+---
+
+## POST /{source_connection_id}/series/{series_id}/promotion-runs
+
+Create a new promotion run that packages migrations from a source series for promotion to a target connection. Introspects the source schema and creates a signed, checksummed bundle export.
+
+### Frontend intent
+
+Call this route from the promotion workflow when the user selects a source series and target connection, then clicks "Start Promotion". On 201, navigate to the promotion run detail page. On 400, show the bundle error message.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `source_connection_id` | UUID | Yes | Must be a valid connection in the workspace | Source connection. |
+| `series_id` | UUID | Yes | Must be a valid series on the source connection | Source series to promote from. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `target_connection_id` | UUID | Yes | Must be a valid connection in the workspace | Target connection to promote to. |
+| `migration_ids` | array of UUIDs | No | Max 500 items | Specific migrations to include. If omitted, all eligible migrations in the series are included. |
+| `base_migration_id` | UUID | No | -- | Starting point for the promotion. Migrations after this point are included. |
+| `retention_days` | integer | No | 1-3650. Defaults to the system default. | How long the promotion bundle is retained. |
+| `source_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name on the source connection. |
+
+```json
+{
+  "target_connection_id": "550e8400-e29b-41d4-a716-446655440000",
+  "migration_ids": null,
+  "base_migration_id": null,
+  "retention_days": 90,
+  "source_schema": "public"
+}
+```
+
+### Response
+
+Status: `201`
+
+```json
+{
+  "id": "uuid",
+  "workspace_id": "uuid",
+  "source_connection_id": "uuid",
+  "target_connection_id": "uuid",
+  "source_series_id": "uuid",
+  "status": "created",
+  "bundle_checksum": "sha256:...",
+  "drift_report": {},
+  "created_by": "uuid",
+  "created_at": "2026-06-28T12:00:00+00:00",
+  "updated_at": "2026-06-28T12:00:00+00:00",
+  "items": [
+    {
+      "id": "uuid",
+      "source_migration_id": "uuid",
+      "target_migration_id": null,
+      "order_index": 0,
+      "status": "pending",
+      "created_at": "2026-06-28T12:00:00+00:00"
+    }
+  ],
+  "bundle_export_id": "uuid"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Promotion run identifier. |
+| `workspace_id` | UUID | Owning workspace. |
+| `source_connection_id` | UUID | Connection migrations are promoted from. |
+| `target_connection_id` | UUID | Connection migrations are promoted to. |
+| `source_series_id` | UUID | Series on the source connection. |
+| `status` | string | Promotion lifecycle status. |
+| `bundle_checksum` | string | SHA-256 checksum of the migration bundle. |
+| `drift_report` | object | Drift analysis results (empty until drift-check runs). |
+| `created_by` | UUID or null | Actor who initiated the promotion. |
+| `created_at` | string or null | ISO timestamp. |
+| `updated_at` | string or null | ISO timestamp. |
+| `items` | array | Ordered list of promotion items (one per migration). |
+| `bundle_export_id` | UUID or null | ID of the associated bundle export. |
+
+### Backend behavior
+
+- Validates admin role and that both source and target connections exist in the workspace.
+- Introspects the source database schema for the given `source_schema`.
+- Calls `create_promotion_run_from_series` which packages the migrations into a signed, checksummed bundle export.
+- The bundle is persisted and can be retrieved later via the bundle endpoint.
+- On bundle creation failure, returns 400 with the error.
+
+### Frontend behavior
+
+- On 201, navigate to the promotion run detail and show the drift-check step.
+- On 400, show the bundle error message to the user.
+- On 404, show that the source or target connection was not found.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Promotion run created. |
+| `400` | Bundle creation failed (invalid migrations, empty series, etc.). |
+| `403` | Insufficient role. |
+| `404` | Source or target connection not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Source or target connection not found in the workspace. |
+| `PROMOTION_BUNDLE_INVALID` | 400 | Bundle creation failed. |
+
+---
+
+## POST /promotion-runs/{promotion_run_id}/drift-check
+
+Run a drift analysis between the source bundle's expected schema and the target connection's live schema. Updates the promotion run status to `ready` or `blocked` based on drift severity.
+
+### Frontend intent
+
+Call this route after creating a promotion run, as step 2 of the promotion workflow. On success, inspect `drift_report` and `status` to decide whether to proceed with import. If `status` is `blocked`, show the drift report and prevent the user from proceeding.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `promotion_run_id` | UUID | Yes | Valid UUID | The promotion run to check. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `expected_base_schema` | object | No | -- | Override the expected base schema. If omitted, the backend resolves it from the bundle or by introspecting the source. |
+| `target_live_schema` | object | No | -- | Override the target live schema. If omitted, the backend introspects the target connection. |
+| `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name on the target connection. |
+
+```json
+{
+  "target_schema": "public"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `PromotionRunResponse` with `drift_report` populated and `status` set to `ready` or `blocked`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | `ready` if drift is acceptable, `blocked` if hard drift detected. |
+| `drift_report` | object | Full drift analysis result including status, findings, and recommendations. |
+
+### Backend behavior
+
+- Validates admin role.
+- Loads the promotion run and its bundle export.
+- If `status` is not `applying`, `applied`, or `cancelled`, transitions to `drift_checking`.
+- Resolves expected base schema: from request override, from bundle, or by introspecting the source connection.
+- Resolves target live schema: from request override or by introspecting the target connection.
+- Compares source migrations against target applied migrations and schema state.
+- Computes drift report with severity analysis.
+- Sets `status` to `blocked` if drift report status is `hard_block`, otherwise sets to `ready`.
+- Emits a `migration_promotion_drift_checked` governance event.
+
+### Frontend behavior
+
+- On `status: "ready"`, enable the "Import" step.
+- On `status: "blocked"`, show the drift report and disable import.
+- Display `drift_report` findings for manual review regardless of status.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Drift check completed. |
+| `403` | Insufficient role. |
+| `404` | Promotion run or connection not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Source or target connection not found. |
+| `PROMOTION_BUNDLE_NOT_FOUND` | 404 | Bundle export was not found for this promotion run. |
+
+---
+
+## GET /promotion-runs/{promotion_run_id}
+
+Retrieve a single promotion run by ID with its items and bundle reference.
+
+### Frontend intent
+
+Call this route to render the promotion run detail page or to poll the promotion status during an active promotion workflow.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `promotion_run_id` | UUID | Yes | Valid UUID | The promotion run to retrieve. |
+
+### Response
+
+Status: `200`
+
+Returns a `PromotionRunResponse` (same shape as the create response).
+
+### Backend behavior
+
+- Validates viewer role.
+- Loads the promotion run scoped to the workspace.
+- Loads associated promotion items and bundle export reference.
+
+### Frontend behavior
+
+- Use `status` to determine the current step in the promotion workflow.
+- Use `items` to show per-migration promotion progress.
+- Use `bundle_export_id` to link to the bundle detail.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Promotion run returned. |
+| `403` | Insufficient role. |
+| `404` | Promotion run not found in this workspace. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+
+---
+
+## POST /promotion-runs/{promotion_run_id}/import
+
+Import the promotion bundle into the target connection, creating migration records on the target side.
+
+### Frontend intent
+
+Call this route as step 3 of the promotion workflow, after drift-check passes. On success, the promotion run's items will have `target_migration_id` populated. The user can then proceed to apply.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `promotion_run_id` | UUID | Yes | Valid UUID | The promotion run to import. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `target_environment_id` | UUID | No | -- | The target environment for governance policy resolution. |
+| `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name on the target connection. |
+
+```json
+{
+  "target_environment_id": "550e8400-e29b-41d4-a716-446655440000",
+  "target_schema": "public"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `PromotionRunResponse` with items now containing `target_migration_id` values.
+
+### Backend behavior
+
+- Validates admin role.
+- Loads the promotion run and its bundle.
+- Resolves the target connection URL.
+- Determines the current target schema epoch and checksum.
+- Calls `import_migration_bundle_to_target` which creates migration records on the target connection from the bundle payload.
+- Returns the updated promotion run with imported items.
+
+### Frontend behavior
+
+- On success, show the imported migrations and enable the "Apply" step.
+- On 400, show the import error.
+- On 404, show that the target connection or bundle was not found.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Import completed. |
+| `400` | Import failed (bundle invalid, schema mismatch, etc.). |
+| `403` | Insufficient role. |
+| `404` | Promotion run, connection, or bundle not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Target connection not found. |
+| `PROMOTION_BUNDLE_NOT_FOUND` | 404 | Bundle export not found. |
+| `PROMOTION_IMPORT_INVALID` | 400 | Import failed due to bundle or schema issues. |
+
+---
+
+## POST /promotion-runs/{promotion_run_id}/apply
+
+Apply the imported promotion migrations to the target database. Executes the SQL against the target connection.
+
+### Frontend intent
+
+Call this route as the final step of the promotion workflow. On success, the promotion run transitions to `applied`. On 409, show the drift or governance block message.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `promotion_run_id` | UUID | Yes | Valid UUID | The promotion run to apply. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `current_target_schema_epoch` | integer | No | -- | Optimistic concurrency: the schema epoch the frontend last saw on the target. |
+| `current_target_schema_checksum` | string | No | 1-128 characters | Optimistic concurrency: the schema checksum the frontend last saw. |
+| `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name. |
+| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. |
+| `force_reason` | string | No | 1-2000 characters. Required when `force_apply=true`. | Stored in audit history. |
+| `confirmed` | boolean | No | Defaults to `false` | Required for destructive or security-sensitive promotions. |
+| `confirm_token` | string | No | 8-512 characters | Required for destructive or security-sensitive promotions. |
+| `backup_id` | UUID | No | -- | Required when the effective backup-before-apply policy applies. |
+| `idempotency_key` | string | No | 8-160 characters | Prevents duplicate apply on retry. |
+
+```json
+{
+  "target_schema": "public",
+  "force_apply": false,
+  "confirmed": true
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `PromotionRunResponse` with `status` reflecting the apply outcome.
+
+### Backend behavior
+
+- Validates admin role.
+- Resolves the current target schema epoch and checksum (from request or by introspection).
+- Opens a PostgreSQL connection to the target database.
+- Calls `apply_promotion_run` which executes each migration SQL in order against the target.
+- On drift staleness, returns 409 with `PROMOTION_DRIFT_STALE`.
+- On governance block, returns the governance block response.
+- Closes the PostgreSQL connection in the `finally` block.
+
+### Frontend behavior
+
+- On success, show a "Promotion applied" banner and refresh the promotion run detail.
+- On 409 with `PROMOTION_DRIFT_STALE`, re-run drift-check before retrying.
+- On governance block, show the block reason and next actions.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Promotion applied. |
+| `403` | Insufficient role. |
+| `404` | Promotion run or connection not found. |
+| `409` | Drift detected since last check, or governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `PROMOTION_DRIFT_STALE` | 409 | Target schema changed since last drift-check. |
+| `CONNECTION_NOT_FOUND` | 404 | Target connection not found. |
+
+---
+
+## POST /promotion-runs/{promotion_run_id}/cancel
+
+Cancel an active promotion run. Prevents any further apply operations on this run.
+
+### Frontend intent
+
+Call this route when the user clicks "Cancel Promotion" on an in-progress promotion run. On success, refresh the promotion run detail to show the cancelled state.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `promotion_run_id` | UUID | Yes | Valid UUID | The promotion run to cancel. |
+
+No request body.
+
+### Response
+
+Status: `200`
+
+Returns the updated `PromotionRunResponse` with `status: "cancelled"`.
+
+### Backend behavior
+
+- Validates admin role.
+- Calls `cancel_promotion_run` which transitions the run to `cancelled` status.
+- Cancellation is blocked if the run is in certain terminal states (returns governance block).
+
+### Frontend behavior
+
+- On success, update the promotion run status to `cancelled` and disable further actions.
+- On governance block, show the block reason.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Promotion run cancelled. |
+| `403` | Insufficient role. |
+| `404` | Promotion run not found. |
+| `409` | Cancellation blocked (run already applied or in a non-cancellable state). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+---
+
+## GET /promotion-runs/{promotion_run_id}/bundle
+
+Retrieve the signed migration bundle associated with a promotion run. Includes the full bundle payload, checksum, signature, and redaction summary.
+
+### Frontend intent
+
+Call this route to inspect the promotion bundle contents, verify the checksum, or display the bundle for manual review before applying.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `promotion_run_id` | UUID | Yes | Valid UUID | The promotion run whose bundle to retrieve. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "export_id": "uuid",
+  "bundle_checksum": "sha256:...",
+  "signature": "string | null",
+  "expires_at": "2026-09-28T12:00:00+00:00",
+  "encryption_key_id": "string | null",
+  "redaction_summary": {},
+  "bundle": {
+    "migrations": [],
+    "metadata": {}
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `export_id` | UUID | Bundle export identifier. |
+| `bundle_checksum` | string | SHA-256 checksum of the bundle contents. |
+| `signature` | string or null | Cryptographic signature if signing is enabled. |
+| `expires_at` | string or null | ISO timestamp when the bundle expires. |
+| `encryption_key_id` | string or null | Key identifier if bundle encryption is enabled. |
+| `redaction_summary` | object | Summary of any credential redactions applied to the bundle. |
+| `bundle` | object | Full migration bundle payload including migrations and metadata. |
+
+### Backend behavior
+
+- Validates viewer role.
+- Loads the promotion run scoped to the workspace.
+- Loads the bundle export and its payload.
+- Returns 404 if no bundle export exists for this run.
+
+### Frontend behavior
+
+- Display the bundle contents for review.
+- Use `bundle_checksum` to verify integrity.
+- If `expires_at` is in the past, warn the user that the bundle has expired.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Bundle returned. |
+| `403` | Insufficient role. |
+| `404` | Promotion run or bundle not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `PROMOTION_BUNDLE_NOT_FOUND` | 404 | No bundle export exists for this promotion run. |
+
+---
+
+## GET /{connection_id}/series
+
+List all migration series for a connection with filtering, sorting, and pagination. Series are enriched with governance summaries for each child migration.
+
+### Frontend intent
+
+Call this route to render the migration series list page. Use query parameters to filter by status or active flag, and to sort and paginate.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `status` | string | No | One of: `active`, `archived`, `merged`, `abandoned` | Filter by series status. |
+| `is_active` | boolean | No | -- | Filter by whether the series is the currently active series. |
+| `sort_by` | string | No | One of: `created_at`, `updated_at`, `name`, `status`, `last_activity_at`, `pending_count`. Defaults to `created_at`. | Sort field. |
+| `sort_direction` | string | No | `asc` or `desc`. Defaults to `asc`. | Sort direction. |
+| `limit` | integer | No | 1-100. Defaults to 50. | Maximum items per page. |
+| `offset` | integer | No | >= 0. Defaults to 0. | Number of items to skip. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "workspace_id": "uuid",
+      "connection_id": "uuid",
+      "name": "feature-auth",
+      "description": "Auth table migrations",
+      "status": "active",
+      "base_migration_id": "uuid | null",
+      "created_by": "uuid | null",
+      "created_at": "2026-06-28T12:00:00+00:00",
+      "updated_at": "2026-06-28T12:00:00+00:00",
+      "archived_at": null,
+      "merged_at": null,
+      "retention_hold": false,
+      "is_active": true,
+      "retention_policy_state": {},
+      "deletion_policy_state": {},
+      "pending_count": 3,
+      "applied_count": 5,
+      "failed_count": 0,
+      "head_migration": null,
+      "tail_migration": null,
+      "conflict_summary": {},
+      "approval_summary": {},
+      "last_activity_at": "2026-06-28T12:00:00+00:00",
+      "migrations": []
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items` | array | List of `MigrationSeriesResponse` objects. |
+| `total` | integer | Total matching series after filtering. |
+| `limit` | integer | Applied limit. |
+| `offset` | integer | Applied offset. |
+| `items[].id` | UUID | Series identifier. |
+| `items[].status` | string | One of: `active`, `archived`, `merged`, `abandoned`. |
+| `items[].is_active` | boolean | Whether this is the currently active series for the connection. |
+| `items[].pending_count` | integer | Number of pending (unapplied) migrations in this series. |
+| `items[].applied_count` | integer | Number of applied migrations. |
+| `items[].failed_count` | integer | Number of failed migrations. |
+| `items[].head_migration` | object or null | The most recent migration in the series. |
+| `items[].tail_migration` | object or null | The earliest migration in the series. |
+| `items[].conflict_summary` | object | Aggregated conflict data across the series. |
+| `items[].approval_summary` | object | Aggregated governance approval data. |
+| `items[].retention_hold` | boolean | Whether retention hold prevents automatic cleanup. |
+| `items[].migrations` | array | Child migration rows with governance enrichment. |
+
+### Backend behavior
+
+- Validates viewer role and connection ownership.
+- Loads all series for the connection from the service layer.
+- Enriches each series' child migrations with governance summaries (approval status, apply window status, backup requirements, force-apply state).
+- Applies status and `is_active` filters in-memory.
+- Sorts by the requested field and direction.
+- Applies offset/limit pagination.
+
+### Frontend behavior
+
+- Use `total`, `limit`, and `offset` for pagination controls.
+- Use `is_active` to highlight the currently active series.
+- Use `pending_count` to show migration backlog per series.
+- Refresh after creating, archiving, activating, or merging a series.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series list returned. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection does not exist in the workspace. |
+
+---
+
+## GET /{connection_id}/series/tree
+
+Get the full series tree for a connection. Returns the same data as the list endpoint but adds the `active_series_id` and a `contract` field for explicit typing.
+
+### Frontend intent
+
+Call this route to render the series tree visualization. The `active_series_id` field lets the frontend highlight the active branch without scanning the list.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Query parameters: same as `GET /{connection_id}/series`. Default `limit` is 100 instead of 50.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [],
+  "total": 0,
+  "limit": 100,
+  "offset": 0,
+  "active_series_id": "uuid | null",
+  "contract": "migration_series_tree.v1"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `active_series_id` | UUID or null | The ID of the currently active series, or null if none is active. |
+| `contract` | string | Always `"migration_series_tree.v1"`. Use for response type discrimination. |
+
+All other fields are identical to the list response.
+
+### Backend behavior
+
+- Same as the list endpoint.
+- Additionally scans the returned items to find the active series ID.
+
+### Frontend behavior
+
+- Use `active_series_id` to highlight the active branch in the tree.
+- Use `contract` for type-safe response handling.
+
+### Status Codes
+
+Same as `GET /{connection_id}/series`.
+
+### Error Codes
+
+Same as `GET /{connection_id}/series`.
+
+---
+
+## POST /{connection_id}/series
+
+Create a new migration series (branch). Does not switch the active series unless `activate=true`.
+
+### Frontend intent
+
+Call this route from the "New Branch" form. On 201, add the series to the list. If `activate=true` was set, also update the active series indicator. On 409, show the governance block message.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | Yes | 1-120 characters, trimmed, must be non-empty after trim | Display name for the series. |
+| `description` | string | No | Max 4000 characters, trimmed | Optional description. |
+| `base_migration_id` | UUID | No | -- | The migration to branch from. If omitted, branches from the series head. |
+| `copy_pending_changes` | boolean | No | Defaults to `false` | If true, copies pending migrations from the current active series into the new series. |
+| `activate` | boolean | No | Defaults to `false` | If true, immediately makes this the active series. |
+| `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate creation on retry. |
+
+```json
+{
+  "name": "feature-auth",
+  "description": "Auth system migrations",
+  "base_migration_id": null,
+  "copy_pending_changes": false,
+  "activate": true
+}
+```
+
+### Response
+
+Status: `201`
+
+Returns a `MigrationSeriesResponse` object.
+
+### Backend behavior
+
+- Validates editor role and connection ownership.
+- Creates the series via the service layer, which handles idempotency, base migration resolution, pending change copying, and optional activation.
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns the governance block response.
+- On `ValueError`, returns 400 with the validation error.
+
+### Frontend behavior
+
+- On 201, add the series to the list.
+- If `activate` was true, update the active series indicator in the UI.
+- On 409, show the governance block message.
+- On 400, show the validation error message.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Series created. |
+| `400` | Validation failure (invalid name, duplicate, etc.). |
+| `403` | Insufficient role. |
+| `404` | Connection or base migration not found. |
+| `409` | Governance block (e.g., series name conflict). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks editor role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection does not exist in the workspace. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Validation failure in the request. |
+
+---
+
+## GET /{connection_id}/series/{series_id}
+
+Get a single migration series by ID, enriched with governance summaries for its child migrations.
+
+### Frontend intent
+
+Call this route to render the series detail page.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `series_id` | UUID | Yes | Valid UUID | The series to retrieve. |
+
+### Response
+
+Status: `200`
+
+Returns a `MigrationSeriesResponse` object (same shape as items in the list response), enriched with governance summaries.
+
+### Backend behavior
+
+- Validates viewer role and connection ownership.
+- Loads the series from the service layer.
+- Enriches with governance summaries for child migrations.
+
+### Frontend behavior
+
+- Render the full series detail including migration list, governance status, and conflict summary.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series returned. |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+
+---
+
+## PATCH /{connection_id}/series/{series_id}
+
+Update a migration series' name, description, or retention hold. Partial update.
+
+### Frontend intent
+
+Call this route from the series settings panel when the user renames a series, edits the description, or toggles retention hold. On success, refresh the series detail.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | No | 1-120 characters, trimmed | New display name. |
+| `description` | string | No | Max 4000 characters, trimmed | New description. |
+| `retention_hold` | boolean | No | -- | Toggle retention hold to prevent automatic cleanup. |
+| `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate update on retry. |
+
+At least one of `name`, `description`, or `retention_hold` must be provided; sending none returns 422.
+
+```json
+{
+  "name": "feature-auth-v2",
+  "retention_hold": true
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `MigrationSeriesResponse`.
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Calls the service layer which handles name uniqueness, idempotency, and update application.
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns the governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- On 200, update the series in the local list.
+- On 400, show the validation error.
+- On 409, show the governance block message.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series updated. |
+| `400` | Validation failure. |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | No fields provided or name validation failed. |
+
+---
+
+## POST /{connection_id}/series/{series_id}/activate
+
+Activate a migration series, making it the current working branch. Deactivates the previously active series.
+
+### Frontend intent
+
+Call this route when the user clicks "Activate" on a series. On success, update the active series indicator and refresh the series list.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `series_id` | UUID | Yes | Valid UUID | The series to activate. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | No | 8-128 characters | Prevents duplicate activation on retry. |
+
+No request body.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "previous_series": null,
+  "new_series": {},
+  "pending_count": 3,
+  "warnings": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `previous_series` | object or null | The previously active series, or null if none was active. `MigrationSeriesResponse` shape. |
+| `new_series` | object | The newly activated series. `MigrationSeriesResponse` shape. |
+| `pending_count` | integer | Number of pending migrations in the newly activated series. |
+| `warnings` | array of strings | Any warnings about the activation (e.g., pending conflicts). |
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Calls `activate_migration_series` which deactivates the current active series and activates the requested one.
+- Returns both the previous and new series for the frontend to update state atomically.
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns the governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- On success, update the active series indicator.
+- If `previous_series` is not null, update its state to show it is no longer active.
+- Show any warnings to the user.
+- Refresh the migration timeline to show the new active series' migrations.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series activated. |
+| `400` | Series cannot be activated (already active, invalid state). |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Series is in an invalid state for activation. |
+
+---
+
+## POST /{connection_id}/series/{series_id}/archive
+
+Archive a migration series. Archived series are hidden from the default list view and are subject to retention policy cleanup.
+
+### Frontend intent
+
+Call this route when the user clicks "Archive" on a series. On success, remove the series from the active list or update its status indicator.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `series_id` | UUID | Yes | Valid UUID | The series to archive. |
+
+Body (optional): `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate archive on retry. |
+
+### Response
+
+Status: `200`
+
+Returns the updated `MigrationSeriesResponse` with `status: "archived"` and `archived_at` populated.
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Calls `archive_migration_series` which transitions the series to `archived` status and sets `archived_at`.
+- Cannot archive the currently active series (returns governance block).
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- On success, update the series status to `archived`.
+- Remove from the default (unfiltered) series list or show with an "Archived" badge.
+- On 409, show the block reason (e.g., "Cannot archive the active series").
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series archived. |
+| `400` | Series cannot be archived (invalid state transition). |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block (e.g., series is active). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Invalid state transition. |
+
+---
+
+## POST /{connection_id}/series/{series_id}/restore
+
+Restore an archived migration series back to active status.
+
+### Frontend intent
+
+Call this route when the user clicks "Restore" on an archived series. On success, the series reappears in the default list.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `series_id` | UUID | Yes | Valid UUID | The series to restore. |
+
+Body (optional): `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate restore on retry. |
+
+### Response
+
+Status: `200`
+
+Returns the updated `MigrationSeriesResponse` with `status` restored to its pre-archive value.
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Calls `restore_migration_series` which transitions the series out of `archived` status.
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- On success, update the series status and add it back to the default list.
+- On 400, show the validation error (e.g., series is not archived).
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series restored. |
+| `400` | Series is not in an archivable state. |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Series is not archived. |
+
+---
+
+## GET /{connection_id}/series/{source_series_id}/compare/{target_series_id}
+
+Compare two migration series to find common ancestors, divergent migrations, affected object overlaps, and merge readiness.
+
+### Frontend intent
+
+Call this route before rebasing or merging to show the user a diff between two series. Display the comparison results in a merge preview panel.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection both series belong to. |
+| `source_series_id` | UUID | Yes | Valid UUID | The source series (the one being rebased or merged). |
+| `target_series_id` | UUID | Yes | Valid UUID | The target series (the destination). |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "source_series_id": "uuid",
+  "target_series_id": "uuid",
+  "common_ancestor": null,
+  "common_ancestor_status": "none",
+  "migrations_only_in_source": [],
+  "migrations_only_in_target": [],
+  "affected_object_overlap": [],
+  "sql_checksum_overlap": [],
+  "conflict_severity_summary": {},
+  "projected_validation": {},
+  "projection_uncertainty": {},
+  "merge_status": "clean",
+  "warnings": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `source_series_id` | UUID | The source series. |
+| `target_series_id` | UUID | The target series. |
+| `common_ancestor` | object or null | The most recent common migration, or null if none exists. |
+| `common_ancestor_status` | string | Status of the common ancestor search. |
+| `migrations_only_in_source` | array | Migrations in the source but not the target. |
+| `migrations_only_in_target` | array | Migrations in the target but not the source. |
+| `affected_object_overlap` | array | Database objects touched by both series. Indicates potential conflicts. |
+| `sql_checksum_overlap` | array | Migrations with identical SQL checksums across both series (duplicates). |
+| `conflict_severity_summary` | object | Aggregated conflict severity across the comparison. |
+| `projected_validation` | object | Schema projection validation results. |
+| `projection_uncertainty` | object | SQL statements that could not be projected. |
+| `merge_status` | string | Overall merge readiness: `clean`, `conflicts`, or `blocked`. |
+| `warnings` | array of strings | Human-readable warnings about the comparison. |
+
+### Backend behavior
+
+- Validates viewer role and connection ownership.
+- Calls `compare_migration_series` which performs lineage analysis, object overlap detection, and schema projection validation.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- Show `merge_status` as a badge: green for `clean`, amber for `conflicts`, red for `blocked`.
+- Show `affected_object_overlap` as a list of potentially conflicting database objects.
+- Show `migrations_only_in_source` and `migrations_only_in_target` as the divergent migration lists.
+- If `merge_status` is `clean`, enable the merge/rebase buttons.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Comparison returned. |
+| `400` | Validation failure (same series, invalid IDs). |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Invalid comparison request. |
+
+---
+
+## POST /{connection_id}/series/{source_series_id}/rebase
+
+Rebase a source series onto a target series. Moves the source series' pending migrations to follow the target series' head (or a specific target migration).
+
+### Frontend intent
+
+Call this route from the merge preview panel when the user chooses "Rebase". On success, refresh both series to show the updated lineage.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `source_series_id` | UUID | Yes | Valid UUID | The series to rebase. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `target_series_id` | UUID | Yes | -- | The series to rebase onto. |
+| `target_migration_id` | UUID | No | -- | Specific migration in the target series to rebase after. If omitted, rebases onto the target series head. |
+| `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate rebase on retry. |
+
+```json
+{
+  "target_series_id": "550e8400-e29b-41d4-a716-446655440000",
+  "target_migration_id": null
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "source_series": {},
+  "target_series": {},
+  "comparison": {},
+  "moved_migration_ids": ["uuid"],
+  "squashed_migration_id": null,
+  "warnings": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `source_series` | object | Updated source series. `MigrationSeriesResponse` shape. |
+| `target_series` | object | Updated target series. `MigrationSeriesResponse` shape. |
+| `comparison` | object | Post-operation comparison. `MigrationSeriesCompareResponse` shape. |
+| `moved_migration_ids` | array of UUIDs | IDs of migrations that were moved during the rebase. |
+| `squashed_migration_id` | UUID or null | Always null for rebase operations. |
+| `warnings` | array of strings | Warnings about the rebase operation. |
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Calls `rebase_migration_series` which re-parents pending migrations from the source series onto the target.
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- On success, refresh both the source and target series.
+- Show `moved_migration_ids` count as a confirmation message.
+- Show any warnings to the user.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Rebase completed. |
+| `400` | Validation failure (same series, no pending migrations, etc.). |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Invalid rebase request. |
+
+---
+
+## POST /{connection_id}/series/{source_series_id}/merge
+
+Merge a source series into a target series. Supports `move` mode (re-parent migrations) and `squash` mode (combine into a single migration).
+
+### Frontend intent
+
+Call this route from the merge preview panel when the user chooses "Merge". On success, refresh both series and the migration timeline.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `source_series_id` | UUID | Yes | Valid UUID | The series to merge from. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `target_series_id` | UUID | Yes | -- | The series to merge into. |
+| `mode` | string | No | `move` or `squash`. Defaults to `move`. | `move` re-parents migrations individually. `squash` combines all source migrations into a single migration. |
+| `squash_label` | string | No | 1-255 characters, trimmed | Label for the squashed migration. Only used in `squash` mode. |
+| `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate merge on retry. |
+
+```json
+{
+  "target_series_id": "550e8400-e29b-41d4-a716-446655440000",
+  "mode": "move"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns a `MigrationSeriesOperationResponse` (same shape as the rebase response). In squash mode, `squashed_migration_id` is populated instead of `moved_migration_ids`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `squashed_migration_id` | UUID or null | ID of the squashed migration, if `squash` mode was used. |
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Rejects unknown `mode` values (request body uses `extra="forbid"`).
+- Calls `merge_migration_series` which either moves or squashes migrations from source to target.
+- In `squash` mode, creates a new migration combining all source SQL and supersedes the originals.
+- On `PermissionError`, returns 403.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- On success, refresh both series and the migration timeline.
+- In `squash` mode, show the new squashed migration.
+- In `move` mode, show the count of moved migrations.
+- Show any warnings to the user.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Merge completed. |
+| `400` | Validation failure (same series, invalid mode, etc.). |
+| `403` | Insufficient role. |
+| `404` | Connection or series not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Invalid merge request. |
+
+---
+
+## POST /{connection_id}/series/{series_id}/simulate
+
+Simulate applying all pending migrations in a series against the current live schema without mutating the target database. Returns projected schema state, validation results, and confidence metrics.
+
+### Frontend intent
+
+Call this route from the series detail page when the user clicks "Simulate" or "Preview". Use the result to show what the database schema would look like after all pending migrations are applied, and to surface any projected issues before real apply.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `series_id` | UUID | Yes | Valid UUID | The series to simulate. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | 1-63 characters. Defaults to `public`. | Target PostgreSQL schema. |
+| `target_kind` | string | No | One of: `schema`, `table`, `column`, `index`, `enum_type`, `extension`. | Filter projection to a specific object kind. |
+| `table_name` | string | No | 1-255 characters | Filter projection to a specific table. |
+| `object_name` | string | No | 1-255 characters | Filter projection to a specific named object. |
+
+```json
+{
+  "schema_name": "public",
+  "target_kind": "table",
+  "table_name": "users"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "contract": "migration_series_simulation.v1",
+  "live_state": {
+    "base_schema_epoch": 5
+  },
+  "pending_projected_state": {},
+  "source_mappings": [],
+  "unsupported_sql_fragments": [],
+  "warnings": [],
+  "simulation_errors": [],
+  "validation_summary": {},
+  "dependency_graph": {},
+  "projection_complete": true,
+  "projection_confidence": "full",
+  "projection_completeness": {},
+  "unsupported_or_uncertain_state": false,
+  "base_schema_epoch_used": 5,
+  "pending_head_migration_used": null,
+  "projected_schema_epoch_marker": 6,
+  "ordered_migrations_included": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contract` | string | Always `"migration_series_simulation.v1"`. |
+| `live_state.base_schema_epoch` | integer | The schema epoch the simulation started from. |
+| `pending_projected_state` | object | The projected schema after all migrations are applied. |
+| `source_mappings` | array | Mapping of projected objects to their source migrations. |
+| `unsupported_sql_fragments` | array | SQL statements that could not be projected. |
+| `warnings` | array | Simulation warnings. |
+| `simulation_errors` | array | Errors encountered during simulation. |
+| `validation_summary` | object | Summary of validation checks. |
+| `dependency_graph` | object | Object dependency graph across migrations. |
+| `projection_complete` | boolean | Whether all SQL was fully projected. |
+| `projection_confidence` | string | `full`, `partial`, or `low`. |
+| `projection_completeness` | object | Detailed completeness breakdown. |
+| `unsupported_or_uncertain_state` | boolean | True if any SQL could not be projected. |
+| `base_schema_epoch_used` | integer | The schema epoch used as the simulation base. |
+| `projected_schema_epoch_marker` | integer | The schema epoch marker after simulation. |
+| `ordered_migrations_included` | array | The migrations included in the simulation, in order. |
+
+### Backend behavior
+
+- Validates viewer role and connection ownership.
+- Introspects the live database schema.
+- Loads the current schema epoch metadata.
+- Runs the `ProjectedSchemaService.simulate()` engine which parses each pending migration's SQL, builds a projected schema, and validates constraints.
+- Records an observability event (`simulation_complete` or `simulation_partial`).
+- On simulation failure, records a `simulation_failed` observability event and re-raises.
+
+### Frontend behavior
+
+- Show `projection_confidence` as a badge: green for `full`, amber for `partial`, red for `low`.
+- Show `unsupported_sql_fragments` as warnings if present.
+- Show `simulation_errors` as errors.
+- Use `pending_projected_state` to render a "projected schema" view.
+- Use `projection_complete` to decide whether to show a "simulation incomplete" warning.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Simulation completed. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+| `500` | Simulation engine failure. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+
+---
+
+## GET /{connection_id}/admin/diagnostics
+
+Run read-only rollout diagnostics for a connection. Returns a comprehensive health check of the migration system covering series integrity, governance configuration, pending migration state, and backfill safety.
+
+### Frontend intent
+
+Call this route from the admin diagnostics panel. Show the diagnostic report with pass/warning status for each check. This is an admin-only read-only view.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection to diagnose. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "contract": "migration_rollout_diagnostics.v1",
+  "workspace_id": "uuid",
+  "connection_id": "uuid",
+  "generated_at": "2026-06-28T12:00:00+00:00",
+  "status": "pass",
+  "total_findings": 0,
+  "checks": {},
+  "backfill_safety": {}
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contract` | string | Always `"migration_rollout_diagnostics.v1"`. |
+| `workspace_id` | UUID | Workspace scoping. |
+| `connection_id` | UUID or null | Connection scoping. |
+| `generated_at` | string | ISO timestamp of when the diagnostics were generated. |
+| `status` | string | `pass` or `warning`. Overall diagnostic status. |
+| `total_findings` | integer | Total number of findings across all checks. |
+| `checks` | object | Per-check diagnostic results. |
+| `backfill_safety` | object | Backfill safety analysis results. |
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Calls `collect_migration_rollout_diagnostics` which runs a suite of diagnostic checks.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- Show `status` as a green/amber badge.
+- Expand `checks` into individual diagnostic cards.
+- Show `total_findings` as a summary count.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Diagnostics returned. |
+| `400` | Diagnostics collection failed. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Diagnostics request failed validation. |
+
+---
+
+## GET /{connection_id}/{migration_id}/conflict-diff
+
+Get a detailed conflict diff for a specific migration, showing the before/after state of affected objects, incoming vs. pending projections, and recommended resolution actions.
+
+### Frontend intent
+
+Call this route from the conflict resolution panel to show a rich visual diff of what the migration changes and how it conflicts with other pending changes. Use the recommended actions to populate resolution option buttons.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `migration_id` | UUID | Yes | Valid UUID | The migration with conflicts. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "contract": "migration_conflict_diff.v1",
+  "migration_id": "uuid",
+  "connection_id": "uuid",
+  "series_id": "uuid",
+  "projection_complete": true,
+  "unsupported_sql_fragments": [],
+  "before_live_object_summary": {},
+  "incoming_projected_object_summary": {},
+  "pending_projected_object_summary": {},
+  "final_projected_object_if_applied_in_current_order": {},
+  "conflicts_by_object": [],
+  "sql_preview": {},
+  "recommended_actions": [
+    {"code": "accept", "label": "Accept and apply in current order"}
+  ]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contract` | string | Always `"migration_conflict_diff.v1"`. |
+| `migration_id` | UUID | The migration being analyzed. |
+| `connection_id` | UUID | The connection. |
+| `series_id` | UUID | The series this migration belongs to. |
+| `projection_complete` | boolean | Whether all SQL was fully projected. |
+| `unsupported_sql_fragments` | array | SQL fragments that could not be analyzed. |
+| `before_live_object_summary` | any | Current live state of affected objects. |
+| `incoming_projected_object_summary` | object | What this migration would produce. |
+| `pending_projected_object_summary` | object | What other pending migrations would produce. |
+| `final_projected_object_if_applied_in_current_order` | object | Final state if all pending migrations are applied in current order. |
+| `conflicts_by_object` | array | Per-object conflict details. |
+| `sql_preview` | object | SQL preview with optional redaction per governance policy. |
+| `recommended_actions` | array | Suggested resolution actions with `code` and `label`. |
+
+### Backend behavior
+
+- Validates viewer role and connection ownership.
+- Introspects the live database schema.
+- Loads current schema epoch metadata.
+- Resolves the effective governance policy for SQL preview redaction.
+- Calls `build_conflict_diff` which runs the projection engine and compares incoming vs. pending state.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- Use `conflicts_by_object` to render per-object conflict cards.
+- Use `before_live_object_summary` and `incoming_projected_object_summary` for a before/after diff view.
+- Use `recommended_actions` to populate resolution action buttons.
+- If `projection_complete` is false, show a warning that the analysis is partial.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Conflict diff returned. |
+| `400` | Migration not found or not conflicted. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Migration not found or invalid request. |
+
+---
+
+## POST /{connection_id}/{migration_id}/explain-conflicts
+
+Request an AI-generated explanation of the migration's conflicts. Uses the AI provider to analyze the conflict diff and produce an advisory with safety assessment.
+
+### Frontend intent
+
+Call this route from the conflict resolution panel when the user clicks "Explain with AI". Show the advisory text and safety assessment to help the user understand what the conflicts mean and how to resolve them.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**. AI quota must be available for the user's tier.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `migration_id` | UUID | Yes | Valid UUID | The migration to explain. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `use_thinking_model` | boolean | No | Defaults to `false` | Use the extended-thinking AI model for deeper analysis. |
+
+```json
+{
+  "use_thinking_model": false
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "contract": "migration_conflict_ai_explanation.v1",
+  "migration_id": "uuid",
+  "connection_id": "uuid",
+  "advisory": {
+    "summary": "string",
+    "explanation": "string",
+    "recommended_resolution": "string"
+  },
+  "safety": {
+    "risk_level": "string",
+    "concerns": []
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contract` | string | Always `"migration_conflict_ai_explanation.v1"`. |
+| `migration_id` | UUID | The migration analyzed. |
+| `connection_id` | UUID | The connection. |
+| `advisory` | object | AI-generated advisory with summary, explanation, and resolution recommendation. |
+| `safety` | object | AI safety assessment with risk level and concerns. |
+
+### Backend behavior
+
+- Validates editor role and connection ownership.
+- Calls `explain_conflicts_with_ai` which builds the conflict context and sends it to the AI provider.
+- Passes the user's tier for quota enforcement.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400.
+- On AI quota exhaustion, returns 429.
+- On AI quota service unavailability, returns 503.
+- On AI feature disabled, returns 503.
+- On AI context too large, returns 413.
+- On AI provider error, returns 502.
+
+### Frontend behavior
+
+- Show a loading spinner while the AI processes.
+- On success, display `advisory.summary` prominently and `advisory.explanation` in an expandable section.
+- Show `safety.risk_level` as a colored badge.
+- Show `safety.concerns` as a warning list.
+- On 429, show "AI quota exceeded" and suggest trying later.
+- On 503, show "AI temporarily unavailable."
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Explanation generated. |
+| `400` | Migration not found or not conflicted. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+| `409` | Governance block. |
+| `413` | AI context payload too large. |
+| `429` | AI quota exhausted. |
+| `502` | AI provider error. |
+| `503` | AI quota service unavailable or AI features disabled. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks editor role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Migration not found or invalid. |
+
+---
+
+## POST /{connection_id}/{migration_id}/split
+
+Split a single migration into multiple smaller migrations by partitioning its SQL statements into groups. The original migration is superseded by the new migrations.
+
+### Frontend intent
+
+Call this route from the migration detail page when the user wants to break a large migration into smaller, independently reviewable pieces. Show the resulting migrations after split.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `migration_id` | UUID | Yes | Valid UUID | The migration to split. |
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `groups` | array | Yes | 2-100 groups, each with `label` and `statement_indexes` | Defines how to partition the SQL statements. |
+| `groups[].label` | string | Yes | 1-255 characters | Label for the resulting migration. |
+| `groups[].statement_indexes` | array of integers | Yes | 1-500 items, non-negative, unique within a group | Zero-based indexes of SQL statements to include in this group. |
+| `idempotency_key` | string | No | 8-160 characters | Prevents duplicate split on retry. |
+| `comment` | string | No | 1-2000 characters | Audit comment for the split operation. |
+
+```json
+{
+  "groups": [
+    {
+      "label": "create-users-table",
+      "statement_indexes": [0, 1]
+    },
+    {
+      "label": "create-roles-table",
+      "statement_indexes": [2, 3, 4]
+    }
+  ],
+  "comment": "Splitting for independent review"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "contract": "migration_split.v1",
+  "original_migration_id": "uuid",
+  "superseded_by_migration_ids": ["uuid", "uuid"],
+  "migrations": [],
+  "idempotent_replay": false
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contract` | string | Always `"migration_split.v1"`. |
+| `original_migration_id` | UUID | The migration that was split. |
+| `superseded_by_migration_ids` | array of UUIDs | IDs of the new migrations that replaced the original. |
+| `migrations` | array | Full `MigrationResponse` objects for the new migrations. |
+| `idempotent_replay` | boolean | True if this was a replay of a previous split with the same idempotency key. |
+
+### Backend behavior
+
+- Validates editor role and connection ownership.
+- Calls `split_migration` which parses the original SQL into statements, partitions them by group, creates new migration records for each group, and marks the original as superseded.
+- Supports idempotent replay via `idempotency_key`.
+- On `MigrationApplyBlocked`, returns governance block response.
+- On `ValueError`, returns 400 (e.g., invalid statement indexes, migration already applied).
+
+### Frontend behavior
+
+- On success, remove the original migration from the list and add the new migrations.
+- Show `superseded_by_migration_ids.length` as a confirmation count.
+- If `idempotent_replay` is true, show a "Replayed previous split" note.
+- On 400, show the validation error (e.g., "statement index out of range").
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Migration split. |
+| `400` | Validation failure (invalid indexes, migration already applied, etc.). |
+| `403` | Insufficient role. |
+| `404` | Connection or migration not found. |
+| `409` | Governance block. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks editor role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | Invalid split request. |
+
+---
+
+## POST /{connection_id}/{migration_id}/suggest-rename-resolution
+
+Generate deterministic rename resolution suggestions for a migration with rename-related conflicts. Returns suggestions that can be used with the `convert_to_rename` resolution strategy.
+
+### Frontend intent
+
+Call this route from the conflict resolution panel when the migration has rename-related conflicts. Show the suggestions to the user and let them select one to apply via the resolve endpoint with `strategy: "convert_to_rename"`.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `migration_id` | UUID | Yes | Valid UUID | The migration with rename conflicts. |
+
+No request body.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "contract": "migration_rename_resolution_suggestion.v1",
+  "migration_id": "uuid",
+  "connection_id": "uuid",
+  "suggestions": [
+    {
+      "old_name": "users",
+      "new_name": "accounts",
+      "object_type": "table",
+      "sql": "ALTER TABLE users RENAME TO accounts;"
+    }
+  ],
+  "risks": ["Existing queries referencing 'users' will break."],
+  "required_approval": true,
+  "required_confirmation": false,
+  "auto_applied": false
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contract` | string | Always `"migration_rename_resolution_suggestion.v1"`. |
+| `migration_id` | UUID | The migration analyzed. |
+| `connection_id` | UUID | The connection. |
+| `suggestions` | array | List of rename resolution suggestions with old/new names, object type, and SQL. |
+| `risks` | array of strings | Human-readable risks associated with the suggestions. |
+| `required_approval` | boolean | Whether applying this suggestion requires governance approval. |
+| `required_confirmation` | boolean | Whether applying this suggestion requires explicit confirmation. |
+| `auto_applied` | boolean | Always `false` -- suggestions are never auto-applied. |
+
+### Backend behavior
+
+- Validates viewer role and connection ownership.
+- Calls `suggest_rename_resolution` which analyzes the migration's conflict report and generates deterministic rename suggestions.
+- On `ValueError`, returns 400.
+
+### Frontend behavior
+
+- Show each suggestion as a card with old name, new name, and the SQL.
+- Show `risks` as warnings.
+- If `required_approval` is true, show a notice that governance approval will be needed.
+- Let the user select a suggestion by index and pass it to the resolve endpoint with `strategy: "convert_to_rename"` and `rename_suggestion_index`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Suggestions returned. |
+| `400` | Migration not found, not conflicted, or no rename conflicts. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks viewer role. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
+| `INVALID_MIGRATION_SERIES_REQUEST` | 400 | No rename conflicts found. |
+
+---
+
+## Changelog
+
+### 2026-06-29
+
+**Fixed**
+
+- `POST /{connection_id}/{migration_id}/apply` error codes: added `OUTSIDE_APPLY_WINDOW`, `CONFIRMATION_REQUIRED`, `BACKUP_REQUIRED`, `STALE_IDEMPOTENCY_KEY` — these governance-layer blocks were missing from the documented contract.
+- `POST /{connection_id}/apply-all` error codes: added `BATCH_GOVERNANCE_INPUT_REQUIRED`, `OUTSIDE_APPLY_WINDOW`, `CONFIRMATION_REQUIRED`, `BACKUP_REQUIRED` — batch governance blocks were undocumented.
+- `POST /{connection_id}/{migration_id}/rollback`: added `BASELINE_ROLLBACK_FORBIDDEN` (409) error code and updated status codes to include 409. Baseline migrations cannot be rolled back — this was enforced but not documented.
+- `POST /{connection_id}/{migration_id}/rollback`: corrected 400 description — "baseline migration" case is now documented under the 409 code instead.
+- `DELETE /{connection_id}/{migration_id}`: added error codes section with `INSUFFICIENT_ROLE`.
+- `POST /{connection_id}/{migration_id}/approval-requests` error codes: added `APPROVAL_NOT_REQUIRED` (409) — raised when the governance policy does not require approval for this migration's risk level.
+- `POST /{connection_id}/{migration_id}/approval-reviews` error codes: added `REVIEWER_REQUIRED` and `REJECTION_COMMENT_REQUIRED` — these validation blocks were enforced but undocumented.
+- `POST /{connection_id}/apply-windows` error codes: added `GOVERNANCE_POLICY_MALFORMED` for invalid timezone or overnight window rejection.
+- `PATCH /{connection_id}/apply-windows/{window_id}` error codes: added `GOVERNANCE_POLICY_MALFORMED` for invalid timezone or overnight window rejection.
+- `POST /{connection_id}/notifications/{notification_id}/sent` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` for dispatch token mismatch.
+- `POST /{connection_id}/notifications/{notification_id}/failed` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` for dispatch token mismatch.
+- `POST /{connection_id}/notifications/{notification_id}/retry` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` — sent or cancelled notifications cannot be retried.
+- `POST /{connection_id}/notifications/{notification_id}/cancel` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` — sent notifications cannot be cancelled.
+- Domain-wide error codes: added `STALE_IDEMPOTENCY_KEY` and `CONCURRENT_STATE_TRANSITION_CONFLICT` — these appear across multiple governance and notification routes.
+
+---
+
+### 2026-06-28
+
+**Added**
+- Initial comprehensive API documentation for all 64 migration domain routes.
+- Authorization matrix with minimum workspace roles per route group.
+- Domain-wide error codes and error envelope documentation.
+- Migration lifecycle states, conflict resolution strategies, and series statuses.
+- Complete request/response schemas for CRUD, governance, approval, series, promotion, and advanced routes.
