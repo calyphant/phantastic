@@ -1,7 +1,10 @@
 import type { ApiError, ApiErrorDetail, ApiFailure, FastApiValidationError } from "./types";
 
 interface FastApiErrorBody {
+  error?: string;
+  code?: string;
   detail?: ApiErrorDetail;
+  request_id?: string;
 }
 
 export function isValidationDetail(detail: ApiErrorDetail): detail is FastApiValidationError[] {
@@ -24,8 +27,16 @@ export function isRequiresVerificationFailure(failure: ApiFailure): boolean {
 
 export function normalizeApiError(status: number, body: unknown): ApiError {
   const detail = readDetail(body);
-  const message = detailText(detail) ?? defaultMessageForStatus(status);
-  return { error: message, detail, status };
+  const envelope = isRecord(body) ? (body as FastApiErrorBody) : null;
+  const envelopeError = typeof envelope?.error === "string" ? envelope.error : null;
+  const message = envelopeError ?? detailText(detail) ?? defaultMessageForStatus(status);
+  return {
+    error: message,
+    detail,
+    status,
+    code: typeof envelope?.code === "string" ? envelope.code : undefined,
+    request_id: typeof envelope?.request_id === "string" ? envelope.request_id : undefined,
+  };
 }
 
 function readDetail(body: unknown): ApiErrorDetail {
