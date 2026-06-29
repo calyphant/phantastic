@@ -57,3 +57,17 @@ function defaultMessageForStatus(status: number): string {
   if (status === 503) return "This service is temporarily unavailable.";
   return "Something went wrong.";
 }
+
+export function isAiQuotaFailure(failure: ApiFailure): boolean {
+  const detail = detailText(failure.error.detail)?.toLowerCase() ?? "";
+  return failure.meta.status === 429 && detail.includes("quota");
+}
+
+export function isAiSchemaCacheFailure(failure: ApiFailure): boolean {
+  const detail = detailText(failure.error.detail)?.toLowerCase() ?? "";
+  return failure.meta.status === 400 && detail.includes("cache");
+}
+
+export function isAiUnavailableFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 503;
+}

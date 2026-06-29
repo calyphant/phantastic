@@ -22,6 +22,10 @@ export class ApiClient {
     this.getAccessToken = options.getAccessToken;
   }
 
+  accessToken(): string | null | undefined {
+    return this.getAccessToken?.();
+  }
+
   async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
     const response = await this.fetcher(this.url(path), {
       method: options.method ?? "GET",
