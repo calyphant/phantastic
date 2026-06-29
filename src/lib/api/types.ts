@@ -35,7 +35,14 @@ export type ApiErrorDetail =
   | FastApiValidationError[]
   | RequiresVerificationDetail
   | BillingStructuredErrorDetail
+  | DomainErrorDetail
   | null;
+
+export interface DomainErrorDetail {
+  code: string;
+  message: string;
+  next_actions?: string[];
+}
 
 export interface ApiError {
   error: string;
@@ -736,6 +743,108 @@ export type AuthFailureType =
   | "temporarily_unavailable"
   | "forbidden"
   | "not_found"
+  | "unknown";
+
+
+// ─── Migration ─────────────────────────────────────────────────────────────────
+
+export type MigrationLifecycleState = "pending" | "applied" | "failed" | "rolled_back" | "superseded";
+export type MigrationExecutionStatus = "pending" | "applied" | "failed" | "skipped" | "superseded";
+export type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto_migration" | "restore";
+export type MigrationCreateGeneratedBy = "manual" | "diff" | "ai";
+export type MigrationRiskLevel = "normal" | "elevated" | "high" | "critical";
+export type MigrationConflictStrategy = "accept" | "rebase" | "skip" | "squash" | "split" | "convert_to_rename";
+export type MigrationSeriesStatus = "active" | "archived" | "merged" | "abandoned";
+
+export interface MigrationApplyLeaseState {
+  holder_id?: string;
+  operation?: string;
+  expires_at?: string;
+  [key: string]: unknown;
+}
+
+export interface MigrationAffectedObject {
+  kind: string;
+  name: string;
+  schema?: string | null;
+}
+
+export interface MigrationResponse {
+  id: string;
+  parent_id: string | null;
+  series_id: string | null;
+  series_name?: string | null;
+  series_status?: MigrationSeriesStatus | null;
+  active_series_id?: string | null;
+  is_active_series?: boolean;
+  is_archived_series?: boolean;
+  connection_id: string;
+  version: string;
+  label: string;
+  checksum?: string | null;
+  up_sql?: string;
+  down_sql?: string | null;
+  applied: boolean;
+  applied_at?: string | null;
+  rolled_back_at?: string | null;
+  error?: string | null;
+  order_index: number;
+  generated_by?: MigrationGeneratedBy;
+  syntax_valid?: boolean | null;
+  has_conflict?: boolean;
+  conflict_report?: unknown | null;
+  status: string;
+  derived_status?: string;
+  execution_status?: MigrationExecutionStatus;
+  pending_predecessor_count?: number;
+  apply_lease_state?: MigrationApplyLeaseState | null;
+  risk_level?: MigrationRiskLevel | null;
+  affected_objects?: MigrationAffectedObject[];
+  requires_confirmation?: boolean;
+  approval_status?: string | null;
+  force_apply_allowed?: boolean;
+  created_at: string;
+}
+
+export interface ListMigrationsParams { applied?: boolean; limit?: number; offset?: number; }
+export interface MigrationApplyStatusResponse { applying: boolean; migration_id: string | null; started_at: string | null; lease_expires_at?: string | null; }
+export interface ValidateMigrationRequest { up_sql: string; }
+export interface ValidateMigrationResponse { syntax_valid: boolean; validation_error: string | null; }
+export interface MigrationConflict { migration_id: string; migration_version: string; migration_label: string; code: string; severity: string; message: string; }
+export interface MigrationConflictsResponse { pending_count: number; conflicted_count: number; has_divergent_heads: boolean; divergent_head_versions: string[]; conflicts: MigrationConflict[]; resolution_options: MigrationConflictStrategy[]; summary: string; }
+export interface CreateMigrationRequest { label: string; up_sql: string; down_sql?: string | null; generated_by?: MigrationCreateGeneratedBy; }
+export interface ApplyMigrationRequest { force_apply?: boolean; force_reason?: string | null; confirmed?: boolean; confirm_token?: string | null; backup_id?: string | null; idempotency_key?: string | null; }
+export interface ResolveMigrationRequest { strategy: MigrationConflictStrategy; target_migration_id?: string | null; comment?: string | null; split_groups?: number[][] | null; rename_suggestion_index?: number; }
+export interface SplitMigrationResponse { contract: "migration_split.v1"; migrations: MigrationResponse[]; }
+export type ResolveMigrationResponse = MigrationResponse | SplitMigrationResponse;
+export type ApplyAllMigrationsRequest = ApplyMigrationRequest;
+export interface ExportMigrationResponse { filename: string; content: string; content_type?: string; }
+
+export type MigrationApiObject = Record<string, unknown>;
+export type MigrationApiList<T = MigrationApiObject> = T[];
+
+export type MigrationFailureType =
+  | "validation"
+  | "insufficient_role"
+  | "insufficient_privileges"
+  | "connection_not_found"
+  | "not_found"
+  | "apply_lock_contention"
+  | "series_operation_lock_contention"
+  | "stale_idempotency_key"
+  | "concurrent_state_transition_conflict"
+  | "unresolved_conflicts"
+  | "pending_predecessors"
+  | "parent_not_applied"
+  | "syntax_validation_failed"
+  | "outside_apply_window"
+  | "confirmation_required"
+  | "backup_required"
+  | "projected_chain_validation_failed"
+  | "batch_governance_input_required"
+  | "baseline_rollback_forbidden"
+  | "unsupported_generated_by"
+  | "migration_safety_checks_required"
   | "unknown";
 
 

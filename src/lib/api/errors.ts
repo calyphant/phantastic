@@ -1,4 +1,4 @@
-import type { ApiError, ApiErrorDetail, ApiFailure, FastApiValidationError } from "./types";
+import type { ApiError, ApiErrorDetail, ApiFailure, DomainErrorDetail, FastApiValidationError } from "./types";
 
 interface FastApiErrorBody {
   error?: string;
@@ -55,6 +55,7 @@ function readDetail(body: unknown): ApiErrorDetail {
   if (detail === undefined) return null;
   if (typeof detail === "string" || detail === null || isValidationDetail(detail)) return detail;
   if (isRequiresVerificationDetail(detail)) return detail;
+  if (isDomainErrorDetail(detail)) return detail;
   if (isStructuredErrorDetail(detail)) return detail;
   return null;
 }
@@ -69,6 +70,16 @@ function isStructuredErrorDetail(value: unknown): value is ApiErrorDetail {
 function isRequiresVerificationDetail(value: unknown): value is ApiErrorDetail {
   if (!isRecord(value)) return false;
   return value.requires_verification === true && typeof value.message === "string";
+}
+
+function isDomainErrorDetail(value: unknown): value is DomainErrorDetail {
+  if (!isRecord(value)) return false;
+  if (typeof value.code !== "string" || typeof value.message !== "string") return false;
+  return value.next_actions === undefined || isStringArray(value.next_actions);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
