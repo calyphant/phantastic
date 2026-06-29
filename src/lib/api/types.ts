@@ -1991,3 +1991,395 @@ export interface BillingAiCreditUsageResponse {
   items: BillingAiCreditUsageEntry[];
   has_more: boolean;
 }
+
+
+// ─── Notifications ─────────────────────────────────────────────────────────
+
+export type NotificationErrorCode = "HTTP_ERROR" | "VALIDATION_ERROR" | "INTERNAL_ERROR";
+
+export interface NotificationValidationError {
+  loc: Array<string | number>;
+  msg: string;
+  type: string;
+  field: string;
+  message: string;
+}
+
+export interface NotificationErrorEnvelope {
+  error: string;
+  code: NotificationErrorCode;
+  detail: NotificationValidationError[] | string | Record<string, unknown> | null;
+  request_id: string | null;
+}
+
+export interface NotificationListParams {
+  unread_only?: boolean;
+  include_deleted?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface PlatformNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  action_url: string | null;
+  read: boolean;
+  is_pinned: boolean;
+  created_at: string;
+  deleted_at: string | null;
+}
+
+export interface NotificationUnreadCountResponse {
+  unread: number;
+}
+
+export interface NotificationReadResponse {
+  read: true;
+}
+
+export interface NotificationPinRequest {
+  pin_state: boolean;
+}
+
+export interface NotificationPinResponse {
+  is_pinned: boolean;
+}
+
+export interface NotificationArchiveResponse {
+  archived: true;
+}
+
+export interface NotificationRestoreResponse {
+  restored: true;
+}
+
+export type NotificationHardDeleteResponse = void;
+
+
+// ─── Monitoring ─────────────────────────────────────────────────────────────
+
+export type MonitoringHealthStatus = "healthy" | "warning" | "critical" | "unknown";
+export type MonitoringGaugeUnit = "percent" | "bytes" | "seconds";
+export type MonitoringRecommendationImpact = "high" | "medium" | "low";
+
+export interface MonitoringRestrictedEnvelope<T> {
+  data: T | null;
+  restricted: boolean;
+  restriction_message?: string | null;
+  required_role?: "pg_monitor" | string | null;
+}
+
+export interface MonitoringOverview {
+  total_size: string;
+  total_bytes: number;
+  active_connections: number;
+  total_connections: number;
+  max_connections: number;
+  tables: number;
+  indexes: number;
+  cache_hit_ratio: number;
+  database_name: string;
+  pg_version: string;
+  monitoring_available: boolean;
+  restricted_features: string[];
+}
+
+export interface MonitoringSchemaParams {
+  schema_name?: string;
+}
+
+export interface MonitoringQueriesParams {
+  min_ms?: number;
+  limit?: number;
+}
+
+export interface MonitoringHistoryParams {
+  hours?: number;
+}
+
+export interface MonitoringRecommendationParams {
+  schema_name?: string;
+  min_ms?: number;
+}
+
+export interface MonitoringTableMetric {
+  table_name: string;
+  total_size: string;
+  table_size: string;
+  index_size: string;
+  total_bytes: number;
+  row_estimate: number;
+  has_indexes: boolean;
+  xid_age: number;
+}
+
+export interface MonitoringIndexMetric {
+  index_name: string;
+  table_name: string;
+  size: string;
+  size_bytes: number;
+  scans: number;
+  tuples_read: number;
+  tuples_fetched: number;
+  is_unique: boolean;
+  is_primary: boolean;
+  is_unused: boolean;
+}
+
+export interface MonitoringQueryMetric {
+  query: string;
+  calls: number;
+  avg_ms: number;
+  total_ms: number;
+  min_ms: number;
+  max_ms: number;
+  rows: number;
+  shared_blks_hit: number;
+  shared_blks_read: number;
+  cache_hit_pct: number;
+}
+
+export interface MonitoringLockMetric {
+  pid: number;
+  mode: string;
+  granted: boolean;
+  locktype: string;
+  table_name: string;
+  query: string;
+  state: string;
+  duration: string;
+  wait_event_type: string | null;
+  wait_event: string | null;
+}
+
+export interface MonitoringConnectionsMetric {
+  active: number;
+  idle: number;
+  idle_in_transaction: number;
+  waiting_on_lock: number;
+  total: number;
+  max_connections: number;
+}
+
+export interface MonitoringCacheMetric {
+  heap_read: number;
+  heap_hit: number;
+  table_cache_hit_ratio: number;
+  idx_read: number;
+  idx_hit: number;
+  index_cache_hit_ratio: number;
+}
+
+export interface MonitoringBloatMetric {
+  schemaname: string;
+  tablename: string;
+  total_size: string;
+  total_bytes: number;
+  n_live_tup: number;
+  n_dead_tup: number;
+  bloat_ratio_pct: number;
+  last_autovacuum: string | null;
+  last_autoanalyze: string | null;
+}
+
+export interface MonitoringReplicationMetric {
+  client_addr: string;
+  application_name: string;
+  state: string;
+  sent_lsn: string;
+  replay_lsn: string;
+  replay_lag_seconds: number;
+  write_lag_seconds: number;
+  flush_lag_seconds: number;
+}
+
+export interface MonitoringXidMetric {
+  datname: string;
+  xid_age: number;
+  xid_percent_used: number;
+  xids_remaining: number;
+}
+
+export interface MonitoringVacuumMetric {
+  schemaname: string;
+  tablename: string;
+  n_live_tup: number;
+  n_dead_tup: number;
+  dead_ratio_pct: number;
+  last_vacuum: string | null;
+  last_autovacuum: string | null;
+  last_analyze: string | null;
+  last_autoanalyze: string | null;
+  vacuum_count: number;
+  autovacuum_count: number;
+  autoanalyze_count: number;
+}
+
+export interface MonitoringTransactionMetric {
+  pid: number;
+  usename: string;
+  application_name: string;
+  state: string;
+  txn_duration_seconds: number;
+  query_duration_seconds: number;
+  query: string;
+  wait_event_type: string | null;
+  wait_event: string | null;
+}
+
+export interface MonitoringSeqScanMetric {
+  schemaname: string;
+  tablename: string;
+  seq_scan: number;
+  seq_tup_read: number;
+  idx_scan: number;
+  idx_tup_fetch: number;
+  n_live_tup: number;
+  seq_scan_ratio_pct: number;
+}
+
+export interface MonitoringCheckpointsMetric {
+  checkpoints_timed: number;
+  checkpoints_req: number;
+  requested_checkpoint_pct: number;
+  checkpoint_write_seconds: number;
+  checkpoint_sync_seconds: number;
+  buffers_checkpoint: number;
+  buffers_clean: number;
+  buffers_backend: number;
+}
+
+export interface MonitoringTempFilesMetric {
+  temp_files: number;
+  temp_size: string;
+  temp_bytes: number;
+  blk_read_time: number;
+  blk_write_time: number;
+  deadlocks: number;
+  conflicts: number;
+}
+
+export interface MonitoringHealthGauge {
+  label: string;
+  value: number;
+  unit: MonitoringGaugeUnit;
+  status: MonitoringHealthStatus;
+  display: string;
+  threshold_warning: number | null;
+  threshold_critical: number | null;
+  range_min: number;
+  range_max: number;
+}
+
+export interface MonitoringHealthFinding {
+  metric: string;
+  status: Exclude<MonitoringHealthStatus, "healthy" | "unknown">;
+  title: string;
+  detail: string;
+  remediation: string;
+  sql_hint?: string | null;
+}
+
+export interface MonitoringCategoryScore {
+  category: "Storage" | "Performance" | "Connections" | "Maintenance" | "Replication";
+  score: number;
+  status: MonitoringHealthStatus;
+  metric_count: number;
+}
+
+export interface MonitoringStatusCounts {
+  healthy: number;
+  warning: number;
+  critical: number;
+  unknown: number;
+}
+
+export interface MonitoringHealthReport {
+  overall_status: MonitoringHealthStatus;
+  score: number;
+  gauges: MonitoringHealthGauge[];
+  findings: MonitoringHealthFinding[];
+  category_scores: MonitoringCategoryScore[];
+  status_counts: MonitoringStatusCounts;
+  collected_at: string;
+  connection_id: string;
+  pg_version: string;
+}
+
+export interface MonitoringSnapshot {
+  id: string;
+  overall_status: MonitoringHealthStatus;
+  score: number;
+  collected_at: string;
+  finding_count: number;
+}
+
+export interface MonitoringTrendPoint {
+  t: string;
+  score: number;
+  status: MonitoringHealthStatus;
+}
+
+export interface MonitoringHistory {
+  connection_id: string;
+  snapshots: MonitoringSnapshot[];
+  trend: MonitoringTrendPoint[];
+  hours: number;
+  count: number;
+  truncated: boolean;
+}
+
+export interface MonitoringRecommendation {
+  title: string;
+  reason: string;
+  impact: MonitoringRecommendationImpact;
+  sql: string;
+  table: string;
+  affected_queries: string[];
+}
+
+export interface MonitoringRecommendationsResponse {
+  connection_id: string;
+  schema: string;
+  recommendation_count: number;
+  recommendations: MonitoringRecommendation[];
+  note: string;
+}
+
+export interface MonitoringApplyRecommendationRequest {
+  sql: string;
+  label: string;
+  apply_immediately?: boolean;
+}
+
+export type MonitoringApplyRecommendationResponse =
+  | MonitoringApplyRecommendationSuccess
+  | MonitoringApplyRecommendationSyntaxFailure;
+
+export interface MonitoringApplyRecommendationSuccess {
+  migration_id: string;
+  version: string;
+  label: string;
+  sql: string;
+  syntax_valid: true;
+  applied: boolean;
+  apply_error: string | null;
+  message: string;
+}
+
+export interface MonitoringApplyRecommendationSyntaxFailure {
+  migration_id: string;
+  applied: false;
+  syntax_valid: false;
+  error: string;
+  version: string;
+}
+
+export type MonitoringErrorCode =
+  | "HTTP_ERROR"
+  | "INSUFFICIENT_PRIVILEGES"
+  | "APPLY_LOCK_CONTENTION"
+  | "RATE_LIMITED"
+  | "VALIDATION_ERROR";
