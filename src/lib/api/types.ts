@@ -753,3 +753,200 @@ export type AuthFailureType =
   | "forbidden"
   | "not_found"
   | "unknown";
+
+export type ConnectionLifecycleState = "baseline_required" | "ready";
+export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "degraded";
+export type ConnectionCloudProvider =
+  | "neon"
+  | "supabase"
+  | "railway"
+  | "render"
+  | "aws_rds"
+  | "google_cloud_sql"
+  | "azure"
+  | "local"
+  | "unknown";
+
+export interface ConnectionExtensionCapability {
+  name: string;
+  default_version: string | null;
+  installed_version: string | null;
+}
+
+export interface ConnectionPrivilegeReport {
+  is_read_only: boolean;
+  can_create_schema: boolean;
+  can_manage_extensions: boolean;
+  can_read_stats: boolean;
+  current_role: string | null;
+  missing_roles: string[];
+  privilege_warnings: string[];
+}
+
+export interface ConnectionCapabilities {
+  has_pgvector?: boolean;
+  has_postgis?: boolean;
+  has_pg_trgm?: boolean;
+  has_uuid_ossp?: boolean;
+  has_pg_stat_statements?: boolean;
+  extensions?: ConnectionExtensionCapability[];
+  privileges?: ConnectionPrivilegeReport;
+  [key: string]: unknown;
+}
+
+export interface ConnectionBaselineState {
+  lifecycle_state: ConnectionLifecycleState;
+  is_ready: boolean;
+  retry_available: boolean;
+  last_attempt_status: "valid_snapshot" | "failed" | null;
+  last_error_code:
+    | "INTROSPECTION_TIMEOUT"
+    | "INTROSPECTION_UNAVAILABLE"
+    | "TARGET_SCHEMA_MISSING"
+    | "INTROSPECTION_INCOMPLETE"
+    | "INTROSPECTION_INCONSISTENT"
+    | "MISSING_EXPLICIT_BASELINE_MARKER"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "CONNECTION_NOT_FOUND"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | null;
+  last_error: string | null;
+  migration_id: string | null;
+  migration_version: string | null;
+}
+
+export interface ConnectionResponse {
+  id: string;
+  workspace_id: string;
+  name: string;
+  slug: string;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  pg_version: string | null;
+  cloud_provider: ConnectionCloudProvider;
+  status: ConnectionStatus;
+  lifecycle_state: ConnectionLifecycleState;
+  last_connected_at: string | null;
+  keep_alive_enabled: boolean;
+  keep_alive_interval_seconds: number;
+  capabilities: ConnectionCapabilities;
+  baseline_state: ConnectionBaselineState;
+  created_at: string;
+}
+
+export interface ConnectionTestRequest {
+  url: string;
+}
+
+export type ConnectionTestResult = ConnectionTestResponse;
+
+export interface ConnectionTestResponse {
+  success: boolean;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  pg_version: string | null;
+  pg_version_num: number | null;
+  cloud_provider: ConnectionCloudProvider | null;
+  capabilities: ConnectionCapabilities | null;
+  was_sleeping: boolean;
+  error: string | null;
+}
+
+export interface ConnectionCreateRequest {
+  url: string;
+  name: string;
+  keep_alive_enabled?: boolean;
+  keep_alive_interval_seconds?: number;
+}
+
+export interface ConnectionListParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface ConnectionListResponse {
+  items: ConnectionResponse[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ConnectionUpdateRequest {
+  name?: string;
+  keep_alive_enabled?: boolean;
+  keep_alive_interval_seconds?: number;
+}
+
+export interface ConnectionPingResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface ConnectionHeartbeatResponse {
+  status: "acknowledged";
+}
+
+export interface ConnectionReonboardBaselineRequest {
+  reason: string;
+}
+
+export type ConnectionAuthFailureType =
+  | "auth_missing"
+  | "token_expired"
+  | "auth_invalid"
+  | "share_guest_forbidden";
+
+export type ConnectionTestFailureType = ConnectionAuthFailureType | "validation" | "unknown";
+export type ConnectionCreateFailureType =
+  | ConnectionAuthFailureType
+  | "keep_alive_tier_required"
+  | "duplicate_connection"
+  | "connection_test_failed"
+  | "validation"
+  | "unknown";
+export type ConnectionListFailureType =
+  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
+  | "workspace_context_required"
+  | "connection_not_found"
+  | "validation"
+  | "unknown";
+export type ConnectionUpdateFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "keep_alive_tier_required"
+  | "connection_not_found"
+  | "duplicate_connection"
+  | "validation"
+  | "unknown";
+export type ConnectionDeleteFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "unknown";
+export type ConnectionPingFailureType =
+  | ConnectionAuthFailureType
+  | "connection_not_found"
+  | "unknown";
+export type ConnectionHeartbeatFailureType =
+  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
+  | "connection_not_found"
+  | "unknown";
+export type ConnectionRefreshFailureType = ConnectionPingFailureType;
+export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
+export type ConnectionReonboardBaselineFailureType =
+  | ConnectionDeleteFailureType
+  | "baseline_conflict"
+  | "validation";
+export type ConnectionFailureType =
+  | ConnectionTestFailureType
+  | ConnectionCreateFailureType
+  | ConnectionListFailureType
+  | ConnectionUpdateFailureType
+  | ConnectionDeleteFailureType
+  | ConnectionPingFailureType
+  | ConnectionHeartbeatFailureType
+  | ConnectionRefreshFailureType
+  | ConnectionRetryBaselineFailureType
+  | ConnectionReonboardBaselineFailureType;
