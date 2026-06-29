@@ -3,6 +3,7 @@ import { TeamsApi } from "./iam/teams";
 import { UsersApi } from "./iam/users";
 import { BackupsApi } from "./engine/backups";
 import { ApiClient, type ApiClientOptions } from "./client";
+import { ConnectionApi } from "./engine/connection";
 import { BillingApi } from "./platform/billing";
 
 export interface CalyphantApi {
@@ -12,6 +13,7 @@ export interface CalyphantApi {
     users: UsersApi;
   };
   engine: {
+    connections: ConnectionApi;
     backups: BackupsApi;
   platform: {
     billing: BillingApi;
@@ -27,6 +29,7 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
       users: new UsersApi(client),
     },
     engine: {
+      connections: new ConnectionApi(client),
       backups: new BackupsApi(client),
     },
     platform: {
@@ -35,6 +38,6 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
   };
 }
 
-export { ApiClient, AuthApi, TeamsApi, UsersApi, BillingApi, BackupsApi };
+export { ApiClient, AuthApi, TeamsApi, UsersApi, BillingApi, BackupsApi, ConnectionApi };
 export type { ApiClientOptions };
 export * from "./types";
