@@ -244,10 +244,7 @@ export type TeamsWorkspaceWebSocketServerMessage =
 export type TeamsWorkspaceWebSocketCloseCode = 4001 | 4003 | 1008;
 
 export type TeamsWorkspaceWebSocketCloseType =
-  | "missing_token"
-  | "access_revoked_or_invalid"
-  | "rate_limited"
-  | "unknown";
+  "missing_token" | "access_revoked_or_invalid" | "rate_limited" | "unknown";
 
 export interface TeamsUpdateWorkspaceMemberRoleRequest {
   role: TeamsWorkspaceRole;
@@ -458,14 +455,10 @@ export type TeamsRevokeWorkspaceShareLinkFailureType =
   | "unknown";
 
 export type TeamsRedeemShareLinkFailureType =
-  | "share_link_not_found_or_exhausted"
-  | "validation"
-  | "unknown";
+  "share_link_not_found_or_exhausted" | "validation" | "unknown";
 
 export type TeamsRedeemWorkspaceShareLinkFailureType =
-  | "share_link_not_found_or_exhausted"
-  | "validation"
-  | "unknown";
+  "share_link_not_found_or_exhausted" | "validation" | "unknown";
 
 
 // ─── User ─────────────────────────────────────────────────────────────────
@@ -610,16 +603,10 @@ export type UserDeleteMeFailureType =
   | "unknown";
 
 export type UserPatchMeFailureType =
-  | UserAccountAuthFailureType
-  | "user_not_found"
-  | "validation"
-  | "unknown";
+  UserAccountAuthFailureType | "user_not_found" | "validation" | "unknown";
 
 export type UserAvatarOptionsFailureType =
-  | "auth_missing"
-  | "auth_invalid"
-  | "share_guest_forbidden"
-  | "unknown";
+  "auth_missing" | "auth_invalid" | "share_guest_forbidden" | "unknown";
 
 export type UserAvatarUploadFailureType =
   | "auth_missing"
@@ -642,11 +629,7 @@ export type UserAvatarDeleteFailureType =
   | "unknown";
 
 export type UserPreferencesFailureType =
-  | "auth_missing"
-  | "auth_invalid"
-  | "share_guest_forbidden"
-  | "user_not_found"
-  | "unknown";
+  "auth_missing" | "auth_invalid" | "share_guest_forbidden" | "user_not_found" | "unknown";
 
 export interface ValidationResult {
   valid: boolean;
@@ -667,16 +650,10 @@ export type UserCreateApiKeyFailureType =
 
 // Auth
 export type UserDeleteApiKeyFailureType =
-  | UserAccountAuthFailureType
-  | "api_key_not_found"
-  | "validation"
-  | "unknown";
+  UserAccountAuthFailureType | "api_key_not_found" | "validation" | "unknown";
 
 export type AuthRegisterFailureType =
-  | "validation"
-  | "rate_limited"
-  | "temporarily_unavailable"
-  | "unknown";
+  "validation" | "rate_limited" | "temporarily_unavailable" | "unknown";
 
 export type AuthVerifyEmailFailureType =
   | "validation"
@@ -687,16 +664,10 @@ export type AuthVerifyEmailFailureType =
   | "unknown";
 
 export type AuthResendVerificationFailureType =
-  | "validation"
-  | "rate_limited"
-  | "temporarily_unavailable"
-  | "unknown";
+  "validation" | "rate_limited" | "temporarily_unavailable" | "unknown";
 
 export type AuthForgotPasswordFailureType =
-  | "validation"
-  | "rate_limited"
-  | "temporarily_unavailable"
-  | "unknown";
+  "validation" | "rate_limited" | "temporarily_unavailable" | "unknown";
 
 export type AuthResetPasswordFailureType =
   | "validation"
@@ -743,11 +714,7 @@ export type AuthChangeEmailConfirmFailureType =
   | "unknown";
 
 export type AuthRefreshFailureType =
-  | "validation"
-  | "invalid_token_type"
-  | "session_invalid"
-  | "workspace_forbidden"
-  | "unknown";
+  "validation" | "invalid_token_type" | "session_invalid" | "workspace_forbidden" | "unknown";
 
 export type AuthFailureType =
   | AuthRegisterFailureType
@@ -769,6 +736,248 @@ export type AuthFailureType =
   | "temporarily_unavailable"
   | "forbidden"
   | "not_found"
+  | "unknown";
+
+
+// ─── AI ─────────────────────────────────────────────────────────────────
+
+export interface AiStatusResponse {
+  available: boolean;
+  default_model: string;
+  thinking_model: string;
+}
+
+export interface AiQuotaResponse {
+  tier: string;
+  daily_limit: number;
+  used_today: number;
+  remaining: number;
+  unlimited: boolean;
+  resets_at: string;
+}
+
+export interface AiGenerateSqlRequest {
+  natural_language: string;
+  use_thinking_model?: boolean;
+}
+
+export interface AiOptimizeRequest {
+  sql: string;
+  use_thinking_model?: boolean;
+}
+
+export interface AiRewriteSuggestion {
+  original: string;
+  improved: string;
+  reason: string;
+}
+
+export interface AiOptimizeSuggestions {
+  indexes: string[];
+  rewrites: AiRewriteSuggestion[];
+  warnings: string[];
+}
+
+export interface AiOptimizeResponse {
+  suggestions: AiOptimizeSuggestions;
+  model_used: string;
+}
+
+export type AiTaskType =
+  | "query_explain"
+  | "query_optimize"
+  | "table_explain"
+  | "schema_assist"
+  | "result_analyze"
+  | "error_fix";
+
+export type AiSafetyMode = "read_only_assistant";
+
+export interface AiTaskSafety {
+  mode: AiSafetyMode;
+  allow_execution: false;
+  allow_destructive_sql: false;
+}
+
+export interface AiTaskContext {
+  sql?: string;
+  schema_snapshot?: Record<string, unknown>;
+  table_profile?: Record<string, unknown>;
+  sample_rows?: Record<string, unknown>[];
+  execution_plan?: Record<string, unknown>;
+  runtime_metrics?: Record<string, unknown>;
+  error_payload?: Record<string, unknown>;
+  user_constraints?: Record<string, unknown>;
+}
+
+export interface AiTaskRequest {
+  contract_version?: "ai.v1";
+  task: AiTaskType;
+  intent: string;
+  context?: AiTaskContext;
+  safety: AiTaskSafety;
+  use_thinking_model?: boolean;
+}
+
+export interface AiTaskEvidence {
+  type: string;
+  value: Record<string, unknown>;
+}
+
+export interface AiSuggestedAction {
+  type: string;
+  payload: Record<string, unknown>;
+  rationale: string;
+  risk_level: string;
+}
+
+export interface AiTaskConfidence {
+  level: "low" | "medium" | "high";
+  reason: string;
+}
+
+export interface AiTaskResponseSafety {
+  destructive_possible: boolean;
+  execution_performed: false;
+}
+
+export interface AiTaskMeta {
+  model_used: string;
+  request_id: string;
+  latency_ms: number;
+  workspace_id: string;
+  connection_id: string;
+  context_bytes: number;
+  task: AiTaskType;
+  surface: string;
+  parity_metric_key: string;
+}
+
+export interface AiTaskResponse {
+  contract_version: "ai.v1";
+  task: AiTaskType;
+  summary: string;
+  analysis: string;
+  evidence: AiTaskEvidence[];
+  warnings: string[];
+  assumptions: string[];
+  suggested_actions: AiSuggestedAction[];
+  confidence: AiTaskConfidence;
+  safety: AiTaskResponseSafety;
+  meta: AiTaskMeta;
+}
+
+export type AiSchemaChangeAction =
+  "add_column" | "create_index" | "add_unique_constraint" | "create_policy";
+
+export interface AiSchemaChangeColumn {
+  name: string;
+  data_type: string;
+  nullable?: boolean;
+  default?: string | null;
+}
+
+export interface AiSchemaChangeIndex {
+  name: string;
+  columns: string[];
+  unique?: boolean;
+}
+
+export interface AiSchemaChangeConstraint {
+  name: string;
+  columns: string[];
+}
+
+export interface AiSchemaChangePolicy {
+  name: string;
+  command: string;
+  roles: string[];
+  using?: string | null;
+  with_check?: string | null;
+}
+
+export interface AiSchemaChangeRequest {
+  action: AiSchemaChangeAction;
+  schema_name?: string;
+  table_name: string;
+  column?: AiSchemaChangeColumn;
+  index?: AiSchemaChangeIndex;
+  constraint?: AiSchemaChangeConstraint;
+  policy?: AiSchemaChangePolicy;
+  dry_run?: boolean;
+  apply_mode?: "pending";
+  base_schema_epoch?: number;
+  confirmed?: boolean;
+  confirm_token?: string;
+}
+
+export interface AiSchemaChangeDryRunResponse {
+  sql: string[];
+  dry_run: true;
+  status: null;
+  error: null;
+}
+
+export type AiSchemaChangeResponse = AiSchemaChangeDryRunResponse | Record<string, unknown>;
+
+export interface AiRegisterSqlMigrationRequest {
+  label: string;
+  sql: string;
+  down_sql?: string;
+  advisory_conflict_explanation?: string;
+}
+
+export interface AiParserFallbackObject {
+  type: string;
+  name: string;
+  table?: string;
+}
+
+export interface AiRegisterSqlMigrationResponse {
+  migration_id: string;
+  version: string;
+  label: string;
+  generated_by: "ai";
+  syntax_valid: boolean | null;
+  has_conflict: boolean;
+  conflict_report: Record<string, unknown> | null;
+  advisory_conflict_explanation: string | null;
+  advisory_only: true;
+  parser_fallback_objects: AiParserFallbackObject[];
+  parent_id: string | null;
+  series_id: string;
+}
+
+export type AiStreamEvent =
+  | { type: "chunk"; text: string }
+  | { type: "done" }
+  | { type: "error"; error: string; status?: number };
+
+export interface AiStreamOptions {
+  signal?: AbortSignal;
+  onStart?: (meta: ResponseMeta) => void;
+  onChunk?: (event: Extract<AiStreamEvent, { type: "chunk" }>) => void;
+  onDone?: () => void;
+  onError?: (event: Extract<AiStreamEvent, { type: "error" }>) => void;
+  onAbort?: () => void;
+}
+
+export type AiStreamResult =
+  { ok: true; stream: AsyncIterable<AiStreamEvent>; meta: ResponseMeta } | ApiFailure;
+
+export type AiFailureType =
+  | "schema_cache_not_ready"
+  | "sql_validation_failed"
+  | "unauthorized"
+  | "workspace_forbidden"
+  | "insufficient_privileges"
+  | "connection_not_found"
+  | "context_too_large"
+  | "validation"
+  | "quota_exhausted"
+  | "rate_limited"
+  | "upstream_ai_error"
+  | "ai_unavailable"
   | "unknown";
 
 
