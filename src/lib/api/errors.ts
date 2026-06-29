@@ -29,9 +29,7 @@ export function isConflictFailure(failure: ApiFailure): boolean {
 
 export function isRequiresVerificationFailure(failure: ApiFailure): boolean {
   const detail = failure.error.detail;
-  return (
-    !Array.isArray(detail) && typeof detail === "object" && detail?.requires_verification === true
-  );
+  return isRequiresVerificationDetail(detail);
 }
 
 export function normalizeApiError(status: number, body: unknown): ApiError {
@@ -46,7 +44,15 @@ function readDetail(body: unknown): ApiErrorDetail {
   if (detail === undefined) return null;
   if (typeof detail === "string" || detail === null || isValidationDetail(detail)) return detail;
   if (isRequiresVerificationDetail(detail)) return detail;
+  if (isStructuredErrorDetail(detail)) return detail;
   return null;
+}
+
+function isStructuredErrorDetail(value: unknown): value is ApiErrorDetail {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.code === "string" && typeof value.message === "string" && isRecord(value.meta)
+  );
 }
 
 function isRequiresVerificationDetail(value: unknown): value is ApiErrorDetail {
