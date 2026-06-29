@@ -1,28 +1,16 @@
 <!-- src/routes/(app)/notifications/+page.svelte -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi, type PlatformNotification } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
 
   const api = createCalyphantApi({ baseUrl: "/api/v1" });
 
-  interface Notification {
-    id: string;
-    kind: string;
-    title: string;
-    body: string;
-    action_url: string | null;
-    read: boolean;
-    is_pinned: boolean;
-    created_at: string;
-    deleted_at: string | null;
-  }
-
-  let notifications = $state<Notification[]>([]);
+  let notifications = $state<PlatformNotification[]>([]);
   let loading = $state(true);
   let error = $state("");
   let filter = $state<"all" | "unread">("all");
-  let undoStack = $state<{ id: string; item: Notification }[]>([]);
+  let undoStack = $state<{ id: string; item: PlatformNotification }[]>([]);
 
   const filtered = $derived(
     filter === "unread"
@@ -177,13 +165,17 @@
         <button
           type="button"
           class="filter-tab {filter === 'all' ? 'filter-tab--active' : ''}"
-          onclick={() => (filter = "all")}>All</button
+          onclick={() => (filter = "all")}
         >
+          All
+        </button>
         <button
           type="button"
           class="filter-tab {filter === 'unread' ? 'filter-tab--active' : ''}"
-          onclick={() => (filter = "unread")}>Unread</button
+          onclick={() => (filter = "unread")}
         >
+          Unread
+        </button>
       </div>
       {#if unreadCount > 0}
         <button type="button" class="btn-ghost-sm" onclick={markAllRead}> Mark all read </button>
@@ -275,7 +267,9 @@
                 onkeydown={(e) => e.key === "Enter" && markRead(n.id)}
               >
                 <p class="notif-item__title">{n.title}</p>
-                <p class="notif-item__body-text">{n.body}</p>
+                {#if n.body}
+                  <p class="notif-item__body-text">{n.body}</p>
+                {/if}
                 <span class="notif-item__time">{relativeTime(n.created_at)}</span>
               </div>
               <div class="notif-item__actions">
@@ -342,7 +336,9 @@
                 onkeydown={(e) => e.key === "Enter" && markRead(n.id)}
               >
                 <p class="notif-item__title">{n.title}</p>
-                <p class="notif-item__body-text">{n.body}</p>
+                {#if n.body}
+                  <p class="notif-item__body-text">{n.body}</p>
+                {/if}
                 <span class="notif-item__time">{relativeTime(n.created_at)}</span>
               </div>
               <div class="notif-item__actions">

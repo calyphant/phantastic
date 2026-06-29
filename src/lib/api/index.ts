@@ -8,6 +8,7 @@ import { ApiClient, type ApiClientOptions } from "./client";
 import { MigrationsApi } from "./engine/migrations";
 import { ConnectionApi } from "./engine/connection";
 import { BillingApi } from "./platform/billing";
+import { NotificationsApi } from "./platform/notifications";
 
 export interface CalyphantApi {
   ai: {
@@ -26,6 +27,7 @@ export interface CalyphantApi {
   };
   platform: {
     billing: BillingApi;
+    notifications: NotificationsApi;
   };
 }
 
@@ -48,10 +50,11 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
     },
     platform: {
       billing: new BillingApi(client),
+      notifications: new NotificationsApi(client),
     },
   };
 }
 
-export { ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, TeamsApi, UsersApi };
+export { ApiClient, AuthApi, AiApi, BillingApi, NotificationsApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, TeamsApi, UsersApi };
 export type { ApiClientOptions };
 export * from "./types";

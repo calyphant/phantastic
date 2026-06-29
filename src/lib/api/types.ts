@@ -1948,3 +1948,67 @@ export interface BillingAiCreditUsageResponse {
   items: BillingAiCreditUsageEntry[];
   has_more: boolean;
 }
+
+// ─── Notifications ─────────────────────────────────────────────────────────
+
+export type NotificationErrorCode = "HTTP_ERROR" | "VALIDATION_ERROR" | "INTERNAL_ERROR";
+
+export interface NotificationValidationError {
+  loc: Array<string | number>;
+  msg: string;
+  type: string;
+  field: string;
+  message: string;
+}
+
+export interface NotificationErrorEnvelope {
+  error: string;
+  code: NotificationErrorCode;
+  detail: NotificationValidationError[] | string | Record<string, unknown> | null;
+  request_id: string | null;
+}
+
+export interface NotificationListParams {
+  unread_only?: boolean;
+  include_deleted?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface PlatformNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  action_url: string | null;
+  read: boolean;
+  is_pinned: boolean;
+  created_at: string;
+  deleted_at: string | null;
+}
+
+export interface NotificationUnreadCountResponse {
+  unread: number;
+}
+
+export interface NotificationReadResponse {
+  read: true;
+}
+
+export interface NotificationPinRequest {
+  pin_state: boolean;
+}
+
+export interface NotificationPinResponse {
+  is_pinned: boolean;
+}
+
+export interface NotificationArchiveResponse {
+  archived: true;
+}
+
+export interface NotificationRestoreResponse {
+  restored: true;
+}
+
+export type NotificationHardDeleteResponse = void;
