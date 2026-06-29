@@ -58,7 +58,39 @@ assert.match(errors, /isDomainErrorDetail/);
 assert.match(errors, /next_actions/);
 assert.match(index, /engine: \{/);
 assert.match(index, /migrations: new MigrationsApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AuthApi, TeamsApi, UsersApi, MigrationsApi \}/);
+assert.match(index, /export \{[^}]*ApiClient[^}]*AuthApi[^}]*MigrationsApi[^}]*TeamsApi[^}]*UsersApi[^}]*\}/);
+
+for (const typeName of [
+  "MigrationApprovalRequest",
+  "MigrationApprovalReviewRequest",
+  "MigrationApplyWindowRequest",
+  "MigrationGovernancePolicyRequest",
+  "MigrationNotificationDispatchRequest",
+  "MigrationEnvironmentRequest",
+  "MigrationPromotionRunRequest",
+  "MigrationSeriesOperationRequest",
+  "MigrationSplitRequest",
+]) {
+  assert.match(types, new RegExp(`export (interface|type) ${typeName}`), `missing typed migration contract ${typeName}`);
+}
+
+for (const signature of [
+  "createApprovalRequest(connectionId: string, migrationId: string, body: MigrationApprovalRequest",
+  "reviewApproval(connectionId: string, migrationId: string, body: MigrationApprovalReviewRequest",
+  "createApplyWindow(connectionId: string, body: MigrationApplyWindowRequest",
+  "updateGovernancePolicy(connectionId: string, body: MigrationGovernancePolicyRequest",
+  "dispatchNotifications(connectionId: string, body: MigrationNotificationDispatchRequest",
+  "createEnvironment(body: MigrationEnvironmentRequest",
+  "createPromotionRun(sourceConnectionId: string, seriesId: string, body: MigrationPromotionRunRequest",
+  "rebaseSeries(connectionId: string, sourceSeriesId: string, body: MigrationSeriesOperationRequest",
+  "split(connectionId: string, migrationId: string, body: MigrationSplitRequest",
+]) {
+  assert.match(api, new RegExp(escapeRegExp(signature)), `missing typed method signature: ${signature}`);
+}
+
+assert.doesNotMatch(api, /Idempotency-Key/, "migrations doc requires idempotency in request bodies, not headers");
+assert.match(types, /migration_version: string \| null/);
+assert.match(types, /user_id: string \| null/);
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -9,6 +9,28 @@ import type {
   ListMigrationsParams,
   MigrationApiList,
   MigrationApiObject,
+  MigrationApprovalRequest,
+  MigrationApprovalReviewRequest,
+  MigrationApprovalCancelRequest,
+  MigrationApprovalCommentRequest,
+  MigrationApplyWindowRequest,
+  MigrationApplyWindowPatchRequest,
+  MigrationRetentionRequest,
+  MigrationGovernancePolicyRequest,
+  MigrationNotificationDispatchRequest,
+  MigrationNotificationClaimRequest,
+  MigrationNotificationFailedRequest,
+  MigrationEnvironmentRequest,
+  MigrationEnvironmentPatchRequest,
+  MigrationPromotionRunRequest,
+  MigrationPromotionActionRequest,
+  MigrationSeriesRequest,
+  MigrationSeriesPatchRequest,
+  MigrationSeriesOperationRequest,
+  MigrationSimulationRequest,
+  MigrationExplainConflictsRequest,
+  MigrationSplitRequest,
+  MigrationSuggestRenameResolutionRequest,
   MigrationApplyStatusResponse,
   MigrationConflictsResponse,
   MigrationFailureType,
@@ -73,63 +95,63 @@ export class MigrationsApi {
   }
 
   approvalStatus(connectionId: string, migrationId: string, token?: string | null) { return this.getObject(`${connectionId}/${migrationId}/approval-status`, token); }
-  createApprovalRequest(connectionId: string, migrationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-requests`, body, token); }
-  reviewApproval(connectionId: string, migrationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-reviews`, body, token); }
-  cancelApproval(connectionId: string, migrationId: string, body: MigrationApiObject = {}, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-cancel`, body, token); }
-  addApprovalComment(connectionId: string, migrationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-comments`, body, token); }
+  createApprovalRequest(connectionId: string, migrationId: string, body: MigrationApprovalRequest, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-requests`, body, token); }
+  reviewApproval(connectionId: string, migrationId: string, body: MigrationApprovalReviewRequest, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-reviews`, body, token); }
+  cancelApproval(connectionId: string, migrationId: string, body: MigrationApprovalCancelRequest = {}, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-cancel`, body, token); }
+  addApprovalComment(connectionId: string, migrationId: string, body: MigrationApprovalCommentRequest, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/approval-comments`, body, token); }
   listApprovalComments(connectionId: string, migrationId: string, params: MigrationApiObject = {}, token?: string | null) { return this.getList(`${connectionId}/${migrationId}/approval-comments${query(params)}`, token); }
   listConnectionApprovalRequests(connectionId: string, params: MigrationApiObject = {}, token?: string | null) { return this.getList(`${connectionId}/approval-requests${query(params)}`, token); }
 
   listApplyWindows(connectionId: string, params: MigrationApiObject = {}, token?: string | null) { return this.getList(`${connectionId}/apply-windows${query(params)}`, token); }
-  createApplyWindow(connectionId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/apply-windows`, body, token); }
-  updateApplyWindow(connectionId: string, windowId: string, body: MigrationApiObject, token?: string | null) { return this.patchObject(`${connectionId}/apply-windows/${windowId}`, body, token); }
+  createApplyWindow(connectionId: string, body: MigrationApplyWindowRequest, token?: string | null) { return this.postObject(`${connectionId}/apply-windows`, body, token); }
+  updateApplyWindow(connectionId: string, windowId: string, body: MigrationApplyWindowPatchRequest, token?: string | null) { return this.patchObject(`${connectionId}/apply-windows/${windowId}`, body, token); }
   deleteApplyWindow(connectionId: string, windowId: string, token?: string | null) { return this.client.request<void>(`${MIGRATIONS_BASE}/${connectionId}/apply-windows/${windowId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204] }); }
 
   listForceAudits(connectionId: string, params: MigrationApiObject = {}, token?: string | null) { return this.getList(`${connectionId}/force-audits${query(params)}`, token); }
-  updateForceAuditRetention(connectionId: string, auditId: string, body: MigrationApiObject, token?: string | null) { return this.patchObject(`${connectionId}/force-audits/${auditId}/retention`, body, token); }
+  updateForceAuditRetention(connectionId: string, auditId: string, body: MigrationRetentionRequest, token?: string | null) { return this.patchObject(`${connectionId}/force-audits/${auditId}/retention`, body, token); }
   listEvents(connectionId: string, params: MigrationApiObject = {}, token?: string | null) { return this.getList(`${connectionId}/events${query(params)}`, token); }
-  updateEventRetention(connectionId: string, eventId: string, body: MigrationApiObject, token?: string | null) { return this.patchObject(`${connectionId}/events/${eventId}/retention`, body, token); }
+  updateEventRetention(connectionId: string, eventId: string, body: MigrationRetentionRequest, token?: string | null) { return this.patchObject(`${connectionId}/events/${eventId}/retention`, body, token); }
   getGovernancePolicy(connectionId: string, token?: string | null) { return this.getObject(`${connectionId}/governance-policy`, token); }
-  updateGovernancePolicy(connectionId: string, body: MigrationApiObject, token?: string | null) { return this.putObject(`${connectionId}/governance-policy`, body, token); }
+  updateGovernancePolicy(connectionId: string, body: MigrationGovernancePolicyRequest, token?: string | null) { return this.putObject(`${connectionId}/governance-policy`, body, token); }
 
   listNotifications(connectionId: string, params: MigrationApiObject = {}, token?: string | null) { return this.getList(`${connectionId}/notifications${query(params)}`, token); }
-  dispatchNotifications(connectionId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/notifications/dispatch`, body, token); }
-  claimNotification(connectionId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/notifications/claim`, body, token); }
+  dispatchNotifications(connectionId: string, body: MigrationNotificationDispatchRequest, token?: string | null) { return this.postObject(`${connectionId}/notifications/dispatch`, body, token); }
+  claimNotification(connectionId: string, body: MigrationNotificationClaimRequest, token?: string | null) { return this.postObject(`${connectionId}/notifications/claim`, body, token); }
   markNotificationSent(connectionId: string, notificationId: string, body: MigrationApiObject = {}, token?: string | null) { return this.postObject(`${connectionId}/notifications/${notificationId}/sent`, body, token); }
-  markNotificationFailed(connectionId: string, notificationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/notifications/${notificationId}/failed`, body, token); }
+  markNotificationFailed(connectionId: string, notificationId: string, body: MigrationNotificationFailedRequest, token?: string | null) { return this.postObject(`${connectionId}/notifications/${notificationId}/failed`, body, token); }
   retryNotification(connectionId: string, notificationId: string, body: MigrationApiObject = {}, token?: string | null) { return this.postObject(`${connectionId}/notifications/${notificationId}/retry`, body, token); }
   deadLetterNotification(connectionId: string, notificationId: string, body: MigrationApiObject = {}, token?: string | null) { return this.postObject(`${connectionId}/notifications/${notificationId}/dead-letter`, body, token); }
   cancelNotification(connectionId: string, notificationId: string, body: MigrationApiObject = {}, token?: string | null) { return this.postObject(`${connectionId}/notifications/${notificationId}/cancel`, body, token); }
 
   listEnvironments(token?: string | null) { return this.getList("environments", token); }
-  createEnvironment(body: MigrationApiObject, token?: string | null) { return this.postObject("environments", body, token); }
-  updateEnvironment(environmentId: string, body: MigrationApiObject, token?: string | null) { return this.patchObject(`environments/${environmentId}`, body, token); }
-  createPromotionRun(sourceConnectionId: string, seriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${sourceConnectionId}/series/${seriesId}/promotion-runs`, body, token); }
-  runDriftCheck(promotionRunId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/drift-check`, body, token); }
+  createEnvironment(body: MigrationEnvironmentRequest, token?: string | null) { return this.postObject("environments", body, token); }
+  updateEnvironment(environmentId: string, body: MigrationEnvironmentPatchRequest, token?: string | null) { return this.patchObject(`environments/${environmentId}`, body, token); }
+  createPromotionRun(sourceConnectionId: string, seriesId: string, body: MigrationPromotionRunRequest, token?: string | null) { return this.postObject(`${sourceConnectionId}/series/${seriesId}/promotion-runs`, body, token); }
+  runDriftCheck(promotionRunId: string, body: MigrationPromotionActionRequest, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/drift-check`, body, token); }
   getPromotionRun(promotionRunId: string, token?: string | null) { return this.getObject(`promotion-runs/${promotionRunId}`, token); }
-  importPromotionRun(promotionRunId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/import`, body, token); }
-  applyPromotionRun(promotionRunId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/apply`, body, token); }
-  cancelPromotionRun(promotionRunId: string, body: MigrationApiObject = {}, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/cancel`, body, token); }
+  importPromotionRun(promotionRunId: string, body: MigrationPromotionActionRequest, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/import`, body, token); }
+  applyPromotionRun(promotionRunId: string, body: MigrationPromotionActionRequest, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/apply`, body, token); }
+  cancelPromotionRun(promotionRunId: string, body: MigrationPromotionActionRequest = {}, token?: string | null) { return this.postObject(`promotion-runs/${promotionRunId}/cancel`, body, token); }
   getPromotionBundle(promotionRunId: string, token?: string | null) { return this.getObject(`promotion-runs/${promotionRunId}/bundle`, token); }
 
   listSeries(connectionId: string, token?: string | null) { return this.getList(`${connectionId}/series`, token); }
   getSeriesTree(connectionId: string, token?: string | null) { return this.getObject(`${connectionId}/series/tree`, token); }
-  createSeries(connectionId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series`, body, token); }
+  createSeries(connectionId: string, body: MigrationSeriesRequest, token?: string | null) { return this.postObject(`${connectionId}/series`, body, token); }
   getSeries(connectionId: string, seriesId: string, token?: string | null) { return this.getObject(`${connectionId}/series/${seriesId}`, token); }
-  updateSeries(connectionId: string, seriesId: string, body: MigrationApiObject, token?: string | null) { return this.patchObject(`${connectionId}/series/${seriesId}`, body, token); }
-  activateSeries(connectionId: string, seriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/activate`, body, token); }
-  archiveSeries(connectionId: string, seriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/archive`, body, token); }
-  restoreSeries(connectionId: string, seriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/restore`, body, token); }
+  updateSeries(connectionId: string, seriesId: string, body: MigrationSeriesPatchRequest, token?: string | null) { return this.patchObject(`${connectionId}/series/${seriesId}`, body, token); }
+  activateSeries(connectionId: string, seriesId: string, body: MigrationSeriesOperationRequest, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/activate`, body, token); }
+  archiveSeries(connectionId: string, seriesId: string, body: MigrationSeriesOperationRequest, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/archive`, body, token); }
+  restoreSeries(connectionId: string, seriesId: string, body: MigrationSeriesOperationRequest, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/restore`, body, token); }
   compareSeries(connectionId: string, sourceSeriesId: string, targetSeriesId: string, token?: string | null) { return this.getObject(`${connectionId}/series/${sourceSeriesId}/compare/${targetSeriesId}`, token); }
-  rebaseSeries(connectionId: string, sourceSeriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series/${sourceSeriesId}/rebase`, body, token); }
-  mergeSeries(connectionId: string, sourceSeriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series/${sourceSeriesId}/merge`, body, token); }
-  simulateSeries(connectionId: string, seriesId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/simulate`, body, token); }
+  rebaseSeries(connectionId: string, sourceSeriesId: string, body: MigrationSeriesOperationRequest, token?: string | null) { return this.postObject(`${connectionId}/series/${sourceSeriesId}/rebase`, body, token); }
+  mergeSeries(connectionId: string, sourceSeriesId: string, body: MigrationSeriesOperationRequest, token?: string | null) { return this.postObject(`${connectionId}/series/${sourceSeriesId}/merge`, body, token); }
+  simulateSeries(connectionId: string, seriesId: string, body: MigrationSimulationRequest, token?: string | null) { return this.postObject(`${connectionId}/series/${seriesId}/simulate`, body, token); }
 
   diagnostics(connectionId: string, token?: string | null) { return this.getObject(`${connectionId}/admin/diagnostics`, token); }
   conflictDiff(connectionId: string, migrationId: string, token?: string | null) { return this.getObject(`${connectionId}/${migrationId}/conflict-diff`, token); }
-  explainConflicts(connectionId: string, migrationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/explain-conflicts`, body, token); }
-  split(connectionId: string, migrationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/split`, body, token); }
-  suggestRenameResolution(connectionId: string, migrationId: string, body: MigrationApiObject, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/suggest-rename-resolution`, body, token); }
+  explainConflicts(connectionId: string, migrationId: string, body: MigrationExplainConflictsRequest, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/explain-conflicts`, body, token); }
+  split(connectionId: string, migrationId: string, body: MigrationSplitRequest, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/split`, body, token); }
+  suggestRenameResolution(connectionId: string, migrationId: string, body: MigrationSuggestRenameResolutionRequest, token?: string | null) { return this.postObject(`${connectionId}/${migrationId}/suggest-rename-resolution`, body, token); }
 
   classifyFailure(failure: ApiFailure): MigrationFailureType {
     const code = domainCode(failure)?.toLowerCase();
