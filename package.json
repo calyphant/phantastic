@@ -14,6 +14,8 @@
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "test": "npm run test:redirects && npm run test:teams",
+    "test": "npm run test:connections",
+    "test": "npm run test:billing-domain",
     "test:auth-register": "node scripts/test-auth-register-contract.mjs",
     "test:auth-verify-email": "node scripts/test-auth-verify-email-contract.mjs",
     "test:auth-resend-verification": "node scripts/test-auth-resend-verification-contract.mjs",
@@ -59,7 +61,11 @@
     "test:teams-redeem-workspace-share-link": "node scripts/test-teams-redeem-workspace-share-link-contract.mjs",
     "test:teams-workspace-websocket": "node scripts/test-teams-workspace-websocket-contract.mjs",
     "test:extensions-contract": "node scripts/test-extensions-contract.mjs",
-    "test:extensions": "npm run test:extensions-contract"
+    "test:extensions": "npm run test:extensions-contract",
+    "test:connections-domain": "node scripts/test-connections-domain-contract.mjs",
+    "test:connections": "npm run test:connections-domain",
+    "test:backups-domain": "node scripts/test-backups-domain-contract.mjs",
+    "test:billing-domain": "node scripts/test-billing-domain-contract.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.1.0",

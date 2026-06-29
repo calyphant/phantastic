@@ -18,11 +18,21 @@ export function detailText(detail: ApiErrorDetail): string | null {
   return null;
 }
 
+export function isPaymentRequiredFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 402;
+}
+
+export function isWorkspaceConcurrencyFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 429;
+}
+
+export function isConflictFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 409;
+}
+
 export function isRequiresVerificationFailure(failure: ApiFailure): boolean {
   const detail = failure.error.detail;
-  return (
-    !Array.isArray(detail) && typeof detail === "object" && detail?.requires_verification === true
-  );
+  return isRequiresVerificationDetail(detail);
 }
 
 export function normalizeApiError(status: number, body: unknown): ApiError {
@@ -45,7 +55,15 @@ function readDetail(body: unknown): ApiErrorDetail {
   if (detail === undefined) return null;
   if (typeof detail === "string" || detail === null || isValidationDetail(detail)) return detail;
   if (isRequiresVerificationDetail(detail)) return detail;
+  if (isStructuredErrorDetail(detail)) return detail;
   return null;
+}
+
+function isStructuredErrorDetail(value: unknown): value is ApiErrorDetail {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.code === "string" && typeof value.message === "string" && isRecord(value.meta)
+  );
 }
 
 function isRequiresVerificationDetail(value: unknown): value is ApiErrorDetail {
@@ -60,6 +78,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function defaultMessageForStatus(status: number): string {
   if (status === 400) return "The request could not be completed.";
   if (status === 401) return "Authentication failed.";
+  if (status === 402) return "This workspace plan limit has been reached.";
   if (status === 403) return "This action is not allowed.";
   if (status === 404) return "The requested resource was not found.";
   if (status === 409) return "The request conflicts with the current state.";
