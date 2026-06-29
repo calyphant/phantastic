@@ -9,11 +9,11 @@
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test:redirects": "node scripts/check-redirects.mjs",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "test": "npm run test:redirects && npm run test:teams && npm run test:ai-domain && npm run test:connections && npm run test:billing-domain && npm run test:migrations-domain && npm run test:monitoring-domain",
+    "test": "npm run test:redirects && npm run test:auth && npm run test:users && npm run test:teams && npm run test:ai-domain && npm run test:extensions && npm run test:connections && npm run test:backups-domain && npm run test:billing-domain && npm run test:migrations-domain && npm run test:notifications-domain && npm run test:monitoring-domain",
+    "test:redirects": "node scripts/check-redirects.mjs",
     "test:auth-register": "node scripts/test-auth-register-contract.mjs",
     "test:auth-verify-email": "node scripts/test-auth-verify-email-contract.mjs",
     "test:auth-resend-verification": "node scripts/test-auth-resend-verification-contract.mjs",
@@ -40,7 +40,6 @@
     "test:users-domain": "node scripts/test-users-domain-contract.mjs",
     "test:users": "npm run test:users-domain && npm run test:users-get-me && npm run test:users-delete-me && npm run test:users-patch-me && npm run test:users-avatar-options && npm run test:users-upload-avatar && npm run test:users-delete-avatar && npm run test:users-get-preferences && npm run test:users-patch-preferences && npm run test:users-get-api-keys && npm run test:users-create-api-key && npm run test:users-delete-api-key",
     "test:teams-list-workspaces": "node scripts/test-teams-list-workspaces-contract.mjs",
-    "test:teams": "npm run test:teams-list-workspaces && npm run test:teams-create-workspace && npm run test:teams-resolve-workspace && npm run test:teams-update-workspace-subdomain && npm run test:teams-delete-workspace && npm run test:teams-list-workspace-members && npm run test:teams-invite-workspace-member && npm run test:teams-accept-invite && npm run test:teams-update-workspace-member-role && npm run test:teams-remove-workspace-member && npm run test:teams-transfer-workspace-ownership && npm run test:teams-leave-workspace && npm run test:teams-create-workspace-share-link && npm run test:teams-list-workspace-share-links && npm run test:teams-revoke-workspace-share-link && npm run test:teams-redeem-share-link && npm run test:teams-redeem-workspace-share-link && npm run test:teams-workspace-websocket",
     "test:teams-create-workspace": "node scripts/test-teams-create-workspace-contract.mjs",
     "test:teams-resolve-workspace": "node scripts/test-teams-resolve-workspace-contract.mjs",
     "test:teams-update-workspace-subdomain": "node scripts/test-teams-update-workspace-subdomain-contract.mjs",
@@ -58,6 +57,7 @@
     "test:teams-redeem-share-link": "node scripts/test-teams-redeem-share-link-contract.mjs",
     "test:teams-redeem-workspace-share-link": "node scripts/test-teams-redeem-workspace-share-link-contract.mjs",
     "test:teams-workspace-websocket": "node scripts/test-teams-workspace-websocket-contract.mjs",
+    "test:teams": "npm run test:teams-list-workspaces && npm run test:teams-create-workspace && npm run test:teams-resolve-workspace && npm run test:teams-update-workspace-subdomain && npm run test:teams-delete-workspace && npm run test:teams-list-workspace-members && npm run test:teams-invite-workspace-member && npm run test:teams-accept-invite && npm run test:teams-update-workspace-member-role && npm run test:teams-remove-workspace-member && npm run test:teams-transfer-workspace-ownership && npm run test:teams-leave-workspace && npm run test:teams-create-workspace-share-link && npm run test:teams-list-workspace-share-links && npm run test:teams-revoke-workspace-share-link && npm run test:teams-redeem-share-link && npm run test:teams-redeem-workspace-share-link && npm run test:teams-workspace-websocket",
     "test:migrations-domain": "node scripts/test-migrations-domain-contract.mjs",
     "test:ai-domain": "node scripts/test-ai-domain-contract.mjs",
     "test:extensions-contract": "node scripts/test-extensions-contract.mjs",
@@ -66,6 +66,8 @@
     "test:connections": "npm run test:connections-domain",
     "test:backups-domain": "node scripts/test-backups-domain-contract.mjs",
     "test:billing-domain": "node scripts/test-billing-domain-contract.mjs",
+    "test:migrations-domain": "node scripts/test-migrations-domain-contract.mjs",
+    "test:notifications-domain": "node scripts/test-notifications-domain-contract.mjs"
     "test:monitoring-domain": "node scripts/test-monitoring-domain-contract.mjs"
   },
   "devDependencies": {
