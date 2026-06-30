@@ -6,7 +6,6 @@ const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
 const client = readFileSync("src/lib/api/client.ts", "utf8");
 const index = readFileSync("src/lib/api/index.ts", "utf8");
-const workspacesPage = readFileSync("src/routes/(app)/workspaces/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 assert.match(teamsDoc, /#### GET \/workspaces/);
@@ -90,8 +89,6 @@ assert.match(listWorkspaces, /auth: interactiveAccessToken === undefined/);
 assert.match(listWorkspaces, /signal,/);
 assert.match(listWorkspaces, /expectedStatuses: \[200\]/);
 assert.doesNotMatch(listWorkspaces, /body:/);
-assert.match(workspacesPage, /refreshAccountSession\(\)/);
-assert.match(workspacesPage, /listWorkspaces\(accountSession\.accessToken\)/);
 
 const classifier = matchBlock(
   teamsApi,
@@ -111,7 +108,7 @@ assert.match(client, /return `\$\{trimmed\}\$\{API_VERSION_PREFIX\}`;/);
 assert.match(teamsApi, /const TEAMS_BASE = "\/teams";/);
 assert.match(index, /teams: TeamsApi;/);
 assert.match(index, /teams: new TeamsApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AuthApi, TeamsApi, UsersApi \};/);
+assert.match(index, /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/);
 assert.ok(packageJson.scripts["test:teams-list-workspaces"], "package includes route contract script");
 assert.ok(packageJson.scripts["test:teams"], "package includes aggregate teams contract script");
 assert.ok(

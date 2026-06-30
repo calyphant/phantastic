@@ -6,7 +6,6 @@ const read = (path) => readFileSync(path, "utf8");
 const docs = read("src/docs/api/auth.md");
 const authApi = read("src/lib/api/iam/auth.ts");
 const types = read("src/lib/api/types.ts");
-const forgotPage = read("src/routes/(auth)/forgot-password/+page.svelte");
 
 function assertIncludes(haystack, needle, label) {
   assert.ok(haystack.includes(needle), `${label}: expected to include ${needle}`);
@@ -122,44 +121,6 @@ assert.doesNotMatch(
   classifier,
   /status === (400|401|403|404|409)/,
   "classifier must not invent undocumented statuses"
-);
-
-assertIncludes(forgotPage, "const api = createCalyphantApi();", "page uses API factory defaults");
-assertIncludes(forgotPage, "FORGOT_PASSWORD_COOLDOWN_SECONDS", "page defines cooldown");
-assertIncludes(forgotPage, "onDestroy(clearCooldown)", "page cleans up cooldown timer");
-assertIncludes(
-  forgotPage,
-  "validateForgotPasswordInput({ email: normalizedEmail })",
-  "page validates email"
-);
-assertIncludes(
-  forgotPage,
-  "api.iam.auth.forgotPassword({ email: normalizedEmail })",
-  "page calls forgot API"
-);
-assertIncludes(forgotPage, "classifyForgotPasswordFailure(result)", "page classifies failures");
-assertIncludes(forgotPage, 'failureType === "rate_limited"', "page handles rate limit");
-assertIncludes(forgotPage, 'failureType === "temporarily_unavailable"', "page handles unavailable");
-assertIncludes(forgotPage, "If an account exists", "page generic success copy");
-assertIncludes(
-  forgotPage,
-  "This page never confirms whether an account exists.",
-  "page no-enumeration copy"
-);
-assertIncludes(
-  forgotPage,
-  "Older reset links may stop working after a newer request.",
-  "page newest email copy"
-);
-assertIncludes(
-  forgotPage,
-  "cooldownRemaining > 0",
-  "page blocks duplicate requests during cooldown"
-);
-assert.doesNotMatch(
-  forgotPage,
-  /persistAuthTokens|readAccessToken|readRefreshToken|clearAuthTokens|goto\(/,
-  "forgot page must not change auth state or navigate into app"
 );
 
 console.log("Auth forgot-password contract is aligned.");

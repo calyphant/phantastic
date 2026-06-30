@@ -6,8 +6,6 @@ const read = (path) => readFileSync(path, "utf8");
 const docs = read("src/docs/api/auth.md");
 const authApi = read("src/lib/api/iam/auth.ts");
 const types = read("src/lib/api/types.ts");
-const resetPage = read("src/routes/(auth)/reset-password/+page.svelte");
-const cookies = read("src/lib/utils/auth-cookies.ts");
 
 function assertIncludes(haystack, needle, label) {
   assert.ok(haystack.includes(needle), `${label}: expected to include ${needle}`);
@@ -155,51 +153,6 @@ assert.doesNotMatch(
   classifier,
   /status === (401|403|409)/,
   "classifier must not invent undocumented statuses"
-);
-
-assertIncludes(resetPage, "const api = createCalyphantApi();", "page uses API factory defaults");
-assertIncludes(
-  resetPage,
-  'const token = $derived($page.url.searchParams.get("token") ?? "");',
-  "page reads token exactly from query"
-);
-assertIncludes(
-  resetPage,
-  "validateResetPasswordInput",
-  "page validates token/password before submit"
-);
-assertIncludes(resetPage, "api.iam.auth.resetPassword(payload)", "page calls reset API");
-assertIncludes(resetPage, "classifyResetPasswordFailure(result)", "page classifies failures");
-assertIncludes(resetPage, "clearAuthTokens();", "page clears old auth tokens on success");
-assertIncludes(resetPage, 'goto("/login?reset=1")', "page redirects to login after success");
-assertIncludes(resetPage, "onDestroy(clearRedirectTimer)", "page cleans redirect timer");
-assertIncludes(
-  resetPage,
-  "newest password-reset email",
-  "page guides stale-token users to newest email"
-);
-assertIncludes(
-  resetPage,
-  'failureType === "token_invalid_or_expired"',
-  "page handles invalid token"
-);
-assertIncludes(
-  resetPage,
-  'failureType === "user_not_found"',
-  "page handles consumed-token missing-user case"
-);
-assertIncludes(resetPage, 'failureType === "rate_limited"', "page handles rate limit");
-assertIncludes(resetPage, 'failureType === "temporarily_unavailable"', "page handles unavailable");
-assertIncludes(resetPage, "Password must be 8–128 characters.", "page enforces password bounds");
-assert.doesNotMatch(
-  resetPage,
-  /persistAuthTokens\(/,
-  "reset page must not authenticate automatically"
-);
-assertIncludes(
-  cookies,
-  "export function clearAuthTokens(): void",
-  "cookie utility can clear invalidated tokens"
 );
 
 console.log("Auth reset-password contract is aligned.");

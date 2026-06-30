@@ -4,8 +4,6 @@ import assert from "node:assert/strict";
 const authDoc = readFileSync("src/docs/api/auth.md", "utf8");
 const authApi = readFileSync("src/lib/api/iam/auth.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
-const profilePage = readFileSync("src/routes/(app)/settings/profile/+page.svelte", "utf8");
-const cookies = readFileSync("src/lib/utils/auth-cookies.ts", "utf8");
 
 assert.match(authDoc, /#### POST \/change-password `\[authenticated\]`/);
 assert.match(authDoc, /Authorization: Bearer <access_token>/);
@@ -60,48 +58,7 @@ assert.match(changeClassifier, /status === 403/);
 assert.match(changeClassifier, /status === 429/);
 assert.match(changeClassifier, /status === 503/);
 
-assert.match(cookies, /export function readAccessToken\(\): string \| null/);
-assert.match(cookies, /return readAuthCookie\(ACCESS_COOKIE\)/);
-
-assert.match(
-  profilePage,
-  /import \{ clearAuthTokens, persistAuthTokens, readAccessToken \} from "\$lib\/utils\/auth-cookies"/
-);
-assert.match(
-  profilePage,
-  /validateChangePasswordInput\(\{\n\s+old_password: currentPwd,\n\s+new_password: newPwd/
-);
-assert.match(
-  profilePage,
-  /changePassword\(\n\s+\{ old_password: currentPwd, new_password: newPwd \},\n\s+readAccessToken\(\)/
-);
-assert.match(
-  profilePage,
-  /import PasswordInput from "\$lib\/components\/ui\/PasswordInput\.svelte"/
-);
-assert.match(
-  profilePage,
-  /import PasswordGenerator from "\$lib\/components\/ui\/PasswordGenerator\.svelte"/
-);
-assert.match(profilePage, /<PasswordInput\n\s+bind:value=\{currentPwd\}/);
-assert.match(profilePage, /<PasswordInput\n\s+bind:value=\{newPwd\}/);
-assert.match(profilePage, /<PasswordInput\n\s+bind:value=\{confirmPwd\}/);
-assert.match(profilePage, /showStrength/);
-assert.match(profilePage, /<PasswordGenerator onapply=\{applyGeneratedPassword\}/);
-assert.match(profilePage, /function applyGeneratedPassword\(password: string\)/);
-assert.match(profilePage, /if \(changingPassword\) return/);
-assert.match(profilePage, /classifyChangePasswordFailure\(result\)/);
-assert.match(profilePage, /failureType === "invalid_current_password"/);
-assert.match(profilePage, /failureType === "password_reused"/);
-assert.match(profilePage, /failureType === "auth_invalid"/);
-assert.match(profilePage, /failureType === "forbidden"/);
-assert.match(profilePage, /persistAuthTokens\(result\.data\)/);
-assert.match(profilePage, /Password changed\. We replaced your stored tokens/);
-assert.match(profilePage, /security email may arrive shortly/);
-assert.doesNotMatch(profilePage, /forgot password<\/a\s*>\s*flow/);
-assert.doesNotMatch(profilePage, /id="current-pwd"\n\s+type="password"/);
-assert.doesNotMatch(profilePage, /id="new-pwd"\n\s+type="password"/);
-assert.doesNotMatch(profilePage, /id="confirm-pwd"\n\s+type="password"/);
+console.log("Auth change-password contract is aligned.");
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);

@@ -80,7 +80,7 @@ assert.match(
   /import \{ BackupsApi \} from "\.\/engine\/backups";/,
   "index imports BackupsApi"
 );
-assert.match(apiIndex, /engine:\s*\{\s*backups: BackupsApi;/s, "index exposes engine.backups type");
+assert.match(apiIndex, /engine:\s*\{\s*migrations: MigrationsApi;\s*extensions: ExtensionApi;\s*connections: ConnectionApi;\s*backups: BackupsApi;\s*\}/s, "index exposes engine.backups type");
 assert.match(apiIndex, /backups: new BackupsApi\(client\)/, "factory creates engine.backups");
 assert.match(apiIndex, /export \{[^}]*BackupsApi[^}]*\}/, "index exports BackupsApi");
 

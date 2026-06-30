@@ -105,7 +105,7 @@ assert.match(stream, /AbortError/);
 
 assert.match(index, /ai: AiApi;/);
 assert.match(index, /ai: new AiApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AiApi, AuthApi, TeamsApi, UsersApi \};/);
+assert.match(index, /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/);
 assert.match(client, /accessToken\(\): string \| null \| undefined/);
 assert.match(errors, /isAiQuotaFailure/);
 assert.match(errors, /isAiSchemaCacheFailure/);

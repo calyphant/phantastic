@@ -17,6 +17,8 @@ const routeContracts = [
     "test:auth-change-email-request",
   ],
   ["POST /change-email/confirm `[public]`", "confirmEmailChange", "test:auth-change-email-confirm"],
+  ["POST /logout `[authenticated]`", "logout", "test:auth-logout"],
+  ["POST /logout/all `[authenticated]`", "logoutAll", "test:auth-logout-all"],
   ["POST /refresh `[public]`", "refresh", "test:auth-refresh"],
   ["POST /forgot-password `[public]`", "forgotPassword", "test:auth-forgot-password"],
   ["POST /reset-password `[public]`", "resetPassword", "test:auth-reset-password"],

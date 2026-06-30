@@ -140,9 +140,9 @@ assert.match(api, /detail === "Workspace context is required\."/);
 assert.match(api, /detail === "Connection not found\."/);
 assert.match(api, /detail\?\.startsWith\("Database pool unreachable:"\)/);
 
-assert.match(index, /engine: \{\n    extensions: ExtensionApi;\n  \};/);
+assert.match(index, /engine: \{\n    migrations: MigrationsApi;\n    extensions: ExtensionApi;\n    connections: ConnectionApi;\n    backups: BackupsApi;\n  \}/);
 assert.match(index, /extensions: new ExtensionApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AuthApi, TeamsApi, UsersApi, ExtensionApi \};/);
+assert.match(index, /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/);
 assert.equal(
   packageJson.scripts["test:extensions-contract"],
   "node scripts/test-extensions-contract.mjs"

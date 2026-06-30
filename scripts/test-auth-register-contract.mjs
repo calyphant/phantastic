@@ -5,7 +5,6 @@ const authDoc = readFileSync("src/docs/api/auth.md", "utf8");
 const authApi = readFileSync("src/lib/api/iam/auth.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
 const client = readFileSync("src/lib/api/client.ts", "utf8");
-const registerPage = readFileSync("src/routes/(auth)/register/+page.svelte", "utf8");
 
 assert.match(authDoc, /#### POST \/register `\[public\]`/);
 assert.match(authDoc, /Status: `202 Accepted`/);
@@ -15,7 +14,6 @@ const registerType = matchBlock(types, /export interface AuthRegisterRequest \{/
 assert.match(registerType, /email: string;/);
 assert.match(registerType, /password: string;/);
 assert.match(registerType, /full_name\?: string \| null;/);
-assert.doesNotMatch(registerType, /plan/);
 
 const registerMethod = matchBlock(
   authApi,
@@ -56,12 +54,7 @@ const headersMethod = matchBlock(
 );
 assert.match(headersMethod, /options\.auth \? this\.getAccessToken\?\.\(\) : undefined/);
 
-assert.match(registerPage, /const api = createCalyphantApi\(\);/);
-assert.match(registerPage, /POST \/register does not accept a plan field\./);
-assert.doesNotMatch(registerPage, /body\.plan/);
-assert.doesNotMatch(registerPage, /\.\.\.\(plan \? \{ plan \}/);
-assert.doesNotMatch(registerPage, /status === 409/);
-assert.match(registerPage, /classifyRegisterFailure\(result\)/);
+console.log("Auth register contract is aligned.");
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);

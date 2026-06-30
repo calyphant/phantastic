@@ -1,4 +1,4 @@
-import type { ApiClient } from "../client";
+import type { ApiClient, ApiFailure } from "../client";
 import type {
   ApiResult,
   BillingAiCreditGrantsResponse,
@@ -7,6 +7,9 @@ import type {
   BillingAiRefillCheckoutRequest,
   BillingCheckoutRequest,
   BillingCheckoutResponse,
+  BillingErrorCode,
+  BillingFailureType,
+  BillingGetProductFailureType,
   BillingInvoice,
   BillingInvoicePdfResponse,
   BillingPayment,
@@ -21,6 +24,7 @@ import type {
   BillingResumeSubscriptionRequest,
   BillingCancelSubscriptionRequest,
   BillingSubscription,
+  BillingSubscriptionChangeFailureType,
   BillingWorkspaceSlotCheckoutRequest,
   BillingWorkspaceSlotLedgerEntry,
   BillingWorkspaceSlots,
@@ -360,6 +364,90 @@ export class BillingApi {
       token,
       signal
     );
+  }
+
+  classifyBillingFailure(failure: ApiFailure): BillingFailureType {
+    if (failure.meta.status === 422) return "validation";
+    if (failure.meta.status === 400) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "idempotency_key_required") return "idempotency_key_required";
+      if (code === "idempotency_key_too_long") return "idempotency_key_too_long";
+      if (code === "invalid_idempotency_key") return "invalid_idempotency_key";
+      if (code === "redirect_url_required") return "redirect_url_required";
+      if (code === "invalid_redirect_url") return "invalid_redirect_url";
+      if (code === "unsupported_product_type") return "unsupported_product_type";
+      if (code === "checkout_plan_unsupported") return "checkout_plan_unsupported";
+      if (code === "checkout_product_type_unsupported") return "checkout_product_type_unsupported";
+      if (code === "product_unavailable") return "product_unavailable";
+      if (code === "sales_contact_required") return "sales_contact_required";
+      if (code === "workspace_required") return "workspace_required";
+      if (code === "workspace_id_required") return "workspace_id_required";
+      return "validation";
+    }
+    if (failure.meta.status === 403) return "payment_instrument_access_denied";
+    if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 409) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "idempotency_conflict") return "idempotency_conflict";
+      if (code === "intent_not_reusable") return "intent_not_reusable";
+      if (code === "checkout_intent_not_reusable") return "checkout_intent_not_reusable";
+      if (code === "checkout_intent_consumed") return "checkout_intent_consumed";
+      if (code === "checkout_in_progress") return "checkout_in_progress";
+      if (code === "card_fingerprint_owner_conflict") return "card_fingerprint_owner_conflict";
+      if (code === "card_fingerprint_payload_conflict") return "card_fingerprint_payload_conflict";
+      return "unknown";
+    }
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 503) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "product_price_unavailable") return "product_price_unavailable";
+      if (code === "payment_provider_unavailable") return "payment_provider_unavailable";
+      return "unknown";
+    }
+    if (failure.meta.status === 504) return "payment_provider_timeout";
+    return "unknown";
+  }
+
+  classifyGetProductFailure(failure: ApiFailure): BillingGetProductFailureType {
+    if (failure.meta.status === 422) return "validation";
+    if (failure.meta.status === 400) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "unsupported_product_type") return "unsupported_product_type";
+      if (code === "unsupported_product") return "unsupported_product";
+      return "validation";
+    }
+    if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 503) return "unknown";
+    return "unknown";
+  }
+
+  classifySubscriptionChangeFailure(failure: ApiFailure): BillingSubscriptionChangeFailureType {
+    if (failure.meta.status === 422) return "validation";
+    if (failure.meta.status === 400) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "workspace_required") return "workspace_required";
+      if (code === "target_plan_code_required") return "target_plan_code_required";
+      if (code === "downgrade_plan_unsupported") return "downgrade_plan_unsupported";
+      if (code === "not_a_downgrade") return "not_a_downgrade";
+      if (code === "upgrade_plan_unsupported") return "upgrade_plan_unsupported";
+      return "validation";
+    }
+    if (failure.meta.status === 404) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "subscription_not_found") return "subscription_not_found";
+      return "not_found";
+    }
+    if (failure.meta.status === 409) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "cancelled_subscription") return "cancelled_subscription";
+      if (code === "downgrade_in_progress") return "downgrade_in_progress";
+      if (code === "upgrade_in_progress") return "upgrade_in_progress";
+      return "unknown";
+    }
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 503) return "unknown";
+    return "unknown";
   }
 
   private authed<T>(

@@ -721,7 +721,34 @@ export type AuthChangeEmailConfirmFailureType =
   | "unknown";
 
 export type AuthRefreshFailureType =
-  "validation" | "invalid_token_type" | "session_invalid" | "workspace_forbidden" | "unknown";
+  | "validation"
+  | "invalid_token_type"
+  | "session_invalid"
+  | "workspace_forbidden"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "unknown";
+
+export interface AuthLogoutRequest {
+  refresh_token: string;
+}
+
+export type AuthLogoutFailureType =
+  | "validation"
+  | "invalid_or_expired_token"
+  | "invalid_token_type"
+  | "token_not_owned"
+  | "token_not_revocable"
+  | "share_guest"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "unknown";
+
+export type AuthLogoutAllFailureType =
+  | "share_guest"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "unknown";
 
 export type AuthFailureType =
   | AuthRegisterFailureType
@@ -734,6 +761,8 @@ export type AuthFailureType =
   | AuthChangeEmailRequestFailureType
   | AuthChangeEmailConfirmFailureType
   | AuthRefreshFailureType
+  | AuthLogoutFailureType
+  | AuthLogoutAllFailureType
   | "requires_verification"
   | "invalid_credentials"
   | "invalid_current_password"
@@ -1677,6 +1706,59 @@ export type BillingInstrumentRiskStatus = "unreviewed" | "approved" | "blocked" 
 export type BillingAiGrantType = "monthly_allocation" | "paid_refill" | "rollover";
 export type BillingAiGrantStatus = "active" | "depleted" | "expired";
 export type BillingAiUsageStatus = "settled" | "pending" | "failed";
+
+export type BillingFailureType =
+  | "validation"
+  | "idempotency_key_required"
+  | "idempotency_key_too_long"
+  | "invalid_idempotency_key"
+  | "idempotency_conflict"
+  | "intent_not_reusable"
+  | "checkout_intent_not_reusable"
+  | "checkout_intent_consumed"
+  | "checkout_in_progress"
+  | "redirect_url_required"
+  | "invalid_redirect_url"
+  | "unsupported_product_type"
+  | "unsupported_product"
+  | "checkout_plan_unsupported"
+  | "checkout_product_type_unsupported"
+  | "product_unavailable"
+  | "sales_contact_required"
+  | "product_price_unavailable"
+  | "workspace_required"
+  | "workspace_id_required"
+  | "payment_provider_timeout"
+  | "payment_provider_unavailable"
+  | "payment_instrument_access_denied"
+  | "card_fingerprint_owner_conflict"
+  | "card_fingerprint_payload_conflict"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
+
+export type BillingGetProductFailureType =
+  | "validation"
+  | "unsupported_product_type"
+  | "unsupported_product"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
+
+export type BillingSubscriptionChangeFailureType =
+  | "validation"
+  | "subscription_not_found"
+  | "cancelled_subscription"
+  | "target_plan_code_required"
+  | "downgrade_plan_unsupported"
+  | "not_a_downgrade"
+  | "downgrade_in_progress"
+  | "upgrade_plan_unsupported"
+  | "upgrade_in_progress"
+  | "workspace_required"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
 
 export interface BillingStructuredErrorDetail {
   code: BillingErrorCode | string;

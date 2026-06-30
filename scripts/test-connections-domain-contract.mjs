@@ -109,13 +109,13 @@ for (const status of [
 
 assert.match(
   apiIndex,
-  /engine:\s*{\s*connections: ConnectionApi;/s,
+  /engine:\s*{\s*migrations: MigrationsApi;\s*extensions: ExtensionApi;\s*connections: ConnectionApi;\s*backups: BackupsApi;\s*}/s,
   "index exposes engine.connections"
 );
 assert.match(apiIndex, /connections: new ConnectionApi\(client\)/, "factory creates ConnectionApi");
 assert.match(
   apiIndex,
-  /export \{ ApiClient, AuthApi, TeamsApi, UsersApi, ConnectionApi \};/,
+  /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/,
   "ConnectionApi is exported"
 );
 assert.match(apiErrors, /detailText/, "connection classifiers use normalized FastAPI detail text");

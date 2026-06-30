@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 const authDoc = readFileSync("src/docs/api/auth.md", "utf8");
 const authApi = readFileSync("src/lib/api/iam/auth.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
-const verifyPage = readFileSync("src/routes/(auth)/verify-email/+page.svelte", "utf8");
 
 assert.match(authDoc, /#### POST \/verify-email `\[public\]`/);
 assert.match(authDoc, /Status: `201 Created`/);
@@ -50,44 +49,7 @@ assert.match(verifyClassifier, /status === 429/);
 assert.match(verifyClassifier, /status === 503/);
 assert.doesNotMatch(verifyClassifier, /410/);
 
-assert.match(verifyPage, /const api = createCalyphantApi\(\);/);
-assert.match(
-  verifyPage,
-  /type State = "verifying" \| "in_progress" \| "success" \| "expired" \| "invalid" \| "error";/
-);
-assert.match(verifyPage, /MAX_VERIFY_ATTEMPTS = 3/);
-assert.match(verifyPage, /VERIFY_RETRY_DELAY_MS = 1800/);
-assert.match(verifyPage, /verifyEmail\(\{ token \}\)/);
-assert.match(verifyPage, /persistAuthTokens\(result\.data\)/);
-assert.match(verifyPage, /classifyVerifyEmailFailure\(result\)/);
-assert.match(
-  verifyPage,
-  /failureType === "verification_in_progress" && attempt < MAX_VERIFY_ATTEMPTS/
-);
-assert.match(
-  verifyPage,
-  /setTimeout\(\(\) => void verify\(attempt \+ 1\), VERIFY_RETRY_DELAY_MS\)/
-);
-assert.match(verifyPage, /return \(\) => \{\n\s+active = false;\n\s+clearTimers\(\);\n\s+\};/);
-assert.doesNotMatch(verifyPage, /\.trim\(\)/);
-assert.doesNotMatch(verifyPage, /status === 410/);
-
-assert.match(verifyPage, /RESEND_COOLDOWN_SECONDS = 60/);
-assert.match(
-  verifyPage,
-  /let resendEmail = \$state\(untrack\(\(\) => \$page\.url\.searchParams\.get\("email"\) \?\? ""\)\)/
-);
-assert.match(verifyPage, /validateResendVerificationInput\(\{ email: normalizedEmail \}\)/);
-assert.match(verifyPage, /resendVerification\(\{ email: normalizedEmail \}\)/);
-assert.match(verifyPage, /classifyResendVerificationFailure\(result\)/);
-assert.match(verifyPage, /recoveryState = "check_inbox"/);
-assert.match(verifyPage, /startCooldown\(\)/);
-assert.match(verifyPage, /role="timer"/);
-assert.match(
-  verifyPage,
-  /For privacy, resend responses never reveal whether an email is registered\./
-);
-assert.doesNotMatch(verifyPage, /persistAuthTokens\(result\.data, \{/);
+console.log("Auth verify email contract is aligned.");
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);

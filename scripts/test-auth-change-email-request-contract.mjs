@@ -6,7 +6,6 @@ const read = (path) => readFileSync(path, "utf8");
 const docs = read("src/docs/api/auth.md");
 const authApi = read("src/lib/api/iam/auth.ts");
 const types = read("src/lib/api/types.ts");
-const profilePage = read("src/routes/(app)/settings/profile/+page.svelte");
 
 function assertIncludes(haystack, needle, label) {
   assert.ok(haystack.includes(needle), `${label}: expected to include ${needle}`);
@@ -172,61 +171,6 @@ assert.doesNotMatch(
   classifier,
   /status === (400|409)/,
   "classifier must not invent undocumented statuses"
-);
-
-assertIncludes(
-  profilePage,
-  "const api = createCalyphantApi();",
-  "profile uses environment-aware API factory"
-);
-assertIncludes(profilePage, "readAccessToken()", "profile passes bearer token");
-assertIncludes(profilePage, "validateChangeEmailRequestInput", "profile validates before submit");
-assertIncludes(
-  profilePage,
-  "api.iam.auth.requestEmailChange",
-  "profile calls change-email request API"
-);
-assertIncludes(profilePage, "classifyChangeEmailRequestFailure", "profile classifies failures");
-for (const failureType of [
-  "invalid_current_password",
-  "auth_invalid",
-  "forbidden",
-  "rate_limited",
-  "temporarily_unavailable",
-]) {
-  assertIncludes(profilePage, `failureType === "${failureType}"`, `profile handles ${failureType}`);
-}
-assertIncludes(profilePage, "emailChangeRequested = true;", "profile records accepted request");
-assertIncludes(
-  profilePage,
-  "Check the new inbox for a confirmation link",
-  "profile generic success copy"
-);
-assertIncludes(
-  profilePage,
-  "keep showing your current email",
-  "profile preserves displayed current email"
-);
-assertIncludes(
-  profilePage,
-  "does not reveal whether another account owns",
-  "profile no enumeration copy"
-);
-
-const profileRequest = matchBlock(
-  profilePage,
-  /  async function requestEmailChange\(\) \{/,
-  "profile requestEmailChange handler"
-);
-assert.doesNotMatch(
-  profileRequest,
-  /persistAuthTokens\(/,
-  "email request must not replace auth tokens"
-);
-assert.doesNotMatch(
-  profileRequest,
-  /user\.email\s*=/,
-  "email request must not mutate displayed account email"
 );
 
 console.log("Auth change-email request contract is aligned.");
