@@ -5,10 +5,21 @@ env:
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "src/lib/api/**"
+      - "src/docs/api/**"
+      - "scripts/test-*-contract.mjs"
+      - "package.json"
   push:
     branches:
       - main
       - master
+    paths:
+      - "src/lib/api/**"
+      - "src/docs/api/**"
+      - "scripts/test-*-contract.mjs"
+      - "package.json"
 
 concurrency:
   group: svelte-ci-${{ github.workflow }}-${{ github.ref }}
