@@ -2673,6 +2673,453 @@ export type MonitoringErrorCode =
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
 
+
+// ─── Admin ────────────────────────────────────────────────────────────────
+
+export type AdminTier = "explorer" | "builder" | "team" | "mega_team" | "enterprise";
+export type AdminDiagnosticStatus = "success" | "warning" | "info" | "error";
+export type AdminDiagnosticCheckId =
+  "database_connectivity" | "redis_connectivity" | "pg_dump_runtime";
+
+export interface AdminUserListParams {
+  search?: string;
+  tier?: AdminTier;
+  is_active?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  full_name: string;
+  tier: AdminTier;
+  is_active: boolean;
+  is_verified: boolean;
+  is_superadmin: boolean;
+  created_at: string;
+}
+
+export interface AdminUsersResponse {
+  users: AdminUserSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminUser extends AdminUserSummary {
+  preferences: Record<string, unknown>;
+}
+
+export interface AdminTierUpdateRequest {
+  tier: AdminTier;
+}
+export interface AdminTierUpdateResponse {
+  tier: AdminTier;
+}
+export interface AdminToggleBanRequest {
+  ban: boolean;
+}
+export interface AdminToggleBanResponse {
+  banned: boolean;
+}
+export interface AdminVerifyUserResponse {
+  verified: true;
+}
+export interface AdminDeleteUserRequest {
+  confirm_email: string;
+}
+export interface AdminDeleteUserResponse {
+  deleted: true;
+  user_id: string;
+}
+
+export interface AdminApiKey {
+  id: string;
+  name: string;
+  preview: string;
+  workspace_id: string;
+  is_active: boolean;
+  last_used_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface AdminApiKeysResponse {
+  api_keys: AdminApiKey[];
+}
+export interface AdminImpersonateUserResponse {
+  token: string;
+  user_id: string;
+  expires_at: string;
+}
+
+export interface AdminExportUserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  tier: AdminTier;
+  created_at: string;
+  is_verified: boolean;
+}
+
+export interface AdminExportUserWorkspace {
+  id: string;
+  name?: string;
+  role: string;
+  tier?: AdminTier;
+}
+
+export interface AdminExportConnection {
+  id: string;
+  name: string;
+  type: string;
+  workspace_id?: string;
+}
+export interface AdminExportAuditLog {
+  action: string;
+  user_id?: string | null;
+  resource_type: string;
+  resource_id?: string | null;
+  workspace_id?: string | null;
+  created_at: string;
+}
+
+export interface AdminExportUserResponse {
+  user: AdminExportUserProfile;
+  workspaces: AdminExportUserWorkspace[];
+  connections: AdminExportConnection[];
+  audit_logs: AdminExportAuditLog[];
+  audit_logs_truncated: boolean;
+}
+
+export interface AdminTempUser {
+  id: string;
+  email: string;
+  full_name: string;
+  fake_tier: AdminTier;
+  expires_at: string | null;
+  is_active: boolean;
+}
+
+export interface AdminTempUsersResponse {
+  temp_users: AdminTempUser[];
+}
+export interface AdminTempUserCreateRequest {
+  fake_tier: AdminTier;
+  expires_in_days: number;
+  email?: string;
+  full_name?: string;
+}
+export interface AdminTempUserCreateResponse {
+  user_id: string;
+  email: string;
+  workspace_id: string;
+  fake_tier: AdminTier;
+  expires_at: string;
+  is_temporary: true;
+}
+
+export interface AdminWorkspace {
+  id: string;
+  name: string;
+  is_active: boolean;
+  tier: AdminTier;
+  created_at: string;
+}
+export interface AdminDeleteWorkspaceRequest {
+  confirm_name: string;
+}
+export interface AdminDeleteWorkspaceResponse {
+  deleted: true;
+  workspace_id: string;
+}
+export interface AdminTransferWorkspaceRequest {
+  new_owner_id: string;
+}
+export interface AdminTransferWorkspaceResponse {
+  workspace_id: string;
+  new_owner_id: string;
+  new_owner_email: string;
+}
+export interface AdminExportWorkspaceResponse {
+  workspace: Pick<AdminWorkspace, "id" | "name" | "tier" | "created_at">;
+  connections: Array<Pick<AdminExportConnection, "id" | "name" | "type">>;
+  audit_logs: AdminExportAuditLog[];
+  audit_logs_truncated: boolean;
+}
+
+export interface AdminAiCreditBalance {
+  workspace_id: string;
+  monthly_remaining: number;
+  paid_refill_remaining: number;
+  rollover_remaining: number;
+  admin_grant_remaining: number;
+  total_remaining: number;
+}
+export interface AdminAiCreditGrantRequest {
+  quantity: number;
+  reason: string;
+}
+export interface AdminAiCreditGrantResponse {
+  grant_id: string;
+  quantity_granted: number;
+  expires_at: string | null;
+}
+export interface AdminAiCreditDeductRequest {
+  quantity: number;
+  reason: string;
+}
+export interface AdminAiCreditDeductResponse {
+  grant_id: string;
+  quantity_deducted: number;
+  new_balance: number;
+}
+
+export interface AdminSubscription {
+  id: string;
+  workspace_id: string;
+  status: string;
+  plan_code: string;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+}
+export interface AdminSubscriptionCancelRequest {
+  reason: string;
+}
+
+export interface AdminConnection {
+  id: string;
+  name: string;
+  type: string;
+  is_active: boolean;
+  workspace_id: string;
+  created_by_user_id: string | null;
+  created_at: string | null;
+}
+export interface AdminDeleteConnectionRequest {
+  confirm_name: string;
+}
+export interface AdminDeleteConnectionResponse {
+  deleted: true;
+  connection_id: string;
+}
+export interface AdminUnlockConnectionResponse {
+  connection_id: string;
+  unlocked: true;
+}
+
+export interface AdminMigration {
+  id: string;
+  connection_id: string;
+  name: string;
+  status: string;
+  applied: boolean;
+  rolled_back: boolean;
+  applied_at: string | null;
+  created_at: string;
+}
+export interface AdminMigrationRollbackRequest {
+  reason: string;
+}
+export interface AdminMigrationRollbackResponse {
+  migration_id: string;
+  rolled_back: true;
+  rolled_back_at: string;
+}
+export interface AdminMigrationForceApplyRequest {
+  reason: string;
+}
+export interface AdminForceApplyMigrationResponse {
+  migration_id: string;
+  force_applied: true;
+}
+
+export interface AdminInvoice {
+  id: string;
+  workspace_id: string | null;
+  invoice_number: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  created_at: string;
+  paid_at?: string | null;
+}
+export interface AdminInvoicesResponse {
+  invoices: AdminInvoice[];
+}
+export interface AdminPayment {
+  id: string;
+  workspace_id: string | null;
+  invoice_id?: string | null;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  provider: string;
+  created_at: string;
+}
+export interface AdminPaymentsResponse {
+  payments: AdminPayment[];
+}
+export interface AdminPaymentRefundRequest {
+  reason: string;
+}
+export interface AdminPaymentRefundResponse {
+  refunded: true;
+  payment_id: string;
+  amount_cents: number;
+  reason: string;
+  provider_refund_id: string;
+  provider_refund_status: string;
+}
+
+export interface AdminAuditParams {
+  filter_user_id?: string;
+  action?: string;
+  limit?: number;
+  offset?: number;
+  exclude_temporary_users?: boolean;
+  only_temporary_users?: boolean;
+}
+export interface AdminAuditLog {
+  id: string;
+  user_id: string | null;
+  workspace_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  diff: Record<string, unknown>;
+  ip_address: string | null;
+  created_at: string;
+}
+export interface AdminAuditResponse {
+  logs: AdminAuditLog[];
+}
+export interface AdminStatsResponse {
+  users: { total: number; new_last_30_days: number; by_tier: Record<AdminTier, number> };
+  workspaces: number;
+  connections: number;
+  backups: number;
+  migrations_applied: number;
+}
+
+export interface AdminDiagnosticsCheck {
+  check_id: AdminDiagnosticCheckId;
+  status: AdminDiagnosticStatus;
+  message: string;
+  duration_ms: number;
+  details: Record<string, unknown>;
+}
+export interface AdminDiagnosticsOverview {
+  overall_status: AdminDiagnosticStatus;
+  generated_at: string;
+  checks: AdminDiagnosticsCheck[];
+}
+
+export interface AdminFeatureFlagRequest {
+  flag_name: string;
+  user_id: string;
+  enabled: boolean;
+  ttl_days?: number;
+}
+export interface AdminFeatureFlagResponse {
+  set: true;
+  flag: string;
+  user_id: string;
+  enabled: boolean;
+}
+export interface AdminRemoveFeatureFlagResponse {
+  removed: boolean;
+}
+export interface AdminSystemFlag {
+  flag: string;
+  enabled: boolean;
+  set: boolean;
+  scope: "system";
+}
+export interface AdminSetSystemFlagRequest {
+  flag_name: string;
+  enabled: boolean;
+}
+export interface AdminSetSystemFlagResponse {
+  flag: string;
+  enabled: boolean;
+  scope: "system";
+}
+export interface AdminListSystemFlagsRequest {
+  flag_names: string[];
+}
+export interface AdminSystemFlagValue {
+  flag: string;
+  enabled: boolean;
+}
+
+export interface AdminRateLimitOverrideRequest {
+  endpoint_pattern: string;
+  override_limit: number;
+  override_window: number;
+  ttl_seconds?: number;
+}
+export interface AdminRateLimitOverrideResponse {
+  user_id: string;
+  endpoint: string;
+  limit: number;
+  window: number;
+  ttl_seconds: number;
+}
+export interface AdminRemoveRateLimitOverrideResponse {
+  removed: true;
+}
+
+export interface AdminBulkError {
+  user_id: string;
+  error: string;
+}
+export interface AdminBulkBanRequest {
+  user_ids: string[];
+}
+export interface AdminBulkBanResponse {
+  banned_count: number;
+  banned: string[];
+  errors: AdminBulkError[];
+}
+export interface AdminBulkTierRequest {
+  user_ids: string[];
+  tier: AdminTier;
+}
+export interface AdminBulkTierChange {
+  user_id: string;
+  old_tier: AdminTier;
+  new_tier: AdminTier;
+}
+export interface AdminBulkTierResponse {
+  changed_count: number;
+  changed: AdminBulkTierChange[];
+  errors: AdminBulkError[];
+}
+
+export interface AdminSystemSetting {
+  key: string;
+  value: string;
+}
+export interface AdminSystemSettingSetRequest {
+  value: string;
+}
+export interface AdminSystemSettingSetResponse {
+  key: string;
+  set: true;
+}
+export interface AdminRecalculateExtensionsRequest {
+  force_refresh_external?: boolean;
+}
+export interface AdminRecalculateExtensionsResponse {
+  ok: true;
+  seeded_now: number;
+  total_entries: number;
+  refreshed: number;
+  refresh_capped_at: number | null;
+  force_refresh_external: boolean;
 // ─── Tables ───────────────────────────────────────────────────────────────
 
 export type TableCellValue = string | number | boolean | null | Record<string, unknown> | unknown[];
