@@ -124,6 +124,29 @@ export function isAiUnavailableFailure(failure: ApiFailure): boolean {
   return failure.meta.status === 503;
 }
 
+export function isQueryWorkspaceRequiredFailure(failure: ApiFailure): boolean {
+  return (
+    failure.error.status === 403 &&
+    (detailText(failure.error.detail)?.toLowerCase().includes("workspace") ?? false)
+  );
+}
+
+export function isQueryPidOwnershipFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 403 && !isQueryWorkspaceRequiredFailure(failure);
+}
+
+export function isQueryConnectionNotFoundFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 404;
+}
+
+export function isQueryValidationFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 422;
+}
+
+export function isQueryServiceUnavailableFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 503;
+}
+
 export function isSystemRateLimitFailure(failure: ApiFailure): boolean {
   return failure.error.status === 429;
 }

@@ -2674,6 +2674,177 @@ export type MonitoringErrorCode =
   | "VALIDATION_ERROR";
 
 
+// ─── Query ────────────────────────────────────────────────────────────────
+
+export type QueryRow = Record<string, unknown>;
+
+export interface QueryExecuteRequest {
+  sql: string;
+  requested_limit?: number;
+}
+
+export interface QueryExecutionResult {
+  columns: string[];
+  rows: QueryRow[];
+  row_count: number;
+  truncated: boolean;
+  duration_ms: number;
+  error: string | null;
+}
+
+export interface QueryStreamRequest {
+  sql: string;
+  chunk_size?: number;
+}
+
+export interface QueryStreamMetaEvent {
+  type: "meta";
+  pid: number;
+}
+
+export interface QueryStreamChunkEvent {
+  type: "chunk";
+  chunk: number;
+  columns: string[];
+  rows: QueryRow[];
+  count: number;
+}
+
+export interface QueryStreamDoneEvent {
+  type: "done";
+}
+
+export interface QueryStreamErrorEvent {
+  type: "error";
+  error: string;
+}
+
+export type QueryStreamEvent =
+  QueryStreamMetaEvent | QueryStreamChunkEvent | QueryStreamDoneEvent | QueryStreamErrorEvent;
+
+export type QueryStreamResult =
+  { ok: true; stream: AsyncIterable<QueryStreamEvent>; meta: ResponseMeta } | ApiFailure;
+
+export interface QueryCancelRequest {
+  pid: number;
+}
+
+export interface QueryCancelResponse {
+  cancelled: boolean;
+  pid: number;
+  message: string;
+}
+
+export interface QueryExplainRequest {
+  sql: string;
+  analyze?: boolean;
+  buffers?: boolean;
+}
+
+export type QueryExplainPlan = Record<string, unknown>;
+
+export interface QueryExplainResponse {
+  plan: QueryExplainPlan[] | null;
+  text_plan: string | null;
+  analyzed: boolean;
+}
+
+export type ExplainSqlResponse = QueryExplainResponse;
+
+export interface QueryExplainAiRequest {
+  sql: string;
+  use_thinking_model?: boolean;
+}
+
+export interface QueryExplainAiResponse {
+  model: string;
+  payload: Record<string, unknown>;
+  explanation: string;
+}
+
+export type ExplainAiSqlResponse = QueryExplainAiResponse;
+
+export interface QueryDescribeRequest {
+  sql: string;
+}
+
+export type QueryColumnKind = "numeric" | "temporal" | "categorical";
+
+export interface QueryColumnDescription {
+  name: string;
+  pg_type: string;
+  kind: QueryColumnKind;
+  nullable: boolean;
+}
+
+export interface QueryDescribeResponse {
+  columns: QueryColumnDescription[];
+  error?: string | null;
+}
+
+export interface QueryHistoryParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface QueryHistoryItem {
+  id: string;
+  sql: string;
+  duration_ms: number | null;
+  row_count: number | null;
+  error: string | null;
+  workspace_id: string;
+  executed_at: string;
+}
+
+export interface QueryHistoryResponse {
+  history: QueryHistoryItem[];
+}
+
+export interface SavedQuery {
+  id: string;
+  name: string;
+  description: string | null;
+  sql: string;
+  tags: string[];
+  is_public: boolean;
+  workspace_id: string;
+  created_at: string;
+}
+
+export interface QuerySavedResponse {
+  saved: SavedQuery[];
+}
+
+export interface QuerySaveRequest {
+  name: string;
+  sql: string;
+  description?: string;
+  tags?: string[];
+  is_public?: boolean;
+}
+
+export interface QuerySaveResponse {
+  id: string;
+  name: string;
+  workspace_id: string;
+}
+
+export interface QueryExplainEligibility {
+  isDmlExplainable: boolean;
+  reason?: string;
+}
+
+export type QueryFailureType =
+  | "unauthorized"
+  | "workspace_required"
+  | "forbidden"
+  | "not_found"
+  | "validation"
+  | "service_unavailable"
+  | "unknown";
+
+
 // ─── Admin ────────────────────────────────────────────────────────────────
 
 export type AdminTier = "explorer" | "builder" | "team" | "mega_team" | "enterprise";
