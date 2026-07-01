@@ -2562,6 +2562,7 @@ export type MonitoringErrorCode =
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
 
+
 // ─── Real-Time PubSub / SSE / WebSocket ─────────────────────────────────────
 
 export interface PubSubWebSocketPingMessage {
@@ -2636,3 +2637,26 @@ export type PubSubSseEvent =
   | { type: "chunk"; data: Record<string, unknown> }
   | { type: "done" }
   | { type: "error"; error: string; status?: number };
+
+// ─── System ────────────────────────────────────────────────────────────────
+
+export type SystemEnvironment = "development" | "staging" | "production";
+export type SystemHealthStatus = "ok";
+export type SystemReadinessStatus = "ok" | "degraded";
+
+export interface SystemHealthResponse {
+  status: SystemHealthStatus;
+  env: SystemEnvironment;
+}
+
+export interface SystemReadinessResponse {
+  status: SystemReadinessStatus;
+  checks: Record<string, string>;
+  version: string;
+  environment: SystemEnvironment;
+}
+
+export interface SystemMetricsResponse {
+  body: string;
+  content_type: string;
+}

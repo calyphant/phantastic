@@ -11,6 +11,7 @@ import { BillingApi } from "./platform/billing";
 import { NotificationsApi } from "./platform/notifications";
 import { MonitoringApi } from "./platform/monitoring";
 import { PubSubApi } from "./engine/pubsub";
+import { SystemApi } from "./platform/system";
 
 export interface CalyphantApi {
   ai: {
@@ -32,6 +33,7 @@ export interface CalyphantApi {
     billing: BillingApi;
     notifications: NotificationsApi;
     monitoring: MonitoringApi;
+    system: SystemApi;
   };
 }
 
@@ -57,6 +59,7 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
       billing: new BillingApi(client),
       notifications: new NotificationsApi(client),
       monitoring: new MonitoringApi(client),
+      system: new SystemApi(client),
     },
   };
 }
@@ -73,6 +76,7 @@ export {
   MonitoringApi,
   NotificationsApi,
   PubSubApi,
+  SystemApi,
   TeamsApi,
   UsersApi,
 };
