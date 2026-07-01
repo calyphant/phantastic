@@ -36,6 +36,7 @@ export type ApiErrorDetail =
   | RequiresVerificationDetail
   | BillingStructuredErrorDetail
   | DomainErrorDetail
+  | StructuredApiErrorDetail
   | null;
 
 export interface DomainErrorDetail {
@@ -47,6 +48,17 @@ export interface DomainErrorDetail {
   missing_privileges?: string[];
   field?: string | null;
   meta?: Record<string, unknown>;
+}
+
+export interface StructuredApiErrorDetail {
+  message: string;
+  code?: string;
+  meta?: Record<string, unknown>;
+  holder?: Record<string, unknown> | null;
+  conflicts?: Array<Record<string, unknown>>;
+  constraint?: string;
+  db_detail?: string;
+  column?: string;
 }
 
 export interface ApiError {
@@ -2661,6 +2673,273 @@ export type MonitoringErrorCode =
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
 
+// ─── Tables ───────────────────────────────────────────────────────────────
+
+export type TableCellValue = string | number | boolean | null | Record<string, unknown> | unknown[];
+export type TableRow = Record<string, TableCellValue>;
+
+export interface TableListParams {
+  schema_name?: string;
+}
+export interface TableSummary {
+  table_name: string;
+  table_type: string;
+  size: string;
+  row_estimate: number;
+  column_count: number;
+}
+export interface TableListResponse {
+  tables: TableSummary[];
+}
+
+export type TableFilterOperator =
+  "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like" | "ilike" | "is_null" | "is_not_null" | "in";
+export interface TableFilter {
+  column: string;
+  operator: TableFilterOperator;
+  value?: TableCellValue | TableCellValue[];
+}
+export interface TableSort {
+  column: string;
+  direction: "asc" | "desc";
+}
+export interface TableQueryRowsRequest {
+  filters?: TableFilter[];
+  sort?: TableSort[];
+  limit?: number;
+  offset?: number;
+  columns?: string[] | null;
+}
+export interface TableQueryRowsResponse {
+  rows: TableRow[];
+  total: number;
+  columns: string[];
+  limit: number;
+  offset: number;
+}
+export interface TableStreamParams {
+  schema_name?: string;
+}
+export type TableStreamEvent =
+  { chunk: number; rows: TableRow[]; count: number } | { done: true } | { error: string };
+
+export interface TableEpochRef {
+  schema_name: string;
+  table_name: string;
+  object_type: string;
+  object_name: string;
+  epoch: number;
+}
+export interface TableEpochGuard {
+  base_schema_epoch?: number;
+  base_table_epoch?: number;
+  base_object_epochs?: TableEpochRef[];
+}
+export interface TableInsertRowRequest extends TableEpochGuard {
+  data: TableRow;
+}
+export interface TableUpdateRowRequest extends TableEpochGuard {
+  data: TableRow;
+  row_version?: TableRow | null;
+}
+export interface TableRowOperationParams {
+  schema_name?: string;
+  pk_column?: string;
+}
+export interface TableRowDeleteParams extends TableRowOperationParams {
+  confirmed?: boolean;
+  cascade?: boolean;
+}
+export type TableRowDeleteResponse =
+  | { confirmed: false; row: TableRow; message: string }
+  | { confirmed: true; deleted: true; row: TableRow };
+
+export interface TableBulkDeleteRequest {
+  pk_column: string;
+  pk_values: TableCellValue[];
+  confirmed?: boolean;
+  cascade?: boolean;
+}
+export type TableBulkDeleteResponse =
+  | { confirmed: false; would_delete: number; sample_pks: TableCellValue[]; message: string }
+  | { confirmed: true; deleted: number };
+export interface TableBulkUpdateRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+  pk_column: string;
+  rows: TableRow[];
+  confirmed?: boolean;
+}
+export type TableBulkUpdatePreviewStatus = "would_update" | "not_found" | "locked" | "stale";
+export interface TableBulkUpdateChange {
+  from: TableCellValue;
+  to: TableCellValue;
+}
+export interface TableRowLockHolder {
+  user_id: string;
+  user_email: string;
+  claimed_at: string;
+}
+export interface TableStaleConflict {
+  column: string;
+  expected: TableCellValue;
+  actual: TableCellValue;
+}
+export interface TableBulkUpdatePreviewItem {
+  pk: TableCellValue;
+  status: TableBulkUpdatePreviewStatus;
+  current?: TableRow;
+  proposed?: TableRow;
+  changes?: Record<string, TableBulkUpdateChange>;
+  lock_holder?: TableRowLockHolder | null;
+  stale_conflicts?: TableStaleConflict[];
+}
+export interface TableBulkUpdatePreviewResponse {
+  confirmed: false;
+  preview: TableBulkUpdatePreviewItem[];
+  summary: Record<TableBulkUpdatePreviewStatus, number>;
+}
+export interface TableBulkUpdateExecutedResponse {
+  updated: number;
+  results: Array<{ pk: TableCellValue; status: "updated" }>;
+}
+export type TableBulkUpdateResponse =
+  TableBulkUpdatePreviewResponse | TableBulkUpdateExecutedResponse;
+
+export interface TableUndoRowResponse {
+  undone: true;
+  pk_column: string;
+  pk_value: string;
+  table: string;
+  schema: string;
+  restored_row: TableRow;
+}
+export interface TablePkResponse {
+  pk_column: string | null;
+  columns: string[];
+  schema_epoch: number;
+  object_schema_epochs: TableEpochRef[];
+  schema_epochs: Record<string, number>;
+  pending_schema_changes: TableSchemaChangeSummary[];
+}
+export interface TableSchemaChangeSummary {
+  kind: string;
+  label: string;
+  blocking?: boolean;
+  [key: string]: unknown;
+}
+
+export interface TableLockParams {
+  schema_name?: string;
+}
+export interface TableLockResponse {
+  conflict: boolean;
+  holder: TableRowLockHolder | null;
+  lock_key: string;
+  ttl: number;
+  redis_available: boolean;
+}
+export interface TableReleaseLockResponse {
+  released: boolean;
+}
+export interface TableRenewLockResponse {
+  renewed: boolean;
+}
+export interface TableActiveLock extends TableRowLockHolder {
+  pk_value: string;
+  ttl: number;
+}
+export interface TableListLocksResponse {
+  locks: TableActiveLock[];
+}
+
+export interface TableColumnDefinition {
+  name: string;
+  type: string;
+  nullable?: boolean;
+  default?: TableCellValue;
+  enum_values?: string[];
+  array_element_type?: string;
+}
+export interface TablePostImportIndex {
+  name?: string;
+  columns: string[];
+  unique?: boolean;
+  method?: string;
+}
+export interface TableImportInitRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+  table_name: string;
+  schema_name?: string;
+  columns: string[];
+  total_expected_rows: number;
+  column_definitions?: TableColumnDefinition[];
+  post_import_indexes?: TablePostImportIndex[];
+  schema_change_apply_mode?: "now" | "pending" | "manual";
+  confirmed?: boolean;
+  confirm_token?: string;
+}
+export interface TableImportInitResponse {
+  import_session_id: string | null;
+  chunk_size_limit: number;
+  status: "ready_for_chunks" | "schema_changes_required";
+  message?: string;
+  required_schema_changes: TableSchemaChangeSummary[];
+  optional_schema_changes: TableSchemaChangeSummary[];
+  schema_epoch_metadata: Record<string, unknown>;
+}
+export interface TableImportChunkRequest {
+  import_session_id: string;
+  chunk_index: number;
+  rows: TableRow[];
+}
+export interface TableImportChunkResponse {
+  chunk_index: number;
+  inserted: number;
+  status: "accepted";
+}
+export interface TableImportCompleteParams {
+  import_session_id: string;
+}
+export type TableImportCompleteResponse =
+  | { status: "completed"; import_session_id: string }
+  | { status: "already_completed"; message: string };
+
+export interface TableExportParams {
+  schema_name?: string;
+  limit?: number;
+}
+export interface TableSchemaShortcutBaseRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+  dry_run?: boolean;
+  apply_mode?: "now" | "pending" | "manual";
+  confirmed?: boolean;
+  confirm_token?: string;
+  schema_name?: string;
+}
+export interface TableSchemaColumnRequest extends TableSchemaShortcutBaseRequest {
+  column: TableColumnDefinition;
+}
+export interface TableSchemaIndexRequest extends TableSchemaShortcutBaseRequest {
+  index: TablePostImportIndex;
+}
+export interface TableSchemaConstraintRequest extends TableSchemaShortcutBaseRequest {
+  constraint: Record<string, unknown>;
+}
+export interface TableSchemaPolicyRequest extends TableSchemaShortcutBaseRequest {
+  policy: Record<string, unknown>;
+}
+export type TableSchemaShortcutResponse = Record<string, unknown>;
+
+export interface TableSensitiveColumnsSetRequest {
+  schema_name?: string;
+  table_name: string;
+  columns: string[];
+}
+export interface TableSensitiveColumnsSetResponse {
+  connection_id: string;
+  table: string;
+  sensitive_columns: string[];
+}
+export interface TableSensitiveColumnsListResponse {
+  connection_id: string;
+  sensitive_columns: Record<string, string[]>;
 
 // ─── Schema editor and intelligence ───────────────────────────────────────
 

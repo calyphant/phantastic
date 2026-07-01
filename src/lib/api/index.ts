@@ -7,6 +7,7 @@ import { BackupsApi } from "./engine/backups";
 import { ApiClient, type ApiClientOptions } from "./client";
 import { MigrationsApi } from "./engine/migrations";
 import { ConnectionApi } from "./engine/connection";
+import { TablesApi } from "./engine/tables";
 import { BillingApi } from "./platform/billing";
 import { NotificationsApi } from "./platform/notifications";
 import { MonitoringApi } from "./platform/monitoring";
@@ -30,6 +31,7 @@ export interface CalyphantApi {
     backups: BackupsApi;
     pubsub: PubSubApi;
     schema: SchemaApi;
+    tables: TablesApi;
   };
   platform: {
     billing: BillingApi;
@@ -57,6 +59,7 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
       backups: new BackupsApi(client),
       pubsub: new PubSubApi(client),
       schema: new SchemaApi(client),
+      tables: new TablesApi(client),
     },
     platform: {
       billing: new BillingApi(client),
@@ -81,6 +84,7 @@ export {
   PubSubApi,
   SchemaApi,
   SystemApi,
+  TablesApi,
   TeamsApi,
   UsersApi,
 };

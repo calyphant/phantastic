@@ -67,10 +67,15 @@ function readDetail(body: unknown): ApiErrorDetail {
 }
 
 function isStructuredErrorDetail(value: unknown): value is ApiErrorDetail {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.code === "string" && typeof value.message === "string" && isRecord(value.meta)
-  );
+  if (!isRecord(value) || typeof value.message !== "string") return false;
+  if (value.code !== undefined && typeof value.code !== "string") return false;
+  if (value.meta !== undefined && !isRecord(value.meta)) return false;
+  if (value.holder !== undefined && value.holder !== null && !isRecord(value.holder)) return false;
+  if (value.conflicts !== undefined && !Array.isArray(value.conflicts)) return false;
+  if (value.constraint !== undefined && typeof value.constraint !== "string") return false;
+  if (value.db_detail !== undefined && typeof value.db_detail !== "string") return false;
+  if (value.column !== undefined && typeof value.column !== "string") return false;
+  return true;
 }
 
 function isRequiresVerificationDetail(value: unknown): value is ApiErrorDetail {
