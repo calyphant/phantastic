@@ -886,13 +886,109 @@ export type MigrationEnvironmentResponse = MigrationApiObject;
 export type MigrationPromotionRunResponse = MigrationApiObject;
 export type MigrationPromotionBundleResponse = MigrationApiObject;
 export type MigrationSeriesResponse = MigrationApiObject;
-export type MigrationSeriesTreeResponse = MigrationApiObject;
 export type MigrationSeriesCompareResponse = MigrationApiObject;
 export type MigrationSeriesSimulationResponse = MigrationApiObject;
 export type MigrationDiagnosticsResponse = MigrationApiObject;
 export type MigrationConflictDiffResponse = MigrationApiObject;
 export type MigrationExplainConflictsResponse = MigrationApiObject;
 export type MigrationSuggestRenameResolutionResponse = MigrationApiObject;
+
+export interface MigrationSeriesTreeResponse {
+  items: MigrationApiObject[];
+  total: number;
+  limit: number;
+  offset: number;
+  active_series_id: string | null;
+  contract: "migration_series_tree.v1";
+}
+
+export interface MigrationSeriesSimulationDetail {
+  contract: "migration_series_simulation.v1";
+  live_state: { base_schema_epoch: number };
+  pending_projected_state: Record<string, unknown>;
+  source_mappings: unknown[];
+  unsupported_sql_fragments: unknown[];
+  warnings: unknown[];
+  simulation_errors: unknown[];
+  validation_summary: Record<string, unknown>;
+  dependency_graph: Record<string, unknown>;
+  projection_complete: boolean;
+  projection_confidence: "full" | "partial" | "low";
+  projection_completeness: Record<string, unknown>;
+  unsupported_or_uncertain_state: boolean;
+  base_schema_epoch_used: number;
+  pending_head_migration_used: string | null;
+  projected_schema_epoch_marker: number;
+  ordered_migrations_included: unknown[];
+}
+
+export interface MigrationDiagnosticsDetail {
+  contract: "migration_rollout_diagnostics.v1";
+  workspace_id: string;
+  connection_id: string | null;
+  generated_at: string;
+  status: "pass" | "warning";
+  total_findings: number;
+  checks: Record<string, unknown>;
+  backfill_safety: Record<string, unknown>;
+}
+
+export interface MigrationConflictDiffDetail {
+  contract: "migration_conflict_diff.v1";
+  migration_id: string;
+  connection_id: string;
+  series_id: string;
+  projection_complete: boolean;
+  unsupported_sql_fragments: unknown[];
+  before_live_object_summary: Record<string, unknown>;
+  incoming_projected_object_summary: Record<string, unknown>;
+  pending_projected_object_summary: Record<string, unknown>;
+  final_projected_object_if_applied_in_current_order: Record<string, unknown>;
+  conflicts_by_object: unknown[];
+  sql_preview: Record<string, unknown>;
+  recommended_actions: Array<{ code: string; label: string }>;
+}
+
+export interface MigrationExplainConflictsDetail {
+  contract: "migration_conflict_ai_explanation.v1";
+  migration_id: string;
+  connection_id: string;
+  advisory: {
+    summary: string;
+    explanation: string;
+    recommended_resolution: string;
+  };
+  safety: {
+    risk_level: string;
+    concerns: unknown[];
+  };
+}
+
+export interface MigrationRenameSuggestion {
+  old_name: string;
+  new_name: string;
+  object_type: string;
+  sql: string;
+}
+
+export interface MigrationSuggestRenameResolutionDetail {
+  contract: "migration_rename_resolution_suggestion.v1";
+  migration_id: string;
+  connection_id: string;
+  suggestions: MigrationRenameSuggestion[];
+  risks: string[];
+  required_approval: boolean;
+  required_confirmation: boolean;
+  auto_applied: boolean;
+}
+
+export interface MigrationSplitDetail {
+  contract: "migration_split.v1";
+  original_migration_id: string;
+  superseded_by_migration_ids: string[];
+  migrations: MigrationResponse[];
+  idempotent_replay: boolean;
+}
 
 
 export type MigrationFailureType =
