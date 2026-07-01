@@ -126,3 +126,11 @@ export function isSystemRateLimitFailure(failure: ApiFailure): boolean {
 export function isSystemUnavailableFailure(failure: ApiFailure): boolean {
   return failure.error.status === 503;
 }
+
+export function isPubSubTerminalClose(code: number): boolean {
+  return code === 4001 || code === 4003 || code === 1009;
+}
+
+export function isPubSubBackoffClose(code: number): boolean {
+  return code === 4009 || code === 1008 || code === 1001 || code === 1006;
+}
