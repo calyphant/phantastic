@@ -2661,6 +2661,7 @@ export type MonitoringErrorCode =
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
 
+
 // ─── Schema editor and intelligence ───────────────────────────────────────
 
 export type SchemaApplyMode = "now" | "pending" | "review_required" | "background";
@@ -3282,4 +3283,103 @@ export interface SchemaHistoryDiffResponse {
   down_sql: string | null;
   has_destructive_changes: boolean;
   summary: string;
+
+
+// ─── Real-Time PubSub / SSE / WebSocket ─────────────────────────────────────
+
+export interface PubSubWebSocketPingMessage {
+  type: "ping";
+}
+
+export interface PubSubWebSocketPongMessage {
+  type: "pong";
+}
+
+export interface PubSubWorkspaceEventEnvelope {
+  event: string;
+  workspace_id: string;
+  entity_id: string | null;
+  role: string | null;
+  [key: string]: unknown;
+}
+
+export interface PubSubRowLockHolder {
+  user_id: string;
+  user_email: string;
+  claimed_at: string;
+}
+
+export interface PubSubRowPresenceEvent extends PubSubWorkspaceEventEnvelope {
+  event: "row_lock_claimed" | "row_lock_released";
+  connection_id: string;
+  schema: string;
+  table: string;
+  pk_value: string;
+  holder?: PubSubRowLockHolder;
+}
+
+export type PubSubWebSocketClientMessage = PubSubWebSocketPingMessage;
+
+export type PubSubWebSocketServerMessage =
+  | PubSubWebSocketPingMessage
+  | PubSubWebSocketPongMessage
+  | PubSubWorkspaceEventEnvelope
+  | PubSubRowPresenceEvent;
+
+export type PubSubWebSocketCloseCode =
+  | 4001
+  | 4003
+  | 4009
+  | 1008
+  | 1009
+  | 1000
+  | 1001
+  | 1006;
+
+export type PubSubWebSocketCloseType =
+  | "missing_token"
+  | "access_revoked"
+  | "connection_limit"
+  | "rate_limited"
+  | "message_too_big"
+  | "normal"
+  | "server_going_away"
+  | "abnormal"
+  | "unknown";
+
+export interface PubSubReconnectPlan {
+  reconnect: boolean;
+  delay_ms: number | null;
+  close_type: PubSubWebSocketCloseType;
+  requires_fresh_token: true;
+}
+
+export type PubSubSseEvent =
+  | { type: "meta"; pid: number }
+  | { type: "chunk"; data: Record<string, unknown> }
+  | { type: "done" }
+  | { type: "error"; error: string; status?: number };
+
+
+// ─── System ────────────────────────────────────────────────────────────────
+
+export type SystemEnvironment = "development" | "staging" | "production";
+export type SystemHealthStatus = "ok";
+export type SystemReadinessStatus = "ok" | "degraded";
+
+export interface SystemHealthResponse {
+  status: SystemHealthStatus;
+  env: SystemEnvironment;
+}
+
+export interface SystemReadinessResponse {
+  status: SystemReadinessStatus;
+  checks: Record<string, string>;
+  version: string;
+  environment: SystemEnvironment;
+}
+
+export interface SystemMetricsResponse {
+  body: string;
+  content_type: string;
 }
