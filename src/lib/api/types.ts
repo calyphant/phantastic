@@ -2561,3 +2561,26 @@ export type MonitoringErrorCode =
   | "APPLY_LOCK_CONTENTION"
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
+
+// ─── System ────────────────────────────────────────────────────────────────
+
+export type SystemEnvironment = "development" | "staging" | "production";
+export type SystemHealthStatus = "ok";
+export type SystemReadinessStatus = "ok" | "degraded";
+
+export interface SystemHealthResponse {
+  status: SystemHealthStatus;
+  env: SystemEnvironment;
+}
+
+export interface SystemReadinessResponse {
+  status: SystemReadinessStatus;
+  checks: Record<string, string>;
+  version: string;
+  environment: SystemEnvironment;
+}
+
+export interface SystemMetricsResponse {
+  body: string;
+  content_type: string;
+}

@@ -1,4 +1,10 @@
-import type { ApiError, ApiErrorDetail, ApiFailure, DomainErrorDetail, FastApiValidationError } from "./types";
+import type {
+  ApiError,
+  ApiErrorDetail,
+  ApiFailure,
+  DomainErrorDetail,
+  FastApiValidationError,
+} from "./types";
 
 interface FastApiErrorBody {
   error?: string;
@@ -111,4 +117,12 @@ export function isAiSchemaCacheFailure(failure: ApiFailure): boolean {
 
 export function isAiUnavailableFailure(failure: ApiFailure): boolean {
   return failure.meta.status === 503;
+}
+
+export function isSystemRateLimitFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 429;
+}
+
+export function isSystemUnavailableFailure(failure: ApiFailure): boolean {
+  return failure.error.status === 503;
 }
