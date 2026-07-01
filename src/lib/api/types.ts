@@ -43,6 +43,11 @@ export interface DomainErrorDetail {
   code: string;
   message: string;
   next_actions?: string[];
+  hint?: string;
+  current_role?: string;
+  missing_privileges?: string[];
+  field?: string | null;
+  meta?: Record<string, unknown>;
 }
 
 export interface StructuredApiErrorDetail {
@@ -2935,4 +2940,725 @@ export interface TableSensitiveColumnsSetResponse {
 export interface TableSensitiveColumnsListResponse {
   connection_id: string;
   sensitive_columns: Record<string, string[]>;
+
+// ─── Schema editor and intelligence ───────────────────────────────────────
+
+export type SchemaApplyMode = "now" | "pending" | "review_required" | "background";
+export type SchemaRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+export type SchemaPreviewStatus = "applied" | "blocked" | "failed";
+export type SchemaDiffJobStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "PENDING"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "TIMEOUT"
+  | "FAILED";
+export type SchemaChangeKind =
+  | "table_added"
+  | "table_dropped"
+  | "column_added"
+  | "column_dropped"
+  | "column_modified"
+  | "column_type_changed"
+  | "column_renamed"
+  | "index_added"
+  | "index_dropped"
+  | "constraint_added"
+  | "constraint_modified"
+  | "constraint_dropped"
+  | "extension_added"
+  | "extension_dropped"
+  | "enum_added"
+  | "enum_modified"
+  | "enum_dropped"
+  | "sequence_added"
+  | "sequence_dropped"
+  | "foreign_key_added"
+  | "foreign_key_dropped"
+  | "foreign_key_modified";
+export type SchemaEditorErrorCode =
+  | "READ_ONLY_CONNECTION"
+  | "MIGRATION_REGISTRATION_REQUIRED"
+  | "STALE_SCHEMA"
+  | "ENUM_VALUE_DROP_UNSUPPORTED"
+  | "USER_REQUIRED";
+export type SchemaIntelligenceErrorCode =
+  | "connection_not_found"
+  | "workspace_required"
+  | "invalid_snapshot"
+  | "scratch_url_required"
+  | "invalid_calyph_file"
+  | "redis_unavailable"
+  | "export_metadata_failed";
+
+export interface SchemaApplyModeRequest {
+  dry_run?: boolean;
+  apply_mode?: SchemaApplyMode | null;
+  base_schema_epoch?: number | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+  migration_label?: string | null;
+}
+
+export interface SchemaAffectedObject {
+  type: string;
+  schema_name: string;
+  name: string;
+  table_name: string | null;
+  operation: string;
+}
+export interface SchemaDiagnostic {
+  code?: string;
+  message: string;
+  field?: string | null;
+  meta?: Record<string, unknown> | null;
+}
+export interface SchemaSqlPreviewResponse {
+  sql: string[];
+  status: SchemaPreviewStatus | null;
+  code: SchemaEditorErrorCode | string | null;
+  dry_run: boolean;
+  error: string | null;
+  requires_confirmation: boolean;
+  confirm_token: string | null;
+  message: string | null;
+  extensions_required: string[];
+  affected_objects: SchemaAffectedObject[];
+  risk_level: SchemaRiskLevel | null;
+  risk_reasons: string[];
+  conflicts: SchemaDiagnostic[];
+  warnings: SchemaDiagnostic[];
+  next_actions: SchemaDiagnostic[];
+  current_schema_epoch: number | null;
+  client_schema_epoch: number | null;
+  migration_id: string | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  projected_stale_schema_decision: SchemaProjectedStaleDecision | null;
+  projection_banner: SchemaProjectionBanner | null;
+}
+
+export interface SchemaColumnTypeDefinition {
+  name: string;
+  category: string;
+  pg_type: string;
+  smart_default: string | null;
+  requires_extension: string | null;
+  dimension_presets?: number[];
+}
+export interface SchemaColumnTypesResponse {
+  column_types: SchemaColumnTypeDefinition[];
+}
+export interface SchemaIndexMethodDefinition {
+  name: string;
+  requires_extension: string | null;
+  with_options: string[];
+}
+export interface SchemaIndexMethodsResponse {
+  index_methods: SchemaIndexMethodDefinition[];
+}
+export interface SchemaPolicyCapabilitiesResponse {
+  policy_commands: string[];
+  policy_modes: string[];
+  expression_operators: string[];
+  operand_kinds: string[];
+  limits: Record<string, number>;
+  features: Record<string, boolean>;
+  security_decreasing_operations_require_confirmation: string[];
+  routes: Record<string, string>;
+}
+
+export interface SchemaListParams {
+  schema_name?: string;
+}
+export interface SchemaEpochParams extends SchemaListParams {
+  table_name?: string | null;
+  base_schema_epoch?: number | null;
+  series_id?: string | null;
+}
+export interface SchemaPendingChangesParams extends SchemaListParams {
+  table_name?: string | null;
+  object_type?: string | null;
+  object_name?: string | null;
+}
+export interface SchemaProjectedParams extends SchemaListParams {
+  series_id?: string | null;
+}
+export interface SchemaExportParams extends SchemaListParams {}
+export interface SchemaTableExportParams extends SchemaListParams {
+  include_indexes?: boolean;
+  include_constraints?: boolean;
+  include_drop?: boolean;
+}
+
+export interface SchemaColumnDefinition {
+  name: string;
+  data_type: string;
+  nullable?: boolean;
+  default?: string | null;
+  primary_key?: boolean;
+  is_array?: boolean;
+  element_type?: string | null;
+  comment?: string | null;
+}
+export interface SchemaIndexDefinition {
+  name: string;
+  columns: string[];
+  method?: string;
+  unique?: boolean;
+  predicate?: string | null;
+  with_options?: Record<string, string | number | boolean> | string[];
+  opclass?: Record<string, string> | null;
+  concurrently?: boolean;
+  partial?: boolean;
+}
+export interface SchemaForeignKeyDefinition {
+  table?: string;
+  name: string;
+  columns: string[];
+  ref_table: string;
+  ref_columns: string[];
+  on_delete?: string;
+  on_update?: string;
+  schema_name?: string;
+  ref_schema?: string | null;
+  deferrable?: boolean;
+  initially_deferred?: boolean;
+}
+export interface SchemaCheckConstraintDefinition {
+  name: string;
+  expression?: string;
+  sqltext?: string;
+  table?: string;
+  schema_name?: string;
+}
+export interface SchemaUniqueConstraintDefinition {
+  name: string;
+  columns: string[];
+  table?: string;
+  schema_name?: string;
+}
+export interface SchemaPolicyExpression {
+  kind: string;
+  value?: string | number | boolean | null;
+  operator?: string;
+  operands?: SchemaPolicyExpression[];
+  left?: SchemaPolicyExpression;
+  right?: SchemaPolicyExpression;
+}
+export interface SchemaPolicyDefinition {
+  name: string;
+  command: string;
+  mode?: string;
+  roles?: string[];
+  using?: SchemaPolicyExpression | null;
+  with_check?: SchemaPolicyExpression | null;
+}
+export interface SchemaRlsDefinition {
+  enabled: boolean;
+  forced?: boolean;
+  policies?: SchemaPolicyDefinition[];
+}
+
+export interface SchemaCreateTableRequest extends SchemaApplyModeRequest {
+  table_name: string;
+  schema_name?: string;
+  columns?: SchemaColumnDefinition[];
+  if_not_exists?: boolean;
+  composite_pk?: string[];
+  indexes?: SchemaIndexDefinition[];
+  foreign_keys?: SchemaForeignKeyDefinition[];
+  table_foreign_keys?: SchemaForeignKeyDefinition[];
+  check_constraints?: SchemaCheckConstraintDefinition[];
+  unique_constraints?: SchemaUniqueConstraintDefinition[];
+  rls?: SchemaRlsDefinition | null;
+}
+export interface SchemaRenameTableRequest extends SchemaApplyModeRequest {
+  new_name: string;
+  schema_name?: string;
+}
+export interface SchemaDropTableRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  cascade?: boolean;
+}
+export interface SchemaAddColumnRequest extends SchemaApplyModeRequest {
+  table_name: string;
+  schema_name?: string;
+  column: SchemaColumnDefinition;
+}
+export interface SchemaAlterColumnRequest extends SchemaApplyModeRequest {
+  table_name: string;
+  column_name: string;
+  schema_name?: string;
+  new_name?: string | null;
+  new_type?: string | null;
+  set_nullable?: boolean | null;
+  set_default?: string | null;
+  drop_default?: boolean;
+}
+export interface SchemaAlterColumnAtomicRequest extends SchemaAlterColumnRequest {}
+export interface SchemaDeleteColumnRequest extends SchemaApplyModeRequest {
+  table_name: string;
+  column_name: string;
+  schema_name?: string;
+  cascade?: boolean;
+}
+export interface SchemaCreateIndexRequest extends SchemaApplyModeRequest {
+  table_name: string;
+  schema_name?: string;
+  index: SchemaIndexDefinition;
+  concurrently?: boolean;
+}
+export interface SchemaDropIndexRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+}
+export interface SchemaRenameIndexRequest extends SchemaApplyModeRequest {
+  new_name: string;
+  schema_name?: string;
+}
+export interface SchemaAddForeignKeyRequest
+  extends SchemaApplyModeRequest, SchemaForeignKeyDefinition {
+  table: string;
+}
+export interface SchemaAlterForeignKeyRequest extends SchemaApplyModeRequest {
+  table: string;
+  schema_name?: string;
+  columns?: string[];
+  ref_table?: string;
+  ref_columns?: string[];
+  ref_schema?: string | null;
+  on_delete?: string;
+  on_update?: string;
+  deferrable?: boolean;
+  initially_deferred?: boolean;
+}
+export interface SchemaRenameForeignKeyRequest extends SchemaApplyModeRequest {
+  new_name: string;
+  schema_name?: string;
+  table_name?: string | null;
+}
+export interface SchemaCreateCheckConstraintRequest extends SchemaApplyModeRequest {
+  table: string;
+  name: string;
+  expression: string;
+  schema_name?: string;
+}
+export interface SchemaCreateUniqueConstraintRequest extends SchemaApplyModeRequest {
+  table: string;
+  name: string;
+  columns: string[];
+  schema_name?: string;
+}
+export interface SchemaDropConstraintRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  table_name?: string | null;
+  cascade?: boolean;
+}
+export interface SchemaCreateSequenceRequest extends SchemaApplyModeRequest {
+  name: string;
+  schema_name?: string;
+  start?: number;
+  increment?: number;
+  minvalue?: number | null;
+  maxvalue?: number | null;
+  cache?: number;
+  cycle?: boolean;
+  owned_by?: string | null;
+}
+export interface SchemaAlterSequenceRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  increment?: number | null;
+  minvalue?: number | null;
+  maxvalue?: number | null;
+  restart_with?: number | null;
+  cache?: number | null;
+  cycle?: boolean | null;
+  owned_by?: string | null;
+}
+export interface SchemaDropSequenceRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  cascade?: boolean;
+}
+export interface SchemaCreatePolicyRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  policy: SchemaPolicyDefinition;
+}
+export interface SchemaAlterPolicyRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  new_name?: string | null;
+  roles?: string[] | null;
+  using?: SchemaPolicyExpression | null;
+  with_check?: SchemaPolicyExpression | null;
+  current_policy_ast?: SchemaPolicyDefinition | null;
+}
+export interface SchemaDropPolicyRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  current_policy_ast?: SchemaPolicyDefinition | null;
+}
+export interface SchemaCreateEnumRequest extends SchemaApplyModeRequest {
+  name: string;
+  values: string[];
+  schema_name?: string;
+}
+export interface SchemaAddEnumValueRequest extends SchemaApplyModeRequest {
+  value: string;
+  after?: string | null;
+  before?: string | null;
+  schema_name?: string;
+}
+export interface SchemaRenameEnumValueRequest extends SchemaApplyModeRequest {
+  old_value: string;
+  new_value: string;
+  schema_name?: string;
+}
+export interface SchemaDropEnumValueRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+}
+export interface SchemaDropEnumRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+  cascade?: boolean;
+}
+export interface SchemaCommentRequest extends SchemaApplyModeRequest {
+  comment?: string | null;
+  schema_name?: string;
+}
+
+export interface SchemaPendingMigrationSummary {
+  id: string;
+  version: string | null;
+  label: string | null;
+  status?: string;
+  object_type?: string | null;
+  object_name?: string | null;
+  table_name?: string | null;
+}
+export interface SchemaProjectionBanner {
+  message: string;
+  severity?: string;
+  pending_count?: number;
+  [key: string]: unknown;
+}
+export interface SchemaProjectedStaleDecision {
+  is_stale: boolean;
+  current_schema_epoch?: number | null;
+  client_schema_epoch?: number | null;
+  reason?: string | null;
+  [key: string]: unknown;
+}
+export interface SchemaEpochsResponse {
+  schema_epoch: number;
+  object_schema_epochs: Record<string, number>;
+  projected_stale_schema_decision: SchemaProjectedStaleDecision | null;
+}
+export interface SchemaPendingChangesResponse {
+  schema_name: string;
+  table_name: string | null;
+  object_type: string;
+  object_name: string;
+  pending: SchemaPendingMigrationSummary[];
+  total: number;
+  projection_banner: SchemaProjectionBanner | null;
+}
+export interface SchemaProjectedResponse {
+  contract: "projected_schema.v1";
+  live_state: Record<string, unknown>;
+  pending_projected_state: Record<string, unknown> | null;
+  projected_schema: Record<string, unknown>;
+  projection_complete: boolean;
+  projection_confidence: "full" | "partial";
+  unsupported_or_uncertain_state: boolean;
+  ordered_migrations_included: SchemaPendingMigrationSummary[];
+}
+
+export interface SchemaTableSummary {
+  name: string;
+  kind: string;
+  row_estimate: number | null;
+}
+export interface SchemaTableListResponse {
+  tables: SchemaTableSummary[];
+  total: number;
+  pending_schema_changes: SchemaPendingMigrationSummary[];
+  projection_banner: SchemaProjectionBanner | null;
+}
+export interface SchemaConstraintDetail {
+  name: string;
+  table_name: string | null;
+  schema_name: string;
+  type: string;
+  definition?: string | null;
+  columns?: string[];
+  [key: string]: unknown;
+}
+export interface SchemaConstraintsResponse {
+  constraints: SchemaConstraintDetail[];
+}
+export interface SchemaSequenceDetail {
+  name: string;
+  schema_name: string;
+  data_type?: string;
+  start_value?: number | null;
+  minimum_value?: number | null;
+  maximum_value?: number | null;
+  increment?: number | null;
+  cycle?: boolean;
+  [key: string]: unknown;
+}
+export interface SchemaSequencesResponse {
+  sequences: SchemaSequenceDetail[];
+  total: number;
+}
+export interface SchemaEnumDefinition {
+  name: string;
+  schema: string;
+  values: string[];
+}
+export interface SchemaEnumsResponse {
+  enums: SchemaEnumDefinition[];
+  total: number;
+}
+export interface SchemaPolicyDetail extends SchemaPolicyDefinition {
+  table_name?: string;
+  permissive?: boolean;
+  definition?: string | null;
+}
+export interface SchemaPoliciesResponse {
+  rls: boolean;
+  policies: SchemaPolicyDetail[];
+  total: number;
+}
+export interface SchemaTableDetail {
+  name: string;
+  columns: SchemaColumnDefinition[];
+  indexes: SchemaIndexDefinition[];
+  foreign_keys: SchemaForeignKeyDefinition[];
+  check_constraints: SchemaCheckConstraintDefinition[];
+  unique_constraints?: SchemaUniqueConstraintDefinition[];
+  rls: boolean;
+  policies: SchemaPolicyDetail[];
+  schema_epoch: number;
+  object_schema_epochs: Record<string, number>;
+  schema_epochs: SchemaEpochsResponse;
+  pending_schema_changes: SchemaPendingMigrationSummary[];
+  projection_banner: SchemaProjectionBanner | null;
+  projected_stale_schema_decision: SchemaProjectedStaleDecision | null;
+}
+export interface SchemaFullExportResponse {
+  tables?: SchemaTableDetail[];
+  enums?: SchemaEnumDefinition[];
+  sequences?: SchemaSequenceDetail[];
+  schema_epoch?: number;
+  [key: string]: unknown;
+}
+
+export interface SchemaDiffChange {
+  kind: SchemaChangeKind;
+  object_type: string;
+  object_name: string;
+  table_name: string | null;
+  detail?: string | null;
+  is_destructive: boolean;
+  sql?: string | null;
+}
+export interface SchemaDiffRequest {
+  source_connection_id?: string;
+  target_connection_id: string;
+  source_label?: string;
+  target_label?: string;
+  schema_name?: string;
+}
+export interface SchemaDiffResponse {
+  source_label: string;
+  target_label: string;
+  changes: SchemaDiffChange[];
+  sql: string;
+  has_destructive_changes: boolean;
+  summary: string;
+  diff_source: "live" | string;
+  error: string | null;
+}
+export interface SchemaDiffAgainstSqlRequest {
+  schema_sql: string;
+  live_label?: string;
+  sql_label?: string;
+  schema_name?: string;
+}
+export interface SchemaDiffJobResponse {
+  job_id: string;
+  status: SchemaDiffJobStatus;
+  result: SchemaDiffResponse | null;
+  error: string | null;
+}
+export interface SchemaDiffStatusResponse extends SchemaDiffJobResponse {}
+export interface SchemaDiffMigrationRequest {
+  label: string;
+  up_sql: string;
+  down_sql?: string | null;
+  diff_source?: string;
+}
+export interface SchemaDiffMigrationResponse {
+  migration_id: string;
+  version: string;
+  label: string;
+  generated_by: "diff";
+  syntax_valid: boolean | null;
+  has_conflict: boolean;
+  conflict_report: Record<string, unknown> | null;
+  parent_id: string | null;
+  series_id: string | null;
+  parser_fallback_objects: string[];
+}
+export interface SchemaTableExportResponse {
+  table: string;
+  schema: string;
+  kind: "table" | "partitioned_table" | string;
+  row_count_estimate: number | null;
+  sql: string;
+  columns: SchemaColumnDefinition[];
+  primary_key: string[];
+  indexes: SchemaIndexDefinition[];
+  foreign_keys: SchemaForeignKeyDefinition[];
+  check_constraints: SchemaCheckConstraintDefinition[];
+  unique_constraints: SchemaUniqueConstraintDefinition[];
+}
+export interface SchemaSnapshotResponse {
+  snapshot_id: string;
+  captured_at: string;
+  table_count: number;
+  redis_available: boolean;
+}
+export interface SchemaAutoMigrateRequest {
+  snapshot_id: string;
+  label?: string | null;
+  schema_name?: string;
+}
+export interface SchemaAutoMigrateResponse {
+  created: boolean;
+  migration_id: string | null;
+  version: string | null;
+  label: string | null;
+  up_sql: string | null;
+  down_sql: string | null;
+  changes: SchemaDiffChange[];
+  message: string;
+}
+export interface SchemaHistoryDiffRequest {
+  from_version?: string | null;
+  to_version?: string | null;
+  from_order_index?: number | null;
+  to_order_index?: number | null;
+  semantic?: boolean;
+  scratch_url?: string | null;
+}
+export interface SchemaHistoryDiffResponse {
+  from_version: string | null;
+  to_version: string | null;
+  migration_count: number;
+  changes: SchemaDiffChange[];
+  up_sql: string;
+  down_sql: string | null;
+  has_destructive_changes: boolean;
+  summary: string;
+
+
+// ─── Real-Time PubSub / SSE / WebSocket ─────────────────────────────────────
+
+export interface PubSubWebSocketPingMessage {
+  type: "ping";
+}
+
+export interface PubSubWebSocketPongMessage {
+  type: "pong";
+}
+
+export interface PubSubWorkspaceEventEnvelope {
+  event: string;
+  workspace_id: string;
+  entity_id: string | null;
+  role: string | null;
+  [key: string]: unknown;
+}
+
+export interface PubSubRowLockHolder {
+  user_id: string;
+  user_email: string;
+  claimed_at: string;
+}
+
+export interface PubSubRowPresenceEvent extends PubSubWorkspaceEventEnvelope {
+  event: "row_lock_claimed" | "row_lock_released";
+  connection_id: string;
+  schema: string;
+  table: string;
+  pk_value: string;
+  holder?: PubSubRowLockHolder;
+}
+
+export type PubSubWebSocketClientMessage = PubSubWebSocketPingMessage;
+
+export type PubSubWebSocketServerMessage =
+  | PubSubWebSocketPingMessage
+  | PubSubWebSocketPongMessage
+  | PubSubWorkspaceEventEnvelope
+  | PubSubRowPresenceEvent;
+
+export type PubSubWebSocketCloseCode =
+  | 4001
+  | 4003
+  | 4009
+  | 1008
+  | 1009
+  | 1000
+  | 1001
+  | 1006;
+
+export type PubSubWebSocketCloseType =
+  | "missing_token"
+  | "access_revoked"
+  | "connection_limit"
+  | "rate_limited"
+  | "message_too_big"
+  | "normal"
+  | "server_going_away"
+  | "abnormal"
+  | "unknown";
+
+export interface PubSubReconnectPlan {
+  reconnect: boolean;
+  delay_ms: number | null;
+  close_type: PubSubWebSocketCloseType;
+  requires_fresh_token: true;
+}
+
+export type PubSubSseEvent =
+  | { type: "meta"; pid: number }
+  | { type: "chunk"; data: Record<string, unknown> }
+  | { type: "done" }
+  | { type: "error"; error: string; status?: number };
+
+
+// ─── System ────────────────────────────────────────────────────────────────
+
+export type SystemEnvironment = "development" | "staging" | "production";
+export type SystemHealthStatus = "ok";
+export type SystemReadinessStatus = "ok" | "degraded";
+
+export interface SystemHealthResponse {
+  status: SystemHealthStatus;
+  env: SystemEnvironment;
+}
+
+export interface SystemReadinessResponse {
+  status: SystemReadinessStatus;
+  checks: Record<string, string>;
+  version: string;
+  environment: SystemEnvironment;
+}
+
+export interface SystemMetricsResponse {
+  body: string;
+  content_type: string;
 }
