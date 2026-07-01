@@ -7,10 +7,15 @@ import { BackupsApi } from "./engine/backups";
 import { ApiClient, type ApiClientOptions } from "./client";
 import { MigrationsApi } from "./engine/migrations";
 import { ConnectionApi } from "./engine/connection";
+import { TablesApi } from "./engine/tables";
 import { BillingApi } from "./platform/billing";
 import { NotificationsApi } from "./platform/notifications";
 import { MonitoringApi } from "./platform/monitoring";
 import { QueryApi } from "./engine/query";
+import { AdminApi } from "./platform/admin";
+import { PubSubApi } from "./engine/pubsub";
+import { SchemaApi } from "./engine/schema";
+import { SystemApi } from "./platform/system";
 
 export interface CalyphantApi {
   ai: {
@@ -27,11 +32,16 @@ export interface CalyphantApi {
     connections: ConnectionApi;
     backups: BackupsApi;
     query: QueryApi;
+    pubsub: PubSubApi;
+    schema: SchemaApi;
+    tables: TablesApi;
   };
   platform: {
     billing: BillingApi;
     notifications: NotificationsApi;
     monitoring: MonitoringApi;
+    admin: AdminApi;
+    system: SystemApi;
   };
 }
 
@@ -52,11 +62,16 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
       connections: new ConnectionApi(client),
       backups: new BackupsApi(client),
       query: new QueryApi(client),
+      pubsub: new PubSubApi(client),
+      schema: new SchemaApi(client),
+      tables: new TablesApi(client),
     },
     platform: {
       billing: new BillingApi(client),
       notifications: new NotificationsApi(client),
       monitoring: new MonitoringApi(client),
+      admin: new AdminApi(client),
+      system: new SystemApi(client),
     },
   };
 }
@@ -65,6 +80,7 @@ export {
   ApiClient,
   AuthApi,
   AiApi,
+  AdminApi,
   BillingApi,
   BackupsApi,
   ConnectionApi,
@@ -73,6 +89,10 @@ export {
   MonitoringApi,
   NotificationsApi,
   QueryApi,
+  PubSubApi,
+  SchemaApi,
+  SystemApi,
+  TablesApi,
   TeamsApi,
   UsersApi,
 };
