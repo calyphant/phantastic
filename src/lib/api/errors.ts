@@ -1,4 +1,10 @@
-import type { ApiError, ApiErrorDetail, ApiFailure, DomainErrorDetail, FastApiValidationError } from "./types";
+import type {
+  ApiError,
+  ApiErrorDetail,
+  ApiFailure,
+  DomainErrorDetail,
+  FastApiValidationError,
+} from "./types";
 
 interface FastApiErrorBody {
   error?: string;
