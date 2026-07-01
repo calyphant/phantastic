@@ -36,12 +36,24 @@ export type ApiErrorDetail =
   | RequiresVerificationDetail
   | BillingStructuredErrorDetail
   | DomainErrorDetail
+  | StructuredApiErrorDetail
   | null;
 
 export interface DomainErrorDetail {
   code: string;
   message: string;
   next_actions?: string[];
+}
+
+export interface StructuredApiErrorDetail {
+  message: string;
+  code?: string;
+  meta?: Record<string, unknown>;
+  holder?: Record<string, unknown> | null;
+  conflicts?: Array<Record<string, unknown>>;
+  constraint?: string;
+  db_detail?: string;
+  column?: string;
 }
 
 export interface ApiError {
@@ -64,7 +76,6 @@ export interface RequiresVerificationDetail {
   message: string;
   requires_verification: true;
 }
-
 
 // ─── Auth ─────────────────────────────────────────────────────────────────
 
@@ -133,7 +144,6 @@ export interface AuthResetPasswordRequest {
   token: string;
   new_password: string;
 }
-
 
 // ─── Teams ─────────────────────────────────────────────────────────────────
 
@@ -467,7 +477,6 @@ export type TeamsRedeemShareLinkFailureType =
 export type TeamsRedeemWorkspaceShareLinkFailureType =
   "share_link_not_found_or_exhausted" | "validation" | "unknown";
 
-
 // ─── User ─────────────────────────────────────────────────────────────────
 
 export type UserAvatarSource = "custom" | "platform";
@@ -745,10 +754,7 @@ export type AuthLogoutFailureType =
   | "unknown";
 
 export type AuthLogoutAllFailureType =
-  | "share_guest"
-  | "rate_limited"
-  | "temporarily_unavailable"
-  | "unknown";
+  "share_guest" | "rate_limited" | "temporarily_unavailable" | "unknown";
 
 export type AuthFailureType =
   | AuthRegisterFailureType
@@ -774,15 +780,16 @@ export type AuthFailureType =
   | "not_found"
   | "unknown";
 
-
 // ─── Migration ─────────────────────────────────────────────────────────────────
 
-export type MigrationLifecycleState = "pending" | "applied" | "failed" | "rolled_back" | "superseded";
+export type MigrationLifecycleState =
+  "pending" | "applied" | "failed" | "rolled_back" | "superseded";
 export type MigrationExecutionStatus = "pending" | "applied" | "failed" | "skipped" | "superseded";
 export type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto_migration" | "restore";
 export type MigrationCreateGeneratedBy = "manual" | "diff" | "ai";
 export type MigrationRiskLevel = "normal" | "elevated" | "high" | "critical";
-export type MigrationConflictStrategy = "accept" | "rebase" | "skip" | "squash" | "split" | "convert_to_rename";
+export type MigrationConflictStrategy =
+  "accept" | "rebase" | "skip" | "squash" | "split" | "convert_to_rename";
 export type MigrationSeriesStatus = "active" | "archived" | "merged" | "abandoned";
 
 export interface MigrationApplyLeaseState {
@@ -835,42 +842,171 @@ export interface MigrationResponse {
   created_at: string;
 }
 
-export interface ListMigrationsParams { applied?: boolean; limit?: number; offset?: number; }
-export interface MigrationApplyStatusResponse { applying: boolean; migration_id: string | null; migration_version: string | null; started_at: string | null; user_id: string | null; }
-export interface ValidateMigrationRequest { up_sql: string; }
-export interface ValidateMigrationResponse { syntax_valid: boolean; validation_error: string | null; }
-export interface MigrationConflict { migration_id: string; migration_version: string; migration_label: string; code: string; severity: string; message: string; }
-export interface MigrationConflictsResponse { pending_count: number; conflicted_count: number; has_divergent_heads: boolean; divergent_head_versions: string[]; conflicts: MigrationConflict[]; resolution_options: MigrationConflictStrategy[]; summary: string; }
-export interface CreateMigrationRequest { label: string; up_sql: string; down_sql?: string | null; generated_by?: MigrationCreateGeneratedBy; }
-export interface ApplyMigrationRequest { force_apply?: boolean; force_reason?: string | null; confirmed?: boolean; confirm_token?: string | null; backup_id?: string | null; idempotency_key?: string | null; }
-export interface ResolveMigrationRequest { strategy: MigrationConflictStrategy; target_migration_id?: string | null; comment?: string | null; split_groups?: number[][] | null; rename_suggestion_index?: number; }
-export interface SplitMigrationResponse { contract: "migration_split.v1"; migrations: MigrationResponse[]; }
+export interface ListMigrationsParams {
+  applied?: boolean;
+  limit?: number;
+  offset?: number;
+}
+export interface MigrationApplyStatusResponse {
+  applying: boolean;
+  migration_id: string | null;
+  migration_version: string | null;
+  started_at: string | null;
+  user_id: string | null;
+}
+export interface ValidateMigrationRequest {
+  up_sql: string;
+}
+export interface ValidateMigrationResponse {
+  syntax_valid: boolean;
+  validation_error: string | null;
+}
+export interface MigrationConflict {
+  migration_id: string;
+  migration_version: string;
+  migration_label: string;
+  code: string;
+  severity: string;
+  message: string;
+}
+export interface MigrationConflictsResponse {
+  pending_count: number;
+  conflicted_count: number;
+  has_divergent_heads: boolean;
+  divergent_head_versions: string[];
+  conflicts: MigrationConflict[];
+  resolution_options: MigrationConflictStrategy[];
+  summary: string;
+}
+export interface CreateMigrationRequest {
+  label: string;
+  up_sql: string;
+  down_sql?: string | null;
+  generated_by?: MigrationCreateGeneratedBy;
+}
+export interface ApplyMigrationRequest {
+  force_apply?: boolean;
+  force_reason?: string | null;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+  backup_id?: string | null;
+  idempotency_key?: string | null;
+}
+export interface ResolveMigrationRequest {
+  strategy: MigrationConflictStrategy;
+  target_migration_id?: string | null;
+  comment?: string | null;
+  split_groups?: number[][] | null;
+  rename_suggestion_index?: number;
+}
+export interface SplitMigrationResponse {
+  contract: "migration_split.v1";
+  migrations: MigrationResponse[];
+}
 export type ResolveMigrationResponse = MigrationResponse | SplitMigrationResponse;
 export type ApplyAllMigrationsRequest = ApplyMigrationRequest;
-export interface ExportMigrationResponse { filename: string; content: string; content_type?: string; }
+export interface ExportMigrationResponse {
+  filename: string;
+  content: string;
+  content_type?: string;
+}
 
-export interface MigrationApprovalRequest { requested_by: string; reason: string; risk_level?: MigrationRiskLevel | null; idempotency_key?: string | null; }
-export interface MigrationApprovalReviewRequest { decision: "approved" | "rejected"; comment?: string | null; idempotency_key?: string | null; }
-export interface MigrationApprovalCancelRequest { reason?: string | null; idempotency_key?: string | null; }
-export interface MigrationApprovalCommentRequest { comment: string; }
-export interface MigrationApplyWindowRequest { name: string; starts_at: string; ends_at: string; timezone?: string | null; recurrence?: string | null; enabled?: boolean; }
+export interface MigrationApprovalRequest {
+  requested_by: string;
+  reason: string;
+  risk_level?: MigrationRiskLevel | null;
+  idempotency_key?: string | null;
+}
+export interface MigrationApprovalReviewRequest {
+  decision: "approved" | "rejected";
+  comment?: string | null;
+  idempotency_key?: string | null;
+}
+export interface MigrationApprovalCancelRequest {
+  reason?: string | null;
+  idempotency_key?: string | null;
+}
+export interface MigrationApprovalCommentRequest {
+  comment: string;
+}
+export interface MigrationApplyWindowRequest {
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  timezone?: string | null;
+  recurrence?: string | null;
+  enabled?: boolean;
+}
 export type MigrationApplyWindowPatchRequest = Partial<MigrationApplyWindowRequest>;
-export interface MigrationRetentionRequest { retain_until?: string | null; legal_hold?: boolean; reason?: string | null; }
-export interface MigrationGovernancePolicyRequest { require_approval?: boolean; require_backup?: boolean; require_confirmation?: boolean; apply_window_enforced?: boolean; force_apply_enabled?: boolean; }
-export interface MigrationNotificationDispatchRequest { notification_ids?: string[]; limit?: number; }
-export interface MigrationNotificationClaimRequest { worker_id: string; limit?: number; }
-export interface MigrationNotificationFailedRequest { error: string; retry_after?: string | null; }
-export interface MigrationEnvironmentRequest { name: string; connection_id?: string | null; rank?: number; }
+export interface MigrationRetentionRequest {
+  retain_until?: string | null;
+  legal_hold?: boolean;
+  reason?: string | null;
+}
+export interface MigrationGovernancePolicyRequest {
+  require_approval?: boolean;
+  require_backup?: boolean;
+  require_confirmation?: boolean;
+  apply_window_enforced?: boolean;
+  force_apply_enabled?: boolean;
+}
+export interface MigrationNotificationDispatchRequest {
+  notification_ids?: string[];
+  limit?: number;
+}
+export interface MigrationNotificationClaimRequest {
+  worker_id: string;
+  limit?: number;
+}
+export interface MigrationNotificationFailedRequest {
+  error: string;
+  retry_after?: string | null;
+}
+export interface MigrationEnvironmentRequest {
+  name: string;
+  connection_id?: string | null;
+  rank?: number;
+}
 export type MigrationEnvironmentPatchRequest = Partial<MigrationEnvironmentRequest>;
-export interface MigrationPromotionRunRequest { target_connection_id: string; idempotency_key?: string | null; }
-export interface MigrationPromotionActionRequest { idempotency_key?: string | null; force_apply?: boolean; confirmed?: boolean; confirm_token?: string | null; backup_id?: string | null; }
-export interface MigrationSeriesRequest { name: string; description?: string | null; parent_series_id?: string | null; }
+export interface MigrationPromotionRunRequest {
+  target_connection_id: string;
+  idempotency_key?: string | null;
+}
+export interface MigrationPromotionActionRequest {
+  idempotency_key?: string | null;
+  force_apply?: boolean;
+  confirmed?: boolean;
+  confirm_token?: string | null;
+  backup_id?: string | null;
+}
+export interface MigrationSeriesRequest {
+  name: string;
+  description?: string | null;
+  parent_series_id?: string | null;
+}
 export type MigrationSeriesPatchRequest = Partial<MigrationSeriesRequest>;
-export interface MigrationSeriesOperationRequest { target_series_id?: string | null; reason?: string | null; idempotency_key?: string | null; }
-export interface MigrationSimulationRequest { target_series_id?: string | null; include_sql?: boolean; }
-export interface MigrationExplainConflictsRequest { prompt?: string | null; include_sql?: boolean; }
-export interface MigrationSplitRequest { split_groups: number[][]; labels?: string[]; idempotency_key?: string | null; }
-export interface MigrationSuggestRenameResolutionRequest { object_name?: string | null; include_alternatives?: boolean; }
+export interface MigrationSeriesOperationRequest {
+  target_series_id?: string | null;
+  reason?: string | null;
+  idempotency_key?: string | null;
+}
+export interface MigrationSimulationRequest {
+  target_series_id?: string | null;
+  include_sql?: boolean;
+}
+export interface MigrationExplainConflictsRequest {
+  prompt?: string | null;
+  include_sql?: boolean;
+}
+export interface MigrationSplitRequest {
+  split_groups: number[][];
+  labels?: string[];
+  idempotency_key?: string | null;
+}
+export interface MigrationSuggestRenameResolutionRequest {
+  object_name?: string | null;
+  include_alternatives?: boolean;
+}
 
 export type MigrationApiObject = Record<string, unknown>;
 export type MigrationApiList<T = MigrationApiObject> = T[];
@@ -990,7 +1126,6 @@ export interface MigrationSplitDetail {
   idempotent_replay: boolean;
 }
 
-
 export type MigrationFailureType =
   | "validation"
   | "insufficient_role"
@@ -1014,7 +1149,6 @@ export type MigrationFailureType =
   | "unsupported_generated_by"
   | "migration_safety_checks_required"
   | "unknown";
-
 
 // ─── AI ─────────────────────────────────────────────────────────────────
 
@@ -1256,7 +1390,6 @@ export type AiFailureType =
   | "upstream_ai_error"
   | "ai_unavailable"
   | "unknown";
-
 
 // ─── Extension ─────────────────────────────────────────────────────────────────
 
@@ -1533,10 +1666,7 @@ export interface ConnectionReonboardBaselineRequest {
 }
 
 export type ConnectionAuthFailureType =
-  | "auth_missing"
-  | "token_expired"
-  | "auth_invalid"
-  | "share_guest_forbidden";
+  "auth_missing" | "token_expired" | "auth_invalid" | "share_guest_forbidden";
 
 export type ConnectionTestFailureType = ConnectionAuthFailureType | "validation" | "unknown";
 export type ConnectionCreateFailureType =
@@ -1561,24 +1691,15 @@ export type ConnectionUpdateFailureType =
   | "validation"
   | "unknown";
 export type ConnectionDeleteFailureType =
-  | ConnectionAuthFailureType
-  | "insufficient_role"
-  | "connection_not_found"
-  | "unknown";
+  ConnectionAuthFailureType | "insufficient_role" | "connection_not_found" | "unknown";
 export type ConnectionPingFailureType =
-  | ConnectionAuthFailureType
-  | "connection_not_found"
-  | "unknown";
+  ConnectionAuthFailureType | "connection_not_found" | "unknown";
 export type ConnectionHeartbeatFailureType =
-  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
-  | "connection_not_found"
-  | "unknown";
+  Exclude<ConnectionAuthFailureType, "share_guest_forbidden"> | "connection_not_found" | "unknown";
 export type ConnectionRefreshFailureType = ConnectionPingFailureType;
 export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
 export type ConnectionReonboardBaselineFailureType =
-  | ConnectionDeleteFailureType
-  | "baseline_conflict"
-  | "validation";
+  ConnectionDeleteFailureType | "baseline_conflict" | "validation";
 export type ConnectionFailureType =
   | ConnectionTestFailureType
   | ConnectionCreateFailureType
@@ -1590,7 +1711,6 @@ export type ConnectionFailureType =
   | ConnectionRefreshFailureType
   | ConnectionRetryBaselineFailureType
   | ConnectionReonboardBaselineFailureType;
-
 
 // ─── Backups ─────────────────────────────────────────────────────────────────
 
@@ -1766,7 +1886,6 @@ export type BackupsDeleteScheduleResponse = void;
 
 export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 422 | 429;
 
-
 // ─── Billing ─────────────────────────────────────────────────────────────────
 
 export type BillingCurrency = "USD" | "NGN";
@@ -1782,20 +1901,10 @@ export type BillingPurchaseIntentStatus =
   | "expired"
   | "failed";
 export type BillingPaymentStatus =
-  | "pending"
-  | "successful"
-  | "failed"
-  | "refunded"
-  | "partially_refunded"
-  | "disputed";
+  "pending" | "successful" | "failed" | "refunded" | "partially_refunded" | "disputed";
 export type BillingInvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible";
 export type BillingSubscriptionStatus =
-  | "active"
-  | "past_due"
-  | "grace_period"
-  | "cancelled"
-  | "expired"
-  | "explorer";
+  "active" | "past_due" | "grace_period" | "cancelled" | "expired" | "explorer";
 export type BillingPaymentInstrumentType = "card" | "bank" | "wallet" | "provider_customer";
 export type BillingFingerprintQuality = "strong" | "weak";
 export type BillingInstrumentRiskStatus = "unreviewed" | "approved" | "blocked" | "requires_review";
@@ -2170,7 +2279,6 @@ export interface BillingAiCreditUsageResponse {
   has_more: boolean;
 }
 
-
 // ─── Notifications ─────────────────────────────────────────────────────────
 
 export type NotificationErrorCode = "HTTP_ERROR" | "VALIDATION_ERROR" | "INTERNAL_ERROR";
@@ -2234,7 +2342,6 @@ export interface NotificationRestoreResponse {
 }
 
 export type NotificationHardDeleteResponse = void;
-
 
 // ─── Monitoring ─────────────────────────────────────────────────────────────
 
@@ -2533,8 +2640,7 @@ export interface MonitoringApplyRecommendationRequest {
 }
 
 export type MonitoringApplyRecommendationResponse =
-  | MonitoringApplyRecommendationSuccess
-  | MonitoringApplyRecommendationSyntaxFailure;
+  MonitoringApplyRecommendationSuccess | MonitoringApplyRecommendationSyntaxFailure;
 
 export interface MonitoringApplyRecommendationSuccess {
   migration_id: string;
@@ -2561,3 +2667,272 @@ export type MonitoringErrorCode =
   | "APPLY_LOCK_CONTENTION"
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
+
+// ─── Tables ───────────────────────────────────────────────────────────────
+
+export type TableCellValue = string | number | boolean | null | Record<string, unknown> | unknown[];
+export type TableRow = Record<string, TableCellValue>;
+
+export interface TableListParams {
+  schema_name?: string;
+}
+export interface TableSummary {
+  table_name: string;
+  table_type: string;
+  size: string;
+  row_estimate: number;
+  column_count: number;
+}
+export interface TableListResponse {
+  tables: TableSummary[];
+}
+
+export type TableFilterOperator =
+  "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like" | "ilike" | "is_null" | "is_not_null" | "in";
+export interface TableFilter {
+  column: string;
+  operator: TableFilterOperator;
+  value?: TableCellValue | TableCellValue[];
+}
+export interface TableSort {
+  column: string;
+  direction: "asc" | "desc";
+}
+export interface TableQueryRowsRequest {
+  filters?: TableFilter[];
+  sort?: TableSort[];
+  limit?: number;
+  offset?: number;
+  columns?: string[] | null;
+}
+export interface TableQueryRowsResponse {
+  rows: TableRow[];
+  total: number;
+  columns: string[];
+  limit: number;
+  offset: number;
+}
+export interface TableStreamParams {
+  schema_name?: string;
+}
+export type TableStreamEvent =
+  { chunk: number; rows: TableRow[]; count: number } | { done: true } | { error: string };
+
+export interface TableEpochRef {
+  schema_name: string;
+  table_name: string;
+  object_type: string;
+  object_name: string;
+  epoch: number;
+}
+export interface TableEpochGuard {
+  base_schema_epoch?: number;
+  base_table_epoch?: number;
+  base_object_epochs?: TableEpochRef[];
+}
+export interface TableInsertRowRequest extends TableEpochGuard {
+  data: TableRow;
+}
+export interface TableUpdateRowRequest extends TableEpochGuard {
+  data: TableRow;
+  row_version?: TableRow | null;
+}
+export interface TableRowOperationParams {
+  schema_name?: string;
+  pk_column?: string;
+}
+export interface TableRowDeleteParams extends TableRowOperationParams {
+  confirmed?: boolean;
+  cascade?: boolean;
+}
+export type TableRowDeleteResponse =
+  | { confirmed: false; row: TableRow; message: string }
+  | { confirmed: true; deleted: true; row: TableRow };
+
+export interface TableBulkDeleteRequest {
+  pk_column: string;
+  pk_values: TableCellValue[];
+  confirmed?: boolean;
+  cascade?: boolean;
+}
+export type TableBulkDeleteResponse =
+  | { confirmed: false; would_delete: number; sample_pks: TableCellValue[]; message: string }
+  | { confirmed: true; deleted: number };
+export interface TableBulkUpdateRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+  pk_column: string;
+  rows: TableRow[];
+  confirmed?: boolean;
+}
+export type TableBulkUpdatePreviewStatus = "would_update" | "not_found" | "locked" | "stale";
+export interface TableBulkUpdateChange {
+  from: TableCellValue;
+  to: TableCellValue;
+}
+export interface TableRowLockHolder {
+  user_id: string;
+  user_email: string;
+  claimed_at: string;
+}
+export interface TableStaleConflict {
+  column: string;
+  expected: TableCellValue;
+  actual: TableCellValue;
+}
+export interface TableBulkUpdatePreviewItem {
+  pk: TableCellValue;
+  status: TableBulkUpdatePreviewStatus;
+  current?: TableRow;
+  proposed?: TableRow;
+  changes?: Record<string, TableBulkUpdateChange>;
+  lock_holder?: TableRowLockHolder | null;
+  stale_conflicts?: TableStaleConflict[];
+}
+export interface TableBulkUpdatePreviewResponse {
+  confirmed: false;
+  preview: TableBulkUpdatePreviewItem[];
+  summary: Record<TableBulkUpdatePreviewStatus, number>;
+}
+export interface TableBulkUpdateExecutedResponse {
+  updated: number;
+  results: Array<{ pk: TableCellValue; status: "updated" }>;
+}
+export type TableBulkUpdateResponse =
+  TableBulkUpdatePreviewResponse | TableBulkUpdateExecutedResponse;
+
+export interface TableUndoRowResponse {
+  undone: true;
+  pk_column: string;
+  pk_value: string;
+  table: string;
+  schema: string;
+  restored_row: TableRow;
+}
+export interface TablePkResponse {
+  pk_column: string | null;
+  columns: string[];
+  schema_epoch: number;
+  object_schema_epochs: TableEpochRef[];
+  schema_epochs: Record<string, number>;
+  pending_schema_changes: TableSchemaChangeSummary[];
+}
+export interface TableSchemaChangeSummary {
+  kind: string;
+  label: string;
+  blocking?: boolean;
+  [key: string]: unknown;
+}
+
+export interface TableLockParams {
+  schema_name?: string;
+}
+export interface TableLockResponse {
+  conflict: boolean;
+  holder: TableRowLockHolder | null;
+  lock_key: string;
+  ttl: number;
+  redis_available: boolean;
+}
+export interface TableReleaseLockResponse {
+  released: boolean;
+}
+export interface TableRenewLockResponse {
+  renewed: boolean;
+}
+export interface TableActiveLock extends TableRowLockHolder {
+  pk_value: string;
+  ttl: number;
+}
+export interface TableListLocksResponse {
+  locks: TableActiveLock[];
+}
+
+export interface TableColumnDefinition {
+  name: string;
+  type: string;
+  nullable?: boolean;
+  default?: TableCellValue;
+  enum_values?: string[];
+  array_element_type?: string;
+}
+export interface TablePostImportIndex {
+  name?: string;
+  columns: string[];
+  unique?: boolean;
+  method?: string;
+}
+export interface TableImportInitRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+  table_name: string;
+  schema_name?: string;
+  columns: string[];
+  total_expected_rows: number;
+  column_definitions?: TableColumnDefinition[];
+  post_import_indexes?: TablePostImportIndex[];
+  schema_change_apply_mode?: "now" | "pending" | "manual";
+  confirmed?: boolean;
+  confirm_token?: string;
+}
+export interface TableImportInitResponse {
+  import_session_id: string | null;
+  chunk_size_limit: number;
+  status: "ready_for_chunks" | "schema_changes_required";
+  message?: string;
+  required_schema_changes: TableSchemaChangeSummary[];
+  optional_schema_changes: TableSchemaChangeSummary[];
+  schema_epoch_metadata: Record<string, unknown>;
+}
+export interface TableImportChunkRequest {
+  import_session_id: string;
+  chunk_index: number;
+  rows: TableRow[];
+}
+export interface TableImportChunkResponse {
+  chunk_index: number;
+  inserted: number;
+  status: "accepted";
+}
+export interface TableImportCompleteParams {
+  import_session_id: string;
+}
+export type TableImportCompleteResponse =
+  | { status: "completed"; import_session_id: string }
+  | { status: "already_completed"; message: string };
+
+export interface TableExportParams {
+  schema_name?: string;
+  limit?: number;
+}
+export interface TableSchemaShortcutBaseRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+  dry_run?: boolean;
+  apply_mode?: "now" | "pending" | "manual";
+  confirmed?: boolean;
+  confirm_token?: string;
+  schema_name?: string;
+}
+export interface TableSchemaColumnRequest extends TableSchemaShortcutBaseRequest {
+  column: TableColumnDefinition;
+}
+export interface TableSchemaIndexRequest extends TableSchemaShortcutBaseRequest {
+  index: TablePostImportIndex;
+}
+export interface TableSchemaConstraintRequest extends TableSchemaShortcutBaseRequest {
+  constraint: Record<string, unknown>;
+}
+export interface TableSchemaPolicyRequest extends TableSchemaShortcutBaseRequest {
+  policy: Record<string, unknown>;
+}
+export type TableSchemaShortcutResponse = Record<string, unknown>;
+
+export interface TableSensitiveColumnsSetRequest {
+  schema_name?: string;
+  table_name: string;
+  columns: string[];
+}
+export interface TableSensitiveColumnsSetResponse {
+  connection_id: string;
+  table: string;
+  sensitive_columns: string[];
+}
+export interface TableSensitiveColumnsListResponse {
+  connection_id: string;
+  sensitive_columns: Record<string, string[]>;
+}
