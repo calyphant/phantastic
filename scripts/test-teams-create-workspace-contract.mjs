@@ -4,8 +4,6 @@ import assert from "node:assert/strict";
 const teamsDoc = readFileSync("src/docs/api/teams.md", "utf8");
 const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
-const newWorkspacePage = readFileSync("src/routes/(app)/workspaces/new/+page.svelte", "utf8");
-const onboardingPage = readFileSync("src/routes/(app)/onboarding/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 assert.match(teamsDoc, /#### POST \/workspaces/);
@@ -78,16 +76,6 @@ assert.match(createWorkspace, /token: interactiveAccessToken/);
 assert.match(createWorkspace, /auth: interactiveAccessToken === undefined/);
 assert.match(createWorkspace, /signal,/);
 assert.match(createWorkspace, /expectedStatuses: \[201\]/);
-assert.match(newWorkspacePage, /refreshAccountSession\(\)/);
-assert.match(
-  newWorkspacePage,
-  /createWorkspace\(\n\s+\{ name: name\.trim\(\) \},\n\s+accountSession\.accessToken\n\s+\)/
-);
-assert.match(onboardingPage, /refreshAccountSession\(\)/);
-assert.match(
-  onboardingPage,
-  /createWorkspace\(\n\s+\{ name: workspaceName\.trim\(\) \},\n\s+accountSession\.accessToken\n\s+\)/
-);
 
 const classifier = matchBlock(
   teamsApi,

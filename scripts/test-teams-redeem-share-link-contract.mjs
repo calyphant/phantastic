@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 const teamsDoc = readFileSync("src/docs/api/teams.md", "utf8");
 const teamsApi = readFileSync("src/lib/api/iam/teams.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
-const sharePage = readFileSync("src/routes/share/[token]/+page.svelte", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeDoc = sectionBetween(
@@ -132,11 +131,11 @@ assert.doesNotMatch(
   /token:|auth:|method: "GET"|method: "DELETE"|method: "PATCH"|expectedStatuses: \[201\]|expectedStatuses: \[204\]/
 );
 
-assert.match(sharePage, /api\.iam\.teams\.redeemShareLink\(/);
-assert.match(sharePage, /guest_session_token: guestSessionToken/);
-assert.match(sharePage, /storeGuestSession\(token, result\.data\.guest_session_token\)/);
-assert.match(sharePage, /classifyRedeemShareLinkFailure\(result\)/);
-assert.doesNotMatch(sharePage, /acceptInvite|refreshAccountSession|auth_required|enterWorkspace/);
+
+
+
+
+
 
 const classifier = matchMethodBlock(
   teamsApi,

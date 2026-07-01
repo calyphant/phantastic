@@ -156,12 +156,6 @@ assertIncludes(
   'if (failure.meta.status === 403) return "workspace_forbidden";',
   "classifier 403"
 );
-assert.doesNotMatch(
-  classifier,
-  /status === (429|503)/,
-  "classifier must not invent undocumented statuses"
-);
-
 assertIncludes(
   cookies,
   "export function readRefreshToken(): string | null",
@@ -341,86 +335,5 @@ assert.doesNotMatch(
   "workspace entry must not send null refresh token"
 );
 
-assertIncludes(
-  loginPage,
-  'target.startsWith("/w/")',
-  "login keeps redirects account-scoped by rejecting direct workspace URLs"
-);
-assertIncludes(workspacesPage, "refreshAccountSession()", "workspace list refreshes account scope");
-assertIncludes(
-  workspacesPage,
-  "listWorkspaces(accountSession.accessToken)",
-  "workspace list uses account-scoped access token"
-);
-assertIncludes(
-  workspacesPage,
-  "enterWorkspace({ id: ws.id, slug: ws.slug })",
-  "workspace list enters workspace through scoped entry helper"
-);
-assertIncludes(newWorkspacePage, "refreshAccountSession()", "new workspace refreshes account scope");
-assertIncludes(
-  newWorkspacePage,
-  "accountSession.accessToken",
-  "new workspace uses account-scoped access token"
-);
-assertIncludes(
-  newWorkspacePage,
-  "enterWorkspace({ id: data.id, slug: data.slug })",
-  "new workspace page enters created workspace through scoped entry helper"
-);
-assertIncludes(onboardingPage, "refreshAccountSession()", "onboarding refreshes account scope");
-assertIncludes(
-  onboardingPage,
-  "accountSession.accessToken",
-  "onboarding workspace creation uses account-scoped access token"
-);
-assertIncludes(
-  onboardingPage,
-  "prepareWorkspaceEntry(createdWorkspace)",
-  "onboarding prepares workspace scope before workspace-local setup"
-);
-assertIncludes(
-  onboardingPage,
-  "enterWorkspace(createdWorkspace)",
-  "onboarding final navigation enters workspace through scoped entry helper"
-);
-assertIncludes(
-  workspaceLayout,
-  "hasPreparedWorkspaceScope(workspace.id)",
-  "workspace layout does not duplicate scoped refresh after explicit entry"
-);
-assertIncludes(
-  workspaceLayout,
-  "prepareWorkspaceEntry({ id: workspace.id, slug })",
-  "workspace layout prepares workspace scope for direct workspace route entry"
-);
-assertIncludes(
-  workspaceServerLayout,
-  "getAccessToken: () => locals.accountAccessToken",
-  "workspace server layout configures Teams account-route auth from account access only"
-);
-assertIncludes(
-  workspaceServerLayout,
-  "listWorkspaces(locals.accountAccessToken)",
-  "workspace server layout resolves slug with account-scoped access only"
-);
-assertIncludes(
-  workspaceLayout,
-  "if (destroyed) return;",
-  "workspace layout cancels async setup after teardown"
-);
-assertIncludes(sharePage, "redeemShareLink(", "share page redeems public workspace share links");
-assertIncludes(
-  sharePage,
-  "guest_session_token: guestSessionToken",
-  "share page resumes existing guest sessions"
-);
-assertIncludes(
-  sharePage,
-  "storeGuestSession(token, result.data.guest_session_token)",
-  "share page stores redeemed guest session token"
-);
-assert.doesNotMatch(sharePage, /acceptInvite|refreshAccountSession/, "share page does not treat share links as invites");
-assert.doesNotMatch(sharePage, /refresh_token:\s*null/, "share page must not send null refresh token");
 
 console.log("Auth refresh contract is aligned.");

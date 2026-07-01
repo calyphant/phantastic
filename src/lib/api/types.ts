@@ -721,7 +721,34 @@ export type AuthChangeEmailConfirmFailureType =
   | "unknown";
 
 export type AuthRefreshFailureType =
-  "validation" | "invalid_token_type" | "session_invalid" | "workspace_forbidden" | "unknown";
+  | "validation"
+  | "invalid_token_type"
+  | "session_invalid"
+  | "workspace_forbidden"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "unknown";
+
+export interface AuthLogoutRequest {
+  refresh_token: string;
+}
+
+export type AuthLogoutFailureType =
+  | "validation"
+  | "invalid_or_expired_token"
+  | "invalid_token_type"
+  | "token_not_owned"
+  | "token_not_revocable"
+  | "share_guest"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "unknown";
+
+export type AuthLogoutAllFailureType =
+  | "share_guest"
+  | "rate_limited"
+  | "temporarily_unavailable"
+  | "unknown";
 
 export type AuthFailureType =
   | AuthRegisterFailureType
@@ -734,6 +761,8 @@ export type AuthFailureType =
   | AuthChangeEmailRequestFailureType
   | AuthChangeEmailConfirmFailureType
   | AuthRefreshFailureType
+  | AuthLogoutFailureType
+  | AuthLogoutAllFailureType
   | "requires_verification"
   | "invalid_credentials"
   | "invalid_current_password"
@@ -857,13 +886,109 @@ export type MigrationEnvironmentResponse = MigrationApiObject;
 export type MigrationPromotionRunResponse = MigrationApiObject;
 export type MigrationPromotionBundleResponse = MigrationApiObject;
 export type MigrationSeriesResponse = MigrationApiObject;
-export type MigrationSeriesTreeResponse = MigrationApiObject;
 export type MigrationSeriesCompareResponse = MigrationApiObject;
 export type MigrationSeriesSimulationResponse = MigrationApiObject;
 export type MigrationDiagnosticsResponse = MigrationApiObject;
 export type MigrationConflictDiffResponse = MigrationApiObject;
 export type MigrationExplainConflictsResponse = MigrationApiObject;
 export type MigrationSuggestRenameResolutionResponse = MigrationApiObject;
+
+export interface MigrationSeriesTreeResponse {
+  items: MigrationApiObject[];
+  total: number;
+  limit: number;
+  offset: number;
+  active_series_id: string | null;
+  contract: "migration_series_tree.v1";
+}
+
+export interface MigrationSeriesSimulationDetail {
+  contract: "migration_series_simulation.v1";
+  live_state: { base_schema_epoch: number };
+  pending_projected_state: Record<string, unknown>;
+  source_mappings: unknown[];
+  unsupported_sql_fragments: unknown[];
+  warnings: unknown[];
+  simulation_errors: unknown[];
+  validation_summary: Record<string, unknown>;
+  dependency_graph: Record<string, unknown>;
+  projection_complete: boolean;
+  projection_confidence: "full" | "partial" | "low";
+  projection_completeness: Record<string, unknown>;
+  unsupported_or_uncertain_state: boolean;
+  base_schema_epoch_used: number;
+  pending_head_migration_used: string | null;
+  projected_schema_epoch_marker: number;
+  ordered_migrations_included: unknown[];
+}
+
+export interface MigrationDiagnosticsDetail {
+  contract: "migration_rollout_diagnostics.v1";
+  workspace_id: string;
+  connection_id: string | null;
+  generated_at: string;
+  status: "pass" | "warning";
+  total_findings: number;
+  checks: Record<string, unknown>;
+  backfill_safety: Record<string, unknown>;
+}
+
+export interface MigrationConflictDiffDetail {
+  contract: "migration_conflict_diff.v1";
+  migration_id: string;
+  connection_id: string;
+  series_id: string;
+  projection_complete: boolean;
+  unsupported_sql_fragments: unknown[];
+  before_live_object_summary: Record<string, unknown>;
+  incoming_projected_object_summary: Record<string, unknown>;
+  pending_projected_object_summary: Record<string, unknown>;
+  final_projected_object_if_applied_in_current_order: Record<string, unknown>;
+  conflicts_by_object: unknown[];
+  sql_preview: Record<string, unknown>;
+  recommended_actions: Array<{ code: string; label: string }>;
+}
+
+export interface MigrationExplainConflictsDetail {
+  contract: "migration_conflict_ai_explanation.v1";
+  migration_id: string;
+  connection_id: string;
+  advisory: {
+    summary: string;
+    explanation: string;
+    recommended_resolution: string;
+  };
+  safety: {
+    risk_level: string;
+    concerns: unknown[];
+  };
+}
+
+export interface MigrationRenameSuggestion {
+  old_name: string;
+  new_name: string;
+  object_type: string;
+  sql: string;
+}
+
+export interface MigrationSuggestRenameResolutionDetail {
+  contract: "migration_rename_resolution_suggestion.v1";
+  migration_id: string;
+  connection_id: string;
+  suggestions: MigrationRenameSuggestion[];
+  risks: string[];
+  required_approval: boolean;
+  required_confirmation: boolean;
+  auto_applied: boolean;
+}
+
+export interface MigrationSplitDetail {
+  contract: "migration_split.v1";
+  original_migration_id: string;
+  superseded_by_migration_ids: string[];
+  migrations: MigrationResponse[];
+  idempotent_replay: boolean;
+}
 
 
 export type MigrationFailureType =
@@ -1677,6 +1802,59 @@ export type BillingInstrumentRiskStatus = "unreviewed" | "approved" | "blocked" 
 export type BillingAiGrantType = "monthly_allocation" | "paid_refill" | "rollover";
 export type BillingAiGrantStatus = "active" | "depleted" | "expired";
 export type BillingAiUsageStatus = "settled" | "pending" | "failed";
+
+export type BillingFailureType =
+  | "validation"
+  | "idempotency_key_required"
+  | "idempotency_key_too_long"
+  | "invalid_idempotency_key"
+  | "idempotency_conflict"
+  | "intent_not_reusable"
+  | "checkout_intent_not_reusable"
+  | "checkout_intent_consumed"
+  | "checkout_in_progress"
+  | "redirect_url_required"
+  | "invalid_redirect_url"
+  | "unsupported_product_type"
+  | "unsupported_product"
+  | "checkout_plan_unsupported"
+  | "checkout_product_type_unsupported"
+  | "product_unavailable"
+  | "sales_contact_required"
+  | "product_price_unavailable"
+  | "workspace_required"
+  | "workspace_id_required"
+  | "payment_provider_timeout"
+  | "payment_provider_unavailable"
+  | "payment_instrument_access_denied"
+  | "card_fingerprint_owner_conflict"
+  | "card_fingerprint_payload_conflict"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
+
+export type BillingGetProductFailureType =
+  | "validation"
+  | "unsupported_product_type"
+  | "unsupported_product"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
+
+export type BillingSubscriptionChangeFailureType =
+  | "validation"
+  | "subscription_not_found"
+  | "cancelled_subscription"
+  | "target_plan_code_required"
+  | "downgrade_plan_unsupported"
+  | "not_a_downgrade"
+  | "downgrade_in_progress"
+  | "upgrade_plan_unsupported"
+  | "upgrade_in_progress"
+  | "workspace_required"
+  | "not_found"
+  | "rate_limited"
+  | "unknown";
 
 export interface BillingStructuredErrorDetail {
   code: BillingErrorCode | string;

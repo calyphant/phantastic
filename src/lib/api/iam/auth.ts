@@ -280,6 +280,51 @@ export class AuthApi {
     if (failure.meta.status === 400) return "invalid_token_type";
     if (failure.meta.status === 401) return "session_invalid";
     if (failure.meta.status === 403) return "workspace_forbidden";
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 503) return "temporarily_unavailable";
+    return "unknown";
+  }
+
+  logout(body: AuthLogoutRequest): Promise<ApiResult<void>> {
+    const validation = this.validateLogoutInput(body);
+    if (!validation.valid) return Promise.resolve(validationFailure<void>(validation.errors));
+
+    return this.client.request<void>(`${AUTH_BASE}/logout`, {
+      method: "POST",
+      body,
+      expectedStatuses: [204],
+    });
+  }
+
+  classifyLogoutFailure(failure: ApiFailure): AuthLogoutFailureType {
+    if (failure.meta.status === 422) return "validation";
+    if (failure.meta.status === 400) {
+      const detail = detailLower(failure);
+      if (detail.includes("invalid or expired")) return "invalid_or_expired_token";
+      if (detail.includes("expected a refresh token")) return "invalid_token_type";
+      if (detail.includes("does not belong to")) return "token_not_owned";
+      if (detail.includes("not revocable")) return "token_not_revocable";
+      return "unknown";
+    }
+    if (failure.meta.status === 401) return "invalid_or_expired_token";
+    if (failure.meta.status === 403) return "share_guest";
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 503) return "temporarily_unavailable";
+    return "unknown";
+  }
+
+  logoutAll(): Promise<ApiResult<void>> {
+    return this.client.request<void>(`${AUTH_BASE}/logout/all`, {
+      method: "POST",
+      expectedStatuses: [204],
+    });
+  }
+
+  classifyLogoutAllFailure(failure: ApiFailure): AuthLogoutAllFailureType {
+    if (failure.meta.status === 401) return "unknown";
+    if (failure.meta.status === 403) return "share_guest";
+    if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 503) return "temporarily_unavailable";
     return "unknown";
   }
 
@@ -428,6 +473,10 @@ function validateRefreshToken(token: string): ValidationResult {
     errors.push("refresh_token must be at most 4096 characters");
   }
   return result(errors);
+}
+
+function validateLogoutInput(body: AuthLogoutRequest): ValidationResult {
+  return combineValidationResults(validateRefreshToken(body.refresh_token));
 }
 
 function validateOptionalUuid(uuid: string | null | undefined): ValidationResult {

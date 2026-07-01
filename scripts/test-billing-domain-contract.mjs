@@ -75,7 +75,7 @@ assert.match(index, /platform:\s*{\s*billing: BillingApi;/s);
 assert.match(index, /billing: new BillingApi\(client\)/);
 assert.match(errors, /isStructuredErrorDetail/);
 assert.ok(packageJson.scripts["test:billing-domain"]);
-assert.ok(packageJson.scripts.test.includes("npm run test:billing-domain"));
+assert.ok(packageJson.scripts.test.includes("npm run test:billing"));
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

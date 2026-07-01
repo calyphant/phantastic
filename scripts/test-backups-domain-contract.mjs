@@ -9,7 +9,7 @@ const apiErrors = readFileSync("src/lib/api/errors.ts", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeContracts = [
-  ["GET /{connection_id}", "listBackups", "BackupsListBackupsResponse", "200"],
+  ["GET /{connection_id}", "getConnection", "BackupsListBackupsResponse", "200"],
   ["POST /{connection_id}", "createBackup", "BackupsCreateBackupRequest", "202"],
   [
     "POST /{connection_id}/{backup_id}/restore",
@@ -21,7 +21,7 @@ const routeContracts = [
   ["GET /{connection_id}/{backup_id}/download", "downloadBackup", "BackupsDownloadResponse", "200"],
   ["POST /{connection_id}/diff", "diffBackups", "BackupsDiffBackupsRequest", "200"],
   ["DELETE /{connection_id}/{backup_id}", "deleteBackup", "BackupsDeleteBackupResponse", "204"],
-  ["POST /{connection_id}/schedule", "upsertSchedule", "BackupsScheduleRequest", "201"],
+  ["POST /{connection_id}/schedule", "createOrUpdateSchedule", "BackupsScheduleRequest", "201"],
   ["GET /{connection_id}/schedule", "getSchedule", "BackupsScheduleResponse", "200"],
   ["DELETE /{connection_id}/schedule", "deleteSchedule", "BackupsDeleteScheduleResponse", "204"],
 ];
@@ -80,7 +80,7 @@ assert.match(
   /import \{ BackupsApi \} from "\.\/engine\/backups";/,
   "index imports BackupsApi"
 );
-assert.match(apiIndex, /engine:\s*\{\s*backups: BackupsApi;/s, "index exposes engine.backups type");
+assert.match(apiIndex, /engine:\s*\{\s*migrations: MigrationsApi;\s*extensions: ExtensionApi;\s*connections: ConnectionApi;\s*backups: BackupsApi;\s*\}/s, "index exposes engine.backups type");
 assert.match(apiIndex, /backups: new BackupsApi\(client\)/, "factory creates engine.backups");
 assert.match(apiIndex, /export \{[^}]*BackupsApi[^}]*\}/, "index exports BackupsApi");
 

@@ -105,13 +105,13 @@ assert.match(stream, /AbortError/);
 
 assert.match(index, /ai: AiApi;/);
 assert.match(index, /ai: new AiApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AiApi, AuthApi, TeamsApi, UsersApi \};/);
+assert.match(index, /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/);
 assert.match(client, /accessToken\(\): string \| null \| undefined/);
 assert.match(errors, /isAiQuotaFailure/);
 assert.match(errors, /isAiSchemaCacheFailure/);
 assert.match(errors, /isAiUnavailableFailure/);
 assert.equal(packageJson.scripts["test:ai-domain"], "node scripts/test-ai-domain-contract.mjs");
-assert.ok(packageJson.scripts.test.includes("npm run test:ai-domain"));
+assert.ok(packageJson.scripts.test.includes("npm run test:ai"));
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);

@@ -22,6 +22,13 @@ const BACKUPS_BASE = "/backups";
 export class BackupsApi {
   constructor(private readonly client: ApiClient) {}
 
+  getConnection(
+    connectionId: string,
+    accessToken?: string | null
+  ): Promise<ApiResult<BackupsListBackupsResponse>> {
+    return this.listBackups(connectionId, {}, accessToken);
+  }
+
   listBackups(
     connectionId: string,
     params: BackupsListBackupsParams = {},
@@ -129,7 +136,7 @@ export class BackupsApi {
     );
   }
 
-  upsertSchedule(
+  createOrUpdateSchedule(
     connectionId: string,
     body: BackupsScheduleRequest,
     accessToken?: string | null

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Auth domain is where the frontend starts, proves, renews, changes, and repairs user identity. It covers registration, email verification, login, token refresh, password reset, authenticated password change, and two-step email change flows.
+The Auth domain is where the frontend starts, proves, renews, changes, and repairs user identity. It covers registration, email verification, login, logout (single session and all sessions), token refresh, password reset, authenticated password change, and two-step email change flows.
 
 Auth does not silently pick a workspace for the user. Login and refresh without an explicit workspace return account-scoped tokens; the frontend must choose a workspace intentionally and request a workspace-scoped token when it needs one.
 
@@ -48,7 +48,7 @@ Auth does not currently expose a stable domain-level application error-code enum
 | String `detail` | `400`, `401`, `403`, `404`, `409`, `429`, `503` | Most route failures, including invalid tokens, invalid credentials, inactive accounts, rate limits, and temporary dependency failure. See each route for exact strings the frontend may display or map. |
 | Object `detail.requires_verification` | `403` | Login found a pending/unverified account after password proof. The frontend may show the verification-waiting state and offer resend. |
 | Token response | `200`, `201` | Login, verify-email, refresh, and change-password return `access_token`, `refresh_token`, and `token_type`. |
-| No body | `204` | Forgot-password, reset-password, and email-change confirmation complete without a response body. |
+| No body | `204` | Forgot-password, reset-password, email-change confirmation, logout, and logout-all complete without a response body. |
 
 ---
 
@@ -806,6 +806,197 @@ This route does not return a stable application-level `code` field yet. The fron
 
 ---
 
+#### POST /logout `[authenticated]`
+
+Revokes the provided refresh token for the current session so it cannot be used to obtain new tokens.
+
+**Frontend intent**
+
+Use this route when the user clicks "Log out" or "Sign out" in the app. After a successful response, discard both the access token and refresh token from client storage and redirect the user to the login screen. This does not invalidate sessions on other devices — use `POST /logout/all` for that.
+
+**Authentication**
+
+Requires a valid account Bearer token. Share guest sessions cannot use this route.
+
+```http
+Authorization: Bearer <access_token>
+```
+
+**Request**
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `refresh_token` | string | Yes | 1–4096 chars | The refresh token for the session being ended. The backend verifies this token belongs to the authenticated user. |
+
+```json
+{
+  "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+}
+```
+
+**Response**
+
+Status: `204 No Content`
+
+No response body is returned.
+
+**Backend behavior**
+
+- The backend decodes the submitted refresh token and requires it to be a refresh token, not an access token.
+- The backend verifies the refresh token's `sub` claim matches the authenticated user's id. A user cannot revoke another user's refresh token through this route.
+- The backend requires the refresh token to carry a JTI. Tokens without a JTI are rejected.
+- On success, the backend deletes the refresh token's JTI from Redis so it cannot be exchanged for new tokens via `POST /refresh`.
+- The access token used to authenticate this request is not revoked server-side. It remains valid until its short-lived expiry. The client must discard it.
+- This route does not bump the user's auth version. Other sessions and devices remain active.
+
+**Frontend behavior**
+
+- On `204`, clear the stored access token and refresh token from client storage and redirect to the login screen.
+- Do not attempt to use the refresh token after this route succeeds; it has been deleted server-side.
+- The access token is technically still valid until it expires, but the frontend must not keep using it after the user intends to log out.
+- On `401`, the session is already invalid. Clear tokens and redirect to login.
+- On `403`, the user is a share guest and cannot log out through this route. Handle gracefully — share guests do not have persistent sessions.
+
+**Status Codes**
+
+| Code | When |
+| --- | --- |
+| `204 No Content` | The refresh token was revoked. The session is ended server-side. |
+| `401 Unauthorized` | The Bearer token is missing/invalid/expired, the refresh token is invalid or expired, the refresh token is not a refresh-type token, the refresh token does not belong to the authenticated user, or the refresh token has no JTI. Detail varies: `"Invalid or expired refresh token."` for decode failure, `"Invalid token type. Expected a refresh token."` for wrong token type, `"Refresh token does not belong to the authenticated user."` for ownership mismatch, or `"Refresh token is not revocable."` for missing JTI. |
+| `403 Forbidden` | A share guest session attempted to use the route. Detail: `"Share guests cannot log out."` |
+| `422 Unprocessable Entity` | The JSON body is malformed, `refresh_token` is missing, `refresh_token` is empty, or `refresh_token` is longer than 4096 chars. |
+
+**Error Response Shape**
+
+FastAPI validation errors use the standard validation response body:
+
+```json
+{
+  "detail": [
+    {
+      "type": "string_too_long",
+      "loc": ["body", "refresh_token"],
+      "msg": "String should have at most 4096 characters",
+      "input": "...",
+      "ctx": {"max_length": 4096}
+    }
+  ]
+}
+```
+
+Invalid or expired refresh token failures use a string `detail`:
+
+```json
+{
+  "detail": "Invalid or expired refresh token."
+}
+```
+
+Wrong token type failures use a string `detail`:
+
+```json
+{
+  "detail": "Invalid token type. Expected a refresh token."
+}
+```
+
+Ownership mismatch failures use a string `detail`:
+
+```json
+{
+  "detail": "Refresh token does not belong to the authenticated user."
+}
+```
+
+Missing JTI failures use a string `detail`:
+
+```json
+{
+  "detail": "Refresh token is not revocable."
+}
+```
+
+Share guest failures use a string `detail`:
+
+```json
+{
+  "detail": "Share guests cannot log out."
+}
+```
+
+**Error Codes**
+
+This route does not return a stable application-level `code` field yet. The frontend must branch on HTTP status and `detail` only.
+
+---
+
+#### POST /logout/all `[authenticated]`
+
+Invalidates all sessions for the authenticated user across all devices by bumping the user's auth version so every previously issued access and refresh token stops validating.
+
+**Frontend intent**
+
+Use this route from an account/security settings screen when the user wants to sign out everywhere — for example, after a compromised password, a stolen device, or as a precaution. After a successful response, discard local tokens and redirect to login. Every other device or browser session for this user will fail on its next token validation or refresh attempt.
+
+**Authentication**
+
+Requires a valid account Bearer token. Share guest sessions cannot use this route.
+
+```http
+Authorization: Bearer <access_token>
+```
+
+**Request**
+
+No request body is required. Send an empty JSON object or omit the body entirely.
+
+**Response**
+
+Status: `204 No Content`
+
+No response body is returned.
+
+**Backend behavior**
+
+- The backend bumps the user's `auth_version` in the database and commits.
+- All previously issued access tokens for this user are invalidated because `_validate_jwt_state` checks `user_auth_version` in the JWT against the current database value.
+- All previously issued refresh tokens for this user are invalidated because `POST /refresh` checks `user_auth_version` in the refresh token against the current database value.
+- The user must re-authenticate on every device and session to obtain new tokens.
+- This route does not delete individual refresh token JTIs from Redis. They become unusable because the auth-version check rejects them before the JTI lookup.
+
+**Frontend behavior**
+
+- On `204`, clear the stored access token and refresh token from client storage and redirect to the login screen.
+- Every other active session for this user will receive `401` on its next API call or token refresh. The frontend on those devices should handle `401` by clearing tokens and redirecting to login.
+- On `401`, the session is already invalid. Clear tokens and redirect to login.
+- On `403`, the user is a share guest and cannot log out through this route.
+
+**Status Codes**
+
+| Code | When |
+| --- | --- |
+| `204 No Content` | All sessions were invalidated. The user's auth version was bumped and all previously issued tokens are now rejected. |
+| `401 Unauthorized` | The Bearer token is missing, invalid, or expired. |
+| `403 Forbidden` | A share guest session attempted to use the route. Detail: `"Share guests cannot log out."` |
+
+**Error Response Shape**
+
+Share guest failures use a string `detail`:
+
+```json
+{
+  "detail": "Share guests cannot log out."
+}
+```
+
+**Error Codes**
+
+This route does not return a stable application-level `code` field yet. The frontend must branch on HTTP status and `detail` only.
+
+---
+
 #### POST /refresh `[public]`
 
 Rotates a single-use refresh token into a new access token and refresh token, optionally binding the new access token to an explicitly requested workspace.
@@ -1168,6 +1359,7 @@ This route does not return a stable application-level `code` field yet. The fron
 
 | Date   | Type | Breaking | Summary |
 | ------ | ---- | -------- | ------- |
+| 2026-06-29 | Added | No | Added `POST /logout` for single-session logout (revokes one refresh token) and `POST /logout/all` for global logout (bumps auth version to invalidate all tokens across all devices). Both routes are authenticated, reject share guest sessions, and return `204 No Content`. |
 | 2026-06-29 | Fixed | No | Added exact `detail` strings to all status code tables across all routes. Added missing `"Account already exists and is verified."` 400 case to `POST /verify-email`. Added missing legacy unverified `"Account is not verified. Please check your email."` 403 detail to `POST /login`. Fixed `POST /refresh` to distinguish `"Refresh token has been revoked."` (auth-version mismatch) from `"Refresh token has already been used or revoked."` (Redis JTI replay). Added missing `"User not found or inactive."` 401 detail to `POST /refresh`. Added share-guest 403 detail strings to `POST /change-password` and `POST /change-email/request`. Added error response shapes to `POST /verify-email` and `POST /change-email/confirm`. |
 | 2026-06-03 | Updated | No | Defined interactive access tokens as distinct from API keys and share-link sessions for destructive account-route authorization. |
 | 2026-06-01 | Updated | No | Documented Auth headers, shared error shapes, expanded overview, and password-changed security email behavior. |

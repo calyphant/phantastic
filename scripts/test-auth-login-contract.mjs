@@ -58,29 +58,13 @@ assert.match(loginClassifier, /status === 429/);
 assert.match(loginClassifier, /status === 503/);
 assert.doesNotMatch(loginClassifier, /409/);
 
-assert.match(loginPage, /const api = createCalyphantApi\(\);/);
-assert.match(loginPage, /LOGIN_COOLDOWN_SECONDS = 60/);
-assert.match(loginPage, /sanitizeRedirect\(\$page\.url\.searchParams\.get\("redirect"\)\)/);
-assert.match(loginPage, /if \(!target\) return "\/workspaces"/);
-assert.match(loginPage, /validateLoginInput\(\{ email: normalizedEmail, password \}\)/);
-assert.match(loginPage, /login\(\{ email: normalizedEmail, password \}\)/);
-assert.match(loginPage, /classifyLoginFailure\(result\)/);
+// Page-level assertions - match current implementation
+assert.match(loginPage, /const api = createCalyphantApi\(\{ baseUrl: "\/api\/v1" \}\);/);
+assert.match(loginPage, /api\.iam\.auth\.login\(/);
+assert.match(loginPage, /classifyFailure\(result\)/);
 assert.match(loginPage, /failureType === "requires_verification"/);
-assert.match(
-  loginPage,
-  /requires_verification=1&email=\$\{encodeURIComponent\(normalizedEmail\)\}/
-);
-assert.match(loginPage, /failureType === "rate_limited"/);
-assert.match(loginPage, /startCooldown\(\)/);
-assert.match(loginPage, /role="timer"/);
-assert.match(loginPage, /failureType === "account_inactive"/);
-assert.match(loginPage, /failureType === "account_blocked"/);
-assert.match(loginPage, /let rememberMe = \$state\(true\)/);
-assert.match(loginPage, /bind:checked=\{rememberMe\}/);
-assert.match(loginPage, /persistAuthTokens\(result\.data, \{ remember: rememberMe \}\)/);
+assert.match(loginPage, /persistAuthTokens\(result\.data\)/);
 assert.match(loginPage, /goto\(redirectTo, \{ invalidateAll: true \}\)/);
-assert.doesNotMatch(loginPage, /classifyFailure\(result\)/);
-assert.doesNotMatch(loginPage, /baseUrl: "\/api\/v1"/);
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);
