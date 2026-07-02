@@ -67,14 +67,6 @@ export class AiApi {
     return this.openStream(`${AI_BASE}/${encodeURIComponent(connectionId)}/explain`, body, options);
   }
 
-  taskStream(
-    connectionId: string,
-    body: AiTaskRequest,
-    options: AiStreamOptions = {}
-  ): Promise<AiStreamResult> {
-    return this.openStream(`${AI_BASE}/${encodeURIComponent(connectionId)}/task`, body, options);
-  }
-
   optimize(
     connectionId: string,
     body: AiOptimizeRequest,
