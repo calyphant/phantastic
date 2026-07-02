@@ -176,7 +176,7 @@ Create a new workspace for the authenticated interactive account user and make t
 | `id` | UUID string | New workspace identifier. |
 | `name` | string | Persisted workspace display name. |
 | `slug` | string | Backend-generated unique workspace slug. |
-| `subdomain` | string or `null` | `null` on creation. Eligible owners can allocate or change routing state after the workspace is on `team`, `mega_team`, or `enterprise` billing by calling `PATCH /workspaces/{workspace_id}/subdomain`; `GET /workspaces/{workspace_id}/resolve` is read-only. |
+| `subdomain` | string or `null` | `null` on creation. Eligible owners can allocate or change routing state after the workspace is on `team`, `business`, or `enterprise` billing by calling `PATCH /workspaces/{workspace_id}/subdomain`; `GET /workspaces/{workspace_id}/resolve` is read-only. |
 | `billing_tier` | string | Starts as `explorer` unless backend defaults change. |
 
 **Status Codes**
@@ -307,7 +307,7 @@ Set or auto-allocate the workspace subdomain. This is the only Teams route that 
 **Behavior Contract**
 
 - Requires owner role on the requested workspace.
-- Requires the workspace billing tier to be `team`, `mega_team`, or `enterprise`.
+- Requires the workspace billing tier to be `team`, `business`, or `enterprise`.
 - Accepts `subdomain: null` to auto-allocate a DNS-safe subdomain from the workspace name; names that sanitize below 3 characters fall back to `workspace` before collision handling.
 - Accepts `subdomain: string` to set a caller-provided subdomain only when the sanitized label remains valid.
 - Sanitization lowercases, replaces non-`a-z0-9-` characters with `-`, collapses repeated hyphens, trims edge hyphens, and guarantees the persisted label is 3–48 characters, intentionally below the DNS 63-character label ceiling.

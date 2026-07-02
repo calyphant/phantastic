@@ -56,7 +56,7 @@ No request body.
     "url": "https://assets.calyphant.com/avatars/users/7c0d4c7e/avatar.webp",
     "platform_avatar_slug": null
   },
-  "tier": "free",
+  "tier": "explorer",
   "is_verified": true,
   "created_at": "2026-01-15T10:30:00+00:00"
 }
@@ -242,7 +242,7 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
     "url": "https://assets.calyphant.com/avatars/platform/owl-indigo.webp",
     "platform_avatar_slug": "owl-indigo"
   },
-  "tier": "free",
+  "tier": "explorer",
   "is_verified": true,
   "created_at": "2026-01-15T10:30:00+00:00"
 }

@@ -58,7 +58,7 @@ Query parameters:
 | Parameter | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `search` | string | No | — | ILIKE match against `email` and `full_name` |
-| `tier` | string | No | One of: `explorer`, `builder`, `team`, `mega_team`, `enterprise` | Filter by subscription tier |
+| `tier` | string | No | One of: `explorer`, `team`, `business`, `enterprise` | Filter by subscription tier |
 | `is_active` | boolean | No | — | Filter by active status |
 | `limit` | integer | No | Max 200, default 50 | Page size |
 | `offset` | integer | No | Min 0, default 0 | Pagination offset |
@@ -74,7 +74,7 @@ Status: `200`
       "id": "uuid",
       "email": "user@example.com",
       "full_name": "Jane Doe",
-      "tier": "builder",
+      "tier": "business",
       "is_active": true,
       "is_verified": true,
       "is_superadmin": false,
@@ -144,7 +144,7 @@ Status: `200`
   "id": "uuid",
   "email": "user@example.com",
   "full_name": "Jane Doe",
-  "tier": "builder",
+  "tier": "business",
   "is_active": true,
   "is_verified": true,
   "is_superadmin": false,
@@ -195,7 +195,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `tier` | string | Yes | One of: `explorer`, `builder`, `team`, `mega_team`, `enterprise` | New tier to assign |
+| `tier` | string | Yes | One of: `explorer`, `team`, `business`, `enterprise` | New tier to assign |
 
 ```json
 {
@@ -597,7 +597,7 @@ Status: `200`
     "id": "uuid",
     "email": "user@example.com",
     "full_name": "Jane Doe",
-    "tier": "builder",
+    "tier": "business",
     "created_at": "2025-01-01T00:00:00Z",
     "is_verified": true
   },
@@ -606,7 +606,7 @@ Status: `200`
       "id": "uuid",
       "name": "My Workspace",
       "role": "owner",
-      "tier": "builder"
+      "tier": "business"
     }
   ],
   "connections": [
@@ -726,7 +726,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `fake_tier` | string | Yes | One of: `explorer`, `builder`, `team`, `mega_team`, `enterprise` | Tier the user will see |
+| `fake_tier` | string | Yes | One of: `explorer`, `team`, `business`, `enterprise` | Tier the user will see |
 | `expires_in_days` | integer | Yes | 1–30 | Days until account expires. Hard max is 30. |
 | `email` | string | No | Valid email, must start with `caly_` | Auto-generated if omitted |
 | `full_name` | string | No | — | Auto-generated if omitted |
@@ -1995,10 +1995,9 @@ Status: `200`
     "new_last_30_days": 87,
     "by_tier": {
       "explorer": 800,
-      "builder": 400,
-      "team": 150,
-      "mega_team": 42,
-      "enterprise": 10
+      "team": 400,
+      "business": 150,
+      "enterprise": 52
     }
   },
   "workspaces": 983,
@@ -2585,12 +2584,12 @@ Body: `application/json`
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `user_ids` | array of UUID strings | Yes | 1–100 items | Users to update |
-| `tier` | string | Yes | One of: `explorer`, `builder`, `team`, `mega_team`, `enterprise` | Target tier |
+| `tier` | string | Yes | One of: `explorer`, `team`, `business`, `enterprise` | Target tier |
 
 ```json
 {
   "user_ids": ["uuid-1", "uuid-2"],
-  "tier": "builder"
+  "tier": "business"
 }
 ```
 
@@ -2602,8 +2601,8 @@ Status: `200`
 {
   "changed_count": 2,
   "changed": [
-    { "user_id": "uuid-1", "old_tier": "explorer", "new_tier": "builder" },
-    { "user_id": "uuid-2", "old_tier": "explorer", "new_tier": "builder" }
+    { "user_id": "uuid-1", "old_tier": "explorer", "new_tier": "business" },
+    { "user_id": "uuid-2", "old_tier": "explorer", "new_tier": "business" }
   ],
   "errors": []
 }

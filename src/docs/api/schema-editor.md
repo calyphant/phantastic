@@ -3466,7 +3466,7 @@ Start an asynchronous schema diff between two connections. Returns a job_id for 
 
 ### Frontend intent
 
-Call when the user clicks "Compare" between two connections. On 202, start polling `GET /diff/{job_id}/status`. On 429, freeze the Compare button and show a rate limit / upgrade prompt for free/pro tier users.
+Call when the user clicks "Compare" between two connections. On 202, start polling `GET /diff/{job_id}/status`. On 429, freeze the Compare button and show a rate limit / upgrade prompt for explorer/team tier users.
 
 ### Authentication
 
@@ -3515,13 +3515,13 @@ Status: `202`
 - Validates both connection IDs belong to the workspace.
 - Stores job state in Redis (1-hour TTL).
 - Dispatches the diff to a Celery background worker.
-- Enterprise/mega_team users are routed to a dedicated queue to prevent worker pool starvation.
-- Rate limits by tier: mega_team/enterprise = 60/minute, builder/team = 20/minute, free = 5/minute.
+- Business/Enterprise users are routed to a dedicated queue to prevent worker pool starvation.
+- Rate limits by tier: business/enterprise = 60/minute, team = 20/minute, explorer = 5/minute.
 
 ### Frontend behavior
 
 - On 202, poll `GET /diff/{job_id}/status` for completion.
-- On 429, freeze the Compare button and show an upgrade prompt for free/pro users.
+- On 429, freeze the Compare button and show an upgrade prompt for explorer-tier users.
 - Do not spam this endpoint for status checks.
 
 ### Status Codes
