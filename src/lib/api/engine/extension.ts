@@ -181,6 +181,8 @@ export class ExtensionApi {
     const detail = detailText(failure.error.detail);
     if (failure.error.status === 403 || detail === "Workspace context is required.")
       return "workspace_required";
+    if (detail?.startsWith("Extension") && detail.endsWith("not found on this database server."))
+      return "extension_not_found";
     if (failure.error.status === 404 || detail === "Connection not found.")
       return "connection_not_found";
     if (failure.error.status === 503 || detail?.startsWith("Database pool unreachable:")) {

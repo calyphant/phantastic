@@ -73,6 +73,8 @@ export interface FastApiValidationError {
   type: string;
   loc: Array<string | number>;
   msg: string;
+  field?: string;
+  message?: string;
   input?: unknown;
   ctx?: Record<string, unknown>;
 }
@@ -1525,6 +1527,7 @@ export type ExtensionFailureType =
   | "unauthenticated"
   | "workspace_required"
   | "connection_not_found"
+  | "extension_not_found"
   | "database_pool_unreachable"
   | "validation"
   | "internal_error"
