@@ -3351,6 +3351,7 @@ export type QueryFailureType =
   | "workspace_required"
   | "forbidden"
   | "not_found"
+  | "bad_request"
   | "validation"
   | "service_unavailable"
   | "unknown";

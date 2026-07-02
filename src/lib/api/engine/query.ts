@@ -267,6 +267,7 @@ export class QueryApi {
         ? "workspace_required"
         : "forbidden";
     if (failure.meta.status === 404) return "not_found";
+    if (failure.meta.status === 400) return "bad_request";
     if (failure.meta.status === 422) return "validation";
     if (failure.meta.status === 503) return "service_unavailable";
     return "unknown";
