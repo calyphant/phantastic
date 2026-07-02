@@ -27,6 +27,8 @@ import type {
   SchemaDiffJobResponse,
   SchemaDiffRequest,
   SchemaDiffStatusResponse,
+  SchemaEditorDiffJobResponse,
+  SchemaEditorDiffRequest,
   SchemaDiffAgainstSqlRequest,
   SchemaDiffMigrationRequest,
   SchemaDiffMigrationResponse,
@@ -349,10 +351,11 @@ export class SchemaApi {
     connectionId: string,
     sequenceName: string,
     body: SchemaAlterSequenceRequest,
+    params: SchemaListParams = {},
     token?: string | null
   ) {
     return this.mutate(
-      `${connectionId}/sequences/${encodeURIComponent(sequenceName)}`,
+      `${connectionId}/sequences/${encodeURIComponent(sequenceName)}${query(params)}`,
       "PATCH",
       body,
       token
@@ -548,8 +551,8 @@ export class SchemaApi {
     );
   }
 
-  queueEditorDiff(body: SchemaDiffRequest, token?: string | null) {
-    return this.client.request<SchemaDiffJobResponse>(`${SCHEMA_BASE}/diff`, {
+  queueEditorDiff(body: SchemaEditorDiffRequest, token?: string | null) {
+    return this.client.request<SchemaEditorDiffJobResponse>(`${SCHEMA_BASE}/diff`, {
       method: "POST",
       body,
       token,
@@ -558,7 +561,7 @@ export class SchemaApi {
     });
   }
   editorDiffStatus(jobId: string, token?: string | null) {
-    return this.client.request<SchemaDiffStatusResponse>(
+    return this.client.request<SchemaEditorDiffJobResponse>(
       `${SCHEMA_BASE}/diff/${encodeURIComponent(jobId)}/status`,
       { token, auth: true }
     );

@@ -4079,16 +4079,7 @@ export interface TableSensitiveColumnsListResponse {
 export type SchemaApplyMode = "now" | "pending" | "review_required" | "background";
 export type SchemaRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
 export type SchemaPreviewStatus = "applied" | "blocked" | "failed";
-export type SchemaDiffJobStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "PENDING"
-  | "PROCESSING"
-  | "COMPLETED"
-  | "TIMEOUT"
-  | "FAILED";
+export type SchemaDiffJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "TIMEOUT" | "FAILED";
 export type SchemaChangeKind =
   | "table_added"
   | "table_dropped"
@@ -4402,14 +4393,11 @@ export interface SchemaCreateSequenceRequest extends SchemaApplyModeRequest {
   owned_by?: string | null;
 }
 export interface SchemaAlterSequenceRequest extends SchemaApplyModeRequest {
-  schema_name?: string;
+  restart?: number | null;
   increment?: number | null;
-  minvalue?: number | null;
-  maxvalue?: number | null;
-  restart_with?: number | null;
-  cache?: number | null;
+  min_value?: number | null;
+  max_value?: number | null;
   cycle?: boolean | null;
-  owned_by?: string | null;
 }
 export interface SchemaDropSequenceRequest extends SchemaApplyModeRequest {
   schema_name?: string;
@@ -4597,7 +4585,6 @@ export interface SchemaDiffChange {
   sql?: string | null;
 }
 export interface SchemaDiffRequest {
-  source_connection_id?: string;
   target_connection_id: string;
   source_label?: string;
   target_label?: string;
@@ -4626,6 +4613,30 @@ export interface SchemaDiffJobResponse {
   error: string | null;
 }
 export type SchemaDiffStatusResponse = SchemaDiffJobResponse;
+
+export interface SchemaEditorDiffRequest {
+  source_connection_id: string;
+  target_connection_id: string;
+  schema_name?: string;
+}
+export type SchemaEditorDiffJobStatus = "pending" | "running" | "completed" | "failed";
+export interface SchemaEditorDiffTableChange {
+  name: string;
+  columns_added: string[];
+  columns_removed: string[];
+  columns_modified: string[];
+}
+export interface SchemaEditorDiffResult {
+  tables_added: string[];
+  tables_removed: string[];
+  tables_modified: SchemaEditorDiffTableChange[];
+}
+export interface SchemaEditorDiffJobResponse {
+  job_id: string;
+  status: SchemaEditorDiffJobStatus;
+  result: SchemaEditorDiffResult | null;
+  error: string | null;
+}
 export interface SchemaDiffMigrationRequest {
   label: string;
   up_sql: string;
