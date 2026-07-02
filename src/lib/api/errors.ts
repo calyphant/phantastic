@@ -162,3 +162,26 @@ export function isPubSubTerminalClose(code: number): boolean {
 export function isPubSubBackoffClose(code: number): boolean {
   return code === 4009 || code === 1008 || code === 1001 || code === 1006;
 }
+
+export function isConnectionShareGuestFailure(failure: ApiFailure): boolean {
+  const detail = detailText(failure.error.detail)?.toLowerCase() ?? "";
+  return failure.meta.status === 403 && detail.includes("share");
+}
+
+export function isConnectionKeepAliveTierFailure(failure: ApiFailure): boolean {
+  const detail = detailText(failure.error.detail)?.toLowerCase() ?? "";
+  return failure.meta.status === 403 && detail.includes("keep-alive");
+}
+
+export function isConnectionTestFailedFailure(failure: ApiFailure): boolean {
+  const detail = detailText(failure.error.detail) ?? "";
+  return failure.meta.status === 422 && detail.startsWith("Connection test failed:");
+}
+
+export function isConnectionDuplicateFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 409;
+}
+
+export function isConnectionNotFoundFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 404;
+}

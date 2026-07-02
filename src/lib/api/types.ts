@@ -1684,8 +1684,11 @@ export type ConnectionCreateFailureType =
 export type ConnectionListFailureType =
   | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
   | "workspace_context_required"
-  | "connection_not_found"
   | "validation"
+  | "unknown";
+export type ConnectionGetFailureType =
+  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
+  | "connection_not_found"
   | "unknown";
 export type ConnectionUpdateFailureType =
   | ConnectionAuthFailureType
@@ -1704,11 +1707,12 @@ export type ConnectionHeartbeatFailureType =
 export type ConnectionRefreshFailureType = ConnectionPingFailureType;
 export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
 export type ConnectionReonboardBaselineFailureType =
-  ConnectionDeleteFailureType | "baseline_conflict" | "validation";
+  ConnectionDeleteFailureType | "validation";
 export type ConnectionFailureType =
   | ConnectionTestFailureType
   | ConnectionCreateFailureType
   | ConnectionListFailureType
+  | ConnectionGetFailureType
   | ConnectionUpdateFailureType
   | ConnectionDeleteFailureType
   | ConnectionPingFailureType

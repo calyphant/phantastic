@@ -1,11 +1,19 @@
 import type { ApiClient } from "../client";
-import { detailText } from "../errors";
+import {
+  detailText,
+  isConnectionDuplicateFailure,
+  isConnectionKeepAliveTierFailure,
+  isConnectionNotFoundFailure,
+  isConnectionShareGuestFailure,
+  isConnectionTestFailedFailure,
+} from "../errors";
 import type {
   ApiFailure,
   ApiResult,
   ConnectionCreateFailureType,
   ConnectionCreateRequest,
   ConnectionDeleteFailureType,
+  ConnectionGetFailureType,
   ConnectionHeartbeatFailureType,
   ConnectionListFailureType,
   ConnectionListParams,
@@ -354,8 +362,8 @@ export class ConnectionApi {
       workspaceContext: true,
     }) as ConnectionListFailureType;
   }
-  classifyGetFailure(failure: ApiFailure): ConnectionListFailureType {
-    return classifyConnectionFailure(failure, { notFound: true }) as ConnectionListFailureType;
+  classifyGetFailure(failure: ApiFailure): ConnectionGetFailureType {
+    return classifyConnectionFailure(failure, { notFound: true }) as ConnectionGetFailureType;
   }
   classifyUpdateFailure(failure: ApiFailure): ConnectionUpdateFailureType {
     return classifyConnectionFailure(failure, {
@@ -402,7 +410,6 @@ export class ConnectionApi {
       shareGuest: true,
       insufficientRole: true,
       notFound: true,
-      baselineConflict: true,
     }) as ConnectionReonboardBaselineFailureType;
   }
 
@@ -437,7 +444,6 @@ interface ClassifierOptions {
   notFound?: boolean;
   workspaceContext?: boolean;
   connectionTest?: boolean;
-  baselineConflict?: boolean;
 }
 
 function classifyConnectionFailure(
@@ -449,24 +455,14 @@ function classifyConnectionFailure(
     return "auth_missing";
   if (failure.meta.status === 401 && detail === "Token has expired.") return "token_expired";
   if (failure.meta.status === 401) return "auth_invalid";
-  if (options.shareGuest && failure.meta.status === 403 && detail?.toLowerCase().includes("share"))
-    return "share_guest_forbidden";
-  if (
-    options.keepAliveTier &&
-    failure.meta.status === 403 &&
-    detail?.toLowerCase().includes("keep-alive")
-  )
+  if (options.shareGuest && isConnectionShareGuestFailure(failure)) return "share_guest_forbidden";
+  if (options.keepAliveTier && isConnectionKeepAliveTierFailure(failure))
     return "keep_alive_tier_required";
   if (options.insufficientRole && failure.meta.status === 403) return "insufficient_role";
   if (options.workspaceContext && failure.meta.status === 403) return "workspace_context_required";
-  if (options.notFound && failure.meta.status === 404) return "connection_not_found";
-  if (options.duplicate && failure.meta.status === 409) return "duplicate_connection";
-  if (options.baselineConflict && failure.meta.status === 409) return "baseline_conflict";
-  if (
-    options.connectionTest &&
-    failure.meta.status === 422 &&
-    detail?.startsWith("Connection test failed:")
-  )
+  if (options.notFound && isConnectionNotFoundFailure(failure)) return "connection_not_found";
+  if (options.duplicate && isConnectionDuplicateFailure(failure)) return "duplicate_connection";
+  if (options.connectionTest && isConnectionTestFailedFailure(failure))
     return "connection_test_failed";
   if (options.validation && failure.meta.status === 422) return "validation";
   return "unknown";
