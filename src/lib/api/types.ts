@@ -918,132 +918,568 @@ export interface ExportMigrationResponse {
   content_type?: string;
 }
 
+// ─── Migration: governance / approval ──────────────────────────────────────
+
+export type MigrationApprovalRequestStatus = "pending" | "approved" | "rejected" | "cancelled" | "expired";
+export type MigrationApprovalDecision = "approved" | "rejected";
+export type MigrationApprovalPolicyRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+
 export interface MigrationApprovalRequest {
-  requested_by: string;
+  idempotency_key: string;
   reason: string;
-  risk_level?: MigrationRiskLevel | null;
-  idempotency_key?: string | null;
+  expires_at?: string | null;
+  backup_id?: string | null;
+  requested_reviewer_ids?: string[];
 }
 export interface MigrationApprovalReviewRequest {
-  decision: "approved" | "rejected";
-  comment?: string | null;
-  idempotency_key?: string | null;
+  idempotency_key: string;
+  decision: MigrationApprovalDecision;
+  comment?: string;
 }
 export interface MigrationApprovalCancelRequest {
-  reason?: string | null;
-  idempotency_key?: string | null;
+  idempotency_key: string;
+  reason: string;
 }
 export interface MigrationApprovalCommentRequest {
+  idempotency_key: string;
   comment: string;
 }
+
+export interface MigrationReviewerDecision {
+  id: string;
+  reviewer_id: string;
+  decision: MigrationApprovalDecision;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface MigrationApprovalRequestResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  migration_id: string;
+  status: MigrationApprovalRequestStatus;
+  risk_level: MigrationApprovalPolicyRiskLevel;
+  reason: string;
+  required_approvals: number;
+  received_approvals: number;
+  created_by: string;
+  backup_id: string | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  reviewers: MigrationReviewerDecision[];
+}
+
+export type MigrationApprovalStatus =
+  | "pending" | "approved" | "rejected" | "cancelled" | "expired" | "not_required" | "missing";
+
+export interface MigrationApprovalStatusResponse {
+  migration_id: string;
+  approval_required: boolean;
+  status: MigrationApprovalStatus;
+  approval_request_id: string | null;
+  required_approvals: number;
+  received_approvals: number;
+  reviewers: MigrationReviewerDecision[];
+  rejection_reason: string | null;
+  expires_at: string | null;
+}
+
+export interface MigrationApprovalCommentResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  approval_request_id: string;
+  migration_id: string;
+  author_id: string | null;
+  comment: string;
+  created_at: string;
+}
+
+export interface MigrationPaginatedList<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type MigrationApprovalCommentListResponse = MigrationPaginatedList<MigrationApprovalCommentResponse>;
+export type MigrationApprovalRequestListResponse = MigrationPaginatedList<MigrationApprovalRequestResponse>;
+
+// ─── Migration: apply windows ──────────────────────────────────────────────
+
 export interface MigrationApplyWindowRequest {
+  idempotency_key: string;
+  connection_scope?: "connection" | "workspace";
   name: string;
-  starts_at: string;
-  ends_at: string;
-  timezone?: string | null;
-  recurrence?: string | null;
-  enabled?: boolean;
+  timezone?: string;
+  days_of_week: number[];
+  start_time: string;
+  end_time: string;
+  applies_to_risk_levels?: MigrationApprovalPolicyRiskLevel[];
+  is_active?: boolean;
 }
-export type MigrationApplyWindowPatchRequest = Partial<MigrationApplyWindowRequest>;
+export interface MigrationApplyWindowPatchRequest {
+  idempotency_key: string;
+  name?: string;
+  timezone?: string;
+  days_of_week?: number[];
+  start_time?: string;
+  end_time?: string;
+  applies_to_risk_levels?: MigrationApprovalPolicyRiskLevel[];
+  is_active?: boolean;
+}
+export interface MigrationApplyWindowDeleteRequest {
+  idempotency_key: string;
+  confirm_delete: true;
+}
+
+export interface MigrationApplyWindowResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string | null;
+  name: string;
+  timezone: string;
+  days_of_week: number[];
+  start_time: string;
+  end_time: string;
+  applies_to_risk_levels: MigrationApprovalPolicyRiskLevel[];
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+export type MigrationApplyWindowListResponse = MigrationPaginatedList<MigrationApplyWindowResponse>;
+export interface MigrationApplyWindowDeleteResponse {
+  id: string;
+  deleted: true;
+}
+
+// ─── Migration: force-apply audits & governance events ─────────────────────
+
 export interface MigrationRetentionRequest {
-  retain_until?: string | null;
-  legal_hold?: boolean;
-  reason?: string | null;
+  idempotency_key: string;
+  retention_hold?: boolean;
+  retained_until?: string | null;
+  reason: string;
 }
+export interface MigrationRetentionResponse {
+  id: string;
+  retention_hold: boolean;
+  retained_until: string | null;
+  updated: boolean;
+}
+
+export interface MigrationForceAuditResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  migration_id: string;
+  forced_by: string | null;
+  reason: string;
+  risk_level: MigrationApprovalPolicyRiskLevel | null;
+  conflict_snapshot: Record<string, unknown>;
+  approval_snapshot: Record<string, unknown>;
+  backup_id: string | null;
+  created_at: string;
+}
+export type MigrationForceAuditListResponse = MigrationPaginatedList<MigrationForceAuditResponse>;
+
+export interface MigrationEventResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  migration_id: string | null;
+  event_type: string;
+  actor_id: string | null;
+  payload: Record<string, unknown>;
+  payload_hash: string;
+  previous_event_hash: string | null;
+  redacted_fields: string[];
+  created_at: string;
+}
+export type MigrationEventListResponse = MigrationPaginatedList<MigrationEventResponse>;
+
+// ─── Migration: governance policy ──────────────────────────────────────────
+
+export type MigrationGovernancePolicyScopeKind = "workspace" | "connection" | "environment" | "connection_environment";
+
+export interface MigrationGovernancePolicyResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string | null;
+  environment_id: string | null;
+  scope_kind: MigrationGovernancePolicyScopeKind;
+  min_approvals_by_risk: Record<string, number>;
+  review_required_risk_levels: MigrationApprovalPolicyRiskLevel[];
+  backup_required_risk_levels: MigrationApprovalPolicyRiskLevel[];
+  backup_freshness_minutes: number | null;
+  apply_window_required_risk_levels: MigrationApprovalPolicyRiskLevel[];
+  force_apply_allowed_roles: string[];
+  active_series_switch_allowed_roles: string[];
+  self_approval_allowed: boolean;
+  version: number;
+  emergency_force_apply_allowed: boolean;
+  force_apply_bypass_apply_windows: boolean;
+  event_retention_days: number | null;
+  bundle_retention_days: number | null;
+  ai_advisory_retention_days: number | null;
+  sql_preview_redaction_policy: Record<string, unknown>;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MigrationGovernancePolicyScope {
+  workspace_id: string;
+  connection_id: string | null;
+  environment_id: string | null;
+  scope_kind: MigrationGovernancePolicyScopeKind;
+}
+
+export interface MigrationGovernancePolicyGetResponse {
+  requested_scope: MigrationGovernancePolicyScope;
+  policy: MigrationGovernancePolicyResponse | null;
+  effective_policy: MigrationGovernancePolicyResponse | null;
+}
+
 export interface MigrationGovernancePolicyRequest {
-  require_approval?: boolean;
-  require_backup?: boolean;
-  require_confirmation?: boolean;
-  apply_window_enforced?: boolean;
-  force_apply_enabled?: boolean;
+  idempotency_key: string;
+  expected_version: number;
+  min_approvals_by_risk?: Record<string, number>;
+  review_required_risk_levels?: MigrationApprovalPolicyRiskLevel[];
+  backup_required_risk_levels?: MigrationApprovalPolicyRiskLevel[];
+  backup_freshness_minutes?: number;
+  apply_window_required_risk_levels?: MigrationApprovalPolicyRiskLevel[];
+  force_apply_allowed_roles?: string[];
+  active_series_switch_allowed_roles?: string[];
+  self_approval_allowed?: boolean;
+  emergency_force_apply_allowed?: boolean;
+  force_apply_bypass_apply_windows?: boolean;
+  event_retention_days?: number;
+  bundle_retention_days?: number;
+  ai_advisory_retention_days?: number;
+  sql_preview_redaction_policy?: Record<string, unknown>;
 }
+export interface GetGovernancePolicyParams {
+  environment_id?: string;
+  include_effective?: boolean;
+}
+export interface UpdateGovernancePolicyParams {
+  environment_id?: string;
+}
+
+// ─── Migration: notifications outbox ───────────────────────────────────────
+
+export type MigrationNotificationStatus = "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+
+export interface MigrationNotificationResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  migration_id: string;
+  event_id: string;
+  notification_type: string;
+  recipient_user_id: string | null;
+  channel: string;
+  payload: Record<string, unknown>;
+  status: MigrationNotificationStatus;
+  attempt_count: number;
+  next_attempt_at: string;
+  last_error: string | null;
+  dispatch_token: string | null;
+  dispatch_locked_until: string | null;
+  claimed_at: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+export type MigrationNotificationListResponse = MigrationPaginatedList<MigrationNotificationResponse>;
+
 export interface MigrationNotificationDispatchRequest {
-  notification_ids?: string[];
+  channel?: string;
   limit?: number;
+  lock_seconds?: number;
+  max_attempts?: number;
+}
+export interface MigrationNotificationDispatchResponse {
+  dispatch_token: string;
+  claimed_count: number;
+  sent_count: number;
+  failed_count: number;
+  dead_lettered_count: number;
+  items: MigrationNotificationResponse[];
 }
 export interface MigrationNotificationClaimRequest {
-  worker_id: string;
+  channel?: string;
   limit?: number;
+  lock_seconds?: number;
+}
+export interface MigrationNotificationClaimResponse {
+  dispatch_token: string;
+  items: MigrationNotificationResponse[];
+  claimed_count: number;
+  locked_until: string;
+}
+export interface MigrationNotificationSentRequest {
+  dispatch_token: string;
+  sent_at: string;
 }
 export interface MigrationNotificationFailedRequest {
+  dispatch_token: string;
   error: string;
-  retry_after?: string | null;
+  next_attempt_at?: string | null;
+  permanently_failed?: boolean;
+}
+export interface MigrationNotificationRetryRequest {
+  idempotency_key: string;
+  next_attempt_at: string;
+}
+export interface MigrationNotificationDeadLetterRequest {
+  idempotency_key: string;
+  reason: string;
+}
+export interface MigrationNotificationCancelRequest {
+  idempotency_key: string;
+  reason: string;
+}
+
+// ─── Migration: promotion environments ─────────────────────────────────────
+
+export type MigrationEnvironmentKind = "development" | "staging" | "production" | "custom";
+
+export interface MigrationEnvironmentResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  name: string;
+  kind: MigrationEnvironmentKind;
+  promotion_order: number;
+  requires_approval: boolean;
+  requires_backup: boolean;
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+export interface MigrationEnvironmentListResponse {
+  items: MigrationEnvironmentResponse[];
+  total: number;
 }
 export interface MigrationEnvironmentRequest {
+  connection_id: string;
   name: string;
-  connection_id?: string | null;
-  rank?: number;
+  kind?: MigrationEnvironmentKind;
+  promotion_order?: number;
+  requires_approval?: boolean;
+  requires_backup?: boolean;
 }
-export type MigrationEnvironmentPatchRequest = Partial<MigrationEnvironmentRequest>;
+export type MigrationEnvironmentPatchRequest = Partial<Omit<MigrationEnvironmentRequest, "connection_id">>;
+
+// ─── Migration: promotion runs ─────────────────────────────────────────────
+
+export interface MigrationPromotionRunItem {
+  id: string;
+  source_migration_id: string;
+  target_migration_id: string | null;
+  order_index: number;
+  status: string;
+  created_at: string;
+}
+
+export interface MigrationPromotionRunResponse {
+  id: string;
+  workspace_id: string;
+  source_connection_id: string;
+  target_connection_id: string;
+  source_series_id: string;
+  status: string;
+  bundle_checksum: string;
+  drift_report: Record<string, unknown>;
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  items: MigrationPromotionRunItem[];
+  bundle_export_id: string | null;
+}
+
 export interface MigrationPromotionRunRequest {
   target_connection_id: string;
-  idempotency_key?: string | null;
+  migration_ids?: string[] | null;
+  base_migration_id?: string | null;
+  retention_days?: number;
+  source_schema?: string;
 }
-export interface MigrationPromotionActionRequest {
-  idempotency_key?: string | null;
+export interface MigrationPromotionDriftCheckRequest {
+  expected_base_schema?: Record<string, unknown>;
+  target_live_schema?: Record<string, unknown>;
+  target_schema?: string;
+}
+export interface MigrationPromotionImportRequest {
+  target_environment_id?: string;
+  target_schema?: string;
+}
+export interface MigrationPromotionApplyRequest {
+  current_target_schema_epoch?: number;
+  current_target_schema_checksum?: string;
+  target_schema?: string;
   force_apply?: boolean;
+  force_reason?: string;
   confirmed?: boolean;
-  confirm_token?: string | null;
-  backup_id?: string | null;
+  confirm_token?: string;
+  backup_id?: string;
+  idempotency_key?: string;
 }
-export interface MigrationSeriesRequest {
-  name: string;
-  description?: string | null;
-  parent_series_id?: string | null;
-}
-export type MigrationSeriesPatchRequest = Partial<MigrationSeriesRequest>;
-export interface MigrationSeriesOperationRequest {
-  target_series_id?: string | null;
-  reason?: string | null;
-  idempotency_key?: string | null;
-}
-export interface MigrationSimulationRequest {
-  target_series_id?: string | null;
-  include_sql?: boolean;
-}
-export interface MigrationExplainConflictsRequest {
-  prompt?: string | null;
-  include_sql?: boolean;
-}
-export interface MigrationSplitRequest {
-  split_groups: number[][];
-  labels?: string[];
-  idempotency_key?: string | null;
-}
-export interface MigrationSuggestRenameResolutionRequest {
-  object_name?: string | null;
-  include_alternatives?: boolean;
+export type MigrationPromotionActionRequest =
+  | MigrationPromotionDriftCheckRequest
+  | MigrationPromotionImportRequest
+  | MigrationPromotionApplyRequest
+  | Record<string, never>;
+
+export interface MigrationPromotionBundleResponse {
+  export_id: string;
+  bundle_checksum: string;
+  signature: string | null;
+  expires_at: string | null;
+  encryption_key_id: string | null;
+  redaction_summary: Record<string, unknown>;
+  bundle: { migrations: unknown[]; metadata: Record<string, unknown> };
 }
 
-export type MigrationApiObject = Record<string, unknown>;
-export type MigrationApiList<T = MigrationApiObject> = T[];
-export type MigrationApprovalStatusResponse = MigrationApiObject;
-export type MigrationApprovalRequestResponse = MigrationApiObject;
-export type MigrationApprovalCommentResponse = MigrationApiObject;
-export type MigrationApplyWindowResponse = MigrationApiObject;
-export type MigrationForceAuditResponse = MigrationApiObject;
-export type MigrationEventResponse = MigrationApiObject;
-export type MigrationGovernancePolicyResponse = MigrationApiObject;
-export type MigrationNotificationResponse = MigrationApiObject;
-export type MigrationEnvironmentResponse = MigrationApiObject;
-export type MigrationPromotionRunResponse = MigrationApiObject;
-export type MigrationPromotionBundleResponse = MigrationApiObject;
-export type MigrationSeriesResponse = MigrationApiObject;
-export type MigrationSeriesCompareResponse = MigrationApiObject;
-export type MigrationSeriesSimulationResponse = MigrationApiObject;
-export type MigrationDiagnosticsResponse = MigrationApiObject;
-export type MigrationConflictDiffResponse = MigrationApiObject;
-export type MigrationExplainConflictsResponse = MigrationApiObject;
-export type MigrationSuggestRenameResolutionResponse = MigrationApiObject;
+// ─── Migration: series ─────────────────────────────────────────────────────
+
+export interface MigrationSeriesResponse {
+  id: string;
+  workspace_id: string;
+  connection_id: string;
+  name: string;
+  description: string | null;
+  status: MigrationSeriesStatus;
+  base_migration_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+  merged_at: string | null;
+  retention_hold: boolean;
+  is_active: boolean;
+  retention_policy_state: Record<string, unknown>;
+  deletion_policy_state: Record<string, unknown>;
+  pending_count: number;
+  applied_count: number;
+  failed_count: number;
+  head_migration: MigrationResponse | null;
+  tail_migration: MigrationResponse | null;
+  conflict_summary: Record<string, unknown>;
+  approval_summary: Record<string, unknown>;
+  last_activity_at: string | null;
+  migrations: MigrationResponse[];
+}
+export interface ListMigrationSeriesParams {
+  status?: MigrationSeriesStatus;
+  is_active?: boolean;
+  sort_by?: "created_at" | "updated_at" | "name" | "status" | "last_activity_at" | "pending_count";
+  sort_direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
+export type MigrationSeriesListResponse = MigrationPaginatedList<MigrationSeriesResponse>;
 
 export interface MigrationSeriesTreeResponse {
-  items: MigrationApiObject[];
+  items: MigrationSeriesResponse[];
   total: number;
   limit: number;
   offset: number;
   active_series_id: string | null;
   contract: "migration_series_tree.v1";
 }
+
+export interface MigrationSeriesRequest {
+  name: string;
+  description?: string | null;
+  base_migration_id?: string | null;
+  copy_pending_changes?: boolean;
+  activate?: boolean;
+  idempotency_key?: string;
+}
+export interface MigrationSeriesPatchRequest {
+  name?: string;
+  description?: string | null;
+  retention_hold?: boolean;
+  idempotency_key?: string;
+}
+
+export interface MigrationSeriesActivateResponse {
+  previous_series: MigrationSeriesResponse | null;
+  new_series: MigrationSeriesResponse;
+  pending_count: number;
+  warnings: string[];
+}
+
+export type MigrationSeriesMergeStatus = "clean" | "conflicts" | "blocked";
+
+export interface MigrationSeriesCompareResponse {
+  source_series_id: string;
+  target_series_id: string;
+  common_ancestor: MigrationResponse | null;
+  common_ancestor_status: string;
+  migrations_only_in_source: MigrationResponse[];
+  migrations_only_in_target: MigrationResponse[];
+  affected_object_overlap: unknown[];
+  sql_checksum_overlap: unknown[];
+  conflict_severity_summary: Record<string, unknown>;
+  projected_validation: Record<string, unknown>;
+  projection_uncertainty: Record<string, unknown>;
+  merge_status: MigrationSeriesMergeStatus;
+  warnings: string[];
+}
+
+export interface MigrationSeriesOperationRequest {
+  target_series_id: string;
+  target_migration_id?: string | null;
+  idempotency_key?: string;
+}
+export interface MigrationSeriesMergeRequest {
+  target_series_id: string;
+  mode?: "move" | "squash";
+  squash_label?: string;
+  idempotency_key?: string;
+}
+
+export interface MigrationSeriesOperationResponse {
+  source_series: MigrationSeriesResponse;
+  target_series: MigrationSeriesResponse;
+  comparison: MigrationSeriesCompareResponse;
+  moved_migration_ids: string[];
+  squashed_migration_id: string | null;
+  warnings: string[];
+}
+
+export interface MigrationSimulationRequest {
+  schema_name?: string;
+  target_kind?: "schema" | "table" | "column" | "index" | "enum_type" | "extension";
+  table_name?: string;
+  object_name?: string;
+}
+
+export interface MigrationExplainConflictsRequest {
+  use_thinking_model?: boolean;
+}
+export interface MigrationSplitRequest {
+  groups: Array<{ label: string; statement_indexes: number[] }>;
+  idempotency_key?: string;
+  comment?: string;
+}
+export interface MigrationSuggestRenameResolutionRequest extends Record<string, never> {}
+
+export type MigrationSeriesSimulationResponse = MigrationSeriesSimulationDetail;
+export type MigrationDiagnosticsResponse = MigrationDiagnosticsDetail;
+export type MigrationConflictDiffResponse = MigrationConflictDiffDetail;
+export type MigrationExplainConflictsResponse = MigrationExplainConflictsDetail;
+export type MigrationSuggestRenameResolutionResponse = MigrationSuggestRenameResolutionDetail;
+export type MigrationSplitResponse = MigrationSplitDetail;
+
+export type MigrationApiObject = Record<string, unknown>;
+export type MigrationApiList<T = MigrationApiObject> = T[];
 
 export interface MigrationSeriesSimulationDetail {
   contract: "migration_series_simulation.v1";
@@ -1155,6 +1591,29 @@ export type MigrationFailureType =
   | "baseline_rollback_forbidden"
   | "unsupported_generated_by"
   | "migration_safety_checks_required"
+  | "migration_not_found"
+  | "approval_not_required"
+  | "approval_already_resolved"
+  | "approval_request_not_found"
+  | "self_approval_forbidden"
+  | "duplicate_reviewer_decision"
+  | "expired_approval_request"
+  | "reviewer_required"
+  | "rejection_comment_required"
+  | "apply_window_not_found"
+  | "governance_policy_malformed"
+  | "force_audit_not_found"
+  | "migration_event_not_found"
+  | "optimistic_concurrency_version_mismatch"
+  | "notification_not_found"
+  | "notification_dispatch_permanently_failed"
+  | "promotion_environment_conflict"
+  | "promotion_environment_not_found"
+  | "promotion_bundle_invalid"
+  | "promotion_bundle_not_found"
+  | "promotion_import_invalid"
+  | "promotion_drift_stale"
+  | "invalid_migration_series_request"
   | "unknown";
 
 // ─── AI ─────────────────────────────────────────────────────────────────
@@ -3303,6 +3762,8 @@ export interface AdminRecalculateExtensionsResponse {
   refreshed: number;
   refresh_capped_at: number | null;
   force_refresh_external: boolean;
+}
+
 // ─── Tables ───────────────────────────────────────────────────────────────
 
 export type TableCellValue = string | number | boolean | null | Record<string, unknown> | unknown[];
@@ -3570,6 +4031,7 @@ export interface TableSensitiveColumnsSetResponse {
 export interface TableSensitiveColumnsListResponse {
   connection_id: string;
   sensitive_columns: Record<string, string[]>;
+}
 
 // ─── Schema editor and intelligence ───────────────────────────────────────
 
@@ -4192,7 +4654,7 @@ export interface SchemaHistoryDiffResponse {
   down_sql: string | null;
   has_destructive_changes: boolean;
   summary: string;
-
+}
 
 // ─── Real-Time PubSub / SSE / WebSocket ─────────────────────────────────────
 
