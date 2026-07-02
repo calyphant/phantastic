@@ -2847,7 +2847,7 @@ export type QueryFailureType =
 
 // ─── Admin ────────────────────────────────────────────────────────────────
 
-export type AdminTier = "explorer" | "builder" | "team" | "mega_team" | "enterprise";
+export type AdminTier = "explorer" | "team" | "business" | "enterprise";
 export type AdminDiagnosticStatus = "success" | "warning" | "info" | "error";
 export type AdminDiagnosticCheckId =
   "database_connectivity" | "redis_connectivity" | "pg_dump_runtime";
