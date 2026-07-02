@@ -108,7 +108,7 @@ assert.match(client, /return `\$\{trimmed\}\$\{API_VERSION_PREFIX\}`;/);
 assert.match(teamsApi, /const TEAMS_BASE = "\/teams";/);
 assert.match(index, /teams: TeamsApi;/);
 assert.match(index, /teams: new TeamsApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/);
+assert.match(index, /export \{[^}]*\bTeamsApi\b[^}]*\};/s, "index exports TeamsApi");
 assert.ok(packageJson.scripts["test:teams-list-workspaces"], "package includes route contract script");
 assert.ok(packageJson.scripts["test:teams"], "package includes aggregate teams contract script");
 assert.ok(

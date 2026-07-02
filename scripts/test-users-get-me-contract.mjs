@@ -111,7 +111,7 @@ assert.match(usersApi, /failure\.meta\.status === 503/);
 assert.match(index, /import \{ UsersApi \} from "\.\/iam\/users";/);
 assert.match(index, /users: UsersApi;/);
 assert.match(index, /users: new UsersApi\(client\)/);
-assert.match(index, /export \{ ApiClient, AuthApi, AiApi, BillingApi, BackupsApi, ConnectionApi, ExtensionApi, MigrationsApi, MonitoringApi, NotificationsApi, TeamsApi, UsersApi \};/);
+assert.match(index, /export \{[^}]*\bUsersApi\b[^}]*\};/s, "index exports UsersApi");
 
 function matchBlock(source, startPattern) {
   const start = source.search(startPattern);

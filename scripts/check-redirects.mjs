@@ -31,9 +31,7 @@ for (const check of checks) {
 }
 
 if (failures.length > 0) {
-  console.error("Redirect checks failed:");
-  for (const failure of failures) console.error(`- ${failure}`);
-  process.exit(1);
+  throw new Error(`Redirect checks failed:\n${failures.map((f) => `- ${f}`).join("\n")}`);
 }
 
 console.log(`Redirect checks passed (${checks.length} files).`);

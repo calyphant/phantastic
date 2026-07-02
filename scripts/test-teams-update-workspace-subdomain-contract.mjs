@@ -15,7 +15,7 @@ const routeDoc = sectionBetween(
 assert.match(routeDoc, /Requires owner role on the requested workspace/);
 assert.match(
   routeDoc,
-  /Requires the workspace billing tier to be `team`, `mega_team`, or `enterprise`/
+  /Requires the workspace billing tier to be `team`, `business`, or `enterprise`/
 );
 assert.match(routeDoc, /Accepts `subdomain: null` to auto-allocate/);
 assert.match(routeDoc, /Accepts `subdomain: string` to set a caller-provided subdomain/);
