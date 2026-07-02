@@ -1943,14 +1943,20 @@ export type BillingFailureType =
   | "payment_instrument_access_denied"
   | "card_fingerprint_owner_conflict"
   | "card_fingerprint_payload_conflict"
+  | "unsupported_product"
+  | "purchase_intent_not_found"
+  | "payment_instrument_not_found"
+  | "instrument_has_payment_history"
+  | "instrument_in_use"
+  | "payment_not_found"
+  | "invoice_not_found"
   | "not_found"
   | "rate_limited"
   | "unknown";
 
 export type BillingGetProductFailureType =
   | "validation"
-  | "unsupported_product_type"
-  | "unsupported_product"
+  | "PRODUCT_NOT_FOUND"
   | "not_found"
   | "rate_limited"
   | "unknown";
@@ -1965,7 +1971,6 @@ export type BillingSubscriptionChangeFailureType =
   | "downgrade_in_progress"
   | "upgrade_plan_unsupported"
   | "upgrade_in_progress"
-  | "workspace_required"
   | "not_found"
   | "rate_limited"
   | "unknown";
