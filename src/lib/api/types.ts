@@ -1469,7 +1469,7 @@ export interface MigrationSplitRequest {
   idempotency_key?: string;
   comment?: string;
 }
-export interface MigrationSuggestRenameResolutionRequest extends Record<string, never> {}
+export type MigrationSuggestRenameResolutionRequest = Record<string, never>;
 
 export type MigrationSeriesSimulationResponse = MigrationSeriesSimulationDetail;
 export type MigrationDiagnosticsResponse = MigrationDiagnosticsDetail;
@@ -2781,9 +2781,49 @@ export interface NotificationListParams {
   offset?: number;
 }
 
+export type NotificationKind =
+  | "user_verify_email"
+  | "user_signup"
+  | "password_reset"
+  | "password_changed"
+  | "email_change"
+  | "security_new_login"
+  | "team_invite_received"
+  | "team_invite_accepted"
+  | "team_role_changed"
+  | "db_connection_success"
+  | "db_connection_failed"
+  | "schema_migration_success"
+  | "schema_migration_failed"
+  | "backup_completed"
+  | "backup_failed"
+  | "billing_checkout_created"
+  | "billing_checkout_expired"
+  | "billing_payment_succeeded"
+  | "billing_payment_failed"
+  | "billing_invoice_created"
+  | "billing_subscription_upgraded"
+  | "billing_subscription_downgraded"
+  | "billing_subscription_cancelled"
+  | "billing_subscription_expired"
+  | "billing_ai_refill_purchased"
+  | "billing_workspace_slot_purchased"
+  | "billing_webhook_failed"
+  | "platform_update"
+  | "admin_diagnostic_success"
+  | "admin_diagnostic_failed"
+  | "connection_baseline_ready"
+  | "connection_baseline_automatic_failed"
+  | "connection_baseline_retry_failed"
+  | "connection_baseline_reonboard_started"
+  | "connection_baseline_reonboard_succeeded"
+  | "connection_baseline_reonboard_failed"
+  | "connection_baseline_anchor_required"
+  | (string & {});
+
 export interface PlatformNotification {
   id: string;
-  kind: string;
+  kind: NotificationKind;
   title: string;
   body: string | null;
   action_url: string | null;
@@ -4179,7 +4219,7 @@ export interface SchemaPendingChangesParams extends SchemaListParams {
 export interface SchemaProjectedParams extends SchemaListParams {
   series_id?: string | null;
 }
-export interface SchemaExportParams extends SchemaListParams {}
+export type SchemaExportParams = SchemaListParams;
 export interface SchemaTableExportParams extends SchemaListParams {
   include_indexes?: boolean;
   include_constraints?: boolean;
@@ -4291,7 +4331,7 @@ export interface SchemaAlterColumnRequest extends SchemaApplyModeRequest {
   set_default?: string | null;
   drop_default?: boolean;
 }
-export interface SchemaAlterColumnAtomicRequest extends SchemaAlterColumnRequest {}
+export type SchemaAlterColumnAtomicRequest = SchemaAlterColumnRequest;
 export interface SchemaDeleteColumnRequest extends SchemaApplyModeRequest {
   table_name: string;
   column_name: string;
@@ -4584,7 +4624,7 @@ export interface SchemaDiffJobResponse {
   result: SchemaDiffResponse | null;
   error: string | null;
 }
-export interface SchemaDiffStatusResponse extends SchemaDiffJobResponse {}
+export type SchemaDiffStatusResponse = SchemaDiffJobResponse;
 export interface SchemaDiffMigrationRequest {
   label: string;
   up_sql: string;
