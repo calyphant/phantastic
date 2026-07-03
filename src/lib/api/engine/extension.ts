@@ -141,7 +141,7 @@ export class ExtensionApi {
   validateConnectionIdInput(connectionId: string): ValidationResult {
     if (!UUID_PATTERN.test(connectionId))
       return invalid("connection_id", "Connection ID must be a valid UUID.");
-    return { valid: true };
+    return { valid: true, errors: [] };
   }
 
   validateExtensionPathInput(connectionId: string, extensionName: string): ValidationResult {
@@ -228,7 +228,7 @@ function validateExtensionName(extensionName: string): ValidationResult {
       "Extension name may contain only letters, numbers, underscores, and dashes."
     );
   }
-  return { valid: true };
+  return { valid: true, errors: [] };
 }
 
 function validateGovernanceFields(body: {
@@ -249,7 +249,7 @@ function validateGovernanceFields(body: {
   ) {
     return invalid("base_schema_epoch", "Base schema epoch must be a non-negative integer.");
   }
-  return { valid: true };
+  return { valid: true, errors: [] };
 }
 
 function invalid(field: string, message: string): ValidationResult {

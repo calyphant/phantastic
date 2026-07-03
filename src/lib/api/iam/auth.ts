@@ -15,6 +15,9 @@ import type {
   AuthForgotPasswordRequest,
   AuthLoginFailureType,
   AuthLoginRequest,
+  AuthLogoutAllFailureType,
+  AuthLogoutFailureType,
+  AuthLogoutRequest,
   AuthRefreshFailureType,
   AuthRefreshRequest,
   AuthRegisterFailureType,
@@ -286,7 +289,7 @@ export class AuthApi {
   }
 
   logout(body: AuthLogoutRequest): Promise<ApiResult<void>> {
-    const validation = this.validateLogoutInput(body);
+    const validation = validateLogoutInput(body);
     if (!validation.valid) return Promise.resolve(validationFailure<void>(validation.errors));
 
     return this.client.request<void>(`${AUTH_BASE}/logout`, {
@@ -404,6 +407,7 @@ export class AuthApi {
     );
   }
 
+
   classifyFailure(failure: ApiFailure): AuthFailureType {
     if (failure.meta.status === 422) return "validation";
     if (failure.meta.status === 429) return "rate_limited";
@@ -476,7 +480,7 @@ function validateRefreshToken(token: string): ValidationResult {
 }
 
 function validateLogoutInput(body: AuthLogoutRequest): ValidationResult {
-  return combineValidationResults(validateRefreshToken(body.refresh_token));
+  return validateRefreshToken(body.refresh_token);
 }
 
 function validateOptionalUuid(uuid: string | null | undefined): ValidationResult {

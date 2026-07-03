@@ -1,5 +1,6 @@
-import type { ApiClient, ApiFailure } from "../client";
+import type { ApiClient } from "../client";
 import type {
+  ApiFailure,
   ApiResult,
   BillingAiCreditGrantsResponse,
   BillingAiCreditUsageResponse,

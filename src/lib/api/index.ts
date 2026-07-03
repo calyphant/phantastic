@@ -15,7 +15,6 @@ import { QueryApi } from "./engine/query";
 import { AdminApi } from "./platform/admin";
 import { PubSubApi } from "./engine/pubsub";
 import { SchemaApi } from "./engine/schema";
-import { SystemApi } from "./platform/system";
 
 export interface CalyphantApi {
   ai: {
@@ -41,7 +40,6 @@ export interface CalyphantApi {
     notifications: NotificationsApi;
     monitoring: MonitoringApi;
     admin: AdminApi;
-    system: SystemApi;
   };
 }
 
@@ -71,7 +69,6 @@ export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi
       notifications: new NotificationsApi(client),
       monitoring: new MonitoringApi(client),
       admin: new AdminApi(client),
-      system: new SystemApi(client),
     },
   };
 }
@@ -91,7 +88,6 @@ export {
   QueryApi,
   PubSubApi,
   SchemaApi,
-  SystemApi,
   TablesApi,
   TeamsApi,
   UsersApi,

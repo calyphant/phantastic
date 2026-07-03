@@ -510,7 +510,7 @@ function compactCreateApiKeyRequest(body: UserCreateApiKeyRequest): UserCreateAp
 function validateCreateApiKeyInput(body: UserCreateApiKeyRequest): ValidationResult {
   const errors: string[] = [];
   const supportedFields = new Set(["name", "expires_at", "workspace_id"]);
-  const requestBody = body as Record<string, unknown>;
+  const requestBody = body as unknown as Record<string, unknown>;
 
   for (const field of Object.keys(requestBody)) {
     if (!supportedFields.has(field)) errors.push(`${field} is not supported`);
@@ -587,7 +587,7 @@ function compactPatchPreferencesRequest(
 
 function validatePatchPreferencesInput(body: UserPatchPreferencesRequest): ValidationResult {
   const errors: string[] = [];
-  const requestBody = body as Record<string, unknown>;
+  const requestBody = body as unknown as Record<string, unknown>;
   const updates = requestBody.updates;
 
   for (const field of Object.keys(requestBody)) {
