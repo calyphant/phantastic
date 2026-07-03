@@ -9,14 +9,20 @@
   const token = $derived($page.url.searchParams.get("token"));
   const api = createCalyphantApi();
 
-  type State = "verifying" | "success" | "expired" | "invalid" | "error";
+  type State =
+    | "verifying"
+    | "success"
+    | "token_invalid_or_expired"
+    | "verification_in_progress"
+    | "rate_limited"
+    | "error";
   let viewState = $state<State>("verifying");
   let countdown = $state(5);
   let timer: ReturnType<typeof setInterval>;
 
   onMount(() => {
     if (!token) {
-      viewState = "invalid";
+      viewState = "token_invalid_or_expired";
       return;
     }
 
@@ -35,11 +41,15 @@
             }
           }, 1000);
         } else {
-          const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
-          if (result.meta.status === 410 || detail.includes("expired")) {
-            viewState = "expired";
+          const failureType = api.iam.auth.classifyVerifyEmailFailure(result);
+          if (failureType === "verification_in_progress") {
+            viewState = "verification_in_progress";
+          } else if (failureType === "rate_limited") {
+            viewState = "rate_limited";
+          } else if (failureType === "token_invalid_or_expired" || failureType === "validation") {
+            viewState = "token_invalid_or_expired";
           } else {
-            viewState = "invalid";
+            viewState = "error";
           }
         }
       })
@@ -86,7 +96,7 @@
       </p>
       <a href="/onboarding" class="btn-primary">Go now →</a>
     </div>
-  {:else if viewState === "expired"}
+  {:else if viewState === "token_invalid_or_expired"}
     <div class="state" role="alert">
       <div class="icon-circle icon-circle--warn">
         <svg
@@ -102,17 +112,17 @@
           <line x1="12" y1="16" x2="12.01" y2="16" />
         </svg>
       </div>
-      <h1 class="state__title">Link expired</h1>
+      <h1 class="state__title">This link doesn't work</h1>
       <p class="state__body">
-        Verification links are only good for 24 hours and this one has run out. Let's send you a
-        fresh one — it only takes a second.
+        The link is invalid, has expired, or has already been used. Let's send you a fresh one —
+        it only takes a second. If your account is already verified, just sign in.
       </p>
       <a href="/resend-verification" class="btn-primary">Get a new link</a>
       <a href="/login" class="btn-ghost">Back to sign in</a>
     </div>
-  {:else if viewState === "invalid"}
-    <div class="state" role="alert">
-      <div class="icon-circle icon-circle--error">
+  {:else if viewState === "verification_in_progress"}
+    <div class="state" role="status">
+      <div class="icon-circle icon-circle--warn">
         <svg
           width="28"
           height="28"
@@ -122,17 +132,34 @@
           stroke-width="2"
         >
           <circle cx="12" cy="12" r="10" />
-          <line x1="15" y1="9" x2="9" y2="15" />
-          <line x1="9" y1="9" x2="15" y2="15" />
+          <path d="M12 6v6l4 2" />
         </svg>
       </div>
-      <h1 class="state__title">This link doesn't work</h1>
+      <h1 class="state__title">Already being verified</h1>
       <p class="state__body">
-        The link looks broken or has already been used. Each verification link works only once. If
-        your account is already verified, just sign in.
+        This link is already being processed. Give it a moment, then try signing in.
       </p>
-      <a href="/login" class="btn-primary">Sign in</a>
-      <a href="/resend-verification" class="btn-ghost">Request a new link</a>
+      <a href="/login" class="btn-primary">Back to sign in</a>
+    </div>
+  {:else if viewState === "rate_limited"}
+    <div class="state" role="alert">
+      <div class="icon-circle icon-circle--warn">
+        <svg
+          width="28"
+          height="28"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <h1 class="state__title">Too many attempts</h1>
+      <p class="state__body">Slow down a bit — wait a moment and try the link again.</p>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
     </div>
   {:else}
     <!-- error -->
