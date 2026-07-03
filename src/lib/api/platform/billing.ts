@@ -1,6 +1,5 @@
 import type { ApiClient } from "../client";
 import type {
-  ApiFailure,
   ApiResult,
   BillingAiCreditGrantsResponse,
   BillingAiCreditUsageResponse,
@@ -30,6 +29,7 @@ import type {
   BillingWorkspaceSlotLedgerEntry,
   BillingWorkspaceSlots,
   BillingAiUsageStatus,
+  ApiFailure,
 } from "../types";
 
 const BILLING_BASE = "/billing";
