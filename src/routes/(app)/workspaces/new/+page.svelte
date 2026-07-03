@@ -1,23 +1,69 @@
 <!-- src/routes/(app)/workspaces/new/+page.svelte -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
 
   let name = $state("");
   let loading = $state(false);
   let error = $state("");
 
+  let slotsLoading = $state(true);
+  let slotsRemaining = $state<number | null>(null);
+  let slotsTotal = $state<number | null>(null);
+
+  const outOfSlots = $derived(slotsRemaining !== null && slotsRemaining <= 0);
+
   function validateName(v: string) {
     if (!v.trim()) return "Give your workspace a name.";
     if (v.trim().length < 2) return "Name needs at least 2 characters.";
-    if (v.trim().length > 80) return "Name must be 80 characters or fewer.";
+    if (v.trim().length > 120) return "Name must be 120 characters or fewer.";
     return "";
   }
 
+  const CREATE_WORKSPACE_ERROR_MESSAGES: Record<string, string> = {
+    auth_missing: "You've been signed out. Please log in again.",
+    token_expired: "Your session has expired. Please log in again.",
+    invalid_token: "Your session is invalid. Please log in again.",
+    invalid_token_type: "Please log in again to create a workspace.",
+    account_inactive: "Your account is inactive. Contact support for help.",
+    token_revoked: "Your session was revoked. Please log in again.",
+    api_key_invalid_or_expired: "Your session is invalid. Please log in again.",
+    share_guest_session_invalid: "Your guest session has expired.",
+    api_key_database_not_ready: "We're briefly unavailable. Try again in a moment.",
+    auth_database_not_ready: "We're briefly unavailable. Try again in a moment.",
+    interactive_account_access_required: "Please log in again to create a workspace.",
+    share_guest_forbidden: "Guest links can't be used to create workspaces.",
+    validation: "That workspace name isn't valid.",
+  };
+
+  async function loadSlots() {
+    slotsLoading = true;
+    try {
+      const result = await api.platform.billing.getWorkspaceSlots();
+      if (result.ok) {
+        slotsRemaining = result.data.workspace_slots_remaining;
+        slotsTotal = result.data.workspace_slots_total;
+      }
+    } finally {
+      slotsLoading = false;
+    }
+  }
+
   async function create() {
+    if (outOfSlots) return;
+
     const err = validateName(name);
     if (err) {
       error = err;
@@ -27,9 +73,11 @@
     loading = true;
 
     try {
-      const result = await api.iam.teams.createWorkspace(name.trim());
+      const result = await api.iam.teams.createWorkspace({ name: name.trim() });
       if (!result.ok) {
-        error = result.error.error ?? "Something went wrong. Try again.";
+        const failureType = api.iam.teams.classifyCreateWorkspaceFailure(result);
+        error =
+          CREATE_WORKSPACE_ERROR_MESSAGES[failureType] ?? "Something went wrong. Try again.";
         return;
       }
 
@@ -42,6 +90,8 @@
       loading = false;
     }
   }
+
+  onMount(loadSlots);
 </script>
 
 <svelte:head>
@@ -62,8 +112,21 @@
     <h1 class="new-ws-card__title">Create a workspace</h1>
     <p class="new-ws-card__sub">
       A workspace is your home base — it holds your database connections, your team, migrations, and
-      backups. You can create as many as your plan allows.
+      backups.
     </p>
+
+    {#if !slotsLoading && slotsTotal !== null}
+      <p class="slots-note" class:slots-note--empty={outOfSlots}>
+        {slotsRemaining} of {slotsTotal} workspace slot{slotsTotal === 1 ? "" : "s"} available
+      </p>
+    {/if}
+
+    {#if outOfSlots}
+      <div class="slots-blocked">
+        You've used all {slotsTotal} of your workspace slots. Free up a slot by deleting an existing
+        workspace, or purchase another slot to create more.
+      </div>
+    {/if}
 
     <div class="form">
       <div class="field">
@@ -74,22 +137,17 @@
           bind:value={name}
           placeholder="e.g. Acme Corp, Side Project"
           class="field__input {error ? 'field__input--error' : ''}"
-          maxlength="80"
+          maxlength="120"
+          disabled={outOfSlots}
           onkeydown={(e) => e.key === "Enter" && create()}
         />
         {#if error}<p class="field__error">{error}</p>{/if}
-        <p class="field__hint">
-          This becomes part of your URL:
-          <code
-            >calyphant.com/w/{name.trim().toLowerCase().replace(/\s+/g, "-") ||
-              "your-workspace"}</code
-          >
-        </p>
+        <p class="field__hint">Your workspace URL will be generated automatically.</p>
       </div>
 
       <div class="form__actions">
         <a href="/workspaces" class="btn-back">← Cancel</a>
-        <button class="btn-create" onclick={create} disabled={loading}>
+        <button class="btn-create" onclick={create} disabled={loading || outOfSlots}>
           {#if loading}
             <span class="spinner"></span>
             Creating…
@@ -179,6 +237,27 @@
     line-height: 1.6;
   }
 
+  .slots-note {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin: -0.5rem 0 0;
+  }
+
+  .slots-note--empty {
+    color: var(--error);
+  }
+
+  .slots-blocked {
+    font-size: 0.8125rem;
+    color: var(--error);
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.875rem;
+    line-height: 1.5;
+  }
+
   .form {
     display: flex;
     flex-direction: column;
@@ -235,15 +314,6 @@
     line-height: 1.5;
   }
 
-  .field__hint code {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    padding: 1px 4px;
-    border-radius: var(--radius-xs);
-    color: var(--text-secondary);
-  }
 
   .form__actions {
     display: flex;

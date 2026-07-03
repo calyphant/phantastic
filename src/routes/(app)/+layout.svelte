@@ -8,7 +8,7 @@
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
-  import { clearAuthTokens } from "$lib/utils/auth-cookies";
+  import { clearAuthTokens, readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
   import { refreshAccountSession } from "$lib/utils/auth-session";
   import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
 
@@ -31,6 +31,7 @@
   } = $props();
 
   const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
     onUnauthorized: async () => {
       const result = await refreshAccountSession();
       if (!result.ok) {
