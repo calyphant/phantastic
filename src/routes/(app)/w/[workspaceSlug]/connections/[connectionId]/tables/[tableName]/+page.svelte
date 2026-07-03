@@ -8,7 +8,7 @@
   import SchemaTab from "$lib/components/SchemaTab.svelte";
   import AiExplainPanel from "$lib/components/ai/AiExplainPanel.svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const conn        = $derived($page.data?.connection);
   const slug        = $derived($page.data?.workspaceSlug ?? "");

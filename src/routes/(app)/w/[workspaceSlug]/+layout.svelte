@@ -22,7 +22,6 @@
   let wsError = $state(false);
 
   const api = createCalyphantApi({
-    baseUrl: "/api/v1",
     getAccessToken: () => null, // cookies handled server-side
   });
 

@@ -5,7 +5,7 @@
   import { toast } from "$lib/stores/toast.svelte";
 
   const user = $derived($page.data?.user);
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   let fullName = $state($page.data?.user?.full_name ?? "");
   let avatarUrl = $state("");

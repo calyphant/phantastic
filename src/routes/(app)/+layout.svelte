@@ -29,7 +29,6 @@
   } = $props();
 
   const api = createCalyphantApi({
-    baseUrl: "/api/v1",
     onUnauthorized: async () => {
       const result = await refreshAccountSession();
       return result.ok ? result.accessToken : null;

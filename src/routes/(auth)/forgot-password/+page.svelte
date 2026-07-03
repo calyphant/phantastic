@@ -3,7 +3,7 @@
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   let email = $state("");
   let loading = $state(false);

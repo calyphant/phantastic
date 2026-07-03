@@ -7,7 +7,6 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
   if (!locals.user) redirect(302, "/login");
 
   const client = new ApiClient({
-    baseUrl: "/api/v1",
     fetchImpl: fetch,
     getAccessToken: () => locals.accessToken,
   });

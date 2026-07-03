@@ -7,7 +7,7 @@
   const workspace = $derived($page.data?.workspace);
   const user = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   interface Connection {
     id: string;

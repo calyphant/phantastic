@@ -6,7 +6,7 @@
   import { createCalyphantApi } from "$lib/api";
   import type { AiStreamEvent, AiTaskRequest } from "$lib/api";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const slug = $derived($page.params.workspaceSlug);
   const connId = $derived($page.params.connectionId ?? "");

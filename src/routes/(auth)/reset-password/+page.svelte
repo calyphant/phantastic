@@ -9,7 +9,7 @@
   import { toast } from "$lib/stores/toast.svelte";
 
   const token = $derived($page.url.searchParams.get("token"));
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   type PageState = "idle" | "loading" | "success" | "expired" | "invalid";
 

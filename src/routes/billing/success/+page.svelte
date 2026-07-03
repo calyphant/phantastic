@@ -12,7 +12,7 @@
   let tier = $state<string | null>(null);
   let countdown = $state(8);
   let timer: ReturnType<typeof setInterval>;
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const viewState = $derived(
     !confirmed ? "loading" : status === "successful" ? "success" : "failed"

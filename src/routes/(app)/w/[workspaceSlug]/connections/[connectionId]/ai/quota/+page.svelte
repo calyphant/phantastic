@@ -5,7 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import type { Connection } from "$lib/api";
 
-  const api    = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api    = createCalyphantApi();
   const conn   = $derived($page.data?.connection as Connection | undefined);
   const connId = $derived($page.data?.connectionId as string);
   const slug   = $derived($page.data?.workspaceSlug as string);

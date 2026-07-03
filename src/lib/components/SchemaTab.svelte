@@ -67,7 +67,7 @@
   let { connId, tableName, slug, workspaceSlug, isReadOnly, details, loading, onrefresh }: Props =
     $props();
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // ── Schema sub-navigation ──
   type SchemaSectionId =

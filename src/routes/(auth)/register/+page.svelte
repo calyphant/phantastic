@@ -8,7 +8,7 @@
   import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
   import { toast } from "$lib/stores/toast.svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // Silent plan capture from ?plan= param
   const plan = $derived($page.url.searchParams.get("plan") ?? null);

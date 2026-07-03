@@ -6,7 +6,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { ConnectionTestResult } from "$lib/api";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
 
   // ── Form state ────────────────────────────────────────────────────────────

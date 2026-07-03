@@ -5,7 +5,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { downloadBlob } from "$lib/api";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const conn = $derived($page.data?.connection);
   const slug = $derived($page.data?.workspaceSlug as string);

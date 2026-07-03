@@ -11,7 +11,7 @@
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const conn = $derived(data.connection);
   const slug = $derived(data.workspaceSlug);

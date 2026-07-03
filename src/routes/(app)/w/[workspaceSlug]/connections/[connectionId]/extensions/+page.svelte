@@ -7,7 +7,7 @@
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { ExtensionInfo } from "$lib/api";
 
-  const api    = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api    = createCalyphantApi();
   const conn   = $derived($page.data?.connection);
   const connId = $derived($page.data?.connectionId as string);
 

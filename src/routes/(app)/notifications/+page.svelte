@@ -4,7 +4,7 @@
   import { createCalyphantApi, type PlatformNotification } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   let notifications = $state<PlatformNotification[]>([]);
   let loading = $state(true);

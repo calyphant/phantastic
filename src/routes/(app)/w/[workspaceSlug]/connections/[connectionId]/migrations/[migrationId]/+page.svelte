@@ -8,7 +8,7 @@
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { Migration } from "$lib/api";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const conn       = $derived($page.data?.connection);
   const slug       = $derived($page.data?.workspaceSlug as string);

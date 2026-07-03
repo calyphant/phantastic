@@ -7,7 +7,7 @@
   import { persistAuthTokens } from "$lib/utils/auth-cookies";
 
   const token = $derived($page.params.token);
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   type State = "loading" | "success" | "invalid" | "expired" | "auth_required";
 

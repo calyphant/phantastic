@@ -3,7 +3,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { themeStore } from "$lib/stores/theme.svelte";
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   type Theme = "light" | "dark" | "system";
   type Prefs = {

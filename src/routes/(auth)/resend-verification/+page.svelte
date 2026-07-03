@@ -6,7 +6,7 @@
 
   import { untrack } from "svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // Pre-fill from URL param if coming from login or register
   let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));

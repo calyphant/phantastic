@@ -8,7 +8,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { persistAuthTokens } from "$lib/utils/auth-cookies";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // Read URL flags
   const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
@@ -18,8 +18,18 @@
 
   let email = $state("");
   let password = $state("");
+  let rememberMe = $state(true);
   let loading = $state(false);
   let errors = $state({ email: "", password: "", form: "" });
+
+  const LOGIN_FAILURE_MESSAGES: Record<string, string> = {
+    invalid_credentials: "Wrong email or password. Give it another try.",
+    account_blocked: "This account has been blocked. Contact support if you think that's wrong.",
+    account_inactive: "This account is inactive. Contact support to reactivate it.",
+    rate_limited: "Too many attempts. Wait a bit before trying again.",
+    temporarily_unavailable: "We're having trouble on our end. Try again in a moment.",
+    validation: "Check your email and password and try again.",
+  };
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -40,16 +50,17 @@
       const result = await api.iam.auth.login({ email: email.trim(), password });
 
       if (!result.ok) {
-        const failureType = api.iam.auth.classifyFailure(result);
+        const failureType = api.iam.auth.classifyLoginFailure(result);
         if (failureType === "requires_verification") {
           goto(`/login?requires_verification=1&email=${encodeURIComponent(email.trim())}`);
           return;
         }
-        errors.form = result.error.error ?? "Wrong email or password. Give it another try.";
+        errors.form =
+          LOGIN_FAILURE_MESSAGES[failureType] ?? result.error.error ?? "Something went wrong. Try again.";
         return;
       }
 
-      persistAuthTokens(result.data);
+      persistAuthTokens(result.data, { remember: rememberMe });
       toast.success("Welcome back!", "Logging you in…");
       await goto(redirectTo, { invalidateAll: true });
     } catch {
@@ -135,6 +146,11 @@
       />
       <a href="/forgot-password" class="forgot-link">Forgot your password?</a>
     </div>
+
+    <label class="remember-row">
+      <input type="checkbox" bind:checked={rememberMe} class="remember-checkbox" />
+      Keep me signed in
+    </label>
 
     <button type="submit" class="btn-primary" disabled={loading}>
       {#if loading}
@@ -273,6 +289,24 @@
   }
   .forgot-link:hover {
     color: var(--color-accent-hover);
+  }
+
+  .remember-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    user-select: none;
+    margin-top: -0.25rem;
+  }
+
+  .remember-checkbox {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--color-accent);
+    cursor: pointer;
   }
 
   .btn-primary {

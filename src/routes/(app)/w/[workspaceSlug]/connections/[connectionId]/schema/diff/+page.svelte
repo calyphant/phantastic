@@ -6,7 +6,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaDiffChange, Connection } from "$lib/api";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   const conn = $derived($page.data?.connection as Connection);
   const slug = $derived($page.data?.workspaceSlug as string);

@@ -15,7 +15,7 @@
   } from "$lib/api";
 
   // ── API + page context ────────────────────────────────────────────────────
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
   const conn = $derived($page.data?.connection as Connection | undefined);
   const slug = $derived($page.data?.workspaceSlug as string | undefined);
   const connId = $derived($page.data?.connectionId as string);

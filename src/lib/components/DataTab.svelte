@@ -17,7 +17,7 @@
 
   let { connId, tableName, slug, isReadOnly }: Props = $props();
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // ── Row data ──
   type Row = Record<string, unknown>;

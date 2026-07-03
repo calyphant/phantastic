@@ -7,7 +7,7 @@
   import type { WorkspaceMember, WorkspaceRole } from "$lib/api";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
   const workspace = $derived($page.data?.workspace);
   const currentUser = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
