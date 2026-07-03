@@ -4,17 +4,44 @@
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
 
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   const api = createCalyphantApi();
+
+  const COOLDOWN_SECONDS = 60;
+
+  const RESEND_FAILURE_MESSAGES: Record<string, string> = {
+    validation: "That doesn't look like a valid email.",
+    rate_limited: "Too many requests. Wait a moment before trying again.",
+    temporarily_unavailable: "We're having trouble on our end. Try again shortly.",
+    unknown: "Couldn't send the email. Try again in a moment.",
+  };
 
   // Pre-fill from URL param if coming from login or register
   let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
   let loading = $state(false);
   let done = $state(false);
   let error = $state("");
+  let cooldown = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
 
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function startCooldown() {
+    cooldown = COOLDOWN_SECONDS;
+    clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      cooldown -= 1;
+      if (cooldown <= 0) clearInterval(cooldownTimer);
+    }, 1000);
+  }
+
+  onDestroy(() => clearInterval(cooldownTimer));
+
+  function resetForm() {
+    done = false;
+    error = "";
+  }
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -33,12 +60,35 @@
     try {
       const result = await api.iam.auth.resendVerification(email.trim());
       if (!result.ok) {
-        error = result.error.error ?? "Couldn't send the email. Try again in a moment.";
+        const failureType = api.iam.auth.classifyResendVerificationFailure(result);
+        error = RESEND_FAILURE_MESSAGES[failureType] ?? RESEND_FAILURE_MESSAGES.unknown;
+        if (failureType === "rate_limited") startCooldown();
         return;
       }
       done = true;
+      startCooldown();
     } catch {
-      error = "Couldn't send the email. Try again in a moment.";
+      error = RESEND_FAILURE_MESSAGES.unknown;
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleResend() {
+    if (cooldown > 0 || loading) return;
+    error = "";
+    loading = true;
+    try {
+      const result = await api.iam.auth.resendVerification(email.trim());
+      if (!result.ok) {
+        const failureType = api.iam.auth.classifyResendVerificationFailure(result);
+        error = RESEND_FAILURE_MESSAGES[failureType] ?? RESEND_FAILURE_MESSAGES.unknown;
+        if (failureType === "rate_limited") startCooldown();
+        return;
+      }
+      startCooldown();
+    } catch {
+      error = RESEND_FAILURE_MESSAGES.unknown;
     } finally {
       loading = false;
     }
@@ -68,9 +118,43 @@
       <h1 class="state__title">Email on its way</h1>
       <p class="state__body">
         If <strong class="em">{email}</strong> has an account, you'll get the link in the next minute
-        or two. Don't forget to check your spam folder.
+        or two.
       </p>
-      <a href="/login" class="btn-ghost">← Back to sign in</a>
+
+      <div class="state__tips">
+        <p>No email?</p>
+        <ul>
+          <li>Check your spam or junk folder</li>
+          <li>If you have several verification emails, use the newest one</li>
+        </ul>
+      </div>
+
+      {#if error}
+        <p class="form-error" role="alert">{error}</p>
+      {/if}
+
+      <button
+        type="button"
+        class="btn-primary"
+        disabled={cooldown > 0 || loading}
+        onclick={handleResend}
+      >
+        {#if loading}
+          <span class="spinner"></span>
+          Sending…
+        {:else if cooldown > 0}
+          Resend in {cooldown}s
+        {:else}
+          Resend email
+        {/if}
+      </button>
+
+      <div class="state__actions">
+        <button type="button" class="btn-ghost-small" onclick={resetForm}>
+          Try a different email
+        </button>
+        <a href="/login" class="btn-ghost">← Back to sign in</a>
+      </div>
     </div>
   {:else}
     <div class="card__head">
@@ -109,6 +193,10 @@
     <p class="card__switch">
       Already verified?
       <a href="/login">Sign in</a>
+    </p>
+    <p class="card__switch">
+      Never signed up?
+      <a href="/register">Create an account</a>
     </p>
   {/if}
 </div>
@@ -202,6 +290,60 @@
   .em {
     color: var(--color-text-primary);
     font-style: normal;
+  }
+
+  .state__tips {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.875rem 1rem;
+    text-align: left;
+    width: 100%;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary);
+  }
+  .state__tips p {
+    margin: 0 0 0.5rem;
+    font-weight: 500;
+    color: var(--color-text-primary);
+  }
+  .state__tips ul {
+    margin: 0;
+    padding-left: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .state__tips li {
+    line-height: 1.4;
+  }
+
+  .form-error {
+    font-size: 0.8125rem;
+    color: #f87171;
+    margin: 0;
+  }
+
+  .state__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .btn-ghost-small {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.8125rem;
+    color: var(--color-accent);
+    font-weight: 500;
+    padding: 0;
+    transition: color 0.15s;
+    font-family: var(--font-body);
+  }
+  .btn-ghost-small:hover {
+    color: var(--color-accent-hover);
   }
 
   .form {
