@@ -3,29 +3,34 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
 
   const workspace = $derived($page.data?.workspace);
   const user = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   interface Connection {
     id: string;
     name: string;
-    host: string;
-    port: number;
-    database: string;
+    host: string | null;
+    port: number | null;
+    database: string | null;
     status: string;
     cloud_provider: string;
   }
 
   // Quick stats
-  let stats = $state<{ connections: number; migrations: number; backups: number } | null>(null);
+  let stats = $state<{ connections: number } | null>(null);
   let connections = $state<Connection[]>([]);
   let loading = $state(true);
+  let loadError = $state(false);
 
   async function loadOverview() {
     loading = true;
+    loadError = false;
     try {
       const result = await api.engine.connections.list();
       if (result.ok) {
@@ -33,12 +38,12 @@
         connections = data.items ?? [];
         stats = {
           connections: data.total ?? connections.length,
-          migrations: 0,
-          backups: 0,
         };
+      } else {
+        loadError = true;
       }
     } catch {
-      // non-fatal
+      loadError = true;
     } finally {
       loading = false;
     }
@@ -76,7 +81,7 @@
         <div class="overview-meta">
           {#if user}
             <span class="overview-user" style="color: var(--text-primary); font-weight: 500;"
-              >Welcome, {user.name}</span
+              >Welcome, {user.full_name ?? user.email?.split("@")[0]}</span
             >
             <span class="meta-sep">·</span>
           {/if}
@@ -129,19 +134,23 @@
 
   <!-- Stats strip -->
   <div class="stats-strip">
-    {#each [{ label: "Connections", value: loading ? "—" : String(stats?.connections ?? 0), icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="var(--brand)" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="var(--brand)" stroke-width="1.2"/></svg>`, href: `/w/${slug}/connections` }, { label: "Migrations", value: "—", icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`, href: null }, { label: "Backups", value: "—", icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2v8M5 7l3 3 3-3M3 13h10" stroke="var(--info)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`, href: null }] as stat (stat.label)}
-      <div class="stat-card">
-        <div class="stat-card__icon">
-          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-          {@html stat.icon}
-        </div>
-        <div>
-          <p class="stat-card__value">{stat.value}</p>
-          <p class="stat-card__label">{stat.label}</p>
-        </div>
+    <a href="/w/{slug}/connections" class="stat-card">
+      <div class="stat-card__icon">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <circle cx="8" cy="8" r="5.5" stroke="var(--brand)" stroke-width="1.2" />
+          <circle cx="8" cy="8" r="2" stroke="var(--brand)" stroke-width="1.2" />
+        </svg>
       </div>
-    {/each}
+      <div>
+        <p class="stat-card__value">{loading ? "—" : loadError ? "!" : (stats?.connections ?? 0)}</p>
+        <p class="stat-card__label">Connections</p>
+      </div>
+    </a>
   </div>
+
+  {#if loadError}
+    <p class="load-error">Couldn't load workspace data. Try refreshing the page.</p>
+  {/if}
 
   <!-- Quick links -->
   <div class="overview-grid">
@@ -194,7 +203,9 @@
               ></div>
               <div class="conn-item__info">
                 <p class="conn-item__name">{conn.name}</p>
-                <p class="conn-item__meta">{conn.host}:{conn.port}/{conn.database}</p>
+                <p class="conn-item__meta">
+                  {conn.host ? `${conn.host}:${conn.port}/${conn.database}` : "Not connected yet"}
+                </p>
               </div>
               <span class="conn-provider">{conn.cloud_provider}</span>
             </a>
@@ -361,6 +372,19 @@
     display: flex;
     align-items: center;
     gap: 0.875rem;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color var(--duration-fast);
+  }
+
+  .stat-card:hover {
+    border-color: var(--border-strong);
+  }
+
+  .load-error {
+    font-size: 0.8125rem;
+    color: var(--error);
+    margin: -1rem 0 0;
   }
 
   .stat-card__icon {

@@ -7,6 +7,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
   import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -29,6 +30,20 @@
   let workspaces = $state<Workspace[]>([]);
   let loading = $state(true);
   let deleting = $state<string | null>(null);
+  let entering = $state<string | null>(null);
+
+  async function openWorkspace(ws: Workspace) {
+    if (entering) return;
+    entering = ws.id;
+    try {
+      const result = await enterWorkspace({ id: ws.id, slug: ws.slug });
+      if (!result.ok) {
+        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(result));
+      }
+    } finally {
+      entering = null;
+    }
+  }
   let confirmDelete = $state<string | null>(null);
 
   const user = $derived($page.data?.user);
@@ -201,7 +216,12 @@
               </div>
             </div>
           {:else}
-            <a href="/w/{ws.slug}" class="ws-card__link">
+            <button
+              type="button"
+              class="ws-card__link"
+              disabled={entering === ws.id}
+              onclick={() => openWorkspace(ws)}
+            >
               <div
                 class="ws-card__icon"
                 style="background: {tierColors[ws.billing_tier] ??
@@ -233,16 +253,20 @@
                   <span>Created {ws.created_at ? relTime(ws.created_at) : "—"}</span>
                 </p>
               </div>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="ws-card__arrow">
-                <path
-                  d="M4 8h8M8 4l4 4-4 4"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </a>
+              {#if entering === ws.id}
+                <span class="spinner-sm"></span>
+              {:else}
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="ws-card__arrow">
+                  <path
+                    d="M4 8h8M8 4l4 4-4 4"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              {/if}
+            </button>
 
             {#if ws.role === "owner" || ws.role === "admin"}
               <button
@@ -382,6 +406,33 @@
     padding: 1.25rem;
     text-decoration: none;
     color: inherit;
+    width: 100%;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ws-card__link:disabled {
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+
+  .spinner-sm {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .ws-card__icon {

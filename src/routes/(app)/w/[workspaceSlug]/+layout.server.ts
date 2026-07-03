@@ -8,7 +8,7 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
 
   const client = new ApiClient({
     fetchImpl: fetch,
-    getAccessToken: () => locals.accessToken,
+    getAccessToken: () => locals.accountAccessToken ?? locals.accessToken,
   });
   const teamsApi = new TeamsApi(client);
   const result = await teamsApi.listWorkspaces();
