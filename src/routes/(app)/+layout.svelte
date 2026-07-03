@@ -12,6 +12,8 @@
   import { refreshAccountSession } from "$lib/utils/auth-session";
   import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
 
+  const UNREAD_POLL_MS = 60_000;
+
   let {
     children,
     data,
@@ -31,13 +33,51 @@
   const api = createCalyphantApi({
     onUnauthorized: async () => {
       const result = await refreshAccountSession();
-      return result.ok ? result.accessToken : null;
+      if (!result.ok) {
+        toast.error("Session expired", "Please sign in again to continue.");
+        return null;
+      }
+      return result.accessToken;
     },
   });
 
+  let unreadCount = $state(0);
+
+  async function refreshUnreadCount() {
+    const result = await api.platform.notifications.getUnreadCount();
+    if (result.ok) unreadCount = result.data.unread;
+  }
+
   onMount(() => {
     startRefreshTimer();
-    return () => stopRefreshTimer();
+    refreshUnreadCount();
+
+    let intervalId: ReturnType<typeof setInterval> | undefined;
+    const startPolling = () => {
+      if (intervalId !== undefined) return;
+      intervalId = setInterval(refreshUnreadCount, UNREAD_POLL_MS);
+    };
+    const stopPolling = () => {
+      clearInterval(intervalId);
+      intervalId = undefined;
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        refreshUnreadCount();
+        startPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      stopRefreshTimer();
+      stopPolling();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   });
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
@@ -91,9 +131,8 @@
 
   const tierColors: Record<string, string> = {
     explorer: "#6b7280",
-    builder: "#22c55e",
     team: "#4f7cff",
-    mega_team: "#a855f7",
+    business: "#a855f7",
     enterprise: "#f59e0b",
   };
 
@@ -170,6 +209,9 @@
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html item.icon}
             <span class="nav-item__label">{item.label}</span>
+            {#if item.href === "/notifications" && unreadCount > 0}
+              <span class="nav-item__badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+            {/if}
           </a>
         {/each}
       </nav>
@@ -298,6 +340,9 @@
             />
             <path d="M7.25 15a1.75 1.75 0 0 0 3.5 0" stroke="currentColor" stroke-width="1.2" />
           </svg>
+          {#if unreadCount > 0}
+            <span class="topbar__badge-dot" aria-hidden="true"></span>
+          {/if}
         </a>
       </div>
     </header>
@@ -496,17 +541,12 @@
     color: var(--text-muted);
     border-color: var(--border);
   }
-  .tier-pill--builder {
-    background: var(--success-subtle);
-    color: var(--success);
-    border-color: var(--success-border);
-  }
   .tier-pill--team {
     background: var(--brand-subtle);
     color: var(--brand);
     border-color: var(--brand-border);
   }
-  .tier-pill--mega_team {
+  .tier-pill--business {
     background: var(--pulse-subtle);
     color: var(--pulse);
     border-color: var(--pulse-border);
@@ -603,6 +643,7 @@
   }
 
   .topbar__icon-btn {
+    position: relative;
     background: none;
     border: none;
     cursor: pointer;
@@ -735,6 +776,33 @@
   .nav-item :global(svg) {
     width: 18px;
     height: 18px;
+  }
+
+  .nav-item__badge {
+    margin-left: auto;
+    background: var(--error);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .sidebar--collapsed .nav-item__badge {
+    display: none;
+  }
+
+  .topbar__badge-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--error);
+    border: 1.5px solid var(--surface);
   }
 
   .sidebar--collapsed .sidebar__theme-toggle {
