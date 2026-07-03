@@ -3,39 +3,95 @@
   import { createCalyphantApi } from "$lib/api";
   import EmailInput from "$lib/components/ui/EmailInput.svelte";
 
+  import { onDestroy } from "svelte";
+
   const api = createCalyphantApi();
+
+  const COOLDOWN_SECONDS = 60;
+
+  const FORGOT_PASSWORD_FAILURE_MESSAGES: Record<string, string> = {
+    validation: "That doesn't look like a valid email.",
+    rate_limited: "Too many requests. Wait a moment before trying again.",
+    temporarily_unavailable: "We're having trouble on our end. Try again shortly.",
+    unknown: "Couldn't send the email. Check your connection and try again.",
+  };
 
   let email = $state("");
   let loading = $state(false);
   let done = $state(false);
   let error = $state("");
+  let cooldown = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
 
-  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function startCooldown() {
+    cooldown = COOLDOWN_SECONDS;
+    clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      cooldown -= 1;
+      if (cooldown <= 0) clearInterval(cooldownTimer);
+    }, 1000);
+  }
+
+  onDestroy(() => clearInterval(cooldownTimer));
+
+  function resetForm() {
+    done = false;
+    error = "";
+    email = "";
+  }
+
+  function validateEmailInput(value: string): string | null {
+    if (!value.trim()) return "Enter your email address.";
+    const validation = api.iam.auth.validateEmail(value.trim());
+    if (!validation.valid) return "That doesn't look like a valid email.";
+    return null;
+  }
+
+  async function sendResetLink(): Promise<boolean> {
+    const result = await api.iam.auth.forgotPassword(email.trim());
+    if (!result.ok) {
+      const failureType = api.iam.auth.classifyForgotPasswordFailure(result);
+      error =
+        FORGOT_PASSWORD_FAILURE_MESSAGES[failureType] ?? FORGOT_PASSWORD_FAILURE_MESSAGES.unknown;
+      if (failureType === "rate_limited") startCooldown();
+      return false;
+    }
+    return true;
+  }
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     error = "";
 
-    if (!email.trim()) {
-      error = "Enter your email address.";
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      error = "That doesn't look like a valid email.";
+    const validationError = validateEmailInput(email);
+    if (validationError) {
+      error = validationError;
       return;
     }
 
     loading = true;
     try {
-      const result = await api.iam.auth.forgotPassword(email.trim());
-      if (!result.ok) {
-        error =
-          result.error.error ?? "Couldn't send the email. Check your connection and try again.";
-        return;
+      const sent = await sendResetLink();
+      if (sent) {
+        done = true;
+        startCooldown();
       }
-      done = true;
     } catch {
-      error = "Couldn't send the email. Check your connection and try again.";
+      error = FORGOT_PASSWORD_FAILURE_MESSAGES.unknown;
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleResend() {
+    if (cooldown > 0 || loading) return;
+    error = "";
+    loading = true;
+    try {
+      const sent = await sendResetLink();
+      if (sent) startCooldown();
+    } catch {
+      error = FORGOT_PASSWORD_FAILURE_MESSAGES.unknown;
     } finally {
       loading = false;
     }
@@ -75,17 +131,33 @@
           <li>Wait a minute and try again</li>
         </ul>
       </div>
+
+      {#if error}
+        <p class="form-error" role="alert">{error}</p>
+      {/if}
+
       <button
         type="button"
-        class="btn-ghost-small"
-        onclick={() => {
-          done = false;
-          email = "";
-        }}
+        class="btn-primary"
+        disabled={cooldown > 0 || loading}
+        onclick={handleResend}
       >
-        Try a different email
+        {#if loading}
+          <span class="spinner"></span>
+          Sending…
+        {:else if cooldown > 0}
+          Resend in {cooldown}s
+        {:else}
+          Resend email
+        {/if}
       </button>
-      <a href="/login" class="btn-ghost">Back to sign in</a>
+
+      <div class="state__actions">
+        <button type="button" class="btn-ghost-small" onclick={resetForm}>
+          Try a different email
+        </button>
+        <a href="/login" class="btn-ghost">← Back to sign in</a>
+      </div>
     </div>
   {:else}
     <div class="card__head">
@@ -256,6 +328,19 @@
   }
   .state__tips li {
     line-height: 1.4;
+  }
+
+  .form-error {
+    font-size: 0.8125rem;
+    color: #f87171;
+    margin: 0;
+  }
+
+  .state__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.625rem;
   }
 
   .form {
