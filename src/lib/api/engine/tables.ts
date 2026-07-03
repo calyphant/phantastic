@@ -39,9 +39,11 @@ import type {
   TableSensitiveColumnsSetRequest,
   TableSensitiveColumnsSetResponse,
   TableStreamParams,
+  TableStreamResult,
   TableUndoRowResponse,
   TableUpdateRowRequest,
 } from "../types";
+import { readTableSseStream } from "./stream";
 
 const TABLES_BASE = "/tables";
 
@@ -78,13 +80,33 @@ export class TablesApi {
     );
   }
 
-  streamRows(
+  async streamRows(
     connectionId: string,
     tableName: string,
     params: TableStreamParams = {},
     signal?: AbortSignal
-  ): Promise<Response> {
-    return this.raw(`${this.tablePath(connectionId, tableName)}/stream${query(params)}`, signal);
+  ): Promise<TableStreamResult> {
+    const response = await this.raw(
+      `${this.tablePath(connectionId, tableName)}/stream${query(params)}`,
+      signal
+    );
+    const meta = {
+      status: response.status,
+      headers: response.headers,
+      contentType: response.headers.get("content-type") ?? "",
+    };
+    if (!response.ok || !meta.contentType.includes("text/event-stream")) {
+      return {
+        ok: false,
+        error: {
+          error: response.ok ? "Table endpoint did not return an event stream." : response.statusText,
+          detail: null,
+          status: response.status,
+        },
+        meta,
+      };
+    }
+    return { ok: true, stream: readTableSseStream(response), meta };
   }
 
   insertRow(

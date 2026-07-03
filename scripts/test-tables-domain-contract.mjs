@@ -46,7 +46,7 @@ const privateHelperMethods = ["schemaShortcut", "tablePath", "request", "raw"];
 
 // 1. Every route/helper method actually exists on the class, exactly once.
 for (const name of [...routeMethods, ...privateHelperMethods]) {
-  const occurrences = tablesApi.match(new RegExp(`\\n {2}(?:private )?${name}(?:<T>)?\\(`, "g")) ?? [];
+  const occurrences = tablesApi.match(new RegExp(`\\n {2}(?:private )?(?:async )?${name}(?:<T>)?\\(`, "g")) ?? [];
   assert.equal(occurrences.length, 1, `TablesApi#${name} is defined exactly once`);
 }
 
@@ -91,7 +91,7 @@ for (const name of schemaShortcutRouteMethods) {
   assert.match(body, /this\.schemaShortcut\(/, `${name} routes through the shared schemaShortcut() helper`);
 }
 for (const name of rawRouteMethods) {
-  const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}${name}\\(`));
+  const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}(?:async )?${name}\\(`));
   assert.match(body, /this\.raw\(/, `${name} routes through the shared raw() fetch helper`);
 }
 
@@ -130,7 +130,7 @@ const tableScopedRouteMethods = routeMethods.filter(
   (name) => !connectionScopedRouteMethods.includes(name) && !schemaShortcutRouteMethods.includes(name)
 );
 for (const name of tableScopedRouteMethods) {
-  const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}${name}\\(`));
+  const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}(?:async )?${name}\\(`));
   assert.match(body, /this\.tablePath\(connectionId,\s*tableName\)/, `${name} builds its path via the shared tablePath() helper`);
 }
 // The schema-shortcut routes (addColumn/addIndex/addUniqueConstraint/addPolicy)

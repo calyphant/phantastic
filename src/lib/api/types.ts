@@ -3855,6 +3855,9 @@ export interface TableStreamParams {
 export type TableStreamEvent =
   { chunk: number; rows: TableRow[]; count: number } | { done: true } | { error: string };
 
+export type TableStreamResult =
+  { ok: true; stream: AsyncIterable<TableStreamEvent>; meta: ResponseMeta } | ApiFailure;
+
 export interface TableEpochRef {
   schema_name: string;
   table_name: string;
