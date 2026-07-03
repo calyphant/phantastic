@@ -53,7 +53,12 @@ async function doRefresh(): Promise<void> {
   ) {
     clearAuthTokens();
     goto("/login");
+    return;
   }
+
+  // Transient failure (lock contention, network error, rate limit, etc.) - retry later
+  // instead of abandoning the timer, since the refresh token itself may still be valid.
+  timer = setTimeout(() => void doRefresh(), MIN_REFRESH_MS);
 }
 
 function handleBroadcast(event: MessageEvent) {

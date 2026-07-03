@@ -6,6 +6,14 @@ const REFRESH_COOKIE = "caly_refresh";
 const REMEMBER_COOKIE = "caly_remember";
 const ACCESS_MAX_AGE_SECONDS = 60 * 60; // 1 hour
 const REFRESH_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
+const REFRESH_CHANNEL = "calyphant-auth-refresh";
+
+function broadcastSessionCleared(): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(REFRESH_CHANNEL);
+  channel.postMessage({ type: "session_cleared" });
+  channel.close();
+}
 
 export interface PersistAuthTokenOptions {
   remember?: boolean;
@@ -78,4 +86,5 @@ export function clearAuthTokens(): void {
   document.cookie = `${ACCOUNT_ACCESS_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
   document.cookie = `${REFRESH_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
   document.cookie = `${REMEMBER_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0`;
+  broadcastSessionCleared();
 }
