@@ -11,7 +11,7 @@
   const token = $derived($page.url.searchParams.get("token"));
   const api = createCalyphantApi();
 
-  type PageState = "idle" | "loading" | "success" | "expired" | "invalid";
+  type PageState = "idle" | "loading" | "success" | "expired" | "invalid" | "account_issue";
 
   let viewState = $state<PageState>("loading");
 
@@ -75,10 +75,14 @@
         setTimeout(() => goto("/login?reset=1"), 2500);
       } else {
         const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
-        if (result.meta.status === 410 || detail.includes("expired")) {
+        if (result.meta.status === 400 || detail.includes("expired")) {
           viewState = "expired";
         } else if (result.meta.status === 404) {
-          viewState = "invalid";
+          viewState = "account_issue";
+        } else if (result.meta.status === 429) {
+          errors.form = "Too many attempts. Try again shortly.";
+        } else if (result.meta.status === 503) {
+          errors.form = "Service temporarily unavailable. Try again shortly.";
         } else {
           errors.form = result.error.error ?? "Something went wrong. Try again.";
         }
@@ -119,10 +123,33 @@
       </div>
       <h1 class="state__title">Link expired</h1>
       <p class="state__body">
-        Reset links are only good for 15 minutes and this one has run out. Request a fresh one — it
-        only takes a second.
+        Reset links are only good for 1 hour and this one has run out, or a newer link was
+        requested since. Request a fresh one — it only takes a second.
       </p>
       <a href="/forgot-password" class="btn-primary">Get a new link</a>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
+    </div>
+  {:else if viewState === "account_issue"}
+    <div class="state" role="alert">
+      <div class="icon-circle icon-circle--error">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="15" y1="9" x2="9" y2="15" />
+          <line x1="9" y1="9" x2="15" y2="15" />
+        </svg>
+      </div>
+      <h1 class="state__title">We couldn't finish this</h1>
+      <p class="state__body">
+        Your link was valid, but we ran into a problem with your account while completing the
+        reset. Requesting a new link won't fix this — please contact support for help.
+      </p>
       <a href="/login" class="btn-ghost">Back to sign in</a>
     </div>
   {:else if viewState === "invalid"}
