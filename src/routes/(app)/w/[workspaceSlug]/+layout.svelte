@@ -8,6 +8,7 @@
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
   import type { LayoutData } from "./$types";
@@ -22,7 +23,7 @@
   let wsError = $state(false);
 
   const api = createCalyphantApi({
-    getAccessToken: () => null, // cookies handled server-side
+    getAccessToken: () => readAccessToken(),
   });
 
   // --- Sidebar ---
@@ -56,59 +57,86 @@
   });
 
   // WS setup
-  onMount(() => {
+  let ws: WebSocket | null = null;
+  let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let wsReconnectAttempt = 0;
+  let wsClosedByClient = false;
+
+  function clearWsReconnectTimer() {
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
+    }
+  }
+
+  function connectWorkspaceSocket() {
     if (!workspace?.id) {
       toast.error("Workspace not found");
       goto("/workspaces");
       return;
     }
 
-    const token = readAccessTokenFromCookie();
+    const token = readAccessToken();
     if (!token) {
       wsConnected = false;
       wsError = true;
       return;
     }
 
-    api.engine.pubsub.connect({
-      baseWsUrl: "/api/v1",
-      workspaceId: workspace.id,
-      token,
-      onOpen: () => {
-        wsConnected = true;
-        wsError = false;
-      },
-      onClose: (ev) => {
-        wsConnected = false;
-        wsError = ev.code !== 1000;
-      },
-      onError: () => {
-        wsConnected = false;
-        wsError = true;
-      },
-      onReconnectScheduled: () => {
-        wsConnected = false;
-      },
-      onEvent: (event) => {
-        if (event.event === "schema_changed" && currentPath.includes("/connections")) {
-          toast.info("Schema updated", `${event.object_name} changed`);
-        }
-      },
+    const result = api.engine.pubsub.openWorkspaceWebSocket(workspace.id, token);
+    if (!result.ok) {
+      wsConnected = false;
+      wsError = true;
+      return;
+    }
+
+    ws = result.data;
+    wsClosedByClient = false;
+
+    ws.addEventListener("open", () => {
+      wsConnected = true;
+      wsError = false;
+      wsReconnectAttempt = 0;
     });
-  });
+
+    ws.addEventListener("message", (ev) => {
+      if (typeof ev.data !== "string") return;
+      const parsed = api.engine.pubsub.parseWebSocketMessage(ev.data, workspace?.id);
+      if (!parsed.ok) return;
+      const message = parsed.data;
+      if (!("event" in message)) return;
+      if (message.event === "schema_changed" && currentPath.includes("/connections")) {
+        toast.info("Schema updated", `${message.entity_id ?? "Object"} changed`);
+      }
+    });
+
+    ws.addEventListener("close", (ev) => {
+      wsConnected = false;
+      ws = null;
+      if (wsClosedByClient) return;
+
+      const plan = api.engine.pubsub.reconnectPlan(ev.code, wsReconnectAttempt);
+      wsError = plan.close_type !== "normal";
+      if (!plan.reconnect) return;
+
+      wsReconnectAttempt += 1;
+      clearWsReconnectTimer();
+      wsReconnectTimer = setTimeout(connectWorkspaceSocket, plan.delay_ms ?? 1000);
+    });
+
+    ws.addEventListener("error", () => {
+      wsError = true;
+    });
+  }
+
+  onMount(connectWorkspaceSocket);
 
   onDestroy(() => {
-    api.engine.pubsub.disconnect();
+    wsClosedByClient = true;
+    clearWsReconnectTimer();
+    ws?.close(1000);
+    ws = null;
   });
-
-  function readAccessTokenFromCookie(): string | null {
-    if (typeof document === "undefined") return null;
-    const raw = document.cookie
-      .split("; ")
-      .find((entry) => entry.startsWith("caly_access="))
-      ?.split("=")[1];
-    return raw ? decodeURIComponent(raw) : null;
-  }
 
   const tierLabel: Record<string, string> = {
     explorer: "Explorer",

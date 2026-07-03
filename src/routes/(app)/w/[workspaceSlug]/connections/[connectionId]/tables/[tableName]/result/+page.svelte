@@ -4,9 +4,12 @@
   import { onMount, onDestroy, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { AiStreamEvent, AiTaskRequest } from "$lib/api";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const slug = $derived($page.params.workspaceSlug);
   const connId = $derived($page.params.connectionId ?? "");

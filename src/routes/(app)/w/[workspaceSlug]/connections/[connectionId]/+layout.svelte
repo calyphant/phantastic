@@ -6,12 +6,15 @@
   import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
   import RestoredBanner from "$lib/components/ui/RestoredBanner.svelte";
   import { createCalyphantApi, type ApiResult } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import type { LayoutData } from "./$types";
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const conn = $derived(data.connection);
   const slug = $derived(data.workspaceSlug);

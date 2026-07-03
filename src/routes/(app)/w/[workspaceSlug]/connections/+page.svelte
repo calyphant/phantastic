@@ -4,10 +4,13 @@
   import { onMount, onDestroy } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import type { Connection } from "$lib/api";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
   const workspace = $derived($page.data?.workspace);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
 

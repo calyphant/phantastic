@@ -3,6 +3,7 @@
   import { page } from "$app/stores";
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type {
@@ -15,7 +16,9 @@
   } from "$lib/api";
 
   // ── API + page context ────────────────────────────────────────────────────
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
   const conn = $derived($page.data?.connection as Connection | undefined);
   const slug = $derived($page.data?.workspaceSlug as string | undefined);
   const connId = $derived($page.data?.connectionId as string);

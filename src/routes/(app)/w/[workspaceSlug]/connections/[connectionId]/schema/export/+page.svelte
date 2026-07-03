@@ -2,10 +2,13 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { downloadBlob } from "$lib/api";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const conn = $derived($page.data?.connection);
   const slug = $derived($page.data?.workspaceSlug as string);

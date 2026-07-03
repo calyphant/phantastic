@@ -3,11 +3,15 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { ExtensionInfo } from "$lib/api";
 
-  const api    = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
   const conn   = $derived($page.data?.connection);
   const connId = $derived($page.data?.connectionId as string);
 

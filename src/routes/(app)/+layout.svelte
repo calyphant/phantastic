@@ -8,11 +8,10 @@
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
+  import { notificationsStore } from "$lib/stores/notifications.svelte";
   import { clearAuthTokens, readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
   import { refreshAccountSession } from "$lib/utils/auth-session";
   import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
-
-  const UNREAD_POLL_MS = 60_000;
 
   let {
     children,
@@ -42,42 +41,15 @@
     },
   });
 
-  let unreadCount = $state(0);
-
-  async function refreshUnreadCount() {
-    const result = await api.platform.notifications.getUnreadCount();
-    if (result.ok) unreadCount = result.data.unread;
-  }
+  const unreadCount = $derived(notificationsStore.unreadCount);
 
   onMount(() => {
     startRefreshTimer();
-    refreshUnreadCount();
-
-    let intervalId: ReturnType<typeof setInterval> | undefined;
-    const startPolling = () => {
-      if (intervalId !== undefined) return;
-      intervalId = setInterval(refreshUnreadCount, UNREAD_POLL_MS);
-    };
-    const stopPolling = () => {
-      clearInterval(intervalId);
-      intervalId = undefined;
-    };
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        stopPolling();
-      } else {
-        refreshUnreadCount();
-        startPolling();
-      }
-    };
-
-    startPolling();
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const stopNotifications = notificationsStore.init();
 
     return () => {
       stopRefreshTimer();
-      stopPolling();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopNotifications();
     };
   });
   let sidebarOpen = $state(false);

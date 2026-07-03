@@ -4,9 +4,12 @@
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { ConnectionTestResult } from "$lib/api";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
 
   // ── Form state ────────────────────────────────────────────────────────────

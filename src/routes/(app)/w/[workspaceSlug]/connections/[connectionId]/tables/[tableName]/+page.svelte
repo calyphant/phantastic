@@ -2,13 +2,16 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaTableDetails } from "$lib/api";
   import DataTab from "$lib/components/DataTab.svelte";
   import SchemaTab from "$lib/components/SchemaTab.svelte";
   import AiExplainPanel from "$lib/components/ai/AiExplainPanel.svelte";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const conn        = $derived($page.data?.connection);
   const slug        = $derived($page.data?.workspaceSlug ?? "");

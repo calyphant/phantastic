@@ -4,10 +4,13 @@
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const conn = $derived($page.data?.connection);
   const slug = $derived($page.data?.workspaceSlug as string);
