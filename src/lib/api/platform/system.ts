@@ -5,7 +5,6 @@ import type {
   ApiResult,
   ResponseMeta,
   SystemHealthResponse,
-  SystemMetricsResponse,
   SystemReadinessResponse,
 } from "../types";
 
@@ -20,28 +19,6 @@ export class SystemApi {
 
   getReadiness(signal?: AbortSignal): Promise<ApiResult<SystemReadinessResponse>> {
     return this.requestJson<SystemReadinessResponse>("/health/ready", [200, 503], signal);
-  }
-
-  async getMetrics(signal?: AbortSignal): Promise<ApiResult<SystemMetricsResponse>> {
-    const response = await fetch(this.url("/metrics"), {
-      method: "GET",
-      headers: { Accept: "text/plain" },
-      signal,
-    });
-    const meta = responseMeta(response);
-
-    if (response.status === 200) {
-      return {
-        ok: true,
-        data: {
-          body: await response.text(),
-          content_type: meta.contentType,
-        },
-        meta,
-      };
-    }
-
-    return this.failure(response, meta);
   }
 
   private async requestJson<T>(

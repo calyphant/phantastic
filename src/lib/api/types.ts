@@ -4786,7 +4786,6 @@ export type PubSubSseEvent =
   | { type: "done" }
   | { type: "error"; error: string; status?: number };
 
-
 // ─── System ────────────────────────────────────────────────────────────────
 
 export type SystemEnvironment = "development" | "staging" | "production";
@@ -4803,9 +4802,4 @@ export interface SystemReadinessResponse {
   checks: Record<string, string>;
   version: string;
   environment: SystemEnvironment;
-}
-
-export interface SystemMetricsResponse {
-  body: string;
-  content_type: string;
 }
