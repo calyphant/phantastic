@@ -148,7 +148,7 @@
   let lastToastStatus = $state<string | null>(null);
   $effect(() => {
     const currentStatus = conn?.status;
-    if ((currentStatus === "error" || currentStatus === "unreachable") && currentStatus !== lastToastStatus) {
+    if (currentStatus === "unreachable" && currentStatus !== lastToastStatus) {
       toast.error(
         `Connection ${currentStatus}`,
         `Database "${conn.name}" is currently ${currentStatus}. Check your credentials or network.`
@@ -234,28 +234,6 @@
 
 <NetworkGuard bind:this={guardRef} onRetry={handleRetry} retryLabel="Resume working">
 <div class="conn-shell">
-  <!-- ── Baseline required banner ── -->
-  {#if baselineRequired}
-    <div class="baseline-banner">
-      <div class="baseline-banner__inner">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M7 1.5L12.5 3.7v3.1c0 3.3-2.3 5.9-5.5 6.7-3.2-.8-5.5-3.4-5.5-6.7V3.7L7 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
-          <path d="M7 6v2.5M7 10.5v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-        </svg>
-        <p>
-          <strong>Baseline required.</strong>
-          Migrations and schema editing are disabled until baseline schema introspection completes.
-          {#if baselinePollTimedOut}
-            Still pending — this is taking longer than expected.
-          {/if}
-        </p>
-        <a href="/w/{slug}/connections/{connId}/migrations/governance?tab=baseline" class="baseline-banner__link">
-          Manage baseline →
-        </a>
-      </div>
-    </div>
-  {/if}
-
   <!-- ── Read-only banner ── -->
   {#if isReadOnly}
     <div class="ro-banner">
@@ -367,10 +345,36 @@
       {/each}
     </div>
   </nav>
-
+MigrationResponse
   <!-- ── Page content ── -->
   <div class="conn-content">
-    {@render children()}
+    {#if baselineRequired}
+      <div class="baseline-block">
+        <div class="baseline-block__inner">
+          <svg width="32" height="32" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1.5L12.5 3.7v3.1c0 3.3-2.3 5.9-5.5 6.7-3.2-.8-5.5-3.4-5.5-6.7V3.7L7 1.5z" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>
+            <path d="M7 6v2.5M7 10.5v.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+          </svg>
+          <h1>Baseline required</h1>
+          <p>
+            This connection needs a baseline schema snapshot before anything else here is available.
+            {#if baselinePollTimedOut}
+              This is taking longer than expected — you may need to retry it manually.
+            {/if}
+          </p>
+          <div class="baseline-block__actions">
+            <a href="/w/{slug}/connections/{connId}/migrations/governance?tab=baseline" class="baseline-block__btn baseline-block__btn--primary">
+              Manage baseline
+            </a>
+            <a href="mailto:hello@calyphant.com?subject=Baseline+required+help" class="baseline-block__btn">
+              Contact support
+            </a>
+          </div>
+        </div>
+      </div>
+    {:else}
+      {@render children()}
+    {/if}
   </div>
 </div>
 </NetworkGuard>
@@ -382,46 +386,6 @@
     min-height: 0;
     flex: 1;
   }
-
-  /* ── Baseline required banner ── */
-  .baseline-banner {
-    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
-    border-bottom: 1px solid var(--warning-border);
-    padding: 0.5rem 1.5rem;
-  }
-
-  .baseline-banner__inner {
-    max-width: 1200px;
-    margin: 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    flex-wrap: wrap;
-    color: var(--warning);
-    font-size: 0.8125rem;
-    line-height: 1.4;
-  }
-
-  .baseline-banner__inner svg { flex-shrink: 0; }
-
-  .baseline-banner__inner p {
-    margin: 0;
-    flex: 1;
-    color: var(--text-secondary);
-  }
-
-  .baseline-banner__inner strong { color: var(--text-primary); }
-
-  .baseline-banner__link {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--brand);
-    text-decoration: none;
-    white-space: nowrap;
-    transition: color 0.15s;
-  }
-
-  .baseline-banner__link:hover { color: var(--brand-hover); }
 
   /* ── Read-only banner ── */
   .ro-banner {
@@ -689,6 +653,77 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+  }
+
+  /* ── Baseline block (full-page) ── */
+  .baseline-block {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    padding: 2rem 1.5rem;
+  }
+
+  .baseline-block__inner {
+    max-width: 420px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--warning);
+  }
+
+  .baseline-block__inner h1 {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .baseline-block__inner p {
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  .baseline-block__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 0.5rem;
+  }
+
+  .baseline-block__btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    background: var(--surface);
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+
+  .baseline-block__btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .baseline-block__btn--primary {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+
+  .baseline-block__btn--primary:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
+    color: #fff;
   }
 
   /* ── Responsive ── */
