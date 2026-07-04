@@ -93,7 +93,7 @@
   // split: group number (1-based) per statement index
   let splitAssignments = $state<number[]>([]);
 
-  const state = $derived(migration ? displayState(migration) : null);
+  const migState = $derived(migration ? displayState(migration) : null);
   const canApply = $derived(!!migration && !isReadOnly && !migration.applied && migration.syntax_valid !== false && !migration.has_conflict);
   const canRollback = $derived(!!migration?.applied && !!migration?.down_sql && !isReadOnly);
   const canDelete = $derived(!!migration && !migration.applied && !isReadOnly);
@@ -252,6 +252,7 @@
   }
 
   const splitGroups = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch map, discarded every recomputation, never read reactively
     const groups = new Map<number, number[]>();
     splitAssignments.forEach((g, i) => {
       const list = groups.get(g) ?? [];
@@ -358,13 +359,13 @@
       <a href={listUrl} class="btn btn--ghost">Back to migrations</a>
     </div>
 
-  {:else if migration && state}
+  {:else if migration && migState}
     <!-- ─── Header ─── -->
     <div class="panel">
       <div class="mig-header__top">
         <div class="mig-title-row">
           <h1 class="mig-title">{migration.label}</h1>
-          <span class="pill pill--{state}">{STATE_LABELS[state]}</span>
+          <span class="pill pill--{migState}">{STATE_LABELS[migState]}</span>
           {#if migration.risk_level && migration.risk_level !== "normal"}
             <span class="pill pill--risk-{migration.risk_level}">{RISK_LABELS[migration.risk_level]}</span>
           {/if}
