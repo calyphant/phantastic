@@ -1,10 +1,18 @@
 // src/lib/stores/notifications.svelte.ts
 import { createCalyphantApi } from "$lib/api";
+import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+import { refreshAccountSession } from "$lib/utils/auth-session";
 
 const POLL_MS = 60_000;
 
 function createNotificationsStore() {
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
 
   let unreadCount = $state(0);
   let intervalId: ReturnType<typeof setInterval> | undefined;

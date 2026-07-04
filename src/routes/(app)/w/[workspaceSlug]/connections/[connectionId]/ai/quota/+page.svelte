@@ -4,7 +4,6 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { Connection } from "$lib/api";
 
   const api = createCalyphantApi({

@@ -1,50 +1,93 @@
 <!-- src/routes/(app)/notifications/+page.svelte -->
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi, type PlatformNotification } from "$lib/api";
+  import { createCalyphantApi, type NotificationKind, type PlatformNotification } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
+  import { notificationsStore } from "$lib/stores/notifications.svelte";
+  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
+  const PAGE_SIZE = 50;
 
+  type Tab = "all" | "unread" | "archive";
+
+  let tab = $state<Tab>("all");
   let notifications = $state<PlatformNotification[]>([]);
   let loading = $state(true);
+  let loadingMore = $state(false);
   let error = $state("");
-  let filter = $state<"all" | "unread">("all");
+  let offset = $state(0);
+  let hasMore = $state(true);
   let undoStack = $state<{ id: string; item: PlatformNotification }[]>([]);
+  let confirmHardDelete = $state<PlatformNotification | null>(null);
 
-  const filtered = $derived(
-    filter === "unread"
-      ? notifications.filter((n) => !n.read && !n.deleted_at)
-      : notifications.filter((n) => !n.deleted_at)
-  );
+  const pinned = $derived(tab === "archive" ? [] : notifications.filter((n) => n.is_pinned));
+  const unpinned = $derived(tab === "archive" ? notifications : notifications.filter((n) => !n.is_pinned));
 
-  const pinned = $derived(filtered.filter((n) => n.is_pinned));
-  const unpinned = $derived(filtered.filter((n) => !n.is_pinned));
-  const unreadCount = $derived(notifications.filter((n) => !n.read && !n.deleted_at).length);
-
-  async function load() {
-    loading = true;
+  async function load(reset = true) {
+    if (reset) {
+      loading = true;
+      offset = 0;
+      hasMore = true;
+    } else {
+      loadingMore = true;
+    }
     error = "";
     try {
-      const result = await api.platform.notifications.list({ include_deleted: false });
+      const result = await api.platform.notifications.list({
+        unread_only: tab === "unread",
+        include_deleted: tab === "archive",
+        limit: PAGE_SIZE,
+        offset: reset ? 0 : offset,
+      });
       if (!result.ok) throw new Error("Failed to load");
-      notifications = result.data ?? [];
+      const page = (result.data ?? []).filter((n) =>
+        tab === "archive" ? n.deleted_at !== null : n.deleted_at === null
+      );
+      notifications = reset ? page : [...notifications, ...page];
+      offset = (reset ? 0 : offset) + page.length;
+      hasMore = page.length === PAGE_SIZE;
     } catch {
       error = "Could not load notifications. Give it a retry.";
     } finally {
       loading = false;
+      loadingMore = false;
     }
   }
 
-  async function markRead(id: string) {
-    const n = notifications.find((x) => x.id === id);
-    if (!n || n.read) return;
-    const previous = notifications;
-    notifications = notifications.map((x) => (x.id === id ? { ...x, read: true } : x));
-    const result = await api.platform.notifications.markRead(id);
-    if (!result.ok) {
-      notifications = previous;
-      toast.error("Couldn't mark as read", result.error.error ?? "Please try again.");
+  function switchTab(next: Tab) {
+    if (tab === next) return;
+    tab = next;
+    load(true);
+  }
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    await load(false);
+  }
+
+  async function markRead(n: PlatformNotification) {
+    if (!n.read) {
+      const previous = notifications;
+      notifications = notifications.map((x) => (x.id === n.id ? { ...x, read: true } : x));
+      const result = await api.platform.notifications.markRead(n.id);
+      if (!result.ok) {
+        notifications = previous;
+        toast.error("Couldn't mark as read", result.error.error ?? "Please try again.");
+        return;
+      }
+      notificationsStore.refresh();
+    }
+    if (n.action_url) {
+      goto(n.action_url);
     }
   }
 
@@ -65,11 +108,7 @@
     const n = notifications.find((x) => x.id === id);
     if (!n) return;
     const previous = notifications;
-    // Optimistic remove
-    notifications = notifications.map((x) =>
-      x.id === id ? { ...x, deleted_at: new Date().toISOString() } : x
-    );
-    // Push to undo stack
+    notifications = notifications.filter((x) => x.id !== id);
     undoStack = [{ id, item: n }, ...undoStack.slice(0, 4)];
 
     const result = await api.platform.notifications.archive(id);
@@ -79,33 +118,63 @@
       toast.error("Couldn't archive notification", result.error.error ?? "Please try again.");
       return;
     }
+    notificationsStore.refresh();
 
-    // Show undo toast
-    const tid = toast.info("Notification archived", "Undo?");
     setTimeout(() => {
       undoStack = undoStack.filter((u) => u.id !== id);
     }, 5000);
-    void tid;
   }
 
   async function undoArchive(id: string) {
     const entry = undoStack.find((u) => u.id === id);
     if (!entry) return;
-    const previous = notifications;
-    notifications = notifications.map((x) => (x.id === id ? { ...x, deleted_at: null } : x));
     undoStack = undoStack.filter((u) => u.id !== id);
     const result = await api.platform.notifications.restore(id);
     if (!result.ok) {
-      notifications = previous;
-      undoStack = [entry, ...undoStack].slice(0, 5);
       toast.error("Couldn't restore notification", result.error.error ?? "Please try again.");
       return;
     }
+    if (tab !== "archive") {
+      notifications = [{ ...entry.item, deleted_at: null }, ...notifications];
+    }
+    notificationsStore.refresh();
     toast.success("Notification restored");
   }
 
+  async function restoreFromArchive(id: string) {
+    const previous = notifications;
+    notifications = notifications.filter((x) => x.id !== id);
+    const result = await api.platform.notifications.restore(id);
+    if (!result.ok) {
+      notifications = previous;
+      toast.error("Couldn't restore notification", result.error.error ?? "Please try again.");
+      return;
+    }
+    notificationsStore.refresh();
+    toast.success("Notification restored");
+  }
+
+  function requestHardDelete(n: PlatformNotification) {
+    confirmHardDelete = n;
+  }
+
+  async function confirmHardDeleteAction() {
+    const n = confirmHardDelete;
+    if (!n) return;
+    confirmHardDelete = null;
+    const previous = notifications;
+    notifications = notifications.filter((x) => x.id !== n.id);
+    const result = await api.platform.notifications.hardDelete(n.id);
+    if (!result.ok) {
+      notifications = previous;
+      toast.error("Couldn't delete notification", result.error.error ?? "Please try again.");
+      return;
+    }
+    toast.success("Notification permanently deleted");
+  }
+
   async function markAllRead() {
-    const unread = notifications.filter((n) => !n.read && !n.deleted_at);
+    const unread = notifications.filter((n) => !n.read);
     if (!unread.length) return;
     const previous = notifications;
     notifications = notifications.map((n) => ({ ...n, read: true }));
@@ -114,7 +183,9 @@
     if (failed && !failed.ok) {
       notifications = previous;
       toast.error("Couldn't mark all as read", failed.error.error ?? "Please try again.");
+      return;
     }
+    notificationsStore.refresh();
   }
 
   function relativeTime(iso: string): string {
@@ -129,23 +200,46 @@
     return new Date(iso).toLocaleDateString();
   }
 
-  const kindIcon: Record<string, string> = {
-    schema_changed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="5" height="5" rx="1" stroke="var(--dv-table)" stroke-width="1.2"/><rect x="8" y="1" width="5" height="5" rx="1" stroke="var(--dv-column)" stroke-width="1.2"/><rect x="1" y="8" width="5" height="5" rx="1" stroke="var(--dv-index)" stroke-width="1.2"/><rect x="8" y="8" width="5" height="5" rx="1" stroke="var(--dv-relation)" stroke-width="1.2"/></svg>`,
-    migration_applied: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3.5 3.5L12 3" stroke="var(--success)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    migration_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3L3 11" stroke="var(--error)" stroke-width="1.4" stroke-linecap="round"/></svg>`,
-    backup_completed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v7M4 5.5l3 3 3-3M2 11.5h10" stroke="var(--brand)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    member_joined: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="4" r="2.5" stroke="var(--pulse)" stroke-width="1.2"/><path d="M1 12.5a5 5 0 0 1 10 0" stroke="var(--pulse)" stroke-width="1.2" stroke-linecap="round"/><path d="M10 7l1.5 1.5L13 6" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  type Category = "security" | "team" | "connection" | "migration" | "backup" | "billing" | "platform" | "admin" | "default";
+
+  function categoryOf(kind: NotificationKind): Category {
+    const k = String(kind);
+    if (k.startsWith("security_") || k.startsWith("password_") || k === "email_change") return "security";
+    if (k.startsWith("team_")) return "team";
+    if (k.startsWith("connection_baseline_") || k.startsWith("db_connection_")) return "connection";
+    if (k.startsWith("schema_migration_")) return "migration";
+    if (k.startsWith("backup_")) return "backup";
+    if (k.startsWith("billing_")) return "billing";
+    if (k.startsWith("admin_")) return "admin";
+    if (k === "platform_update") return "platform";
+    return "default";
+  }
+
+  const categoryColor: Record<Category, string> = {
+    security: "var(--error)",
+    team: "var(--pulse)",
+    connection: "var(--dv-relation)",
+    migration: "var(--dv-table)",
+    backup: "var(--brand)",
+    billing: "var(--success)",
+    platform: "var(--warning)",
+    admin: "var(--text-muted)",
+    default: "var(--brand)",
   };
 
-  const kindColor: Record<string, string> = {
-    schema_changed: "var(--dv-table)",
-    migration_applied: "var(--success)",
-    migration_failed: "var(--error)",
-    backup_completed: "var(--brand)",
-    member_joined: "var(--pulse)",
+  const categoryIcon: Record<Category, string> = {
+    security: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5l4.5 1.8v3.2c0 3-1.9 4.9-4.5 5.8-2.6-.9-4.5-2.8-4.5-5.8V3.3L7 1.5z" stroke="var(--error)" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+    team: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="4" r="2.5" stroke="var(--pulse)" stroke-width="1.2"/><path d="M1 12.5a5 5 0 0 1 10 0" stroke="var(--pulse)" stroke-width="1.2" stroke-linecap="round"/><path d="M10 7l1.5 1.5L13 6" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    connection: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="4" cy="4" r="2" stroke="var(--dv-relation)" stroke-width="1.2"/><circle cx="10" cy="10" r="2" stroke="var(--dv-relation)" stroke-width="1.2"/><path d="M5.5 5.5l3 3" stroke="var(--dv-relation)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    migration: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="5" height="5" rx="1" stroke="var(--dv-table)" stroke-width="1.2"/><rect x="8" y="1" width="5" height="5" rx="1" stroke="var(--dv-column)" stroke-width="1.2"/><rect x="1" y="8" width="5" height="5" rx="1" stroke="var(--dv-index)" stroke-width="1.2"/><rect x="8" y="8" width="5" height="5" rx="1" stroke="var(--dv-relation)" stroke-width="1.2"/></svg>`,
+    backup: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v7M4 5.5l3 3 3-3M2 11.5h10" stroke="var(--brand)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    billing: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="3" width="12" height="8" rx="1.2" stroke="var(--success)" stroke-width="1.2"/><path d="M1 6h12" stroke="var(--success)" stroke-width="1.2"/></svg>`,
+    platform: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--warning)" stroke-width="1.2"/><path d="M7 4.5v3l2 1.2" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    admin: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2.5" y="2.5" width="9" height="9" rx="1.5" stroke="var(--text-muted)" stroke-width="1.2"/><path d="M4.5 7h5M7 4.5v5" stroke="var(--text-muted)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    default: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="var(--brand)" stroke-width="1.2"/></svg>`,
   };
 
-  onMount(load);
+  onMount(() => load(true));
 </script>
 
 <svelte:head>
@@ -156,28 +250,35 @@
   <div class="page-header">
     <div class="page-header__left">
       <h1 class="page-title">Notifications</h1>
-      {#if unreadCount > 0}
-        <span class="unread-badge">{unreadCount} new</span>
+      {#if notificationsStore.unreadCount > 0}
+        <span class="unread-badge">{notificationsStore.unreadCount} new</span>
       {/if}
     </div>
     <div class="page-header__actions">
       <div class="filter-tabs">
         <button
           type="button"
-          class="filter-tab {filter === 'all' ? 'filter-tab--active' : ''}"
-          onclick={() => (filter = "all")}
+          class="filter-tab {tab === 'all' ? 'filter-tab--active' : ''}"
+          onclick={() => switchTab("all")}
         >
           All
         </button>
         <button
           type="button"
-          class="filter-tab {filter === 'unread' ? 'filter-tab--active' : ''}"
-          onclick={() => (filter = "unread")}
+          class="filter-tab {tab === 'unread' ? 'filter-tab--active' : ''}"
+          onclick={() => switchTab("unread")}
         >
           Unread
         </button>
+        <button
+          type="button"
+          class="filter-tab {tab === 'archive' ? 'filter-tab--active' : ''}"
+          onclick={() => switchTab("archive")}
+        >
+          Archive
+        </button>
       </div>
-      {#if unreadCount > 0}
+      {#if tab !== "archive" && notificationsStore.unreadCount > 0}
         <button type="button" class="btn-ghost-sm" onclick={markAllRead}> Mark all read </button>
       {/if}
     </div>
@@ -214,9 +315,9 @@
         />
       </svg>
       <p class="empty-state__text">{error}</p>
-      <button type="button" class="btn-outline-sm" onclick={load}>Try again</button>
+      <button type="button" class="btn-outline-sm" onclick={() => load(true)}>Try again</button>
     </div>
-  {:else if filtered.length === 0}
+  {:else if notifications.length === 0}
     <div class="empty-state">
       <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
         <path
@@ -227,9 +328,13 @@
         />
         <path d="M15.5 32.5a4.5 4.5 0 0 0 9 0" stroke="var(--border-strong)" stroke-width="1.5" />
       </svg>
-      <p class="empty-state__title">All caught up</p>
+      <p class="empty-state__title">{tab === "archive" ? "Archive is empty" : "All caught up"}</p>
       <p class="empty-state__text">
-        {filter === "unread" ? "No unread notifications right now." : "Nothing here yet."}
+        {tab === "unread"
+          ? "No unread notifications right now."
+          : tab === "archive"
+            ? "Archived notifications will show up here."
+            : "Nothing here yet."}
       </p>
     </div>
   {:else}
@@ -249,22 +354,19 @@
             Pinned
           </p>
           {#each pinned as n (n.id)}
-            <div
-              class="notif-item {!n.read ? 'notif-item--unread' : ''}"
-              style="--kind-color: {kindColor[n.kind] ?? 'var(--brand)'}"
-            >
+            {@const cat = categoryOf(n.kind)}
+            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {categoryColor[cat]}">
               <div class="notif-item__indicator" aria-hidden="true"></div>
               <div class="notif-item__icon">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html kindIcon[n.kind] ??
-                  `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="var(--brand)" stroke-width="1.2"/></svg>`}
+                {@html categoryIcon[cat]}
               </div>
               <div
                 class="notif-item__body"
                 role="button"
                 tabindex="0"
-                onclick={() => markRead(n.id)}
-                onkeydown={(e) => e.key === "Enter" && markRead(n.id)}
+                onclick={() => markRead(n)}
+                onkeydown={(e) => e.key === "Enter" && markRead(n)}
               >
                 <p class="notif-item__title">{n.title}</p>
                 {#if n.body}
@@ -280,12 +382,12 @@
                   title="Unpin"
                   aria-label="Unpin notification"
                 >
-                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+                  <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
                     ><path
-                      d="M6.5 1v8M3.5 3.5l3-2.5 3 2.5M2 12h9"
+                      d="M8.2 1.3l4.5 4.5-1.4 1.4-.7-.2-2.4 2.4L9.8 12l-1 1-2.9-2.9-3.2 3.2-.9-.9 3.2-3.2L2 6.3l1-1 2.6 1.6 2.4-2.4-.2-.7 1.4-1.5z"
+                      fill="var(--brand)"
                       stroke="var(--brand)"
-                      stroke-width="1.2"
-                      stroke-linecap="round"
+                      stroke-width="0.6"
                       stroke-linejoin="round"
                     /></svg
                   >
@@ -318,22 +420,19 @@
             <p class="group-label">Recent</p>
           {/if}
           {#each unpinned as n (n.id)}
-            <div
-              class="notif-item {!n.read ? 'notif-item--unread' : ''}"
-              style="--kind-color: {kindColor[n.kind] ?? 'var(--brand)'}"
-            >
+            {@const cat = categoryOf(n.kind)}
+            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {categoryColor[cat]}">
               <div class="notif-item__indicator" aria-hidden="true"></div>
               <div class="notif-item__icon">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html kindIcon[n.kind] ??
-                  `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="var(--brand)" stroke-width="1.2"/></svg>`}
+                {@html categoryIcon[cat]}
               </div>
               <div
                 class="notif-item__body"
                 role="button"
                 tabindex="0"
-                onclick={() => markRead(n.id)}
-                onkeydown={(e) => e.key === "Enter" && markRead(n.id)}
+                onclick={() => markRead(n)}
+                onkeydown={(e) => e.key === "Enter" && markRead(n)}
               >
                 <p class="notif-item__title">{n.title}</p>
                 {#if n.body}
@@ -342,42 +441,86 @@
                 <span class="notif-item__time">{relativeTime(n.created_at)}</span>
               </div>
               <div class="notif-item__actions">
-                <button
-                  type="button"
-                  class="notif-action-btn"
-                  onclick={() => togglePin(n.id)}
-                  title="Pin"
-                  aria-label="Pin notification"
-                >
-                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                    ><path
-                      d="M6.5 1v8M3.5 3.5l3-2.5 3 2.5M2 12h9"
-                      stroke="currentColor"
-                      stroke-width="1.2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    /></svg
+                {#if tab === "archive"}
+                  <button
+                    type="button"
+                    class="notif-action-btn"
+                    onclick={() => restoreFromArchive(n.id)}
+                    title="Restore"
+                    aria-label="Restore notification"
                   >
-                </button>
-                <button
-                  type="button"
-                  class="notif-action-btn"
-                  onclick={() => archive(n.id)}
-                  title="Archive"
-                  aria-label="Archive notification"
-                >
-                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                    ><path
-                      d="M2 2l9 9M11 2L2 11"
-                      stroke="currentColor"
-                      stroke-width="1.2"
-                      stroke-linecap="round"
-                    /></svg
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+                      ><path
+                        d="M2.5 6.5a4.5 4.5 0 1 1 1.4 3.3M2.5 6.5V3M2.5 6.5H6"
+                        stroke="currentColor"
+                        stroke-width="1.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      /></svg
+                    >
+                  </button>
+                  <button
+                    type="button"
+                    class="notif-action-btn notif-action-btn--danger"
+                    onclick={() => requestHardDelete(n)}
+                    title="Delete permanently"
+                    aria-label="Delete notification permanently"
                   >
-                </button>
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+                      ><path
+                        d="M2.5 4h8M5 4V2.5h3V4M3.5 4l.5 7h6l.5-7"
+                        stroke="currentColor"
+                        stroke-width="1.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      /></svg
+                    >
+                  </button>
+                {:else}
+                  <button
+                    type="button"
+                    class="notif-action-btn"
+                    onclick={() => togglePin(n.id)}
+                    title="Pin"
+                    aria-label="Pin notification"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
+                      ><path
+                        d="M8.2 1.3l4.5 4.5-1.4 1.4-.7-.2-2.4 2.4L9.8 12l-1 1-2.9-2.9-3.2 3.2-.9-.9 3.2-3.2L2 6.3l1-1 2.6 1.6 2.4-2.4-.2-.7 1.4-1.5z"
+                        stroke="currentColor"
+                        stroke-width="1"
+                        stroke-linejoin="round"
+                      /></svg
+                    >
+                  </button>
+                  <button
+                    type="button"
+                    class="notif-action-btn"
+                    onclick={() => archive(n.id)}
+                    title="Archive"
+                    aria-label="Archive notification"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+                      ><path
+                        d="M2 2l9 9M11 2L2 11"
+                        stroke="currentColor"
+                        stroke-width="1.2"
+                        stroke-linecap="round"
+                      /></svg
+                    >
+                  </button>
+                {/if}
               </div>
             </div>
           {/each}
+        </div>
+      {/if}
+
+      {#if hasMore}
+        <div class="load-more">
+          <button type="button" class="btn-outline-sm" disabled={loadingMore} onclick={loadMore}>
+            {loadingMore ? "Loading…" : "Load more"}
+          </button>
         </div>
       {/if}
     </div>
@@ -392,6 +535,30 @@
           <button type="button" onclick={() => undoArchive(entry.id)}>Undo</button>
         </div>
       {/each}
+    </div>
+  {/if}
+
+  <!-- Hard delete confirmation -->
+  {#if confirmHardDelete}
+    <button
+      type="button"
+      class="modal-overlay"
+      aria-label="Close dialog"
+      onclick={() => (confirmHardDelete = null)}
+    ></button>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title">
+      <p id="confirm-delete-title" class="modal__title">Delete permanently?</p>
+      <p class="modal__text">
+        "{confirmHardDelete.title}" will be permanently deleted. This cannot be undone.
+      </p>
+      <div class="modal__actions">
+        <button type="button" class="btn-outline-sm" onclick={() => (confirmHardDelete = null)}>
+          Cancel
+        </button>
+        <button type="button" class="btn-danger-sm" onclick={confirmHardDeleteAction}>
+          Delete permanently
+        </button>
+      </div>
     </div>
   {/if}
 </div>
@@ -584,6 +751,28 @@
     color: var(--text-primary);
   }
 
+  .btn-outline-sm:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .btn-danger-sm {
+    padding: 5px 14px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #fff;
+    border: 1px solid var(--error);
+    border-radius: 6px;
+    background: var(--error);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: opacity 0.15s;
+  }
+
+  .btn-danger-sm:hover {
+    opacity: 0.9;
+  }
+
   /* Notification list */
   .notif-list {
     display: flex;
@@ -733,6 +922,17 @@
     color: var(--text-primary);
   }
 
+  .notif-action-btn--danger:hover {
+    background: var(--error-subtle);
+    color: var(--error);
+  }
+
+  .load-more {
+    display: flex;
+    justify-content: center;
+    padding-top: 0.5rem;
+  }
+
   /* Undo stack */
   .undo-stack {
     position: fixed;
@@ -792,5 +992,50 @@
 
   .undo-toast button:hover {
     color: var(--brand-hover);
+  }
+
+  /* Confirmation modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    border: none;
+    z-index: var(--z-modal, 1000);
+    cursor: default;
+  }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    max-width: 360px;
+    width: calc(100% - 2rem);
+    height: fit-content;
+    box-shadow: var(--shadow-xl);
+    z-index: calc(var(--z-modal, 1000) + 1);
+  }
+
+  .modal__title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 0.5rem;
+  }
+
+  .modal__text {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin: 0 0 1.25rem;
+  }
+
+  .modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
   }
 </style>
