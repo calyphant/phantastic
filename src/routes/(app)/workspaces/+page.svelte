@@ -56,7 +56,15 @@
         goto("/login");
         return;
       }
-      const result = await api.iam.teams.listWorkspaces();
+      let result = await api.iam.teams.listWorkspaces();
+      if (
+        !result.ok &&
+        api.iam.teams.classifyListWorkspacesFailure(result) === "interactive_account_access_required"
+      ) {
+        const refreshed = await refreshAccountSession();
+        if (refreshed.ok) result = await api.iam.teams.listWorkspaces();
+      }
+
       if (result.ok) {
         workspaces = result.data.workspaces ?? [];
       } else {

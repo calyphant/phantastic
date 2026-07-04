@@ -471,7 +471,7 @@
 
       <div class="create-form__footer">
         <button class="btn btn--ghost" onclick={() => (showCreate = false)}>Cancel</button>
-        <button class="btn btn--primary" onclick={createMigration} disabled={creating || !createLabel.trim() || !createUpSql.trim() || (validation !== null && !validation.valid)}>
+        <button class="btn btn--primary" onclick={createMigration} disabled={creating || validating || !createLabel.trim() || !createUpSql.trim() || (validation !== null && !validation.valid)}>
           {#if creating}<span class="spin"></span>Creating…{:else}Create migration{/if}
         </button>
       </div>

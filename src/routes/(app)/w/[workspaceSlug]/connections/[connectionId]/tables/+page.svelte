@@ -6,7 +6,7 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { TableInfo } from "$lib/api";
+  import type { TableSummary } from "$lib/api";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -16,7 +16,7 @@
   const slug = $derived($page.data?.workspaceSlug as string);
   const connId = $derived($page.data?.connectionId as string);
 
-  let tables = $state<TableInfo[]>([]);
+  let tables = $state<TableSummary[]>([]);
   let loading = $state(true);
   let search = $state("");
   let sortBy = $state<"name" | "rows" | "size">("rows");
@@ -32,7 +32,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.engine.tables.list(connId, schemaName);
+      const result = await api.engine.tables.listTables(connId, { schema_name: schemaName });
       if (result.ok) {
         tables = result.data.tables ?? [];
       } else {

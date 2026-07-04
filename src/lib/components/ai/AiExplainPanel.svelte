@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import type { SchemaTableDetails } from "$lib/api";
+  import type { SchemaTableDetail } from "$lib/api";
   import { SvelteSet } from "svelte/reactivity";
 
   interface Props {
@@ -15,7 +15,7 @@
     tableName: string;
     connectionId: string;
     workspaceSlug: string;
-    tableDetails: SchemaTableDetails | null;
+    tableDetails: SchemaTableDetail | null;
     exportSql?: string | null;
   }
 

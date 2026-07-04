@@ -345,7 +345,7 @@
       {/each}
     </div>
   </nav>
-MigrationResponse
+
   <!-- ── Page content ── -->
   <div class="conn-content">
     {#if baselineRequired}

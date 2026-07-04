@@ -5,10 +5,11 @@ import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
   if (!locals.user) redirect(302, "/login");
+  if (!locals.accountAccessToken) redirect(302, "/workspaces");
 
   const client = new ApiClient({
     fetchImpl: fetch,
-    getAccessToken: () => locals.accountAccessToken ?? locals.accessToken,
+    getAccessToken: () => locals.accountAccessToken,
   });
   const teamsApi = new TeamsApi(client);
   const result = await teamsApi.listWorkspaces();

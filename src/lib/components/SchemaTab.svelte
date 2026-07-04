@@ -1,20 +1,25 @@
 <!-- src/lib/components/SchemaTab.svelte -->
 <script lang="ts">
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import type {
-    SchemaTableDetails,
-    SchemaColumn,
-    SchemaIndex,
-    SchemaForeignKey,
-    SchemaPolicy,
-    SchemaPolicyCapabilities,
+    SchemaTableDetail,
+    SchemaColumnDefinition,
+    SchemaColumnTypeDefinition,
+    SchemaIndexDefinition,
+    SchemaIndexMethodDefinition,
+    SchemaForeignKeyDefinition,
+    SchemaPolicyDetail,
+    SchemaPolicyCapabilitiesResponse,
     SchemaPolicyDefinition,
     SchemaPolicyExpression,
-    SchemaPolicyCommand,
-    SchemaPolicyMode,
-    SqlPreviewResponse,
+    SchemaSqlPreviewResponse,
+    SchemaApplyModeRequest,
   } from "$lib/api";
+
+  type SchemaPolicyCommand = "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "ALL";
+  type SchemaPolicyMode = "PERMISSIVE" | "RESTRICTIVE";
 
   // ── AST builder types ──
   type OperandKind =
@@ -24,7 +29,6 @@
     | "auth_jwt_claim"
     | "current_user"
     | "current_role";
-  type BackendOperand = Extract<SchemaPolicyExpression, { kind: string }>;
 
   type ExprOperator =
     | "AND"
@@ -59,7 +63,7 @@
     slug: string;
     workspaceSlug: string;
     isReadOnly: boolean;
-    details: SchemaTableDetails | null;
+    details: SchemaTableDetail | null;
     loading: boolean;
     onrefresh: () => void;
   }
@@ -67,7 +71,7 @@
   let { connId, tableName, slug, workspaceSlug, isReadOnly, details, loading, onrefresh }: Props =
     $props();
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
   // ── Schema sub-navigation ──
   type SchemaSectionId =
@@ -150,26 +154,12 @@
   }
 
   // ── Column types + index methods (fetched once) ──
-  let columnTypes = $state<
-    Array<{
-      type: string;
-      name: string;
-      requires_extension: string | null;
-      smart_defaults?: Array<{ label: string; value: string }>;
-    }>
-  >([]);
-  let indexMethods = $state<
-    Array<{
-      method: string;
-      requires_extension: string | null;
-      description: string;
-      with_options?: string[];
-    }>
-  >([]);
-  let policyCapabilities = $state<SchemaPolicyCapabilities | null>(null);
+  let columnTypes = $state<SchemaColumnTypeDefinition[]>([]);
+  let indexMethods = $state<SchemaIndexMethodDefinition[]>([]);
+  let policyCapabilities = $state<SchemaPolicyCapabilitiesResponse | null>(null);
   let metaLoaded = $state(false);
-  const emptyIndexes: SchemaIndex[] = [];
-  const emptyForeignKeys: SchemaForeignKey[] = [];
+  const emptyIndexes: SchemaIndexDefinition[] = [];
+  const emptyForeignKeys: SchemaForeignKeyDefinition[] = [];
   const defaultPolicyCommands: SchemaPolicyCommand[] = [
     "SELECT",
     "INSERT",
@@ -252,7 +242,7 @@
   };
 
   function detailValue<T>(key: string, fallback: T): T {
-    const value = (details as (SchemaTableDetails & LooseRecord) | null)?.[key];
+    const value = (details as (SchemaTableDetail & LooseRecord) | null)?.[key];
     return (value ?? fallback) as T;
   }
 
@@ -264,7 +254,7 @@
   }
 
   function selectedIndexMethod() {
-    return indexMethods.find((method) => method.method === idxForm.method) ?? null;
+    return indexMethods.find((method) => method.name === idxForm.method) ?? null;
   }
 
   function selectedIndexExtension(): string | null {
@@ -300,7 +290,7 @@
     }
 
     for (const policy of overviewPolicies) {
-      const text = `${policy.using ?? ""} ${policy.with_check ?? ""}`;
+      const text = `${policyExpressionToText(policy.using)} ${policyExpressionToText(policy.with_check)}`;
       for (const column of details?.columns ?? []) {
         if (text.includes(column.name) && !indexCoversColumn(column.name)) {
           warnings.push(
@@ -326,18 +316,22 @@
         dependencies.push(`Unique constraint ${unique.name}`);
     }
     for (const check of details?.check_constraints ?? []) {
-      if (check.expression.includes(columnName))
+      if ((check.expression ?? "").includes(columnName))
         dependencies.push(`Check constraint ${check.name}`);
     }
     for (const policy of overviewPolicies) {
-      if (`${policy.using ?? ""} ${policy.with_check ?? ""}`.includes(columnName)) {
+      if (
+        `${policyExpressionToText(policy.using)} ${policyExpressionToText(policy.with_check)}`.includes(
+          columnName
+        )
+      ) {
         dependencies.push(`Policy ${policy.name}`);
       }
     }
     return dependencies;
   }
 
-  function policyGroups(): Array<{ command: SchemaPolicyCommand; policies: SchemaPolicy[] }> {
+  function policyGroups(): Array<{ command: string; policies: SchemaPolicyDetail[] }> {
     return policyCommands.map((command) => ({
       command,
       policies: (policiesData?.policies ?? []).filter((policy) => policy.command === command),
@@ -362,7 +356,7 @@
   // ── Operation result / confirmation modals ──
   type SchemaMutationMode = "preview" | "apply" | "migration";
 
-  let sqlPreview = $state<SqlPreviewResponse | null>(null);
+  let sqlPreview = $state<SchemaSqlPreviewResponse | null>(null);
   let sqlPreviewAction = $state<(() => Promise<void>) | null>(null);
   let sqlPreviewMigrationAction = $state<((migrationLabel: string | null) => Promise<void>) | null>(
     null
@@ -386,10 +380,10 @@
   let schemaOperationChoiceBusy = $state<"preview" | "apply" | "migration" | null>(null);
   let schemaInlineMigrationLabel = $state("");
 
-  function mutationOptions(mode: SchemaMutationMode, migrationLabel?: string | null) {
+  function mutationOptions(mode: SchemaMutationMode, migrationLabel?: string | null): SchemaApplyModeRequest {
     return {
       dry_run: mode === "preview",
-      save_as_migration: mode === "migration" ? true : undefined,
+      apply_mode: mode === "migration" ? "pending" : mode === "apply" ? "now" : undefined,
       migration_label: mode === "migration" ? migrationLabel?.trim() || null : undefined,
     };
   }
@@ -397,7 +391,7 @@
   function mutationSuccess(
     label: string,
     mode: SchemaMutationMode,
-    response?: SqlPreviewResponse
+    response?: SchemaSqlPreviewResponse
   ): string {
     if (mode !== "migration") return label;
     return response?.migration_version
@@ -405,8 +399,8 @@
       : "Migration saved";
   }
 
-  function responseWarnings(response: SqlPreviewResponse): string[] {
-    const maybe = response as SqlPreviewResponse & { warnings?: unknown; health_checks?: unknown };
+  function responseWarnings(response: SchemaSqlPreviewResponse): string[] {
+    const maybe = response as SchemaSqlPreviewResponse & { warnings?: unknown; health_checks?: unknown };
     const warnings = Array.isArray(maybe.warnings) ? maybe.warnings : [];
     const healthChecks = Array.isArray(maybe.health_checks) ? maybe.health_checks : [];
     return [...warnings, ...healthChecks]
@@ -414,7 +408,7 @@
       .filter(Boolean);
   }
 
-  function hasOperationDetails(response: SqlPreviewResponse): boolean {
+  function hasOperationDetails(response: SchemaSqlPreviewResponse): boolean {
     return (
       responseWarnings(response).length > 0 ||
       (response.extensions_required?.length ?? 0) > 0 ||
@@ -429,7 +423,7 @@
     successLabel: string,
     resultLabel: string,
     mode: SchemaMutationMode,
-    response: SqlPreviewResponse
+    response: SchemaSqlPreviewResponse
   ) {
     if (mode === "migration" || hasOperationDetails(response)) {
       showSqlPreview(response, resultLabel);
@@ -439,7 +433,7 @@
   }
 
   function showSqlPreview(
-    res: SqlPreviewResponse,
+    res: SchemaSqlPreviewResponse,
     label: string,
     onApply?: () => Promise<void>,
     onSaveMigration?: (migrationLabel: string | null) => Promise<void>
@@ -542,9 +536,9 @@
     foreign_key_column: "id",
   });
   let colForm = $state<ColForm>(defaultColForm());
-  let editColOriginal = $state<SchemaColumn | null>(null);
+  let editColOriginal = $state<SchemaColumnDefinition | null>(null);
 
-  function openColEdit(col: SchemaColumn) {
+  function openColEdit(col: SchemaColumnDefinition) {
     if (isReadOnly) return;
     expandedCol = col.name;
     addingColumn = false;
@@ -552,11 +546,11 @@
     colForm = {
       name: col.name,
       data_type: col.data_type,
-      nullable: col.nullable,
+      nullable: col.nullable ?? true,
       default: col.default ?? "",
       comment: col.comment ?? "",
       vector_dimensions: "",
-      primary_key: col.is_primary_key,
+      primary_key: col.primary_key ?? false,
       unique: false,
       simple_check: false,
       check_operator: ">",
@@ -594,15 +588,7 @@
             nullable: colForm.nullable,
             default: colForm.default || null,
             comment: colForm.comment || null,
-            vector_dimensions: colForm.vector_dimensions ? Number(colForm.vector_dimensions) : null,
             primary_key: colForm.primary_key || undefined,
-            unique: colForm.unique || undefined,
-            check: colForm.simple_check
-              ? { operator: colForm.check_operator, value: colForm.check_value || undefined }
-              : null,
-            references: colForm.foreign_key_table
-              ? `${colForm.foreign_key_table}(${colForm.foreign_key_column || "id"})`
-              : null,
           },
           ...mutationOptions(mode, migrationLabel),
         });
@@ -619,6 +605,7 @@
           );
           return;
         }
+        await saveColumnShortcuts(colForm.name, mode, migrationLabel, null);
         completeMutation("Column added", "Add column", mode, res.data);
         closeColEdit();
         if (mode === "apply") onrefresh();
@@ -652,7 +639,7 @@
         }
         const commentChanged = colForm.comment !== (editColOriginal.comment ?? "");
         if (commentChanged) {
-          const commentRes = await api.engine.schema.setColumnComment(
+          const commentRes = await api.engine.schema.commentColumn(
             connId,
             tableName,
             editColOriginal.name,
@@ -676,18 +663,20 @@
   async function saveColumnShortcuts(
     columnName: string,
     mode: SchemaMutationMode,
-    migrationLabel?: string | null
+    migrationLabel?: string | null,
+    original: SchemaColumnDefinition | null = editColOriginal
   ) {
-    if (colForm.primary_key && !editColOriginal?.is_primary_key) {
-      await api.engine.schema.addPrimaryKey(connId, {
-        table: tableName,
-        name: `${tableName}_${columnName}_pk`,
-        columns: [columnName],
-        ...mutationOptions(mode, migrationLabel),
-      });
+    // NOTE: there is no primary-key creation endpoint on SchemaApi/TablesApi today — marking a
+    // column as primary key via this form is not yet wired to a real backend call. Surfacing this
+    // honestly (rather than silently no-op or guessing an endpoint) until backend adds one.
+    if (colForm.primary_key && !original?.primary_key) {
+      toast.warning(
+        "Primary key not set",
+        "Primary key creation isn't supported by the backend API yet."
+      );
     }
     if (colForm.unique) {
-      await api.engine.schema.addUniqueConstraint(connId, {
+      await api.engine.schema.createUniqueConstraint(connId, {
         table: tableName,
         name: `${tableName}_${columnName}_key`,
         columns: [columnName],
@@ -695,16 +684,15 @@
       });
     }
     if (colForm.simple_check) {
-      await api.engine.schema.addCheckConstraint(connId, {
+      await api.engine.schema.createCheckConstraint(connId, {
         table: tableName,
         name: `${tableName}_${columnName}_check`,
-        column_name: columnName,
-        constraint: { operator: colForm.check_operator, value: colForm.check_value || undefined },
+        expression: `${columnName} ${colForm.check_operator} ${colForm.check_value}`,
         ...mutationOptions(mode, migrationLabel),
       });
     }
     if (colForm.foreign_key_table) {
-      await api.engine.schema.addForeignKey(connId, {
+      await api.engine.schema.createForeignKey(connId, {
         table: tableName,
         name: `${tableName}_${columnName}_fkey`,
         columns: [columnName],
@@ -818,6 +806,11 @@
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+      const vectorOptions: Record<string, number> = {};
+      if (idxForm.vector_lists) vectorOptions.lists = Number(idxForm.vector_lists);
+      if (idxForm.vector_m) vectorOptions.m = Number(idxForm.vector_m);
+      if (idxForm.vector_ef_construction)
+        vectorOptions.ef_construction = Number(idxForm.vector_ef_construction);
       const res = await api.engine.schema.createIndex(connId, {
         table_name: tableName,
         index: {
@@ -826,11 +819,7 @@
           unique: idxForm.unique,
           method: idxForm.method,
           predicate: idxForm.predicate || null,
-          vector_lists: idxForm.vector_lists ? Number(idxForm.vector_lists) : null,
-          vector_m: idxForm.vector_m ? Number(idxForm.vector_m) : null,
-          vector_ef_construction: idxForm.vector_ef_construction
-            ? Number(idxForm.vector_ef_construction)
-            : null,
+          with_options: Object.keys(vectorOptions).length ? vectorOptions : undefined,
         },
         concurrently: selectedIndexSupportsConcurrentBuild() ? idxForm.concurrently : undefined,
         ...mutationOptions(mode, migrationLabel),
@@ -943,25 +932,24 @@
     try {
       let res;
       if (addingConstraint === "primary_key") {
-        res = await api.engine.schema.addPrimaryKey(connId, {
-          table: tableName,
-          name: constraintForm.name || null,
-          columns: splitColumns(constraintForm.columns),
-          ...mutationOptions(mode, migrationLabel),
-        });
+        // No primary-key creation endpoint exists on SchemaApi/TablesApi today.
+        toast.warning(
+          "Not supported yet",
+          "Primary key creation isn't supported by the backend API yet."
+        );
+        return;
       } else if (addingConstraint === "unique") {
-        res = await api.engine.schema.addUniqueConstraint(connId, {
+        res = await api.engine.schema.createUniqueConstraint(connId, {
           table: tableName,
           name: constraintForm.name,
           columns: splitColumns(constraintForm.columns),
           ...mutationOptions(mode, migrationLabel),
         });
       } else {
-        res = await api.engine.schema.addCheckConstraint(connId, {
+        res = await api.engine.schema.createCheckConstraint(connId, {
           table: tableName,
           name: constraintForm.name,
-          column_name: constraintForm.column,
-          constraint: { operator: constraintForm.operator, value: constraintForm.value },
+          expression: `${constraintForm.column} ${constraintForm.operator} ${constraintForm.value}`,
           ...mutationOptions(mode, migrationLabel),
         });
       }
@@ -993,7 +981,7 @@
     confirmTokenValue?: string | null
   ) {
     const res = await api.engine.schema.dropConstraint(connId, name, {
-      table: tableName,
+      table_name: tableName,
       confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
       confirm_token: confirmTokenValue ?? undefined,
       ...mutationOptions(mode, migrationLabel),
@@ -1069,17 +1057,17 @@
     };
   }
 
-  function openEditFk(fk: SchemaForeignKey) {
+  function openEditFk(fk: SchemaForeignKeyDefinition) {
     if (isReadOnly) return;
     addingFk = true;
     editingFk = fk.name;
     fkForm = {
       name: fk.name,
       columns: fk.columns.join(", "),
-      ref_table: fk.referred_table,
-      ref_columns: fk.referred_columns.join(", "),
-      on_delete: fk.on_delete as ForeignKeyAction,
-      on_update: fk.on_update as ForeignKeyAction,
+      ref_table: fk.ref_table,
+      ref_columns: fk.ref_columns.join(", "),
+      on_delete: (fk.on_delete ?? "NO ACTION") as ForeignKeyAction,
+      on_update: (fk.on_update ?? "NO ACTION") as ForeignKeyAction,
     };
   }
 
@@ -1093,7 +1081,7 @@
             on_update: fkForm.on_update,
             ...mutationOptions(mode, migrationLabel),
           })
-        : await api.engine.schema.addForeignKey(connId, {
+        : await api.engine.schema.createForeignKey(connId, {
             table: tableName,
             name: fkForm.name,
             columns: fkForm.columns
@@ -1159,8 +1147,8 @@
   // POLICIES
   // ══════════════════════════════════════════════
   let policiesData = $state<{
-    rls: { enabled: boolean; forced: boolean };
-    policies: SchemaPolicy[];
+    rls: boolean;
+    policies: SchemaPolicyDetail[];
   } | null>(null);
   let loadingPolicies = $state(false);
   let policiesLoaded = $state(false);
@@ -1211,19 +1199,20 @@
     };
   }
 
-  function operandToBackend(node: AstNode): BackendOperand | null {
+  function operandToBackend(node: AstNode): SchemaPolicyExpression | null {
     if (node.kind !== "operand") return null;
-    if (node.operandKind === "column") return { kind: "column", column: node.column ?? "" };
+    if (node.operandKind === "column") return { kind: "column", value: node.column ?? "" };
     if (node.operandKind === "literal") return { kind: "literal", value: node.value ?? "" };
     if (node.operandKind === "auth_uid") return { kind: "auth_uid" };
     if (node.operandKind === "current_user") return { kind: "current_user" };
     if (node.operandKind === "current_role") return { kind: "current_role" };
     if (node.operandKind === "auth_jwt_claim")
-      return { kind: "auth_jwt_claim", claim: node.claim ?? "" };
+      return { kind: "auth_jwt_claim", value: node.claim ?? "" };
     return null;
   }
 
-  // Converts our UI AstNode into the SchemaPolicyExpression shape the backend expects
+  // Converts our UI AstNode into the flat SchemaPolicyExpression shape the backend expects
+  // (kind, value?, operator?, operands?, left?, right? — no dedicated column/claim/expression fields)
   function astToBackend(node: AstNode): SchemaPolicyExpression | null {
     if (!node) return null;
     if (node.kind === "operand") {
@@ -1231,30 +1220,54 @@
     }
     if (node.kind === "unary" && node.operator === "NOT" && node.expression) {
       const expression = astToBackend(node.expression);
-      return expression ? { operator: "NOT", expression } : null;
+      return expression ? { kind: "unary", operator: "NOT", operands: [expression] } : null;
     }
     if (node.kind === "binary" && node.operator && node.left) {
       const left = astToBackend(node.left);
       if (!left) return null;
       if (node.operator === "IS NULL" || node.operator === "IS NOT NULL") {
-        return { operator: node.operator, left };
+        return { kind: "binary", operator: node.operator, left };
       }
       if (node.operator === "IN" && Array.isArray(node.right)) {
-        const right = node.right
+        const operands = node.right
           .map((child) => operandToBackend(child))
-          .filter((child): child is BackendOperand => child !== null);
-        return { operator: "IN", left, right };
+          .filter((child): child is SchemaPolicyExpression => child !== null);
+        return { kind: "binary", operator: "IN", left, operands };
       }
       const rightNode = Array.isArray(node.right) ? null : node.right;
       const right = rightNode ? astToBackend(rightNode) : null;
       if (!right) return null;
       return {
+        kind: "binary",
         operator: node.operator as Exclude<ExprOperator, "NOT" | "IS NULL" | "IS NOT NULL" | "IN">,
         left,
         right,
       };
     }
     return null;
+  }
+
+  // Renders a policy expression tree (from the database) as a plain-text SQL-ish string,
+  // used only to seed the raw-text form field before initAstFromForm() tries to re-derive an AST.
+  function policyExpressionToText(expr: SchemaPolicyExpression | null | undefined): string {
+    if (!expr) return "";
+    if (expr.kind === "column") return String(expr.value ?? "");
+    if (expr.kind === "literal") return JSON.stringify(expr.value ?? null);
+    if (expr.kind === "auth_uid") return "auth.uid()";
+    if (expr.kind === "current_user") return "current_user";
+    if (expr.kind === "current_role") return "current_role";
+    if (expr.kind === "auth_jwt_claim") return `auth.jwt_claim(${JSON.stringify(expr.value ?? "")})`;
+    if (expr.operator === "NOT" && expr.operands?.length)
+      return `NOT (${policyExpressionToText(expr.operands[0])})`;
+    if (expr.operator === "IN" && expr.left)
+      return `${policyExpressionToText(expr.left)} IN (${(expr.operands ?? [])
+        .map((o) => policyExpressionToText(o))
+        .join(", ")})`;
+    if (expr.operator && expr.left)
+      return `${policyExpressionToText(expr.left)} ${expr.operator}${
+        expr.right ? ` ${policyExpressionToText(expr.right)}` : ""
+      }`;
+    return "";
   }
 
   // Depth guard — reads from policyCapabilities if available, default 5
@@ -1363,7 +1376,7 @@
     if (policiesLoaded) return;
     loadingPolicies = true;
     try {
-      const res = await api.engine.schema.listPolicies(connId, tableName);
+      const res = await api.engine.schema.policies(connId, tableName);
       if (res.ok) {
         policiesData = { rls: res.data.rls, policies: res.data.policies };
         policiesLoaded = true;
@@ -1481,17 +1494,17 @@
     expandedPolicy = null;
   }
 
-  function openEditPolicy(p: SchemaPolicy) {
-    if (isReadOnly || !p.editable_visual) return;
+  function openEditPolicy(p: SchemaPolicyDetail) {
+    if (isReadOnly) return;
     expandedPolicy = p.name;
     addingPolicy = false;
     policyForm = {
       name: p.name,
-      command: p.command,
-      mode: p.permissive,
-      roles: p.roles.join(", "),
-      using: p.using ?? "",
-      with_check: p.with_check ?? "",
+      command: p.command as SchemaPolicyCommand,
+      mode: p.permissive === false ? "RESTRICTIVE" : "PERMISSIVE",
+      roles: (p.roles ?? []).join(", "),
+      using: policyExpressionToText(p.using),
+      with_check: policyExpressionToText(p.with_check),
     };
     initAstFromForm();
   }
@@ -1620,7 +1633,8 @@
   let newTableName = $state("");
   let savingRename = $state(false);
   let droppingTable = $state(false);
-  let tableComment = $derived(details?.comment ?? "");
+  // SchemaTableDetail doesn't return the current comment (no getter for it), so this starts blank.
+  let tableComment = $state("");
   let savingComment = $state(false);
 
   async function exportTableSchema() {
@@ -1648,7 +1662,7 @@
   ) {
     savingComment = true;
     try {
-      const res = await api.engine.schema.setTableComment(connId, tableName, {
+      const res = await api.engine.schema.commentTable(connId, tableName, {
         comment: tableComment || null,
         ...mutationOptions(mode, migrationLabel),
       });
@@ -1755,20 +1769,18 @@
   const showWithCheck = $derived(["INSERT", "UPDATE", "ALL"].includes(policyForm.command));
 
   // ── derived stats ──
-  const rlsEnabled = $derived(policiesData?.rls.enabled ?? details?.rls?.enabled ?? false);
-  const rlsForced = $derived(policiesData?.rls.forced ?? details?.rls?.forced ?? false);
+  const rlsEnabled = $derived(policiesData?.rls ?? details?.rls ?? false);
+  // Force-RLS status is not returned by any backend endpoint today (schema.table()/schema.policies()
+  // both report `rls` as a plain boolean) — not knowable, so we don't claim a value either way.
+  const rlsForced: boolean | null = null;
   const overviewPolicies = $derived(policiesData?.policies ?? details?.policies ?? []);
   const policyCount = $derived(overviewPolicies.length);
-  const databaseManagedPolicyCount = $derived(
-    overviewPolicies.filter((policy) => policy.source !== "visual_editor").length
-  );
-  const visuallyEditablePolicyCount = $derived(
-    overviewPolicies.filter((policy) => policy.editable_visual).length
+  const primaryKeyColumns = $derived(
+    (details?.columns ?? []).filter((c) => c.primary_key).map((c) => c.name)
   );
   const primaryKeySummary = $derived(
-    details?.primary_key.length ? details.primary_key.join(", ") : "No primary key"
+    primaryKeyColumns.length ? primaryKeyColumns.join(", ") : "No primary key"
   );
-  const tableCommentSummary = $derived(details?.comment?.trim() || "No comment");
 </script>
 
 {#if loading}
@@ -1990,30 +2002,11 @@
         >
           <div class="section-head section-head--static">
             <span class="section-head__title">Overview</span>
-            <span class="section-head__meta">{details.kind} · {details.schema}</span>
           </div>
           <div class="overview-grid">
             <div class="stat-card">
-              <span class="stat-card__val stat-card__val--sm mono">{details.schema}</span>
-              <span class="stat-card__label">schema name</span>
-            </div>
-            <div class="stat-card">
               <span class="stat-card__val stat-card__val--sm mono">{details.name}</span>
               <span class="stat-card__label">table name</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__val stat-card__val--sm"
-                >{details.kind.replaceAll("_", " ")}</span
-              >
-              <span class="stat-card__label">table kind</span>
-            </div>
-            <div class="stat-card stat-card--wide">
-              <span class="stat-card__val stat-card__val--sm">{tableCommentSummary}</span>
-              <span class="stat-card__label">table comment</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__val">{details.row_count_estimate.toLocaleString()}</span>
-              <span class="stat-card__label">row estimate</span>
             </div>
             <div class="stat-card">
               <span class="stat-card__val">{details.columns.length}</span>
@@ -2028,7 +2021,7 @@
               <span class="stat-card__label">foreign key count</span>
             </div>
             <div class="stat-card">
-              <span class="stat-card__val">{details.unique_constraints.length}</span>
+              <span class="stat-card__val">{(details.unique_constraints ?? []).length}</span>
               <span class="stat-card__label">unique constraints</span>
             </div>
             <div class="stat-card">
@@ -2043,21 +2036,13 @@
               <span class="stat-card__val">{rlsEnabled ? "Enabled" : "Disabled"}</span>
               <span class="stat-card__label">RLS status</span>
             </div>
-            <div class="stat-card stat-card--rls" class:stat-card--rls-on={rlsForced}>
-              <span class="stat-card__val">{rlsForced ? "Enabled" : "Disabled"}</span>
+            <div class="stat-card stat-card--placeholder">
+              <span class="stat-card__val stat-card__val--sm">Not returned by backend</span>
               <span class="stat-card__label">force RLS status</span>
             </div>
             <div class="stat-card">
               <span class="stat-card__val">{policyCount}</span>
               <span class="stat-card__label">policy count</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__val">{databaseManagedPolicyCount}</span>
-              <span class="stat-card__label">database-managed policies</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__val">{visuallyEditablePolicyCount}</span>
-              <span class="stat-card__label">visually editable policies</span>
             </div>
             <div class="stat-card stat-card--placeholder">
               <span class="stat-card__val stat-card__val--sm">Awaiting backend</span>
@@ -2137,7 +2122,7 @@
                   </span>
                   <span class="entity-row__name mono">{col.name}</span>
                   <span class="entity-row__type">{col.data_type}</span>
-                  {#if col.is_primary_key}<span class="entity-tag entity-tag--pk">PK</span>{/if}
+                  {#if col.primary_key}<span class="entity-tag entity-tag--pk">PK</span>{/if}
                   {#if !col.nullable}<span class="entity-tag entity-tag--nn">NOT NULL</span>{/if}
                   {#if col.default}<span class="entity-tag entity-tag--default">DEFAULT</span>{/if}
                   {#if col.comment}<span class="entity-tag entity-tag--comment" title={col.comment}
@@ -2178,8 +2163,8 @@
                             class="editor-select"
                             bind:value={colForm.data_type}
                           >
-                            {#each columnTypes as ct (ct.type)}
-                              <option value={ct.type}
+                            {#each columnTypes as ct (ct.pg_type)}
+                              <option value={ct.pg_type}
                                 >{ct.name}{ct.requires_extension
                                   ? ` (${ct.requires_extension})`
                                   : ""}</option
@@ -2248,7 +2233,7 @@
                             <input
                               type="checkbox"
                               bind:checked={colForm.primary_key}
-                              disabled={col.is_primary_key}
+                              disabled={col.primary_key}
                             />
                             Primary key
                           </label>
@@ -2383,8 +2368,8 @@
                         class="editor-select"
                         bind:value={colForm.data_type}
                       >
-                        {#each columnTypes as ct (ct.type)}
-                          <option value={ct.type}
+                        {#each columnTypes as ct (ct.pg_type)}
+                          <option value={ct.pg_type}
                             >{ct.name}{ct.requires_extension
                               ? ` (${ct.requires_extension})`
                               : ""}</option
@@ -2521,10 +2506,10 @@
             <div class="section-head__summary">
               <span class="section-head__title">Constraints</span>
               <span class="section-head__count"
-                >{details.unique_constraints.length +
+                >{(details.unique_constraints ?? []).length +
                   details.check_constraints.length +
                   schemaForeignKeys.length +
-                  (details.primary_key.length ? 1 : 0)}</span
+                  (primaryKeyColumns.length ? 1 : 0)}</span
               >
             </div>
             {#if !isReadOnly}
@@ -2532,6 +2517,8 @@
                 <button
                   class="section-head__add"
                   type="button"
+                  disabled
+                  title="Primary key creation isn't supported by the backend API yet."
                   onclick={() => openAddConstraint("primary_key")}>+ Primary key</button
                 >
                 <button
@@ -2548,16 +2535,16 @@
             {/if}
           </div>
           <div class="entity-list">
-            {#if details.primary_key.length}
+            {#if primaryKeyColumns.length}
               <div class="entity-row">
                 <div class="entity-row__main entity-row__main--static">
                   <span class="entity-tag entity-tag--pk">PK</span>
-                  <span class="entity-row__name mono">{details.primary_key.join(", ")}</span>
+                  <span class="entity-row__name mono">{primaryKeyColumns.join(", ")}</span>
                   <span class="entity-row__type">PRIMARY KEY</span>
                 </div>
               </div>
             {/if}
-            {#each details.unique_constraints as uc (uc.name)}
+            {#each details.unique_constraints ?? [] as uc (uc.name)}
               <div class="entity-row">
                 <div class="entity-row__main">
                   <span class="entity-tag entity-tag--unique">UNIQUE</span>
@@ -2631,11 +2618,11 @@
                   <span class="entity-tag">FK</span>
                   <span class="entity-row__name mono">{fk.name}</span>
                   <span class="entity-row__type mono"
-                    >{fk.columns.join(", ")} → {fk.referred_schema}.{fk.referred_table}({fk.referred_columns.join(
+                    >{fk.columns.join(", ")} → {fk.ref_schema ?? "public"}.{fk.ref_table}({fk.ref_columns.join(
                       ", "
                     )})</span
                   >
-                  <a class="btn btn--ghost btn--sm" href={canonicalTableHref(fk.referred_table)}
+                  <a class="btn btn--ghost btn--sm" href={canonicalTableHref(fk.ref_table)}
                     >Open referenced table</a
                   >
                 </div>
@@ -2763,7 +2750,7 @@
               </div>
             {/if}
 
-            {#if !details.unique_constraints.length && !details.check_constraints.length && !addingConstraint}
+            {#if !(details.unique_constraints ?? []).length && !details.check_constraints.length && !addingConstraint}
               <div class="empty-section">No constraints defined</div>
             {/if}
           </div>
@@ -2824,7 +2811,7 @@
                   <span class="entity-row__name mono">{idx.name}</span>
                   <span class="entity-row__type mono">{idx.columns.join(", ")}</span>
                   {#if idx.unique}<span class="entity-tag entity-tag--unique">UNIQUE</span>{/if}
-                  <span class="entity-tag">{idx.method.toUpperCase()}</span>
+                  <span class="entity-tag">{(idx.method ?? "btree").toUpperCase()}</span>
                   {#if idx.partial}<span
                       class="entity-tag entity-tag--check"
                       title={idx.predicate ?? ""}>PARTIAL</span
@@ -2906,8 +2893,8 @@
                         class="editor-select"
                         bind:value={idxForm.method}
                       >
-                        {#each indexMethods as m (m.method)}<option value={m.method}
-                            >{m.method.toUpperCase()}{m.requires_extension
+                        {#each indexMethods as m (m.name)}<option value={m.name}
+                            >{m.name.toUpperCase()}{m.requires_extension
                               ? ` (${m.requires_extension})`
                               : ""}</option
                           >{/each}
@@ -3088,8 +3075,8 @@
                   <span class="entity-row__type">
                     <span class="mono">{fk.columns.join(", ")}</span>
                     <span class="fk-arrow">→</span>
-                    <a href={canonicalTableHref(fk.referred_table)} class="fk-ref mono">
-                      {fk.referred_schema}.{fk.referred_table}({fk.referred_columns.join(", ")})
+                    <a href={canonicalTableHref(fk.ref_table)} class="fk-ref mono">
+                      {fk.ref_schema ?? "public"}.{fk.ref_table}({fk.ref_columns.join(", ")})
                     </a>
                   </span>
                   <span class="entity-tag">ON DELETE {fk.on_delete}</span>
@@ -3264,8 +3251,8 @@
               <span class="rls-badge" class:rls-badge--on={rlsEnabled}
                 >RLS {rlsEnabled ? "ON" : "OFF"}</span
               >
-              {#if rlsEnabled}<span class="rls-badge" class:rls-badge--on={rlsForced}
-                  >FORCE {rlsForced ? "ON" : "OFF"}</span
+              {#if rlsEnabled}<span class="rls-badge" title="Force RLS status is not returned by the backend"
+                  >FORCE unknown</span
                 >{/if}
             </div>
             {#if !isReadOnly}
@@ -3327,24 +3314,36 @@
                 </div>
                 {#if rlsEnabled}
                   <div class="rls-control-item">
-                    <span class="rls-control-label">Force RLS (applies to table owner)</span>
+                    <span class="rls-control-label"
+                      >Force RLS (applies to table owner) — current status not returned by the
+                      backend</span
+                    >
                     <div class="rls-operation-actions">
                       <button
                         class="btn btn--ghost btn--sm"
-                        onclick={() => toggleForceRls(!rlsForced, "preview")}>Preview SQL</button
+                        onclick={() => toggleForceRls(true, "preview")}>Preview SQL (force on)</button
                       >
                       <button
                         class="btn btn--primary btn--sm"
-                        onclick={() => requestToggleForceRls(!rlsForced)}
+                        onclick={() => requestToggleForceRls(true)}
                         type="button"
-                        aria-label={rlsForced
-                          ? "Apply now: disable force row level security"
-                          : "Apply now: enable force row level security"}
-                        title={rlsForced
-                          ? "Apply now: disable force row level security"
-                          : "Apply now: enable force row level security"}
+                        aria-label="Apply now: force row level security"
+                        title="Apply now: force row level security"
                       >
-                        Apply now
+                        Force on
+                      </button>
+                      <button
+                        class="btn btn--ghost btn--sm"
+                        onclick={() => toggleForceRls(false, "preview")}>Preview SQL (force off)</button
+                      >
+                      <button
+                        class="btn btn--secondary btn--sm"
+                        onclick={() => requestToggleForceRls(false)}
+                        type="button"
+                        aria-label="Apply now: disable force row level security"
+                        title="Apply now: disable force row level security"
+                      >
+                        Force off
                       </button>
                       <input
                         class="editor-input editor-input--migration-label"
@@ -3356,8 +3355,8 @@
                       <button
                         class="btn btn--ghost btn--sm"
                         onclick={() =>
-                          toggleForceRls(!rlsForced, "migration", schemaInlineMigrationLabel)}
-                        >Save as migration</button
+                          toggleForceRls(true, "migration", schemaInlineMigrationLabel)}
+                        >Save force-on as migration</button
                       >
                     </div>
                   </div>
@@ -3427,10 +3426,7 @@
                     <div class="entity-row" class:entity-row--expanded={isExpanded}>
                       <button
                         class="entity-row__main"
-                        disabled={!policy.editable_visual}
-                        title={policy.editable_visual
-                          ? "Edit visual policy"
-                          : "Database-managed/non-visual policy is view-only"}
+                        title="Edit policy"
                         onclick={() => (isExpanded ? closeAddPolicy() : openEditPolicy(policy))}
                       >
                         <span class="entity-row__icon">
@@ -3454,26 +3450,14 @@
                         <span class="entity-row__name mono">{policy.name}</span>
                         <span class="entity-tag">{policy.command}</span>
                         <span
-                          class="entity-tag entity-tag--{policy.permissive === 'PERMISSIVE'
-                            ? 'default'
-                            : 'check'}">{policy.permissive}</span
+                          class="entity-tag entity-tag--{policy.permissive === false
+                            ? 'check'
+                            : 'default'}"
+                          >{policy.permissive === false ? "RESTRICTIVE" : "PERMISSIVE"}</span
                         >
-                        <span class="entity-row__type">{policy.roles.join(", ")}</span>
-                        <span class="entity-tag"
-                          >{policy.source === "visual_editor"
-                            ? "visual editor"
-                            : "database-managed"}</span
-                        >
-                        <span class="entity-tag"
-                          >{policy.editable_visual ? "editable_visual" : "view-only"}</span
-                        >
-                        {#if policy.metadata_sql_hash}<span
-                            class="entity-tag mono"
-                            title="Metadata SQL hash">{policy.metadata_sql_hash}</span
-                          >{/if}
-                        {#if policy.metadata_updated_at}<span
-                            class="entity-tag"
-                            title="Metadata updated at">{policy.metadata_updated_at}</span
+                        <span class="entity-row__type">{(policy.roles ?? []).join(", ")}</span>
+                        {#if policy.definition}<span class="entity-tag mono" title="Database definition"
+                            >{policy.definition}</span
                           >{/if}
                         <span class="entity-row__chevron" class:rotated={isExpanded}>
                           <svg width="10" height="10" viewBox="0 0 10 10" fill="none"

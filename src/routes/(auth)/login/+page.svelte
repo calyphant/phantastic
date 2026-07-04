@@ -60,7 +60,7 @@
         return;
       }
 
-      persistAuthTokens(result.data, { remember: rememberMe });
+      persistAuthTokens(result.data, { remember: rememberMe, accessScope: "account" });
       toast.success("Welcome back!", "Logging you in…");
       await goto(redirectTo, { invalidateAll: true });
     } catch {

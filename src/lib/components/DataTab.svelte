@@ -4,9 +4,10 @@
   import { SvelteSet } from "svelte/reactivity";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { TableFilterOperator, RowLockHolder } from "$lib/api";
+  import type { TableFilterOperator, TableRowLockHolder, TableRow, TableCellValue } from "$lib/api";
 
   interface Props {
     connId: string;
@@ -17,10 +18,10 @@
 
   let { connId, tableName, slug, isReadOnly }: Props = $props();
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
   // ── Row data ──
-  type Row = Record<string, unknown>;
+  type Row = TableRow;
 
   let rows = $state<Row[]>([]);
   let columns = $state<string[]>([]);
@@ -79,10 +80,12 @@
   let selected = new SvelteSet<string>();
   let bulkDeleting = $state(false);
   let confirmBulkDelete = $state(false);
-  let bulkDeletePreview = $state<{ would_delete: number; sample_pks: string[] } | null>(null);
+  let bulkDeletePreview = $state<{ would_delete: number; sample_pks: TableCellValue[] } | null>(
+    null
+  );
 
   // ── Row locks from other users ──
-  let activeLocks = $state<Record<string, RowLockHolder>>({});
+  let activeLocks = $state<Record<string, TableRowLockHolder>>({});
 
   // ── Undo ──
   let lastUndoTarget = $state<{ pk: string; label: string } | null>(null);
@@ -143,7 +146,7 @@
 
   async function loadPk() {
     try {
-      const r = await api.engine.tables.primaryKey(connId, tableName);
+      const r = await api.engine.tables.getPrimaryKey(connId, tableName);
       if (r.ok) pkColumn = r.data.pk_column;
     } catch { /* silent */ }
   }
@@ -274,7 +277,7 @@
     if (!pk || !pkColumn) { toast.warning("No primary key — can't edit this row."); return; }
     const lockResult = await api.engine.tables.claimLock(connId, tableName, pk);
     if (!lockResult.ok) { showScopedError(lockResult.meta.status, "Couldn't claim edit lock.", lockResult.error.error ?? ""); return; }
-    if (lockResult.data.conflict) { toast.error(`Being edited by ${lockResult.data.holder.user_email}`, "Try again in a moment."); return; }
+    if (lockResult.data.conflict) { toast.error(`Being edited by ${lockResult.data.holder?.user_email ?? "another user"}`, "Try again in a moment."); return; }
     editingRow = { ...row }; editingPk = pk; editForm = { ...row };
     lockRenewTimer = setInterval(async () => { if (editingPk) await api.engine.tables.renewLock(connId, tableName, editingPk); }, 15_000);
   }
@@ -308,7 +311,7 @@
   async function insertRow() {
     insertingRow = true;
     try {
-      const result = await api.engine.tables.insertRow(connId, tableName, insertForm);
+      const result = await api.engine.tables.insertRow(connId, tableName, { data: insertForm });
       if (result.ok) { toast.success("Row added"); showInsert = false; insertForm = {}; await loadRows(true); }
       else showScopedError(result.meta.status, "Insert failed", result.error.error ?? "");
     } catch { toast.error("Network error"); }
@@ -335,7 +338,7 @@
 
   async function previewBulkDelete() {
     if (!pkColumn || selected.size === 0) return;
-    const r = await api.engine.tables.bulkDelete(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: false });
+    const r = await api.engine.tables.bulkDeleteRows(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: false });
     if (r.ok && "would_delete" in r.data) { bulkDeletePreview = { would_delete: r.data.would_delete, sample_pks: r.data.sample_pks }; confirmBulkDelete = true; }
     else showScopedError(r.meta.status, "Couldn't preview delete");
   }
@@ -344,7 +347,7 @@
     if (!pkColumn) return;
     bulkDeleting = true;
     try {
-      const r = await api.engine.tables.bulkDelete(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: true });
+      const r = await api.engine.tables.bulkDeleteRows(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: true });
       if (r.ok && "deleted" in r.data) {
         toast.success(`Deleted ${r.data.deleted} rows`);
         selected.clear(); confirmBulkDelete = false; bulkDeletePreview = null;
