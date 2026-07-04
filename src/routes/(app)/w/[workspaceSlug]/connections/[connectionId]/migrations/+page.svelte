@@ -1,7 +1,6 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
@@ -26,7 +25,6 @@
     RISK_LABELS,
     GENERATED_BY_LABELS,
     type ApplyRecovery,
-    type MigrationDisplayState,
   } from "./shared";
 
   const api = createCalyphantApi({
@@ -119,17 +117,18 @@
   });
 
   // ─── Load ─────────────────────────────────────────────────────────────
-  async function load() {
-    loading = true;
+  async function load({ showSpinner = true }: { showSpinner?: boolean } = {}) {
+    if (showSpinner) loading = true;
     try {
+      const loadedCount = Math.max(migrations.length, PAGE_SIZE);
       const [mRes, cRes, sRes] = await Promise.all([
-        api.engine.migrations.list(connId, { limit: PAGE_SIZE, offset: 0 }),
+        api.engine.migrations.list(connId, { limit: loadedCount, offset: 0 }),
         api.engine.migrations.conflicts(connId),
         api.engine.migrations.applyStatus(connId),
       ]);
       if (mRes.ok) {
         migrations = mRes.data;
-        hasMore = mRes.data.length === PAGE_SIZE;
+        hasMore = mRes.data.length === loadedCount;
       } else {
         scopedToast(mRes.meta.status, "Couldn't load migrations", failureMessage(mRes));
       }
@@ -141,7 +140,7 @@
     } catch {
       toast.error("Network error");
     } finally {
-      loading = false;
+      if (showSpinner) loading = false;
     }
   }
 
@@ -175,7 +174,7 @@
     if (pollTimer) return;
     pollTimer = setInterval(async () => {
       await refreshApplyStatus();
-      if (!applyStatus?.applying) await load();
+      if (!applyStatus?.applying) await load({ showSpinner: false });
     }, 5000);
   }
 
@@ -383,7 +382,7 @@
           New migration
         </button>
       {/if}
-      <button class="btn btn--ghost btn--icon" onclick={load} disabled={loading} aria-label="Refresh">
+      <button class="btn btn--ghost btn--icon" onclick={() => load()} disabled={loading} aria-label="Refresh">
         <svg width="15" height="15" viewBox="0 0 15 15" fill="none" class:spinning={loading}>
           <path d="M13 7.5A5.5 5.5 0 1 1 7.5 2M13 2v4H9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>

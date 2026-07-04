@@ -2,13 +2,14 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type {
     ApplyMigrationRequest,
+    MigrationApplyStatusResponse,
     MigrationConflictDiffResponse,
     MigrationConflictStrategy,
     MigrationEventResponse,
@@ -19,6 +20,7 @@
   } from "$lib/api";
   import {
     displayState,
+    fmtDate,
     fmtDateLong,
     fmtVersion,
     classifyApplyFailure,
@@ -59,6 +61,9 @@
   let deleting = $state(false);
   let confirmDelete = $state(false);
 
+  let applyStatus = $state<MigrationApplyStatusResponse | null>(null);
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+
   type SqlTab = "up" | "down";
   let sqlTab = $state<SqlTab>("up");
   let copied = $state<SqlTab | null>(null);
@@ -94,6 +99,7 @@
   let splitAssignments = $state<number[]>([]);
 
   const migState = $derived(migration ? displayState(migration) : null);
+  const applyLocked = $derived(applyStatus?.applying === true);
   const canApply = $derived(!!migration && !isReadOnly && !migration.applied && migration.syntax_valid !== false && !migration.has_conflict);
   const canRollback = $derived(!!migration?.applied && !!migration?.down_sql && !isReadOnly);
   const canDelete = $derived(!!migration && !migration.applied && !isReadOnly);
@@ -111,11 +117,42 @@
   // ─── Load ─────────────────────────────────────────────────────────────
   async function load() {
     loading = true;
-    const r = await api.engine.migrations.get(connId, migId);
+    const [r, sRes] = await Promise.all([
+      api.engine.migrations.get(connId, migId),
+      api.engine.migrations.applyStatus(connId),
+    ]);
     if (r.ok) migration = r.data;
     else if (r.meta.status === 404) notFound = true;
     else scopedToast(r.meta.status, "Couldn't load migration", failureMessage(r));
+    if (sRes.ok) {
+      applyStatus = sRes.data;
+      if (sRes.data.applying) ensurePoll();
+    }
     loading = false;
+  }
+
+  async function refreshApplyStatus() {
+    const r = await api.engine.migrations.applyStatus(connId);
+    if (r.ok) {
+      applyStatus = r.data;
+      if (r.data.applying) ensurePoll();
+      else stopPoll();
+    }
+  }
+
+  function ensurePoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(async () => {
+      await refreshApplyStatus();
+      if (!applyStatus?.applying) await load();
+    }, 5000);
+  }
+
+  function stopPoll() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
   }
 
   // ─── Apply with handshake ─────────────────────────────────────────────
@@ -134,6 +171,7 @@
         if (recovery.kind === "blocked") {
           handshake = null;
           toast.error(recovery.title, recovery.message);
+          if (kind === "apply_lock_contention") void refreshApplyStatus();
         } else {
           forceReason = "";
           backupId = "";
@@ -145,6 +183,7 @@
     } finally {
       applying = false;
       handshakeBusy = false;
+      await refreshApplyStatus();
     }
   }
 
@@ -164,16 +203,21 @@
   async function rollback() {
     if (!migration) return;
     rollingBack = true;
-    const r = await api.engine.migrations.rollback(connId, migId);
-    if (r.ok) {
-      toast.success("Rolled back", migration.label);
-      migration = r.data;
-    } else {
-      const kind = api.engine.migrations.classifyFailure(r);
-      toast.error("Rollback failed",
-        kind === "baseline_rollback_forbidden" ? "Baseline migrations can't be rolled back." : failureMessage(r));
+    try {
+      const r = await api.engine.migrations.rollback(connId, migId);
+      if (r.ok) {
+        toast.success("Rolled back", migration.label);
+        migration = r.data;
+      } else {
+        const kind = api.engine.migrations.classifyFailure(r);
+        toast.error("Rollback failed",
+          kind === "baseline_rollback_forbidden" ? "Baseline migrations can't be rolled back." : failureMessage(r));
+        if (kind === "apply_lock_contention") void refreshApplyStatus();
+      }
+    } finally {
+      rollingBack = false;
+      await refreshApplyStatus();
     }
-    rollingBack = false;
   }
 
   async function exportAlembic() {
@@ -327,6 +371,7 @@
   }
 
   onMount(load);
+  onDestroy(stopPoll);
 </script>
 
 <svelte:head>
@@ -360,6 +405,19 @@
     </div>
 
   {:else if migration && migState}
+    <!-- ─── Apply-lock banner ─── -->
+    {#if applyLocked && applyStatus}
+      <div class="banner banner--info" role="status">
+        <span class="spin spin--info"></span>
+        <p>
+          <strong>An apply is in progress</strong>
+          {#if applyStatus.migration_version}— {applyStatus.migration_version}{/if}
+          {#if applyStatus.started_at}(started {fmtDate(applyStatus.started_at)}){/if}.
+          Apply actions are disabled until it finishes.
+        </p>
+      </div>
+    {/if}
+
     <!-- ─── Header ─── -->
     <div class="panel">
       <div class="mig-header__top">
@@ -372,12 +430,12 @@
         </div>
         <div class="mig-actions">
           {#if canApply}
-            <button class="btn btn--apply" onclick={() => apply()} disabled={applying}>
+            <button class="btn btn--apply" onclick={() => apply()} disabled={applying || applyLocked}>
               {#if applying}<span class="spin"></span>Applying…{:else}Apply{/if}
             </button>
           {/if}
           {#if canRollback}
-            <button class="btn btn--warning" onclick={rollback} disabled={rollingBack}>
+            <button class="btn btn--warning" onclick={rollback} disabled={rollingBack || applyLocked}>
               {#if rollingBack}<span class="spin"></span>Rolling back…{:else}Roll back{/if}
             </button>
           {/if}
@@ -772,6 +830,16 @@
   .breadcrumb__sep { opacity: 0.4; }
   .breadcrumb__cur { color: var(--text-secondary); max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* ─── Banners ─── */
+  .banner {
+    display: flex; align-items: flex-start; gap: 0.75rem;
+    padding: 0.875rem 1.125rem; border-radius: 10px; border: 1px solid;
+    font-size: 0.8125rem; line-height: 1.5;
+  }
+  .banner .spin { flex-shrink: 0; margin-top: 1px; }
+  .banner--info { background: color-mix(in oklab, var(--info) 6%, var(--surface)); border-color: var(--info-border); color: var(--text-secondary); }
+  .banner p { margin: 0; }
+
   /* ─── Panels ─── */
   .panel {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl);
@@ -1057,6 +1125,7 @@
     border-radius: 50%; animation: rotate 0.6s linear infinite; flex-shrink: 0;
   }
   .spin--dark { border-color: color-mix(in oklab, var(--text-muted) 30%, transparent); border-top-color: var(--text-secondary); }
+  .spin--info { border-color: color-mix(in oklab, var(--info) 30%, transparent); border-top-color: var(--info); }
   @keyframes rotate { to { transform: rotate(360deg); } }
 
   @media (max-width: 640px) {
