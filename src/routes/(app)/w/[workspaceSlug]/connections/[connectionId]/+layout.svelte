@@ -5,9 +5,11 @@
   import type { Snippet } from "svelte";
   import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
   import RestoredBanner from "$lib/components/ui/RestoredBanner.svelte";
+  import { invalidate } from "$app/navigation";
   import { createCalyphantApi, type ApiResult } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
+  import { connectionStatusColor, connectionStatusLabel } from "./shared";
   import type { LayoutData } from "./$types";
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
@@ -26,6 +28,7 @@
   const privilegeWarnings = $derived(
     conn?.capabilities?.privileges?.privilege_warnings ?? []
   );
+  const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
 
   const currentPath = $derived($page.url.pathname);
 
@@ -99,6 +102,44 @@
     showRestored = true;
   }
 
+  // Baseline polling — while lifecycle_state is baseline_required, poll every 3s
+  // for up to 60s (introspection itself times out server-side at 20s).
+  let baselinePollInterval: ReturnType<typeof setInterval> | null = null;
+  let baselinePollElapsedMs = 0;
+  let baselinePollTimedOut = $state(false);
+
+  function startBaselinePolling() {
+    if (baselinePollInterval || !baselineRequired) return;
+    baselinePollTimedOut = false;
+    baselinePollElapsedMs = 0;
+    baselinePollInterval = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      baselinePollElapsedMs += 3_000;
+      if (baselinePollElapsedMs >= 60_000) {
+        stopBaselinePolling();
+        baselinePollTimedOut = true;
+        return;
+      }
+      const result = await guardedApiCall(() => api.engine.connections.get(connId));
+      if (result?.ok && result.data.lifecycle_state !== "baseline_required") {
+        stopBaselinePolling();
+        await invalidate("app:connection");
+      }
+    }, 3_000);
+  }
+
+  function stopBaselinePolling() {
+    if (baselinePollInterval) {
+      clearInterval(baselinePollInterval);
+      baselinePollInterval = null;
+    }
+  }
+
+  $effect(() => {
+    if (baselineRequired) startBaselinePolling();
+    else stopBaselinePolling();
+  });
+
   onMount(() => {
     startHeartbeat();
   });
@@ -153,6 +194,7 @@
       label: "Migrations",
       icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M2 7.5h11M9 3.5l4 4-4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       writeOnly: true,
+      baselineGated: true,
     },
     {
       segment: "ai",
@@ -180,21 +222,6 @@
     },
   ];
 
-  function statusColor(s: string) {
-    if (s === "active") return "var(--success)";
-    if (s === "sleeping") return "var(--warning)";
-    if (s === "unreachable" || s === "error") return "var(--error)";
-    return "var(--text-muted)";
-  }
-
-  function statusLabel(s: string) {
-    if (s === "active") return "Active";
-    if (s === "sleeping") return "Sleeping";
-    if (s === "unreachable") return "Unreachable";
-    if (s === "error") return "Error";
-    return "Unknown";
-  }
-
   // Mobile nav toggle
   let mobileNavOpen = $state(false);
 </script>
@@ -207,6 +234,28 @@
 
 <NetworkGuard bind:this={guardRef} onRetry={handleRetry} retryLabel="Resume working">
 <div class="conn-shell">
+  <!-- ── Baseline required banner ── -->
+  {#if baselineRequired}
+    <div class="baseline-banner">
+      <div class="baseline-banner__inner">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M7 1.5L12.5 3.7v3.1c0 3.3-2.3 5.9-5.5 6.7-3.2-.8-5.5-3.4-5.5-6.7V3.7L7 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="M7 6v2.5M7 10.5v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+        <p>
+          <strong>Baseline required.</strong>
+          Migrations and schema editing are disabled until baseline schema introspection completes.
+          {#if baselinePollTimedOut}
+            Still pending — this is taking longer than expected.
+          {/if}
+        </p>
+        <a href="/w/{slug}/connections/{connId}/migrations/governance?tab=baseline" class="baseline-banner__link">
+          Manage baseline →
+        </a>
+      </div>
+    </div>
+  {/if}
+
   <!-- ── Read-only banner ── -->
   {#if isReadOnly}
     <div class="ro-banner">
@@ -251,9 +300,9 @@
       <div class="conn-ident">
         <div class="conn-ident__name-row">
           <h1 class="conn-ident__name">{conn?.name ?? "Connection"}</h1>
-          <div class="conn-status-pill" style="--sc: {statusColor(conn?.status ?? '')}">
+          <div class="conn-status-pill" style="--sc: {connectionStatusColor(conn?.status)}">
             <span class="conn-status-dot" class:pulse={conn?.status === 'active'}></span>
-            <span>{statusLabel(conn?.status ?? '')}</span>
+            <span>{connectionStatusLabel(conn?.status)}</span>
           </div>
           {#if isReadOnly}
             <span class="ro-chip">
@@ -295,14 +344,15 @@
     <div class="conn-nav__inner">
       {#each navItems as item (item.segment)}
         {@const active = isActive(item.segment)}
-        {@const dimmed = isReadOnly && item.writeOnly}
+        {@const gatedByBaseline = baselineRequired && item.baselineGated}
+        {@const dimmed = (isReadOnly && item.writeOnly) || gatedByBaseline}
         <a
           href="/w/{slug}/connections/{connId}{item.segment ? `/${item.segment}` : ''}"
           class="conn-nav__item"
           class:conn-nav__item--active={active}
           class:conn-nav__item--dimmed={dimmed}
           onclick={() => (mobileNavOpen = false)}
-          title={dimmed ? `${item.label} — disabled (read-only connection)` : item.label}
+          title={gatedByBaseline ? `${item.label} — disabled (baseline required)` : dimmed ? `${item.label} — disabled (read-only connection)` : item.label}
         >
           <!-- eslint-disable-next-line svelte/no-at-html-tags -->
           {@html item.icon}
@@ -332,6 +382,46 @@
     min-height: 0;
     flex: 1;
   }
+
+  /* ── Baseline required banner ── */
+  .baseline-banner {
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+    border-bottom: 1px solid var(--warning-border);
+    padding: 0.5rem 1.5rem;
+  }
+
+  .baseline-banner__inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    flex-wrap: wrap;
+    color: var(--warning);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .baseline-banner__inner svg { flex-shrink: 0; }
+
+  .baseline-banner__inner p {
+    margin: 0;
+    flex: 1;
+    color: var(--text-secondary);
+  }
+
+  .baseline-banner__inner strong { color: var(--text-primary); }
+
+  .baseline-banner__link {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--brand);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.15s;
+  }
+
+  .baseline-banner__link:hover { color: var(--brand-hover); }
 
   /* ── Read-only banner ── */
   .ro-banner {

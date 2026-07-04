@@ -2,18 +2,19 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
+  import { goto, invalidate } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { Connection } from "$lib/api";
+  import type { ConnectionResponse } from "$lib/api";
+  import { connectionStatusColor, connectionStatusLabel } from "./shared";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as Connection);
+  const conn = $derived($page.data?.connection as ConnectionResponse);
   const slug = $derived($page.data?.workspaceSlug as string);
   const connId = $derived($page.data?.connectionId as string);
 
@@ -79,8 +80,7 @@
       const result = await api.engine.connections.refresh(connId);
       if (result.ok) {
         toast.success("Connection refreshed", "Capabilities and status updated.");
-        // Reload page data
-        window.location.reload();
+        await invalidate("app:connection");
       } else {
         scopedToast(result.meta.status, "Refresh failed", result.error.error ?? "Try again.");
       }
@@ -103,7 +103,7 @@
       if (result.ok) {
         toast.success("Name updated");
         editingName = false;
-        window.location.reload();
+        await invalidate("app:connection");
       } else {
         scopedToast(result.meta.status, "Couldn't save name", result.error.error ?? "Try again.");
       }
@@ -155,13 +155,6 @@
     }
   }
 
-  function statusColor(s: string) {
-    if (s === "active") return "var(--success)";
-    if (s === "sleeping") return "var(--warning)";
-    if (s === "unreachable" || s === "error") return "var(--error)";
-    return "var(--text-muted)";
-  }
-
   function cloudProviderLabel(p: string) {
     const labels: Record<string, string> = {
       neon: "Neon Serverless",
@@ -205,16 +198,13 @@
   <div class="overview-top">
     <div class="overview-top__left">
       <!-- Big status indicator -->
-      <div class="status-hero" style="--sc: {statusColor(conn?.status ?? '')}">
+      <div class="status-hero" style="--sc: {connectionStatusColor(conn?.status)}">
         <div class="status-hero__ring">
           <div class="status-hero__dot" class:pulse-anim={conn?.status === 'active'}></div>
         </div>
         <div class="status-hero__text">
           <span class="status-hero__state">{
-            conn?.status === 'active' ? 'Running' :
-            conn?.status === 'sleeping' ? 'Sleeping' :
-            conn?.status === 'unreachable' ? 'Unreachable' :
-            conn?.status === 'error' ? 'Error' : 'Unknown'
+            conn?.status === 'active' ? 'Running' : connectionStatusLabel(conn?.status)
           }</span>
           <span class="status-hero__sub">Last seen: {conn?.last_connected_at
             ? new Date(conn.last_connected_at).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
@@ -574,7 +564,8 @@
             icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 9h14M10 4l5 5-5 5" stroke="var(--warning)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
             label: "Migrations",
             desc: "Track schema changes, apply or roll back migrations with full SQL preview.",
-            disabled: isReadOnly,
+            disabled: isReadOnly || conn?.lifecycle_state === "baseline_required",
+            lockLabel: conn?.lifecycle_state === "baseline_required" ? "Baseline required" : "Read-only",
           },
           {
             href: `/w/${slug}/connections/${connId}/ai`,
@@ -611,7 +602,7 @@
                       <rect x="0.5" y="4.5" width="9" height="5" rx="1" stroke="currentColor" stroke-width="0.9"/>
                       <path d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
                     </svg>
-                    Read-only
+                    {(item as { lockLabel?: string }).lockLabel ?? "Read-only"}
                   </span>
                 {/if}
               </p>
@@ -1503,5 +1494,4 @@
     .quicklink:last-child { border-bottom: none; }
   }
 
-  
 </style>

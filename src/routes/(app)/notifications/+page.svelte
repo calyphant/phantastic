@@ -227,6 +227,30 @@
     default: "var(--brand)",
   };
 
+  // Failure-toned overrides for specific kinds within the "connection" category —
+  // baseline failures should read as warnings, not the neutral connection blue.
+  const kindColorOverride: Partial<Record<string, string>> = {
+    connection_baseline_automatic_failed: "var(--error)",
+    connection_baseline_retry_failed: "var(--error)",
+    connection_baseline_reonboard_failed: "var(--error)",
+    connection_baseline_anchor_required: "var(--warning)",
+  };
+
+  const kindIconOverride: Partial<Record<string, string>> = {
+    connection_baseline_automatic_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/><path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    connection_baseline_retry_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/><path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    connection_baseline_reonboard_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/><path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    connection_baseline_anchor_required: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5L12.5 3.7v3.1c0 3.3-2.3 5.9-5.5 6.7-3.2-.8-5.5-3.4-5.5-6.7V3.7L7 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/><path d="M7 6v2.5M7 10.5v.5" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+  };
+
+  function kindColor(kind: NotificationKind, cat: Category): string {
+    return kindColorOverride[String(kind)] ?? categoryColor[cat];
+  }
+
+  function kindIcon(kind: NotificationKind, cat: Category): string {
+    return kindIconOverride[String(kind)] ?? categoryIcon[cat];
+  }
+
   const categoryIcon: Record<Category, string> = {
     security: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5l4.5 1.8v3.2c0 3-1.9 4.9-4.5 5.8-2.6-.9-4.5-2.8-4.5-5.8V3.3L7 1.5z" stroke="var(--error)" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
     team: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="4" r="2.5" stroke="var(--pulse)" stroke-width="1.2"/><path d="M1 12.5a5 5 0 0 1 10 0" stroke="var(--pulse)" stroke-width="1.2" stroke-linecap="round"/><path d="M10 7l1.5 1.5L13 6" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -355,11 +379,11 @@
           </p>
           {#each pinned as n (n.id)}
             {@const cat = categoryOf(n.kind)}
-            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {categoryColor[cat]}">
+            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {kindColor(n.kind, cat)}">
               <div class="notif-item__indicator" aria-hidden="true"></div>
               <div class="notif-item__icon">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html categoryIcon[cat]}
+                {@html kindIcon(n.kind, cat)}
               </div>
               <div
                 class="notif-item__body"
@@ -421,11 +445,11 @@
           {/if}
           {#each unpinned as n (n.id)}
             {@const cat = categoryOf(n.kind)}
-            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {categoryColor[cat]}">
+            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {kindColor(n.kind, cat)}">
               <div class="notif-item__indicator" aria-hidden="true"></div>
               <div class="notif-item__icon">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html categoryIcon[cat]}
+                {@html kindIcon(n.kind, cat)}
               </div>
               <div
                 class="notif-item__body"

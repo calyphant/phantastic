@@ -9,6 +9,7 @@
   const connId = $derived($page.data?.connectionId as string);
   const currentPath = $derived($page.url.pathname);
   const base = $derived(`/w/${slug}/connections/${connId}/migrations`);
+  const baselineRequired = $derived($page.data?.connection?.lifecycle_state === "baseline_required");
 
   // Only show the sub-nav on the section landing pages, not the migration detail drill-down —
   // the detail page has its own breadcrumb back to Timeline and doesn't need a second nav layer.
@@ -55,6 +56,14 @@
   }
 </script>
 
+{#if baselineRequired}
+  <div class="mig-baseline-banner">
+    <strong>Baseline required.</strong>
+    Migration operations are disabled until baseline schema introspection completes for this connection.
+    <a href="{base}/governance?tab=baseline">Manage baseline →</a>
+  </div>
+{/if}
+
 {#if !onDetailPage}
   <nav class="mig-nav" aria-label="Migrations sections">
     <div class="mig-nav__inner">
@@ -77,6 +86,29 @@
 {@render children()}
 
 <style>
+  .mig-baseline-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding: 0.625rem 1.75rem;
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+    border-bottom: 1px solid var(--warning-border);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .mig-baseline-banner strong { color: var(--text-primary); }
+
+  .mig-baseline-banner a {
+    color: var(--brand);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
   .mig-nav {
     background: var(--surface);
     border-bottom: 1px solid var(--border);

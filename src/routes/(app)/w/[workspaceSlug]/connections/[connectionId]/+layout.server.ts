@@ -3,7 +3,8 @@ import { error, redirect } from "@sveltejs/kit";
 import { ApiClient, ConnectionApi } from "$lib/api";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
+export const load: LayoutServerLoad = async ({ params, locals, fetch, depends }) => {
+  depends("app:connection");
   if (!locals.user) redirect(302, "/login");
 
   const client = new ApiClient({

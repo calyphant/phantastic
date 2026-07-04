@@ -6,7 +6,8 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import type { Connection } from "$lib/api";
+  import type { ConnectionResponse } from "$lib/api";
+  import { connectionStatusColor, connectionStatusLabel } from "./[connectionId]/shared";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -14,7 +15,7 @@
   const workspace = $derived($page.data?.workspace);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
 
-  let connections = $state<Connection[]>([]);
+  let connections = $state<ConnectionResponse[]>([]);
   let total = $state(0);
   let loading = $state(true);
   let deleting = $state<string | null>(null);
@@ -90,25 +91,8 @@
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
-  function statusColor(status: string): string {
-    switch (status) {
-      case "active": return "var(--success)";
-      case "sleeping": return "var(--warning)";
-      case "unreachable":
-      case "error": return "var(--error)";
-      default: return "var(--text-muted)";
-    }
-  }
-
-  function statusLabel(status: string): string {
-    switch (status) {
-      case "active": return "Active";
-      case "sleeping": return "Sleeping";
-      case "unreachable": return "Unreachable";
-      case "error": return "Error";
-      default: return "Unknown";
-    }
-  }
+  const statusColor = connectionStatusColor;
+  const statusLabel = connectionStatusLabel;
 
   function cloudIcon(provider: string): string {
     const icons: Record<string, string> = {
@@ -327,6 +311,9 @@
                 <span class="status-text" style="color: {statusColor(conn.status)}">
                   {statusLabel(conn.status)}
                 </span>
+                {#if conn.lifecycle_state === "baseline_required"}
+                  <span class="baseline-chip">Baseline required</span>
+                {/if}
               </div>
 
               <!-- Arrow -->
@@ -786,6 +773,19 @@
   .status-text {
     font-size: 0.75rem;
     font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .baseline-chip {
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
     white-space: nowrap;
   }
 

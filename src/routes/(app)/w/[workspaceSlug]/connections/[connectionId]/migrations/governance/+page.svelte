@@ -2,6 +2,7 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { onMount } from "svelte";
+  import { invalidate } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
@@ -14,6 +15,13 @@
     MigrationGovernancePolicyRequest,
   } from "$lib/api";
   import { fmtDate, fmtDateLong, failureMessage, newIdempotencyKey } from "../shared";
+  import {
+    canManageBaseline,
+    baselineErrorMessage,
+    classifyRetryBaselineOutcome,
+    classifyReonboardBaselineOutcome,
+    validateReonboardReason,
+  } from "../../shared";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -24,6 +32,8 @@
   const connId = $derived($page.data?.connectionId as string);
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const isOwner = $derived(conn?.capabilities?.workspace_role === "owner");
+  const workspaceRole = $derived($page.data?.workspace?.role as string | undefined);
+  const canManageThisBaseline = $derived(canManageBaseline(workspaceRole));
 
   function scopedToast(status: number | undefined, title: string, msg?: string) {
     const s = workspaceScopedStatusMessage(status);
@@ -37,8 +47,10 @@
     { v: 4, label: "Fri" }, { v: 5, label: "Sat" }, { v: 6, label: "Sun" },
   ];
 
-  type Tab = "policy" | "windows" | "audit";
-  let activeTab = $state<Tab>("policy");
+  type Tab = "policy" | "windows" | "audit" | "baseline";
+  let activeTab = $state<Tab>(
+    ($page.url.searchParams.get("tab") as Tab | null) === "baseline" ? "baseline" : "policy"
+  );
 
   // ─── Policy ───────────────────────────────────────────────────────────
   let policyLoading = $state(true);
@@ -262,6 +274,70 @@
     if (t === "audit" && audits.length === 0 && !auditLoading) void loadAudits();
   }
 
+  // ─── Baseline ───────────────────────────────────────────────────────────
+  let retryingBaseline = $state(false);
+  let reonboardOpen = $state(false);
+  let reonboardReason = $state("");
+  let reonboarding = $state(false);
+  let reonboardError = $state<string | null>(null);
+
+  const reonboardReasonError = $derived(validateReonboardReason(reonboardReason));
+
+  async function retryBaseline() {
+    retryingBaseline = true;
+    try {
+      const result = await api.engine.connections.retryBaseline(connId);
+      if (result.ok) {
+        await invalidate("app:connection");
+        if (result.data.lifecycle_state === "ready") {
+          toast.success("Baseline ready", "Migrations and schema editing are now available.");
+        }
+      } else {
+        const kind = api.engine.connections.classifyRetryBaselineFailure(result);
+        const outcome = classifyRetryBaselineOutcome(kind, result);
+        toast.error(outcome.title, outcome.message);
+      }
+    } catch {
+      toast.error("Network error retrying baseline");
+    } finally {
+      retryingBaseline = false;
+    }
+  }
+
+  function openReonboard() {
+    reonboardReason = "";
+    reonboardError = null;
+    reonboardOpen = true;
+  }
+
+  async function submitReonboard() {
+    if (reonboardReasonError) {
+      reonboardError = reonboardReasonError;
+      return;
+    }
+    reonboarding = true;
+    reonboardError = null;
+    try {
+      const result = await api.engine.connections.reonboardBaseline(connId, { reason: reonboardReason.trim() });
+      if (result.ok && result.meta.status === 409) {
+        reonboardError = baselineErrorMessage(result.data.baseline_state);
+      } else if (result.ok) {
+        toast.success("Baseline re-onboarded", "A fresh baseline was created from the current database state.");
+        reonboardOpen = false;
+        reonboardReason = "";
+        await invalidate("app:connection");
+      } else {
+        const kind = api.engine.connections.classifyReonboardBaselineFailure(result);
+        const outcome = classifyReonboardBaselineOutcome(kind, result);
+        reonboardError = outcome.message;
+      }
+    } catch {
+      reonboardError = "Network error during re-onboard.";
+    } finally {
+      reonboarding = false;
+    }
+  }
+
   onMount(loadPolicy);
 </script>
 
@@ -273,7 +349,7 @@
   <header class="pg__header">
     <div>
       <h1 class="pg__title">Governance</h1>
-      <p class="pg__subtitle">Approvals, apply windows, and force-apply audit for this connection.</p>
+      <p class="pg__subtitle">Baseline, approvals, apply windows, and force-apply audit for this connection.</p>
     </div>
   </header>
 
@@ -285,10 +361,85 @@
   {/if}
 
   <div class="tabs" role="tablist">
+    <button role="tab" aria-selected={activeTab === "baseline"} class="tab {activeTab === 'baseline' ? 'tab--active' : ''}" onclick={() => selectTab("baseline")}>
+      Baseline
+      {#if conn?.lifecycle_state === "baseline_required"}<span class="tab-dot" aria-hidden="true"></span>{/if}
+    </button>
     <button role="tab" aria-selected={activeTab === "policy"} class="tab {activeTab === 'policy' ? 'tab--active' : ''}" onclick={() => selectTab("policy")}>Policy</button>
     <button role="tab" aria-selected={activeTab === "windows"} class="tab {activeTab === 'windows' ? 'tab--active' : ''}" onclick={() => selectTab("windows")}>Apply windows</button>
     <button role="tab" aria-selected={activeTab === "audit"} class="tab {activeTab === 'audit' ? 'tab--active' : ''}" onclick={() => selectTab("audit")}>Force-apply audit</button>
   </div>
+
+  <!-- ═══════════════ Baseline ═══════════════ -->
+  {#if activeTab === "baseline"}
+    <p class="section-hint">
+      The baseline is the zero-point migration snapshot introspected from this connection's schema. It must
+      succeed before migrations or schema editing are available. Retrying and re-onboarding are gated at the
+      <strong>owner or admin</strong> role.
+      {#if !canManageThisBaseline}You need the owner or admin role to manage baseline initialization.{/if}
+    </p>
+
+    {#if conn?.baseline_state}
+      <div class="panel">
+        <div class="baseline-status-row">
+          <span class="group-label">Lifecycle state</span>
+          {#if conn.lifecycle_state === "ready"}
+            <span class="pill pill--live">Ready</span>
+          {:else}
+            <span class="pill pill--risk-risky">Baseline required</span>
+          {/if}
+        </div>
+
+        <div class="baseline-status-row">
+          <span class="group-label">Last attempt</span>
+          {#if conn.baseline_state.last_attempt_status === "valid_snapshot"}
+            <span class="pill pill--live">Valid snapshot</span>
+          {:else if conn.baseline_state.last_attempt_status === "failed"}
+            <span class="pill pill--risk-destructive">Failed</span>
+          {:else}
+            <span class="stat">Not yet attempted</span>
+          {/if}
+        </div>
+
+        {#if conn.baseline_state.migration_id}
+          <div class="baseline-status-row">
+            <span class="group-label">Baseline migration</span>
+            <a class="stat" href="{`/w/${slug}/connections/${connId}/migrations/${conn.baseline_state.migration_id}`}">
+              {conn.baseline_state.migration_version ?? conn.baseline_state.migration_id} →
+            </a>
+          </div>
+        {/if}
+
+        {#if conn.baseline_state.last_attempt_status === "failed"}
+          <div class="banner banner--warn">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1.5L11.5 11H1.5L6.5 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M6.5 5v3M6.5 9.5v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+            <p>{baselineErrorMessage(conn.baseline_state)}</p>
+          </div>
+        {/if}
+
+        {#if canManageThisBaseline}
+          <div class="panel__footer">
+            <span class="version-hint">Actions require a written reason for re-onboard — this destroys migration lineage.</span>
+            <div class="baseline-actions">
+              {#if conn.baseline_state.retry_available}
+                <button class="btn btn--ghost" onclick={retryBaseline} disabled={retryingBaseline}>
+                  {#if retryingBaseline}<span class="spin"></span>Retrying…{:else}Retry baseline{/if}
+                </button>
+              {/if}
+              <button class="btn btn--danger" onclick={openReonboard}>
+                Re-onboard baseline…
+              </button>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <div class="empty">
+        <h2 class="empty__title">No baseline state available</h2>
+        <p class="empty__body">This connection hasn't reported baseline status yet.</p>
+      </div>
+    {/if}
+  {/if}
 
   <!-- ═══════════════ Policy ═══════════════ -->
   {#if activeTab === "policy"}
@@ -552,6 +703,41 @@
   </div>
 {/if}
 
+<!-- ─── Re-onboard baseline confirm ─── -->
+{#if reonboardOpen}
+  <div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (reonboardOpen = false)} onkeydown={(e) => e.key === "Escape" && (reonboardOpen = false)}>
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+      <div class="modal__head"><h2 class="modal__title">Re-onboard baseline</h2></div>
+      <div class="modal__body">
+        <p class="modal__text">
+          This destroys the existing migration lineage for <strong>{conn?.name}</strong> and creates a fresh
+          baseline from the database's current state. This cannot be undone.
+        </p>
+        <label class="field__label" for="reonboard-reason">Reason (required)</label>
+        <textarea
+          id="reonboard-reason"
+          class="field__input reonboard-textarea"
+          rows="3"
+          maxlength="2000"
+          bind:value={reonboardReason}
+          placeholder="e.g. Database was migrated externally by the DBA team and needs a fresh baseline."
+          disabled={reonboarding}
+        ></textarea>
+        <div class="reonboard-charcount">{reonboardReason.length}/2000</div>
+        {#if reonboardError}
+          <p class="field__error">{reonboardError}</p>
+        {/if}
+      </div>
+      <div class="modal__footer">
+        <button class="btn btn--ghost" onclick={() => (reonboardOpen = false)} disabled={reonboarding}>Cancel</button>
+        <button class="btn btn--danger" onclick={submitReonboard} disabled={reonboarding || !!reonboardReasonError}>
+          {#if reonboarding}<span class="spin"></span>Re-onboarding…{:else}Re-onboard{/if}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .mono { font-family: var(--font-mono); }
   .pg { max-width: 1040px; margin: 0 auto; padding: 1.75rem 1.75rem 5rem; display: flex; flex-direction: column; gap: 1rem; }
@@ -573,10 +759,17 @@
   .tab { display: inline-flex; align-items: center; gap: 7px; padding: .5rem 1rem; font-size: 0.875rem; font-weight: 500; color: var(--text-muted); background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; cursor: pointer; white-space: nowrap; font-family: var(--font-sans); transition: color .15s, border-color .15s; }
   .tab:hover { color: var(--text-primary); }
   .tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+  .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warning); flex-shrink: 0; }
 
   .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
-  .panel__footer { display: flex; align-items: center; justify-content: space-between; padding-top: 1rem; border-top: 1px solid var(--border); }
+  .panel__footer { display: flex; align-items: center; justify-content: space-between; padding-top: 1rem; border-top: 1px solid var(--border); gap: 1rem; flex-wrap: wrap; }
   .version-hint { font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); }
+
+  .baseline-status-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+  .baseline-status-row:last-of-type { border-bottom: none; }
+  .baseline-actions { display: flex; align-items: center; gap: 0.5rem; }
+  .reonboard-textarea { width: 100%; resize: vertical; margin-top: 0.375rem; }
+  .reonboard-charcount { align-self: flex-end; font-size: 0.6875rem; color: var(--text-muted); margin-top: 2px; }
 
   .field-group { display: flex; flex-direction: column; gap: 0.625rem; }
   .field-group--switches { gap: 0.5rem; }
