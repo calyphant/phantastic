@@ -641,10 +641,15 @@ export class SchemaApi {
       { method: "POST", body, token, auth: true, expectedStatuses: [201] }
     );
   }
-  exportSchema(connectionId: string, params: SchemaExportParams = {}, token?: string | null) {
-    return this.client.request<string>(`${SCHEMA_BASE}/${connectionId}/export${query(params)}`, {
-      token,
-      auth: true,
+  // Streams a raw `application/sql` file with export stats in headers — not JSON.
+  // Use response.blob()/.text() directly; do not route through client.request().
+  exportSchema(connectionId: string, params: SchemaExportParams = {}): Promise<Response> {
+    const headers = new Headers();
+    const token = this.client.accessToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(this.client.url(`${SCHEMA_BASE}/${connectionId}/export${query(params)}`), {
+      method: "GET",
+      headers,
     });
   }
   exportTable(
@@ -700,6 +705,15 @@ export class SchemaApi {
     body: SchemaApplyModeRequest,
     token?: string | null
   ) {
+    // DELETE endpoints take dry_run/confirmed/confirm_token/etc. as query
+    // parameters per the API contract, not a JSON body — a DELETE body is
+    // otherwise silently dropped, which defaults dry_run to false server-side.
+    if (method === "DELETE") {
+      return this.client.request<SchemaSqlPreviewResponse>(
+        `${SCHEMA_BASE}/${path}${query(body)}`,
+        { method, token, auth: true }
+      );
+    }
     return this.client.request<SchemaSqlPreviewResponse>(`${SCHEMA_BASE}/${path}`, {
       method,
       body,

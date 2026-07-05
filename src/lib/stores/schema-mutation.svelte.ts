@@ -1,5 +1,6 @@
 import { toast } from "$lib/stores/toast.svelte";
 import type { ApiFailure, SchemaApi, SchemaApplyModeRequest, SchemaSqlPreviewResponse } from "$lib/api";
+import { markSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
 
 export type SchemaMutationMode = "preview" | "apply" | "migration";
 
@@ -76,6 +77,17 @@ export function createSchemaMutationFlow() {
       : "Migration saved";
   }
 
+  function warningText(item: unknown): string | null {
+    if (typeof item === "string") return item;
+    if (!item || typeof item !== "object") return null;
+    const obj = item as Record<string, unknown>;
+    if (Array.isArray(obj.reasons) && obj.reasons.every((r) => typeof r === "string")) {
+      return (obj.reasons as string[]).join(" ");
+    }
+    if (typeof obj.message === "string") return obj.message;
+    return null;
+  }
+
   function responseWarnings(response: SchemaSqlPreviewResponse): string[] {
     const maybe = response as SchemaSqlPreviewResponse & {
       warnings?: unknown;
@@ -84,8 +96,8 @@ export function createSchemaMutationFlow() {
     const warnings = Array.isArray(maybe.warnings) ? maybe.warnings : [];
     const healthChecks = Array.isArray(maybe.health_checks) ? maybe.health_checks : [];
     return [...warnings, ...healthChecks]
-      .map((item) => (typeof item === "string" ? item : JSON.stringify(item)))
-      .filter(Boolean);
+      .map(warningText)
+      .filter((text): text is string => Boolean(text));
   }
 
   function hasOperationDetails(response: SchemaSqlPreviewResponse): boolean {
@@ -125,6 +137,9 @@ export function createSchemaMutationFlow() {
     mode: SchemaMutationMode,
     response: SchemaSqlPreviewResponse
   ) {
+    if (mode !== "preview") {
+      for (const obj of response.affected_objects) markSelfInitiatedSchemaChange(obj.name);
+    }
     if (mode === "migration" || hasOperationDetails(response)) {
       showSqlPreview(response, resultLabel);
       return;

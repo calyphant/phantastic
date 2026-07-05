@@ -92,3 +92,25 @@ export function removeSchemaLifecycleListeners(listener: EventListener) {
   for (const eventName of schemaLifecycleEventNames)
     window.removeEventListener(eventName, listener);
 }
+
+/**
+ * The schema_changed broadcast has no notion of who caused it, so a client that just
+ * applied a change locally (and already showed its own success toast) would also see
+ * the broadcast's generic toast for the same change. Mark an entity right after a local
+ * apply succeeds; the broadcast handler checks and skips its toast within the window.
+ */
+const SELF_INITIATED_WINDOW_MS = 5000;
+const selfInitiatedEntities = new Map<string, number>();
+
+export function markSelfInitiatedSchemaChange(entityId: string | null | undefined): void {
+  if (!entityId) return;
+  selfInitiatedEntities.set(entityId, Date.now());
+}
+
+export function wasSelfInitiatedSchemaChange(entityId: string | null | undefined): boolean {
+  if (!entityId) return false;
+  const markedAt = selfInitiatedEntities.get(entityId);
+  if (markedAt === undefined) return false;
+  selfInitiatedEntities.delete(entityId);
+  return Date.now() - markedAt < SELF_INITIATED_WINDOW_MS;
+}

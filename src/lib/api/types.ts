@@ -4502,13 +4502,21 @@ export interface SchemaCommentRequest extends SchemaApplyModeRequest {
 }
 
 export interface SchemaPendingMigrationSummary {
-  id: string;
+  migration_id: string;
   version: string | null;
   label: string | null;
   status?: string;
   object_type?: string | null;
   object_name?: string | null;
   table_name?: string | null;
+  risk_level?: string | null;
+  affected_objects?: MigrationAffectedObject[];
+  source_domain?: string | null;
+  source_action?: string | null;
+  conflicts?: unknown[] | null;
+  conflict_severity?: string | null;
+  conflict_options?: unknown[];
+  conflict_codes?: string[];
 }
 export interface SchemaProjectionBanner {
   message: string;
@@ -4517,16 +4525,23 @@ export interface SchemaProjectionBanner {
   [key: string]: unknown;
 }
 export interface SchemaProjectedStaleDecision {
+  contract?: string;
   is_stale: boolean;
   current_schema_epoch?: number | null;
   client_schema_epoch?: number | null;
+  stale_relative_to_live?: boolean;
+  valid_against_pending_projection?: boolean;
+  projection_complete?: boolean;
+  projection_confidence?: "full" | "partial";
+  decision?: string;
   reason?: string | null;
   [key: string]: unknown;
 }
 export interface SchemaEpochsResponse {
   schema_epoch: number;
+  table_epoch: number;
   object_schema_epochs: Record<string, number>;
-  projected_stale_schema_decision: SchemaProjectedStaleDecision | null;
+  projected_stale_schema_decision?: SchemaProjectedStaleDecision | null;
 }
 export interface SchemaPendingChangesResponse {
   schema_name: string;
