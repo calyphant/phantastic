@@ -9,6 +9,7 @@
     SchemaPolicyDefinition,
     SchemaPolicyDetail,
     SchemaPolicyExpression,
+    SchemaRlsStatus,
   } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
   import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
@@ -80,10 +81,11 @@
   });
 
   // ── Policies list ──
-  let policiesData = $state<{ rls: boolean; policies: SchemaPolicyDetail[] } | null>(null);
+  let policiesData = $state<{ rls: SchemaRlsStatus; policies: SchemaPolicyDetail[] } | null>(null);
   let loadingPolicies = $state(false);
   let policiesLoaded = $state(false);
-  const rlsEnabled = $derived(policiesData?.rls ?? details?.rls ?? false);
+  const rlsEnabled = $derived(policiesData?.rls.enabled ?? details?.rls?.enabled ?? false);
+  const rlsForced = $derived(policiesData?.rls.forced ?? details?.rls?.forced ?? false);
 
   async function loadPolicies() {
     if (policiesLoaded || !ctx.connId || !ctx.tableName) return;
@@ -680,7 +682,9 @@
         <span class="section-head__title">Policies</span>
         <span class="section-head__count">{policiesData?.policies.length ?? 0}</span>
         <span class="rls-badge" class:rls-badge--on={rlsEnabled}>RLS {rlsEnabled ? "ON" : "OFF"}</span>
-        {#if rlsEnabled}<span class="rls-badge" title="Force RLS status is not returned by the backend">FORCE unknown</span>{/if}
+        {#if rlsEnabled}
+          <span class="rls-badge" class:rls-badge--on={rlsForced}>FORCE {rlsForced ? "ON" : "OFF"}</span>
+        {/if}
       </div>
       {#if !ctx.isReadOnly}
         <div class="section-head__actions">
@@ -728,27 +732,23 @@
           </div>
           {#if rlsEnabled}
             <div class="rls-control-item">
-              <span class="rls-control-label">Force RLS (applies to table owner) — current status not returned by the backend</span>
+              <span class="rls-control-label">Force RLS (applies to table owner) — currently {rlsForced ? "on" : "off"}</span>
               <div class="rls-operation-actions">
-                <button class="btn btn--ghost btn--sm" onclick={() => toggleForceRls(true, "preview")}>Preview SQL (force on)</button>
+                <button class="btn btn--ghost btn--sm" onclick={() => toggleForceRls(!rlsForced, "preview")}
+                  >Preview SQL (force {rlsForced ? "off" : "on"})</button
+                >
                 <button
                   class="btn btn--primary btn--sm"
-                  onclick={() => requestToggleForceRls(true)}
+                  onclick={() => requestToggleForceRls(!rlsForced)}
                   type="button"
-                  aria-label="Apply now: force row level security"
-                  title="Apply now: force row level security"
+                  aria-label={rlsForced
+                    ? "Apply now: disable force row level security"
+                    : "Apply now: force row level security"}
+                  title={rlsForced
+                    ? "Apply now: disable force row level security"
+                    : "Apply now: force row level security"}
                 >
-                  Force on
-                </button>
-                <button class="btn btn--ghost btn--sm" onclick={() => toggleForceRls(false, "preview")}>Preview SQL (force off)</button>
-                <button
-                  class="btn btn--secondary btn--sm"
-                  onclick={() => requestToggleForceRls(false)}
-                  type="button"
-                  aria-label="Apply now: disable force row level security"
-                  title="Apply now: disable force row level security"
-                >
-                  Force off
+                  {rlsForced ? "Force off" : "Force on"}
                 </button>
                 <input
                   class="editor-input editor-input--migration-label"
@@ -759,8 +759,8 @@
                 />
                 <button
                   class="btn btn--ghost btn--sm"
-                  onclick={() => toggleForceRls(true, "migration", schemaInlineMigrationLabel)}
-                  >Save force-on as migration</button
+                  onclick={() => toggleForceRls(!rlsForced, "migration", schemaInlineMigrationLabel)}
+                  >Save as migration</button
                 >
               </div>
             </div>

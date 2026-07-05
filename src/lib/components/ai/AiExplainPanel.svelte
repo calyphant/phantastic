@@ -99,7 +99,7 @@
       label: "RLS & Security",
       description: "Row-level security status and overall security posture",
       icon: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1L12.5 3.5v4C12.5 10.5 10 12.5 7 13 4 12.5 1.5 10.5 1.5 7.5v-4L7 1z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`,
-      available: () => tableDetails?.rls !== undefined,
+      available: () => tableDetails?.rls?.enabled !== undefined,
     },
   ];
 
@@ -189,10 +189,13 @@
       );
     }
 
-    // Force-RLS status is never returned by any endpoint (SchemaTableDetail.rls is a plain
-    // boolean) — only the enabled/disabled state is real, so only that is included here.
-    if (selected.has("security") && tableDetails.rls) {
-      parts.push(`-- RLS STATUS\nALTER TABLE ${tableDetails.name} ENABLE ROW LEVEL SECURITY;`);
+    if (selected.has("security") && tableDetails.rls?.enabled) {
+      const forceLine = tableDetails.rls.forced
+        ? `\nALTER TABLE ${tableDetails.name} FORCE ROW LEVEL SECURITY;`
+        : "";
+      parts.push(
+        `-- RLS STATUS\nALTER TABLE ${tableDetails.name} ENABLE ROW LEVEL SECURITY;${forceLine}`
+      );
     }
 
     return parts.length ? parts.join("\n\n") : buildFallbackSql();

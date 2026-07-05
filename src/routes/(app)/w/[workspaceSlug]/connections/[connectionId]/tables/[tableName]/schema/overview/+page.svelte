@@ -126,8 +126,10 @@
         <span class="stat-card__val">{details.indexes.length}</span>
         <span class="stat-card__label">index count</span>
       </div>
-      <div class="stat-card stat-card--rls" class:stat-card--rls-on={details.rls}>
-        <span class="stat-card__val">{details.rls ? "Enabled" : "Disabled"}</span>
+      <div class="stat-card stat-card--rls" class:stat-card--rls-on={details.rls.enabled}>
+        <span class="stat-card__val">
+          {details.rls.enabled ? (details.rls.forced ? "Enabled (forced)" : "Enabled") : "Disabled"}
+        </span>
         <span class="stat-card__label">RLS status</span>
       </div>
       <div class="stat-card">
