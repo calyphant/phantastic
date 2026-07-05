@@ -59,7 +59,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.engine.schema.listEnums(connId, "public");
+      const result = await api.engine.schema.enums(connId, { schema_name: "public" });
       if (result.ok) {
         enums = result.data.enums ?? [];
         total = result.data.total ?? enums.length;
@@ -112,12 +112,8 @@
 
   async function addValue(enumName: string) {
     if (!newValue.trim()) return;
-    const validation = api.engine.schema.validateEnumValuePosition({
-      before: newValueBefore.trim() || null,
-      after: newValueAfter.trim() || null,
-    });
-    if (!validation.valid) {
-      toast.error(validation.errors[0]);
+    if (newValueBefore.trim() && newValueAfter.trim()) {
+      toast.error("Pick either \"insert before\" or \"insert after\", not both.");
       return;
     }
     savingValue = true;

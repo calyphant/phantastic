@@ -86,9 +86,9 @@
     editingFk = fk.name;
     fkForm = {
       name: fk.name,
-      columns: fk.columns.join(", "),
+      columns: (fk.columns ?? []).join(", "),
       ref_table: fk.ref_table,
-      ref_columns: fk.ref_columns.join(", "),
+      ref_columns: (fk.ref_columns ?? []).join(", "),
       on_delete: (fk.on_delete ?? "NO ACTION") as ForeignKeyAction,
       on_update: (fk.on_update ?? "NO ACTION") as ForeignKeyAction,
     };
@@ -239,10 +239,10 @@
             </span>
             <span class="entity-row__name mono">{fk.name}</span>
             <span class="entity-row__type">
-              <span class="mono">{fk.columns.join(", ")}</span>
+              <span class="mono">{(fk.columns ?? []).join(", ")}</span>
               <span class="fk-arrow">→</span>
               <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.ref_table)} class="fk-ref mono">
-                {fk.ref_schema ?? "public"}.{fk.ref_table}({fk.ref_columns.join(", ")})
+                {fk.ref_schema ?? "public"}.{fk.ref_table}({(fk.ref_columns ?? []).join(", ")})
               </a>
             </span>
             <span class="entity-tag">ON DELETE {fk.on_delete}</span>
@@ -342,10 +342,10 @@
                 <span class="entity-row__name mono">{fk.name}</span>
                 <span class="entity-row__type">
                   <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.referencing_table)} class="fk-ref mono">
-                    {fk.referencing_schema}.{fk.referencing_table}({fk.referencing_columns.join(", ")})
+                    {fk.referencing_schema}.{fk.referencing_table}({(fk.referencing_columns ?? []).join(", ")})
                   </a>
                   <span class="fk-arrow">→</span>
-                  <span class="mono">{fk.referred_columns.join(", ")}</span>
+                  <span class="mono">{(fk.referred_columns ?? []).join(", ")}</span>
                 </span>
                 <span class="entity-tag">ON DELETE {fk.on_delete}</span>
                 <span class="entity-tag">ON UPDATE {fk.on_update}</span>

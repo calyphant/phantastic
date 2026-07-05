@@ -145,9 +145,9 @@
     {#if pending.length}
       <div class="pending-list">
         <span class="pending-list__title">Pending changes</span>
-        {#each pending as change (change.id)}
+        {#each pending as change (change.migration_id)}
           <div class="pending-row">
-            <span class="pending-row__label">{change.label ?? change.version ?? change.id}</span>
+            <span class="pending-row__label">{change.label ?? change.version ?? change.migration_id}</span>
             {#if change.status}<span class="entity-tag">{change.status}</span>{/if}
             {#if change.object_type}<span class="pending-row__meta"
                 >{change.object_type}{change.object_name ? ` · ${change.object_name}` : ""}</span

@@ -72,7 +72,7 @@
     border-radius: var(--radius-xl);
     width: 100%;
     max-width: 640px;
-    max-height: calc(100vh - 3rem);
+    max-height: calc(100dvh - 3rem);
     overflow: hidden;
     display: flex;
     flex-direction: column;

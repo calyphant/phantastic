@@ -6,6 +6,8 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaColumnDefinition, SchemaColumnTypeDefinition } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
+  import AddColumnDrawer from "$lib/components/schema/AddColumnDrawer.svelte";
+  import type { NewColumnForm } from "$lib/components/schema/add-column-form";
   import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
   import { columnDependencies, fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
@@ -31,6 +33,66 @@
     columnTypesLoaded = true;
   }
 
+  // ── Referenceable tables/columns for FK pickers (fetched once, lazily) ──
+  let fkTableNames = $state<string[]>([]);
+  let fkTableNamesLoaded = $state(false);
+  let fkColumnCache = $state<Record<string, string[]>>({});
+  let fkColumnsLoading = $state(false);
+
+  async function loadFkTableNames() {
+    if (fkTableNamesLoaded) return;
+    const res = await api.engine.schema.tables(ctx.connId);
+    if (res.ok) fkTableNames = res.data.tables.map((t) => t.name).sort();
+    fkTableNamesLoaded = true;
+  }
+
+  async function loadFkColumns(tableName: string) {
+    if (!tableName || fkColumnCache[tableName]) return;
+    fkColumnsLoading = true;
+    try {
+      const res = await api.engine.schema.table(ctx.connId, tableName);
+      if (res.ok) {
+        fkColumnCache = { ...fkColumnCache, [tableName]: res.data.columns.map((c) => c.name) };
+      }
+    } finally {
+      fkColumnsLoading = false;
+    }
+  }
+
+  function fkColumnsFor(tableName: string): string[] | undefined {
+    return fkColumnCache[tableName];
+  }
+
+  function typeIsArrayCapable(pgType: string): boolean {
+    return !/\[\]$/.test(pgType) && pgType !== "array";
+  }
+
+  const filteredColumnTypes = $derived.by(() => {
+    const q = typeSearch.trim().toLowerCase();
+    if (!q) return columnTypes;
+    return columnTypes.filter(
+      (ct) => ct.name.toLowerCase().includes(q) || ct.pg_type.toLowerCase().includes(q)
+    );
+  });
+
+  let typeSearch = $state("");
+  let typePickerOpen = $state(false);
+
+  function selectDataType(pgType: string) {
+    colForm.data_type = pgType;
+    typeSearch = "";
+    typePickerOpen = false;
+  }
+
+  function selectedTypeLabel(pgType: string): string {
+    return columnTypes.find((ct) => ct.pg_type === pgType)?.name ?? pgType;
+  }
+
+  function resolvedDataType(form: ColForm): string {
+    const dims = Math.max(0, form.array_dimensions);
+    return dims > 0 ? `${form.data_type}${"[]".repeat(dims)}` : form.data_type;
+  }
+
   function columnDeps(columnName: string): string[] {
     if (!details) return [];
     return columnDependencies(
@@ -45,14 +107,16 @@
 
   // ── Column editor state ──
   let expandedCol = $state<string | null>(null);
-  let addingColumn = $state(false);
   let savingCol = $state(false);
   let droppingCol = $state<string | null>(null);
   let schemaInlineMigrationLabel = $state("");
+  let addColumnDrawerOpen = $state(false);
+  let addingColumnFromDrawer = $state(false);
 
   interface ColForm {
     name: string;
     data_type: string;
+    array_dimensions: number;
     nullable: boolean;
     default: string;
     comment: string;
@@ -68,6 +132,7 @@
   const defaultColForm = (): ColForm => ({
     name: "",
     data_type: "text",
+    array_dimensions: 0,
     nullable: true,
     default: "",
     comment: "",
@@ -85,11 +150,11 @@
   function openColEdit(col: SchemaColumnDefinition) {
     if (ctx.isReadOnly) return;
     expandedCol = col.name;
-    addingColumn = false;
     editColOriginal = col;
     colForm = {
       name: col.name,
-      data_type: col.data_type,
+      data_type: col.element_type ?? col.data_type,
+      array_dimensions: col.is_array ? 1 : 0,
       nullable: col.nullable ?? true,
       default: col.default ?? "",
       comment: col.comment ?? "",
@@ -101,64 +166,38 @@
       foreign_key_table: "",
       foreign_key_column: "id",
     };
+    typeSearch = "";
+    typePickerOpen = false;
     loadColumnTypes();
+    loadFkTableNames();
   }
 
   function openAddColumn() {
     if (ctx.isReadOnly) return;
-    addingColumn = true;
-    expandedCol = "__new__";
-    editColOriginal = null;
-    colForm = defaultColForm();
     loadColumnTypes();
+    loadFkTableNames();
+    addColumnDrawerOpen = true;
   }
 
   function closeColEdit() {
     expandedCol = null;
-    addingColumn = false;
     editColOriginal = null;
+    typePickerOpen = false;
   }
 
   async function saveColumn(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
     if (!details) return;
     savingCol = true;
     try {
-      if (addingColumn) {
-        const res = await api.engine.schema.addColumn(ctx.connId, {
-          table_name: ctx.tableName,
-          column: {
-            name: colForm.name,
-            data_type: colForm.data_type,
-            nullable: colForm.nullable,
-            default: colForm.default || null,
-            comment: colForm.comment || null,
-            primary_key: colForm.primary_key || undefined,
-          },
-          ...mutation.mutationOptions(mode, migrationLabel),
-        });
-        if (!res.ok) {
-          handleSchemaMutationFailure(api.engine.schema, res, () => saveColumn("migration", migrationLabel));
-          return;
-        }
-        if (mode === "preview") {
-          mutation.showSqlPreview(
-            res.data,
-            "Add column",
-            () => saveColumn("apply"),
-            (label) => saveColumn("migration", label)
-          );
-          return;
-        }
-        await saveColumnShortcuts(colForm.name, mode, migrationLabel, null);
-        mutation.completeMutation("Column added", "Add column", mode, res.data);
-        closeColEdit();
-        if (mode === "apply") ctx.refresh();
-      } else if (editColOriginal) {
+      if (editColOriginal) {
         const res = await api.engine.schema.alterColumn(ctx.connId, {
           table_name: ctx.tableName,
           column_name: editColOriginal.name,
           new_name: colForm.name !== editColOriginal.name ? colForm.name : undefined,
-          new_type: colForm.data_type !== editColOriginal.data_type ? colForm.data_type : undefined,
+          new_type:
+            resolvedDataType(colForm) !== editColOriginal.data_type
+              ? resolvedDataType(colForm)
+              : undefined,
           set_nullable:
             colForm.nullable !== editColOriginal.nullable ? colForm.nullable : undefined,
           set_default:
@@ -194,7 +233,7 @@
             return;
           }
         }
-        await saveColumnShortcuts(editColOriginal.name, mode, migrationLabel);
+        await saveColumnShortcuts(editColOriginal.name, colForm, mode, migrationLabel, editColOriginal);
         mutation.completeMutation("Column updated", "Alter column", mode, res.data);
         closeColEdit();
         if (mode === "apply") ctx.refresh();
@@ -204,22 +243,82 @@
     }
   }
 
+  function resolvedDrawerDataType(form: NewColumnForm): string {
+    const dims = Math.max(0, form.array_dimensions);
+    return dims > 0 ? `${form.data_type}${"[]".repeat(dims)}` : form.data_type;
+  }
+
+  async function addColumnFromDrawer(
+    form: NewColumnForm,
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null
+  ) {
+    if (!details) return;
+    addingColumnFromDrawer = true;
+    try {
+      const res = await api.engine.schema.addColumn(ctx.connId, {
+        table_name: ctx.tableName,
+        column: {
+          name: form.name,
+          data_type: resolvedDrawerDataType(form),
+          nullable: form.nullable,
+          default: form.default || null,
+          comment: form.comment || null,
+          primary_key: form.primary_key || undefined,
+        },
+        ...mutation.mutationOptions(mode, migrationLabel),
+      });
+      if (!res.ok) {
+        handleSchemaMutationFailure(api.engine.schema, res, () =>
+          addColumnFromDrawer(form, "migration", migrationLabel)
+        );
+        return;
+      }
+      if (mode === "preview") {
+        mutation.showSqlPreview(
+          res.data,
+          "Add column",
+          () => addColumnFromDrawer(form, "apply"),
+          (label) => addColumnFromDrawer(form, "migration", label)
+        );
+        return;
+      }
+      await saveColumnShortcuts(form.name, form, mode, migrationLabel, null);
+      mutation.completeMutation("Column added", "Add column", mode, res.data);
+      addColumnDrawerOpen = false;
+      if (mode === "apply") ctx.refresh();
+    } finally {
+      addingColumnFromDrawer = false;
+    }
+  }
+
+  interface ColumnShortcuts {
+    primary_key: boolean;
+    unique: boolean;
+    simple_check: boolean;
+    check_operator: string;
+    check_value: string;
+    foreign_key_table: string;
+    foreign_key_column: string;
+  }
+
   async function saveColumnShortcuts(
     columnName: string,
+    shortcuts: ColumnShortcuts,
     mode: "preview" | "apply" | "migration",
     migrationLabel?: string | null,
-    original: SchemaColumnDefinition | null = editColOriginal
+    original: SchemaColumnDefinition | null = null
   ) {
     // NOTE: there is no primary-key creation endpoint on SchemaApi/TablesApi today — marking a
     // column as primary key via this form is not yet wired to a real backend call. Surfacing this
     // honestly (rather than silently no-op or guessing an endpoint) until backend adds one.
-    if (colForm.primary_key && !original?.primary_key) {
+    if (shortcuts.primary_key && !original?.primary_key) {
       toast.warning(
         "Primary key not set",
         "Primary key creation isn't supported by the backend API yet."
       );
     }
-    if (colForm.unique) {
+    if (shortcuts.unique) {
       await api.engine.schema.createUniqueConstraint(ctx.connId, {
         table: ctx.tableName,
         name: `${ctx.tableName}_${columnName}_key`,
@@ -227,21 +326,21 @@
         ...mutation.mutationOptions(mode, migrationLabel),
       });
     }
-    if (colForm.simple_check) {
+    if (shortcuts.simple_check) {
       await api.engine.schema.createCheckConstraint(ctx.connId, {
         table: ctx.tableName,
         name: `${ctx.tableName}_${columnName}_check`,
-        expression: `${columnName} ${colForm.check_operator} ${colForm.check_value}`,
+        expression: `${columnName} ${shortcuts.check_operator} ${shortcuts.check_value}`,
         ...mutation.mutationOptions(mode, migrationLabel),
       });
     }
-    if (colForm.foreign_key_table) {
+    if (shortcuts.foreign_key_table) {
       await api.engine.schema.createForeignKey(ctx.connId, {
         table: ctx.tableName,
         name: `${ctx.tableName}_${columnName}_fkey`,
         columns: [columnName],
-        ref_table: colForm.foreign_key_table,
-        ref_columns: [colForm.foreign_key_column || "id"],
+        ref_table: shortcuts.foreign_key_table,
+        ref_columns: [shortcuts.foreign_key_column || "id"],
         ...mutation.mutationOptions(mode, migrationLabel),
       });
     }
@@ -295,7 +394,13 @@
       saveMigration: (label) => dropColumnOperation(colName, "migration", label),
     });
   }
+
+  function closeTypePicker() {
+    typePickerOpen = false;
+  }
 </script>
+
+<svelte:window onclick={closeTypePicker} />
 
 <div class="schema-section" id="schema-panel-columns">
   {#if ctx.loading && !details}
@@ -330,6 +435,287 @@
         </div>
       {/if}
     </div>
+    {#snippet columnForm(fieldPrefix: string, original: SchemaColumnDefinition | null)}
+      <div class="col-form">
+        <!-- Identity -->
+        <div class="col-form__group">
+          <div class="col-form__row col-form__row--split">
+            <div class="col-field">
+              <label class="col-field__label" for={`${fieldPrefix}-name`}>Column name</label>
+              <input
+                id={`${fieldPrefix}-name`}
+                class="col-input mono"
+                type="text"
+                bind:value={colForm.name}
+                placeholder="column_name"
+              />
+            </div>
+
+            <div class="col-field">
+              <span class="col-field__label" id={`${fieldPrefix}-type-label`}>Data type</span>
+              <div class="type-picker">
+                <button
+                  type="button"
+                  class="type-picker__trigger mono"
+                  aria-haspopup="listbox"
+                  aria-expanded={typePickerOpen}
+                  aria-labelledby={`${fieldPrefix}-type-label`}
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    typePickerOpen = !typePickerOpen;
+                  }}
+                >
+                  <span>{selectedTypeLabel(colForm.data_type)}</span>
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" class="type-picker__chevron" class:rotated={typePickerOpen}
+                    ><path d="M2.5 4l2.5 2.5 2.5-2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg
+                  >
+                </button>
+                {#if typePickerOpen}
+                  <div
+                    class="type-picker__panel"
+                    role="presentation"
+                    tabindex="-1"
+                    onclick={(e) => e.stopPropagation()}
+                    onkeydown={(e) => e.stopPropagation()}
+                  >
+                    <div class="type-picker__search">
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                        ><circle cx="5.2" cy="5.2" r="3.7" stroke="currentColor" stroke-width="1.1" /><path
+                          d="M8 8l2.3 2.3"
+                          stroke="currentColor"
+                          stroke-width="1.1"
+                          stroke-linecap="round"
+                        /></svg
+                      >
+                      <!-- svelte-ignore a11y_autofocus -->
+                      <input
+                        type="text"
+                        class="type-picker__search-input"
+                        placeholder="Search types…"
+                        bind:value={typeSearch}
+                        autofocus
+                      />
+                    </div>
+                    <div class="type-picker__list">
+                      {#each filteredColumnTypes as ct (ct.pg_type)}
+                        <button
+                          type="button"
+                          class="type-picker__item"
+                          class:type-picker__item--active={ct.pg_type === colForm.data_type}
+                          role="option"
+                          aria-selected={ct.pg_type === colForm.data_type}
+                          onclick={() => selectDataType(ct.pg_type)}
+                        >
+                          <span class="mono">{ct.name}</span>
+                          {#if ct.requires_extension}<span class="type-picker__ext">{ct.requires_extension}</span>{/if}
+                        </button>
+                      {:else}
+                        <div class="type-picker__empty">No matching types</div>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </div>
+            </div>
+
+            {#if typeIsArrayCapable(colForm.data_type)}
+              <div class="col-field col-field--narrow">
+                <label class="col-field__label" for={`${fieldPrefix}-array-dims`}>Array dimensions</label>
+                <input
+                  id={`${fieldPrefix}-array-dims`}
+                  class="col-input mono"
+                  type="number"
+                  min="0"
+                  max="6"
+                  bind:value={colForm.array_dimensions}
+                  placeholder="0"
+                />
+              </div>
+            {/if}
+          </div>
+        </div>
+
+        <div class="col-form__divider"></div>
+
+        <!-- Constraints -->
+        <div class="col-form__group">
+          <span class="col-form__group-label">Constraints</span>
+
+          <div class="toggle-row">
+            <div class="toggle-row__info">
+              <p class="toggle-row__label">Not null</p>
+              <p class="toggle-row__desc">Column must not assume the null value.</p>
+            </div>
+            <button
+              type="button"
+              class="toggle {!colForm.nullable ? 'toggle--on' : ''}"
+              role="switch"
+              aria-checked={!colForm.nullable}
+              aria-label="Not null"
+              onclick={() => (colForm.nullable = !colForm.nullable)}
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row__info">
+              <p class="toggle-row__label">Primary key</p>
+              <p class="toggle-row__desc">Uniquely identifies each row in this table.</p>
+            </div>
+            <button
+              type="button"
+              class="toggle {colForm.primary_key ? 'toggle--on' : ''}"
+              role="switch"
+              aria-checked={colForm.primary_key}
+              aria-label="Primary key"
+              disabled={!!original?.primary_key}
+              onclick={() => (colForm.primary_key = !colForm.primary_key)}
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row__info">
+              <p class="toggle-row__label">Unique</p>
+              <p class="toggle-row__desc">Values in this column must not repeat across rows.</p>
+            </div>
+            <button
+              type="button"
+              class="toggle {colForm.unique ? 'toggle--on' : ''}"
+              role="switch"
+              aria-checked={colForm.unique}
+              aria-label="Unique"
+              onclick={() => (colForm.unique = !colForm.unique)}
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+
+          <div class="toggle-row toggle-row--stacked">
+            <div class="toggle-row__info">
+              <p class="toggle-row__label">Check constraint</p>
+              <p class="toggle-row__desc">Reject rows where this simple condition is false.</p>
+            </div>
+            <button
+              type="button"
+              class="toggle {colForm.simple_check ? 'toggle--on' : ''}"
+              role="switch"
+              aria-checked={colForm.simple_check}
+              aria-label="Check constraint"
+              onclick={() => (colForm.simple_check = !colForm.simple_check)}
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+          {#if colForm.simple_check}
+            <div class="col-form__row col-form__row--check">
+              <select class="col-select mono" bind:value={colForm.check_operator} aria-label="Check operator">
+                {#each [">", ">=", "<", "<=", "=", "!=", "IS NOT NULL", "IS NULL"] as op (op)}
+                  <option value={op}>{op}</option>
+                {/each}
+              </select>
+              <input class="col-input mono" type="text" bind:value={colForm.check_value} placeholder="Value" />
+            </div>
+          {/if}
+
+          <div class="toggle-row toggle-row--stacked">
+            <div class="toggle-row__info">
+              <p class="toggle-row__label">Foreign key</p>
+              <p class="toggle-row__desc">Reference a row in another table.</p>
+            </div>
+            <button
+              type="button"
+              class="toggle {colForm.foreign_key_table ? 'toggle--on' : ''}"
+              role="switch"
+              aria-checked={!!colForm.foreign_key_table}
+              aria-label="Foreign key"
+              onclick={() => {
+                if (colForm.foreign_key_table) {
+                  colForm.foreign_key_table = "";
+                } else {
+                  colForm.foreign_key_table = fkTableNames[0] ?? "";
+                  if (colForm.foreign_key_table) loadFkColumns(colForm.foreign_key_table);
+                }
+              }}
+            >
+              <span class="toggle-thumb"></span>
+            </button>
+          </div>
+          {#if colForm.foreign_key_table}
+            <div class="col-form__row col-form__row--split">
+              <div class="col-field">
+                <label class="col-field__label" for={`${fieldPrefix}-fk-table`}>References table</label>
+                <select
+                  id={`${fieldPrefix}-fk-table`}
+                  class="col-select mono"
+                  bind:value={colForm.foreign_key_table}
+                  onchange={() => loadFkColumns(colForm.foreign_key_table)}
+                >
+                  {#each fkTableNames as t (t)}
+                    <option value={t}>{t}</option>
+                  {/each}
+                </select>
+              </div>
+              <div class="col-field">
+                <label class="col-field__label" for={`${fieldPrefix}-fk-column`}>References column</label>
+                {#if fkColumnCache[colForm.foreign_key_table]}
+                  <select id={`${fieldPrefix}-fk-column`} class="col-select mono" bind:value={colForm.foreign_key_column}>
+                    {#each fkColumnCache[colForm.foreign_key_table] as c (c)}
+                      <option value={c}>{c}</option>
+                    {/each}
+                  </select>
+                {:else}
+                  <select id={`${fieldPrefix}-fk-column`} class="col-select mono" disabled>
+                    <option>{fkColumnsLoading ? "Loading…" : "id"}</option>
+                  </select>
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <div class="col-form__divider"></div>
+
+        <!-- Default & metadata -->
+        <div class="col-form__group">
+          <div class="col-form__row col-form__row--split">
+            <div class="col-field">
+              <label class="col-field__label" for={`${fieldPrefix}-default`}>Default value</label>
+              <input
+                id={`${fieldPrefix}-default`}
+                class="col-input mono"
+                type="text"
+                bind:value={colForm.default}
+                placeholder="NULL"
+              />
+            </div>
+            <div class="col-field">
+              <label class="col-field__label" for={`${fieldPrefix}-comment`}>Comment</label>
+              <input id={`${fieldPrefix}-comment`} class="col-input" type="text" bind:value={colForm.comment} placeholder="Optional description" />
+            </div>
+          </div>
+        </div>
+
+        {#if original && (columnDeps(original.name).length || colForm.name !== original.name || colForm.data_type !== original.data_type)}
+          <div class="col-form__divider"></div>
+          <div class="col-form__group">
+            <span class="col-form__group-label">Dependencies before risky edits</span>
+            <div class="dependency-box">
+              {#if columnDeps(original.name).length}
+                {#each columnDeps(original.name) as dep (dep)}
+                  <span class="entity-tag">{dep}</span>
+                {/each}
+              {:else}
+                <span>No dependencies detected for rename, drop, or type change.</span>
+              {/if}
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/snippet}
+
     <div class="entity-list">
       {#each details.columns as col (col.name)}
         {@const isExpanded = expandedCol === col.name}
@@ -370,100 +756,7 @@
 
           {#if isExpanded}
             <div class="entity-editor">
-              <div class="editor-grid">
-                <div class="editor-field">
-                  <label class="editor-label" for={`${colFieldPrefix}-name`}>Name</label>
-                  <input id={`${colFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={colForm.name} />
-                </div>
-                <div class="editor-field">
-                  <label class="editor-label" for={`${colFieldPrefix}-data-type`}>Data type</label>
-                  {#if columnTypes.length}
-                    <select id={`${colFieldPrefix}-data-type`} class="editor-select" bind:value={colForm.data_type}>
-                      {#each columnTypes as ct (ct.pg_type)}
-                        <option value={ct.pg_type}
-                          >{ct.name}{ct.requires_extension ? ` (${ct.requires_extension})` : ""}</option
-                        >
-                      {/each}
-                    </select>
-                  {:else}
-                    <input id={`${colFieldPrefix}-data-type`} class="editor-input mono" type="text" bind:value={colForm.data_type} />
-                  {/if}
-                </div>
-                <div class="editor-field">
-                  <label class="editor-label" for={`${colFieldPrefix}-default`}>Default</label>
-                  <input
-                    id={`${colFieldPrefix}-default`}
-                    class="editor-input mono"
-                    type="text"
-                    bind:value={colForm.default}
-                    placeholder="NULL"
-                  />
-                </div>
-                <div class="editor-field">
-                  <label class="editor-label" for={`${colFieldPrefix}-comment`}>Comment</label>
-                  <input id={`${colFieldPrefix}-comment`} class="editor-input" type="text" bind:value={colForm.comment} />
-                </div>
-                <div class="editor-field editor-field--check">
-                  <label class="editor-check-label">
-                    <input id={`${colFieldPrefix}-nullable`} type="checkbox" bind:checked={colForm.nullable} />
-                    Nullable
-                  </label>
-                </div>
-                {#if columnDeps(col.name).length || colForm.name !== col.name || colForm.data_type !== col.data_type}
-                  <div class="editor-field editor-field--full">
-                    <span class="editor-label">Dependencies before risky edits</span>
-                    <div class="dependency-box">
-                      {#if columnDeps(col.name).length}
-                        {#each columnDeps(col.name) as dep (dep)}
-                          <span class="entity-tag">{dep}</span>
-                        {/each}
-                      {:else}
-                        <span>No dependencies detected for rename, drop, or type change.</span>
-                      {/if}
-                    </div>
-                  </div>
-                {/if}
-                <div class="editor-field editor-field--full">
-                  <span class="editor-label">Column shortcuts</span>
-                  <div class="shortcut-grid">
-                    <label class="editor-check-label">
-                      <input type="checkbox" bind:checked={colForm.primary_key} disabled={col.primary_key} />
-                      Primary key
-                    </label>
-                    <label class="editor-check-label">
-                      <input type="checkbox" bind:checked={colForm.unique} />
-                      Unique
-                    </label>
-                    <label class="editor-check-label">
-                      <input type="checkbox" bind:checked={colForm.simple_check} />
-                      Simple check
-                    </label>
-                    <label class="editor-check-label">
-                      FK table
-                      <input class="editor-input mono" type="text" bind:value={colForm.foreign_key_table} placeholder="users" />
-                    </label>
-                  </div>
-                  {#if colForm.simple_check}
-                    <div class="shortcut-grid">
-                      <select class="editor-select" bind:value={colForm.check_operator} aria-label="Check operator">
-                        {#each [">", ">=", "<", "<=", "=", "!=", "IS NOT NULL", "IS NULL"] as op (op)}
-                          <option value={op}>{op}</option>
-                        {/each}
-                      </select>
-                      <input class="editor-input mono" type="text" bind:value={colForm.check_value} placeholder="Value" />
-                    </div>
-                  {/if}
-                  {#if colForm.foreign_key_table}
-                    <input
-                      class="editor-input mono"
-                      type="text"
-                      bind:value={colForm.foreign_key_column}
-                      placeholder="Referenced column"
-                      aria-label="Referenced foreign key column"
-                    />
-                  {/if}
-                </div>
-              </div>
+              {@render columnForm(colFieldPrefix, col)}
               <div class="editor-actions">
                 <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
                 <button class="btn btn--ghost btn--sm" onclick={() => saveColumn("preview")} disabled={savingCol}
@@ -497,95 +790,25 @@
         </div>
       {/each}
 
-      {#if expandedCol === "__new__" && addingColumn}
-        {@const newColFieldPrefix = fieldId("new-column")}
-        <div class="entity-add-form">
-          <div class="entity-add-form__head">
-            <span class="entity-add-form__title">New column</span>
-            <button class="icon-btn" type="button" onclick={closeColEdit} aria-label="Close new column form" title="Close new column form">
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
-              >
-            </button>
-          </div>
-          <div class="editor-grid">
-            <div class="editor-field">
-              <label class="editor-label" for={`${newColFieldPrefix}-name`}>Name</label>
-              <input id={`${newColFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={colForm.name} placeholder="column_name" />
-            </div>
-            <div class="editor-field">
-              <label class="editor-label" for={`${newColFieldPrefix}-data-type`}>Data type</label>
-              {#if columnTypes.length}
-                <select id={`${newColFieldPrefix}-data-type`} class="editor-select" bind:value={colForm.data_type}>
-                  {#each columnTypes as ct (ct.pg_type)}
-                    <option value={ct.pg_type}>{ct.name}{ct.requires_extension ? ` (${ct.requires_extension})` : ""}</option>
-                  {/each}
-                </select>
-              {:else}
-                <input id={`${newColFieldPrefix}-data-type`} class="editor-input mono" type="text" bind:value={colForm.data_type} placeholder="text" />
-              {/if}
-            </div>
-            <div class="editor-field">
-              <label class="editor-label" for={`${newColFieldPrefix}-default`}>Default</label>
-              <input id={`${newColFieldPrefix}-default`} class="editor-input mono" type="text" bind:value={colForm.default} placeholder="NULL" />
-            </div>
-            <div class="editor-field">
-              <label class="editor-label" for={`${newColFieldPrefix}-comment`}>Comment</label>
-              <input id={`${newColFieldPrefix}-comment`} class="editor-input" type="text" bind:value={colForm.comment} />
-            </div>
-            <div class="editor-field editor-field--check">
-              <label class="editor-check-label">
-                <input type="checkbox" bind:checked={colForm.nullable} />
-                Nullable
-              </label>
-            </div>
-            <div class="editor-field editor-field--full">
-              <span class="editor-label">Column shortcuts</span>
-              <div class="shortcut-grid">
-                <label class="editor-check-label"><input type="checkbox" bind:checked={colForm.primary_key} /> Primary key</label>
-                <label class="editor-check-label"><input type="checkbox" bind:checked={colForm.unique} /> Unique</label>
-                <label class="editor-check-label"><input type="checkbox" bind:checked={colForm.simple_check} /> Simple check</label>
-                <label class="editor-check-label"
-                  >FK table <input class="editor-input mono" type="text" bind:value={colForm.foreign_key_table} placeholder="users" /></label
-                >
-                <label class="editor-check-label"
-                  >FK column <input class="editor-input mono" type="text" bind:value={colForm.foreign_key_column} placeholder="id" /></label
-                >
-              </div>
-              {#if colForm.simple_check}
-                <div class="shortcut-grid">
-                  <select class="editor-select" bind:value={colForm.check_operator} aria-label="Check operator">
-                    {#each [">", ">=", "<", "<=", "=", "!=", "IS NOT NULL", "IS NULL"] as op (op)}
-                      <option value={op}>{op}</option>
-                    {/each}
-                  </select>
-                  <input class="editor-input mono" type="text" bind:value={colForm.check_value} placeholder="Value" />
-                </div>
-              {/if}
-            </div>
-          </div>
-          <div class="editor-actions">
-            <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
-            <button class="btn btn--ghost btn--sm" onclick={() => saveColumn("preview")} disabled={savingCol}>Preview SQL</button>
-            <input
-              class="editor-input editor-input--migration-label"
-              type="text"
-              bind:value={schemaInlineMigrationLabel}
-              placeholder="Migration label"
-              aria-label="Migration label"
-            />
-            <button class="btn btn--ghost btn--sm" onclick={() => saveColumn("migration", schemaInlineMigrationLabel)} disabled={savingCol}
-              >Save as migration</button
-            >
-            <button class="btn btn--primary btn--sm" onclick={() => saveColumn("apply")} disabled={savingCol}>
-              {savingCol ? "Applying…" : "Apply now"}
-            </button>
-          </div>
-        </div>
-      {/if}
     </div>
   {/if}
 </div>
+
+<AddColumnDrawer
+  open={addColumnDrawerOpen}
+  onclose={() => (addColumnDrawerOpen = false)}
+  connId={ctx.connId}
+  tableName={ctx.tableName}
+  {columnTypes}
+  {fkTableNames}
+  {fkColumnsFor}
+  {fkColumnsLoading}
+  onLoadFkColumns={loadFkColumns}
+  onPreview={(form) => addColumnFromDrawer(form, "preview")}
+  onApply={(form) => addColumnFromDrawer(form, "apply")}
+  onSaveMigration={(form, label) => addColumnFromDrawer(form, "migration", label)}
+  saving={addingColumnFromDrawer}
+/>
 
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
@@ -914,43 +1137,16 @@
     border-color: var(--pulse-border);
   }
 
-  .entity-editor,
-  .entity-add-form {
+  .entity-editor {
     padding: 1rem 1.25rem 1.25rem;
     background: var(--surface-subtle);
     border-top: 1px solid var(--border);
-  }
-
-  .entity-add-form__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.875rem;
-  }
-
-  .entity-add-form__title {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .editor-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1rem;
   }
 
   .editor-field {
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-  .editor-field--full {
-    grid-column: 1 / -1;
-  }
-  .editor-field--check {
-    justify-content: flex-end;
   }
 
   .editor-label {
@@ -973,44 +1169,12 @@
     transition: border-color 0.15s;
     width: 100%;
   }
-  .editor-input.mono {
-    font-family: var(--font-mono);
-  }
   .editor-input:focus {
     border-color: var(--brand);
   }
   .editor-input::placeholder {
     color: var(--text-muted);
     font-style: italic;
-  }
-
-  .editor-select {
-    padding: 0.4375rem 0.625rem;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    outline: none;
-    cursor: pointer;
-    width: 100%;
-  }
-  .editor-select:focus {
-    border-color: var(--brand);
-  }
-
-  .editor-check-label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.4375rem 0;
-  }
-  .editor-check-label input {
-    accent-color: var(--brand);
   }
 
   .editor-actions {
@@ -1031,10 +1195,283 @@
     font-size: 0.8125rem;
   }
 
-  .shortcut-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  /* ── Column form (new layout) ── */
+  .col-form {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    margin-bottom: 1rem;
+  }
+
+  .col-form__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.875rem 1rem;
+  }
+
+  .col-form__group-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .col-form__divider {
+    height: 1px;
+    background: var(--border);
+  }
+
+  .col-form__row {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .col-form__row--split {
+    flex-wrap: wrap;
+  }
+  .col-form__row--split > .col-field {
+    flex: 1 1 200px;
+    min-width: 160px;
+  }
+  .col-form__row--split > .col-field--narrow {
+    flex: 0 1 140px;
+  }
+  .col-form__row--check {
+    align-items: center;
+  }
+  .col-form__row--check .col-select {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .col-form__row--check .col-input {
+    flex: 1;
+  }
+
+  .col-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .col-field__label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .col-input,
+  .col-select {
+    padding: 0.4375rem 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    width: 100%;
+  }
+  .col-input.mono,
+  .col-select.mono {
+    font-family: var(--font-mono);
+  }
+  .col-input:focus,
+  .col-select:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .col-input::placeholder {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .col-select {
+    cursor: pointer;
+  }
+  .col-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  /* Searchable data-type combobox */
+  .type-picker {
+    position: relative;
+  }
+
+  .type-picker__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
+    width: 100%;
+    padding: 0.4375rem 0.625rem;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .type-picker__trigger:hover {
+    border-color: var(--border-strong);
+  }
+  .type-picker__chevron {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition: transform 0.15s;
+  }
+  .type-picker__chevron.rotated {
+    transform: rotate(180deg);
+  }
+
+  .type-picker__panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.15));
+    overflow: hidden;
+  }
+
+  .type-picker__search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.5rem 0.625rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+
+  .type-picker__search-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: none;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+  }
+
+  .type-picker__list {
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 4px;
+  }
+
+  .type-picker__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.4375rem 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-align: left;
+  }
+  .type-picker__item:hover {
+    background: var(--surface-subtle);
+  }
+  .type-picker__item--active {
+    background: var(--brand-subtle);
+    color: var(--brand);
+  }
+
+  .type-picker__ext {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .type-picker__empty {
+    padding: 0.75rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  /* Toggle rows (constraints) */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0;
+  }
+  .toggle-row--stacked {
+    padding-bottom: 0.125rem;
+  }
+
+  .toggle-row__info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .toggle-row__label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .toggle-row__desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .toggle {
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+  .toggle--on {
+    background: var(--brand);
+    border-color: var(--brand);
+  }
+  .toggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    transition: transform 0.15s;
+  }
+  .toggle--on .toggle-thumb {
+    transform: translateX(16px);
   }
 
   .btn {
@@ -1091,24 +1528,6 @@
   .btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .icon-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-muted);
-    border-radius: var(--radius-sm);
-    transition: all 0.12s;
-  }
-  .icon-btn:hover {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
   }
 
   .sql-preview-block {

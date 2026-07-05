@@ -1229,7 +1229,7 @@
   /* Modals */
   .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: 1.5rem; backdrop-filter: blur(2px); animation: fade-in 0.15s ease both; }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); width: 100%; max-width: 560px; max-height: calc(100vh - 3rem); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-xl); animation: modal-in 0.18s var(--ease-out) both; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); width: 100%; max-width: 560px; max-height: calc(100dvh - 3rem); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-xl); animation: modal-in 0.18s var(--ease-out) both; }
   .modal--sm { max-width: 400px; }
   @keyframes modal-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .modal__header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }

@@ -10,6 +10,7 @@
   import { createCalyphantApi } from "$lib/api/index.js";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import { wasSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
 
   import type { LayoutData } from "./$types";
 
@@ -105,7 +106,11 @@
       if (!parsed.ok) return;
       const message = parsed.data;
       if (!("event" in message)) return;
-      if (message.event === "schema_changed" && currentPath.includes("/connections")) {
+      if (
+        message.event === "schema_changed" &&
+        currentPath.includes("/connections") &&
+        !wasSelfInitiatedSchemaChange(message.entity_id)
+      ) {
         toast.info("Schema updated", `${message.entity_id ?? "Object"} changed`);
       }
     });

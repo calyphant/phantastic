@@ -25,7 +25,7 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { Migration } from "$lib/api";
+  import type { MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "$lib/api";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -38,7 +38,7 @@
   const backHref = $derived(`/w/${slug}/connections/${connId}/schema`);
 
   // ── Migration list ────────────────────────────────────────────────────────
-  let migrations    = $state<Migration[]>([]);
+  let migrations    = $state<MigrationResponse[]>([]);
   let loadingMigs   = $state(true);
   let loadError     = $state("");
 
@@ -48,16 +48,7 @@
   let useSemantic = $state(false);
 
   // ── Result state ─────────────────────────────────────────────────────────
-  type DiffResult = {
-    from_version: string;
-    to_version: string;
-    migration_count: number;
-    changes: Array<Record<string, unknown>>;
-    up_sql: string;
-    down_sql: string;
-    has_destructive_changes: boolean;
-    summary: string;
-  };
+  type DiffResult = SchemaHistoryDiffResponse;
 
   let result      = $state<DiffResult | null>(null);
   let running     = $state(false);
@@ -139,7 +130,7 @@
       });
 
       if (res.ok) {
-        result = res.data as DiffResult;
+        result = res.data;
       } else {
         const scoped = workspaceScopedStatusMessage(res.meta.status);
         runError = scoped?.message ?? res.error.error ?? "Diff failed. Try again.";
@@ -181,23 +172,22 @@
   }
 
   // ── Change helpers ────────────────────────────────────────────────────────
-  type Change = Record<string, unknown>;
+  type Change = SchemaDiffChange;
 
-  function changeKind(c: Change): string {
-    return String(c.kind ?? "modify");
+  function changeKind(c: Change): SchemaChangeKind {
+    return c.kind;
   }
 
   function changeObjectType(c: Change): string {
-    return String(c.object_type ?? "object");
+    return c.object_type;
   }
 
   function changeObjectName(c: Change): string {
-    return String(c.object_name ?? "");
+    return c.object_name;
   }
 
   function changeTableName(c: Change): string | null {
-    const t = c.table_name;
-    return typeof t === "string" && t ? t : null;
+    return c.table_name;
   }
 
   function changeIsDestructive(c: Change): boolean {
@@ -205,24 +195,30 @@
   }
 
   function changeDetail(c: Change): string | null {
-    const d = c.detail;
-    return typeof d === "string" && d ? d : null;
+    return c.detail ?? null;
   }
 
-  function kindColor(k: string): string {
-    if (k === "add" || k === "create") return "var(--success)";
-    if (k === "drop" || k === "delete") return "var(--error)";
-    if (k === "alter" || k === "modify" || k === "rename") return "var(--warning)";
-    return "var(--text-muted)";
+  // SchemaChangeKind is always "<object>_<verb>" — classify by verb suffix.
+  function changeVerb(k: SchemaChangeKind): "added" | "dropped" | "modified" {
+    if (k.endsWith("_added")) return "added";
+    if (k.endsWith("_dropped")) return "dropped";
+    return "modified";
   }
 
-  function kindLabel(k: string): string {
-    const map: Record<string, string> = {
-      add: "Added", create: "Created",
-      drop: "Dropped", delete: "Deleted",
-      alter: "Altered", modify: "Modified", rename: "Renamed",
-    };
-    return map[k] ?? k;
+  function kindColor(k: SchemaChangeKind): string {
+    const verb = changeVerb(k);
+    if (verb === "added") return "var(--success)";
+    if (verb === "dropped") return "var(--error)";
+    return "var(--warning)";
+  }
+
+  function kindLabel(k: SchemaChangeKind): string {
+    const verb = changeVerb(k);
+    if (verb === "added") return "Added";
+    if (verb === "dropped") return "Dropped";
+    if (k.endsWith("_type_changed")) return "Type changed";
+    if (k.endsWith("_renamed")) return "Renamed";
+    return "Modified";
   }
 
   function objectTypeLabel(t: string): string {
@@ -253,9 +249,9 @@
     result?.changes.filter(changeIsDestructive).length ?? 0
   );
 
-  const addedCount   = $derived(result?.changes.filter(c => ["add","create"].includes(changeKind(c))).length ?? 0);
-  const droppedCount = $derived(result?.changes.filter(c => ["drop","delete"].includes(changeKind(c))).length ?? 0);
-  const alteredCount = $derived(result?.changes.filter(c => ["alter","modify","rename"].includes(changeKind(c))).length ?? 0);
+  const addedCount   = $derived(result?.changes.filter(c => changeVerb(changeKind(c)) === "added").length ?? 0);
+  const droppedCount = $derived(result?.changes.filter(c => changeVerb(changeKind(c)) === "dropped").length ?? 0);
+  const alteredCount = $derived(result?.changes.filter(c => changeVerb(changeKind(c)) === "modified").length ?? 0);
 
   // Format date for display
   function fmtDate(iso: string): string {
@@ -269,7 +265,8 @@
     }
   }
 
-  function fmtVersion(v: string): string {
+  function fmtVersion(v: string | null): string {
+    if (!v) return "—";
     // "20240115_143022" → "Jan 15 2024, 14:30"
     const match = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(v);
     if (!match) return v;

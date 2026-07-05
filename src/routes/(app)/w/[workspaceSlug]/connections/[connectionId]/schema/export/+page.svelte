@@ -4,7 +4,6 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import { downloadBlob } from "$lib/api";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -60,6 +59,27 @@
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  function parseFilename(response: Response, fallback: string): string {
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const match = /filename="?([^";]+)"?/.exec(disposition);
+    return match?.[1] ?? fallback;
+  }
+
+  function parseStats(response: Response) {
+    const tables = response.headers.get("x-export-stats-tables");
+    const views = response.headers.get("x-export-stats-views");
+    const matViews = response.headers.get("x-export-stats-matviews");
+    const enums = response.headers.get("x-export-stats-enums");
+    const database = response.headers.get("x-export-database");
+    return {
+      database: database ?? undefined,
+      tables: tables !== null ? Number(tables) : undefined,
+      views: views !== null ? Number(views) : undefined,
+      matViews: matViews !== null ? Number(matViews) : undefined,
+      enums: enums !== null ? Number(enums) : undefined,
+    };
+  }
+
   async function runExport() {
     exportState = "exporting";
     errorMsg = "";
@@ -69,42 +89,34 @@
     startElapsed();
 
     try {
-      const result = await api.engine.schema.exportSchema(connId, schemaName);
+      const response = await api.engine.schema.exportSchema(connId, { schema_name: schemaName });
 
       stopElapsed();
 
-      if (!result.ok) {
+      if (!response.ok) {
         exportState = "error";
-        errorMsg = result.error.error ?? "Export failed. Try again.";
+        errorMsg = `Export failed (${response.status}). Try again.`;
         return;
       }
 
-      const analysis = api.engine.schema.analyzeSchemaExport(
-        result,
-        `${conn?.name ?? "schema"}_${schemaName}_${new Date().toISOString().slice(0, 10)}.sql`
-      );
+      const fallbackName = `${conn?.name ?? "schema"}_${schemaName}_${new Date().toISOString().slice(0, 10)}.sql`;
+      const filename = parseFilename(response, fallbackName);
+      stats = parseStats(response);
 
-      stats = analysis.stats ?? null;
-      exportedFilename = analysis.filename;
-
-      if (result.data.size) {
-        exportSizeDisplay = fmtBytes(result.data.size);
-      } else {
-        exportSizeDisplay = fmtBytes(result.data.size ?? 0);
-      }
+      const blob = await response.blob();
+      exportSizeDisplay = fmtBytes(blob.size);
+      exportedFilename = filename;
 
       // Trigger download
-      await downloadBlob(result, analysis.filename, {
-        expectedContentTypes: ["application/sql", "text/plain", "application/octet-stream"],
-      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
 
       exportState = "done";
-
-      if (analysis.warnings.length > 0) {
-        analysis.warnings.forEach((w) => toast.warning("Export warning", w));
-      }
-
-      toast.success("Schema exported", `${analysis.filename} downloaded.`);
+      toast.success("Schema exported", `${filename} downloaded.`);
     } catch {
       stopElapsed();
       exportState = "error";

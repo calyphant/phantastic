@@ -161,37 +161,41 @@
   </div>
 {/if}
 
-<nav class="schema-nav" aria-label="Schema sections">
-  <div class="schema-nav__inner" role="tablist">
-    {#each navItems as item (item.segment)}
-      {@const active = isActive(item.segment)}
-      <a
-        href="{base}/{item.segment}"
-        class="schema-nav__item"
-        class:schema-nav__item--active={active}
-        role="tab"
-        aria-selected={active}
-        title={item.description}
-        aria-label={`${item.label}: ${item.description}`}
-      >
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html item.icon}
-        <span>{item.label}</span>
-      </a>
-    {/each}
+<div class="schema-body">
+  <div class="schema-tabs">
+    <div class="schema-tabs__list" role="tablist" aria-label="Schema sections" aria-orientation="vertical">
+      {#each navItems as item (item.segment)}
+        {@const active = isActive(item.segment)}
+        <a
+          href="{base}/{item.segment}"
+          class="schema-tabs__trigger"
+          class:active
+          role="tab"
+          aria-selected={active}
+          title={item.description}
+          aria-label={`${item.label}: ${item.description}`}
+        >
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {@html item.icon}
+          <span>{item.label}</span>
+        </a>
+      {/each}
+    </div>
+    <button
+      type="button"
+      class="schema-nav__ai"
+      onclick={() => (explainOpen = true)}
+      disabled={loading || !details}
+      title="Explain this table with AI"
+    >
+      Explain with AI
+    </button>
   </div>
-  <button
-    type="button"
-    class="schema-nav__ai"
-    onclick={() => (explainOpen = true)}
-    disabled={loading || !details}
-    title="Explain this table with AI"
-  >
-    Explain with AI
-  </button>
-</nav>
 
-{@render children()}
+  <div class="schema-content">
+    {@render children()}
+  </div>
+</div>
 
 <AiExplainPanel
   open={explainOpen}
@@ -226,21 +230,67 @@
     font-size: 0.75rem;
   }
 
-  .schema-nav {
+  .schema-body {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
+    min-height: 0;
+  }
+
+  .schema-tabs {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    width: 15rem;
     background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-    scrollbar-width: none;
+    border-right: 1px solid var(--border);
+    align-self: stretch;
+  }
+
+  .schema-tabs__list {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0.75rem;
+    overflow-y: auto;
+  }
+
+  .schema-tabs__trigger {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    border-left: 2px solid transparent;
+    border-radius: var(--radius-md);
+    transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+    white-space: nowrap;
+  }
+
+  .schema-tabs__trigger:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
+
+  .schema-tabs__trigger.active {
+    color: var(--brand);
+    background: var(--brand-subtle);
+    border-left-color: var(--brand);
+    font-weight: 600;
   }
 
   .schema-nav__ai {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    justify-content: center;
     gap: 5px;
-    margin: 0 1.25rem 0 auto;
-    padding: 0.3125rem 0.75rem;
+    margin: 0 0.75rem 0.75rem;
+    padding: 0.5rem 0.625rem;
     font-family: var(--font-sans);
     font-size: 0.8125rem;
     font-weight: 500;
@@ -262,43 +312,26 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
-  .schema-nav::-webkit-scrollbar {
-    display: none;
+
+  .schema-content {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
-  .schema-nav__inner {
-    display: flex;
-    align-items: center;
-    gap: 0;
-    padding: 0 1.25rem;
-    min-width: max-content;
-  }
+  @media (max-width: 768px) {
+    .schema-body {
+      flex-direction: column;
+    }
 
-  .schema-nav__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.625rem 0.875rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    text-decoration: none;
-    border-bottom: 2px solid transparent;
-    transition: color 0.15s, border-color 0.15s;
-    white-space: nowrap;
-  }
-  .schema-nav__item:hover {
-    color: var(--text-primary);
-  }
-  .schema-nav__item--active {
-    color: var(--brand);
-    border-bottom-color: var(--brand);
-    font-weight: 600;
-  }
+    .schema-tabs {
+      width: 100%;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
 
-  @media (max-width: 640px) {
-    .schema-nav__inner {
-      padding: 0 1rem;
+    .schema-tabs__list {
+      flex-direction: row;
+      overflow-x: auto;
     }
   }
 </style>
