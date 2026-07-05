@@ -4,7 +4,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaForeignKeyDefinition } from "$lib/api";
+  import type { SchemaForeignKeyDefinition, SchemaReferencingForeignKey } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
   import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
   import { canonicalTableHref, fieldId } from "../shared";
@@ -20,6 +20,24 @@
 
   const details = $derived(ctx.details);
   const foreignKeys = $derived(details?.foreign_keys ?? []);
+
+  let referencingForeignKeys = $state<SchemaReferencingForeignKey[]>([]);
+  let referencingLoading = $state(false);
+
+  async function loadReferencingForeignKeys() {
+    if (!ctx.connId || !ctx.tableName) return;
+    referencingLoading = true;
+    try {
+      const res = await api.engine.schema.referencingForeignKeys(ctx.connId, ctx.tableName);
+      if (res.ok) referencingForeignKeys = res.data.referencing_foreign_keys;
+    } finally {
+      referencingLoading = false;
+    }
+  }
+
+  $effect(() => {
+    if (ctx.connId && ctx.tableName) loadReferencingForeignKeys();
+  });
 
   type ForeignKeyAction = "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
 
@@ -298,9 +316,41 @@
         </div>
       {/if}
 
-      <div class="insight-card">
-        <strong>Reverse references</strong>
-        <span>Reserved for backend-provided incoming foreign keys that reference this table.</span>
+      <div class="reverse-refs">
+        <span class="reverse-refs__title">Referenced by</span>
+        {#if referencingLoading}
+          <span class="reverse-refs__meta">Loading…</span>
+        {:else if referencingForeignKeys.length}
+          {#each referencingForeignKeys as fk (fk.name)}
+            <div class="entity-row">
+              <div class="entity-row__main entity-row__main--static">
+                <span class="entity-row__icon">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
+                    ><circle cx="2.5" cy="5.5" r="1.8" stroke="var(--dv-relation)" stroke-width="0.9" /><circle
+                      cx="8.5"
+                      cy="5.5"
+                      r="1.8"
+                      stroke="var(--dv-relation)"
+                      stroke-width="0.9"
+                    /><path d="M4.3 5.5h2.4" stroke="var(--dv-relation)" stroke-width="0.9" /></svg
+                  >
+                </span>
+                <span class="entity-row__name mono">{fk.name}</span>
+                <span class="entity-row__type">
+                  <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.referencing_table)} class="fk-ref mono">
+                    {fk.referencing_schema}.{fk.referencing_table}({fk.referencing_columns.join(", ")})
+                  </a>
+                  <span class="fk-arrow">→</span>
+                  <span class="mono">{fk.referred_columns.join(", ")}</span>
+                </span>
+                <span class="entity-tag">ON DELETE {fk.on_delete}</span>
+                <span class="entity-tag">ON UPDATE {fk.on_update}</span>
+              </div>
+            </div>
+          {/each}
+        {:else}
+          <span class="reverse-refs__meta">No other tables reference this table.</span>
+        {/if}
       </div>
 
       {#if !foreignKeys.length && !addingFk}
@@ -552,6 +602,9 @@
     text-align: left;
     font-family: var(--font-sans);
   }
+  .entity-row__main--static {
+    cursor: default;
+  }
 
   .entity-row__icon {
     display: flex;
@@ -721,13 +774,25 @@
     flex-wrap: wrap;
   }
 
-  .insight-card {
+  .reverse-refs {
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
+    gap: 0.5rem;
     padding: 0.75rem 1.25rem;
-    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+  }
+
+  .reverse-refs__title {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .reverse-refs__meta {
     font-size: 0.8125rem;
+    color: var(--text-muted);
   }
 
   .empty-section {

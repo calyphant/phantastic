@@ -1,13 +1,16 @@
 <!-- src/lib/components/ai/AiExplainPanel.svelte -->
 <!--
-  Slide-in panel for AI table explanation. Configure scope, then call AiApi.task()
-  directly (non-streaming — task() returns one response, there is no streaming contract
-  for AiTaskRequest today) and render the result inline in the same panel.
+  Slide-in panel for AI table explanation. Configure scope, then call AiApi.taskStream()
+  for incremental token reveal (live-typing text) instead of a spinner-then-full-response
+  experience. Note: the streaming endpoint returns raw text/markdown deltas only — it does
+  not wrap the response in the structured envelope (summary/evidence/warnings/confidence/
+  suggested_actions) that the non-streaming task() call returns, so the result here is
+  rendered as plain streamed prose, not structured sections.
 -->
 <script lang="ts">
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { AiTaskResponse, SchemaTableDetail, SchemaTableSummary } from "$lib/api";
+  import type { SchemaTableDetail, SchemaTableSummary } from "$lib/api";
   import { SvelteSet } from "svelte/reactivity";
 
   interface Props {
@@ -104,10 +107,12 @@
   let selected = new SvelteSet<ExplainScope>();
   let customIntent = $state("");
 
-  // "configure" → picking scope; "loading" → task() in flight; "result" → showing AiTaskResponse
-  let panelState = $state<"configure" | "loading" | "result">("configure");
-  let result = $state<AiTaskResponse | null>(null);
+  // "configure" → picking scope; "streaming" → taskStream() in flight, text arriving
+  // incrementally; "done" → stream finished, full text is in resultText.
+  let panelState = $state<"configure" | "streaming" | "done">("configure");
+  let resultText = $state("");
   let errorMessage = $state<string | null>(null);
+  let abortCtrl: AbortController | null = null;
 
   function toggleSegment(id: ExplainScope) {
     if (selected.has(id)) selected.delete(id);
@@ -211,16 +216,27 @@
   const canExplain = $derived(mode === "all" || (mode === "select" && selected.size > 0));
 
   async function handleExplain() {
-    if (!canExplain || panelState === "loading") return;
-    panelState = "loading";
+    if (!canExplain || panelState === "streaming") return;
+    panelState = "streaming";
     errorMessage = null;
+    resultText = "";
+    abortCtrl = new AbortController();
 
-    const res = await api.ai.ai.task(connectionId, {
-      task: "table_explain",
-      intent: buildIntent(),
-      context: { sql: buildSqlContext() },
-      safety: { mode: "read_only_assistant", allow_execution: false, allow_destructive_sql: false },
-    });
+    const res = await api.ai.ai.taskStream(
+      connectionId,
+      {
+        task: "table_explain",
+        intent: buildIntent(),
+        context: { sql: buildSqlContext() },
+        safety: { mode: "read_only_assistant", allow_execution: false, allow_destructive_sql: false },
+      },
+      {
+        signal: abortCtrl.signal,
+        onError: (ev) => {
+          errorMessage = ev.error || "The AI request failed. Try again.";
+        },
+      }
+    );
 
     if (!res.ok) {
       errorMessage = res.error.error || "The AI request failed. Try again.";
@@ -228,21 +244,39 @@
       return;
     }
 
-    result = res.data;
-    panelState = "result";
+    for await (const ev of res.stream) {
+      if (ev.type === "chunk") {
+        resultText += ev.text;
+        continue;
+      }
+      if (ev.type === "done") break;
+      if (ev.type === "error") {
+        errorMessage = ev.error;
+        break;
+      }
+    }
+
+    abortCtrl = null;
+    panelState = "done";
+  }
+
+  function cancelExplain() {
+    abortCtrl?.abort();
+    abortCtrl = null;
+    panelState = "configure";
   }
 
   function askSomethingElse() {
-    result = null;
+    resultText = "";
     errorMessage = null;
     customIntent = "";
     panelState = "configure";
   }
 
   function handlePanelClose() {
+    if (panelState === "streaming") abortCtrl?.abort();
     onclose();
-    // Reset for next open, but not while a request is in flight.
-    if (panelState !== "loading") askSomethingElse();
+    askSomethingElse();
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -406,67 +440,22 @@
           Explain
         </button>
       </div>
-    {:else if panelState === "loading"}
-      <div class="loading-state">
-        <span class="btn-spinner btn-spinner--lg"></span>
-        <p>Analyzing…</p>
-      </div>
-    {:else if panelState === "result" && result}
+    {:else if panelState === "streaming" || panelState === "done"}
       <div class="result-body">
-        <div class="result-section">
-          <span class="result-label">Summary</span>
-          <p class="result-text">{result.summary}</p>
-        </div>
-        <div class="result-section">
-          <span class="result-label">What this does</span>
-          <p class="result-text">{result.analysis}</p>
-        </div>
-        {#if result.evidence.length}
-          <div class="result-section">
-            <span class="result-label">Important objects &amp; relationships</span>
-            <ul class="result-list">
-              {#each result.evidence as ev, i (i)}
-                <li><span class="entity-tag">{ev.type}</span> <span class="mono">{JSON.stringify(ev.value)}</span></li>
-              {/each}
-            </ul>
-          </div>
+        {#if errorMessage}
+          <div class="error-banner">{errorMessage}</div>
         {/if}
-        {#if result.warnings.length}
-          <div class="result-section">
-            <span class="result-label">Risks / warnings</span>
-            <ul class="result-list result-list--warn">
-              {#each result.warnings as w, i (i)}<li>{w}</li>{/each}
-            </ul>
-          </div>
-        {/if}
-        {#if result.suggested_actions.length}
-          <div class="result-section">
-            <span class="result-label">Suggested next actions</span>
-            <ul class="result-list">
-              {#each result.suggested_actions as action, i (i)}
-                <li>{action.rationale} <span class="entity-tag">{action.risk_level}</span></li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-        <div class="result-section">
-          <span class="result-label">Confidence</span>
-          <p class="result-text">
-            <span class="entity-tag entity-tag--{result.confidence.level}">{result.confidence.level}</span>
-            {result.confidence.reason}
-          </p>
-          {#if result.assumptions.length}
-            <ul class="result-list">
-              {#each result.assumptions as a, i (i)}<li>{a}</li>{/each}
-            </ul>
-          {/if}
-        </div>
+        <div class="result-text result-text--stream">{resultText}{#if panelState === "streaming"}<span class="cursor-blink"></span>{/if}</div>
       </div>
 
       <div class="panel-spacer"></div>
 
       <div class="panel-footer">
-        <button type="button" class="explain-btn explain-btn--secondary" onclick={askSomethingElse}>Ask something else</button>
+        {#if panelState === "streaming"}
+          <button type="button" class="explain-btn explain-btn--secondary" onclick={cancelExplain}>Stop</button>
+        {:else}
+          <button type="button" class="explain-btn explain-btn--secondary" onclick={askSomethingElse}>Ask something else</button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -902,34 +891,6 @@
     box-shadow: none;
   }
 
-  .loading-state {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    color: var(--text-muted);
-    font-size: 0.875rem;
-  }
-
-  .btn-spinner {
-    width: 13px;
-    height: 13px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin 0.65s linear infinite;
-    flex-shrink: 0;
-  }
-
-  .btn-spinner--lg {
-    width: 26px;
-    height: 26px;
-    border: 3px solid var(--border);
-    border-top-color: var(--pulse);
-  }
-
   @keyframes spin {
     to {
       transform: rotate(360deg);
@@ -942,65 +903,40 @@
     padding: 1rem 1.25rem;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-  }
-
-  .result-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  .result-label {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--text-muted);
+    gap: 0.75rem;
   }
 
   .result-text {
     font-size: 0.8125rem;
     color: var(--text-primary);
-    line-height: 1.5;
-    margin: 0;
-  }
-
-  .result-list {
-    margin: 0;
-    padding-left: 1.125rem;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
     line-height: 1.6;
+    margin: 0;
   }
 
-  .result-list--warn {
-    color: var(--warning);
+  .result-text--stream {
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 
-  .entity-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    font-size: 0.625rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: var(--text-secondary);
+  .cursor-blink {
+    display: inline-block;
+    width: 2px;
+    height: 1em;
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    background: var(--pulse);
+    animation: cursor-blink 0.9s step-end infinite;
   }
 
-  .entity-tag--high {
-    background: color-mix(in oklab, var(--success) 10%, transparent);
-    color: var(--success);
-    border-color: var(--success-border);
-  }
-  .entity-tag--low {
-    background: var(--warning-subtle);
-    color: var(--warning);
-    border-color: var(--warning-border);
+  @keyframes cursor-blink {
+    0%,
+    49% {
+      opacity: 1;
+    }
+    50%,
+    100% {
+      opacity: 0;
+    }
   }
 
   .mono {

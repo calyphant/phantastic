@@ -47,6 +47,12 @@
     if (ctx.connId && ctx.tableName) loadConstraintDetails();
   });
 
+  // dropConstraint needs the constraint's real name, not its columns — the dedicated
+  // constraints endpoint is the only source that carries it.
+  const primaryKeyConstraintName = $derived(
+    constraintDetails.find((c) => /primary/i.test(c.type))?.name ?? null
+  );
+
   function splitColumns(value: string): string[] {
     return value
       .split(",")
@@ -90,12 +96,12 @@
     try {
       let res;
       if (addingConstraint === "primary_key") {
-        // No primary-key creation endpoint exists on SchemaApi/TablesApi today.
-        toast.warning(
-          "Not supported yet",
-          "Primary key creation isn't supported by the backend API yet."
-        );
-        return;
+        res = await api.engine.schema.createPrimaryKey(ctx.connId, {
+          table: ctx.tableName,
+          name: constraintForm.name,
+          columns: splitColumns(constraintForm.columns),
+          ...mutation.mutationOptions(mode, migrationLabel),
+        });
       } else if (addingConstraint === "unique") {
         res = await api.engine.schema.createUniqueConstraint(ctx.connId, {
           table: ctx.tableName,
@@ -205,8 +211,8 @@
           <button
             class="section-head__add"
             type="button"
-            disabled
-            title="Primary key creation isn't supported by the backend API yet."
+            disabled={primaryKeyColumns.length > 0}
+            title={primaryKeyColumns.length > 0 ? "This table already has a primary key" : "Add primary key"}
             onclick={() => openAddConstraint("primary_key")}>+ Primary key</button
           >
           <button class="section-head__add" type="button" onclick={() => openAddConstraint("unique")}>+ Unique</button>
@@ -221,13 +227,19 @@
           <span class="entity-tag entity-tag--pk">PK</span>
           <span class="entity-row__name mono">{primaryKeyColumns.join(", ")}</span>
           <span class="entity-row__type">PRIMARY KEY</span>
+          {#if !ctx.isReadOnly && primaryKeyConstraintName}
+            <button
+              class="entity-row__drop"
+              onclick={() => primaryKeyConstraintName && dropConstraint(primaryKeyConstraintName)}
+              title="Drop primary key"
+            >
+              Drop
+            </button>
+          {/if}
         </div>
       </div>
     {:else}
-      <div class="pk-notice">
-        No primary key detected. Primary key creation is not yet supported by the backend API for
-        this workspace.
-      </div>
+      <div class="pk-notice">No primary key defined for this table.</div>
     {/if}
 
     <div class="entity-list">

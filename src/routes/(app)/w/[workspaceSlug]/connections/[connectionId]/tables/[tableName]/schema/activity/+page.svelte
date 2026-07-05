@@ -13,22 +13,17 @@
     getAccessToken: () => readAccessToken(),
   });
 
-  // MigrationsApi has no table_name filter — this is a client-side, best-effort approximation
-  // (string-scanning each migration's SQL for the table name), explicitly labeled as such rather
-  // than presented as an authoritative table-scoped list (locked decision #3).
-  let migrations = $state<MigrationResponse[]>([]);
+  // MigrationsApi.list now accepts a real table_name filter — server-side, authoritative,
+  // no more client-side SQL text scanning.
+  let tableMigrations = $state<MigrationResponse[]>([]);
   let migrationsLoading = $state(false);
 
-  const tableMigrations = $derived(
-    migrations.filter((m) => (m.up_sql ?? "").includes(ctx.tableName))
-  );
-
   async function loadMigrations() {
-    if (!ctx.connId) return;
+    if (!ctx.connId || !ctx.tableName) return;
     migrationsLoading = true;
     try {
-      const res = await api.engine.migrations.list(ctx.connId, {});
-      if (res.ok) migrations = res.data;
+      const res = await api.engine.migrations.list(ctx.connId, { table_name: ctx.tableName });
+      if (res.ok) tableMigrations = res.data;
     } finally {
       migrationsLoading = false;
     }
@@ -49,8 +44,10 @@
   }
 
   $effect(() => {
-    if (ctx.connId) loadMigrations();
-    if (ctx.connId && ctx.tableName) loadLocks();
+    if (ctx.connId && ctx.tableName) {
+      loadMigrations();
+      loadLocks();
+    }
   });
 </script>
 
@@ -61,11 +58,6 @@
   </div>
 
   <div class="activity-body">
-    <div class="not-supported-banner">
-      Possible matches based on a SQL text scan of migrations on this connection — not an
-      authoritative table-scoped list.
-    </div>
-
     {#if migrationsLoading}
       <p class="activity-copy">Loading migrations…</p>
     {:else if tableMigrations.length}
@@ -83,9 +75,7 @@
         {/each}
       </div>
     {:else}
-      <p class="activity-copy">
-        No migrations on this connection appear to reference this table by name in their SQL.
-      </p>
+      <p class="activity-copy">No migrations touch this table yet.</p>
     {/if}
 
     <div class="activity-links">
@@ -135,15 +125,6 @@
     font-size: 0.75rem;
     color: var(--text-muted);
     margin-left: auto;
-  }
-
-  .not-supported-banner {
-    padding: 0.625rem 0.75rem;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    background: var(--surface-subtle);
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-md);
   }
 
   .activity-body {
