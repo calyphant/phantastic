@@ -13,6 +13,7 @@ import type {
   SchemaApplyModeRequest,
   SchemaAutoMigrateRequest,
   SchemaAutoMigrateResponse,
+  SchemaColumnTypesRawResponse,
   SchemaColumnTypesResponse,
   SchemaCommentRequest,
   SchemaConstraintDetail,
@@ -81,11 +82,27 @@ const SCHEMA_BASE = "/schema";
 export class SchemaApi {
   constructor(private readonly client: ApiClient) {}
 
-  columnTypes(token?: string | null) {
-    return this.client.request<SchemaColumnTypesResponse>(`${SCHEMA_BASE}/column-types`, {
-      token,
-      auth: true,
-    });
+  async columnTypes(token?: string | null) {
+    const res = await this.client.request<SchemaColumnTypesRawResponse>(
+      `${SCHEMA_BASE}/column-types`,
+      { token, auth: true }
+    );
+    if (!res.ok) return res;
+    return {
+      ...res,
+      data: {
+        column_types: res.data.column_types.map((ct) => ({
+          name: ct.name,
+          pg_type: ct.name,
+          requires_extension: ct.requires_extension,
+          smart_defaults: ct.smart_defaults,
+          vector_dimension_presets: ct.vector_dimension_presets,
+          vector_dimensions_min: ct.vector_dimensions_min,
+          vector_dimensions_max: ct.vector_dimensions_max,
+          note: ct.note,
+        })),
+      } satisfies SchemaColumnTypesResponse,
+    };
   }
   indexMethods(token?: string | null) {
     return this.client.request<SchemaIndexMethodsResponse>(`${SCHEMA_BASE}/index-methods`, {

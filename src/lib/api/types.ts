@@ -4169,13 +4169,32 @@ export interface SchemaSqlPreviewResponse {
   projection_banner: SchemaProjectionBanner | null;
 }
 
+export interface SchemaColumnTypeSmartDefault {
+  label: string;
+  value: string;
+}
 export interface SchemaColumnTypeDefinition {
   name: string;
-  category: string;
   pg_type: string;
-  smart_default: string | null;
   requires_extension: string | null;
-  dimension_presets?: number[];
+  smart_defaults: SchemaColumnTypeSmartDefault[];
+  vector_dimension_presets?: Record<string, number>;
+  vector_dimensions_min?: number;
+  vector_dimensions_max?: number;
+  note?: string;
+}
+export interface SchemaColumnTypeDefinitionRaw {
+  name: string;
+  type: string;
+  requires_extension: string | null;
+  smart_defaults: SchemaColumnTypeSmartDefault[];
+  vector_dimension_presets?: Record<string, number>;
+  vector_dimensions_min?: number;
+  vector_dimensions_max?: number;
+  note?: string;
+}
+export interface SchemaColumnTypesRawResponse {
+  column_types: SchemaColumnTypeDefinitionRaw[];
 }
 export interface SchemaColumnTypesResponse {
   column_types: SchemaColumnTypeDefinition[];
