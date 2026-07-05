@@ -4600,8 +4600,12 @@ export interface SchemaPolicyDetail extends SchemaPolicyDefinition {
   permissive?: boolean;
   definition?: string | null;
 }
+export interface SchemaRlsStatus {
+  enabled: boolean;
+  forced: boolean;
+}
 export interface SchemaPoliciesResponse {
-  rls: boolean;
+  rls: SchemaRlsStatus;
   policies: SchemaPolicyDetail[];
   total: number;
 }
@@ -4612,7 +4616,7 @@ export interface SchemaTableDetail {
   foreign_keys: SchemaForeignKeyDefinition[];
   check_constraints: SchemaCheckConstraintDefinition[];
   unique_constraints?: SchemaUniqueConstraintDefinition[];
-  rls: boolean;
+  rls: SchemaRlsStatus;
   policies: SchemaPolicyDetail[];
   schema_epoch: number;
   object_schema_epochs: Record<string, number>;
