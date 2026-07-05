@@ -12,6 +12,7 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { SchemaTableDetail, SchemaTableSummary } from "$lib/api";
   import { SvelteSet } from "svelte/reactivity";
+  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
 
   interface Props {
     open: boolean;
@@ -448,7 +449,9 @@
         {#if errorMessage}
           <div class="error-banner">{errorMessage}</div>
         {/if}
-        <div class="result-text result-text--stream">{resultText}{#if panelState === "streaming"}<span class="cursor-blink"></span>{/if}</div>
+        <div class="result-text result-text--stream">
+          <MarkdownRenderer source={resultText} />{#if panelState === "streaming"}<span class="cursor-blink"></span>{/if}
+        </div>
       </div>
 
       <div class="panel-spacer"></div>
@@ -917,7 +920,6 @@
   }
 
   .result-text--stream {
-    white-space: pre-wrap;
     word-break: break-word;
   }
 

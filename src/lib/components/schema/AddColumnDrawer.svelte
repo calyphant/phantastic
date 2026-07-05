@@ -11,6 +11,7 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { SchemaColumnTypeDefinition } from "$lib/api";
   import { defaultNewColumnForm, type NewColumnForm } from "./add-column-form";
+  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
 
   interface Props {
     open: boolean;
@@ -476,7 +477,7 @@
         {/if}
         {#if aiState === "streaming" || aiState === "done"}
           <div class="ai-result mono-body">
-            {aiText}{#if aiState === "streaming"}<span class="cursor-blink"></span>{/if}
+            <MarkdownRenderer source={aiText} />{#if aiState === "streaming"}<span class="cursor-blink"></span>{/if}
           </div>
           {#if aiState === "streaming"}
             <button type="button" class="ai-explain-btn ai-explain-btn--ghost" onclick={cancelExplain}>Stop</button>
@@ -947,7 +948,6 @@
     background: color-mix(in oklab, var(--pulse) 4%, var(--surface));
     border: 1px solid var(--pulse-border);
     border-radius: var(--radius-md);
-    white-space: pre-wrap;
     word-break: break-word;
     margin-bottom: 0.5rem;
   }
