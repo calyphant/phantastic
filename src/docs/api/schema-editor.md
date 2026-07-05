@@ -171,19 +171,32 @@ Status: `200`
 {
   "column_types": [
     {
-      "name": "UUID",
-      "category": "identifier",
-      "pg_type": "uuid",
-      "smart_default": "gen_random_uuid()",
-      "requires_extension": null
+      "type": "UUID",
+      "name": "uuid",
+      "requires_extension": null,
+      "smart_defaults": [
+        { "label": "Auto Generate (UUID4)", "value": "auto_uuid" },
+        { "label": "Auto Generate (UUID7 — time-ordered)", "value": "auto_uuidv7" }
+      ]
     },
     {
-      "name": "VECTOR",
-      "category": "ai",
-      "pg_type": "vector",
-      "smart_default": null,
+      "type": "VECTOR",
+      "name": "vector",
       "requires_extension": "vector",
-      "dimension_presets": [256, 384, 512, 768, 1024, 1536]
+      "smart_defaults": [],
+      "vector_dimension_presets": {
+        "openai_small": 1536,
+        "openai_large": 3072,
+        "openai_ada": 1536,
+        "cohere_v3": 1024,
+        "gemini": 768,
+        "nomic": 768,
+        "clip": 512,
+        "minilm": 384
+      },
+      "vector_dimensions_min": 1,
+      "vector_dimensions_max": 16000,
+      "note": "Requires pgvector extension and a vector_dimensions value. Use the dimension preset that matches your embedding model."
     }
   ]
 }
@@ -192,6 +205,21 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `column_types` | array | List of supported column type definitions. |
+| `column_types[].type` | string | Uppercase SQL type keyword, e.g. `"SMALLINT"`, `"DOUBLE PRECISION"`. |
+| `column_types[].name` | string | Lowercase snake_case identifier, e.g. `"smallint"`, `"double_precision"`. Used by the frontend as the stable `pg_type` value for form state and matching. |
+| `column_types[].requires_extension` | string \| null | Extension name required for this type (e.g. `"vector"`, `"postgis"`, `"citext"`, `"hstore"`, `"ltree"`), or `null` if none. |
+| `column_types[].smart_defaults` | array | List of `{ label, value }` quick-pick default expressions for this type (e.g. `current_timestamp`, `gen_random_uuid` equivalents). Empty array if none apply. |
+| `column_types[].vector_dimension_presets` | object | `vector` type only. Maps embedding-model name to its dimension count. |
+| `column_types[].vector_dimensions_min` / `vector_dimensions_max` | number | `vector` type only. Valid range for a custom `vector_dimensions` value. |
+| `column_types[].note` | string | Optional usage note, currently only present on `vector`. |
+
+### Column type catalogue
+
+The full list of 48 types currently returned, by `name`:
+
+`smallint`, `integer`, `bigint`, `decimal`, `numeric`, `real`, `double_precision`, `serial`, `bigserial`, `smallserial`, `text`, `varchar`, `char`, `citext`, `boolean`, `date`, `time`, `timestamp`, `timestamptz`, `interval`, `uuid`, `json`, `jsonb`, `bytea`, `inet`, `cidr`, `macaddr`, `macaddr8`, `int4range`, `int8range`, `numrange`, `tsrange`, `tstzrange`, `daterange`, `tsvector`, `tsquery`, `money`, `point`, `line`, `lseg`, `box`, `path`, `polygon`, `circle`, `vector`, `geometry`, `geography`, `hstore`, `ltree`
+
+Types requiring an extension: `citext` (citext), `vector` (vector), `geometry`/`geography` (postgis), `hstore` (hstore), `ltree` (ltree). All others require no extension.
 
 ### Backend behavior
 
@@ -200,7 +228,8 @@ Status: `200`
 ### Frontend behavior
 
 - Use to populate the type dropdown in column creation/alter forms.
-- Show extension badges for types that require extensions (e.g. `vector`).
+- Use `name` (not `type`) as the `pg_type` form value — it's already lowercase and matches the casing convention used elsewhere for column data types.
+- Show extension badges for types that require extensions (e.g. `vector`, `citext`, `geometry`, `geography`, `hstore`, `ltree`).
 
 ### Status Codes
 

@@ -8,6 +8,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { TableFilterOperator, TableRowLockHolder, TableRow, TableCellValue } from "$lib/api";
+  import RowDrawer from "$lib/components/RowDrawer.svelte";
 
   interface Props {
     connId: string;
@@ -66,10 +67,8 @@
   let savingRow = $state(false);
   let lockRenewTimer: ReturnType<typeof setInterval> | null = null;
 
-  // Inline cell editing
-  let inlineEditCell = $state<{ rowIdx: number; col: string } | null>(null);
-  let inlineEditValue = $state<string>("");
-  let inlineEditEl = $state<HTMLInputElement | undefined>(undefined);
+  // ── Row drawer (add + edit, slide-in from right) ──
+  let drawerMode = $state<"add" | "edit" | null>(null);
 
   // ── New row ──
   let showInsert = $state(false);
@@ -237,36 +236,6 @@
     window.addEventListener("mouseup", onUp);
   }
 
-  function startInlineEdit(rowIdx: number, col: string, row: Row) {
-    if (isReadOnly) return;
-    if (col === pkColumn) return;
-    const pk = getPk(row);
-    if (!pk) return;
-    inlineEditCell = { rowIdx, col };
-    inlineEditValue = row[col] != null ? String(row[col]) : "";
-    setTimeout(() => inlineEditEl?.focus(), 0);
-  }
-
-  async function commitInlineEdit(row: Row) {
-    if (!inlineEditCell) return;
-    const { col } = inlineEditCell;
-    const pk = getPk(row);
-    if (!pk || !pkColumn) { inlineEditCell = null; return; }
-    const oldVal = row[col];
-    const newVal = inlineEditValue === "" ? null : inlineEditValue;
-    if (String(oldVal ?? "") === String(newVal ?? "")) { inlineEditCell = null; return; }
-    const idx = rows.findIndex(r => getPk(r) === pk);
-    if (idx !== -1) rows = rows.map((r, i) => i === idx ? { ...r, [col]: newVal } : r);
-    inlineEditCell = null;
-    const result = await api.engine.tables.updateRow(connId, tableName, pk, { data: { [col]: newVal }, row_version: row });
-    if (!result.ok) {
-      if (idx !== -1) rows = rows.map((r, i) => i === idx ? { ...r, [col]: oldVal } : r);
-      showScopedError(result.meta.status, "Cell update failed", result.error.error ?? "");
-    } else { lastUndoTarget = { pk, label: `Undo edit to ${col}` }; startUndoTimer(); }
-  }
-
-  function cancelInlineEdit() { inlineEditCell = null; }
-
   function openColMenu(col: string, e: MouseEvent) { e.preventDefault(); e.stopPropagation(); colMenu = { col, x: e.clientX, y: e.clientY }; rowMenu = null; }
   function openRowMenu(row: Row, e: MouseEvent, col?: string, value?: unknown) { e.preventDefault(); rowMenu = { row, x: e.clientX, y: e.clientY, col, value }; colMenu = null; }
   function closeMenus() { colMenu = null; rowMenu = null; }
@@ -279,6 +248,8 @@
     if (!lockResult.ok) { showScopedError(lockResult.meta.status, "Couldn't claim edit lock.", lockResult.error.error ?? ""); return; }
     if (lockResult.data.conflict) { toast.error(`Being edited by ${lockResult.data.holder?.user_email ?? "another user"}`, "Try again in a moment."); return; }
     editingRow = { ...row }; editingPk = pk; editForm = { ...row };
+    drawerMode = "edit";
+    rowMenu = null;
     lockRenewTimer = setInterval(async () => { if (editingPk) await api.engine.tables.renewLock(connId, tableName, editingPk); }, 15_000);
   }
 
@@ -306,16 +277,21 @@
     if (!skipRelease && editingPk) await api.engine.tables.releaseLock(connId, tableName, editingPk).catch(() => {});
     if (lockRenewTimer) { clearInterval(lockRenewTimer); lockRenewTimer = null; }
     editingRow = null; editingPk = null; editForm = {};
+    drawerMode = null;
   }
 
   async function insertRow() {
     insertingRow = true;
     try {
       const result = await api.engine.tables.insertRow(connId, tableName, { data: insertForm });
-      if (result.ok) { toast.success("Row added"); showInsert = false; insertForm = {}; await loadRows(true); }
+      if (result.ok) { toast.success("Row added"); showInsert = false; insertForm = {}; drawerMode = null; await loadRows(true); }
       else showScopedError(result.meta.status, "Insert failed", result.error.error ?? "");
     } catch { toast.error("Network error"); }
     finally { insertingRow = false; }
+  }
+
+  function closeInsert() {
+    showInsert = false; insertForm = {}; drawerMode = null;
   }
 
   async function deleteRow(row: Row) {
@@ -334,6 +310,14 @@
         }
       } else showScopedError(r1.meta.status, "Delete failed", r1.error.error ?? "");
     } catch { toast.error("Network error"); }
+  }
+
+  async function deleteRowFromDrawer() {
+    if (!editingRow) return;
+    if (!confirm("Delete this row?")) return;
+    const row = editingRow;
+    await closeEdit(true);
+    await deleteRow(row);
   }
 
   async function previewBulkDelete() {
@@ -403,8 +387,6 @@
 
   function isNull(val: unknown): boolean { return val === null || val === undefined; }
   function getColWidth(col: string): number { return columnWidths[col] ?? 160; }
-  function fieldId(prefix: string, col: string): string { return `${prefix}-${col.replace(/[^a-zA-Z0-9_-]/g, "-")}`; }
-
   const operators: { value: TableFilterOperator; label: string }[] = [
     { value: "eq", label: "=" }, { value: "neq", label: "≠" },
     { value: "gt", label: ">" }, { value: "gte", label: ">=" },
@@ -423,19 +405,15 @@
     goto(`/w/${slug}/connections/${connId}/tables/${tableName}/${action}`);
   }
 
-  function onInlineKeydown(e: KeyboardEvent, row: Row) {
-    if (e.key === "Enter") commitInlineEdit(row);
-    else if (e.key === "Escape") cancelInlineEdit();
-    else if (e.key === "Tab") {
-      e.preventDefault();
-      commitInlineEdit(row);
-      if (inlineEditCell) {
-        const { rowIdx, col } = inlineEditCell;
-        const vis = visibleColumns();
-        const colIdx = vis.indexOf(col);
-        if (colIdx < vis.length - 1) startInlineEdit(rowIdx, vis[colIdx + 1], processedRows()[rowIdx]);
-      }
-    }
+  function openInsertDrawer() {
+    showInsert = true;
+    drawerMode = "add";
+    columns.forEach(c => { insertForm[c] = ""; });
+  }
+
+  function onRowDblClick(row: Row) {
+    if (isReadOnly) return;
+    openEdit(row);
   }
 
   // Expose current toolbar state for parent to read
@@ -452,8 +430,8 @@
 
   // Expose toolbar actions for parent to call
   export function openInsert() {
-    showInsert = !showInsert;
-    if (showInsert) columns.forEach(c => { insertForm[c] = ""; });
+    if (showInsert) closeInsert();
+    else openInsertDrawer();
   }
 
   export function openFilterBuilder() { showFilterBuilder = !showFilterBuilder; }
@@ -606,10 +584,7 @@
       </button>
 
       {#if !isReadOnly}
-        <button class="btn btn--primary" onclick={() => {
-          showInsert = !showInsert;
-          if (showInsert) columns.forEach(c => { insertForm[c] = ""; });
-        }}>
+        <button class="btn btn--primary" onclick={openInsertDrawer}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
@@ -635,40 +610,6 @@
       {/if}
       <button class="btn btn--primary btn--sm" onclick={addFilter} disabled={!filterCol}>Apply</button>
       <button class="btn btn--ghost btn--sm" onclick={() => showFilterBuilder = false}>×</button>
-    </div>
-  {/if}
-
-  <!-- ── Insert row form ── -->
-  {#if showInsert && !isReadOnly}
-    <div class="insert-panel">
-      <div class="insert-panel__head">
-        <div class="insert-panel__title">
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-            <path d="M6.5 1v11M1 6.5h11" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-          Insert new row
-        </div>
-        <button class="icon-btn" type="button" aria-label="Close insert panel" onclick={() => { showInsert = false; insertForm = {}; }}>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-      <div class="insert-panel__fields">
-        {#each columns as col (col)}
-          <div class="insert-field">
-            <label class="insert-field__label" for={fieldId("insert", col)}>{col}{#if col === pkColumn} <span class="pk-tag">PK</span>{/if}</label>
-            <input id={fieldId("insert", col)} type="text" bind:value={insertForm[col]} class="insert-field__input"
-              placeholder="NULL" readonly={col === pkColumn} />
-          </div>
-        {/each}
-      </div>
-      <div class="insert-panel__footer">
-        <button class="btn btn--ghost btn--sm" onclick={() => { showInsert = false; insertForm = {}; }}>Cancel</button>
-        <button class="btn btn--primary" onclick={insertRow} disabled={insertingRow}>
-          {insertingRow ? "Inserting…" : "Insert row"}
-        </button>
-      </div>
     </div>
   {/if}
 
@@ -773,6 +714,7 @@
             {@const isLocked = pk ? pk in activeLocks : false}
             <div class="ss-row {isSelected ? 'ss-row--selected' : ''} {isLocked ? 'ss-row--locked' : ''}"
               role="row" tabindex="-1"
+              ondblclick={() => onRowDblClick(row)}
               oncontextmenu={(e) => openRowMenu(row, e)}>
               <div class="ss-cell ss-cell--num" role="rowheader">
                 {#if pkColumn && !isReadOnly && pk}
@@ -783,22 +725,15 @@
                 {/if}
               </div>
               {#each visibleColumns() as col (col)}
-                {@const isEditingThis = inlineEditCell?.rowIdx === rowIdx && inlineEditCell?.col === col}
                 {@const w = getColWidth(col)}
-                <div class="ss-cell {isNull(row[col]) ? 'ss-cell--null' : ''} {isEditingThis ? 'ss-cell--editing' : ''} {col === pkColumn ? 'ss-cell--pk' : ''}"
+                <div class="ss-cell {isNull(row[col]) ? 'ss-cell--null' : ''} {col === pkColumn ? 'ss-cell--pk' : ''}"
                   class:ss-cell--pinned={pinnedColumns.has(col)}
                   style="width: {w}px; min-width: {w}px;"
                   role="gridcell" tabindex="-1"
-                  ondblclick={() => startInlineEdit(rowIdx, col, row)}
                   oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); openRowMenu(row, e, col, row[col]); }}>
-                  {#if isEditingThis}
-                    <input bind:this={inlineEditEl} type="text" class="inline-edit-input" bind:value={inlineEditValue}
-                      onkeydown={(e) => onInlineKeydown(e, row)} onblur={() => commitInlineEdit(row)}/>
-                  {:else}
-                    <span class="cell-content" title={isNull(row[col]) ? "NULL" : String(row[col])}>
-                      {#if isNull(row[col])}<span class="null-chip">NULL</span>{:else}{cellDisplay(row[col])}{/if}
-                    </span>
-                  {/if}
+                  <span class="cell-content" title={isNull(row[col]) ? "NULL" : String(row[col])}>
+                    {#if isNull(row[col])}<span class="null-chip">NULL</span>{:else}{cellDisplay(row[col])}{/if}
+                  </span>
                 </div>
               {/each}
               <div class="ss-cell ss-cell--actions ss-cell--sticky-right">
@@ -938,46 +873,34 @@
   </div>
 {/if}
 
-<!-- ── Edit Row Modal ── -->
-{#if editingRow && editForm}
-  <div class="modal-backdrop" role="presentation" tabindex="-1"
-    onclick={() => closeEdit()}
-    onkeydown={(e) => e.key === "Escape" && closeEdit()}>
-    <div class="modal" role="dialog" aria-modal="true" tabindex="-1"
-      onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-      <div class="modal__header">
-        <div class="modal__title-group">
-          <h2 class="modal__title">Edit row</h2>
-          {#if editingPk}<span class="modal__pk">{pkColumn}: <span class="mono">{editingPk}</span></span>{/if}
-        </div>
-        <button class="icon-btn" type="button" aria-label="Close" onclick={() => closeEdit()}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-      <div class="modal__body">
-        <div class="edit-grid">
-          {#each columns as col (col)}
-            <div class="edit-field">
-              <label class="edit-field__label" for={fieldId("edit", col)}>
-                {col}{#if col === pkColumn}<span class="pk-tag">PK</span>{/if}
-              </label>
-              <input id={fieldId("edit", col)} type="text" bind:value={editForm[col]}
-                class="edit-field__input {col === pkColumn ? 'edit-field__input--readonly' : ''}"
-                placeholder="NULL" readonly={col === pkColumn}/>
-            </div>
-          {/each}
-        </div>
-      </div>
-      <div class="modal__footer">
-        <button class="btn btn--ghost" onclick={() => closeEdit()}>Cancel</button>
-        <button class="btn btn--primary" onclick={saveEdit} disabled={savingRow}>
-          {savingRow ? "Saving…" : "Save changes"}
-        </button>
-      </div>
-    </div>
-  </div>
+<!-- ── Row drawer (insert + edit, slide-in from right) ── -->
+{#if drawerMode === "add"}
+  <RowDrawer
+    open={showInsert}
+    mode="add"
+    {tableName}
+    {columns}
+    {pkColumn}
+    bind:form={insertForm}
+    pk={null}
+    saving={insertingRow}
+    onclose={closeInsert}
+    onsave={insertRow}
+  />
+{:else if drawerMode === "edit"}
+  <RowDrawer
+    open={!!editingRow}
+    mode="edit"
+    {tableName}
+    {columns}
+    {pkColumn}
+    bind:form={editForm}
+    pk={editingPk}
+    saving={savingRow}
+    onclose={() => closeEdit()}
+    onsave={saveEdit}
+    ondelete={deleteRowFromDrawer}
+  />
 {/if}
 
 <!-- ── Bulk Delete Confirm ── -->
@@ -1101,8 +1024,6 @@
   }
 
   .badge { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; background: var(--brand); color: #fff; font-size: 0.5625rem; font-weight: 700; border-radius: 50%; }
-  .icon-btn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: none; border: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius-sm); transition: all 0.12s; }
-  .icon-btn:hover { background: var(--surface-subtle); color: var(--text-primary); }
 
   /* Filter bar */
   .filter-bar {
@@ -1115,18 +1036,6 @@
   .filter-select--sm { min-width: 80px; }
   .filter-input { padding: 0.3125rem 0.625rem; flex: 1; min-width: 100px; font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none; }
   .filter-input:focus { border-color: var(--brand); }
-
-  /* Insert panel */
-  .insert-panel { background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
-  .insert-panel__head { display: flex; align-items: center; justify-content: space-between; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--border); }
-  .insert-panel__title { display: flex; align-items: center; gap: 7px; font-size: 0.875rem; font-weight: 600; color: var(--text-primary); }
-  .insert-panel__fields { display: flex; gap: 0.5rem; flex-wrap: wrap; padding: 0.75rem 0.875rem; }
-  .insert-field { display: flex; flex-direction: column; gap: 3px; min-width: 140px; flex: 0 0 auto; }
-  .insert-field__label { font-size: 0.6875rem; font-weight: 500; color: var(--text-muted); font-family: var(--font-mono); display: flex; align-items: center; gap: 4px; }
-  .insert-field__input { padding: 0.3125rem 0.5rem; font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none; transition: border-color 0.15s; }
-  .insert-field__input:focus { border-color: var(--brand); }
-  .insert-field__input::placeholder { color: var(--text-muted); font-style: italic; }
-  .insert-panel__footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.625rem 0.875rem; border-top: 1px solid var(--border); background: var(--surface-subtle); }
 
   /* Grid */
   .grid-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; }
@@ -1177,10 +1086,8 @@
   .ss-cell--null { color: var(--text-muted); }
   .ss-cell--pk { background: color-mix(in oklab, var(--warning) 4%, transparent); }
   .ss-cell--pinned { background: color-mix(in oklab, var(--brand) 4%, transparent); }
-  .ss-cell--editing { padding: 0; outline: 2px solid var(--brand); outline-offset: -2px; background: var(--surface) !important; z-index: 5; }
   .cell-content { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
   .null-chip { font-family: var(--font-sans); font-size: 0.5625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); opacity: 0.5; background: var(--surface-subtle); border: 1px solid var(--border); padding: 0 4px; border-radius: 2px; }
-  .inline-edit-input { width: 100%; height: 100%; padding: 0 0.625rem; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-primary); background: var(--surface); border: none; outline: none; }
   .ss-cell--actions { width: 72px; min-width: 72px; max-width: 72px; display: flex; align-items: center; justify-content: center; gap: 2px; background: var(--surface); border-right: none; }
   .row-action-btn { width: 24px; height: 24px; border-radius: 4px; background: none; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-muted); opacity: 0; transition: opacity 0.1s, background 0.1s, color 0.1s; }
   .ss-row:hover .row-action-btn { opacity: 1; }
@@ -1233,20 +1140,9 @@
   .modal--sm { max-width: 400px; }
   @keyframes modal-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .modal__header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-  .modal__title-group { display: flex; flex-direction: column; gap: 2px; }
   .modal__title { font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); margin: 0; }
-  .modal__pk { font-size: 0.75rem; color: var(--text-muted); }
   .modal__body { flex: 1; overflow-y: auto; padding: 1.25rem; }
   .modal__footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.875rem 1.25rem; border-top: 1px solid var(--border); background: var(--surface-subtle); flex-shrink: 0; }
-  .edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.875rem; }
-  .edit-field { display: flex; flex-direction: column; gap: 4px; }
-  .edit-field__label { font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); font-family: var(--font-mono); display: flex; align-items: center; gap: 4px; }
-  .edit-field__input { padding: 0.4375rem 0.625rem; font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none; transition: border-color 0.15s; }
-  .edit-field__input:focus { border-color: var(--brand); }
-  .edit-field__input--readonly { background: var(--surface-subtle); color: var(--text-muted); cursor: not-allowed; }
-  .edit-field__input::placeholder { color: var(--text-muted); font-style: italic; }
-
-  .pk-tag { font-size: 0.5rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--warning); background: var(--warning-subtle); border: 1px solid var(--warning-border); padding: 0 3px; border-radius: 2px; }
 
   .confirm-body { display: flex; flex-direction: column; align-items: center; gap: 1rem; text-align: center; padding: 1rem 0; }
   .confirm-text { font-size: 0.9375rem; color: var(--text-secondary); margin: 0; line-height: 1.6; }
@@ -1261,6 +1157,5 @@
     .pager { padding: 0.375rem 0.75rem; flex-direction: column; align-items: flex-start; gap: 0.375rem; }
     .pager__controls { margin: 0; }
     .modal { max-width: calc(100% - 2rem); }
-    .edit-grid { grid-template-columns: 1fr; }
   }
 </style>
