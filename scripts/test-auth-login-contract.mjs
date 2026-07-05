@@ -59,11 +59,11 @@ assert.match(loginClassifier, /status === 503/);
 assert.doesNotMatch(loginClassifier, /409/);
 
 // Page-level assertions - match current implementation
-assert.match(loginPage, /const api = createCalyphantApi\(\{ baseUrl: "\/api\/v1" \}\);/);
+assert.match(loginPage, /const api = createCalyphantApi\(\);/);
 assert.match(loginPage, /api\.iam\.auth\.login\(/);
-assert.match(loginPage, /classifyFailure\(result\)/);
+assert.match(loginPage, /classifyLoginFailure\(result\)/);
 assert.match(loginPage, /failureType === "requires_verification"/);
-assert.match(loginPage, /persistAuthTokens\(result\.data\)/);
+assert.match(loginPage, /persistAuthTokens\(result\.data, \{ remember: rememberMe, accessScope: "account" \}\)/);
 assert.match(loginPage, /goto\(redirectTo, \{ invalidateAll: true \}\)/);
 
 function matchBlock(source, startPattern) {
