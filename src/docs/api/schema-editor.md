@@ -406,7 +406,7 @@ Status: `200`
       "indexes": [],
       "foreign_keys": [],
       "check_constraints": [],
-      "rls": false,
+      "rls": {"enabled": false, "forced": false},
       "policies": []
     }
   ],
@@ -582,7 +582,7 @@ Status: `200`
   "indexes": [],
   "foreign_keys": [],
   "check_constraints": [],
-  "rls": true,
+  "rls": {"enabled": true, "forced": false},
   "policies": [
     {
       "name": "orders_select_own",
@@ -625,7 +625,7 @@ Status: `200`
 | `indexes` | array | Index definitions. |
 | `foreign_keys` | array | Foreign key definitions. |
 | `check_constraints` | array | Check constraint definitions. |
-| `rls` | boolean | Whether RLS is enabled. |
+| `rls` | object | RLS status: `{"enabled": boolean, "forced": boolean}`. `forced` reflects `relforcerowsecurity` — whether RLS applies even to the table owner. |
 | `policies` | array | RLS policies with visual metadata attached. |
 | `schema_epoch` | integer | Current schema epoch. |
 | `object_schema_epochs` | object | Per-object epoch map. |
@@ -1304,7 +1304,7 @@ Status: `200`
 
 ```json
 {
-  "rls": true,
+  "rls": {"enabled": true, "forced": false},
   "policies": [
     {
       "name": "orders_select_own",
@@ -1328,7 +1328,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `rls` | boolean | Whether RLS is enabled on the table. |
+| `rls` | object | RLS status: `{"enabled": boolean, "forced": boolean}`. `forced` reflects `relforcerowsecurity` — whether RLS applies even to the table owner (e.g. after `POST .../rls/force`). |
 | `policies` | array | List of policies with visual metadata. |
 | `total` | integer | Policy count. |
 
@@ -3922,7 +3922,12 @@ Status: `200`
 - `POST /{connection_id}/grants` / `DELETE /{connection_id}/grants` — grant/revoke table-level privileges (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, ALL) to/from a role.
 - `GET /{connection_id}/tables/{table_name}/referencing-foreign-keys` — list incoming foreign keys from other tables that reference this table.
 
+**Fixed**
+
+- `GET /{connection_id}`, `GET /{connection_id}/tables/{table_name}`, and `GET /{connection_id}/tables/{table_name}/policies` — corrected the documented `rls` response field from `boolean` to the actual object shape `{"enabled": boolean, "forced": boolean}`. The backend has returned this object (not a bare boolean) all along; only the documentation was wrong. `forced` reflects `pg_class.relforcerowsecurity` and was previously undocumented, giving the false impression that force-RLS status wasn't exposed anywhere.
+
 **Impact**
 
 - The Columns/Constraints "Mark as primary key" action and the Permissions section no longer need to ship as disabled/read-only stubs — both now have real write endpoints.
 - The Relationships page can now populate its "Reverse references" card instead of showing a static placeholder.
+- Frontend code that read `rls` as a plain boolean (matching the old doc) has been reading the wrong shape — it should read `rls.enabled` and `rls.forced` instead. This is very likely the actual cause of "FORCE unknown" showing in the Policies UI: the frontend was typed against this doc, not against the real backend response.
