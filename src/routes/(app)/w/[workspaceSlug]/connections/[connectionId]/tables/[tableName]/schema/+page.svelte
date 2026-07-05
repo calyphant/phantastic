@@ -1,0 +1,17 @@
+<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/+page.svelte -->
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
+
+  const slug = $derived(($page.data?.workspaceSlug as string) ?? "");
+  const connId = $derived(($page.data?.connectionId as string) ?? "");
+  const tableName = $derived(($page.params.tableName as string) ?? "");
+
+  $effect(() => {
+    if (slug && connId && tableName) {
+      goto(`/w/${slug}/connections/${connId}/tables/${tableName}/schema/overview`, {
+        replaceState: true,
+      });
+    }
+  });
+</script>

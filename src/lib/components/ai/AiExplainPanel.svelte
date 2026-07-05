@@ -1,12 +1,13 @@
 <!-- src/lib/components/ai/AiExplainPanel.svelte -->
 <!--
-  Slide-in panel for configuring AI table explanation.
-  Accepts table schema details, lets user choose scope,
-  then navigates to /result page passing data via sessionStorage.
+  Slide-in panel for AI table explanation. Configure scope, then call AiApi.task()
+  directly (non-streaming — task() returns one response, there is no streaming contract
+  for AiTaskRequest today) and render the result inline in the same panel.
 -->
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import type { SchemaTableDetail } from "$lib/api";
+  import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import type { AiTaskResponse, SchemaTableDetail, SchemaTableSummary } from "$lib/api";
   import { SvelteSet } from "svelte/reactivity";
 
   interface Props {
@@ -16,6 +17,7 @@
     connectionId: string;
     workspaceSlug: string;
     tableDetails: SchemaTableDetail | null;
+    tableSummary?: SchemaTableSummary | null;
     exportSql?: string | null;
   }
 
@@ -24,10 +26,15 @@
     onclose,
     tableName,
     connectionId,
-    workspaceSlug,
+    workspaceSlug: _workspaceSlug,
     tableDetails,
+    tableSummary = null,
     exportSql = null,
   }: Props = $props();
+
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   type ExplainScope =
     | "all"
@@ -87,7 +94,7 @@
     {
       id: "security",
       label: "RLS & Security",
-      description: "Row-level security status, force mode and overall security posture",
+      description: "Row-level security status and overall security posture",
       icon: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1L12.5 3.5v4C12.5 10.5 10 12.5 7 13 4 12.5 1.5 10.5 1.5 7.5v-4L7 1z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`,
       available: () => tableDetails?.rls !== undefined,
     },
@@ -96,7 +103,11 @@
   let mode = $state<"all" | "select">("all");
   let selected = new SvelteSet<ExplainScope>();
   let customIntent = $state("");
-  let navigating = $state(false);
+
+  // "configure" → picking scope; "loading" → task() in flight; "result" → showing AiTaskResponse
+  let panelState = $state<"configure" | "loading" | "result">("configure");
+  let result = $state<AiTaskResponse | null>(null);
+  let errorMessage = $state<string | null>(null);
 
   function toggleSegment(id: ExplainScope) {
     if (selected.has(id)) selected.delete(id);
@@ -128,7 +139,7 @@
           tableDetails.indexes
             .map(
               (idx) =>
-                `CREATE${idx.unique ? " UNIQUE" : ""} INDEX ${idx.name} ON ${tableDetails.name} USING ${idx.method} (${idx.columns.join(", ")})${idx.predicate ? ` WHERE ${idx.predicate}` : ""};`
+                `CREATE${idx.unique ? " UNIQUE" : ""} INDEX ${idx.name} ON ${tableDetails.name} USING ${idx.method ?? "btree"} (${idx.columns.join(", ")})${idx.predicate ? ` WHERE ${idx.predicate}` : ""};`
             )
             .join("\n")
       );
@@ -143,7 +154,7 @@
       );
       tableDetails.check_constraints?.forEach((c) =>
         lines.push(
-          `ALTER TABLE ${tableDetails.name} ADD CONSTRAINT ${c.name} CHECK (${c.expression});`
+          `ALTER TABLE ${tableDetails.name} ADD CONSTRAINT ${c.name} CHECK (${c.expression ?? ""});`
         )
       );
       if (lines.length) parts.push(`-- CONSTRAINTS\n` + lines.join("\n"));
@@ -155,7 +166,7 @@
           tableDetails.foreign_keys
             .map(
               (fk) =>
-                `ALTER TABLE ${tableDetails.name} ADD CONSTRAINT ${fk.name} FOREIGN KEY (${fk.columns.join(", ")}) REFERENCES ${fk.referred_schema}.${fk.referred_table}(${fk.referred_columns.join(", ")}) ON DELETE ${fk.on_delete} ON UPDATE ${fk.on_update};`
+                `ALTER TABLE ${tableDetails.name} ADD CONSTRAINT ${fk.name} FOREIGN KEY (${fk.columns.join(", ")}) REFERENCES ${fk.ref_schema ?? "public"}.${fk.ref_table}(${fk.ref_columns.join(", ")}) ON DELETE ${fk.on_delete ?? "NO ACTION"} ON UPDATE ${fk.on_update ?? "NO ACTION"};`
             )
             .join("\n")
       );
@@ -167,18 +178,16 @@
           tableDetails.policies
             .map(
               (p) =>
-                `CREATE POLICY ${p.name} ON ${tableDetails.name} AS ${p.permissive} FOR ${p.command} TO ${p.roles.join(", ")}${p.using ? ` USING (${p.using})` : ""}${p.with_check ? ` WITH CHECK (${p.with_check})` : ""};`
+                `CREATE POLICY ${p.name} ON ${tableDetails.name} AS ${p.permissive === false ? "RESTRICTIVE" : "PERMISSIVE"} FOR ${p.command} TO ${(p.roles ?? []).join(", ")};`
             )
             .join("\n")
       );
     }
 
+    // Force-RLS status is never returned by any endpoint (SchemaTableDetail.rls is a plain
+    // boolean) — only the enabled/disabled state is real, so only that is included here.
     if (selected.has("security") && tableDetails.rls) {
-      const rlsParts = [`ALTER TABLE ${tableDetails.name} ENABLE ROW LEVEL SECURITY;`];
-      if (tableDetails.rls.forced) {
-        rlsParts.push(`ALTER TABLE ${tableDetails.name} FORCE ROW LEVEL SECURITY;`);
-      }
-      parts.push(`-- RLS STATUS\n` + rlsParts.join("\n"));
+      parts.push(`-- RLS STATUS\nALTER TABLE ${tableDetails.name} ENABLE ROW LEVEL SECURITY;`);
     }
 
     return parts.length ? parts.join("\n\n") : buildFallbackSql();
@@ -186,7 +195,9 @@
 
   function buildFallbackSql(): string {
     if (!tableDetails) return "";
-    return `-- Table: ${tableDetails.schema}.${tableDetails.name}\n-- Kind: ${tableDetails.kind}\n-- Rows (estimate): ${tableDetails.row_count_estimate}`;
+    const kindLine = tableSummary ? `\n-- Kind: ${tableSummary.kind}` : "";
+    const rowsLine = tableSummary ? `\n-- Rows (estimate): ${tableSummary.row_estimate ?? "unknown"}` : "";
+    return `-- Table: ${tableDetails.name}${kindLine}${rowsLine}`;
   }
 
   function buildIntent(): string {
@@ -197,50 +208,45 @@
     return `Explain the ${labels.join(", ")} of the ${tableDetails?.name ?? tableName} table in plain language.`;
   }
 
-  const canExplain = $derived(
-    mode === "all" || (mode === "select" && selected.size > 0)
-  );
+  const canExplain = $derived(mode === "all" || (mode === "select" && selected.size > 0));
 
   async function handleExplain() {
-    if (!canExplain || navigating) return;
-    navigating = true;
+    if (!canExplain || panelState === "loading") return;
+    panelState = "loading";
+    errorMessage = null;
 
-    const sqlContext = buildSqlContext();
-    const intent = buildIntent();
+    const res = await api.ai.ai.task(connectionId, {
+      task: "table_explain",
+      intent: buildIntent(),
+      context: { sql: buildSqlContext() },
+      safety: { mode: "read_only_assistant", allow_execution: false, allow_destructive_sql: false },
+    });
 
-    const payload = {
-      tableName,
-      connectionId,
-      workspaceSlug,
-      intent,
-      sqlContext,
-      scope: mode === "all" ? "all" : [...selected],
-      tableDetails: tableDetails
-        ? {
-            name: tableDetails.name,
-            schema: tableDetails.schema,
-            kind: tableDetails.kind,
-            column_count: tableDetails.columns?.length ?? 0,
-            row_estimate: tableDetails.row_count_estimate,
-          }
-        : null,
-      timestamp: Date.now(),
-    };
-
-    try {
-      sessionStorage.setItem("ai_explain_payload", JSON.stringify(payload));
-    } catch {
-      // sessionStorage unavailable — proceed anyway, result page handles missing payload gracefully
+    if (!res.ok) {
+      errorMessage = res.error.error || "The AI request failed. Try again.";
+      panelState = "configure";
+      return;
     }
 
+    result = res.data;
+    panelState = "result";
+  }
+
+  function askSomethingElse() {
+    result = null;
+    errorMessage = null;
+    customIntent = "";
+    panelState = "configure";
+  }
+
+  function handlePanelClose() {
     onclose();
-    await goto(
-      `/w/${workspaceSlug}/connections/${connectionId}/tables/${tableName}/result`
-    );
+    // Reset for next open, but not while a request is in flight.
+    if (panelState !== "loading") askSomethingElse();
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") onclose();
+    if (e.key === "Escape") handlePanelClose();
   }
 
   const availableSegments = $derived(segments.filter((s) => s.available()));
@@ -248,193 +254,225 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<!-- Backdrop -->
 {#if open}
-  <div
-    class="panel-backdrop"
-    role="presentation"
-    onclick={onclose}
-    aria-hidden="true"
-  ></div>
+  <div class="panel-backdrop" role="presentation" onclick={handlePanelClose} aria-hidden="true"></div>
 {/if}
 
-<!-- Panel -->
-<div class="explain-panel" class:explain-panel--open={open} role="dialog" aria-modal="true" aria-label="Configure AI explanation">
+<div class="explain-panel" class:explain-panel--open={open} role="dialog" aria-modal="true" aria-label="AI table explanation">
   <div class="panel-inner">
-
-    <!-- Header -->
     <div class="panel-header">
       <div class="panel-header__left">
         <div class="panel-icon">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <circle cx="8" cy="8" r="6.5" stroke="var(--pulse)" stroke-width="1.2"/>
-            <path d="M8 5v3.5M8 10.5v.5" stroke="var(--pulse)" stroke-width="1.5" stroke-linecap="round"/>
-            <circle cx="8" cy="8" r="2.5" fill="none" stroke="var(--pulse)" stroke-width="0.8" stroke-dasharray="2 1.5"/>
+            <circle cx="8" cy="8" r="6.5" stroke="var(--pulse)" stroke-width="1.2" />
+            <path d="M8 5v3.5M8 10.5v.5" stroke="var(--pulse)" stroke-width="1.5" stroke-linecap="round" />
+            <circle cx="8" cy="8" r="2.5" fill="none" stroke="var(--pulse)" stroke-width="0.8" stroke-dasharray="2 1.5" />
           </svg>
         </div>
         <div>
           <h2 class="panel-title">Explain with AI</h2>
-          <p class="panel-subtitle">
-            <span class="mono">{tableName}</span>
-          </p>
+          <p class="panel-subtitle"><span class="mono">{tableName}</span></p>
         </div>
       </div>
-      <button class="close-btn" type="button" onclick={onclose} aria-label="Close panel">
+      <button class="close-btn" type="button" onclick={handlePanelClose} aria-label="Close panel">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
         </svg>
       </button>
     </div>
 
-    <!-- Scope selector -->
-    <div class="panel-section">
-      <p class="section-label">What to explain</p>
-      <div class="scope-options">
-        <button
-          type="button"
-          class="scope-btn {mode === 'all' ? 'scope-btn--active' : ''}"
-          onclick={() => { mode = 'all'; selected.clear(); }}
-        >
-          <div class="scope-btn__icon">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="0.5" y="0.5" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1"/>
-              <path d="M4 7h6M4 4.5h6M4 9.5h4" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
-            </svg>
-          </div>
-          <div class="scope-btn__text">
-            <span class="scope-btn__label">Full schema</span>
-            <span class="scope-btn__desc">Everything — columns, indexes, constraints, security</span>
-          </div>
-          {#if mode === 'all'}
-            <div class="scope-btn__check">
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                <path d="M2 5l2.5 2.5 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    {#if panelState === "configure"}
+      {#if errorMessage}
+        <div class="panel-section">
+          <div class="error-banner">{errorMessage}</div>
+        </div>
+      {/if}
+
+      <div class="panel-section">
+        <p class="section-label">What to explain</p>
+        <div class="scope-options">
+          <button
+            type="button"
+            class="scope-btn {mode === 'all' ? 'scope-btn--active' : ''}"
+            onclick={() => {
+              mode = "all";
+              selected.clear();
+            }}
+          >
+            <div class="scope-btn__icon">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <rect x="0.5" y="0.5" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1" />
+                <path d="M4 7h6M4 4.5h6M4 9.5h4" stroke="currentColor" stroke-width="1" stroke-linecap="round" />
               </svg>
             </div>
-          {/if}
-        </button>
-
-        <button
-          type="button"
-          class="scope-btn {mode === 'select' ? 'scope-btn--active' : ''}"
-          onclick={() => { mode = 'select'; }}
-        >
-          <div class="scope-btn__icon">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="0.5" y="0.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1"/>
-              <rect x="8" y="0.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1"/>
-              <rect x="0.5" y="8" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1"/>
-              <rect x="8" y="8" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1" opacity="0.4"/>
-            </svg>
-          </div>
-          <div class="scope-btn__text">
-            <span class="scope-btn__label">Choose segments</span>
-            <span class="scope-btn__desc">Select specific parts to focus the explanation</span>
-          </div>
-          {#if mode === 'select'}
-            <div class="scope-btn__check">
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                <path d="M2 5l2.5 2.5 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+            <div class="scope-btn__text">
+              <span class="scope-btn__label">Full schema</span>
+              <span class="scope-btn__desc">Everything — columns, indexes, constraints, security</span>
             </div>
-          {/if}
-        </button>
-      </div>
-    </div>
-
-    <!-- Segment picker -->
-    {#if mode === 'select'}
-      <div class="panel-section panel-section--segments">
-        <p class="section-label">
-          Select segments
-          {#if selected.size > 0}
-            <span class="segment-count">{selected.size} selected</span>
-          {/if}
-        </p>
-        <div class="segment-list">
-          {#each availableSegments as seg (seg.id)}
-            {@const isSelected = selected.has(seg.id)}
-            <button
-              type="button"
-              class="segment-item {isSelected ? 'segment-item--selected' : ''}"
-              onclick={() => toggleSegment(seg.id)}
-              aria-pressed={isSelected}
-            >
-              <div class="segment-item__icon">
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html seg.icon}
-              </div>
-              <div class="segment-item__text">
-                <span class="segment-item__label">{seg.label}</span>
-                <span class="segment-item__desc">{seg.description}</span>
-              </div>
-              <div class="segment-item__check" class:segment-item__check--on={isSelected}>
-                <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
-                  <path d="M1.5 4.5l2 2 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            {#if mode === "all"}
+              <div class="scope-btn__check">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path d="M2 5l2.5 2.5 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               </div>
-            </button>
-          {/each}
+            {/if}
+          </button>
 
-          {#if availableSegments.length === 0}
-            <div class="segments-empty">
-              No schema data loaded yet. Load the Schema tab first.
+          <button type="button" class="scope-btn {mode === 'select' ? 'scope-btn--active' : ''}" onclick={() => (mode = "select")}>
+            <div class="scope-btn__icon">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <rect x="0.5" y="0.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1" />
+                <rect x="8" y="0.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1" />
+                <rect x="0.5" y="8" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1" />
+                <rect x="8" y="8" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1" opacity="0.4" />
+              </svg>
             </div>
+            <div class="scope-btn__text">
+              <span class="scope-btn__label">Choose segments</span>
+              <span class="scope-btn__desc">Select specific parts to focus the explanation</span>
+            </div>
+            {#if mode === "select"}
+              <div class="scope-btn__check">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path d="M2 5l2.5 2.5 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+            {/if}
+          </button>
+        </div>
+      </div>
+
+      {#if mode === "select"}
+        <div class="panel-section panel-section--segments">
+          <p class="section-label">
+            Select segments
+            {#if selected.size > 0}<span class="segment-count">{selected.size} selected</span>{/if}
+          </p>
+          <div class="segment-list">
+            {#each availableSegments as seg (seg.id)}
+              {@const isSelected = selected.has(seg.id)}
+              <button type="button" class="segment-item {isSelected ? 'segment-item--selected' : ''}" onclick={() => toggleSegment(seg.id)} aria-pressed={isSelected}>
+                <div class="segment-item__icon">
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                  {@html seg.icon}
+                </div>
+                <div class="segment-item__text">
+                  <span class="segment-item__label">{seg.label}</span>
+                  <span class="segment-item__desc">{seg.description}</span>
+                </div>
+                <div class="segment-item__check" class:segment-item__check--on={isSelected}>
+                  <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
+                    <path d="M1.5 4.5l2 2 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </button>
+            {/each}
+            {#if availableSegments.length === 0}
+              <div class="segments-empty">No schema data loaded yet. Load the Schema tab first.</div>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
+      <div class="panel-section">
+        <p class="section-label">Custom question <span class="optional-tag">optional</span></p>
+        <textarea
+          bind:value={customIntent}
+          placeholder="e.g. Focus on the security model and whether RLS policies are correctly scoped…"
+          class="intent-input"
+          rows="3"
+        ></textarea>
+      </div>
+
+      <div class="panel-spacer"></div>
+
+      <div class="panel-footer">
+        {#if mode === "select" && selected.size === 0}
+          <p class="footer-hint">Select at least one segment to continue</p>
+        {:else if mode === "select"}
+          <p class="footer-hint">
+            AI will receive the SQL for:
+            <span class="mono">{[...selected].map((id) => segments.find((s) => s.id === id)?.label).join(", ")}</span>
+          </p>
+        {:else}
+          <p class="footer-hint">AI will receive the full table schema SQL as context</p>
+        {/if}
+
+        <button type="button" class="explain-btn" onclick={handleExplain} disabled={!canExplain}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2" />
+            <path d="M5 7h4M7 5l2 2-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Explain
+        </button>
+      </div>
+    {:else if panelState === "loading"}
+      <div class="loading-state">
+        <span class="btn-spinner btn-spinner--lg"></span>
+        <p>Analyzing…</p>
+      </div>
+    {:else if panelState === "result" && result}
+      <div class="result-body">
+        <div class="result-section">
+          <span class="result-label">Summary</span>
+          <p class="result-text">{result.summary}</p>
+        </div>
+        <div class="result-section">
+          <span class="result-label">What this does</span>
+          <p class="result-text">{result.analysis}</p>
+        </div>
+        {#if result.evidence.length}
+          <div class="result-section">
+            <span class="result-label">Important objects &amp; relationships</span>
+            <ul class="result-list">
+              {#each result.evidence as ev, i (i)}
+                <li><span class="entity-tag">{ev.type}</span> <span class="mono">{JSON.stringify(ev.value)}</span></li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+        {#if result.warnings.length}
+          <div class="result-section">
+            <span class="result-label">Risks / warnings</span>
+            <ul class="result-list result-list--warn">
+              {#each result.warnings as w, i (i)}<li>{w}</li>{/each}
+            </ul>
+          </div>
+        {/if}
+        {#if result.suggested_actions.length}
+          <div class="result-section">
+            <span class="result-label">Suggested next actions</span>
+            <ul class="result-list">
+              {#each result.suggested_actions as action, i (i)}
+                <li>{action.rationale} <span class="entity-tag">{action.risk_level}</span></li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+        <div class="result-section">
+          <span class="result-label">Confidence</span>
+          <p class="result-text">
+            <span class="entity-tag entity-tag--{result.confidence.level}">{result.confidence.level}</span>
+            {result.confidence.reason}
+          </p>
+          {#if result.assumptions.length}
+            <ul class="result-list">
+              {#each result.assumptions as a, i (i)}<li>{a}</li>{/each}
+            </ul>
           {/if}
         </div>
       </div>
+
+      <div class="panel-spacer"></div>
+
+      <div class="panel-footer">
+        <button type="button" class="explain-btn explain-btn--secondary" onclick={askSomethingElse}>Ask something else</button>
+      </div>
     {/if}
-
-    <!-- Custom intent -->
-    <div class="panel-section">
-      <p class="section-label">Custom question <span class="optional-tag">optional</span></p>
-      <textarea
-        bind:value={customIntent}
-        placeholder="e.g. Focus on the security model and whether RLS policies are correctly scoped…"
-        class="intent-input"
-        rows="3"
-      ></textarea>
-    </div>
-
-    <!-- Spacer -->
-    <div class="panel-spacer"></div>
-
-    <!-- Footer -->
-    <div class="panel-footer">
-      {#if mode === 'select' && selected.size === 0}
-        <p class="footer-hint">Select at least one segment to continue</p>
-      {:else if mode === 'select'}
-        <p class="footer-hint">
-          AI will receive the SQL for:
-          <span class="mono">{[...selected].map(id => segments.find(s => s.id === id)?.label).join(', ')}</span>
-        </p>
-      {:else}
-        <p class="footer-hint">AI will receive the full table schema SQL as context</p>
-      {/if}
-
-      <button
-        type="button"
-        class="explain-btn"
-        onclick={handleExplain}
-        disabled={!canExplain || navigating}
-      >
-        {#if navigating}
-          <span class="btn-spinner"></span>
-          Opening…
-        {:else}
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
-            <path d="M5 7h4M7 5l2 2-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Explain
-        {/if}
-      </button>
-    </div>
   </div>
 </div>
 
 <style>
-  /* ── Backdrop ── */
   .panel-backdrop {
     position: fixed;
     inset: 0;
@@ -445,11 +483,14 @@
   }
 
   @keyframes backdrop-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
-  /* ── Panel ── */
   .explain-panel {
     position: fixed;
     top: 0;
@@ -478,7 +519,6 @@
     overflow: hidden;
   }
 
-  /* ── Header ── */
   .panel-header {
     display: flex;
     align-items: center;
@@ -532,7 +572,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.12s, color 0.12s;
+    transition:
+      background 0.12s,
+      color 0.12s;
     flex-shrink: 0;
   }
 
@@ -541,7 +583,6 @@
     color: var(--text-primary);
   }
 
-  /* ── Sections ── */
   .panel-section {
     padding: 1rem 1.25rem 0;
     flex-shrink: 0;
@@ -589,7 +630,15 @@
     opacity: 0.7;
   }
 
-  /* ── Scope buttons ── */
+  .error-banner {
+    padding: 0.625rem 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--error);
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+  }
+
   .scope-options {
     display: flex;
     flex-direction: column;
@@ -606,7 +655,9 @@
     border-radius: var(--radius-lg);
     cursor: pointer;
     text-align: left;
-    transition: border-color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
     position: relative;
   }
 
@@ -672,7 +723,6 @@
     flex-shrink: 0;
   }
 
-  /* ── Segment list ── */
   .segment-list {
     display: flex;
     flex-direction: column;
@@ -693,7 +743,9 @@
     border-radius: var(--radius-md);
     cursor: pointer;
     text-align: left;
-    transition: border-color 0.12s, background 0.12s;
+    transition:
+      border-color 0.12s,
+      background 0.12s;
   }
 
   .segment-item:hover {
@@ -714,7 +766,9 @@
     transition: color 0.12s;
   }
 
-  .segment-item--selected .segment-item__icon { color: var(--pulse); }
+  .segment-item--selected .segment-item__icon {
+    color: var(--pulse);
+  }
 
   .segment-item__text {
     flex: 1;
@@ -762,7 +816,6 @@
     color: var(--text-muted);
   }
 
-  /* ── Intent textarea ── */
   .intent-input {
     width: 100%;
     padding: 0.625rem 0.75rem;
@@ -784,12 +837,15 @@
     background: var(--surface);
   }
 
-  .intent-input::placeholder { color: var(--text-muted); }
+  .intent-input::placeholder {
+    color: var(--text-muted);
+  }
 
-  /* ── Spacer ── */
-  .panel-spacer { flex: 1; min-height: 1rem; }
+  .panel-spacer {
+    flex: 1;
+    min-height: 1rem;
+  }
 
-  /* ── Footer ── */
   .panel-footer {
     padding: 1rem 1.25rem;
     border-top: 1px solid var(--border);
@@ -822,7 +878,9 @@
     border: none;
     border-radius: var(--radius-md);
     cursor: pointer;
-    transition: opacity 0.15s, transform 0.1s;
+    transition:
+      opacity 0.15s,
+      transform 0.1s;
     box-shadow: 0 2px 12px color-mix(in oklab, var(--pulse) 30%, transparent);
   }
 
@@ -837,7 +895,24 @@
     transform: none;
   }
 
-  /* Spinner */
+  .explain-btn--secondary {
+    background: var(--surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+
+  .loading-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
   .btn-spinner {
     width: 13px;
     height: 13px;
@@ -848,7 +923,88 @@
     flex-shrink: 0;
   }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn-spinner--lg {
+    width: 26px;
+    height: 26px;
+    border: 3px solid var(--border);
+    border-top-color: var(--pulse);
+  }
 
-  .mono { font-family: var(--font-mono); font-size: 0.875em; }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .result-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .result-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .result-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
+  }
+
+  .result-text {
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  .result-list {
+    margin: 0;
+    padding-left: 1.125rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .result-list--warn {
+    color: var(--warning);
+  }
+
+  .entity-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-secondary);
+  }
+
+  .entity-tag--high {
+    background: color-mix(in oklab, var(--success) 10%, transparent);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+  .entity-tag--low {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
 </style>
