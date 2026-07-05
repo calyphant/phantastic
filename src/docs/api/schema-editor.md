@@ -151,13 +151,15 @@ Every DDL endpoint returns this shape:
 
 Returns the column type catalogue with smart defaults, extension requirements, and vector dimension presets.
 
+**Frontend note:** the frontend does not call this endpoint. The catalogue is hardcoded as a static constant in [`src/lib/api/engine/column-types.ts`](../../lib/api/engine/column-types.ts) (`COLUMN_TYPES`), copied from a snapshot of this response. `SchemaApi.columnTypes()` returns it synchronously with no network request. This endpoint documentation exists so the constant can be manually diffed against the backend if the catalogue changes — there is no automatic sync.
+
 ### Frontend intent
 
-Call on application bootstrap to populate the column type picker in the table/column editor. Cache the result for the session lifetime.
+Backend reference only. If the backend catalogue changes (new type added, extension requirement changed, smart defaults updated), manually update `COLUMN_TYPES` in `column-types.ts` to match.
 
 ### Authentication
 
-Bearer token required.
+Bearer token required (for direct backend calls; not applicable to the frontend, which no longer calls this endpoint).
 
 ### Request
 
