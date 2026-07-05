@@ -3913,6 +3913,18 @@ Status: `200`
 
 ## Changelog
 
+### 2026-07-05 (2)
+
+**Fixed**
+
+- `GET /{connection_id}/tables/{table_name}` — `foreign_keys[]` entries were serialized with `referred_table`/`referred_columns`/`referred_schema` instead of the documented `ref_table`/`ref_columns`/`ref_schema` (see [Field] section above). The backend's `ForeignKeyInfo` model had no serialization alias for these fields, so every outgoing FK in a table's schema response was missing the keys the frontend and this doc expect entirely.
+
+**Impact**
+
+- The Relationships tab's outgoing-FK list (and the edit-FK form, which reads the same fields) rendered `public.()` — an empty referenced table/columns — for every table with at least one foreign key, since `fk.ref_table`/`fk.ref_columns` were `undefined` on the wire.
+- Fixed by aliasing `ForeignKeyInfo.referred_table` → `ref_table`, `referred_columns` → `ref_columns`, `referred_schema` → `ref_schema` in `domains/schema/introspection.py`, with `populate_by_name=True` so existing keyword-arg construction elsewhere in the backend keeps working unchanged.
+- No other endpoint was affected: `referencing-foreign-keys` uses a separate model (`ReferencingForeignKeyInfo`) that was already field-named correctly.
+
 ### 2026-07-05
 
 **Added**
