@@ -4183,19 +4183,6 @@ export interface SchemaColumnTypeDefinition {
   vector_dimensions_max?: number;
   note?: string;
 }
-export interface SchemaColumnTypeDefinitionRaw {
-  name: string;
-  type: string;
-  requires_extension: string | null;
-  smart_defaults: SchemaColumnTypeSmartDefault[];
-  vector_dimension_presets?: Record<string, number>;
-  vector_dimensions_min?: number;
-  vector_dimensions_max?: number;
-  note?: string;
-}
-export interface SchemaColumnTypesRawResponse {
-  column_types: SchemaColumnTypeDefinitionRaw[];
-}
 export interface SchemaColumnTypesResponse {
   column_types: SchemaColumnTypeDefinition[];
 }

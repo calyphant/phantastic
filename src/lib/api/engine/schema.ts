@@ -1,6 +1,8 @@
 import type { ApiClient } from "../client";
+import { COLUMN_TYPES } from "./column-types";
 import type {
   ApiFailure,
+  ApiResult,
   SchemaAddColumnRequest,
   SchemaAddEnumValueRequest,
   SchemaAddForeignKeyRequest,
@@ -13,7 +15,6 @@ import type {
   SchemaApplyModeRequest,
   SchemaAutoMigrateRequest,
   SchemaAutoMigrateResponse,
-  SchemaColumnTypesRawResponse,
   SchemaColumnTypesResponse,
   SchemaCommentRequest,
   SchemaConstraintDetail,
@@ -82,26 +83,11 @@ const SCHEMA_BASE = "/schema";
 export class SchemaApi {
   constructor(private readonly client: ApiClient) {}
 
-  async columnTypes(token?: string | null) {
-    const res = await this.client.request<SchemaColumnTypesRawResponse>(
-      `${SCHEMA_BASE}/column-types`,
-      { token, auth: true }
-    );
-    if (!res.ok) return res;
+  columnTypes(): ApiResult<SchemaColumnTypesResponse> {
     return {
-      ...res,
-      data: {
-        column_types: res.data.column_types.map((ct) => ({
-          name: ct.name,
-          pg_type: ct.name,
-          requires_extension: ct.requires_extension,
-          smart_defaults: ct.smart_defaults,
-          vector_dimension_presets: ct.vector_dimension_presets,
-          vector_dimensions_min: ct.vector_dimensions_min,
-          vector_dimensions_max: ct.vector_dimensions_max,
-          note: ct.note,
-        })),
-      } satisfies SchemaColumnTypesResponse,
+      ok: true,
+      data: { column_types: COLUMN_TYPES },
+      meta: { status: 200, headers: new Headers(), contentType: "application/json" },
     };
   }
   indexMethods(token?: string | null) {
