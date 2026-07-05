@@ -29,7 +29,11 @@
     referencingLoading = true;
     try {
       const res = await api.engine.schema.referencingForeignKeys(ctx.connId, ctx.tableName);
-      if (res.ok) referencingForeignKeys = res.data.referencing_foreign_keys;
+      if (res.ok) {
+        referencingForeignKeys = res.data.referencing_foreign_keys;
+      } else {
+        toast.error("Failed to load referencing foreign keys", res.error.error);
+      }
     } finally {
       referencingLoading = false;
     }

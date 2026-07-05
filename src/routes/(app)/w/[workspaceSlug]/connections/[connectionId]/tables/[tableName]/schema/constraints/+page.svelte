@@ -37,7 +37,11 @@
     constraintDetailsLoading = true;
     try {
       const res = await api.engine.schema.constraints(ctx.connId, { table_name: ctx.tableName });
-      if (res.ok) constraintDetails = res.data.constraints;
+      if (res.ok) {
+        constraintDetails = res.data.constraints;
+      } else {
+        toast.error("Failed to load constraint detail", res.error.error);
+      }
     } finally {
       constraintDetailsLoading = false;
     }
