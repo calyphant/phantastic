@@ -103,7 +103,7 @@ List all migrations for a connection, returning timeline rows with frontend-filt
 
 ### Frontend intent
 
-Call this route to populate the migration timeline view. Use the response fields `status`, `derived_status`, `is_active_series`, `is_archived_series`, `actor_kind`, `is_external_capture`, and `provenance` for client-side filtering. Do not request backend query variants for team-member filtering or archived-series toggling — filter locally using the returned facets.
+Call this route to populate the migration timeline view. Use the response fields `status`, `derived_status`, `is_active_series`, `is_archived_series`, `actor_kind`, `is_external_capture`, and `provenance` for client-side filtering. Do not request backend query variants for team-member filtering or archived-series toggling — filter locally using the returned facets. Use the `table_name` query parameter (not client-side `up_sql` scanning) to scope the timeline to migrations affecting a specific table.
 
 ### Authentication
 
@@ -118,9 +118,11 @@ Query parameters:
 | `applied` | boolean | No | — | Filter by applied state. Omit to return all. |
 | `limit` | integer | No | 1–500, default 100 | Page size. |
 | `offset` | integer | No | >= 0, default 0 | Pagination offset. |
+| `table_name` | string | No | — | Filter to migrations that affect this table. Matched against each migration's structured `affected_objects` metadata, with a best-effort SQL-scan fallback for legacy records that predate structured metadata. **`limit`/`offset` are applied after this filter**, not pushed into the underlying query — pagination is over the filtered result set. |
 
 ```
 GET /migrations/{connection_id}?applied=false&limit=50&offset=0
+GET /migrations/{connection_id}?table_name=orders&limit=20
 ```
 
 ### Response
@@ -197,7 +199,9 @@ Returns a JSON array of `MigrationResponse` objects.
 ### Backend behavior
 
 - Validates connection ownership within the workspace.
-- Loads migrations with optional `applied` filter, respecting `limit` and `offset`.
+- Loads migrations with optional `applied` filter.
+- When `table_name` is supplied: filters against each record's structured `affected_objects` metadata (falling back to a SQL-scan of `up_sql` for legacy records without structured metadata), then applies `limit`/`offset` to the filtered set.
+- When `table_name` is omitted: applies `limit`/`offset` directly in the query, as before.
 - Enriches each record with derived status, apply-lease awareness, pending predecessor counts, series context, and governance summaries.
 
 ### Frontend behavior
@@ -5323,6 +5327,18 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-07-05
+
+**Added**
+
+- `GET /{connection_id}` — added `table_name` query parameter to filter the migration list to migrations affecting a specific table. Matches against structured `affected_objects` metadata with a SQL-scan fallback for legacy records. Pagination (`limit`/`offset`) is applied after this filter, not pushed into the underlying query.
+
+**Impact**
+
+- Frontends scoping the migration timeline to a table (e.g. an "Activity" tab on the table detail page) should switch from client-side `up_sql` string-scanning to this query parameter — it is authoritative and covers legacy records via the same fallback logic used internally.
+
+---
 
 ### 2026-06-29
 

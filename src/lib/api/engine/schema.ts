@@ -4,6 +4,7 @@ import type {
   SchemaAddColumnRequest,
   SchemaAddEnumValueRequest,
   SchemaAddForeignKeyRequest,
+  SchemaAddPrimaryKeyRequest,
   SchemaAlterColumnRequest,
   SchemaAlterColumnAtomicRequest,
   SchemaAlterForeignKeyRequest,
@@ -46,6 +47,7 @@ import type {
   SchemaEpochsResponse,
   SchemaExportParams,
   SchemaFullExportResponse,
+  SchemaGrantRequest,
   SchemaHistoryDiffRequest,
   SchemaHistoryDiffResponse,
   SchemaIndexMethodsResponse,
@@ -57,10 +59,12 @@ import type {
   SchemaPolicyCapabilitiesResponse,
   SchemaProjectedParams,
   SchemaProjectedResponse,
+  SchemaReferencingForeignKeysResponse,
   SchemaRenameEnumValueRequest,
   SchemaRenameIndexRequest,
   SchemaRenameTableRequest,
   SchemaRenameForeignKeyRequest,
+  SchemaRevokeRequest,
   SchemaSequenceDetail,
   SchemaSequencesResponse,
   SchemaSqlPreviewResponse,
@@ -68,6 +72,7 @@ import type {
   SchemaTableDetail,
   SchemaTableExportParams,
   SchemaTableExportResponse,
+  SchemaTableGrantsResponse,
   SchemaTableListResponse,
 } from "../types";
 
@@ -206,6 +211,28 @@ export class SchemaApi {
       { token, auth: true }
     );
   }
+  grants(
+    connectionId: string,
+    tableName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaTableGrantsResponse>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/grants${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  referencingForeignKeys(
+    connectionId: string,
+    tableName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaReferencingForeignKeysResponse>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/referencing-foreign-keys${query(params)}`,
+      { token, auth: true }
+    );
+  }
 
   createTable(connectionId: string, body: SchemaCreateTableRequest, token?: string | null) {
     return this.mutate(`${connectionId}/tables`, "POST", body, token);
@@ -330,6 +357,19 @@ export class SchemaApi {
     token?: string | null
   ) {
     return this.mutate(`${connectionId}/constraints/unique`, "POST", body, token);
+  }
+  createPrimaryKey(
+    connectionId: string,
+    body: SchemaAddPrimaryKeyRequest,
+    token?: string | null
+  ) {
+    return this.mutate(`${connectionId}/constraints/pk`, "POST", body, token);
+  }
+  grant(connectionId: string, body: SchemaGrantRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/grants`, "POST", body, token);
+  }
+  revoke(connectionId: string, body: SchemaRevokeRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/grants`, "DELETE", body, token);
   }
   dropConstraint(
     connectionId: string,

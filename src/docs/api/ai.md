@@ -541,6 +541,93 @@ Status: `200`
 
 ---
 
+## POST /{connection_id}/task/stream
+
+Streaming variant of `POST /{connection_id}/task`. Same ai.v1 request contract, but delivers the response incrementally over SSE instead of as one blocking JSON body.
+
+### Frontend intent
+
+Call instead of `POST /{connection_id}/task` when the UI wants incremental token reveal (e.g. a live-typing AI panel) rather than a spinner-then-full-response experience. Open an `EventSource`, append each `chunk` event's `text` to the displayed answer, and stop on `done`.
+
+### Authentication
+
+Bearer token required. Connection must belong to the caller's active workspace.
+
+### Request
+
+Body: `application/json` — identical to `POST /{connection_id}/task` (see that section for the full `contract_version`, `task`, `intent`, `context`, `safety`, `use_thinking_model` field table).
+
+```json
+{
+  "task": "table_explain",
+  "intent": "What does this table store and how is it used?",
+  "context": {
+    "schema_snapshot": {
+      "table": "orders",
+      "columns": ["id", "user_id", "total", "status", "created_at"]
+    }
+  },
+  "safety": {
+    "mode": "read_only_assistant",
+    "allow_execution": false,
+    "allow_destructive_sql": false
+  }
+}
+```
+
+### Response
+
+Status: `200` — `text/event-stream`
+
+| Event type | Fields | When |
+| --- | --- | --- |
+| `chunk` | `text` | An incremental text delta. Multiple `chunk` events are sent per request for `query_explain`, `table_explain`, `schema_assist`, `result_analyze`, and `error_fix`. |
+| `done` | — | Stream complete |
+| `error` | `error`, optionally `status` | Failure — `status` carries the HTTP code when the failure is a known error (quota, validation, etc.) |
+
+```txt
+: <4096 spaces>
+
+data: {"type": "chunk", "text": "The orders"}
+
+data: {"type": "chunk", "text": " table tracks"}
+
+data: {"type": "chunk", "text": " customer purchases."}
+
+data: {"type": "done"}
+```
+
+**`task: "query_optimize"` does not stream token-by-token.** The model returns structured JSON for this task (`{"indexes": [...], "rewrites": [...], "warnings": [...]}`), which cannot be usefully split into incremental text. For this task only, the endpoint sends a single `chunk` event containing the full JSON string, then `done` — the same shape as `POST /{connection_id}/explain` today.
+
+### Backend behavior
+
+- Runs the same validation/quota/context-governance prologue as `POST /{connection_id}/task`.
+- For `query_explain`, `table_explain`, `schema_assist`, `result_analyze`, `error_fix`: calls Gemini's `streamGenerateContent` SSE endpoint and forwards each text delta as a `chunk` event as it arrives.
+- For `query_optimize`: calls Gemini single-shot (same as the non-streaming `/task` path) and emits the structured result as one `chunk` event.
+- Does not wrap the response in the `AIContextTaskResponse` envelope (no `summary`, `evidence`, `confidence`, etc.) — only raw text/JSON deltas plus the SSE envelope. Callers needing the full structured envelope should use `POST /{connection_id}/task` instead.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Stream opened (errors delivered as SSE events) |
+| `403` | Connection not in workspace |
+
+The following error conditions are delivered as SSE `error` events (with a `status` field) rather than HTTP status codes, since the stream is already open:
+
+| SSE `status` | When |
+| --- | --- |
+| `400` | Schema cache not ready (optimize task) |
+| `413` | Context payload too large |
+| `422` | Missing `context.sql`, unsupported task, or invalid safety mode |
+| `429` | Quota exhausted |
+| `502` | Upstream AI error |
+| `503` | AI disabled, task router disabled, or quota service unavailable |
+
+If an unexpected error occurs, the SSE error event contains only an `error` field with no `status`.
+
+---
+
 ## POST /{connection_id}/schema-change
 
 Register a server-compiled schema change from an AI structured suggestion.
@@ -711,3 +798,17 @@ Status: `200`
 | `400` | SQL validation failure or other value error |
 | `403` | Insufficient privileges or connection not in workspace |
 | `404` | Connection not found |
+
+---
+
+## Changelog
+
+### 2026-07-05
+
+**Added**
+
+- `POST /{connection_id}/task/stream` — streaming variant of `POST /{connection_id}/task`. Same ai.v1 request contract; delivers `query_explain`, `table_explain`, `schema_assist`, `result_analyze`, and `error_fix` as incremental SSE `chunk` events instead of one blocking response. `query_optimize` still returns as a single `chunk` (structured JSON output does not stream token-by-token).
+
+**Impact**
+
+- `POST /{connection_id}/task` and `POST /{connection_id}/explain` are unchanged — this is a new, opt-in endpoint, not a breaking change. Frontends wanting real incremental token reveal for AI Explain / AI panels should migrate to `/task/stream`; `/explain`'s SSE stream still delivers its explanation as a single `chunk` event.

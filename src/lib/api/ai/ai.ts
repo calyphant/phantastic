@@ -101,6 +101,14 @@ export class AiApi {
     );
   }
 
+  taskStream(
+    connectionId: string,
+    body: AiTaskRequest,
+    options: AiStreamOptions = {}
+  ): Promise<AiStreamResult> {
+    return this.openStream(`${AI_BASE}/${encodeURIComponent(connectionId)}/task/stream`, body, options);
+  }
+
   schemaChange(
     connectionId: string,
     body: AiSchemaChangeRequest,

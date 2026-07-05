@@ -2395,6 +2395,62 @@ Returns `SqlPreviewResponse`. Risk: `risky` if the table is populated, `normal` 
 
 ---
 
+## POST /{connection_id}/constraints/pk
+
+Add a primary key constraint.
+
+### Frontend intent
+
+Call when the user marks a column (or set of columns) as the primary key in the visual editor. There is no separate "drop primary key" endpoint — use `DELETE /{connection_id}/constraints/{constraint_name}` with the PK's constraint name (returned by the constraint list/get endpoints, labeled `"primary_key"`).
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `table` | string | Yes | — | Target table. |
+| `name` | string | Yes | — | Constraint name. |
+| `columns` | array of strings | Yes | — | Columns forming the primary key. Supports composite (multi-column) primary keys. |
+| `schema_name` | string | No | `"public"` | PostgreSQL schema. |
+| `dry_run` | boolean | No | `false` | Preview-only mode. |
+| *SchemaChangeRequestFields* | — | — | — | See common fields. |
+
+```json
+{
+  "table": "order_items",
+  "name": "pk_order_items",
+  "columns": ["order_id", "product_id"],
+  "dry_run": true
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns `SqlPreviewResponse`. Risk: `risky` if the table is populated (existing rows must satisfy the constraint), `normal` otherwise.
+
+### Backend behavior
+
+- Generates `ALTER TABLE ... ADD CONSTRAINT ... PRIMARY KEY (...)`.
+- A table can only have one primary key — PostgreSQL rejects the statement (surfaced as `error` in the response) if one already exists.
+- Broadcasts `pk_added` WebSocket event on success.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Primary key added or SQL previewed. |
+| `400` | Invalid constraint definition. |
+| `403` | Read-only connection. |
+
+---
+
 ## DELETE /{connection_id}/constraints/{constraint_name}
 
 Drop any constraint (FK, check, unique, PK). Uses two-phase confirmation flow.
@@ -3604,3 +3660,269 @@ Status: `200`
 | `200` | Job status returned. |
 | `401` | No workspace context. |
 | `404` | Job not found or expired. |
+
+---
+
+## GET /{connection_id}/tables/{table_name}/grants
+
+List table-level GRANT entries for a table.
+
+### Frontend intent
+
+Call to render the Permissions section on the table detail page.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `table_name` | string | Yes | — | The table. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "grants": [
+    {
+      "grantee": "app_readonly",
+      "privilege_type": "SELECT",
+      "is_grantable": false
+    }
+  ],
+  "total": 1
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `grants` | array | One entry per (grantee, privilege) pair, from `information_schema.role_table_grants`. |
+| `total` | integer | Grant count. |
+
+### Backend behavior
+
+- Reads directly from `information_schema.role_table_grants` filtered by schema/table — no caching.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Grants returned. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/grants
+
+Grant a table-level privilege to a role.
+
+### Frontend intent
+
+Call when the user grants a privilege (SELECT, INSERT, etc.) to a role from the Permissions section.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `table` | string | Yes | — | Target table. |
+| `schema_name` | string | No | `"public"` | PostgreSQL schema. |
+| `grantee` | string | Yes | — | Role name. Must already exist on the connected database — validated against `pg_roles` before granting. |
+| `privilege` | string | Yes | — | One of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`. |
+| `with_grant_option` | boolean | No | `false` | Whether the grantee can re-grant this privilege to others. |
+| `dry_run` | boolean | No | `false` | Preview-only mode. |
+| *SchemaChangeRequestFields* | — | — | — | See common fields. |
+
+```json
+{
+  "table": "orders",
+  "grantee": "app_readonly",
+  "privilege": "SELECT",
+  "with_grant_option": false,
+  "dry_run": true
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns `SqlPreviewResponse`. Risk:
+- `security_sensitive` for `privilege: "ALL"` or `with_grant_option: true`.
+- `normal` otherwise.
+
+### Backend behavior
+
+- Generates `GRANT ... ON ... TO ... [WITH GRANT OPTION]`.
+- Validates `grantee` exists via `pg_roles` before executing (non-dry-run only) — returns `400` if the role does not exist.
+- Broadcasts `grant_added` WebSocket event on success.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Privilege granted or SQL previewed. |
+| `400` | Invalid privilege, invalid identifier, or grantee role does not exist. |
+| `403` | Read-only connection. |
+
+---
+
+## DELETE /{connection_id}/grants
+
+Revoke a table-level privilege from a role.
+
+### Frontend intent
+
+Call when the user revokes a privilege from a role in the Permissions section.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `table` | string | Yes | — | Target table. |
+| `schema_name` | string | No | `"public"` | PostgreSQL schema. |
+| `grantee` | string | Yes | — | Role name. |
+| `privilege` | string | Yes | — | One of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`. |
+| `dry_run` | boolean | No | `false` | Preview-only mode. |
+| *SchemaChangeRequestFields* | — | — | — | See common fields. |
+
+```json
+{
+  "table": "orders",
+  "grantee": "app_readonly",
+  "privilege": "SELECT",
+  "dry_run": false
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns `SqlPreviewResponse` with `risk_level: "normal"`.
+
+### Backend behavior
+
+- Generates `REVOKE ... ON ... FROM ...`.
+- Revoking a privilege the grantee does not hold is a no-op in PostgreSQL — not an error.
+- Broadcasts `grant_revoked` WebSocket event on success.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Privilege revoked or SQL previewed. |
+| `400` | Invalid privilege or invalid identifier. |
+| `403` | Read-only connection. |
+
+---
+
+## GET /{connection_id}/tables/{table_name}/referencing-foreign-keys
+
+List foreign keys on other tables that reference this table (incoming/reverse foreign keys).
+
+### Frontend intent
+
+Call to render the "Reverse references" section on the table Relationships page — the outgoing-FK endpoints (`GET /{connection_id}/tables/{table_name}`) only show this table's own foreign keys, not tables pointing back at it.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `table_name` | string | Yes | — | The referenced (target) table. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema of the referenced table. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "referencing_foreign_keys": [
+    {
+      "name": "fk_orders_user_id",
+      "referencing_schema": "public",
+      "referencing_table": "orders",
+      "referencing_columns": ["user_id"],
+      "referred_columns": ["id"],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    }
+  ],
+  "total": 1
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `referencing_foreign_keys` | array | One entry per incoming FK constraint. |
+| `referencing_foreign_keys[].referencing_table` | string | The child table that owns the FK (not the table in the path). |
+| `referencing_foreign_keys[].referencing_columns` | array of strings | Columns on the referencing table. |
+| `referencing_foreign_keys[].referred_columns` | array of strings | Columns on this table that are referenced. |
+| `total` | integer | Referencing FK count. |
+
+### Backend behavior
+
+- Queries `pg_constraint` filtered on `contype = 'f'` and the *referenced* side (`confrelid`), the mirror image of the outgoing-FK introspection query.
+- Returns an empty list (not 404) when no other table references this one.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Referencing foreign keys returned (possibly empty). |
+| `404` | Connection not found. |
+
+---
+
+## Changelog
+
+### 2026-07-05
+
+**Added**
+
+- `POST /{connection_id}/constraints/pk` — create primary key constraints (including composite/multi-column PKs). Dropping a PK reuses the existing generic `DELETE /{connection_id}/constraints/{constraint_name}`.
+- `GET /{connection_id}/tables/{table_name}/grants` — list table-level GRANT entries.
+- `POST /{connection_id}/grants` / `DELETE /{connection_id}/grants` — grant/revoke table-level privileges (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, ALL) to/from a role.
+- `GET /{connection_id}/tables/{table_name}/referencing-foreign-keys` — list incoming foreign keys from other tables that reference this table.
+
+**Impact**
+
+- The Columns/Constraints "Mark as primary key" action and the Permissions section no longer need to ship as disabled/read-only stubs — both now have real write endpoints.
+- The Relationships page can now populate its "Reverse references" card instead of showing a static placeholder.

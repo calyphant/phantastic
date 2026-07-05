@@ -853,6 +853,7 @@ export interface ListMigrationsParams {
   applied?: boolean;
   limit?: number;
   offset?: number;
+  table_name?: string;
 }
 export interface MigrationApplyStatusResponse {
   applying: boolean;
@@ -4383,6 +4384,56 @@ export interface SchemaDropConstraintRequest extends SchemaApplyModeRequest {
   schema_name?: string;
   table_name?: string | null;
   cascade?: boolean;
+}
+export interface SchemaAddPrimaryKeyRequest extends SchemaApplyModeRequest {
+  table: string;
+  name: string;
+  columns: string[];
+  schema_name?: string;
+}
+export type SchemaGrantPrivilege =
+  | "SELECT"
+  | "INSERT"
+  | "UPDATE"
+  | "DELETE"
+  | "TRUNCATE"
+  | "REFERENCES"
+  | "TRIGGER"
+  | "ALL";
+export interface SchemaGrantRequest extends SchemaApplyModeRequest {
+  table: string;
+  schema_name?: string;
+  grantee: string;
+  privilege: SchemaGrantPrivilege;
+  with_grant_option?: boolean;
+}
+export interface SchemaRevokeRequest extends SchemaApplyModeRequest {
+  table: string;
+  schema_name?: string;
+  grantee: string;
+  privilege: SchemaGrantPrivilege;
+}
+export interface SchemaTableGrant {
+  grantee: string;
+  privilege_type: string;
+  is_grantable: boolean;
+}
+export interface SchemaTableGrantsResponse {
+  grants: SchemaTableGrant[];
+  total: number;
+}
+export interface SchemaReferencingForeignKey {
+  name: string;
+  referencing_schema: string;
+  referencing_table: string;
+  referencing_columns: string[];
+  referred_columns: string[];
+  on_delete: string;
+  on_update: string;
+}
+export interface SchemaReferencingForeignKeysResponse {
+  referencing_foreign_keys: SchemaReferencingForeignKey[];
+  total: number;
 }
 export interface SchemaCreateSequenceRequest extends SchemaApplyModeRequest {
   name: string;
