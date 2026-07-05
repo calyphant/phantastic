@@ -20,6 +20,7 @@ const routeMethods = [
   "explainStream",
   "optimize",
   "task",
+  "taskStream",
   "schemaChange",
   "registerSqlMigration",
 ];
@@ -49,7 +50,7 @@ assert.deepEqual(
 // base path -- either via client.request() directly or via the shared
 // openStream() SSE opener. No route should silently skip stating its auth
 // requirement.
-const streamingRoutes = new Set(["generateSqlStream", "explainStream"]);
+const streamingRoutes = new Set(["generateSqlStream", "explainStream", "taskStream"]);
 for (const name of routeMethods) {
   const start = aiApi.search(new RegExp(`\\n  ${name}\\(`));
   const openParen = aiApi.indexOf("(", start);

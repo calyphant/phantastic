@@ -34,12 +34,13 @@ assert.doesNotMatch(
   "task must not route through the SSE opener -- the backend /task route is plain JSON, not text/event-stream"
 );
 
-// Guard against a stream-flavored sibling (e.g. taskStream) being reintroduced
-// for a route that the backend never streams.
-assert.doesNotMatch(
-  aiApi,
-  /\n\s+taskStream\(/,
-  "no taskStream() method should exist -- /{connection_id}/task is a single JSON response on the backend, not SSE"
+// taskStream is a distinct, deliberate SSE sibling of task() (backend route
+// /{connection_id}/task/stream) -- covered by its own contract test
+// (test-ai-task-stream-contract.mjs). Guard here only that task() itself
+// keeps targeting the non-streaming /task path, not that taskStream is absent.
+assert.ok(
+  method.includes("`${AI_BASE}/${encodeURIComponent(connectionId)}/task`"),
+  "task targets /task (not /task/stream)"
 );
 
 assert.ok(packageJson.scripts["test:ai-task"], "package.json registers test:ai-task");

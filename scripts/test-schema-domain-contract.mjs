@@ -18,12 +18,13 @@ const routeMethods = [
   "columnTypes", "indexMethods", "policyCapabilities",
   "snapshot", "tables", "table", "schemaEpochs", "pendingChanges", "projected",
   "projectedTable", "constraints", "constraint", "sequences", "sequence", "enums",
-  "policies",
+  "policies", "grants", "referencingForeignKeys",
   "createTable", "renameTable", "dropTable",
   "addColumn", "alterColumn", "alterColumnAtomic", "dropColumn",
   "createIndex", "dropIndex", "renameIndex",
   "createForeignKey", "alterForeignKey", "renameForeignKey",
-  "createCheckConstraint", "createUniqueConstraint", "dropConstraint",
+  "createCheckConstraint", "createUniqueConstraint", "createPrimaryKey", "dropConstraint",
+  "grant", "revoke",
   "createSequence", "alterSequence", "dropSequence",
   "enableRls", "disableRls", "forceRls", "noForceRls",
   "createPolicy", "alterPolicy", "dropPolicy",
@@ -41,7 +42,7 @@ for (const name of routeMethods) {
   const occurrences = schemaApi.match(new RegExp(`\\n {2}${name}\\(`, "g")) ?? [];
   assert.equal(occurrences.length, 1, `SchemaApi#${name} is defined exactly once`);
 }
-assert.equal(routeMethods.length, 60, "sanity: the domain contract tracks exactly 60 route methods");
+assert.equal(routeMethods.length, 65, "sanity: the domain contract tracks exactly 65 route methods");
 
 // 2. No public methods exist beyond the ones this contract knows about
 // (routes + classifier) -- catches a silent addition that never got a
@@ -112,6 +113,7 @@ for (const name of staticCatalogueRoutes) {
 const encodedPathParamRoutes = {
   table: "tableName", schemaEpochs: null, projectedTable: "tableName",
   constraint: "constraintName", sequence: "sequenceName", policies: "tableName",
+  grants: "tableName", referencingForeignKeys: "tableName",
   renameTable: "tableName", dropTable: "tableName", alterColumnAtomic: "tableName",
   dropIndex: "indexName", renameIndex: "indexName",
   alterForeignKey: "constraintName", renameForeignKey: "constraintName",
