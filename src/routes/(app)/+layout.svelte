@@ -6,6 +6,7 @@
   import type { Snippet } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import Toaster from "$lib/components/ui/Toaster.svelte";
+  import PaymentStatusModal from "$lib/components/PaymentStatusModal.svelte";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { notificationsStore } from "$lib/stores/notifications.svelte";
@@ -84,6 +85,11 @@
       href: "/settings/api-keys",
       label: "API Keys",
       icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="6.2" cy="9" r="2.8" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9h6M12.4 9v2.2M14.9 9v1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+    },
+    {
+      href: "/settings/workspace-slots",
+      label: "Workspace Slots",
+      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="3" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="9.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.4"/><path d="M12.25 9.5v5.5M9.5 12.25h5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
   ];
 
@@ -327,6 +333,7 @@
 </div>
 
 <Toaster />
+<PaymentStatusModal />
 <style>
   .app-shell {
     display: flex;

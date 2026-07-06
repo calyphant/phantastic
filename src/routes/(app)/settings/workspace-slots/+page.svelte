@@ -1,0 +1,419 @@
+<!-- src/routes/(app)/settings/workspace-slots/+page.svelte -->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { createCalyphantApi } from "$lib/api";
+  import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
+  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
+  import type { BillingWorkspaceSlotLedgerEntry } from "$lib/api/types";
+
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
+
+  let loading = $state(true);
+  let slotsTotal = $state(0);
+  let slotsRemaining = $state(0);
+  let activeWorkspaces = $state(0);
+  let ledger = $state<BillingWorkspaceSlotLedgerEntry[]>([]);
+  let buying = $state(false);
+  const buySlotCooldown = createRateLimitCooldown();
+
+  async function load() {
+    loading = true;
+    try {
+      const [slotsResult, ledgerResult] = await Promise.all([
+        api.platform.billing.getWorkspaceSlots(),
+        api.platform.billing.listWorkspaceSlotLedger(),
+      ]);
+      if (slotsResult.ok) {
+        slotsTotal = slotsResult.data.workspace_slots_total;
+        slotsRemaining = slotsResult.data.workspace_slots_remaining;
+        activeWorkspaces = slotsResult.data.active_owned_workspace_count;
+      }
+      if (ledgerResult.ok) ledger = ledgerResult.data;
+    } catch {
+      toast.error("Couldn't load workspace slots");
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function buySlot() {
+    if (buying || buySlotCooldown.active) return;
+    buying = true;
+    try {
+      const result = await api.platform.billing.createWorkspaceSlotCheckout({
+        currency: "USD",
+        idempotency_key: newIdempotencyKey(),
+        redirect_url: window.location.href,
+      });
+      if (result.ok) {
+        stashPendingCheckout({ productType: "workspace_slot", txRef: result.data.tx_ref });
+        window.location.href = result.data.payment_link;
+      } else {
+        const cls = api.platform.billing.classifyBillingFailure(result);
+        if (cls === "rate_limited") {
+          buySlotCooldown.start(result);
+          toast.error("Too many attempts", "Please wait before trying again.");
+          return;
+        }
+        const messages: Record<string, string> = {
+          checkout_in_progress: "A slot purchase is already in progress.",
+          product_price_unavailable: "That price isn't available right now. Try again shortly.",
+          payment_provider_timeout: "The payment provider timed out. You can safely retry.",
+          payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+        };
+        toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
+      }
+    } catch {
+      toast.error("Couldn't start checkout");
+    } finally {
+      buying = false;
+    }
+  }
+
+  function formatDate(iso: string) {
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+    });
+  }
+
+  function reasonLabel(reason: string): string {
+    const labels: Record<string, string> = {
+      workspace_slot_purchased: "Slot purchased",
+      workspace_slot_consumed: "Slot used (workspace created)",
+    };
+    return labels[reason] ?? reason.replace(/_/g, " ");
+  }
+
+  onMount(load);
+</script>
+
+<svelte:head>
+  <title>Workspace slots — Calyphant</title>
+</svelte:head>
+
+<div class="slots-page">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Workspace slots</h1>
+      <p class="page-desc">
+        Slots control how many workspaces you can own. They're tied to your account, not a
+        specific workspace.
+      </p>
+    </div>
+    <button class="btn-buy" onclick={buySlot} disabled={buying || buySlotCooldown.active}>
+      {#if buying}
+        <span class="spinner"></span>
+        Starting checkout…
+      {:else if buySlotCooldown.active}
+        Try again in {buySlotCooldown.secondsRemaining}s
+      {:else}
+        Buy a slot
+      {/if}
+    </button>
+  </div>
+
+  {#if loading}
+    <div class="summary-skeleton">
+      {#each { length: 3 } as _, i (i)}
+        <div class="skeleton" style="height: 64px; border-radius: var(--radius-lg);"></div>
+      {/each}
+    </div>
+  {:else}
+    <div class="summary-grid">
+      <div class="summary-card">
+        <span class="summary-label">Total slots</span>
+        <span class="summary-value">{slotsTotal}</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-label">In use</span>
+        <span class="summary-value">{activeWorkspaces}</span>
+      </div>
+      <div class="summary-card" class:summary-card--warn={slotsRemaining === 0}>
+        <span class="summary-label">Remaining</span>
+        <span class="summary-value">{slotsRemaining}</span>
+      </div>
+    </div>
+
+    {#if slotsRemaining > 0}
+      <button class="create-ws-nudge" onclick={() => goto("/workspaces/new")}>
+        <span>You have {slotsRemaining} free slot{slotsRemaining === 1 ? "" : "s"} — create a workspace →</span>
+      </button>
+    {/if}
+  {/if}
+
+  <div class="section">
+    <p class="section-label">History</p>
+    {#if loading}
+      <div class="ledger-table">
+        {#each { length: 3 } as _, i (i)}
+          <div class="ledger-skeleton">
+            <div class="skeleton" style="width: 120px; height: 11px; border-radius: 4px;"></div>
+            <div class="skeleton" style="width: 160px; height: 11px; border-radius: 4px;"></div>
+          </div>
+        {/each}
+      </div>
+    {:else if ledger.length === 0}
+      <div class="ledger-empty">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+          <rect x="4" y="4" width="18" height="18" rx="3" stroke="var(--border-strong)" stroke-width="1.3"/>
+          <path d="M8 9h10M8 13h7M8 17h4" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <p>No slot activity yet.</p>
+      </div>
+    {:else}
+      <div class="ledger-table">
+        <div class="ledger-header">
+          <span>Date</span>
+          <span>Change</span>
+          <span>Reason</span>
+        </div>
+        {#each ledger as entry (entry.id)}
+          <div class="ledger-row">
+            <span class="ledger-date">{formatDate(entry.created_at)}</span>
+            <span class="ledger-delta {entry.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+              {entry.delta > 0 ? "+" : ""}{entry.delta}
+            </span>
+            <span class="ledger-reason">{reasonLabel(entry.reason)}</span>
+          </div>
+        {/each}
+      </div>
+      <p class="ledger-note">Showing your most recent 100 entries.</p>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .slots-page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .page-title {
+    font-size: 1.375rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    margin: 0 0 0.375rem;
+  }
+
+  .page-desc {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+    max-width: 46ch;
+    line-height: 1.5;
+  }
+
+  .btn-buy {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5625rem 1.125rem;
+    background: var(--brand);
+    color: #fff;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 600;
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--duration-fast);
+  }
+
+  .btn-buy:hover:not(:disabled) { background: var(--brand-hover); }
+  .btn-buy:disabled { opacity: 0.65; cursor: not-allowed; }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+  }
+
+  .summary-skeleton {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+  }
+
+  .summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0.875rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .summary-card--warn {
+    border-color: var(--warning-border);
+    background: color-mix(in oklab, var(--warning) 4%, var(--surface));
+  }
+
+  .summary-label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+
+  .summary-value {
+    font-family: var(--font-mono);
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .create-ws-nudge {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    background: var(--brand-subtle);
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius-md);
+    color: var(--brand);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s;
+  }
+
+  .create-ws-nudge:hover { background: color-mix(in oklab, var(--brand) 14%, var(--surface)); }
+
+  .section { display: flex; flex-direction: column; gap: 0.875rem; }
+
+  .section-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .ledger-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .ledger-header {
+    display: grid;
+    grid-template-columns: 1.2fr 0.6fr 1.4fr;
+    padding: 0.625rem 1.125rem;
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
+  }
+
+  .ledger-row {
+    display: grid;
+    grid-template-columns: 1.2fr 0.6fr 1.4fr;
+    padding: 0.75rem 1.125rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.8125rem;
+    align-items: center;
+  }
+
+  .ledger-row:last-child { border-bottom: none; }
+  .ledger-row:hover { background: var(--surface-subtle); }
+
+  .ledger-date { color: var(--text-secondary); }
+
+  .ledger-delta {
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+
+  .ledger-delta--pos { color: var(--success); }
+  .ledger-delta--neg { color: var(--text-muted); }
+
+  .ledger-reason { color: var(--text-primary); text-transform: capitalize; }
+
+  .ledger-skeleton {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.875rem 1.125rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ledger-skeleton:last-child { border-bottom: none; }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+  .ledger-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 2.5rem 2rem;
+    text-align: center;
+    opacity: 0.6;
+  }
+
+  .ledger-empty p { font-size: 0.875rem; color: var(--text-secondary); margin: 0; }
+
+  .ledger-note {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  @media (max-width: 560px) {
+    .summary-grid, .summary-skeleton { grid-template-columns: 1fr; }
+    .ledger-header, .ledger-row { grid-template-columns: 1fr 0.5fr; }
+    .ledger-header > span:nth-child(3),
+    .ledger-row > span:nth-child(3) { display: none; }
+  }
+</style>

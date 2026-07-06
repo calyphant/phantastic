@@ -5,7 +5,10 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
+  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
+  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import type { BillingCurrency, BillingInvoice, BillingPlan, BillingSubscription } from "$lib/api/types";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -14,51 +17,32 @@
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
   const currentPath = $derived($page.url.pathname);
 
-  type Currency = "NGN" | "USD";
-
-  let currency = $state<Currency>("NGN");
+  let currency = $state<BillingCurrency>("NGN");
   let loading = $state(true);
   let checkingOut = $state<string | null>(null);
+  const checkoutCooldown = createRateLimitCooldown();
+  let cancelling = $state(false);
+  let showCancelConfirm = $state(false);
 
-  let currentPlan = $state<{
-    tier: string;
-    status: string;
-    billing_currency: "NGN" | "USD";
-    current_period_end: string;
-    cancelled_at: string | null;
-  } | null>(null);
-
-  let plans = $state<Array<{
-    tier: string;
-    prices: Record<"NGN" | "USD", { amount_minor: number; display: string; currency: string }>;
-    limits: Record<string, number>;
-    features: string[];
-  }>>([]);
-
-  let invoices = $state<Array<{
-    id: string;
-    amount_minor: number;
-    amount_display: string;
-    currency: "USD" | "NGN";
-    status: string;
-    tier: string;
-    created_at: string;
-  }>>([]);
-
+  let subscription = $state<BillingSubscription | null>(null);
+  let plans = $state<BillingPlan[]>([]);
+  let invoices = $state<BillingInvoice[]>([]);
   let loadingInvoices = $state(false);
 
-  const tierOrder = ["explorer", "builder", "team", "mega_team", "enterprise"];
+  const CHECKOUT_SUPPORTED_TIERS = ["team", "business"];
 
   const tierMeta: Record<string, { label: string; color: string; desc: string }> = {
     explorer: { label: "Explorer", color: "var(--text-muted)", desc: "For individuals getting started" },
-    builder: { label: "Builder", color: "var(--success)", desc: "For professional developers" },
     team: { label: "Team", color: "var(--brand)", desc: "For collaborating teams" },
-    mega_team: { label: "Mega Team", color: "var(--pulse)", desc: "For larger teams with more scale" },
+    business: { label: "Business", color: "var(--pulse)", desc: "For larger teams with more scale" },
     enterprise: { label: "Enterprise", color: "var(--warning)", desc: "Custom everything" },
   };
 
-  const currentTier = $derived(workspace?.billing_tier ?? "explorer");
+  const tierOrder = ["explorer", "team", "business", "enterprise"];
+
+  const currentTier = $derived(subscription?.plan_code ?? "explorer");
   const currentTierIndex = $derived(tierOrder.indexOf(currentTier));
+  const currentStatus = $derived(subscription?.status ?? "explorer");
 
   const settingsLinks = $derived(
     workspaceSettingsNav.map((item) => ({
@@ -70,18 +54,13 @@
   async function loadBilling() {
     loading = true;
     try {
-      const [meResult, plansResult] = await Promise.all([
-        api.platform.billing.me(),
-        api.platform.billing.plans(),
+      const [subResult, plansResult] = await Promise.all([
+        api.platform.billing.getWorkspaceSubscription(workspace.id),
+        api.platform.billing.listPlans(),
       ]);
 
-      if (meResult.ok) {
-        currentPlan = meResult.data;
-        currency = meResult.data.billing_currency ?? "NGN";
-      }
-      if (plansResult.ok) {
-        plans = plansResult.data.plans.filter(p => p.tier !== "enterprise");
-      }
+      if (subResult.ok) subscription = subResult.data;
+      if (plansResult.ok) plans = plansResult.data.filter((p) => p.tier !== "enterprise");
     } catch {
       toast.error("Couldn't load billing info");
     } finally {
@@ -92,10 +71,10 @@
   async function loadInvoices() {
     loadingInvoices = true;
     try {
-      const result = await api.platform.billing.invoices();
-      if (result.ok) invoices = result.data.invoices;
+      const result = await api.platform.billing.listWorkspaceInvoices(workspace.id, { limit: 20 });
+      if (result.ok) invoices = result.data;
     } catch {
-      // silent
+      // silent — invoices are supplementary
     } finally {
       loadingInvoices = false;
     }
@@ -106,23 +85,61 @@
       window.open("mailto:hello@calyphant.com?subject=Enterprise+Plan", "_blank");
       return;
     }
+    if (!CHECKOUT_SUPPORTED_TIERS.includes(tier)) return;
+    if (checkoutCooldown.active) return;
+
     checkingOut = tier;
     try {
-      const redirectUrl = `${window.location.origin}/billing/success`;
-      const result = await api.platform.billing.checkout({
-        tier: tier as "builder" | "team" | "mega_team",
+      const isUpgrade = tierOrder.indexOf(tier) > currentTierIndex;
+      const isDowngrade = tierOrder.indexOf(tier) < currentTierIndex;
+
+      // Existing paid subscription: scheduling changes uses the dedicated
+      // upgrade/downgrade routes, not a fresh checkout session.
+      if (currentTier !== "explorer" && (isUpgrade || isDowngrade)) {
+        const idempotency_key = newIdempotencyKey();
+        const result = isUpgrade
+          ? await api.platform.billing.upgradeWorkspaceSubscription(workspace.id, {
+              target_plan_code: tier,
+              idempotency_key,
+            })
+          : await api.platform.billing.downgradeWorkspaceSubscription(workspace.id, {
+              target_plan_code: tier,
+              idempotency_key,
+            });
+
+        if (result.ok) {
+          subscription = result.data;
+          toast.success(isUpgrade ? "Upgrade scheduled" : "Downgrade scheduled");
+        } else {
+          const cls = api.platform.billing.classifySubscriptionChangeFailure(result);
+          toast.error("Couldn't change plan", subscriptionChangeMessage(cls));
+        }
+        return;
+      }
+
+      const redirectUrl = window.location.href;
+      const idempotency_key = newIdempotencyKey();
+      const result = await api.platform.billing.createCheckout({
+        product_type: "subscription",
+        product_code: tier as "team" | "business",
         currency,
         redirect_url: redirectUrl,
-        workspace_id: workspace?.id,
+        workspace_id: workspace.id,
+        idempotency_key,
       });
+
       if (result.ok) {
+        stashPendingCheckout({ productType: "subscription", txRef: result.data.tx_ref });
         window.location.href = result.data.payment_link;
       } else {
-        const cls = api.platform.billing.classifyFailure(result);
-        if (cls === "contact_sales_required") {
+        const cls = api.platform.billing.classifyBillingFailure(result);
+        if (cls === "sales_contact_required") {
           toast.info("Contact us for this plan", "Reach out at hello@calyphant.com");
+        } else if (cls === "rate_limited") {
+          checkoutCooldown.start(result);
+          toast.error("Too many attempts", "Please wait before trying again.");
         } else {
-          toast.error("Checkout failed", result.error.error ?? "Please try again.");
+          toast.error("Checkout failed", billingFailureMessage(cls));
         }
       }
     } catch {
@@ -130,6 +147,43 @@
     } finally {
       checkingOut = null;
     }
+  }
+
+  async function cancelSubscription(immediate: boolean) {
+    cancelling = true;
+    try {
+      const result = await api.platform.billing.cancelWorkspaceSubscription(workspace.id, { immediate });
+      if (result.ok) {
+        subscription = result.data;
+        toast.success(immediate ? "Subscription cancelled" : "Cancellation scheduled");
+        showCancelConfirm = false;
+      } else {
+        toast.error("Couldn't cancel subscription");
+      }
+    } finally {
+      cancelling = false;
+    }
+  }
+
+  function billingFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      product_price_unavailable: "That price isn't available right now. Try again shortly.",
+      payment_provider_timeout: "The payment provider timed out. You can safely retry.",
+      payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+      checkout_in_progress: "A checkout is already in progress for this plan.",
+      workspace_required: "A workspace is required for this purchase.",
+    };
+    return messages[cls] ?? "Please try again.";
+  }
+
+  function subscriptionChangeMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      downgrade_in_progress: "A downgrade is already scheduled.",
+      upgrade_in_progress: "An upgrade is already scheduled.",
+      not_a_downgrade: "That plan isn't lower than your current plan.",
+      cancelled_subscription: "Your subscription is cancelled — resubscribe to change plans.",
+    };
+    return messages[cls] ?? "Please try again.";
   }
 
   function formatDate(iso: string) {
@@ -197,31 +251,57 @@
     </div>
   {:else}
     <!-- Current plan status -->
-    {#if currentPlan}
-      <div class="current-plan-card">
-        <div class="current-plan-card__left">
-          <div class="current-plan-badge" style="color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}; border-color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}33; background: {tierMeta[currentTier]?.color ?? 'var(--brand)'}11;">
-            {tierMeta[currentTier]?.label ?? currentTier}
-          </div>
-          <div>
-            <p class="current-plan-label">Current plan</p>
-            <p class="current-plan-detail">
-              {#if currentPlan.status === "active" && currentPlan.current_period_end}
-                Renews {formatDate(currentPlan.current_period_end)}
-                {#if daysUntil(currentPlan.current_period_end) <= 7}
-                  <span class="renew-soon">· in {daysUntil(currentPlan.current_period_end)} days</span>
-                {/if}
-              {:else if currentPlan.cancelled_at}
-                Cancelled · ends {formatDate(currentPlan.current_period_end)}
-              {:else}
-                Free forever
-              {/if}
-            </p>
-          </div>
+    <div class="current-plan-card">
+      <div class="current-plan-card__left">
+        <div class="current-plan-badge" style="color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}; border-color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}33; background: {tierMeta[currentTier]?.color ?? 'var(--brand)'}11;">
+          {tierMeta[currentTier]?.label ?? currentTier}
         </div>
-        <a href="/w/{slug}/settings/billing/limits" class="btn-limits-link">
-          View usage →
-        </a>
+        <div>
+          <p class="current-plan-label">Current plan</p>
+          <p class="current-plan-detail">
+            {#if currentStatus === "explorer"}
+              Free forever
+            {:else if subscription?.cancel_at_period_end && subscription?.current_period_end}
+              Cancels {formatDate(subscription.current_period_end)}
+            {:else if currentStatus === "active" && subscription?.current_period_end}
+              Renews {formatDate(subscription.current_period_end)}
+              {#if daysUntil(subscription.current_period_end) <= 7}
+                <span class="renew-soon">· in {daysUntil(subscription.current_period_end)} days</span>
+              {/if}
+            {:else if currentStatus === "grace_period"}
+              Payment overdue — grace period
+            {:else if currentStatus === "past_due"}
+              Payment past due
+            {:else}
+              {currentStatus}
+            {/if}
+            {#if subscription?.pending_plan_code}
+              <span class="renew-soon">
+                · switching to {tierMeta[subscription.pending_plan_code]?.label ?? subscription.pending_plan_code} at period end
+              </span>
+            {/if}
+          </p>
+        </div>
+      </div>
+      <div class="current-plan-card__actions">
+        <a href="/w/{slug}/settings/billing/limits" class="btn-limits-link">View usage →</a>
+        {#if currentStatus === "active" && !subscription?.cancel_at_period_end}
+          <button class="btn-cancel-link" onclick={() => (showCancelConfirm = true)}>Cancel plan</button>
+        {/if}
+      </div>
+    </div>
+
+    {#if showCancelConfirm}
+      <div class="cancel-confirm">
+        <p>Cancel your subscription? You'll keep access until the end of the current billing period.</p>
+        <div class="cancel-confirm__actions">
+          <button class="btn-outline-sm" onclick={() => (showCancelConfirm = false)} disabled={cancelling}>
+            Keep plan
+          </button>
+          <button class="btn-danger-sm" onclick={() => cancelSubscription(false)} disabled={cancelling}>
+            {cancelling ? "Cancelling…" : "Cancel at period end"}
+          </button>
+        </div>
       </div>
     {/if}
 
@@ -234,6 +314,7 @@
           {@const isUpgrade = tierOrder.indexOf(plan.tier) > currentTierIndex}
           {@const isDowngrade = tierOrder.indexOf(plan.tier) < currentTierIndex}
           {@const meta = tierMeta[plan.tier]}
+          {@const price = plan.prices[currency]}
           <div class="plan-card {isCurrent ? 'plan-card--current' : ''} {plan.tier === 'team' && !isCurrent ? 'plan-card--popular' : ''}">
             {#if plan.tier === 'team' && !isCurrent}
               <div class="popular-tag">Most popular</div>
@@ -248,13 +329,9 @@
 
             <div class="plan-price">
               <span class="plan-price__amount">
-                {plan.prices[currency]?.display ?? "—"}
+                {price !== undefined ? (currency === "USD" ? `$${(price / 100).toFixed(2)}` : `₦${price.toLocaleString()}`) : "—"}
               </span>
-              {#if plan.tier !== "explorer"}
-                <span class="plan-price__period">/ mo</span>
-              {:else}
-                <span class="plan-price__period">forever</span>
-              {/if}
+              <span class="plan-price__period">/ mo</span>
             </div>
 
             <p class="plan-desc">{meta?.desc ?? ""}</p>
@@ -269,25 +346,25 @@
                 <span>{plan.limits.workspace_members === 1 ? "Solo" : `Up to ${plan.limits.workspace_members ?? "—"} members`}</span>
               </div>
               <div class="plan-limit-item">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v7M3 5l3 3 3-3M1 10h10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>{plan.limits.backups_per_month ? `${plan.limits.backups_per_month}/mo backups` : "No backups"}</span>
-              </div>
-              <div class="plan-limit-item">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6a2 2 0 012-2h4a2 2 0 010 4H4a2 2 0 01-2-2z" stroke="currentColor" stroke-width="1.1"/><circle cx="6" cy="6" r="1" fill="currentColor"/></svg>
-                <span>{plan.limits.ai_requests_per_day === -1 ? "Unlimited AI" : `${plan.limits.ai_requests_per_day ?? 20} AI/day`}</span>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>{plan.features.includes("ai_assist") ? "AI assistant" : "No AI assistant"}</span>
               </div>
             </div>
 
             <button
               class="plan-cta {isCurrent ? 'plan-cta--current' : isUpgrade ? 'plan-cta--upgrade' : isDowngrade ? 'plan-cta--downgrade' : ''}"
-              onclick={() => !isCurrent && checkout(plan.tier)}
-              disabled={isCurrent || checkingOut === plan.tier}
+              onclick={() => !isCurrent && plan.checkout_supported && checkout(plan.tier)}
+              disabled={isCurrent || checkingOut === plan.tier || !plan.checkout_supported || checkoutCooldown.active}
             >
               {#if checkingOut === plan.tier}
                 <span class="spinner-sm"></span>
                 Processing…
+              {:else if checkoutCooldown.active}
+                Wait {checkoutCooldown.secondsRemaining}s
               {:else if isCurrent}
                 Your plan
+              {:else if !plan.checkout_supported}
+                Contact sales
               {:else if isUpgrade}
                 Upgrade →
               {:else if isDowngrade}
@@ -357,15 +434,21 @@
       <div class="invoices-table">
         <div class="invoices-header">
           <span>Date</span>
-          <span>Plan</span>
+          <span>Invoice</span>
           <span>Amount</span>
           <span>Status</span>
         </div>
         {#each invoices as inv (inv.id)}
           <div class="invoice-row">
             <span class="invoice-date">{formatDate(inv.created_at)}</span>
-            <span class="invoice-tier">{tierMeta[inv.tier]?.label ?? inv.tier}</span>
-            <span class="invoice-amount">{inv.amount_display}</span>
+            <span class="invoice-tier">
+              {#if inv.pdf_url}
+                <a href={inv.pdf_url} target="_blank" rel="noreferrer">{inv.invoice_number}</a>
+              {:else}
+                {inv.invoice_number}
+              {/if}
+            </span>
+            <span class="invoice-amount">{(inv.amount_minor / 100).toFixed(2)} {inv.currency}</span>
             <span class="invoice-status invoice-status--{inv.status}">
               {inv.status}
             </span>
@@ -501,6 +584,12 @@
     gap: 1rem;
   }
 
+  .current-plan-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
   .current-plan-badge {
     font-size: 0.75rem;
     font-weight: 700;
@@ -542,6 +631,67 @@
   }
 
   .btn-limits-link:hover { color: var(--brand-hover); }
+
+  .btn-cancel-link {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    font-family: var(--font-sans);
+    transition: color 0.15s;
+  }
+
+  .btn-cancel-link:hover { color: var(--error); }
+
+  .cancel-confirm {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1.125rem;
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-lg);
+    flex-wrap: wrap;
+  }
+
+  .cancel-confirm p {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  .cancel-confirm__actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .btn-outline-sm, .btn-danger-sm {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+
+  .btn-outline-sm {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+
+  .btn-danger-sm {
+    background: var(--error);
+    border: none;
+    color: #fff;
+  }
+
+  .btn-outline-sm:disabled, .btn-danger-sm:disabled { opacity: 0.6; cursor: not-allowed; }
 
   /* Skeleton */
   .skeleton-wrap {
@@ -791,6 +941,8 @@
 
   .invoice-date { color: var(--text-secondary); }
   .invoice-tier { color: var(--text-primary); font-weight: 500; }
+  .invoice-tier a { color: inherit; text-decoration: none; }
+  .invoice-tier a:hover { text-decoration: underline; color: var(--brand); }
   .invoice-amount { font-family: var(--font-mono); color: var(--text-primary); font-weight: 600; }
 
   .invoice-status {
@@ -803,19 +955,19 @@
     border: 1px solid;
   }
 
-  .invoice-status--successful, .invoice-status--paid {
+  .invoice-status--paid {
     background: var(--success-subtle);
     color: var(--success);
     border-color: var(--success-border);
   }
 
-  .invoice-status--failed, .invoice-status--cancelled {
+  .invoice-status--void, .invoice-status--uncollectible {
     background: var(--error-subtle);
     color: var(--error);
     border-color: var(--error-border);
   }
 
-  .invoice-status--pending {
+  .invoice-status--open {
     background: var(--warning-subtle);
     color: var(--warning);
     border-color: var(--warning-border);

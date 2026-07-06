@@ -12,7 +12,7 @@
   const workspace = $derived($page.data?.workspace);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
 
-  type Tier = "explorer" | "builder" | "team" | "mega_team" | "enterprise";
+  type Tier = "explorer" | "team" | "business" | "enterprise";
 
   interface LimitsData {
     tier: Tier;
@@ -27,13 +27,22 @@
 
   // Live usage counts
   async function loadUsage() {
-    const [limitsResult, connectionsResult, membersResult] = await Promise.all([
-      api.platform.billing.limits(),
+    const [subResult, plansResult, connectionsResult, membersResult] = await Promise.all([
+      api.platform.billing.getWorkspaceSubscription(workspace?.id),
+      api.platform.billing.listPlans(),
       api.engine.connections.list({ limit: 1 }),
-      api.iam.teams.listMembers(workspace?.id),
+      api.iam.teams.listWorkspaceMembers(workspace?.id),
     ]);
 
-    if (limitsResult.ok) limitsData = limitsResult.data;
+    const tier = (subResult.ok ? subResult.data.plan_code : null) ?? "explorer";
+    if (plansResult.ok) {
+      const plan = plansResult.data.find((p) => p.tier === tier);
+      limitsData = {
+        tier: tier as Tier,
+        limits: plan?.limits ?? {},
+        features: plan?.features ?? [],
+      };
+    }
     if (connectionsResult.ok) connectionCount = connectionsResult.data.total ?? 0;
     if (membersResult.ok) memberCount = membersResult.data.members?.length ?? 0;
   }
@@ -82,59 +91,33 @@
 
   // ── Tier meta ─────────────────────────────────────────────────────────────
   const tierMeta: Record<Tier, { label: string; color: string; next: string | null }> = {
-    explorer: { label: "Explorer", color: "var(--text-muted)", next: "builder" },
-    builder: { label: "Builder", color: "var(--success)", next: "team" },
-    team: { label: "Team", color: "var(--brand)", next: "mega_team" },
-    mega_team: { label: "Mega Team", color: "var(--pulse)", next: "enterprise" },
+    explorer: { label: "Explorer", color: "var(--text-muted)", next: "team" },
+    team: { label: "Team", color: "var(--brand)", next: "business" },
+    business: { label: "Business", color: "var(--pulse)", next: "enterprise" },
     enterprise: { label: "Enterprise", color: "var(--warning)", next: null },
   };
 
   // ── Feature flag display ───────────────────────────────────────────────────
+  // Only `basic_editor`, `ai_assist`, `team_collab` are confirmed feature codes
+  // per src/docs/api/billing.md (GET /products, /products/{type}/{code}, /plans
+  // example responses). Other feature codes may exist server-side but aren't
+  // documented — see src/docs/gap/billing.md. Unknown codes still render via the
+  // generic fallback in `features` below.
   const featureMeta: Record<string, { label: string; desc: string; icon: string }> = {
+    basic_editor: {
+      label: "SQL Editor",
+      desc: "Run and save queries against your connections",
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    },
     ai_assist: {
       label: "AI Assistant",
       desc: "Natural language to SQL, query explain, optimizations",
       icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5L10 6h4.5L10.8 9 12 13.5 8 11l-4 2.5 1.2-4.5L1.5 6H6L8 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
     },
-    backups: {
-      label: "Backups",
-      desc: "Scheduled and manual database snapshots",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2v8M5 7l3 3 3-3M3 13h10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    },
-    migrations: {
-      label: "Migrations",
-      desc: "Schema migration history, apply/rollback, conflict resolution",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    },
     team_collab: {
       label: "Team Collaboration",
       desc: "Invite members with role-based access control",
       icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M1 13.5a5 5 0 0 1 10 0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M12 7l1.5 1.5L15 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    },
-    monitoring: {
-      label: "Monitoring",
-      desc: "Query performance, index health, connection stats",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polyline points="2,12 5,7 8,9 11,4 14,8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    },
-    advanced_diff: {
-      label: "Advanced Schema Diff",
-      desc: "Semantic diff between live databases, SQL files, and backups",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4h8M4 8h5M4 12h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M11 10l2 2-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    },
-    workspace_subdomain: {
-      label: "Custom Subdomain",
-      desc: "yourteam.calyphant.com workspace URL",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.2"/><path d="M8 1.5C6 4 5 6 5 8s1 4 3 6.5M8 1.5C10 4 11 6 11 8s-1 4-3 6.5M1.5 8h13" stroke="currentColor" stroke-width="1.2"/></svg>`,
-    },
-    audit_logs: {
-      label: "Audit Logs",
-      desc: "Full history of every action taken in the workspace",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2" width="11" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M5 5.5h6M5 8h6M5 10.5h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    },
-    ai_assist_lite: {
-      label: "AI Assistant (Lite)",
-      desc: "Limited daily AI queries with basic SQL generation",
-      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5L10 6h4.5L10.8 9 12 13.5 8 11l-4 2.5 1.2-4.5L1.5 6H6L8 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
     },
   };
 
@@ -170,54 +153,17 @@
         icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="7" cy="6" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M2 15a5 5 0 0 1 10 0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13 8.5a2 2 0 1 0 0-4M16 15a3 3 0 0 0-3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
         description: "Invited members who can access this workspace",
       },
-      {
-        key: "ai_requests_per_day",
-        label: "Daily AI Requests",
-        used: 0,
-        max: l.ai_requests_per_day ?? 20,
-        unit: "/ day",
-        icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2L11.5 7.5H17L12.5 11 14 16.5 9 13.5 4 16.5 5.5 11 1 7.5H6.5L9 2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
-        description: "AI queries used today — resets every 24h",
-      },
-      {
-        key: "backups_per_month",
-        label: "Monthly Backups",
-        used: 0,
-        max: l.backups_per_month ?? (limitsData.features.includes("backups") ? 30 : 0),
-        unit: "/ month",
-        icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2v10M5.5 8.5l3.5 3.5 3.5-3.5M3 15.5h12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-        description: "Database backups created this month",
-      },
-      {
-        key: "query_timeout_seconds",
-        label: "Query Timeout",
-        used: l.query_timeout_seconds ?? 60,
-        max: l.query_timeout_seconds ?? 60,
-        icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M9 5v4l2.5 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-        description: "Max seconds a query can run before it's cancelled",
-      },
     ].filter((s) => s.max !== 0);
   });
 
-  // All features in a consistent order
-  const allFeatureKeys = [
-    "monitoring",
-    "migrations",
-    "backups",
-    "ai_assist_lite",
-    "ai_assist",
-    "team_collab",
-    "advanced_diff",
-    "workspace_subdomain",
-    "audit_logs",
-  ];
+  const genericFeatureIcon = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
   const features = $derived(() => {
     if (!limitsData) return [];
-    return allFeatureKeys.map((key) => ({
+    return limitsData.features.map((key) => ({
       key,
-      ...(featureMeta[key] ?? { label: key, desc: "", icon: "" }),
-      enabled: limitsData?.features.includes(key) ?? false,
+      ...(featureMeta[key] ?? { label: key, desc: "", icon: genericFeatureIcon }),
+      enabled: true,
     }));
   });
 
@@ -298,14 +244,13 @@
       <p class="section-label">Usage</p>
       <div class="usage-grid">
         {#each usageStats() as stat (stat.key)}
-          {@const p = stat.key === "query_timeout_seconds" ? 100 : pct(stat.used, stat.max)}
+          {@const p = pct(stat.used, stat.max)}
           {@const isUnlimited = stat.max === -1}
-          {@const isFixed = stat.key === "query_timeout_seconds"}
-          {@const status = isFixed ? { text: `${stat.used}s limit`, color: "var(--brand)" } : isUnlimited ? { text: "Unlimited", color: "var(--success)" } : statusLabel(p)}
+          {@const status = isUnlimited ? { text: "Unlimited", color: "var(--success)" } : statusLabel(p)}
 
-          <div class="usage-card" class:usage-card--alert={!isFixed && !isUnlimited && p >= 90}>
+          <div class="usage-card" class:usage-card--alert={!isUnlimited && p >= 90}>
             <div class="usage-card__top">
-              <div class="usage-icon" style="color: {isFixed || isUnlimited ? 'var(--brand)' : barColor(p)}">
+              <div class="usage-icon" style="color: {isUnlimited ? 'var(--brand)' : barColor(p)}">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 {@html stat.icon}
               </div>
@@ -316,48 +261,40 @@
               <span class="usage-status" style="color: {status.color}">{status.text}</span>
             </div>
 
-            {#if isFixed}
-              <!-- Static info for timeout -->
-              <div class="usage-fixed">
-                <span class="usage-fixed__val">{stat.used}s</span>
-                <span class="usage-fixed__sub">maximum per query on your plan</span>
+            <div class="usage-meter-area">
+              <div class="usage-numbers">
+                <span class="used-num">{isUnlimited ? "∞" : stat.used}</span>
+                <span class="max-num">/ {fmt(stat.max)} {stat.unit ?? ""}</span>
               </div>
-            {:else}
-              <div class="usage-meter-area">
-                <div class="usage-numbers">
-                  <span class="used-num">{isUnlimited ? "∞" : stat.used}</span>
-                  <span class="max-num">/ {fmt(stat.max)} {stat.unit ?? ""}</span>
+
+              {#if !isUnlimited}
+                <div class="usage-bar" style="--glow-color: {barGlow(p)}">
+                  <div
+                    class="usage-bar__fill"
+                    style="width: {p}%; background: {barColor(p)}"
+                    class:pulsing={p >= 90}
+                  ></div>
                 </div>
 
-                {#if !isUnlimited}
-                  <div class="usage-bar" style="--glow-color: {barGlow(p)}">
-                    <div
-                      class="usage-bar__fill"
-                      style="width: {p}%; background: {barColor(p)}"
-                      class:pulsing={p >= 90}
-                    ></div>
-                  </div>
-
-                  {#if p >= 80}
-                    <div class="usage-warn">
-                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                        <path d="M6 1.5L10.5 10H1.5L6 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/>
-                        <path d="M6 5v2.5M6 9v.5" stroke="var(--warning)" stroke-width="1.1" stroke-linecap="round"/>
-                      </svg>
-                      <span>
-                        {p >= 90
-                          ? `You've used ${p}% of your ${stat.label.toLowerCase()} limit. Upgrade now to avoid disruption.`
-                          : `${100 - p}% remaining. Consider upgrading before you run out.`}
-                      </span>
-                    </div>
-                  {/if}
-                {:else}
-                  <div class="usage-unlimited-bar">
-                    <span class="unlimited-label">No limit on your plan</span>
+                {#if p >= 80}
+                  <div class="usage-warn">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                      <path d="M6 1.5L10.5 10H1.5L6 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/>
+                      <path d="M6 5v2.5M6 9v.5" stroke="var(--warning)" stroke-width="1.1" stroke-linecap="round"/>
+                    </svg>
+                    <span>
+                      {p >= 90
+                        ? `You've used ${p}% of your ${stat.label.toLowerCase()} limit. Upgrade now to avoid disruption.`
+                        : `${100 - p}% remaining. Consider upgrading before you run out.`}
+                    </span>
                   </div>
                 {/if}
-              </div>
-            {/if}
+              {:else}
+                <div class="usage-unlimited-bar">
+                  <span class="unlimited-label">No limit on your plan</span>
+                </div>
+              {/if}
+            </div>
           </div>
         {/each}
       </div>
@@ -702,24 +639,6 @@
   }
 
   .usage-warn svg { flex-shrink: 0; margin-top: 1px; }
-
-  .usage-fixed {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .usage-fixed__val {
-    font-family: var(--font-mono);
-    font-size: 1.375rem;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .usage-fixed__sub {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-  }
 
   /* ── Features grid ── */
   .features-grid {

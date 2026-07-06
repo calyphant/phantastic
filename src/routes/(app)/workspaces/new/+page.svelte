@@ -6,6 +6,8 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
   import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
+  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -22,6 +24,8 @@
   let slotsLoading = $state(true);
   let slotsRemaining = $state<number | null>(null);
   let slotsTotal = $state<number | null>(null);
+  let buyingSlot = $state(false);
+  const buySlotCooldown = createRateLimitCooldown();
 
   const outOfSlots = $derived(slotsRemaining !== null && slotsRemaining <= 0);
 
@@ -91,6 +95,40 @@
     }
   }
 
+  async function buySlot() {
+    if (buyingSlot || buySlotCooldown.active) return;
+    buyingSlot = true;
+    try {
+      const result = await api.platform.billing.createWorkspaceSlotCheckout({
+        currency: "USD",
+        idempotency_key: newIdempotencyKey(),
+        redirect_url: window.location.href,
+      });
+      if (result.ok) {
+        stashPendingCheckout({ productType: "workspace_slot", txRef: result.data.tx_ref });
+        window.location.href = result.data.payment_link;
+      } else {
+        const cls = api.platform.billing.classifyBillingFailure(result);
+        if (cls === "rate_limited") {
+          buySlotCooldown.start(result);
+          toast.error("Too many attempts", "Please wait before trying again.");
+          return;
+        }
+        const messages: Record<string, string> = {
+          checkout_in_progress: "A slot purchase is already in progress.",
+          product_price_unavailable: "That price isn't available right now. Try again shortly.",
+          payment_provider_timeout: "The payment provider timed out. You can safely retry.",
+          payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+        };
+        toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
+      }
+    } catch {
+      toast.error("Couldn't start checkout");
+    } finally {
+      buyingSlot = false;
+    }
+  }
+
   onMount(loadSlots);
 </script>
 
@@ -123,8 +161,20 @@
 
     {#if outOfSlots}
       <div class="slots-blocked">
-        You've used all {slotsTotal} of your workspace slots. Free up a slot by deleting an existing
-        workspace, or purchase another slot to create more.
+        <p>
+          You've used all {slotsTotal} of your workspace slots. Free up a slot by deleting an existing
+          workspace, or purchase another slot to create more.
+        </p>
+        <button class="btn-buy-slot" onclick={buySlot} disabled={buyingSlot || buySlotCooldown.active}>
+          {#if buyingSlot}
+            <span class="spinner spinner--dark"></span>
+            Starting checkout…
+          {:else if buySlotCooldown.active}
+            Try again in {buySlotCooldown.secondsRemaining}s
+          {:else}
+            Buy a workspace slot
+          {/if}
+        </button>
       </div>
     {/if}
 
@@ -249,6 +299,9 @@
   }
 
   .slots-blocked {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
     font-size: 0.8125rem;
     color: var(--error);
     background: var(--error-subtle);
@@ -256,6 +309,42 @@
     border-radius: var(--radius-md);
     padding: 0.75rem 0.875rem;
     line-height: 1.5;
+  }
+
+  .slots-blocked p {
+    margin: 0;
+  }
+
+  .btn-buy-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    align-self: flex-start;
+    padding: 0.5rem 0.875rem;
+    background: var(--surface);
+    color: var(--error);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background var(--duration-fast);
+  }
+
+  .btn-buy-slot:hover:not(:disabled) {
+    background: var(--error-subtle);
+  }
+
+  .btn-buy-slot:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .spinner--dark {
+    border: 2px solid color-mix(in oklab, var(--error) 30%, transparent);
+    border-top-color: var(--error);
   }
 
   .form {
