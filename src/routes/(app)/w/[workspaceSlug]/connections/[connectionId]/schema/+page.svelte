@@ -1080,12 +1080,12 @@
         </svg>
       </div>
       <h2 class="empty-title">
-        {search ? `No tables match "${search}"` : "No tables found"}
+        {search ? `No tables match "${search}"` : `${schemaName} is... empty`}
       </h2>
       <p class="empty-sub">
         {search
           ? "Try a different search term."
-          : `The ${schemaName} schema doesn't have any tables yet.`}
+          : `Zero tables, zero columns, zero drama. ${schemaName} is a blank page waiting for its first sentence — go write it.`}
       </p>
       {#if search}
         <button class="btn-clear-search" onclick={() => (search = "")}>Clear search</button>

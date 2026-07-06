@@ -10,7 +10,7 @@
 
   $effect(() => {
     if (slug && connId && tableName) {
-      goto(`/w/${slug}/connections/${connId}/tables/${tableName}/schema/overview`, {
+      goto(`/w/${slug}/connections/${connId}/tables/${tableName}/schema/overview${$page.url.search}`, {
         replaceState: true,
       });
     }

@@ -1,9 +1,17 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/+layout.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
+  import { onMount } from "svelte";
   import type { Snippet } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
 
   let { children }: { children: Snippet } = $props();
+
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const conn = $derived($page.data?.connection);
   const slug = $derived(($page.data?.workspaceSlug as string) ?? "");
@@ -18,6 +26,34 @@
   const schemaSuffix = $derived(`?schema=${encodeURIComponent(schemaQuery)}`);
 
   const pageTitle = $derived(`${tableName} — ${conn?.name ?? "Connection"}`);
+
+  let availableSchemas = $state<string[]>([]);
+  let switchingSchema = $state(false);
+
+  async function loadSchemas() {
+    try {
+      const res = await api.engine.schema.schemas(connId);
+      if (res.ok && res.data.schemas.length) availableSchemas = res.data.schemas;
+    } catch { /* dropdown just falls back to the current schema */ }
+  }
+
+  async function changeSchema(nextSchema: string) {
+    if (nextSchema === schemaQuery || switchingSchema) return;
+    switchingSchema = true;
+    try {
+      const res = await api.engine.tables.listTables(connId, { schema_name: nextSchema });
+      const tableStillExists = res.ok && (res.data.tables ?? []).some((t) => t.table_name === tableName);
+      if (tableStillExists) {
+        await goto(`${base}${onSchemaSection ? "/schema" : ""}?schema=${encodeURIComponent(nextSchema)}`);
+      } else {
+        await goto(`/w/${slug}/connections/${connId}/tables?schema=${encodeURIComponent(nextSchema)}`);
+      }
+    } finally {
+      switchingSchema = false;
+    }
+  }
+
+  onMount(loadSchemas);
 </script>
 
 <svelte:head>
@@ -34,7 +70,20 @@
         </svg>
       </div>
       <span class="tab-bar__name">{tableName}</span>
-      <span class="schema-chip" title="Current schema">{schemaQuery}</span>
+      <select
+        class="schema-select"
+        value={schemaQuery}
+        disabled={switchingSchema}
+        title="Switch schema"
+        onchange={(e) => changeSchema((e.currentTarget as HTMLSelectElement).value)}
+      >
+        {#if !availableSchemas.includes(schemaQuery)}
+          <option value={schemaQuery}>{schemaQuery}</option>
+        {/if}
+        {#each availableSchemas as s (s)}
+          <option value={s}>{s}</option>
+        {/each}
+      </select>
       {#if isReadOnly}
         <span class="ro-chip">
           <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
@@ -114,15 +163,21 @@
     white-space: nowrap;
   }
 
-  .schema-chip {
+  .schema-select {
     font-family: var(--font-mono);
     font-size: 0.6875rem;
-    padding: 1px 6px;
+    padding: 1px 4px 1px 6px;
     border-radius: 4px;
     background: var(--brand-subtle);
     color: var(--brand);
     border: 1px solid var(--brand-border);
     flex-shrink: 0;
+    cursor: pointer;
+    outline: none;
+  }
+  .schema-select:disabled {
+    opacity: 0.6;
+    cursor: wait;
   }
 
   .ro-chip {

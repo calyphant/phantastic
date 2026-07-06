@@ -238,10 +238,12 @@
         </svg>
       </div>
       <h2 class="empty-title">
-        {search ? `No tables match "${search}"` : "No tables here"}
+        {search ? `No tables match "${search}"` : `${schemaName} is... empty`}
       </h2>
       <p class="empty-sub">
-        {search ? "Try a different search." : `The ${schemaName} schema doesn't have any tables yet.`}
+        {search
+          ? "Try a different search."
+          : `Not a single table in sight. A blank canvas, if you're feeling generous — or just an empty schema, if you're not. Either way, this is where ${schemaName} starts becoming something.`}
       </p>
       {#if search}
         <button class="btn-ghost" onclick={() => (search = "")}>Clear search</button>
