@@ -9,5 +9,6 @@ export interface SchemaTableContext {
   readonly tableName: string;
   readonly slug: string;
   readonly isReadOnly: boolean;
+  readonly schemaName: string;
   refresh(): Promise<void>;
 }

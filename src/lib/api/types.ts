@@ -4130,6 +4130,9 @@ export interface SchemaApplyModeRequest {
   confirm_token?: string | null;
   migration_label?: string | null;
 }
+export interface SchemaRlsToggleRequest extends SchemaApplyModeRequest {
+  schema_name?: string;
+}
 
 export interface SchemaAffectedObject {
   type: string;
@@ -4579,6 +4582,9 @@ export interface SchemaTableListResponse {
   total: number;
   pending_schema_changes: SchemaPendingMigrationSummary[];
   projection_banner: SchemaProjectionBanner | null;
+}
+export interface SchemaSchemasResponse {
+  schemas: string[];
 }
 export interface SchemaConstraintDetail {
   name: string;

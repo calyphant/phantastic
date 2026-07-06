@@ -113,10 +113,11 @@ export class TablesApi {
     connectionId: string,
     tableName: string,
     body: TableInsertRowRequest,
+    schemaName?: string,
     signal?: AbortSignal
   ): Promise<ApiResult<TableRow>> {
     return this.request<TableRow>(
-      `${this.tablePath(connectionId, tableName)}/rows`,
+      `${this.tablePath(connectionId, tableName)}/rows${query({ schema_name: schemaName })}`,
       "POST",
       body,
       [201],
@@ -161,10 +162,11 @@ export class TablesApi {
     connectionId: string,
     tableName: string,
     body: TableBulkDeleteRequest,
+    schemaName?: string,
     signal?: AbortSignal
   ): Promise<ApiResult<TableBulkDeleteResponse>> {
     return this.request<TableBulkDeleteResponse>(
-      `${this.tablePath(connectionId, tableName)}/rows/bulk-delete`,
+      `${this.tablePath(connectionId, tableName)}/rows/bulk-delete${query({ schema_name: schemaName })}`,
       "POST",
       body,
       [200],
@@ -176,10 +178,11 @@ export class TablesApi {
     connectionId: string,
     tableName: string,
     body: TableBulkUpdateRequest,
+    schemaName?: string,
     signal?: AbortSignal
   ): Promise<ApiResult<TableBulkUpdateResponse>> {
     return this.request<TableBulkUpdateResponse>(
-      `${this.tablePath(connectionId, tableName)}/rows/bulk-update`,
+      `${this.tablePath(connectionId, tableName)}/rows/bulk-update${query({ schema_name: schemaName })}`,
       "POST",
       body,
       [200],

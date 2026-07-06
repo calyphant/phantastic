@@ -13,6 +13,7 @@ import type {
   SchemaAlterPolicyRequest,
   SchemaAlterSequenceRequest,
   SchemaApplyModeRequest,
+  SchemaRlsToggleRequest,
   SchemaAutoMigrateRequest,
   SchemaAutoMigrateResponse,
   SchemaColumnTypesResponse,
@@ -62,6 +63,7 @@ import type {
   SchemaProjectedParams,
   SchemaProjectedResponse,
   SchemaReferencingForeignKeysResponse,
+  SchemaSchemasResponse,
   SchemaRenameEnumValueRequest,
   SchemaRenameIndexRequest,
   SchemaRenameTableRequest,
@@ -112,6 +114,12 @@ export class SchemaApi {
   tables(connectionId: string, params: SchemaListParams = {}, token?: string | null) {
     return this.client.request<SchemaTableListResponse>(
       `${SCHEMA_BASE}/${connectionId}/tables${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  schemas(connectionId: string, token?: string | null) {
+    return this.client.request<SchemaSchemasResponse>(
+      `${SCHEMA_BASE}/${connectionId}/schemas`,
       { token, auth: true }
     );
   }
@@ -420,7 +428,7 @@ export class SchemaApi {
   enableRls(
     connectionId: string,
     tableName: string,
-    body: SchemaApplyModeRequest = {},
+    body: SchemaRlsToggleRequest = {},
     token?: string | null
   ) {
     return this.mutate(
@@ -433,7 +441,7 @@ export class SchemaApi {
   disableRls(
     connectionId: string,
     tableName: string,
-    body: SchemaApplyModeRequest = {},
+    body: SchemaRlsToggleRequest = {},
     token?: string | null
   ) {
     return this.mutate(
@@ -446,7 +454,7 @@ export class SchemaApi {
   forceRls(
     connectionId: string,
     tableName: string,
-    body: SchemaApplyModeRequest = {},
+    body: SchemaRlsToggleRequest = {},
     token?: string | null
   ) {
     return this.mutate(
@@ -459,7 +467,7 @@ export class SchemaApi {
   noForceRls(
     connectionId: string,
     tableName: string,
-    body: SchemaApplyModeRequest = {},
+    body: SchemaRlsToggleRequest = {},
     token?: string | null
   ) {
     return this.mutate(
