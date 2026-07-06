@@ -1,6 +1,7 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
@@ -21,7 +22,9 @@
   let search = $state("");
   let sortBy = $state<"name" | "rows" | "size">("rows");
   let sortDir = $state<"asc" | "desc">("desc");
-  let schemaName = $state("public");
+  const initialSchemaName = $page.url.searchParams.get("schema") ?? "public";
+  let schemaName = $state(initialSchemaName);
+  let availableSchemas = $state<string[]>([initialSchemaName]);
 
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
@@ -43,6 +46,29 @@
     } finally {
       loading = false;
     }
+  }
+
+  async function loadSchemas() {
+    try {
+      const result = await api.engine.schema.schemas(connId);
+      if (result.ok && result.data.schemas.length) {
+        availableSchemas = result.data.schemas;
+        if (!availableSchemas.includes(schemaName)) {
+          schemaName = availableSchemas[0];
+        }
+      }
+    } catch {
+      // fall back to whatever schemaName is already set — non-fatal
+    }
+  }
+
+  function changeSchema(name: string) {
+    if (name === schemaName) return;
+    schemaName = name;
+    const url = new URL($page.url);
+    url.searchParams.set("schema", name);
+    goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+    load();
   }
 
   function parseBytes(sizeStr: string): number {
@@ -97,7 +123,10 @@
   // Bar width for row count visualization
   const maxRows = $derived(() => Math.max(...tables.map((t) => t.row_estimate), 1));
 
-  onMount(load);
+  onMount(() => {
+    loadSchemas();
+    load();
+  });
 </script>
 
 <svelte:head>
@@ -128,10 +157,14 @@
 
     <div class="page-header__actions">
       <!-- Schema switcher -->
-      <select class="schema-select" bind:value={schemaName} onchange={load}>
-        <option value="public">public</option>
-        <option value="pg_catalog">pg_catalog</option>
-        <option value="information_schema">information_schema</option>
+      <select
+        class="schema-select"
+        value={schemaName}
+        onchange={(e) => changeSchema((e.currentTarget as HTMLSelectElement).value)}
+      >
+        {#each availableSchemas as s (s)}
+          <option value={s}>{s}</option>
+        {/each}
       </select>
 
       <button class="icon-btn" onclick={load} title="Refresh" disabled={loading}>
@@ -220,7 +253,7 @@
       {#each filtered() as table (table.table_name)}
         {@const rowPct = maxRows() > 0 ? (table.row_estimate / maxRows()) * 100 : 0}
         <a
-          href="/w/{slug}/connections/{connId}/tables/{table.table_name}"
+          href="/w/{slug}/connections/{connId}/tables/{table.table_name}?schema={encodeURIComponent(schemaName)}"
           class="table-card"
         >
           <div class="table-card__header">

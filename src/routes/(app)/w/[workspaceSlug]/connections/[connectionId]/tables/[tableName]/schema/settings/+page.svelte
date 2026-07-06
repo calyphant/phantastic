@@ -20,6 +20,7 @@
 
   async function exportTableSchema() {
     const res = await api.engine.schema.exportTable(ctx.connId, ctx.tableName, {
+      schema_name: ctx.schemaName,
       include_indexes: true,
       include_constraints: true,
       include_drop: false,
@@ -46,6 +47,7 @@
     try {
       const res = await api.engine.schema.commentTable(ctx.connId, ctx.tableName, {
         comment: tableComment || null,
+        schema_name: ctx.schemaName,
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
@@ -79,6 +81,7 @@
       const targetName = newTableName.trim();
       const res = await api.engine.schema.renameTable(ctx.connId, ctx.tableName, {
         new_name: targetName,
+        schema_name: ctx.schemaName,
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
@@ -92,7 +95,7 @@
       mutation.completeMutation("Table renamed", "Rename table", mode, res.data);
       renamingTable = false;
       if (mode === "apply") {
-        window.location.href = `/w/${ctx.slug}/connections/${ctx.connId}/tables/${targetName}`;
+        window.location.href = `/w/${ctx.slug}/connections/${ctx.connId}/tables/${targetName}?schema=${encodeURIComponent(ctx.schemaName)}`;
       }
     } finally {
       savingRename = false;
@@ -109,6 +112,7 @@
     droppingTable = true;
     try {
       const res = await api.engine.schema.dropTable(ctx.connId, ctx.tableName, {
+        schema_name: ctx.schemaName,
         confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
         confirm_token: confirmTokenValue ?? undefined,
         ...mutation.mutationOptions(mode, migrationLabel),
@@ -132,7 +136,7 @@
         mutation.completeMutation("Migration saved", `DROP TABLE ${ctx.tableName}`, mode, res.data);
         return;
       }
-      window.location.href = `/w/${ctx.slug}/connections/${ctx.connId}/tables`;
+      window.location.href = `/w/${ctx.slug}/connections/${ctx.connId}/tables?schema=${encodeURIComponent(ctx.schemaName)}`;
     } finally {
       droppingTable = false;
     }

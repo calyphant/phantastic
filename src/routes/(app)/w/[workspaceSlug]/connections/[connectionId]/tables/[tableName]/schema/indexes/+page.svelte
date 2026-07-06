@@ -115,6 +115,7 @@
         vectorOptions.ef_construction = Number(idxForm.vector_ef_construction);
       const res = await api.engine.schema.createIndex(ctx.connId, {
         table_name: ctx.tableName,
+        schema_name: ctx.schemaName,
         index: {
           name: idxForm.name,
           columns: cols,
@@ -154,7 +155,7 @@
     confirmTokenValue?: string | null
   ) {
     const res = await api.engine.schema.dropIndex(ctx.connId, indexName, {
-      schema_name: "public",
+      schema_name: ctx.schemaName,
       confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
       confirm_token: confirmTokenValue ?? undefined,
       ...mutation.mutationOptions(mode, migrationLabel),

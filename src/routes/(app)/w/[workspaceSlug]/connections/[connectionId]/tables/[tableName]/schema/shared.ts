@@ -100,8 +100,14 @@ export function columnDependencies(
   return dependencies;
 }
 
-export function canonicalTableHref(workspaceSlug: string, connId: string, table: string): string {
-  return `/w/${workspaceSlug}/connections/${connId}/tables/${table}`;
+export function canonicalTableHref(
+  workspaceSlug: string,
+  connId: string,
+  table: string,
+  schemaName?: string | null
+): string {
+  const base = `/w/${workspaceSlug}/connections/${connId}/tables/${table}`;
+  return schemaName ? `${base}?schema=${encodeURIComponent(schemaName)}` : base;
 }
 
 function toDomIdPart(value: string | number): string {

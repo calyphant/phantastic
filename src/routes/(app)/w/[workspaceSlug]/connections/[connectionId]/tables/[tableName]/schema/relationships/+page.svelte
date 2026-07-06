@@ -28,7 +28,7 @@
     if (!ctx.connId || !ctx.tableName) return;
     referencingLoading = true;
     try {
-      const res = await api.engine.schema.referencingForeignKeys(ctx.connId, ctx.tableName);
+      const res = await api.engine.schema.referencingForeignKeys(ctx.connId, ctx.tableName, { schema_name: ctx.schemaName });
       if (res.ok) {
         referencingForeignKeys = res.data.referencing_foreign_keys;
       } else {
@@ -40,7 +40,10 @@
   }
 
   $effect(() => {
-    if (ctx.connId && ctx.tableName) loadReferencingForeignKeys();
+    if (ctx.connId && ctx.tableName) {
+      void ctx.schemaName;
+      loadReferencingForeignKeys();
+    }
   });
 
   type ForeignKeyAction = "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
@@ -100,12 +103,14 @@
       const res = editingFk
         ? await api.engine.schema.alterForeignKey(ctx.connId, editingFk, {
             table: ctx.tableName,
+            schema_name: ctx.schemaName,
             on_delete: fkForm.on_delete,
             on_update: fkForm.on_update,
             ...mutation.mutationOptions(mode, migrationLabel),
           })
         : await api.engine.schema.createForeignKey(ctx.connId, {
             table: ctx.tableName,
+            schema_name: ctx.schemaName,
             name: fkForm.name,
             columns: fkForm.columns
               .split(",")
@@ -154,6 +159,7 @@
   ) {
     const res = await api.engine.schema.dropConstraint(ctx.connId, name, {
       table_name: ctx.tableName,
+      schema_name: ctx.schemaName,
       confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
       confirm_token: confirmTokenValue ?? undefined,
       ...mutation.mutationOptions(mode, migrationLabel),
@@ -241,7 +247,7 @@
             <span class="entity-row__type">
               <span class="mono">{(fk.columns ?? []).join(", ")}</span>
               <span class="fk-arrow">→</span>
-              <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.ref_table)} class="fk-ref mono">
+              <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.ref_table, fk.ref_schema ?? ctx.schemaName)} class="fk-ref mono">
                 {fk.ref_schema ?? "public"}.{fk.ref_table}({(fk.ref_columns ?? []).join(", ")})
               </a>
             </span>
@@ -341,7 +347,7 @@
                 </span>
                 <span class="entity-row__name mono">{fk.name}</span>
                 <span class="entity-row__type">
-                  <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.referencing_table)} class="fk-ref mono">
+                  <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.referencing_table, fk.referencing_schema)} class="fk-ref mono">
                     {fk.referencing_schema}.{fk.referencing_table}({(fk.referencing_columns ?? []).join(", ")})
                   </a>
                   <span class="fk-arrow">→</span>

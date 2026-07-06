@@ -14,6 +14,8 @@
   const base = $derived(`/w/${slug}/connections/${connId}/tables/${tableName}`);
   const currentPath = $derived($page.url.pathname);
   const onSchemaSection = $derived(currentPath === base + "/schema" || currentPath.startsWith(base + "/schema/"));
+  const schemaQuery = $derived($page.url.searchParams.get("schema") ?? "public");
+  const schemaSuffix = $derived(`?schema=${encodeURIComponent(schemaQuery)}`);
 
   const pageTitle = $derived(`${tableName} — ${conn?.name ?? "Connection"}`);
 </script>
@@ -32,6 +34,7 @@
         </svg>
       </div>
       <span class="tab-bar__name">{tableName}</span>
+      <span class="schema-chip" title="Current schema">{schemaQuery}</span>
       {#if isReadOnly}
         <span class="ro-chip">
           <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
@@ -44,14 +47,14 @@
     </div>
 
     <nav class="tab-bar__tabs" aria-label="Table sections">
-      <a href={base} class="tab-btn" class:tab-btn--active={!onSchemaSection}>
+      <a href="{base}{schemaSuffix}" class="tab-btn" class:tab-btn--active={!onSchemaSection}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <rect x="0.5" y="0.5" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1"/>
           <path d="M0.5 4.5h12M4.5 4.5v8" stroke="currentColor" stroke-width="1"/>
         </svg>
         Data
       </a>
-      <a href="{base}/schema" class="tab-btn" class:tab-btn--active={onSchemaSection}>
+      <a href="{base}/schema{schemaSuffix}" class="tab-btn" class:tab-btn--active={onSchemaSection}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <rect x="0.5" y="0.5" width="12" height="4" rx="1" stroke="currentColor" stroke-width="1"/>
           <rect x="0.5" y="7" width="5.5" height="4" rx="1" stroke="currentColor" stroke-width="1"/>
@@ -109,6 +112,17 @@
     color: var(--text-primary);
     letter-spacing: -0.02em;
     white-space: nowrap;
+  }
+
+  .schema-chip {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--brand-subtle);
+    color: var(--brand);
+    border: 1px solid var(--brand-border);
+    flex-shrink: 0;
   }
 
   .ro-chip {

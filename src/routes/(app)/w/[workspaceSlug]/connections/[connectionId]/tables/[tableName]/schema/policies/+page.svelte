@@ -91,7 +91,7 @@
     if (policiesLoaded || !ctx.connId || !ctx.tableName) return;
     loadingPolicies = true;
     try {
-      const res = await api.engine.schema.policies(ctx.connId, ctx.tableName);
+      const res = await api.engine.schema.policies(ctx.connId, ctx.tableName, { schema_name: ctx.schemaName });
       if (res.ok) {
         policiesData = { rls: res.data.rls, policies: res.data.policies };
         policiesLoaded = true;
@@ -102,7 +102,11 @@
   }
 
   $effect(() => {
-    if (ctx.connId && ctx.tableName) loadPolicies();
+    if (ctx.connId && ctx.tableName) {
+      void ctx.schemaName;
+      policiesLoaded = false;
+      loadPolicies();
+    }
   });
 
   function policyGroups(): Array<{ command: string; policies: SchemaPolicyDetail[] }> {
@@ -125,6 +129,7 @@
     togglingRls = true;
     try {
       const body = {
+        schema_name: ctx.schemaName,
         confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
         confirm_token: confirmTokenValue ?? undefined,
         ...mutation.mutationOptions(mode, migrationLabel),
@@ -180,6 +185,7 @@
     confirmTokenValue?: string | null
   ) {
     const body = {
+      schema_name: ctx.schemaName,
       confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
       confirm_token: confirmTokenValue ?? undefined,
       ...mutation.mutationOptions(mode, migrationLabel),
@@ -448,6 +454,7 @@
       if (addingPolicy) {
         const res = await api.engine.schema.createPolicy(ctx.connId, ctx.tableName, {
           policy: def,
+          schema_name: ctx.schemaName,
           ...mutation.mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
@@ -470,6 +477,7 @@
           roles: def.roles,
           using: compiledUsing,
           with_check: compiledCheck,
+          schema_name: ctx.schemaName,
           ...mutation.mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
@@ -499,6 +507,7 @@
     confirmTokenValue?: string | null
   ) {
     const res = await api.engine.schema.dropPolicy(ctx.connId, ctx.tableName, name, {
+      schema_name: ctx.schemaName,
       confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
       confirm_token: confirmTokenValue ?? undefined,
       ...mutation.mutationOptions(mode, migrationLabel),

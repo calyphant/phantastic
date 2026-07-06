@@ -36,7 +36,7 @@
     if (!ctx.connId || !ctx.tableName) return;
     grantsLoading = true;
     try {
-      const res = await api.engine.schema.grants(ctx.connId, ctx.tableName);
+      const res = await api.engine.schema.grants(ctx.connId, ctx.tableName, { schema_name: ctx.schemaName });
       if (res.ok) grants = res.data.grants;
     } finally {
       grantsLoading = false;
@@ -44,7 +44,10 @@
   }
 
   $effect(() => {
-    if (ctx.connId && ctx.tableName) loadGrants();
+    if (ctx.connId && ctx.tableName) {
+      void ctx.schemaName;
+      loadGrants();
+    }
   });
 
   let addingGrant = $state(false);
@@ -81,6 +84,7 @@
     try {
       const res = await api.engine.schema.grant(ctx.connId, {
         table: ctx.tableName,
+        schema_name: ctx.schemaName,
         grantee: grantForm.grantee.trim(),
         privilege: grantForm.privilege,
         with_grant_option: grantForm.withGrantOption || undefined,
@@ -111,6 +115,7 @@
     try {
       const res = await api.engine.schema.revoke(ctx.connId, {
         table: ctx.tableName,
+        schema_name: ctx.schemaName,
         grantee: grant.grantee,
         privilege: grant.privilege_type as SchemaGrantPrivilege,
         ...mutation.mutationOptions(mode, migrationLabel),

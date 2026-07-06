@@ -36,7 +36,7 @@
     if (!ctx.connId || !ctx.tableName) return;
     constraintDetailsLoading = true;
     try {
-      const res = await api.engine.schema.constraints(ctx.connId, { table_name: ctx.tableName });
+      const res = await api.engine.schema.constraints(ctx.connId, { table_name: ctx.tableName, schema_name: ctx.schemaName });
       if (res.ok) {
         constraintDetails = res.data.constraints;
       } else {
@@ -48,7 +48,10 @@
   }
 
   $effect(() => {
-    if (ctx.connId && ctx.tableName) loadConstraintDetails();
+    if (ctx.connId && ctx.tableName) {
+      void ctx.schemaName;
+      loadConstraintDetails();
+    }
   });
 
   // dropConstraint needs the constraint's real name, not its columns — the dedicated
@@ -102,6 +105,7 @@
       if (addingConstraint === "primary_key") {
         res = await api.engine.schema.createPrimaryKey(ctx.connId, {
           table: ctx.tableName,
+          schema_name: ctx.schemaName,
           name: constraintForm.name,
           columns: splitColumns(constraintForm.columns),
           ...mutation.mutationOptions(mode, migrationLabel),
@@ -109,6 +113,7 @@
       } else if (addingConstraint === "unique") {
         res = await api.engine.schema.createUniqueConstraint(ctx.connId, {
           table: ctx.tableName,
+          schema_name: ctx.schemaName,
           name: constraintForm.name,
           columns: splitColumns(constraintForm.columns),
           ...mutation.mutationOptions(mode, migrationLabel),
@@ -116,6 +121,7 @@
       } else {
         res = await api.engine.schema.createCheckConstraint(ctx.connId, {
           table: ctx.tableName,
+          schema_name: ctx.schemaName,
           name: constraintForm.name,
           expression: `${constraintForm.column} ${constraintForm.operator} ${constraintForm.value}`,
           ...mutation.mutationOptions(mode, migrationLabel),
@@ -153,6 +159,7 @@
   ) {
     const res = await api.engine.schema.dropConstraint(ctx.connId, name, {
       table_name: ctx.tableName,
+      schema_name: ctx.schemaName,
       confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
       confirm_token: confirmTokenValue ?? undefined,
       ...mutation.mutationOptions(mode, migrationLabel),

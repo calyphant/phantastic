@@ -21,6 +21,7 @@
   const connId = $derived(($page.data?.connectionId as string) ?? "");
   const tableName = $derived(($page.params.tableName as string) ?? "");
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const schemaName = $derived(($page.url.searchParams.get("schema") as string) ?? "public");
 
   let details = $state<SchemaTableContext["details"]>(null);
   let loading = $state(false);
@@ -30,7 +31,7 @@
     if (!connId || !tableName) return;
     loading = true;
     try {
-      const res = await api.engine.schema.table(connId, tableName);
+      const res = await api.engine.schema.table(connId, tableName, { schema_name: schemaName });
       if (res.ok) {
         details = res.data;
       } else {
@@ -43,7 +44,7 @@
 
   async function loadTableSummary() {
     if (!connId || !tableName) return;
-    const res = await api.engine.schema.tables(connId, {});
+    const res = await api.engine.schema.tables(connId, { schema_name: schemaName });
     if (res.ok) tableSummary = res.data.tables.find((t) => t.name === tableName) ?? null;
   }
 
@@ -73,11 +74,15 @@
     get isReadOnly() {
       return isReadOnly;
     },
+    get schemaName() {
+      return schemaName;
+    },
     refresh,
   });
 
   const base = $derived(`/w/${slug}/connections/${connId}/tables/${tableName}/schema`);
   const currentPath = $derived($page.url.pathname);
+  const schemaSuffix = $derived(`?schema=${encodeURIComponent(schemaName)}`);
 
   // pending_count is the reliable signal — the banner object itself can be present with nothing
   // actually pending (pending_count: 0), so its mere presence isn't enough to show the banner.
@@ -167,7 +172,7 @@
       {#each navItems as item (item.segment)}
         {@const active = isActive(item.segment)}
         <a
-          href="{base}/{item.segment}"
+          href="{base}/{item.segment}{schemaSuffix}"
           class="schema-tabs__trigger"
           class:active
           role="tab"

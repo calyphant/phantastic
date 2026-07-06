@@ -615,7 +615,9 @@
   let tables = $state<SchemaTableSummary[]>([]);
   let total = $state(0);
   let loading = $state(true);
-  let schemaName = $state("public");
+  const initialSchemaName = $page.url.searchParams.get("schema") ?? "public";
+  let schemaName = $state(initialSchemaName);
+  let availableSchemas = $state<string[]>([initialSchemaName]);
   let search = $state("");
   let filterKind = $state<"all" | TableKind>("all");
   let refreshing = $state(false);
@@ -659,6 +661,30 @@
       loading = false;
       refreshing = false;
     }
+  }
+
+  async function loadSchemas() {
+    try {
+      const result = await api.engine.schema.schemas(connId);
+      if (result.ok && result.data.schemas.length) {
+        availableSchemas = result.data.schemas;
+        if (!availableSchemas.includes(schemaName)) {
+          schemaName = availableSchemas[0];
+        }
+      }
+    } catch {
+      // fall back to whatever schemaName is already set — non-fatal
+    }
+  }
+
+  function changeSchema(name: string) {
+    if (name === schemaName) return;
+    schemaName = name;
+    const url = new URL($page.url);
+    url.searchParams.set("schema", name);
+    goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+    loadTables();
+    loadSchemaEpoch();
   }
 
   async function loadSchemaEpoch() {
@@ -748,10 +774,11 @@
   }
 
   function navigateToTable(name: string) {
-    goto(`/w/${slug}/connections/${connId}/tables/${name}/schema`);
+    goto(`/w/${slug}/connections/${connId}/tables/${name}/schema?schema=${encodeURIComponent(schemaName)}`);
   }
 
   onMount(() => {
+    loadSchemas();
     loadTables();
     loadSchemaEpoch();
     if (typeof window === "undefined") return;
@@ -834,10 +861,14 @@
 
     <div class="schema-header__actions">
       <!-- Schema selector -->
-      <select class="schema-select" bind:value={schemaName} onchange={() => { loadTables(); loadSchemaEpoch(); }}>
-        <option value="public">public</option>
-        <option value="pg_catalog">pg_catalog</option>
-        <option value="information_schema">information_schema</option>
+      <select
+        class="schema-select"
+        value={schemaName}
+        onchange={(e) => changeSchema((e.currentTarget as HTMLSelectElement).value)}
+      >
+        {#each availableSchemas as s (s)}
+          <option value={s}>{s}</option>
+        {/each}
       </select>
 
       <!-- Refresh -->
@@ -1065,7 +1096,7 @@
       {#each filtered() as table (table.name)}
         {@const kind = normalizeKind(table.kind)}
         <a
-          href="/w/{slug}/connections/{connId}/tables/{table.name}/schema"
+          href="/w/{slug}/connections/{connId}/tables/{table.name}/schema?schema={encodeURIComponent(schemaName)}"
           class="table-row"
           onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); navigateToTable(table.name); } }}
         >

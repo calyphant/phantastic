@@ -24,7 +24,8 @@
   let format = $state<Format>("csv");
   let limitEnabled = $state(false);
   let limitRows = $state(10000);
-  let schemaName = $state("public");
+  const initialSchemaName = $page.url.searchParams.get("schema") ?? "public";
+  let schemaName = $state(initialSchemaName);
   let phase = $state<ExportPhase>("idle");
   let errorMsg = $state("");
   let downloadedBytes = $state(0);
@@ -33,6 +34,17 @@
   // ── Row count estimate (for display) ──
   let estimatedRows = $state<number | null>(null);
   let loadingEstimate = $state(false);
+  let availableSchemas = $state<string[]>([initialSchemaName]);
+
+  async function loadSchemas() {
+    try {
+      const r = await api.engine.schema.schemas(connId!);
+      if (r.ok && r.data.schemas.length) {
+        availableSchemas = r.data.schemas;
+        if (!availableSchemas.includes(schemaName)) schemaName = availableSchemas[0];
+      }
+    } catch { /* fall back to current schemaName */ }
+  }
 
   function scopedMessage(status: number | undefined, fallback: string): string {
     const scoped = workspaceScopedStatusMessage(status);
@@ -43,7 +55,7 @@
   async function fetchEstimate() {
     loadingEstimate = true;
     try {
-      const r = await api.engine.tables.queryRows(connId!, tableName!, { limit: 1 });
+      const r = await api.engine.tables.queryRows(connId!, tableName!, { limit: 1 }, schemaName);
       if (r.ok) estimatedRows = r.data.total;
     } catch { /* silent */ }
     finally { loadingEstimate = false; }
@@ -126,7 +138,10 @@
     return n.toString();
   }
 
-  onMount(fetchEstimate);
+  onMount(() => {
+    loadSchemas();
+    fetchEstimate();
+  });
 </script>
 
 <svelte:head>
@@ -139,7 +154,7 @@
     <div class="page-header__left">
       <button
         class="back-btn"
-        onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}`)}
+        onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
         aria-label="Back to table"
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -294,10 +309,14 @@
             <span class="step-num">3</span>
             Schema
           </h2>
-          <select class="schema-select" bind:value={schemaName}>
-            <option value="public">public</option>
-            <option value="pg_catalog">pg_catalog</option>
-            <option value="information_schema">information_schema</option>
+          <select
+            class="schema-select"
+            value={schemaName}
+            onchange={(e) => { schemaName = (e.currentTarget as HTMLSelectElement).value; fetchEstimate(); }}
+          >
+            {#each availableSchemas as s (s)}
+              <option value={s}>{s}</option>
+            {/each}
           </select>
         </div>
 
@@ -394,7 +413,7 @@
           </button>
           <button
             class="btn-ghost"
-            onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}`)}
+            onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
           >
             Back to table
           </button>
@@ -418,7 +437,7 @@
           <button class="btn-export" onclick={reset}>Try again</button>
           <button
             class="btn-ghost"
-            onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}`)}
+            onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
           >
             Back to table
           </button>

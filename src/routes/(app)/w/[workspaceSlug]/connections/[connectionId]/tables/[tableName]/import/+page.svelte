@@ -16,6 +16,7 @@
   const slug = $derived($page.data?.workspaceSlug as string);
   const connId = $derived($page.data?.connectionId as string);
   const tableName = $derived($page.params.tableName);
+  const schemaName = $derived($page.url.searchParams.get("schema") ?? "public");
 
   // ── State ──
   type ImportPhase = "idle" | "parsing" | "mapping" | "importing" | "done" | "error";
@@ -62,12 +63,12 @@
     loadingColumns = true;
     try {
       // Use schema API to get column names
-      const r = await api.engine.schema.table(connId, tableName);
+      const r = await api.engine.schema.table(connId, tableName, { schema_name: schemaName });
       if (r.ok) {
         dbColumns = r.data.columns.map((c) => c.name);
       } else {
         // Fall back to querying a row
-        const r2 = await api.engine.tables.queryRows(connId, tableName, { limit: 1 });
+        const r2 = await api.engine.tables.queryRows(connId, tableName, { limit: 1 }, schemaName);
         if (r2.ok) dbColumns = r2.data.columns;
       }
     } catch {
@@ -219,6 +220,7 @@
     // Init session first so we can use server-provided chunk_size_limit
     const initResult = await api.engine.tables.initImport(connId, {
       table_name: tableName,
+      schema_name: schemaName,
       columns: dbCols,
       total_expected_rows: totalRowCount,
     });
@@ -332,7 +334,7 @@
     <div class="page-header__left">
       <button
         class="back-btn"
-        onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}`)}
+        onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
         aria-label="Back to table"
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">

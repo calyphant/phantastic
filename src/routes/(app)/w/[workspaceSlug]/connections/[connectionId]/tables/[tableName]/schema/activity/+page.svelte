@@ -36,7 +36,7 @@
     if (!ctx.connId || !ctx.tableName) return;
     locksLoading = true;
     try {
-      const res = await api.engine.tables.listLocks(ctx.connId, ctx.tableName);
+      const res = await api.engine.tables.listLocks(ctx.connId, ctx.tableName, ctx.schemaName);
       if (res.ok) locks = res.data.locks;
     } finally {
       locksLoading = false;
@@ -45,6 +45,7 @@
 
   $effect(() => {
     if (ctx.connId && ctx.tableName) {
+      void ctx.schemaName;
       loadMigrations();
       loadLocks();
     }

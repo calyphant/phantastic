@@ -1,6 +1,6 @@
 <!-- src/lib/components/DataTab.svelte -->
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onDestroy } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
@@ -15,9 +15,10 @@
     tableName: string;
     slug: string;
     isReadOnly: boolean;
+    schemaName?: string;
   }
 
-  let { connId, tableName, slug, isReadOnly }: Props = $props();
+  let { connId, tableName, slug, isReadOnly, schemaName = "public" }: Props = $props();
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
@@ -145,7 +146,7 @@
 
   async function loadPk() {
     try {
-      const r = await api.engine.tables.getPrimaryKey(connId, tableName);
+      const r = await api.engine.tables.getPrimaryKey(connId, tableName, schemaName);
       if (r.ok) pkColumn = r.data.pk_column;
     } catch { /* silent */ }
   }
@@ -160,7 +161,7 @@
         sort: sortArg,
         limit,
         offset,
-      });
+      }, schemaName);
       if (result.ok) {
         rows = result.data.rows;
         if (!columns.length || result.data.columns.length !== columns.length) {
@@ -244,20 +245,20 @@
     if (isReadOnly) return;
     const pk = getPk(row);
     if (!pk || !pkColumn) { toast.warning("No primary key — can't edit this row."); return; }
-    const lockResult = await api.engine.tables.claimLock(connId, tableName, pk);
+    const lockResult = await api.engine.tables.claimLock(connId, tableName, pk, { schema_name: schemaName });
     if (!lockResult.ok) { showScopedError(lockResult.meta.status, "Couldn't claim edit lock.", lockResult.error.error ?? ""); return; }
     if (lockResult.data.conflict) { toast.error(`Being edited by ${lockResult.data.holder?.user_email ?? "another user"}`, "Try again in a moment."); return; }
     editingRow = { ...row }; editingPk = pk; editForm = { ...row };
     drawerMode = "edit";
     rowMenu = null;
-    lockRenewTimer = setInterval(async () => { if (editingPk) await api.engine.tables.renewLock(connId, tableName, editingPk); }, 15_000);
+    lockRenewTimer = setInterval(async () => { if (editingPk) await api.engine.tables.renewLock(connId, tableName, editingPk, { schema_name: schemaName }); }, 15_000);
   }
 
   async function saveEdit() {
     if (!editingPk || !pkColumn) return;
     savingRow = true;
     try {
-      const result = await api.engine.tables.updateRow(connId, tableName, editingPk, { data: editForm, row_version: editingRow ?? {} });
+      const result = await api.engine.tables.updateRow(connId, tableName, editingPk, { data: editForm, row_version: editingRow ?? {} }, { schema_name: schemaName });
       if (result.ok) {
         toast.success("Row updated");
         lastUndoTarget = { pk: editingPk, label: `Undo edit to row ${editingPk.slice(0, 8)}…` };
@@ -274,7 +275,7 @@
   }
 
   async function closeEdit(skipRelease = false) {
-    if (!skipRelease && editingPk) await api.engine.tables.releaseLock(connId, tableName, editingPk).catch(() => {});
+    if (!skipRelease && editingPk) await api.engine.tables.releaseLock(connId, tableName, editingPk, { schema_name: schemaName }).catch(() => {});
     if (lockRenewTimer) { clearInterval(lockRenewTimer); lockRenewTimer = null; }
     editingRow = null; editingPk = null; editForm = {};
     drawerMode = null;
@@ -283,7 +284,7 @@
   async function insertRow() {
     insertingRow = true;
     try {
-      const result = await api.engine.tables.insertRow(connId, tableName, { data: insertForm });
+      const result = await api.engine.tables.insertRow(connId, tableName, { data: insertForm }, schemaName);
       if (result.ok) { toast.success("Row added"); showInsert = false; insertForm = {}; drawerMode = null; await loadRows(true); }
       else showScopedError(result.meta.status, "Insert failed", result.error.error ?? "");
     } catch { toast.error("Network error"); }
@@ -299,11 +300,11 @@
     if (!pk) return;
     rowMenu = null;
     try {
-      const r1 = await api.engine.tables.deleteRow(connId, tableName, pk, { confirmed: true });
+      const r1 = await api.engine.tables.deleteRow(connId, tableName, pk, { confirmed: true, schema_name: schemaName });
       if (r1.ok) { toast.success("Row deleted"); await loadRows(true); }
       else if (r1.meta.status === 409) {
         if (confirm("This row is referenced by other records. Delete with cascade?")) {
-          const r2 = await api.engine.tables.deleteRow(connId, tableName, pk, { confirmed: true, cascade: true });
+          const r2 = await api.engine.tables.deleteRow(connId, tableName, pk, { confirmed: true, cascade: true, schema_name: schemaName });
           if (r2.ok) toast.success("Row deleted (cascade)");
           else showScopedError(r2.meta.status, "Delete failed", r2.error.error ?? "");
           await loadRows(true);
@@ -322,7 +323,7 @@
 
   async function previewBulkDelete() {
     if (!pkColumn || selected.size === 0) return;
-    const r = await api.engine.tables.bulkDeleteRows(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: false });
+    const r = await api.engine.tables.bulkDeleteRows(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: false }, schemaName);
     if (r.ok && "would_delete" in r.data) { bulkDeletePreview = { would_delete: r.data.would_delete, sample_pks: r.data.sample_pks }; confirmBulkDelete = true; }
     else showScopedError(r.meta.status, "Couldn't preview delete");
   }
@@ -331,7 +332,7 @@
     if (!pkColumn) return;
     bulkDeleting = true;
     try {
-      const r = await api.engine.tables.bulkDeleteRows(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: true });
+      const r = await api.engine.tables.bulkDeleteRows(connId, tableName, { pk_column: pkColumn, pk_values: [...selected], confirmed: true }, schemaName);
       if (r.ok && "deleted" in r.data) {
         toast.success(`Deleted ${r.data.deleted} rows`);
         selected.clear(); confirmBulkDelete = false; bulkDeletePreview = null;
@@ -349,7 +350,7 @@
   async function undoLastEdit() {
     if (!lastUndoTarget || !pkColumn) return;
     try {
-      const r = await api.engine.tables.undoRow(connId, tableName, lastUndoTarget.pk);
+      const r = await api.engine.tables.undoRow(connId, tableName, lastUndoTarget.pk, { schema_name: schemaName });
       if (r.ok) { toast.success("Undo successful"); lastUndoTarget = null; await loadRows(true); }
       else showScopedError(r.meta.status, "Couldn't undo", r.error.error ?? "");
     } catch { toast.error("Network error"); }
@@ -439,12 +440,18 @@
   export function triggerUndo() { undoLastEdit(); }
   export function triggerBulkDelete() { previewBulkDelete(); }
 
-  onMount(async () => { await loadPk(); await loadRows(); });
+  $effect(() => {
+    // Re-run on mount and whenever the selected schema changes (e.g. via the URL's ?schema= param).
+    void schemaName;
+    offset = 0;
+    loadPk();
+    loadRows();
+  });
 
   onDestroy(() => {
     if (lockRenewTimer) clearInterval(lockRenewTimer);
     if (undoTimeout) clearTimeout(undoTimeout);
-    if (editingPk) api.engine.tables.releaseLock(connId, tableName, editingPk).catch(() => {});
+    if (editingPk) api.engine.tables.releaseLock(connId, tableName, editingPk, { schema_name: schemaName }).catch(() => {});
   });
 </script>
 

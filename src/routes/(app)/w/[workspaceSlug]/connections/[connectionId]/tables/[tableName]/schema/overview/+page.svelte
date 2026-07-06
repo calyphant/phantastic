@@ -23,7 +23,7 @@
     if (!ctx.connId || !ctx.tableName) return;
     summaryLoading = true;
     try {
-      const res = await api.engine.schema.tables(ctx.connId, {});
+      const res = await api.engine.schema.tables(ctx.connId, { schema_name: ctx.schemaName });
       if (res.ok) {
         summary = res.data.tables.find((t) => t.name === ctx.tableName) ?? null;
       }
@@ -38,6 +38,7 @@
     try {
       const res = await api.engine.schema.pendingChanges(ctx.connId, {
         table_name: ctx.tableName,
+        schema_name: ctx.schemaName,
       });
       if (res.ok) {
         pending = res.data.pending;
@@ -52,6 +53,7 @@
 
   $effect(() => {
     if (ctx.connId && ctx.tableName) {
+      void ctx.schemaName;
       loadSummary();
       loadPending();
     }

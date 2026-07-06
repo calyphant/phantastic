@@ -41,7 +41,7 @@
 
   async function loadFkTableNames() {
     if (fkTableNamesLoaded) return;
-    const res = await api.engine.schema.tables(ctx.connId);
+    const res = await api.engine.schema.tables(ctx.connId, { schema_name: ctx.schemaName });
     if (res.ok) fkTableNames = res.data.tables.map((t) => t.name).sort();
     fkTableNamesLoaded = true;
   }
@@ -50,7 +50,7 @@
     if (!tableName || fkColumnCache[tableName]) return;
     fkColumnsLoading = true;
     try {
-      const res = await api.engine.schema.table(ctx.connId, tableName);
+      const res = await api.engine.schema.table(ctx.connId, tableName, { schema_name: ctx.schemaName });
       if (res.ok) {
         fkColumnCache = { ...fkColumnCache, [tableName]: res.data.columns.map((c) => c.name) };
       }
@@ -62,6 +62,14 @@
   function fkColumnsFor(tableName: string): string[] | undefined {
     return fkColumnCache[tableName];
   }
+
+  $effect(() => {
+    // Cached FK picker data is scoped to a schema — drop it when the schema changes.
+    void ctx.schemaName;
+    fkTableNames = [];
+    fkTableNamesLoaded = false;
+    fkColumnCache = {};
+  });
 
   function typeIsArrayCapable(pgType: string): boolean {
     return !/\[\]$/.test(pgType) && pgType !== "array";
@@ -192,6 +200,7 @@
       if (editColOriginal) {
         const res = await api.engine.schema.alterColumn(ctx.connId, {
           table_name: ctx.tableName,
+          schema_name: ctx.schemaName,
           column_name: editColOriginal.name,
           new_name: colForm.name !== editColOriginal.name ? colForm.name : undefined,
           new_type:
@@ -226,7 +235,7 @@
             ctx.connId,
             ctx.tableName,
             editColOriginal.name,
-            { comment: colForm.comment || null, ...mutation.mutationOptions(mode, migrationLabel) }
+            { comment: colForm.comment || null, schema_name: ctx.schemaName, ...mutation.mutationOptions(mode, migrationLabel) }
           );
           if (!commentRes.ok) {
             toast.error("Column saved, comment failed", commentRes.error.error);
@@ -258,6 +267,7 @@
     try {
       const res = await api.engine.schema.addColumn(ctx.connId, {
         table_name: ctx.tableName,
+        schema_name: ctx.schemaName,
         column: {
           name: form.name,
           data_type: resolvedDrawerDataType(form),
@@ -321,6 +331,7 @@
     if (shortcuts.unique) {
       await api.engine.schema.createUniqueConstraint(ctx.connId, {
         table: ctx.tableName,
+        schema_name: ctx.schemaName,
         name: `${ctx.tableName}_${columnName}_key`,
         columns: [columnName],
         ...mutation.mutationOptions(mode, migrationLabel),
@@ -329,6 +340,7 @@
     if (shortcuts.simple_check) {
       await api.engine.schema.createCheckConstraint(ctx.connId, {
         table: ctx.tableName,
+        schema_name: ctx.schemaName,
         name: `${ctx.tableName}_${columnName}_check`,
         expression: `${columnName} ${shortcuts.check_operator} ${shortcuts.check_value}`,
         ...mutation.mutationOptions(mode, migrationLabel),
@@ -337,6 +349,7 @@
     if (shortcuts.foreign_key_table) {
       await api.engine.schema.createForeignKey(ctx.connId, {
         table: ctx.tableName,
+        schema_name: ctx.schemaName,
         name: `${ctx.tableName}_${columnName}_fkey`,
         columns: [columnName],
         ref_table: shortcuts.foreign_key_table,
@@ -356,6 +369,7 @@
     try {
       const res = await api.engine.schema.dropColumn(ctx.connId, {
         table_name: ctx.tableName,
+        schema_name: ctx.schemaName,
         column_name: colName,
         confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
         confirm_token: confirmTokenValue ?? undefined,
