@@ -409,6 +409,7 @@ export class BillingApi {
       return "unknown";
     }
     if (failure.meta.status === 429) return "rate_limited";
+    if (failure.meta.status === 502) return "payment_provider_rejected";
     if (failure.meta.status === 503) {
       const code = failure.error.code as BillingErrorCode | undefined;
       if (code === "product_price_unavailable") return "product_price_unavailable";

@@ -100,6 +100,7 @@
       product_price_unavailable: "That price isn't available right now. Try again shortly.",
       payment_provider_timeout: "The payment provider timed out. You can safely retry.",
       payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+      payment_provider_rejected: "The payment was rejected. Check your card details — retrying won't help.",
     };
     toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
     cardModalOpen = false;

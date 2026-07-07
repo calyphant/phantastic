@@ -8,7 +8,16 @@
   import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
-  import type { BillingCurrency, BillingInvoice, BillingPlan, BillingSubscription } from "$lib/api/types";
+  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
+  import type {
+    ApiFailure,
+    BillingCardFields,
+    BillingCheckoutResponse,
+    BillingCurrency,
+    BillingInvoice,
+    BillingPlan,
+    BillingSubscription,
+  } from "$lib/api/types";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -23,6 +32,8 @@
   const checkoutCooldown = createRateLimitCooldown();
   let cancelling = $state(false);
   let showCancelConfirm = $state(false);
+  let cardModalOpen = $state(false);
+  let pendingCheckoutTier = $state<"team" | "business" | null>(null);
 
   let subscription = $state<BillingSubscription | null>(null);
   let plans = $state<BillingPlan[]>([]);
@@ -117,35 +128,61 @@
         return;
       }
 
-      const redirectUrl = window.location.href;
-      const idempotency_key = newIdempotencyKey();
-      const result = await api.platform.billing.createCheckout({
-        product_type: "subscription",
-        product_code: tier as "team" | "business",
-        currency,
-        redirect_url: redirectUrl,
-        workspace_id: workspace.id,
-        idempotency_key,
-      });
-
-      if (result.ok) {
-        stashPendingCheckout({ productType: "subscription", txRef: result.data.tx_ref });
-        window.location.href = result.data.payment_link;
-      } else {
-        const cls = api.platform.billing.classifyBillingFailure(result);
-        if (cls === "sales_contact_required") {
-          toast.info("Contact us for this plan", "Reach out at hello@calyphant.com");
-        } else if (cls === "rate_limited") {
-          checkoutCooldown.start(result);
-          toast.error("Too many attempts", "Please wait before trying again.");
-        } else {
-          toast.error("Checkout failed", billingFailureMessage(cls));
-        }
-      }
+      // New paid subscription: collect card details, then charge directly
+      // via the Flutterwave v4 checkout route.
+      pendingCheckoutTier = tier as "team" | "business";
+      cardModalOpen = true;
     } catch {
       toast.error("Checkout failed");
     } finally {
       checkingOut = null;
+    }
+  }
+
+  function submitSubscriptionCheckout(card: BillingCardFields) {
+    return api.platform.billing.createCheckout({
+      product_type: "subscription",
+      product_code: pendingCheckoutTier ?? "team",
+      currency,
+      redirect_url: window.location.href,
+      workspace_id: workspace.id,
+      idempotency_key: newIdempotencyKey(),
+      card,
+    });
+  }
+
+  function handleCheckoutSuccess(response: BillingCheckoutResponse) {
+    cardModalOpen = false;
+    stashPendingCheckout({ productType: "subscription", txRef: response.tx_ref });
+    if (response.payment_link) {
+      window.location.href = response.payment_link;
+      return;
+    }
+    if (response.status === "succeeded") {
+      toast.success("Subscription active", "Your plan is now active.");
+      loadBilling();
+    } else if (response.status === "pending") {
+      toast.info("Payment pending", "We'll activate your plan once the payment settles.");
+      loadBilling();
+    } else {
+      toast.error("Payment failed", "The charge didn't go through. You can try again.");
+    }
+  }
+
+  function handleCheckoutFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "sales_contact_required") {
+      toast.info("Contact us for this plan", "Reach out at hello@calyphant.com");
+      cardModalOpen = false;
+    } else if (cls === "rate_limited") {
+      checkoutCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      cardModalOpen = false;
+    } else if (cls === "validation") {
+      toast.error("Card declined or invalid", "Check your card details and try again.");
+    } else {
+      toast.error("Checkout failed", billingFailureMessage(cls));
+      cardModalOpen = false;
     }
   }
 
@@ -170,6 +207,7 @@
       product_price_unavailable: "That price isn't available right now. Try again shortly.",
       payment_provider_timeout: "The payment provider timed out. You can safely retry.",
       payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+      payment_provider_rejected: "The payment was rejected. Check your card details — retrying won't help.",
       checkout_in_progress: "A checkout is already in progress for this plan.",
       workspace_required: "A workspace is required for this purchase.",
     };
@@ -467,6 +505,19 @@
     <p>Payments are processed by Flutterwave. Need help? Email <a href="mailto:billing@calyphant.com">billing@calyphant.com</a>.</p>
   </div>
 </div>
+
+<CardCheckoutModal
+  open={cardModalOpen}
+  title={`Subscribe to ${tierMeta[pendingCheckoutTier ?? "team"]?.label ?? "plan"}`}
+  submitLabel="Pay & subscribe"
+  onSubmit={submitSubscriptionCheckout}
+  onSuccess={handleCheckoutSuccess}
+  onFailure={handleCheckoutFailure}
+  onClose={() => {
+    cardModalOpen = false;
+    pendingCheckoutTier = null;
+  }}
+/>
 
 <style>
   .billing-page {

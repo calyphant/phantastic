@@ -4,6 +4,8 @@
 
 The billing domain records user/workspace purchase intents, creates provider checkout sessions, processes provider webhooks, and fulfills paid entitlements. Checkout is intentionally provider-neutral internally: the router passes the configured Flutterwave adapter, while service/repository code stores durable billing state before calling external payment APIs.
 
+Checkout routes (`POST /checkout`, `POST /workspace-slots/checkout`, `POST /workspace/{workspace_id}/ai-credits/refills/checkout`) accept raw card fields over TLS and charge the card directly via the Flutterwave v4 API; the backend encrypts card data with AES-256-GCM in memory and never persists or logs raw values. `POST /payment-instruments` is the exception: it accepts only provider-tokenized references and rejects raw card numbers.
+
 ### Base URL
 
 ```txt
@@ -44,8 +46,9 @@ All routes require `Authorization: Bearer <access_token>`.
 | `product_price_unavailable` | 503 | `product_code` | `{}` | Price is not available for the requested product and currency combination. |
 | `workspace_required` | 400 | `workspace_id` | `{}` | Product requires a workspace but `workspace_id` was omitted. |
 | `workspace_id_required` | 400 | `workspace_id` | `{}` | `workspace_id` is required but was not provided (purchase intent context). |
-| `payment_provider_timeout` | 504 | `checkout_intent_id` | `{"can_retry": true, "checkout_intent_id": "..."}` | Flutterwave timed out while creating checkout. |
-| `payment_provider_unavailable` | 503 | `checkout_intent_id` | `{"can_retry": true, "checkout_intent_id": "..."}` | Flutterwave returned an HTTP error or network failure. |
+| `payment_provider_timeout` | 504 | `checkout_intent_id` | `{"can_retry": true, "checkout_intent_id": "..."}` | Flutterwave timed out while creating checkout. Transient — safe to retry. |
+| `payment_provider_unavailable` | 503 | `checkout_intent_id` | `{"can_retry": true, "checkout_intent_id": "..."}` | Flutterwave returned a **5xx** or a network/connection failure. Transient — safe to retry. |
+| `payment_provider_rejected` | 502 | `checkout_intent_id` | `{"can_retry": false, "provider_status": 400, "checkout_intent_id": "..."}` | Flutterwave returned a **4xx** (rejected the checkout request, e.g. invalid redirect URL, invalid card). Permanent for this request — do **not** retry; `provider_status` carries the upstream HTTP status. |
 | `payment_instrument_access_denied` | 403 | — | `{}` | Caller is not an interactive `access_token` user (e.g. share-link or API-key principal). |
 | `card_fingerprint_owner_conflict` | 409 | `provider_card_fingerprint` | `{}` | Provider card fingerprint already belongs to another user. |
 | `card_fingerprint_payload_conflict` | 409 | `provider_card_fingerprint` | `{}` | Provider card fingerprint already exists with a different payload. |
@@ -55,11 +58,13 @@ All routes require `Authorization: Bearer <access_token>`.
 
 ## POST /checkout
 
-Creates a checkout session for a paid workspace subscription and returns a provider payment link.
+Creates a direct card charge for a paid workspace subscription. The charge either completes synchronously or returns a `payment_link` for 3DS/OTP authentication.
 
 ### Frontend intent
 
-Call this route when the user selects a paid workspace subscription plan and is ready to pay. On success, redirect the user to `payment_link`. The frontend should treat `purchase_intent_id` as the durable billing operation id and may retry the same request with the same `idempotency_key` to recover the existing checkout session.
+Call this route when the user selects a paid workspace subscription plan and has entered their card details. If the response's `payment_link` is non-null, redirect the user there to complete 3DS/OTP authentication; if it is null, the charge already reached a terminal state — branch on `status`. The frontend should treat `purchase_intent_id` as the durable billing operation id and may retry the same request with the same `idempotency_key` to recover the existing checkout session.
+
+Card fields are submitted raw over TLS to this API. The backend encrypts them with AES-256-GCM immediately before calling Flutterwave and never persists or logs raw card values. This differs from `POST /payment-instruments`, which accepts only provider-tokenized references and rejects raw card numbers.
 
 ### Authentication
 
@@ -77,6 +82,16 @@ Body: `application/json`
 | `redirect_url` | string | Yes | HTTPS URL on configured app/CORS origins | No credentials or non-configured hosts. |
 | `workspace_id` | UUID | Yes | Workspace the user can administer | The workspace to bill. |
 | `idempotency_key` | string | Yes | 1-160 nonblank chars | Must be stable for retries of the same checkout. |
+| `card` | object | Yes | See card fields below | Raw card details. Encrypted server-side before reaching Flutterwave; never persisted or logged. |
+
+`card` object fields:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `card.card_number` | string | Yes | 12-19 chars, digits only | Spaces are stripped before validation. |
+| `card.expiry_month` | string | Yes | 1-2 chars, numeric `1`-`12` | Zero-padded server-side (`"3"` → `"03"`). |
+| `card.expiry_year` | string | Yes | 2-4 chars, digits only | Two-digit or four-digit year. |
+| `card.cvv` | string | Yes | 3-4 chars, digits only | Never persisted or logged. |
 
 ```json
 {
@@ -85,7 +100,13 @@ Body: `application/json`
   "currency": "USD",
   "redirect_url": "https://app.example.com/billing/callback",
   "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
-  "idempotency_key": "checkout:team:2026-06-19T20:27:33Z"
+  "idempotency_key": "checkout:team:2026-06-19T20:27:33Z",
+  "card": {
+    "card_number": "4111111111111111",
+    "expiry_month": "09",
+    "expiry_year": "2030",
+    "cvv": "123"
+  }
 }
 ```
 
@@ -93,12 +114,13 @@ Body: `application/json`
 
 Status: `200`
 
-The response returns the checkout URL and the internal IDs needed to reconcile webhooks and retries.
+The response returns the charge status, an optional 3DS/OTP redirect URL, and the internal IDs needed to reconcile webhooks and retries.
 
 ```json
 {
+  "status": "pending",
   "payment_link": "https://checkout.flutterwave.com/...",
-  "tx_ref": "caly_2a2d1c4e7d774f0f",
+  "tx_ref": "chg_8e90a1b2c3d4",
   "purchase_intent_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "checkout_intent_id": "8e90a1b2-c3d4-5e6f-7a8b-9c0d1e2f3a4b",
   "amount_minor": 2900,
@@ -114,8 +136,9 @@ The response returns the checkout URL and the internal IDs needed to reconcile w
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `payment_link` | string | Provider checkout URL to redirect the user to. |
-| `tx_ref` | string | Provider transaction reference, also sent in provider metadata. |
+| `status` | string | Provider charge status: `succeeded`, `pending`, `failed`, or `voided`. `pending` when the charge awaits 3DS/OTP or webhook settlement. |
+| `payment_link` | string or null | 3DS/OTP redirect URL the user must be sent to. Null when the charge completed synchronously — branch on `status` instead. |
+| `tx_ref` | string | Flutterwave charge id for this checkout session. Use it to reconcile webhook events. |
 | `purchase_intent_id` | UUID | Durable internal purchase intent id. |
 | `checkout_intent_id` | UUID | Durable internal checkout session id. |
 | `amount_minor` | integer | Amount in minor currency units. |
@@ -134,6 +157,9 @@ The response returns the checkout URL and the internal IDs needed to reconcile w
 - Validates workspace admin access before creating billing state.
 - Creates or reuses a `PurchaseIntent` using the idempotency key.
 - Commits `PurchaseIntent` and its billing account before calling Flutterwave.
+- Encrypts the raw card fields with AES-256-GCM (Flutterwave dashboard encryption key) in memory; raw values are never persisted or logged.
+- Calls the Flutterwave v4 API: resolves the provider customer, registers an encrypted card payment method, then creates a direct charge. A synchronous `succeeded` charge returns a null `payment_link`; a charge requiring 3DS/OTP returns the provider `next_action` redirect URL as `payment_link`.
+- The provider customer is created exactly once per `(user, provider)` and cached internally; subsequent checkouts reuse the stored customer id instead of recreating it. This resolution is idempotent — a provider "customer already exists" conflict is transparently resolved to the existing customer and never surfaces as an error. None of this is visible in the request or response contract.
 - Creates or reuses exactly one `CheckoutIntent` per `(purchase_intent_id, provider)`.
 - Returns an existing checkout session for `checkout_created` intents instead of creating a duplicate provider session.
 - Rejects reuse of completed, expired, or cancelled checkout intents.
@@ -143,7 +169,8 @@ The response returns the checkout URL and the internal IDs needed to reconcile w
 ### Frontend behavior
 
 - Store `purchase_intent_id` and `checkout_intent_id` for callback/webhook reconciliation and retry recovery.
-- Redirect the user to `payment_link`.
+- If `payment_link` is non-null, redirect the user there to complete 3DS/OTP. If null, branch on `status`: `succeeded` means paid (fulfillment still completes via webhook), `failed`/`voided` are terminal failures, `pending` means await webhook settlement.
+- Never store or log the raw `card` values on the client beyond the duration of the request.
 - Retry with the same `idempotency_key` if the request fails after internal commit but before the frontend receives the response.
 - Do not retry a completed, expired, or cancelled `checkout_intent_id`; create a new purchase intent instead.
 
@@ -156,7 +183,8 @@ The response returns the checkout URL and the internal IDs needed to reconcile w
 | `404` | Workspace not found or caller is not an owner/admin. |
 | `409` | Idempotency conflict, closed intent reuse, consumed checkout reuse, duplicate checkout attempt in progress, or terminal checkout reuse. |
 | `429` | Rate limit exceeded. |
-| `503` | Provider unavailable or product price unavailable. |
+| `502` | Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`. |
+| `503` | Provider unavailable (Flutterwave 5xx/network) or product price unavailable. |
 | `504` | Provider timeout. |
 
 ### Error Codes
@@ -179,8 +207,9 @@ The response returns the checkout URL and the internal IDs needed to reconcile w
 | `sales_contact_required` | 400 | Product requires contacting sales. |
 | `product_price_unavailable` | 503 | Price not available for this product and currency. |
 | `workspace_required` | 400 | `workspace_id` is required for this product. |
-| `payment_provider_timeout` | 504 | Flutterwave timed out. `meta` includes `can_retry: true`. |
-| `payment_provider_unavailable` | 503 | Flutterwave returned an error. `meta` includes `can_retry: true`. |
+| `payment_provider_timeout` | 504 | Flutterwave timed out. `meta.can_retry` is `true` — safe to retry. |
+| `payment_provider_unavailable` | 503 | Flutterwave returned a 5xx or a network failure. `meta.can_retry` is `true` — safe to retry. |
+| `payment_provider_rejected` | 502 | Flutterwave returned a 4xx (e.g. invalid redirect URL, invalid card). `meta.can_retry` is `false` and `meta.provider_status` carries the upstream status — do **not** retry; surface the failure to the user. |
 | `not_found` | 404 | Workspace not found or caller is not an owner/admin. |
 
 ### Error Response Shape
@@ -201,7 +230,7 @@ Receives payment event webhooks from Flutterwave and drives fulfillment of the c
 
 ### Frontend intent
 
-This route is never called by the frontend. It is called by Flutterwave's server when a payment transaction completes, fails, or is refunded. The frontend's role is to redirect the user to the `payment_link` returned by `POST /checkout`; Flutterwave redirects the user back to the app and independently sends a webhook to this endpoint.
+This route is never called by the frontend. It is called by Flutterwave's server when a charge completes, fails, or is refunded. The frontend's role is to complete the checkout flow started by `POST /checkout` (redirecting to `payment_link` when 3DS/OTP is required); Flutterwave redirects the user back to the app and independently sends a webhook to this endpoint.
 
 ### Authentication
 
@@ -213,7 +242,7 @@ Headers:
 
 | Header | Required | Notes |
 | --- | --- | --- |
-| `flutterwave-signature` | Yes | HMAC-SHA256 of the raw request body, base64-encoded. Flutterwave v3 sets this on all webhook calls. |
+| `flutterwave-signature` | Yes | HMAC-SHA256 of the raw request body, base64-encoded. Flutterwave sets this on all webhook calls. |
 
 No request body schema — the endpoint accepts raw bytes and delegates parsing to the Flutterwave provider adapter.
 
@@ -238,7 +267,7 @@ The handler performs these steps in order:
 1. **Signature verification** — Rejects the request with HTTP 401 if `flutterwave-signature` is missing or does not match `base64(HMAC-SHA256(FLUTTERWAVE_WEBHOOK_SECRET, raw_body))`. Uses constant-time comparison to prevent timing attacks.
 2. **Atomic event claim** — `create_webhook_event` uses `INSERT ... ON CONFLICT DO UPDATE` to atomically create a `WebhookEvent` row with status `received` or, if one already exists with status `received`, atomically transition it to `processing` and increment `attempt_count`. Two concurrent requests for the same event are serialized at the database level — only one can claim it.
 3. **Event deduplication** — If the event was already `processed`, `duplicate`, `rejected`, or `failed`, it is returned immediately without further processing.
-4. **Transaction verification** — Calls Flutterwave's `GET /transactions/{id}/verify` API. If verification fails, the webhook event is marked `failed` and the `PurchaseIntent`/`CheckoutIntent` are set to terminal status `failed` to prevent retry storms.
+4. **Charge verification** — Calls Flutterwave's v4 `GET /charges/{charge_id}` API (authenticated via OAuth2 client-credentials). If verification fails, the webhook event is marked `failed` and the `PurchaseIntent`/`CheckoutIntent` are set to terminal status `failed` to prevent retry storms. Fulfillment proceeds only when the verified charge status is `succeeded`.
 5. **Checkout resolution** — Looks up the `CheckoutIntent` by `tx_ref` from the verified payment metadata, or by the `fallback_key` (`tx_ref`) from the raw webhook payload. Returns `rejected` if no matching checkout is found.
 6. **Payment validation** — Validates that the verified payment's amount, currency, `workspace_id`, `actor_user_id`, and `product_type` match the `PurchaseIntent`. A recovery path handles the edge case where the Flutterwave checkout session expired before the user completed payment but Flutterwave still charged them.
 7. **Fulfillment** — Calls `fulfill_verified_payment` which:
@@ -2456,11 +2485,13 @@ Status: `200`
 
 ## POST /workspace-slots/checkout
 
-Initiates a Flutterwave checkout session for one additional workspace slot. The product is fixed: one `extra_workspace_slot` per request.
+Initiates a Flutterwave card charge for one additional workspace slot. The product is fixed: one `extra_workspace_slot` per request.
 
 ### Frontend intent
 
-Call this route when the user has `workspace_slots_remaining == 0` and clicks "Add a workspace". On success, redirect the user to `payment_link`. After Flutterwave redirects back to `redirect_url`, poll `GET /workspace-slots` to confirm the new slot is reflected.
+Call this route when the user has `workspace_slots_remaining == 0` and clicks "Add a workspace", after collecting their card details. If `payment_link` is non-null, redirect the user there to complete 3DS/OTP; if null, branch on `status`. After payment completes, poll `GET /workspace-slots` to confirm the new slot is reflected.
+
+Card fields are submitted raw over TLS and encrypted server-side (AES-256-GCM) before reaching Flutterwave; raw values are never persisted or logged.
 
 ### Authentication
 
@@ -2475,12 +2506,19 @@ Body: `application/json`
 | `currency` | `string` | Yes | `"USD"` or `"NGN"` | Defaults to `"USD"` in the schema. |
 | `idempotency_key` | `string` | Yes | 1-160 chars, no control chars | Must be unique per checkout. Use `ws_slot:<uuid>` or similar. |
 | `redirect_url` | `string` | Yes | Must be `https://` | URL Flutterwave redirects to after payment. |
+| `card` | `object` | Yes | Same card fields as `POST /checkout` | `card_number` (12-19 digits), `expiry_month` (`1`-`12`), `expiry_year` (2-4 digits), `cvv` (3-4 digits). |
 
 ```json
 {
   "currency": "USD",
   "idempotency_key": "ws_slot:a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "redirect_url": "https://app.example.com/billing"
+  "redirect_url": "https://app.example.com/billing",
+  "card": {
+    "card_number": "4111111111111111",
+    "expiry_month": "09",
+    "expiry_year": "2030",
+    "cvv": "123"
+  }
 }
 ```
 
@@ -2490,8 +2528,9 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `payment_link` | `string` | Flutterwave-hosted payment URL. Redirect the user here. |
-| `tx_ref` | `string` | Flutterwave transaction reference. |
+| `status` | `string` | Provider charge status: `succeeded`, `pending`, `failed`, or `voided`. |
+| `payment_link` | `string \| null` | 3DS/OTP redirect URL. Null when the charge completed synchronously — branch on `status` instead. |
+| `tx_ref` | `string` | Flutterwave charge id for this checkout session. |
 | `purchase_intent_id` | `uuid` | Internal purchase intent record. |
 | `checkout_intent_id` | `uuid` | Internal checkout session record. |
 | `amount_minor` | `int` | Amount in minor currency units (e.g. `2500` = $25.00). |
@@ -2503,8 +2542,9 @@ Status: `200`
 
 ```json
 {
+  "status": "pending",
   "payment_link": "https://checkout.flutterwave.com/...",
-  "tx_ref": "caly_abc12345def67890",
+  "tx_ref": "chg_abc12345def67890",
   "purchase_intent_id": "...",
   "checkout_intent_id": "...",
   "amount_minor": 2500,
@@ -2522,9 +2562,39 @@ Status: `200`
 
 - Creates a `PurchaseIntent` with `status=pending`, keyed on `actor_user_id + idempotency_key`.
 - Creates a `CheckoutIntent` with `status=pending`.
-- Calls `provider.create_checkout_session()` with the Flutterwave API.
-- On success: commits `PurchaseIntent` and `CheckoutIntent` with provider URLs.
-- On provider failure: sets `CheckoutIntent.status=failed`, `PurchaseIntent.status=checkout_failed`, commits, and raises `payment_provider_timeout` (504) or `payment_provider_unavailable` (503) with `can_retry: true` in `meta`.
+- Encrypts the card fields (AES-256-GCM) and calls the Flutterwave v4 API: resolves the provider customer (created once per user and cached; idempotent on conflict), registers an encrypted payment method, then creates a direct charge.
+- On success: commits `PurchaseIntent` and `CheckoutIntent` with the provider charge id, charge status, and any 3DS redirect URL.
+- On provider failure: sets `CheckoutIntent.status=failed`, `PurchaseIntent.status=checkout_failed`, commits, and raises a mapped error — `payment_provider_timeout` (504) on timeout, `payment_provider_unavailable` (503) on a provider 5xx/network failure (both `can_retry: true`), or `payment_provider_rejected` (502) on a provider 4xx (`can_retry: false`, `provider_status` set).
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Checkout session created or reused. |
+| `400` | Missing/blank `idempotency_key`, invalid redirect URL, or invalid currency. |
+| `422` | Request body failed schema validation (missing `card`, malformed card fields, non-HTTPS `redirect_url`). |
+| `429` | Rate limit exceeded. |
+| `502` | Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`. |
+| `503` | Provider unavailable (Flutterwave 5xx/network) or product price unavailable. |
+| `504` | Provider timeout. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `idempotency_key_required` | 400 | `idempotency_key` is missing or blank. |
+| `idempotency_key_too_long` | 400 | `idempotency_key` exceeds 160 characters. |
+| `invalid_idempotency_key` | 400 | `idempotency_key` contains control characters. |
+| `idempotency_conflict` | 409 | Idempotency key conflicts with another checkout payload. |
+| `redirect_url_required` | 400 | `redirect_url` is missing. |
+| `invalid_redirect_url` | 400 | `redirect_url` is not HTTPS, contains credentials, has no host, has an invalid port, or is not on an allowed origin. |
+| `product_price_unavailable` | 503 | Price is not available for the requested currency. |
+| `checkout_intent_not_reusable` | 409 | Checkout session is completed, expired, or cancelled. |
+| `checkout_intent_consumed` | 409 | Checkout session is consumed. |
+| `checkout_in_progress` | 409 | A pending checkout session already exists. |
+| `payment_provider_timeout` | 504 | Flutterwave timed out. `meta.can_retry` is `true` — safe to retry. |
+| `payment_provider_unavailable` | 503 | Flutterwave returned a 5xx or a network failure. `meta.can_retry` is `true` — safe to retry. |
+| `payment_provider_rejected` | 502 | Flutterwave returned a 4xx (e.g. invalid redirect URL, invalid card). `meta.can_retry` is `false` and `meta.provider_status` carries the upstream status — do **not** retry; surface the failure to the user. |
 
 ### Rate limiting
 
@@ -2641,11 +2711,13 @@ Status: `200`
 
 ## POST /workspace/{workspace_id}/ai-credits/refills/checkout
 
-Initiates a Flutterwave checkout session for a one-time purchase of AI credits. Grants are credited to the workspace only after Flutterwave calls the webhook with a successful payment event.
+Initiates a Flutterwave card charge for a one-time purchase of AI credits. Grants are credited to the workspace only after Flutterwave calls the webhook with a successful payment event.
 
 ### Frontend intent
 
-Call this route when the user selects an AI refill bundle from the workspace billing settings. Redirect the user to `payment_link`. After Flutterwave redirects back to `redirect_url`, poll `GET /workspace/{workspace_id}/ai-credits` to confirm credits appear. If the Flutterwave redirect is never received (user closed tab), poll up to 10 minutes using the same `idempotency_key` to retrieve the existing checkout intent.
+Call this route when the user selects an AI refill bundle from the workspace billing settings and has entered their card details. If `payment_link` is non-null, redirect the user there to complete 3DS/OTP; if null, branch on `status`. After payment completes, poll `GET /workspace/{workspace_id}/ai-credits` to confirm credits appear. If the Flutterwave redirect is never received (user closed tab), poll up to 10 minutes using the same `idempotency_key` to retrieve the existing checkout intent.
+
+Card fields are submitted raw over TLS and encrypted server-side (AES-256-GCM) before reaching Flutterwave; raw values are never persisted or logged.
 
 ### Authentication
 
@@ -2661,13 +2733,20 @@ Body: `application/json`
 | `currency` | `string` | No | `"USD"` or `"NGN"`. Defaults to `"USD"`. | Price in NGN is `USD * NGN_PER_USD`. |
 | `idempotency_key` | `string` | Yes | 1–160 chars, no control characters. | Must be unique per checkout. Use `ai_refill:<uuid>` or similar. |
 | `redirect_url` | `string` | Yes | Must be `https://` on an allowed origin. | Schema layer validates HTTPS scheme. Service layer validates the origin is in `APP_BASE_URL` or `CORS_ORIGINS`. |
+| `card` | `object` | Yes | Same card fields as `POST /checkout` | `card_number` (12-19 digits), `expiry_month` (`1`-`12`), `expiry_year` (2-4 digits), `cvv` (3-4 digits). |
 
 ```json
 {
   "product_code": "ai_refill_5000",
   "currency": "USD",
   "idempotency_key": "ai_refill:a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "redirect_url": "https://app.example.com/billing"
+  "redirect_url": "https://app.example.com/billing",
+  "card": {
+    "card_number": "4111111111111111",
+    "expiry_month": "09",
+    "expiry_year": "2030",
+    "cvv": "123"
+  }
 }
 ```
 
@@ -2677,8 +2756,9 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `payment_link` | `string` | Flutterwave-hosted payment page. Redirect the user here. |
-| `tx_ref` | `string` | Flutterwave transaction reference for this checkout session. |
+| `status` | `string` | Provider charge status: `succeeded`, `pending`, `failed`, or `voided`. |
+| `payment_link` | `string \| null` | 3DS/OTP redirect URL. Null when the charge completed synchronously — branch on `status` instead. |
+| `tx_ref` | `string` | Flutterwave charge id for this checkout session. |
 | `purchase_intent_id` | `uuid` | Internal purchase intent record. Do not share externally. |
 | `checkout_intent_id` | `uuid` | Internal checkout session record. Do not share externally. |
 | `amount_minor` | `int` | Amount in minor currency units (e.g. `2000` = $20.00 for `ai_refill_5000` in USD). |
@@ -2690,8 +2770,9 @@ Status: `200`
 
 ```json
 {
+  "status": "pending",
   "payment_link": "https://checkout.flutterwave.com/...",
-  "tx_ref": "caly_abc12345def67890",
+  "tx_ref": "chg_abc12345def67890",
   "purchase_intent_id": "...",
   "checkout_intent_id": "...",
   "amount_minor": 2000,
@@ -2712,10 +2793,44 @@ Status: `200`
 - Service layer `_validate_checkout_redirect_url` validates the origin is in `APP_BASE_URL` or `CORS_ORIGINS` — defense-in-depth, returns 400 if origin is not allowed.
 - Creates a `PurchaseIntent` with `status=pending`, keyed on `actor_user_id + idempotency_key`.
 - Creates a `CheckoutIntent` with `status=pending`.
-- Calls `provider.create_checkout_session()` with a 30-second total timeout and 10-second connect timeout.
+- Encrypts the card fields (AES-256-GCM) and calls the Flutterwave v4 API (resolve customer — created once per user and cached, idempotent on conflict; encrypted payment method; direct charge) with a 30-second total timeout and 10-second connect timeout.
 - On provider **timeout** (504): sets `CheckoutIntent.status=failed`, `PurchaseIntent.status=checkout_failed`, commits both, raises `payment_provider_timeout` with `can_retry=true` in `meta`. The retry with the same idempotency key resets `checkout_failed → pending` and creates a fresh checkout intent.
-- On provider **HTTP error** (503): same pattern, `payment_provider_unavailable`, `can_retry=true`.
+- On provider **5xx / network error** (503): same pattern, `payment_provider_unavailable`, `can_retry=true`.
+- On provider **4xx** (502): same pattern, `payment_provider_rejected`, `can_retry=false`, `meta.provider_status` set to the upstream status. Not retryable — a retry with the same inputs fails identically.
 - On Flutterwave redirect already existing for the same checkout intent: returns the existing `payment_link` with `status=200`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Checkout session created or reused. |
+| `400` | Missing/blank `idempotency_key`, redirect URL origin not allowed, or invalid currency. |
+| `404` | Workspace not found or caller is not an owner/admin. |
+| `422` | Request body failed schema validation (missing `card`, malformed card fields, invalid `product_code`, non-HTTPS `redirect_url`). |
+| `429` | Rate limit exceeded (`3/10minutes` per user). |
+| `502` | Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`. |
+| `503` | Provider unavailable (Flutterwave 5xx/network) or product price unavailable. |
+| `504` | Provider timeout. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `ai_refill_product_unsupported` | 400 | `product_code` is not a valid AI refill product (defence-in-depth after schema validation). |
+| `idempotency_key_required` | 400 | `idempotency_key` is missing or blank. |
+| `idempotency_key_too_long` | 400 | `idempotency_key` exceeds 160 characters. |
+| `invalid_idempotency_key` | 400 | `idempotency_key` contains control characters. |
+| `idempotency_conflict` | 409 | Idempotency key conflicts with another checkout payload. |
+| `redirect_url_required` | 400 | `redirect_url` is missing. |
+| `invalid_redirect_url` | 400 | `redirect_url` is not HTTPS, contains credentials, has no host, has an invalid port, or is not on an allowed origin. |
+| `product_price_unavailable` | 503 | Price is not available for the requested currency. |
+| `checkout_intent_not_reusable` | 409 | Checkout session is completed, expired, or cancelled. |
+| `checkout_intent_consumed` | 409 | Checkout session is consumed. |
+| `checkout_in_progress` | 409 | A pending checkout session already exists. |
+| `not_found` | 404 | Workspace not found or caller is not an owner/admin (returned to prevent workspace enumeration). |
+| `payment_provider_timeout` | 504 | Flutterwave timed out. `meta.can_retry` is `true` — safe to retry. |
+| `payment_provider_unavailable` | 503 | Flutterwave returned a 5xx or a network failure. `meta.can_retry` is `true` — safe to retry. |
+| `payment_provider_rejected` | 502 | Flutterwave returned a 4xx (e.g. invalid redirect URL, invalid card). `meta.can_retry` is `false` and `meta.provider_status` carries the upstream status — do **not** retry; surface the failure to the user. |
 
 ### Rate limiting
 
@@ -2908,6 +3023,8 @@ Rollout controls are lightweight feature-gating records used to enable, disable,
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-07-07 | Changed | Yes | Provider-error taxonomy split by retryability on all three checkout routes (`POST /checkout`, `POST /workspace-slots/checkout`, `POST /workspace/{workspace_id}/ai-credits/refills/checkout`). **Changed (breaking):** a Flutterwave **4xx** rejection previously returned `503 payment_provider_unavailable` with `meta.can_retry: true`; it now returns **`502 payment_provider_rejected`** with `meta.can_retry: false` and `meta.provider_status` (the upstream status). `payment_provider_unavailable` (503) and `payment_provider_timeout` (504) are now scoped to provider 5xx/network failures and timeouts respectively — both still `can_retry: true`. **Added (non-breaking):** `payment_provider_rejected` error code; `provider_status` field in its `meta`. **Fixed (docs):** backend-behavior notes for all checkout routes previously said the flow "creates a customer" on every checkout — corrected to reflect that the provider customer is now created once per `(user, provider)`, cached, and resolved idempotently (a provider "customer already exists" conflict is transparently resolved and never surfaces to the client). No request or response schema changed. **Frontend migration:** stop auto-retrying on `503`/`can_retry` alone — a `502 payment_provider_rejected` (`can_retry: false`) is permanent for that request and must be surfaced to the user (e.g. invalid redirect URL or card), not retried; add a handler for HTTP `502` / code `payment_provider_rejected` alongside the existing `503`/`504` handling. |
+| 2026-07-06 | Breaking | Yes | Flutterwave migrated to API v4 direct card charges. **Added (breaking):** required `card` object (`card_number`, `expiry_month`, `expiry_year`, `cvv`) on `POST /checkout`, `POST /workspace-slots/checkout`, and `POST /workspace/{workspace_id}/ai-credits/refills/checkout` — requests without it now fail with 422. **Changed (breaking):** checkout response `payment_link` is now `string \| null` (null when the charge completes synchronously) and a required `status` field was added (`succeeded`, `pending`, `failed`, `voided`); `tx_ref` is now the Flutterwave charge id instead of the `caly_…` transaction reference. **Changed (non-breaking):** webhook charge verification now uses v4 `GET /charges/{id}` with OAuth2 client-credentials; the `flutterwave-signature` scheme is unchanged. **Frontend migration:** collect card fields in the checkout UI and send them in `card`; replace unconditional redirects to `payment_link` with: redirect only when `payment_link` is non-null, otherwise branch on `status`; treat `tx_ref` as an opaque charge id. |
 | 2026-06-29 | Fixed | No | Documentation sync: added missing error codes to global error table (`idempotency_key_too_long`, `checkout_intent_consumed`, `redirect_url_required`, `unsupported_product_type`, `unsupported_product`, `checkout_plan_unsupported`, `checkout_product_type_unsupported`, `product_price_unavailable`, `workspace_id_required`, `payment_instrument_access_denied`, `card_fingerprint_owner_conflict`, `card_fingerprint_payload_conflict`). Added per-route error code tables to `POST /checkout`, `POST /purchase-intents`, and `POST /payment-instruments`. Fixed `payment_provider_timeout` and `payment_provider_unavailable` meta from `{}` to `{"can_retry": true, "checkout_intent_id": "..."}`. Fixed response status codes for `POST /workspace-slots/checkout` and `POST /ai-credits/refills/checkout` from `202` to `200`. |
 | 2026-06-26 | Breaking | Yes | Webhook signature verification upgraded to Flutterwave v3 (`flutterwave-signature` header, base64-encoded HMAC-SHA256). Legacy `verif-hash` header removed. Auth failures on workspace-scoped billing routes now return `404` instead of `403` to prevent workspace enumeration. All response `meta` fields filtered through per-entity allowlists. AI usage `status` query param validated against `Literal["settled", "pending", "failed"]`. `checkout_failed` added to purchase intent status enum. Rollout audit `next_cursor` now returned in paginated responses. Pending plan transitions (`pending_plan_code`) are now fulfilled by a periodic Celery task every 15 minutes. |
 | 2026-06-24 | Breaking | No | `POST /resume` and `POST /downgrade` now use `SELECT FOR UPDATE` locking, rate-limited (5/min), include `idempotency_key` in request, return no-op instead of error for already-active/already-scheduled state, and reject non-downgrade targets with directional validation. |

@@ -2407,10 +2407,10 @@ export type BillingFailureType =
   | "workspace_id_required"
   | "payment_provider_timeout"
   | "payment_provider_unavailable"
+  | "payment_provider_rejected"
   | "payment_instrument_access_denied"
   | "card_fingerprint_owner_conflict"
   | "card_fingerprint_payload_conflict"
-  | "unsupported_product"
   | "purchase_intent_not_found"
   | "payment_instrument_not_found"
   | "instrument_has_payment_history"
@@ -2471,6 +2471,7 @@ export type BillingErrorCode =
   | "workspace_id_required"
   | "payment_provider_timeout"
   | "payment_provider_unavailable"
+  | "payment_provider_rejected"
   | "payment_instrument_access_denied"
   | "card_fingerprint_owner_conflict"
   | "card_fingerprint_payload_conflict"
@@ -2528,6 +2529,15 @@ export interface BillingPlan {
   checkout_supported: boolean;
 }
 
+export interface BillingCardFields {
+  card_number: string;
+  expiry_month: string;
+  expiry_year: string;
+  cvv: string;
+}
+
+export type BillingChargeStatus = "succeeded" | "pending" | "failed" | "voided";
+
 export interface BillingCheckoutRequest {
   product_type: "subscription";
   product_code: "team" | "business";
@@ -2535,10 +2545,12 @@ export interface BillingCheckoutRequest {
   redirect_url: string;
   workspace_id: string;
   idempotency_key: string;
+  card: BillingCardFields;
 }
 
 export interface BillingCheckoutResponse {
-  payment_link: string;
+  status: BillingChargeStatus;
+  payment_link: string | null;
   tx_ref: string;
   purchase_intent_id: string;
   checkout_intent_id: string;
@@ -2691,6 +2703,7 @@ export interface BillingWorkspaceSlotCheckoutRequest {
   currency: BillingCurrency;
   idempotency_key: string;
   redirect_url: string;
+  card: BillingCardFields;
 }
 
 export interface BillingWorkspaceSlotLedgerEntry {
@@ -2717,6 +2730,7 @@ export interface BillingAiRefillCheckoutRequest {
   currency?: BillingCurrency;
   idempotency_key: string;
   redirect_url: string;
+  card: BillingCardFields;
 }
 
 export interface BillingAiCreditGrant {
