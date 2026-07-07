@@ -70,6 +70,11 @@ export class ApiClient {
 
   private headers(options: RequestOptions): Headers {
     const headers = new Headers(options.headers);
+    // ngrok's free tier serves an HTML interstitial (200 text/html) on browser
+    // requests unless this header is present, which breaks JSON parsing.
+    if (!headers.has("ngrok-skip-browser-warning")) {
+      headers.set("ngrok-skip-browser-warning", "true");
+    }
     if (shouldSerializeAsJson(options.body) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
