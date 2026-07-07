@@ -6,8 +6,10 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
   import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
+  import { newIdempotencyKey } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
+  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
+  import type { ApiFailure, BillingCardFields, BillingCheckoutResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -24,8 +26,8 @@
   let slotsLoading = $state(true);
   let slotsRemaining = $state<number | null>(null);
   let slotsTotal = $state<number | null>(null);
-  let buyingSlot = $state(false);
   const buySlotCooldown = createRateLimitCooldown();
+  let cardModalOpen = $state(false);
 
   const outOfSlots = $derived(slotsRemaining !== null && slotsRemaining <= 0);
 
@@ -95,38 +97,57 @@
     }
   }
 
-  async function buySlot() {
-    if (buyingSlot || buySlotCooldown.active) return;
-    buyingSlot = true;
-    try {
-      const result = await api.platform.billing.createWorkspaceSlotCheckout({
-        currency: "USD",
-        idempotency_key: newIdempotencyKey(),
-        redirect_url: window.location.href,
-      });
-      if (result.ok) {
-        stashPendingCheckout({ productType: "workspace_slot", txRef: result.data.tx_ref });
-        window.location.href = result.data.payment_link;
-      } else {
-        const cls = api.platform.billing.classifyBillingFailure(result);
-        if (cls === "rate_limited") {
-          buySlotCooldown.start(result);
-          toast.error("Too many attempts", "Please wait before trying again.");
-          return;
-        }
-        const messages: Record<string, string> = {
-          checkout_in_progress: "A slot purchase is already in progress.",
-          product_price_unavailable: "That price isn't available right now. Try again shortly.",
-          payment_provider_timeout: "The payment provider timed out. You can safely retry.",
-          payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
-        };
-        toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
-      }
-    } catch {
-      toast.error("Couldn't start checkout");
-    } finally {
-      buyingSlot = false;
+  function buySlot() {
+    if (buySlotCooldown.active) return;
+    cardModalOpen = true;
+  }
+
+  function submitSlotCheckout(card: BillingCardFields) {
+    return api.platform.billing.createWorkspaceSlotCheckout({
+      currency: "USD",
+      idempotency_key: newIdempotencyKey(),
+      redirect_url: window.location.href,
+      card,
+    });
+  }
+
+  function handleCheckoutSuccess(response: BillingCheckoutResponse) {
+    cardModalOpen = false;
+    if (response.payment_link) {
+      window.location.href = response.payment_link;
+      return;
     }
+    if (response.status === "succeeded") {
+      toast.success("Slot purchased", "Your new workspace slot is ready.");
+      loadSlots();
+    } else if (response.status === "pending") {
+      toast.info("Payment pending", "We'll confirm your slot once the payment settles.");
+      loadSlots();
+    } else {
+      toast.error("Payment failed", "The charge didn't go through. You can try again.");
+    }
+  }
+
+  function handleCheckoutFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "rate_limited") {
+      buySlotCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      cardModalOpen = false;
+      return;
+    }
+    if (cls === "validation") {
+      toast.error("Card declined or invalid", "Check your card details and try again.");
+      return;
+    }
+    const messages: Record<string, string> = {
+      checkout_in_progress: "A slot purchase is already in progress.",
+      product_price_unavailable: "That price isn't available right now. Try again shortly.",
+      payment_provider_timeout: "The payment provider timed out. You can safely retry.",
+      payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+    };
+    toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
+    cardModalOpen = false;
   }
 
   onMount(loadSlots);
@@ -165,11 +186,8 @@
           You've used all {slotsTotal} of your workspace slots. Free up a slot by deleting an existing
           workspace, or purchase another slot to create more.
         </p>
-        <button class="btn-buy-slot" onclick={buySlot} disabled={buyingSlot || buySlotCooldown.active}>
-          {#if buyingSlot}
-            <span class="spinner spinner--dark"></span>
-            Starting checkout…
-          {:else if buySlotCooldown.active}
+        <button class="btn-buy-slot" onclick={buySlot} disabled={buySlotCooldown.active}>
+          {#if buySlotCooldown.active}
             Try again in {buySlotCooldown.secondsRemaining}s
           {:else}
             Buy a workspace slot
@@ -226,6 +244,17 @@
     </div>
   </div>
 </div>
+
+<CardCheckoutModal
+  open={cardModalOpen}
+  title="Buy a workspace slot"
+  submitLabel="Pay for slot"
+  onSubmit={submitSlotCheckout}
+  onSuccess={handleCheckoutSuccess}
+  onFailure={handleCheckoutFailure}
+  onClose={() => (cardModalOpen = false)}
+/>
+
 <style>
   .new-ws-page {
     min-height: calc(100vh - 52px);
@@ -340,11 +369,6 @@
   .btn-buy-slot:disabled {
     opacity: 0.65;
     cursor: not-allowed;
-  }
-
-  .spinner--dark {
-    border: 2px solid color-mix(in oklab, var(--error) 30%, transparent);
-    border-top-color: var(--error);
   }
 
   .form {
