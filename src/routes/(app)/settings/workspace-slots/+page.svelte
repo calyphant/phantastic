@@ -8,6 +8,7 @@
   import { refreshAccountSession } from "$lib/utils/auth-session";
   import { newIdempotencyKey } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
+  import { formatMoney } from "$lib/utils/money";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
   import type {
     ApiFailure,
@@ -16,6 +17,14 @@
     BillingInvoice,
     BillingWorkspaceSlotLedgerEntry,
   } from "$lib/api/types";
+
+  interface HistoryRow {
+    id: string;
+    created_at: string;
+    delta: number;
+    reason: string;
+    invoice: BillingInvoice | null;
+  }
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -37,6 +46,37 @@
   let invoiceModalLoading = $state(false);
   let invoicePdfLoading = $state(false);
 
+  const history = $derived.by((): HistoryRow[] => {
+    const invoicesById = new Map(invoices.map((inv) => [inv.id, inv]));
+    const linkedInvoiceIds = new Set<string>();
+
+    const rows: HistoryRow[] = ledger.map((entry) => {
+      const invoiceId = typeof entry.meta.invoice_id === "string" ? entry.meta.invoice_id : null;
+      const invoice = invoiceId ? (invoicesById.get(invoiceId) ?? null) : null;
+      if (invoice) linkedInvoiceIds.add(invoice.id);
+      return {
+        id: entry.id,
+        created_at: entry.created_at,
+        delta: entry.delta,
+        reason: entry.reason,
+        invoice,
+      };
+    });
+
+    for (const invoice of invoices) {
+      if (linkedInvoiceIds.has(invoice.id)) continue;
+      rows.push({
+        id: invoice.id,
+        created_at: invoice.created_at,
+        delta: 0,
+        reason: "workspace_slot_purchased",
+        invoice,
+      });
+    }
+
+    return rows.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  });
+
   async function load() {
     loading = true;
     try {
@@ -57,10 +97,6 @@
     } finally {
       loading = false;
     }
-  }
-
-  function formatAmount(minor: number, currency: string) {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100);
   }
 
   async function openInvoice(invoiceId: string) {
@@ -224,7 +260,7 @@
           </div>
         {/each}
       </div>
-    {:else if ledger.length === 0}
+    {:else if history.length === 0}
       <div class="ledger-empty">
         <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
           <rect x="4" y="4" width="18" height="18" rx="3" stroke="var(--border-strong)" stroke-width="1.3"/>
@@ -238,59 +274,39 @@
           <span>Date</span>
           <span>Change</span>
           <span>Reason</span>
-        </div>
-        {#each ledger as entry (entry.id)}
-          <div class="ledger-row">
-            <span class="ledger-date">{formatDate(entry.created_at)}</span>
-            <span class="ledger-delta {entry.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
-              {entry.delta > 0 ? "+" : ""}{entry.delta}
-            </span>
-            <span class="ledger-reason">{reasonLabel(entry.reason)}</span>
-          </div>
-        {/each}
-      </div>
-      <p class="ledger-note">Showing your most recent 100 entries.</p>
-    {/if}
-  </div>
-
-  <div class="section">
-    <p class="section-label">Invoices</p>
-    {#if loading}
-      <div class="ledger-table">
-        {#each { length: 2 } as _, i (i)}
-          <div class="ledger-skeleton">
-            <div class="skeleton" style="width: 140px; height: 11px; border-radius: 4px;"></div>
-            <div class="skeleton" style="width: 80px; height: 11px; border-radius: 4px;"></div>
-          </div>
-        {/each}
-      </div>
-    {:else if invoices.length === 0}
-      <div class="ledger-empty">
-        <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-          <rect x="4" y="4" width="18" height="18" rx="3" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <path d="M8 9h10M8 13h7M8 17h4" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round"/>
-        </svg>
-        <p>No invoices yet.</p>
-      </div>
-    {:else}
-      <div class="ledger-table">
-        <div class="ledger-header">
-          <span>Date</span>
           <span>Amount</span>
           <span>Status</span>
         </div>
-        {#each invoices as invoice (invoice.id)}
-          <button
-            type="button"
-            class="ledger-row ledger-row--invoice"
-            onclick={() => openInvoice(invoice.id)}
-          >
-            <span class="ledger-date">{formatDate(invoice.created_at)}</span>
-            <span class="ledger-reason">{formatAmount(invoice.amount_minor, invoice.currency)}</span>
-            <span class="ledger-reason">{invoice.status}</span>
-          </button>
+        {#each history as row (row.id)}
+          {#if row.invoice}
+            {@const invoice = row.invoice}
+            <button
+              type="button"
+              class="ledger-row ledger-row--invoice"
+              onclick={() => openInvoice(invoice.id)}
+            >
+              <span class="ledger-date">{formatDate(row.created_at)}</span>
+              <span class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+                {row.delta !== 0 ? `${row.delta > 0 ? "+" : ""}${row.delta}` : ""}
+              </span>
+              <span class="ledger-reason">{reasonLabel(row.reason)}</span>
+              <span class="ledger-reason">{formatMoney(invoice.amount_minor, invoice.currency)}</span>
+              <span class="ledger-reason">{invoice.status}</span>
+            </button>
+          {:else}
+            <div class="ledger-row">
+              <span class="ledger-date">{formatDate(row.created_at)}</span>
+              <span class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+                {row.delta > 0 ? "+" : ""}{row.delta}
+              </span>
+              <span class="ledger-reason">{reasonLabel(row.reason)}</span>
+              <span class="ledger-reason"></span>
+              <span class="ledger-reason"></span>
+            </div>
+          {/if}
         {/each}
       </div>
+      <p class="ledger-note">Showing your most recent 100 entries.</p>
     {/if}
   </div>
 </div>
@@ -325,25 +341,25 @@
         <div class="invoice-detail__row">
           <span>Subtotal</span>
           <span class="invoice-detail__value"
-            >{formatAmount(invoiceModal.subtotal_minor, invoiceModal.currency)}</span
+            >{formatMoney(invoiceModal.subtotal_minor, invoiceModal.currency)}</span
           >
         </div>
         <div class="invoice-detail__row">
           <span>Tax</span>
           <span class="invoice-detail__value"
-            >{formatAmount(invoiceModal.tax_minor, invoiceModal.currency)}</span
+            >{formatMoney(invoiceModal.tax_minor, invoiceModal.currency)}</span
           >
         </div>
         <div class="invoice-detail__row">
           <span>Total</span>
           <span class="invoice-detail__value"
-            >{formatAmount(invoiceModal.amount_minor, invoiceModal.currency)}</span
+            >{formatMoney(invoiceModal.amount_minor, invoiceModal.currency)}</span
           >
         </div>
         <div class="invoice-detail__row">
           <span>Paid</span>
           <span class="invoice-detail__value"
-            >{formatAmount(invoiceModal.amount_paid_minor, invoiceModal.currency)}</span
+            >{formatMoney(invoiceModal.amount_paid_minor, invoiceModal.currency)}</span
           >
         </div>
         {#if invoiceModal.issued_at}
@@ -510,7 +526,7 @@
 
   .ledger-header {
     display: grid;
-    grid-template-columns: 1.2fr 0.6fr 1.4fr;
+    grid-template-columns: 1.1fr 0.6fr 1.2fr 0.9fr 0.7fr;
     padding: 0.625rem 1.125rem;
     background: var(--surface-subtle);
     border-bottom: 1px solid var(--border);
@@ -523,7 +539,7 @@
 
   .ledger-row {
     display: grid;
-    grid-template-columns: 1.2fr 0.6fr 1.4fr;
+    grid-template-columns: 1.1fr 0.6fr 1.2fr 0.9fr 0.7fr;
     padding: 0.75rem 1.125rem;
     border-bottom: 1px solid var(--border);
     font-size: 0.8125rem;
@@ -600,7 +616,13 @@
     .ledger-header, .ledger-row, .ledger-row--invoice { grid-template-columns: 1fr 0.5fr; }
     .ledger-header > span:nth-child(3),
     .ledger-row > span:nth-child(3),
-    .ledger-row--invoice > span:nth-child(3) { display: none; }
+    .ledger-row--invoice > span:nth-child(3),
+    .ledger-header > span:nth-child(4),
+    .ledger-row > span:nth-child(4),
+    .ledger-row--invoice > span:nth-child(4),
+    .ledger-header > span:nth-child(5),
+    .ledger-row > span:nth-child(5),
+    .ledger-row--invoice > span:nth-child(5) { display: none; }
   }
 
   /* Invoice modal */

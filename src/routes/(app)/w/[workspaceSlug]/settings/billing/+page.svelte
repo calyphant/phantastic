@@ -8,6 +8,7 @@
   import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import { formatMoney } from "$lib/utils/money";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
   import type {
     ApiFailure,
@@ -39,6 +40,9 @@
   let plans = $state<BillingPlan[]>([]);
   let invoices = $state<BillingInvoice[]>([]);
   let loadingInvoices = $state(false);
+  let invoiceModal = $state<BillingInvoice | null>(null);
+  let invoiceModalLoading = $state(false);
+  let invoicePdfLoading = $state(false);
 
   const CHECKOUT_SUPPORTED_TIERS = ["team", "business"];
 
@@ -89,6 +93,34 @@
     } finally {
       loadingInvoices = false;
     }
+  }
+
+  async function openInvoice(invoiceId: string) {
+    invoiceModalLoading = true;
+    invoiceModal = null;
+    const result = await api.platform.billing.getWorkspaceInvoice(workspace.id, invoiceId);
+    invoiceModalLoading = false;
+    if (!result.ok) {
+      toast.error("Couldn't load invoice", result.error.error ?? "Please try again.");
+      return;
+    }
+    invoiceModal = result.data;
+  }
+
+  function closeInvoiceModal() {
+    invoiceModal = null;
+  }
+
+  async function downloadInvoicePdf() {
+    if (!invoiceModal) return;
+    invoicePdfLoading = true;
+    const result = await api.platform.billing.getWorkspaceInvoicePdf(workspace.id, invoiceModal.id);
+    invoicePdfLoading = false;
+    if (!result.ok || !result.data.pdf_url) {
+      toast.error("PDF not available", "This invoice doesn't have a downloadable PDF yet.");
+      return;
+    }
+    window.open(result.data.pdf_url, "_blank", "noopener");
   }
 
   async function checkout(tier: string) {
@@ -368,7 +400,7 @@
 
             <div class="plan-price">
               <span class="plan-price__amount">
-                {price !== undefined ? (currency === "USD" ? `$${(price / 100).toFixed(2)}` : `₦${price.toLocaleString()}`) : "—"}
+                {price !== undefined ? formatMoney(price, currency) : "—"}
               </span>
               <span class="plan-price__period">/ mo</span>
             </div>
@@ -478,20 +510,14 @@
           <span>Status</span>
         </div>
         {#each invoices as inv (inv.id)}
-          <div class="invoice-row">
+          <button type="button" class="invoice-row invoice-row--clickable" onclick={() => openInvoice(inv.id)}>
             <span class="invoice-date">{formatDate(inv.created_at)}</span>
-            <span class="invoice-tier">
-              {#if inv.pdf_url}
-                <a href={inv.pdf_url} target="_blank" rel="noreferrer">{inv.invoice_number}</a>
-              {:else}
-                {inv.invoice_number}
-              {/if}
-            </span>
-            <span class="invoice-amount">{(inv.amount_minor / 100).toFixed(2)} {inv.currency}</span>
+            <span class="invoice-tier">{inv.invoice_number}</span>
+            <span class="invoice-amount">{formatMoney(inv.amount_minor, inv.currency)}</span>
             <span class="invoice-status invoice-status--{inv.status}">
               {inv.status}
             </span>
-          </div>
+          </button>
         {/each}
       </div>
     {/if}
@@ -519,6 +545,75 @@
     pendingCheckoutTier = null;
   }}
 />
+
+{#if invoiceModalLoading || invoiceModal}
+  <button
+    type="button"
+    class="modal-overlay"
+    aria-label="Close dialog"
+    onclick={closeInvoiceModal}
+  ></button>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
+    {#if invoiceModalLoading}
+      <p class="modal__text">Loading invoice…</p>
+    {:else if invoiceModal}
+      <p id="invoice-modal-title" class="modal__title">{invoiceModal.invoice_number}</p>
+      <div class="invoice-detail">
+        <div class="invoice-detail__row">
+          <span>Status</span>
+          <span class="invoice-detail__value">{invoiceModal.status}</span>
+        </div>
+        <div class="invoice-detail__row">
+          <span>Subtotal</span>
+          <span class="invoice-detail__value"
+            >{formatMoney(invoiceModal.subtotal_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        <div class="invoice-detail__row">
+          <span>Tax</span>
+          <span class="invoice-detail__value"
+            >{formatMoney(invoiceModal.tax_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        <div class="invoice-detail__row">
+          <span>Total</span>
+          <span class="invoice-detail__value"
+            >{formatMoney(invoiceModal.amount_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        <div class="invoice-detail__row">
+          <span>Paid</span>
+          <span class="invoice-detail__value"
+            >{formatMoney(invoiceModal.amount_paid_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        {#if invoiceModal.issued_at}
+          <div class="invoice-detail__row">
+            <span>Issued</span>
+            <span class="invoice-detail__value">{formatDate(invoiceModal.issued_at)}</span>
+          </div>
+        {/if}
+        {#if invoiceModal.paid_at}
+          <div class="invoice-detail__row">
+            <span>Paid at</span>
+            <span class="invoice-detail__value">{formatDate(invoiceModal.paid_at)}</span>
+          </div>
+        {/if}
+      </div>
+      <div class="modal__actions">
+        <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
+        <button
+          type="button"
+          class="btn-download"
+          onclick={downloadInvoicePdf}
+          disabled={invoicePdfLoading}
+        >
+          {invoicePdfLoading ? "Loading…" : "Download PDF"}
+        </button>
+      </div>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .billing-page {
@@ -988,13 +1083,21 @@
     transition: background 0.12s;
   }
 
+  .invoice-row--clickable {
+    width: 100%;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-sans);
+    cursor: pointer;
+    text-align: left;
+  }
+
   .invoice-row:last-child { border-bottom: none; }
   .invoice-row:hover { background: var(--surface-subtle); }
 
   .invoice-date { color: var(--text-secondary); }
   .invoice-tier { color: var(--text-primary); font-weight: 500; }
-  .invoice-tier a { color: inherit; text-decoration: none; }
-  .invoice-tier a:hover { text-decoration: underline; color: var(--brand); }
   .invoice-amount { font-family: var(--font-mono); color: var(--text-primary); font-weight: 600; }
 
   .invoice-status {
@@ -1078,6 +1181,87 @@
   }
 
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Invoice modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    border: none;
+    z-index: var(--z-modal, 1000);
+    cursor: default;
+  }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    max-width: 360px;
+    width: calc(100% - 2rem);
+    height: fit-content;
+    box-shadow: var(--shadow-xl);
+    z-index: calc(var(--z-modal, 1000) + 1);
+  }
+
+  .modal__title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 1rem;
+  }
+
+  .modal__text {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  .modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .invoice-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .invoice-detail__row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .invoice-detail__value {
+    color: var(--text-primary);
+    font-weight: 600;
+    text-transform: capitalize;
+  }
+
+  .btn-download {
+    padding: 5px 14px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: background 0.15s;
+  }
+
+  .btn-download:hover:not(:disabled) { background: var(--brand-hover); }
+  .btn-download:disabled { opacity: 0.6; cursor: not-allowed; }
 
   @media (max-width: 640px) {
     .plans-grid { grid-template-columns: 1fr 1fr; }
