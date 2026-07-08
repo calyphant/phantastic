@@ -177,6 +177,28 @@ export class BillingApi {
     );
   }
 
+  listInvoices(params: BillingPaginationParams = {}, token?: string | null, signal?: AbortSignal) {
+    return this.authed<BillingInvoice[]>(`/invoices${query(params)}`, "GET", token, signal);
+  }
+
+  getInvoice(invoiceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<BillingInvoice>(
+      `/invoices/${encodeURIComponent(invoiceId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  getInvoicePdf(invoiceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<BillingInvoicePdfResponse>(
+      `/invoices/${encodeURIComponent(invoiceId)}/pdf`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
   listWorkspaceInvoices(
     workspaceId: string,
     params: BillingPaginationParams = {},

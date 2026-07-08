@@ -2,17 +2,31 @@ import type { ApiClient } from "../client";
 import type {
   ApiResult,
   NotificationArchiveResponse,
+  NotificationEmptyTrashResponse,
   NotificationHardDeleteResponse,
   NotificationListParams,
+  NotificationMarkAllReadParams,
+  NotificationMarkAllReadResponse,
   NotificationPinRequest,
   NotificationPinResponse,
   NotificationReadResponse,
   NotificationRestoreResponse,
   NotificationUnreadCountResponse,
+  NotificationUnreadResponse,
   PlatformNotification,
 } from "../types";
 
 const NOTIFICATIONS_BASE = "/notifications";
+
+export function notificationTotalCount(meta: ApiResult<unknown>["meta"]): number | null {
+  const value = meta.headers.get("X-Total-Count");
+  return value === null ? null : Number(value);
+}
+
+export function notificationHasMore(meta: ApiResult<unknown>["meta"]): boolean | null {
+  const value = meta.headers.get("X-Has-More");
+  return value === null ? null : value === "true";
+}
 
 export class NotificationsApi {
   constructor(private readonly client: ApiClient) {}
@@ -32,6 +46,22 @@ export class NotificationsApi {
     return this.authed<NotificationUnreadCountResponse>("/unread-count", "GET", token, signal);
   }
 
+  markAllRead(
+    params: NotificationMarkAllReadParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationMarkAllReadResponse>> {
+    const search = new URLSearchParams();
+    if (params.workspace_id !== undefined) search.set("workspace_id", params.workspace_id);
+    const suffix = search.toString();
+    return this.authed<NotificationMarkAllReadResponse>(
+      `/read-all${suffix ? `?${suffix}` : ""}`,
+      "PATCH",
+      token,
+      signal
+    );
+  }
+
   markRead(
     notificationId: string,
     token?: string | null,
@@ -39,6 +69,19 @@ export class NotificationsApi {
   ): Promise<ApiResult<NotificationReadResponse>> {
     return this.authed<NotificationReadResponse>(
       `/${encodeURIComponent(notificationId)}/read`,
+      "PATCH",
+      token,
+      signal
+    );
+  }
+
+  markUnread(
+    notificationId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationUnreadResponse>> {
+    return this.authed<NotificationUnreadResponse>(
+      `/${encodeURIComponent(notificationId)}/unread`,
       "PATCH",
       token,
       signal
@@ -110,6 +153,13 @@ export class NotificationsApi {
     );
   }
 
+  emptyTrash(
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationEmptyTrashResponse>> {
+    return this.authed<NotificationEmptyTrashResponse>("/trash", "DELETE", token, signal);
+  }
+
   private authed<T>(
     path: string,
     method: "GET" | "PATCH" | "DELETE",
@@ -135,6 +185,8 @@ function query(params: NotificationListParams): string {
   if (params.include_deleted !== undefined) {
     search.set("include_deleted", String(params.include_deleted));
   }
+  if (params.workspace_id !== undefined) search.set("workspace_id", params.workspace_id);
+  if (params.kind !== undefined) search.set("kind", params.kind);
   if (params.limit !== undefined) search.set("limit", String(params.limit));
   if (params.offset !== undefined) search.set("offset", String(params.offset));
   const value = search.toString();

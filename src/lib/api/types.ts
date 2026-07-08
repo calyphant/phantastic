@@ -506,7 +506,6 @@ export interface UserProfile {
   full_name: string | null;
   avatar_url: string | null;
   avatar: UserAvatar | null;
-  tier: string;
   is_verified: boolean;
   created_at: string;
 }
@@ -2792,8 +2791,22 @@ export interface NotificationErrorEnvelope {
 export interface NotificationListParams {
   unread_only?: boolean;
   include_deleted?: boolean;
+  workspace_id?: string;
+  kind?: NotificationKind;
   limit?: number;
   offset?: number;
+}
+
+export interface NotificationMarkAllReadParams {
+  workspace_id?: string;
+}
+
+export interface NotificationMarkAllReadResponse {
+  updated: number;
+}
+
+export interface NotificationEmptyTrashResponse {
+  purged: number;
 }
 
 export type NotificationKind =
@@ -2854,6 +2867,10 @@ export interface NotificationUnreadCountResponse {
 
 export interface NotificationReadResponse {
   read: true;
+}
+
+export interface NotificationUnreadResponse {
+  read: false;
 }
 
 export interface NotificationPinRequest {
@@ -3381,7 +3398,6 @@ export type AdminDiagnosticCheckId =
 
 export interface AdminUserListParams {
   search?: string;
-  tier?: AdminTier;
   is_active?: boolean;
   limit?: number;
   offset?: number;
@@ -3391,7 +3407,6 @@ export interface AdminUserSummary {
   id: string;
   email: string;
   full_name: string;
-  tier: AdminTier;
   is_active: boolean;
   is_verified: boolean;
   is_superadmin: boolean;
@@ -3405,16 +3420,18 @@ export interface AdminUsersResponse {
   offset: number;
 }
 
-export interface AdminUser extends AdminUserSummary {
-  preferences: Record<string, unknown>;
+export interface AdminUserWorkspaceMembership {
+  workspace_id: string;
+  name: string;
+  role: string;
+  billing_tier: AdminTier;
 }
 
-export interface AdminTierUpdateRequest {
-  tier: AdminTier;
+export interface AdminUser extends AdminUserSummary {
+  preferences: Record<string, unknown>;
+  workspace_memberships: AdminUserWorkspaceMembership[];
 }
-export interface AdminTierUpdateResponse {
-  tier: AdminTier;
-}
+
 export interface AdminToggleBanRequest {
   ban: boolean;
 }
@@ -3456,7 +3473,6 @@ export interface AdminExportUserProfile {
   id: string;
   email: string;
   full_name: string;
-  tier: AdminTier;
   created_at: string;
   is_verified: boolean;
 }
@@ -3695,8 +3711,8 @@ export interface AdminAuditResponse {
   logs: AdminAuditLog[];
 }
 export interface AdminStatsResponse {
-  users: { total: number; new_last_30_days: number; by_tier: Record<AdminTier, number> };
-  workspaces: number;
+  users: { total: number; new_last_30_days: number };
+  workspaces: { total: number; by_tier: Record<AdminTier, number> };
   connections: number;
   backups: number;
   migrations_applied: number;
@@ -3782,21 +3798,6 @@ export interface AdminBulkBanResponse {
   banned: string[];
   errors: AdminBulkError[];
 }
-export interface AdminBulkTierRequest {
-  user_ids: string[];
-  tier: AdminTier;
-}
-export interface AdminBulkTierChange {
-  user_id: string;
-  old_tier: AdminTier;
-  new_tier: AdminTier;
-}
-export interface AdminBulkTierResponse {
-  changed_count: number;
-  changed: AdminBulkTierChange[];
-  errors: AdminBulkError[];
-}
-
 export interface AdminSystemSetting {
   key: string;
   value: string;

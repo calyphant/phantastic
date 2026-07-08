@@ -12,7 +12,6 @@ declare global {
         id: string;
         email: string;
         full_name: string | null;
-        tier: string;
         is_superadmin: boolean;
       } | null;
     }

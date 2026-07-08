@@ -10,8 +10,6 @@ import type {
   AdminAuditResponse,
   AdminBulkBanRequest,
   AdminBulkBanResponse,
-  AdminBulkTierRequest,
-  AdminBulkTierResponse,
   AdminConnection,
   AdminDeleteConnectionRequest,
   AdminDeleteConnectionResponse,
@@ -57,8 +55,6 @@ import type {
   AdminTempUserCreateRequest,
   AdminTempUserCreateResponse,
   AdminTempUsersResponse,
-  AdminTierUpdateRequest,
-  AdminTierUpdateResponse,
   AdminToggleBanRequest,
   AdminToggleBanResponse,
   AdminTransferWorkspaceRequest,
@@ -91,21 +87,6 @@ export class AdminApi {
       "GET",
       token,
       signal
-    );
-  }
-
-  updateUserTier(
-    targetUserId: string,
-    body: AdminTierUpdateRequest,
-    token?: string | null,
-    signal?: AbortSignal
-  ) {
-    return this.authed<AdminTierUpdateResponse>(
-      `/users/${encodeURIComponent(targetUserId)}/tier`,
-      "PATCH",
-      token,
-      signal,
-      body
     );
   }
 
@@ -535,10 +516,6 @@ export class AdminApi {
 
   bulkBanUsers(body: AdminBulkBanRequest, token?: string | null, signal?: AbortSignal) {
     return this.authed<AdminBulkBanResponse>("/users/bulk/ban", "POST", token, signal, body);
-  }
-
-  bulkUpdateUserTier(body: AdminBulkTierRequest, token?: string | null, signal?: AbortSignal) {
-    return this.authed<AdminBulkTierResponse>("/users/bulk/tier", "POST", token, signal, body);
   }
 
   getSystemSetting(key: string, token?: string | null, signal?: AbortSignal) {

@@ -25,7 +25,6 @@ function userFromClaims(claims: ReturnType<typeof decodeJwtClaims>) {
     id: claims.sub,
     email: claims.email ?? "",
     full_name: null,
-    tier: claims.tier ?? "explorer",
     is_superadmin: claims.is_superadmin ?? false,
   };
 }
