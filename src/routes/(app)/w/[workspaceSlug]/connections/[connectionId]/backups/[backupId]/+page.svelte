@@ -16,7 +16,6 @@
   const connId = $derived($page.data?.connectionId as string);
   const slug = $derived($page.data?.workspaceSlug as string);
   const backupId = $derived(($page.params as Record<string, string>).backupId);
-  const user = $derived($page.data?.user);
 
   // ── State ──
   let backup = $state<BackupRecord | null>(null);
@@ -50,7 +49,7 @@
 
   // ── Tier check ──
   const isBuilderPlus = $derived(
-    ["builder", "team", "mega_team", "enterprise"].includes(user?.tier ?? "")
+    ["builder", "team", "mega_team", "enterprise"].includes($page.data?.workspace?.billing_tier ?? "")
   );
 
 

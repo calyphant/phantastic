@@ -8,7 +8,7 @@
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { clearAuthTokens, readAccessToken } from "$lib/utils/auth-cookies";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
   import { wasSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
 
@@ -34,6 +34,11 @@
   const currentPath = $derived($page.url.pathname);
 
   const slug = $derived($page.params.workspaceSlug);
+
+  async function handleLogout() {
+    clearAuthTokens();
+    goto("/login");
+  }
 
   function isActive(href: string) {
     return currentPath === href || currentPath.startsWith(href + "/");
@@ -294,10 +299,27 @@
           </div>
           <div class="ws-identity__info">
             <p class="ws-identity__name" style="font-size: 0.75rem;">{user.full_name ?? "User"}</p>
-            <p class="ws-identity__tier" style="font-size: 0.55rem; text-transform: none;">
-              {user.email ?? ""}
-            </p>
+            {#if workspace?.role}
+              <p class="ws-identity__tier">{workspace.role}</p>
+            {/if}
           </div>
+          <button
+            type="button"
+            class="ws-logout-btn"
+            onclick={handleLogout}
+            data-tooltip="Sign out"
+            aria-label="Sign out"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path
+                d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
         </div>
       {/if}
     </div>
@@ -466,6 +488,27 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     margin: 0;
+  }
+
+  .ws-logout-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    padding: 4px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .ws-logout-btn:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
   }
 
   .ws-nav {

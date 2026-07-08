@@ -15,7 +15,6 @@
   const conn   = $derived($page.data?.connection as Connection | undefined);
   const connId = $derived($page.data?.connectionId as string);
   const slug   = $derived($page.data?.workspaceSlug as string);
-  const user   = $derived($page.data?.user);
 
   // ── State ──
   let backups        = $state<BackupRecord[]>([]);
@@ -196,7 +195,7 @@
 
   // Tier check — backups are Builder+
   const isBuilderPlus = $derived(
-    ["builder", "team", "mega_team", "enterprise"].includes(user?.tier ?? "")
+    ["builder", "team", "mega_team", "enterprise"].includes($page.data?.workspace?.billing_tier ?? "")
   );
 
   onMount(loadBackups);

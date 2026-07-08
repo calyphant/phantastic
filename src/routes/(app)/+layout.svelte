@@ -24,7 +24,6 @@
         id: string;
         email: string;
         full_name: string | null;
-        tier: string;
         is_superadmin: boolean;
       };
     };
@@ -107,13 +106,6 @@
       .join("")
       .toUpperCase();
   });
-
-  const tierColors: Record<string, string> = {
-    explorer: "#6b7280",
-    team: "#4f7cff",
-    business: "#a855f7",
-    enterprise: "#f59e0b",
-  };
 
   async function handleLogout() {
     clearAuthTokens();
@@ -236,13 +228,13 @@
         <ThemeToggle size="sm" />
       </div>
       <div class="user-card" data-user-id={data.user.id}>
-        <div class="user-avatar" style="background: {tierColors[data.user.tier] ?? '#6b7280'}">
+        <div class="user-avatar">
           {initials()}
         </div>
         <div class="user-info">
           <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
           <div class="user-meta">
-            <span class="tier-pill tier-pill--{data.user.tier}">{data.user.tier}</span>
+            <span class="user-email">{data.user.email}</span>
           </div>
         </div>
         <button
@@ -481,6 +473,7 @@
     font-size: 0.625rem;
     font-weight: 700;
     color: #fff;
+    background: #6b7280;
     flex-shrink: 0;
   }
 
@@ -506,35 +499,12 @@
     margin-top: 2px;
   }
 
-  .tier-pill {
-    font-size: 0.625rem;
-    font-weight: 600;
-    padding: 1px 5px;
-    border-radius: 999px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border: 1px solid;
-  }
-
-  .tier-pill--explorer {
-    background: var(--surface);
+  .user-email {
+    font-size: 0.6875rem;
     color: var(--text-muted);
-    border-color: var(--border);
-  }
-  .tier-pill--team {
-    background: var(--brand-subtle);
-    color: var(--brand);
-    border-color: var(--brand-border);
-  }
-  .tier-pill--business {
-    background: var(--pulse-subtle);
-    color: var(--pulse);
-    border-color: var(--pulse-border);
-  }
-  .tier-pill--enterprise {
-    background: var(--warning-subtle);
-    color: var(--warning);
-    border-color: var(--warning-border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .logout-btn {
@@ -689,8 +659,7 @@
   .sidebar--collapsed .logo-name,
   .sidebar--collapsed .nav-item__label,
   .sidebar--collapsed .nav-section-label,
-  .sidebar--collapsed .user-info,
-  .sidebar--collapsed .tier-pill {
+  .sidebar--collapsed .user-info {
     display: none;
   }
 

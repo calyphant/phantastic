@@ -5,7 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import type { WorkspaceMember, WorkspaceRole } from "$lib/api";
+  import type { TeamsWorkspaceMember, TeamsWorkspaceRole } from "$lib/api/types";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
   const api = createCalyphantApi({
@@ -23,15 +23,10 @@
     }))
   );
 
-  interface MemberWithUser extends WorkspaceMember {
-    email?: string;
-    full_name?: string | null;
-  }
-
-  let members = $state<MemberWithUser[]>([]);
+  let members = $state<TeamsWorkspaceMember[]>([]);
   let loading = $state(true);
   let inviteEmail = $state("");
-  let inviteRole = $state<WorkspaceRole>("editor");
+  let inviteRole = $state<TeamsWorkspaceRole>("editor");
   let inviting = $state(false);
   let inviteError = $state("");
   let showInviteForm = $state(false);
@@ -48,16 +43,16 @@
   const tierName = $derived(workspace?.billing_tier ?? "explorer");
   const isTeamTier = $derived(["team", "mega_team", "enterprise"].includes(tierName));
 
-  const roleOrder: WorkspaceRole[] = ["viewer", "editor", "admin", "owner"];
+  const roleOrder: TeamsWorkspaceRole[] = ["viewer", "editor", "admin", "owner"];
 
-  function canManage(targetRole: WorkspaceRole) {
-    return roleOrder.indexOf(myRole as WorkspaceRole) > roleOrder.indexOf(targetRole);
+  function canManage(targetRole: TeamsWorkspaceRole) {
+    return roleOrder.indexOf(myRole as TeamsWorkspaceRole) > roleOrder.indexOf(targetRole);
   }
 
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.teams.listMembers(workspace?.id);
+      const result = await api.iam.teams.listWorkspaceMembers(workspace?.id);
       if (result.ok) {
         members = result.data.members ?? [];
       } else {
@@ -80,7 +75,7 @@
 
     inviting = true;
     try {
-      const result = await api.iam.teams.invite(workspace?.id, {
+      const result = await api.iam.teams.inviteWorkspaceMember(workspace?.id, {
         email: inviteEmail.trim(),
         role: inviteRole,
       });
@@ -91,7 +86,8 @@
         showInviteForm = false;
         await load();
       } else {
-        inviteError = result.error.error ?? "Couldn't send the invite. Try again.";
+        const cls = api.iam.teams.classifyInviteWorkspaceMemberFailure(result);
+        inviteError = inviteFailureMessage(cls);
       }
     } catch {
       inviteError = "Network error. Check your connection.";
@@ -100,15 +96,27 @@
     }
   }
 
-  async function changeRole(userId: string, newRole: WorkspaceRole) {
+  function inviteFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      admin_role_required: "Only admins and owners can invite members.",
+      invite_role_hierarchy_violation: "You can't invite someone with a role equal to or higher than yours.",
+      workspace_member_limit_reached: "This workspace has reached its member limit.",
+      invite_rate_limited: "Too many invites sent recently. Try again shortly.",
+      invite_rate_limit_unavailable: "Invites are temporarily unavailable. Try again shortly.",
+    };
+    return messages[cls] ?? "Couldn't send the invite. Try again.";
+  }
+
+  async function changeRole(userId: string, newRole: TeamsWorkspaceRole) {
     updatingRole = userId;
     try {
-      const result = await api.iam.teams.updateMemberRole(workspace?.id, userId, newRole);
+      const result = await api.iam.teams.updateWorkspaceMemberRole(workspace?.id, userId, { role: newRole });
       if (result.ok) {
         members = members.map((m) => (m.user_id === userId ? { ...m, role: newRole } : m));
         toast.success("Role updated");
       } else {
-        toast.error("Couldn't update role", result.error.error ?? "Please try again.");
+        const cls = api.iam.teams.classifyUpdateWorkspaceMemberRoleFailure(result);
+        toast.error("Couldn't update role", roleChangeFailureMessage(cls));
       }
     } catch {
       toast.error("Network error");
@@ -117,22 +125,42 @@
     }
   }
 
+  function roleChangeFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      admin_role_required: "Only admins and owners can change roles.",
+      target_role_not_manageable: "You can't manage a member with an equal or higher role.",
+      assigned_role_not_allowed: "You can't assign a role equal to or higher than your own.",
+      member_not_found: "That member no longer exists.",
+    };
+    return messages[cls] ?? "Please try again.";
+  }
+
   async function removeMember(userId: string) {
     removing = userId;
     try {
-      const result = await api.iam.teams.removeMember(workspace?.id, userId);
+      const result = await api.iam.teams.removeWorkspaceMember(workspace?.id, userId);
       if (result.ok) {
         members = members.filter((m) => m.user_id !== userId);
         confirmRemove = null;
         toast.success("Member removed");
       } else {
-        toast.error("Couldn't remove member", result.error.error ?? "Please try again.");
+        const cls = api.iam.teams.classifyRemoveWorkspaceMemberFailure(result);
+        toast.error("Couldn't remove member", removeFailureMessage(cls));
       }
     } catch {
       toast.error("Network error");
     } finally {
       removing = null;
     }
+  }
+
+  function removeFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      admin_role_required: "Only admins and owners can remove members.",
+      target_role_not_removable: "You can't remove a member with an equal or higher role.",
+      member_not_found: "That member no longer exists.",
+    };
+    return messages[cls] ?? "Please try again.";
   }
 
   function roleColor(role: string) {
@@ -148,7 +176,7 @@
     return new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric" });
   }
 
-  const availableRoles: { value: WorkspaceRole; label: string; desc: string }[] = [
+  const availableRoles: { value: TeamsWorkspaceRole; label: string; desc: string }[] = [
     { value: "viewer", label: "Viewer", desc: "Read-only access" },
     { value: "editor", label: "Editor", desc: "Edit data and run queries" },
     { value: "admin", label: "Admin", desc: "Full access except billing and workspace deletion" },
@@ -306,13 +334,12 @@
         {#each members as member (member.user_id)}
           <div class="member-row">
             <div class="member-avatar" style="background: hsl({Math.abs(member.user_id.charCodeAt(0) * 137) % 360}, 55%, 50%)">
-              {(member.email ?? member.user_id)[0].toUpperCase()}
+              {member.user_id[0].toUpperCase()}
             </div>
 
             <div class="member-info">
-              <p class="member-name">{member.full_name ?? member.email ?? member.user_id}</p>
+              <p class="member-name mono">{member.user_id}</p>
               <p class="member-meta">
-                {#if member.email}<span>{member.email}</span><span class="dot">·</span>{/if}
                 <span>Joined {relTime(member.joined_at)}</span>
                 {#if member.user_id === currentUser?.id}
                   <span class="dot">·</span>
@@ -328,7 +355,7 @@
                     class="role-select"
                     value={member.role}
                     disabled={updatingRole === member.user_id}
-                    onchange={(e) => changeRole(member.user_id, (e.target as HTMLSelectElement).value as WorkspaceRole)}
+                    onchange={(e) => changeRole(member.user_id, (e.target as HTMLSelectElement).value as TeamsWorkspaceRole)}
                   >
                     {#each availableRoles as r (r.value)}
                       <option value={r.value}>{r.label}</option>
@@ -699,6 +726,11 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .member-name.mono {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
   }
 
   .member-meta {

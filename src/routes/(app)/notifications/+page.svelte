@@ -3,6 +3,7 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi, type NotificationKind, type PlatformNotification } from "$lib/api";
+  import { notificationHasMore } from "$lib/api/platform/notifications";
   import { toast } from "$lib/stores/toast.svelte";
   import { notificationsStore } from "$lib/stores/notifications.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
@@ -28,6 +29,7 @@
   let hasMore = $state(true);
   let undoStack = $state<{ id: string; item: PlatformNotification }[]>([]);
   let confirmHardDelete = $state<PlatformNotification | null>(null);
+  let confirmEmptyTrash = $state(false);
 
   const pinned = $derived(tab === "archive" ? [] : notifications.filter((n) => n.is_pinned));
   const unpinned = $derived(tab === "archive" ? notifications : notifications.filter((n) => !n.is_pinned));
@@ -54,7 +56,7 @@
       );
       notifications = reset ? page : [...notifications, ...page];
       offset = (reset ? 0 : offset) + page.length;
-      hasMore = page.length === PAGE_SIZE;
+      hasMore = notificationHasMore(result.meta) ?? page.length === PAGE_SIZE;
     } catch {
       error = "Could not load notifications. Give it a retry.";
     } finally {
@@ -89,6 +91,20 @@
     if (n.action_url) {
       goto(n.action_url);
     }
+  }
+
+  async function markUnread(id: string) {
+    const n = notifications.find((x) => x.id === id);
+    if (!n || !n.read) return;
+    const previous = notifications;
+    notifications = notifications.map((x) => (x.id === id ? { ...x, read: false } : x));
+    const result = await api.platform.notifications.markUnread(id);
+    if (!result.ok) {
+      notifications = previous;
+      toast.error("Couldn't mark as unread", result.error.error ?? "Please try again.");
+      return;
+    }
+    notificationsStore.refresh();
   }
 
   async function togglePin(id: string) {
@@ -178,14 +194,32 @@
     if (!unread.length) return;
     const previous = notifications;
     notifications = notifications.map((n) => ({ ...n, read: true }));
-    const results = await Promise.all(unread.map((n) => api.platform.notifications.markRead(n.id)));
-    const failed = results.find((r) => !r.ok);
-    if (failed && !failed.ok) {
+    const result = await api.platform.notifications.markAllRead();
+    if (!result.ok) {
       notifications = previous;
-      toast.error("Couldn't mark all as read", failed.error.error ?? "Please try again.");
+      toast.error("Couldn't mark all as read", result.error.error ?? "Please try again.");
       return;
     }
     notificationsStore.refresh();
+  }
+
+  function requestEmptyTrash() {
+    confirmEmptyTrash = true;
+  }
+
+  async function confirmEmptyTrashAction() {
+    confirmEmptyTrash = false;
+    const previous = notifications;
+    notifications = [];
+    const result = await api.platform.notifications.emptyTrash();
+    if (!result.ok) {
+      notifications = previous;
+      toast.error("Couldn't empty trash", result.error.error ?? "Please try again.");
+      return;
+    }
+    toast.success(
+      result.data.purged > 0 ? `${result.data.purged} notification(s) permanently deleted` : "Trash was already empty"
+    );
   }
 
   function relativeTime(iso: string): string {
@@ -305,6 +339,9 @@
       {#if tab !== "archive" && notificationsStore.unreadCount > 0}
         <button type="button" class="btn-ghost-sm" onclick={markAllRead}> Mark all read </button>
       {/if}
+      {#if tab === "archive" && notifications.length > 0}
+        <button type="button" class="btn-ghost-sm" onclick={requestEmptyTrash}> Empty trash </button>
+      {/if}
     </div>
   </div>
 
@@ -416,6 +453,19 @@
                     /></svg
                   >
                 </button>
+                {#if n.read}
+                  <button
+                    type="button"
+                    class="notif-action-btn"
+                    onclick={() => markUnread(n.id)}
+                    title="Mark unread"
+                    aria-label="Mark notification as unread"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
+                      ><circle cx="7" cy="7" r="3" fill="currentColor" /></svg
+                    >
+                  </button>
+                {/if}
                 <button
                   type="button"
                   class="notif-action-btn"
@@ -517,6 +567,19 @@
                       /></svg
                     >
                   </button>
+                  {#if n.read}
+                    <button
+                      type="button"
+                      class="notif-action-btn"
+                      onclick={() => markUnread(n.id)}
+                      title="Mark unread"
+                      aria-label="Mark notification as unread"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
+                        ><circle cx="7" cy="7" r="3" fill="currentColor" /></svg
+                      >
+                    </button>
+                  {/if}
                   <button
                     type="button"
                     class="notif-action-btn"
@@ -581,6 +644,30 @@
         </button>
         <button type="button" class="btn-danger-sm" onclick={confirmHardDeleteAction}>
           Delete permanently
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Empty trash confirmation -->
+  {#if confirmEmptyTrash}
+    <button
+      type="button"
+      class="modal-overlay"
+      aria-label="Close dialog"
+      onclick={() => (confirmEmptyTrash = false)}
+    ></button>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-trash-title">
+      <p id="confirm-trash-title" class="modal__title">Empty trash?</p>
+      <p class="modal__text">
+        Every archived notification will be permanently deleted. This cannot be undone.
+      </p>
+      <div class="modal__actions">
+        <button type="button" class="btn-outline-sm" onclick={() => (confirmEmptyTrash = false)}>
+          Cancel
+        </button>
+        <button type="button" class="btn-danger-sm" onclick={confirmEmptyTrashAction}>
+          Empty trash
         </button>
       </div>
     </div>

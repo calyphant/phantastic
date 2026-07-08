@@ -104,7 +104,7 @@
   // ── Derived ───────────────────────────────────────────────────────────────
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const tierTimeoutSeconds = $derived(() => {
-    const tier = ($page.data?.user?.tier ?? "explorer") as string;
+    const tier = ($page.data?.workspace?.billing_tier ?? "explorer") as string;
     const map: Record<string, number> = {
       explorer: 60,
       builder: 180,

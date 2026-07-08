@@ -5,7 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import type { ShareLink } from "$lib/api";
+  import type { TeamsWorkspaceShareLink } from "$lib/api/types";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
   const api = createCalyphantApi({
@@ -27,7 +27,7 @@
   const myRole = $derived(workspace?.role ?? "viewer");
   const canManage = $derived(["owner", "admin"].includes(myRole));
 
-  let links = $state<ShareLink[]>([]);
+  let links = $state<TeamsWorkspaceShareLink[]>([]);
   let loading = $state(true);
   let creating = $state(false);
   let revoking = $state<string | null>(null);
@@ -69,11 +69,12 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.teams.listShareLinks(workspace?.id);
+      const result = await api.iam.teams.listWorkspaceShareLinks(workspace?.id);
       if (result.ok) {
         links = result.data.share_links ?? [];
       } else {
-        toast.error("Couldn't load share links", result.error.error ?? "Please try again.");
+        const cls = api.iam.teams.classifyListWorkspaceShareLinksFailure(result);
+        toast.error("Couldn't load share links", shareLinkFailureMessage(cls));
       }
     } catch {
       toast.error("Couldn't load share links");
@@ -91,13 +92,14 @@
 
     creating = true;
     try {
-      const result = await api.iam.teams.createShareLink(workspace?.id, {
+      const result = await api.iam.teams.createWorkspaceShareLink(workspace?.id, {
         label: label.trim(),
         expires_in_days: expiryToDays(expiry),
         max_uses: maxUsesToNum(maxUses),
       });
       if (!result.ok) {
-        toast.error("Couldn't create share link", result.error.error ?? "Try again.");
+        const cls = api.iam.teams.classifyCreateWorkspaceShareLinkFailure(result);
+        toast.error("Couldn't create share link", shareLinkFailureMessage(cls));
         return;
       }
       toast.success("Share link created", "Ready to send.");
@@ -113,16 +115,26 @@
     }
   }
 
+  function shareLinkFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      admin_role_required: "Only admins and owners can manage share links.",
+      workspace_not_found: "This workspace no longer exists.",
+      share_link_not_found: "That link no longer exists.",
+    };
+    return messages[cls] ?? "Please try again.";
+  }
+
   async function revoke(token: string) {
     revoking = token;
     try {
-      const result = await api.iam.teams.revokeShareLink(workspace?.id, token);
+      const result = await api.iam.teams.revokeWorkspaceShareLink(workspace?.id, token);
       if (result.ok) {
         links = links.filter((l) => l.token !== token);
         confirmRevoke = null;
         toast.success("Link revoked", "Anyone using this link is now locked out.");
       } else {
-        toast.error("Couldn't revoke link", result.error.error ?? "Try again.");
+        const cls = api.iam.teams.classifyRevokeWorkspaceShareLinkFailure(result);
+        toast.error("Couldn't revoke link", shareLinkFailureMessage(cls));
       }
     } catch {
       toast.error("Network error");
@@ -160,7 +172,7 @@
     return new Date(iso) < new Date();
   }
 
-  function usagePercent(link: ShareLink): number | null {
+  function usagePercent(link: TeamsWorkspaceShareLink): number | null {
     if (!link.max_uses) return null;
     return Math.round((link.use_count / link.max_uses) * 100);
   }

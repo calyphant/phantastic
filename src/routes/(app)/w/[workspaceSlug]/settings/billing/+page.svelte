@@ -322,6 +322,7 @@
         </div>
       </div>
       <div class="current-plan-card__actions">
+        <a href="/w/{slug}/settings/billing/ai-credits" class="btn-limits-link">AI credits →</a>
         <a href="/w/{slug}/settings/billing/limits" class="btn-limits-link">View usage →</a>
         {#if currentStatus === "active" && !subscription?.cancel_at_period_end}
           <button class="btn-cancel-link" onclick={() => (showCancelConfirm = true)}>Cancel plan</button>

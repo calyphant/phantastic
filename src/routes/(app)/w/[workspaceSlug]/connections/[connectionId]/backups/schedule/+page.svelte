@@ -14,11 +14,11 @@
   const conn   = $derived($page.data?.connection as Connection | undefined);
   const connId = $derived($page.data?.connectionId as string);
   const slug   = $derived($page.data?.workspaceSlug as string);
-  const user   = $derived($page.data?.user);
+  const workspaceTier = $derived($page.data?.workspace?.billing_tier ?? "explorer");
 
   // ── Tier gate ──
   const isTeamPlus = $derived(
-    ["team", "mega_team", "enterprise"].includes(user?.tier ?? "")
+    ["team", "mega_team", "enterprise"].includes(workspaceTier)
   );
 
   // ── State ──
@@ -354,7 +354,7 @@
         </div>
         <h2 class="upgrade-wall__title">Scheduled backups are a Team feature</h2>
         <p class="upgrade-wall__desc">
-          You're on the <strong>{user?.tier ?? "explorer"}</strong> plan right now. Upgrade to Team or above to
+          You're on the <strong>{workspaceTier}</strong> plan right now. Upgrade to Team or above to
           set automatic backup schedules. Your data is important — let the system handle it for you.
         </p>
         <div class="upgrade-wall__actions">

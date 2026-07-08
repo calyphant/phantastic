@@ -62,7 +62,28 @@
     }
   }
 
-  function handleReturn(params: URLSearchParams) {
+  async function pollAiCredits(baselineTotal: number, workspaceId: string) {
+    pollDeadline = Date.now() + POLL_TIMEOUT_MS;
+    const check = async () => {
+      const before = Date.now();
+      const result = await api.platform.billing.getAiCredits(workspaceId);
+      if (result.ok && result.data.total_remaining > baselineTotal) {
+        phase = "confirmed";
+        stopPolling();
+        return;
+      }
+      if (before >= pollDeadline) {
+        phase = "pending";
+        stopPolling();
+      }
+    };
+    await check();
+    if (phase === "verifying") {
+      pollTimer = setInterval(check, POLL_INTERVAL_MS);
+    }
+  }
+
+  async function handleReturn(params: URLSearchParams) {
     const status = params.get("status");
     txRef = params.get("tx_ref");
     const pending = consumePendingCheckout(txRef);
@@ -77,9 +98,19 @@
 
     if (productType === "workspace_slot") {
       pollWorkspaceSlots();
+    } else if (productType === "ai_refill") {
+      const workspaceId = ($page.data?.workspace as { id?: string } | undefined)?.id;
+      if (!workspaceId) {
+        // Redirected somewhere outside the workspace context — fall back to
+        // single-signal confirmation; the AI credits page refetches on mount.
+        phase = "confirmed";
+        return;
+      }
+      const before = await api.platform.billing.getAiCredits(workspaceId);
+      pollAiCredits(before.ok ? before.data.total_remaining : 0, workspaceId);
     } else {
-      // Subscription / AI refill: a single confirmed redirect is enough signal;
-      // the underlying page re-fetches its own state (subscription/credits) on mount.
+      // Subscription: a single confirmed redirect is enough signal; the
+      // underlying page re-fetches its own state (subscription) on mount.
       phase = "confirmed";
     }
   }
@@ -134,6 +165,9 @@
         {#if productType === "workspace_slot"}
           <h2 class="modal-title">Slot added</h2>
           <p class="modal-sub">You now have room for another workspace.</p>
+        {:else if productType === "ai_refill"}
+          <h2 class="modal-title">Credits added</h2>
+          <p class="modal-sub">Your AI credit balance has been topped up.</p>
         {:else}
           <h2 class="modal-title">Payment successful</h2>
           <p class="modal-sub">Your purchase is confirmed.</p>
@@ -147,7 +181,11 @@
         </div>
         <h2 class="modal-title">Payment received</h2>
         <p class="modal-sub">
-          We're still finishing setup on our side — this can take a minute. Refresh this page shortly if it doesn't show up.
+          {#if productType === "ai_refill"}
+            We're still crediting your balance — this can take a minute. Refresh this page shortly if it doesn't show up.
+          {:else}
+            We're still finishing setup on our side — this can take a minute. Refresh this page shortly if it doesn't show up.
+          {/if}
         </p>
       {:else}
         <div class="modal-icon modal-icon--failed">

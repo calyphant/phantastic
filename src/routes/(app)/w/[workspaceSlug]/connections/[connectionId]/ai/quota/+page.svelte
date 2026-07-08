@@ -331,6 +331,13 @@
               </svg>
               Upgrade your plan
             </a>
+            <a href="/w/{slug}/settings/billing/ai-credits" class="upgrade-link">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M6 3.5v5M4 6h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              </svg>
+              Buy AI credits
+            </a>
           </div>
         </div>
 
@@ -881,6 +888,10 @@
     padding: 0.625rem 1.125rem;
     border-top: 1px solid var(--border);
     background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    align-items: flex-start;
   }
 
   .upgrade-link {

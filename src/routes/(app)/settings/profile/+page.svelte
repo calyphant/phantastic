@@ -114,21 +114,6 @@
     }
   }
 
-  const tierLabels: Record<string, string> = {
-    explorer: "Explorer",
-    builder: "Builder",
-    team: "Team",
-    mega_team: "Mega Team",
-    enterprise: "Enterprise",
-  };
-
-  const tierColors: Record<string, string> = {
-    explorer: "neutral",
-    builder: "success",
-    team: "brand",
-    mega_team: "pulse",
-    enterprise: "warning",
-  };
 </script>
 
 <svelte:head>
@@ -165,9 +150,6 @@
           <div class="avatar-meta">
             <p class="avatar-name">{fullName || user?.email?.split("@")[0] || "You"}</p>
             <p class="avatar-email">{user?.email ?? ""}</p>
-            <div class="tier-tag tier-tag--{tierColors[user?.tier ?? 'explorer']}">
-              {tierLabels[user?.tier ?? "explorer"]}
-            </div>
           </div>
         </div>
       </div>
@@ -473,45 +455,6 @@
     font-size: 0.8125rem;
     color: var(--text-muted);
     margin: 0;
-  }
-
-  .tier-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 7px;
-    border-radius: 999px;
-    font-size: 0.625rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    border: 1px solid;
-    width: fit-content;
-  }
-
-  .tier-tag--neutral {
-    background: var(--surface-subtle);
-    color: var(--text-muted);
-    border-color: var(--border);
-  }
-  .tier-tag--success {
-    background: var(--success-subtle);
-    color: var(--success);
-    border-color: var(--success-border);
-  }
-  .tier-tag--brand {
-    background: var(--brand-subtle);
-    color: var(--brand);
-    border-color: var(--brand-border);
-  }
-  .tier-tag--pulse {
-    background: var(--pulse-subtle);
-    color: var(--pulse);
-    border-color: var(--pulse-border);
-  }
-  .tier-tag--warning {
-    background: var(--warning-subtle);
-    color: var(--warning);
-    border-color: var(--warning-border);
   }
 
   /* Form */

@@ -13,6 +13,7 @@
     ApiFailure,
     BillingCardFields,
     BillingCheckoutResponse,
+    BillingInvoice,
     BillingWorkspaceSlotLedgerEntry,
   } from "$lib/api/types";
 
@@ -29,15 +30,20 @@
   let slotsRemaining = $state(0);
   let activeWorkspaces = $state(0);
   let ledger = $state<BillingWorkspaceSlotLedgerEntry[]>([]);
+  let invoices = $state<BillingInvoice[]>([]);
   const buySlotCooldown = createRateLimitCooldown();
   let cardModalOpen = $state(false);
+  let invoiceModal = $state<BillingInvoice | null>(null);
+  let invoiceModalLoading = $state(false);
+  let invoicePdfLoading = $state(false);
 
   async function load() {
     loading = true;
     try {
-      const [slotsResult, ledgerResult] = await Promise.all([
+      const [slotsResult, ledgerResult, invoicesResult] = await Promise.all([
         api.platform.billing.getWorkspaceSlots(),
         api.platform.billing.listWorkspaceSlotLedger(),
+        api.platform.billing.listInvoices(),
       ]);
       if (slotsResult.ok) {
         slotsTotal = slotsResult.data.workspace_slots_total;
@@ -45,11 +51,44 @@
         activeWorkspaces = slotsResult.data.active_owned_workspace_count;
       }
       if (ledgerResult.ok) ledger = ledgerResult.data;
+      if (invoicesResult.ok) invoices = invoicesResult.data;
     } catch {
       toast.error("Couldn't load workspace slots");
     } finally {
       loading = false;
     }
+  }
+
+  function formatAmount(minor: number, currency: string) {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100);
+  }
+
+  async function openInvoice(invoiceId: string) {
+    invoiceModalLoading = true;
+    invoiceModal = null;
+    const result = await api.platform.billing.getInvoice(invoiceId);
+    invoiceModalLoading = false;
+    if (!result.ok) {
+      toast.error("Couldn't load invoice", result.error.error ?? "Please try again.");
+      return;
+    }
+    invoiceModal = result.data;
+  }
+
+  function closeInvoiceModal() {
+    invoiceModal = null;
+  }
+
+  async function downloadInvoicePdf() {
+    if (!invoiceModal) return;
+    invoicePdfLoading = true;
+    const result = await api.platform.billing.getInvoicePdf(invoiceModal.id);
+    invoicePdfLoading = false;
+    if (!result.ok || !result.data.pdf_url) {
+      toast.error("PDF not available", "This invoice doesn't have a downloadable PDF yet.");
+      return;
+    }
+    window.open(result.data.pdf_url, "_blank", "noopener");
   }
 
   function buySlot() {
@@ -213,6 +252,47 @@
       <p class="ledger-note">Showing your most recent 100 entries.</p>
     {/if}
   </div>
+
+  <div class="section">
+    <p class="section-label">Invoices</p>
+    {#if loading}
+      <div class="ledger-table">
+        {#each { length: 2 } as _, i (i)}
+          <div class="ledger-skeleton">
+            <div class="skeleton" style="width: 140px; height: 11px; border-radius: 4px;"></div>
+            <div class="skeleton" style="width: 80px; height: 11px; border-radius: 4px;"></div>
+          </div>
+        {/each}
+      </div>
+    {:else if invoices.length === 0}
+      <div class="ledger-empty">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+          <rect x="4" y="4" width="18" height="18" rx="3" stroke="var(--border-strong)" stroke-width="1.3"/>
+          <path d="M8 9h10M8 13h7M8 17h4" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <p>No invoices yet.</p>
+      </div>
+    {:else}
+      <div class="ledger-table">
+        <div class="ledger-header">
+          <span>Date</span>
+          <span>Amount</span>
+          <span>Status</span>
+        </div>
+        {#each invoices as invoice (invoice.id)}
+          <button
+            type="button"
+            class="ledger-row ledger-row--invoice"
+            onclick={() => openInvoice(invoice.id)}
+          >
+            <span class="ledger-date">{formatDate(invoice.created_at)}</span>
+            <span class="ledger-reason">{formatAmount(invoice.amount_minor, invoice.currency)}</span>
+            <span class="ledger-reason">{invoice.status}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
 </div>
 
 <CardCheckoutModal
@@ -224,6 +304,75 @@
   onFailure={handleCheckoutFailure}
   onClose={() => (cardModalOpen = false)}
 />
+
+{#if invoiceModalLoading || invoiceModal}
+  <button
+    type="button"
+    class="modal-overlay"
+    aria-label="Close dialog"
+    onclick={closeInvoiceModal}
+  ></button>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
+    {#if invoiceModalLoading}
+      <p class="modal__text">Loading invoice…</p>
+    {:else if invoiceModal}
+      <p id="invoice-modal-title" class="modal__title">{invoiceModal.invoice_number}</p>
+      <div class="invoice-detail">
+        <div class="invoice-detail__row">
+          <span>Status</span>
+          <span class="invoice-detail__value">{invoiceModal.status}</span>
+        </div>
+        <div class="invoice-detail__row">
+          <span>Subtotal</span>
+          <span class="invoice-detail__value"
+            >{formatAmount(invoiceModal.subtotal_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        <div class="invoice-detail__row">
+          <span>Tax</span>
+          <span class="invoice-detail__value"
+            >{formatAmount(invoiceModal.tax_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        <div class="invoice-detail__row">
+          <span>Total</span>
+          <span class="invoice-detail__value"
+            >{formatAmount(invoiceModal.amount_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        <div class="invoice-detail__row">
+          <span>Paid</span>
+          <span class="invoice-detail__value"
+            >{formatAmount(invoiceModal.amount_paid_minor, invoiceModal.currency)}</span
+          >
+        </div>
+        {#if invoiceModal.issued_at}
+          <div class="invoice-detail__row">
+            <span>Issued</span>
+            <span class="invoice-detail__value">{formatDate(invoiceModal.issued_at)}</span>
+          </div>
+        {/if}
+        {#if invoiceModal.paid_at}
+          <div class="invoice-detail__row">
+            <span>Paid at</span>
+            <span class="invoice-detail__value">{formatDate(invoiceModal.paid_at)}</span>
+          </div>
+        {/if}
+      </div>
+      <div class="modal__actions">
+        <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
+        <button
+          type="button"
+          class="btn-buy"
+          onclick={downloadInvoicePdf}
+          disabled={invoicePdfLoading}
+        >
+          {invoicePdfLoading ? "Loading…" : "Download PDF"}
+        </button>
+      </div>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .slots-page {
@@ -384,6 +533,20 @@
   .ledger-row:last-child { border-bottom: none; }
   .ledger-row:hover { background: var(--surface-subtle); }
 
+  .ledger-row--invoice {
+    width: 100%;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-sans);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .ledger-row--invoice:last-child { border-bottom: none; }
+  .ledger-row--invoice:hover:not(:disabled) { background: var(--surface-subtle); }
+  .ledger-row--invoice:disabled { cursor: default; opacity: 0.7; }
+
   .ledger-date { color: var(--text-secondary); }
 
   .ledger-delta {
@@ -434,8 +597,94 @@
 
   @media (max-width: 560px) {
     .summary-grid, .summary-skeleton { grid-template-columns: 1fr; }
-    .ledger-header, .ledger-row { grid-template-columns: 1fr 0.5fr; }
+    .ledger-header, .ledger-row, .ledger-row--invoice { grid-template-columns: 1fr 0.5fr; }
     .ledger-header > span:nth-child(3),
-    .ledger-row > span:nth-child(3) { display: none; }
+    .ledger-row > span:nth-child(3),
+    .ledger-row--invoice > span:nth-child(3) { display: none; }
+  }
+
+  /* Invoice modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    border: none;
+    z-index: var(--z-modal, 1000);
+    cursor: default;
+  }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    max-width: 360px;
+    width: calc(100% - 2rem);
+    height: fit-content;
+    box-shadow: var(--shadow-xl);
+    z-index: calc(var(--z-modal, 1000) + 1);
+  }
+
+  .modal__title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 1rem;
+  }
+
+  .modal__text {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  .modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .invoice-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .invoice-detail__row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .invoice-detail__value {
+    color: var(--text-primary);
+    font-weight: 600;
+    text-transform: capitalize;
+  }
+
+  .btn-outline-sm {
+    padding: 5px 14px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition:
+      border-color 0.15s,
+      color 0.15s;
+  }
+
+  .btn-outline-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
   }
 </style>
