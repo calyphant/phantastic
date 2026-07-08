@@ -69,7 +69,7 @@ These codes may appear on any route in this domain.
 
 | Code | HTTP | Routes | When |
 | --- | --- | --- | --- |
-| `HTTP_ERROR` | 404 | `PATCH /{id}/read`, `PATCH /{id}/pin`, `DELETE /{id}`, `PATCH /{id}/restore`, `DELETE /{id}/hard` | Notification not found, not owned by caller, or not in the expected lifecycle state. |
+| `HTTP_ERROR` | 404 | `PATCH /{id}/read`, `PATCH /{id}/unread`, `PATCH /{id}/pin`, `DELETE /{id}`, `PATCH /{id}/restore`, `DELETE /{id}/hard` | Notification not found, not owned by caller, or not in the expected lifecycle state. |
 
 ---
 
@@ -93,12 +93,21 @@ Query parameters:
 | --- | --- | --- | --- | --- | --- |
 | `unread_only` | boolean | No | `false` | — | Filter to unread notifications only |
 | `include_deleted` | boolean | No | `false` | — | Include soft-deleted (archived) notifications |
+| `workspace_id` | UUID | No | — | — | Scope results to a single workspace. Omit for the full cross-workspace inbox. |
+| `kind` | string | No | — | Must be a valid `NotificationKind` (see Event Matrix) | Scope results to a single event type. Invalid values return 422. |
 | `limit` | integer | No | `50` | `1–200` | Page size. Values outside range return 422. |
 | `offset` | integer | No | `0` | `>= 0` | Pagination offset |
 
 ### Response
 
 Status: `200`
+
+Headers:
+
+| Header | Type | Notes |
+| --- | --- | --- |
+| `X-Total-Count` | integer | Total rows matching the applied filters (ignores `limit`/`offset`). |
+| `X-Has-More` | `"true"` \| `"false"` | Whether another page exists past `offset + limit`. |
 
 ```json
 [
@@ -133,14 +142,15 @@ Status: `200`
 - Filters by `user_id` from the authenticated token.
 - Default query excludes soft-deleted notifications (`deleted_at IS NULL`).
 - Ordering: `is_pinned DESC`, `created_at DESC`.
-- Backed by composite index for consistent sub-10ms performance.
+- Backed by composite index for consistent sub-10ms performance. `workspace_id`/`kind` filters add a plain (non-composite) index lookup on top.
+- `X-Total-Count`/`X-Has-More` are computed from a second `COUNT(*)` query using the same filters (minus `limit`/`offset`).
 
 ### Frontend behavior
 
 - Use `kind` to select icon, color, and category grouping.
 - Use `action_url` for click-through navigation. If null, the notification is informational only.
 - Poll `GET /unread-count` for badge updates, or subscribe to WebSocket toasts for real-time.
-- Implement infinite scroll using `offset` increments of `limit`.
+- Implement infinite scroll using `offset` increments of `limit`; use `X-Has-More` to know when to stop paging, and `X-Total-Count` for "N notifications" copy.
 
 ### Status Codes
 
@@ -148,7 +158,59 @@ Status: `200`
 | --- | --- |
 | `200` | Success. Returns array (may be empty). |
 | `401` | Missing or invalid token. |
-| `422` | Query parameter validation failure (e.g., `limit` > 200). `code: "VALIDATION_ERROR"` with per-field `detail` array. |
+| `422` | Query parameter validation failure (e.g., `limit` > 200, unknown `kind`). `code: "VALIDATION_ERROR"` with per-field `detail` array. |
+
+---
+
+## PATCH /read-all
+
+Mark all of the authenticated user's unread, non-archived notifications as read.
+
+### Frontend intent
+
+Powers the bell icon's "Mark all as read" action.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `workspace_id` | UUID | No | — | Scope the bulk action to one workspace. Omit to mark every unread notification across all workspaces. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "updated": 12
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `updated` | integer | Number of rows transitioned from unread to read. `0` if there was nothing to update — not an error. |
+
+### Backend behavior
+
+- Single bulk `UPDATE` where `user_id` matches, `read=false`, and `deleted_at IS NULL` (archived items are not touched — the archive view is separate).
+- Idempotent — calling twice in a row returns `updated: 0` the second time.
+
+### Frontend behavior
+
+- Optimistically mark all visible unread items as read and zero the unread badge.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success, including the no-op case (`updated: 0`). |
+| `401` | Missing or invalid token. |
 
 ---
 
@@ -242,6 +304,53 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Notification marked as read. |
+| `401` | Missing or invalid token. |
+| `404` | Notification not found or not owned by caller. `code: "HTTP_ERROR"`. |
+
+---
+
+## PATCH /{notification_id}/unread
+
+Mark a single notification as unread. The reverse of `PATCH /{id}/read`.
+
+### Frontend intent
+
+Called when the user explicitly marks a read notification back as unread (e.g. "remind me later" affordance).
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No body. `notification_id` is a path parameter (UUID).
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "read": false
+}
+```
+
+### Backend behavior
+
+- Updates `read=false` where `id` matches and `user_id` matches the caller.
+- If no row matches, returns 404.
+- Idempotent — marking an already-unread notification returns 200.
+
+### Frontend behavior
+
+- Optimistically set `read: false` in local state.
+- Increment unread badge by 1 (if previously read).
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Notification marked as unread. |
 | `401` | Missing or invalid token. |
 | `404` | Notification not found or not owned by caller. `code: "HTTP_ERROR"`. |
 
@@ -440,6 +549,54 @@ No response body.
 
 ---
 
+## DELETE /trash
+
+Permanently delete every archived notification for the authenticated user. Non-recoverable.
+
+### Frontend intent
+
+Powers "Empty trash" in the Archive view — the bulk equivalent of calling `DELETE /{id}/hard` once per archived item. Always show a confirmation dialog before calling this endpoint.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No body, no parameters.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "purged": 6
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `purged` | integer | Number of archived notifications permanently deleted. `0` if the archive was already empty — not an error. |
+
+### Backend behavior
+
+- Single bulk `DELETE` where `user_id` matches and `deleted_at IS NOT NULL`. Active (non-archived) notifications are never affected.
+
+### Frontend behavior
+
+- Clear the Archive view.
+- Do not offer undo — the deletion is permanent.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success, including the no-op case (`purged: 0`). |
+| `401` | Missing or invalid token. |
+
+---
+
 ## Event Matrix Reference
 
 The Event Matrix defines which channels each system event uses. This is not an API endpoint — it's a reference for understanding which events produce in-app notifications, emails, and/or toasts.
@@ -508,6 +665,25 @@ High-priority events (`priority: "High"`) bypass in-app rate limits and repeat s
 ---
 
 ## Changelog
+
+### 2026-07-07 NON-BREAKING
+
+#### Added
+
+- `PATCH /read-all`: bulk mark-as-read for all (or one workspace's) unread notifications. Returns `{"updated": N}`.
+- `PATCH /{notification_id}/unread`: reverse of `PATCH /{id}/read`.
+- `DELETE /trash`: bulk permanent delete of every archived notification ("empty trash"). Returns `{"purged": N}`.
+- `GET /`: new optional `workspace_id` and `kind` query parameters to scope the inbox.
+- `GET /`: new `X-Total-Count` and `X-Has-More` response headers for pagination. The response body remains a bare array — existing clients are unaffected.
+
+#### Frontend Migration
+
+- No action required for existing integrations — all changes are additive (new endpoints, new optional query params, new headers).
+- Adopt `PATCH /read-all` in place of looping `PATCH /{id}/read` calls for "mark all as read".
+- Adopt `DELETE /trash` in place of looping `DELETE /{id}/hard` calls for "empty trash".
+- Read `X-Total-Count`/`X-Has-More` headers from `GET /` responses to drive pagination instead of inferring from response length.
+
+---
 
 ### 2026-06-29 NON-BREAKING
 

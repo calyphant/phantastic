@@ -58,7 +58,6 @@ Query parameters:
 | Parameter | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `search` | string | No | — | ILIKE match against `email` and `full_name` |
-| `tier` | string | No | One of: `explorer`, `team`, `business`, `enterprise` | Filter by subscription tier |
 | `is_active` | boolean | No | — | Filter by active status |
 | `limit` | integer | No | Max 200, default 50 | Page size |
 | `offset` | integer | No | Min 0, default 0 | Pagination offset |
@@ -74,7 +73,6 @@ Status: `200`
       "id": "uuid",
       "email": "user@example.com",
       "full_name": "Jane Doe",
-      "tier": "business",
       "is_active": true,
       "is_verified": true,
       "is_superadmin": false,
@@ -144,11 +142,18 @@ Status: `200`
   "id": "uuid",
   "email": "user@example.com",
   "full_name": "Jane Doe",
-  "tier": "business",
   "is_active": true,
   "is_verified": true,
   "is_superadmin": false,
   "preferences": {},
+  "workspace_memberships": [
+    {
+      "workspace_id": "uuid",
+      "name": "Acme Corp",
+      "role": "owner",
+      "billing_tier": "business"
+    }
+  ],
   "created_at": "2025-01-15T10:30:00Z"
 }
 ```
@@ -157,6 +162,7 @@ Status: `200`
 | --- | --- | --- |
 | `id` | UUID string | Stable user identifier. |
 | `preferences` | object | User-level preferences dict. May be empty. |
+| `workspace_memberships` | array | Every workspace the user belongs to. Each entry has `workspace_id`, `name`, `role` (the user's role in that workspace), and `billing_tier` (that workspace's current subscription tier). Empty array if the user belongs to no workspaces. |
 
 ### Backend behavior
 
@@ -170,65 +176,6 @@ Status: `200`
 | `404` | User does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
-
-### Error Codes
-
-Frontend should branch on HTTP status only for this route.
-
----
-
-## PATCH /admin/users/{target_user_id}/tier
-
-Override a user's subscription tier.
-
-### Frontend intent
-
-Used in the admin user detail view to manually assign a tier, e.g. during support resolution or account adjustment.
-
-### Authentication
-
-Bearer token — superadmin only.
-
-### Request
-
-Body: `application/json`
-
-| Field | Type | Required | Constraints | Notes |
-| --- | --- | --- | --- | --- |
-| `tier` | string | Yes | One of: `explorer`, `team`, `business`, `enterprise` | New tier to assign |
-
-```json
-{
-  "tier": "team"
-}
-```
-
-### Response
-
-Status: `200`
-
-```json
-{
-  "tier": "team"
-}
-```
-
-### Backend behavior
-
-- Blocked if `target_user_id` equals the calling admin's own ID.
-- Blocked if the target user is a superadmin.
-- Change is committed to the database and written to the audit log.
-
-### Status Codes
-
-| Code | When |
-| --- | --- |
-| `200` | Tier updated. |
-| `400` | Trying to change own tier, or target is a superadmin. |
-| `404` | User does not exist. |
-| `401` | Missing or invalid token. |
-| `403` | Caller is not a superadmin. |
-| `422` | `tier` is not a valid value. |
 
 ### Error Codes
 
@@ -597,7 +544,6 @@ Status: `200`
     "id": "uuid",
     "email": "user@example.com",
     "full_name": "Jane Doe",
-    "tier": "business",
     "created_at": "2025-01-01T00:00:00Z",
     "is_verified": true
   },
@@ -631,7 +577,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `workspaces` | array | Owned workspaces include `name` and `tier`. Non-owned memberships include `role` only (no `name`/`tier`). |
+| `workspaces` | array | Owned workspaces include `name` and `tier` (sourced from that workspace's `billing_tier`). Non-owned memberships include `role` only (no `name`/`tier`). |
 | `audit_logs_truncated` | boolean | `true` if the user has more than 1000 audit log entries — only the first 1000 are returned. |
 
 ### Backend behavior
@@ -697,6 +643,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `expires_at` | ISO 8601 UTC string \| null | null if the user has no `temp_user_expires_at` preference set. |
+| `fake_tier` | string | Resolved by looking up the `billing_tier` of the workspace owned by this temp user, not a column on the user itself. |
 
 ### Status Codes
 
@@ -760,7 +707,7 @@ Status: `201`
 - Auto-generates email as `caly_<8 hex chars>@temporary.internal` if not provided.
 - Custom emails must start with `caly_` — returns `400` otherwise.
 - Expiry is set to 23:59:59 UTC on the last day of the window.
-- Creates a default workspace for the temp user automatically.
+- Creates a default workspace for the temp user automatically, and sets that workspace's `billing_tier` to `fake_tier`. The temp `User` row itself has no tier of its own — `fake_tier` in the response is always the auto-created workspace's `billing_tier`.
 - Account is auto-verified and active immediately.
 - Written to the audit log as `admin.temp_user_created`.
 
@@ -1992,7 +1939,10 @@ Status: `200`
 {
   "users": {
     "total": 1402,
-    "new_last_30_days": 87,
+    "new_last_30_days": 87
+  },
+  "workspaces": {
+    "total": 983,
     "by_tier": {
       "explorer": 800,
       "team": 400,
@@ -2000,7 +1950,6 @@ Status: `200`
       "enterprise": 52
     }
   },
-  "workspaces": 983,
   "connections": 2140,
   "backups": 5023,
   "migrations_applied": 8701
@@ -2010,8 +1959,8 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `users.total` | integer | Count of active users only. |
-| `users.by_tier` | object | Active users grouped by tier. |
-| `workspaces` | integer | Count of active workspaces only. |
+| `workspaces.total` | integer | Count of active workspaces only. |
+| `workspaces.by_tier` | object | Active workspaces grouped by `billing_tier`. |
 
 ### Status Codes
 
@@ -2560,71 +2509,6 @@ Status: `200`
 | --- | --- |
 | `200` | Completed — check `errors` for per-user failures. |
 | `422` | `user_ids` is empty or exceeds 100 items. |
-| `401` | Missing or invalid token. |
-| `403` | Caller is not a superadmin. |
-
----
-
-## POST /admin/users/bulk/tier
-
-Change the tier for multiple users at once.
-
-### Frontend intent
-
-Used to mass-update tiers — e.g. migrating a cohort of users to a new plan.
-
-### Authentication
-
-Bearer token — superadmin only.
-
-### Request
-
-Body: `application/json`
-
-| Field | Type | Required | Constraints | Notes |
-| --- | --- | --- | --- | --- |
-| `user_ids` | array of UUID strings | Yes | 1–100 items | Users to update |
-| `tier` | string | Yes | One of: `explorer`, `team`, `business`, `enterprise` | Target tier |
-
-```json
-{
-  "user_ids": ["uuid-1", "uuid-2"],
-  "tier": "business"
-}
-```
-
-### Response
-
-Status: `200`
-
-```json
-{
-  "changed_count": 2,
-  "changed": [
-    { "user_id": "uuid-1", "old_tier": "explorer", "new_tier": "business" },
-    { "user_id": "uuid-2", "old_tier": "explorer", "new_tier": "business" }
-  ],
-  "errors": []
-}
-```
-
-| Field | Type | Notes |
-| --- | --- | --- |
-| `changed` | array of objects | Each has `user_id`, `old_tier`, and `new_tier`. |
-| `errors` | array of objects | Per-user errors — same structure as bulk ban. |
-
-### Backend behavior
-
-- Skips the calling admin's own ID, missing users, and superadmins — these appear in `errors`.
-- All successful changes are committed in a single transaction.
-- Batch audit entries written as `admin.tier_override`.
-
-### Status Codes
-
-| Code | When |
-| --- | --- |
-| `200` | Completed — check `errors` for per-user failures. |
-| `422` | Validation failure. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
 

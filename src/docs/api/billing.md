@@ -2475,7 +2475,7 @@ Status: `200`
 ### Backend behavior
 
 - Queries `WorkspaceMember.role == owner` for `user.id` — authoritative, not cached.
-- `workspace_slots_total` falls back to `1` for legacy user rows that predate the column.
+- Loads the `User` row by `user.id` to read `workspace_slots_total`. `workspace_slots_total` falls back to `1` only if the column is `null` on that row (legacy rows predating the column).
 
 ### Rate limiting
 
@@ -2656,6 +2656,227 @@ Status: `200`
 ### Rate limiting
 
 `30/minute` per user. Applies to the `GET` route only. Exceeding the limit returns `429 Too Many Requests`.
+
+---
+
+## GET /invoices
+
+Returns invoices billed directly to the caller's own billing account — i.e. purchases that have no `workspace_id`, such as workspace slot purchases. `GET /workspace/{workspace_id}/invoices` cannot return these: that route filters by `workspace_id`, and slot-purchase invoices are created with `workspace_id = null` by design (slots are billed to the user, not a workspace).
+
+### Frontend intent
+
+Call this route to render receipts/invoices for user-level purchases (currently: workspace slots) in account settings. Use `GET /workspace/{workspace_id}/invoices` instead for workspace-level billing (subscriptions, AI credit refills).
+
+### Authentication
+
+Bearer token required. The response is scoped to billing accounts owned by the authenticated user (`BillingAccount.owner_user_id == user.id`) — no `workspace_id` parameter.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | No | 1-100, default 20 | Maximum number of invoices to return. |
+| `offset` | integer | No | ≥0, default 0 | Number of invoices to skip. |
+
+### Response
+
+Status: `200`
+
+Returns a paginated list of the caller's own-account invoices, ordered by creation date (newest first). Same shape as `GET /workspace/{workspace_id}/invoices`.
+
+```json
+[
+  {
+    "id": "78e9878b-b50b-423d-aca5-0b2303a150ab",
+    "invoice_number": "CALY-20260707-9F860183",
+    "billing_account_id": "8e90a1b2-c3d4-5e6f-7a8b-9c0d1e2f3a4b",
+    "workspace_id": null,
+    "subtotal_minor": 800,
+    "tax_minor": 0,
+    "amount_minor": 800,
+    "amount_due_minor": 0,
+    "amount_paid_minor": 800,
+    "currency": "USD",
+    "status": "paid",
+    "issued_at": "2026-07-07T14:41:03.901092+00:00",
+    "due_at": null,
+    "paid_at": "2026-07-07T14:41:03.901092+00:00",
+    "created_at": "2026-07-07T14:41:03.916260+00:00",
+    "pdf_url": null
+  }
+]
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Durable internal invoice id. |
+| `invoice_number` | string | Human-readable invoice number, format `CALY-YYYYMMDD-<hex>`. |
+| `billing_account_id` | UUID or null | The user's own billing account (`workspace_id = null` on that account). |
+| `workspace_id` | UUID or null | Always `null` on this route — included for shape parity with the workspace invoice routes. |
+| `subtotal_minor` | integer | Pre-tax subtotal in minor units. |
+| `tax_minor` | integer | Tax amount in minor units. |
+| `amount_minor` | integer | Total amount (subtotal + tax) in minor units. |
+| `amount_due_minor` | integer | Outstanding amount due. |
+| `amount_paid_minor` | integer | Amount already paid. |
+| `currency` | string | `USD` or `NGN`. |
+| `status` | string | `draft`, `open`, `paid`, `void`, or `uncollectible`. |
+| `issued_at` | string or null | When invoice was issued. |
+| `due_at` | string or null | Payment due date. |
+| `paid_at` | string or null | When payment was received. |
+| `created_at` | string | Record creation timestamp. |
+| `pdf_url` | string or null | URL to download invoice PDF, if available. |
+
+### Backend behavior
+
+- Joins `Invoice` to `BillingAccount` and filters `BillingAccount.owner_user_id == user.id` — this is the ownership check; there is no separate workspace-admin gate since these invoices are not workspace-scoped.
+- Returns invoices ordered by `created_at` DESC (newest first).
+- Applies pagination via `limit` (default 20, max 100) and `offset` (default 0).
+- Logs `invoice_count` for observability.
+
+### Frontend behavior
+
+- Use `limit` and `offset` for pagination.
+- `workspace_id` is always `null` in this route's response — do not use it to link the invoice to a workspace.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Invoices returned successfully (empty list if the caller has none). |
+| `401` | Missing or invalid bearer token. |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+This route has no route-specific error codes beyond the domain-wide auth/rate-limit codes — see [Error Codes](#error-codes).
+
+---
+
+## GET /invoices/{invoice_id}
+
+Returns a single invoice billed directly to the caller's own billing account.
+
+### Frontend intent
+
+Call this route when the user clicks into a specific invoice from the `GET /invoices` list, e.g. to view a receipt for a workspace slot purchase.
+
+### Authentication
+
+Bearer token required. Ownership is verified via `BillingAccount.owner_user_id == user.id` — an invoice belonging to another user's account, or to a workspace-scoped billing account, returns `404`.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `invoice_id` | UUID | Yes | Valid UUID | The invoice ID. |
+
+### Response
+
+Status: `200`
+
+Same shape as `GET /invoices`. See that section's field table.
+
+### Backend behavior
+
+- Joins `Invoice` to `BillingAccount` and filters `Invoice.id == invoice_id AND BillingAccount.owner_user_id == user.id` in a single query.
+- Returns `404` for invoices that don't exist, belong to another user, or belong to a workspace-scoped billing account — the response does not distinguish between these cases, to avoid leaking invoice existence.
+
+### Frontend behavior
+
+- Display full invoice details with financial breakdown.
+- Provide PDF download link if `pdf_url` is available.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Invoice returned successfully. |
+| `401` | Missing or invalid bearer token. |
+| `404` | Invoice not found, or not owned by the caller. |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "invoice_not_found",
+    "message": "Invoice not found.",
+    "meta": {}
+  }
+}
+```
+
+---
+
+## GET /invoices/{invoice_id}/pdf
+
+Returns the PDF download URL for an invoice billed directly to the caller's own billing account.
+
+### Frontend intent
+
+Call this route to get the URL for downloading a slot-purchase invoice as a PDF. The frontend should redirect to the returned URL or open it in a new tab.
+
+### Authentication
+
+Bearer token required. Same ownership check as `GET /invoices/{invoice_id}`.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `invoice_id` | UUID | Yes | Valid UUID | The invoice ID. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "pdf_url": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `pdf_url` | string or null | Full URL to download invoice PDF, or null if not available. |
+
+### Backend behavior
+
+- Resolves the invoice via the same ownership-scoped lookup as `GET /invoices/{invoice_id}`, then reads `pdf_url` out of `invoice.meta`.
+- Returns `null` for `pdf_url` if the PDF has not been generated — slot-purchase invoices do not currently generate a PDF, so this is `null` for all of them today.
+
+### Frontend behavior
+
+- Check if `pdf_url` is non-null before attempting to download.
+- Handle `null` by showing a message that a PDF is not yet available.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | PDF URL returned (may be null). |
+| `401` | Missing or invalid bearer token. |
+| `404` | Invoice not found, or not owned by the caller. |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "invoice_not_found",
+    "message": "Invoice not found.",
+    "meta": {}
+  }
+}
+```
 
 ---
 ## GET /workspace/{workspace_id}/ai-credits
@@ -3023,6 +3244,7 @@ Rollout controls are lightweight feature-gating records used to enable, disable,
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-07-07 | Added / Fixed | No | **Added:** `GET /invoices`, `GET /invoices/{invoice_id}`, `GET /invoices/{invoice_id}/pdf` — user-scoped invoice routes (ownership via `BillingAccount.owner_user_id`) for purchases with no `workspace_id`, e.g. workspace slots. Previously these invoices existed and were marked `paid` in the database but were unreachable through any endpoint, since `GET /workspace/{workspace_id}/invoices` filters by `workspace_id` and slot-purchase invoices have `workspace_id = null`. **Fixed:** `GET /workspace-slots` was reading `workspace_slots_total` off the JWT-derived auth object (which has no such field) instead of the `User` DB row, so it always returned the schema default of `1` regardless of how many slots the user had actually purchased; it now loads the `User` row by id. No response schema changed on `GET /workspace-slots` — only the correctness of the `workspace_slots_total` value returned. **Frontend migration:** none required for existing routes; adopt `GET /invoices` to surface slot-purchase receipts, which were previously not displayable anywhere in the product. |
 | 2026-07-07 | Changed | Yes | Provider-error taxonomy split by retryability on all three checkout routes (`POST /checkout`, `POST /workspace-slots/checkout`, `POST /workspace/{workspace_id}/ai-credits/refills/checkout`). **Changed (breaking):** a Flutterwave **4xx** rejection previously returned `503 payment_provider_unavailable` with `meta.can_retry: true`; it now returns **`502 payment_provider_rejected`** with `meta.can_retry: false` and `meta.provider_status` (the upstream status). `payment_provider_unavailable` (503) and `payment_provider_timeout` (504) are now scoped to provider 5xx/network failures and timeouts respectively — both still `can_retry: true`. **Added (non-breaking):** `payment_provider_rejected` error code; `provider_status` field in its `meta`. **Fixed (docs):** backend-behavior notes for all checkout routes previously said the flow "creates a customer" on every checkout — corrected to reflect that the provider customer is now created once per `(user, provider)`, cached, and resolved idempotently (a provider "customer already exists" conflict is transparently resolved and never surfaces to the client). No request or response schema changed. **Frontend migration:** stop auto-retrying on `503`/`can_retry` alone — a `502 payment_provider_rejected` (`can_retry: false`) is permanent for that request and must be surfaced to the user (e.g. invalid redirect URL or card), not retried; add a handler for HTTP `502` / code `payment_provider_rejected` alongside the existing `503`/`504` handling. |
 | 2026-07-06 | Breaking | Yes | Flutterwave migrated to API v4 direct card charges. **Added (breaking):** required `card` object (`card_number`, `expiry_month`, `expiry_year`, `cvv`) on `POST /checkout`, `POST /workspace-slots/checkout`, and `POST /workspace/{workspace_id}/ai-credits/refills/checkout` — requests without it now fail with 422. **Changed (breaking):** checkout response `payment_link` is now `string \| null` (null when the charge completes synchronously) and a required `status` field was added (`succeeded`, `pending`, `failed`, `voided`); `tx_ref` is now the Flutterwave charge id instead of the `caly_…` transaction reference. **Changed (non-breaking):** webhook charge verification now uses v4 `GET /charges/{id}` with OAuth2 client-credentials; the `flutterwave-signature` scheme is unchanged. **Frontend migration:** collect card fields in the checkout UI and send them in `card`; replace unconditional redirects to `payment_link` with: redirect only when `payment_link` is non-null, otherwise branch on `status`; treat `tx_ref` as an opaque charge id. |
 | 2026-06-29 | Fixed | No | Documentation sync: added missing error codes to global error table (`idempotency_key_too_long`, `checkout_intent_consumed`, `redirect_url_required`, `unsupported_product_type`, `unsupported_product`, `checkout_plan_unsupported`, `checkout_product_type_unsupported`, `product_price_unavailable`, `workspace_id_required`, `payment_instrument_access_denied`, `card_fingerprint_owner_conflict`, `card_fingerprint_payload_conflict`). Added per-route error code tables to `POST /checkout`, `POST /purchase-intents`, and `POST /payment-instruments`. Fixed `payment_provider_timeout` and `payment_provider_unavailable` meta from `{}` to `{"can_retry": true, "checkout_intent_id": "..."}`. Fixed response status codes for `POST /workspace-slots/checkout` and `POST /ai-credits/refills/checkout` from `202` to `200`. |

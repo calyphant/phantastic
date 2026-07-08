@@ -56,7 +56,6 @@ No request body.
     "url": "https://assets.calyphant.com/avatars/users/7c0d4c7e/avatar.webp",
     "platform_avatar_slug": null
   },
-  "tier": "explorer",
   "is_verified": true,
   "created_at": "2026-01-15T10:30:00+00:00"
 }
@@ -69,7 +68,6 @@ No request body.
 | `full_name` | string \| null | User-controlled display name. `null` means no display name is set. |
 | `avatar_url` | string \| null | Backend-resolved active display avatar URL. This is output-only; the frontend never submits it. |
 | `avatar` | object \| null | Backend-resolved active avatar. If `source` is `custom`, platform fallback details are not included. If `source` is `platform`, `platform_avatar_slug` identifies the selected platform avatar. |
-| `tier` | string | Current account tier exposed for account-level UI decisions. Workspace-scoped limits may still come from workspace-specific APIs. |
 | `is_verified` | boolean | Whether the account email/security state is verified. Normal JWT access already requires a verified active account. |
 | `created_at` | ISO 8601 datetime string | Account creation timestamp. |
 
@@ -242,7 +240,6 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
     "url": "https://assets.calyphant.com/avatars/platform/owl-indigo.webp",
     "platform_avatar_slug": "owl-indigo"
   },
-  "tier": "explorer",
   "is_verified": true,
   "created_at": "2026-01-15T10:30:00+00:00"
 }

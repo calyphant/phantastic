@@ -3603,12 +3603,12 @@ Status: `202`
 - Stores job state in Redis (1-hour TTL).
 - Dispatches the diff to a Celery background worker.
 - Business/Enterprise users are routed to a dedicated queue to prevent worker pool starvation.
-- Rate limits by tier: business/enterprise = 60/minute, team = 20/minute, explorer = 5/minute.
+- Rate limit: flat `5/minute` for every workspace regardless of billing tier. The previous dynamic per-tier rate limit (business/enterprise = 60/minute, team = 20/minute) was removed — this is a deliberate accepted regression for business/enterprise users on this endpoint.
 
 ### Frontend behavior
 
 - On 202, poll `GET /diff/{job_id}/status` for completion.
-- On 429, freeze the Compare button and show an upgrade prompt for explorer-tier users.
+- On 429, freeze the Compare button and show an upgrade prompt — all workspaces now share the same 5/minute floor.
 - Do not spam this endpoint for status checks.
 
 ### Status Codes
