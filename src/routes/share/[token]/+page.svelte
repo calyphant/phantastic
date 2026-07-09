@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import logo from "$lib/assets/logo.svg";
 
   const token = $derived($page.params.token);
   const api = createCalyphantApi();
@@ -185,21 +186,7 @@
     <!-- Branding -->
     <div class="card__brand">
       <div class="brand-icon">
-        <svg width="16" height="16" viewBox="0 0 28 28" fill="none">
-          <path
-            d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-          <circle cx="14" cy="14" r="2.5" fill="white" />
-          <path
-            d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-        </svg>
+        <img src={logo} alt="" width="16" height="16" />
       </div>
       <span>Calyphant</span>
     </div>
@@ -459,10 +446,14 @@
   .brand-icon {
     width: 24px;
     height: 24px;
-    border-radius: 6px;
-    background: var(--brand);
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .brand-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 </style>

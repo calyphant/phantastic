@@ -8,6 +8,7 @@
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import PaymentStatusModal from "$lib/components/PaymentStatusModal.svelte";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
+  import logo from "$lib/assets/logo.svg";
   import { toast } from "$lib/stores/toast.svelte";
   import { notificationsStore } from "$lib/stores/notifications.svelte";
   import { clearAuthTokens, readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
@@ -130,21 +131,7 @@
     <div class="sidebar__logo">
       <a href="/workspaces" class="logo-link">
         <div class="logo-icon">
-          <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-              stroke="white"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-            <circle cx="14" cy="14" r="2.5" fill="white" />
-            <path
-              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-              stroke="white"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
+          <img src={logo} alt="" width="18" height="18" />
         </div>
         <span class="logo-name">Calyphant</span>
       </a>
@@ -281,21 +268,7 @@
 
       <a href="/workspaces" class="topbar__brand">
         <div class="logo-icon logo-icon--sm">
-          <svg width="14" height="14" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-              stroke="white"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-            <circle cx="14" cy="14" r="2.5" fill="white" />
-            <path
-              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-              stroke="white"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-          </svg>
+          <img src={logo} alt="" width="14" height="14" />
         </div>
         <span class="logo-name">Calyphant</span>
       </a>
@@ -380,18 +353,21 @@
   .logo-icon {
     width: 28px;
     height: 28px;
-    border-radius: 7px;
-    background: var(--brand);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
 
+  .logo-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
   .logo-icon--sm {
     width: 24px;
     height: 24px;
-    border-radius: 6px;
   }
 
   .logo-name {

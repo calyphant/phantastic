@@ -3,6 +3,7 @@
   import { page } from '$app/stores';
   import ThemeToggle from '$lib/components/ui/ThemeToggle.svelte';
   import Toaster from '$lib/components/ui/Toaster.svelte';
+  import logo from '$lib/assets/logo.svg';
 
   let { children } = $props();
 </script>
@@ -22,12 +23,7 @@
   <!-- Header strip -->
   <header class="auth-header">
     <a href="/" class="auth-header__brand" aria-label="Calyphant home">
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <rect width="28" height="28" rx="7" fill="var(--brand)"/>
-        <path d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667" stroke="white" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="14" cy="14" r="2.5" fill="white"/>
-        <path d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333" stroke="white" stroke-width="2" stroke-linecap="round"/>
-      </svg>
+      <img src={logo} alt="" width="28" height="28" />
       <span class="auth-header__wordmark">Calyphant</span>
     </a>
     <ThemeToggle size="sm" />

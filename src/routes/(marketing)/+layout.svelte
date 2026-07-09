@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import { page } from "$app/stores";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
+  import logo from "$lib/assets/logo.svg";
 
   let { children }: { children: Snippet } = $props();
 
@@ -28,13 +29,8 @@
     <div class="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
       <!-- Logo -->
       <a href="/" class="flex items-center gap-2.5 shrink-0 no-underline group">
-        <div class="w-7 h-7 rounded-[7px] bg-brand flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-105">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" rx="7" fill="var(--brand)"/>
-            <path d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667" stroke="white" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="14" cy="14" r="2.5" fill="white"/>
-            <path d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333" stroke="white" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+        <div class="w-7 h-7 flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+          <img src={logo} alt="" width="28" height="28" />
         </div>
         <span class="font-semibold text-text-primary text-[15px] tracking-tight" style="font-family: var(--font-mono)">Calyphant</span>
       </a>
@@ -111,12 +107,8 @@
         <!-- Brand col -->
         <div class="col-span-2">
           <a href="/" class="flex items-center gap-2 no-underline mb-4 group w-fit">
-            <div class="w-6 h-6 rounded-md bg-brand flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
-              <svg width="14" height="14" viewBox="0 0 28 28" fill="none">
-                <path d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667" stroke="white" stroke-width="2" stroke-linecap="round"/>
-                <circle cx="14" cy="14" r="2.5" fill="white"/>
-                <path d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333" stroke="white" stroke-width="2" stroke-linecap="round"/>
-              </svg>
+            <div class="w-6 h-6 flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+              <img src={logo} alt="" width="14" height="14" />
             </div>
             <span class="font-semibold text-text-primary text-sm" style="font-family: var(--font-mono)">Calyphant</span>
           </a>
