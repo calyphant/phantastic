@@ -18,11 +18,14 @@
     onclose: () => void;
     connId: string;
     tableName: string;
+    schemaName: string;
     columnTypes: SchemaColumnTypeDefinition[];
-    fkTableNames: string[];
-    fkColumnsFor: (tableName: string) => string[] | undefined;
+    fkSchemaNames: string[];
+    fkTableNamesBySchema: Record<string, string[]>;
+    fkColumnsFor: (tableName: string, schemaName: string) => string[] | undefined;
     fkColumnsLoading: boolean;
-    onLoadFkColumns: (tableName: string) => void;
+    onLoadFkTables: (schemaName: string) => void;
+    onLoadFkColumns: (tableName: string, schemaName: string) => void;
     onPreview: (form: NewColumnForm) => Promise<void>;
     onApply: (form: NewColumnForm) => Promise<void>;
     onSaveMigration: (form: NewColumnForm, migrationLabel: string | null) => Promise<void>;
@@ -34,10 +37,13 @@
     onclose,
     connId,
     tableName,
+    schemaName,
     columnTypes,
-    fkTableNames,
+    fkSchemaNames,
+    fkTableNamesBySchema,
     fkColumnsFor,
     fkColumnsLoading,
+    onLoadFkTables,
     onLoadFkColumns,
     onPreview,
     onApply,
@@ -107,7 +113,8 @@
       sql += `\nALTER TABLE ${tableName} ADD CONSTRAINT ${tableName}_${form.name}_check CHECK (${form.name} ${form.check_operator} ${form.check_value});`;
     }
     if (form.foreign_key_table) {
-      sql += `\nALTER TABLE ${tableName} ADD CONSTRAINT ${tableName}_${form.name}_fkey FOREIGN KEY (${form.name}) REFERENCES ${form.foreign_key_table}(${form.foreign_key_column || "id"});`;
+      const refTable = form.foreign_key_schema ? `${form.foreign_key_schema}.${form.foreign_key_table}` : form.foreign_key_table;
+      sql += `\nALTER TABLE ${tableName} ADD CONSTRAINT ${tableName}_${form.name}_fkey FOREIGN KEY (${form.name}) REFERENCES ${refTable}(${form.foreign_key_column || "id"});`;
     }
     if (form.comment) sql += `\nCOMMENT ON COLUMN ${tableName}.${form.name} IS '${form.comment.replace(/'/g, "''")}';`;
     return sql;
@@ -389,42 +396,63 @@
             role="switch"
             aria-checked={!!form.foreign_key_table}
             aria-label="Foreign key"
-            onclick={() => {
-              if (form.foreign_key_table) {
+          onclick={() => {
+            if (form.foreign_key_table) {
+              form.foreign_key_table = "";
+              form.foreign_key_column = "id";
+              form.foreign_key_schema = "";
+            } else {
+              const fkSchema = form.foreign_key_schema || schemaName;
+              form.foreign_key_table = (fkTableNamesBySchema[fkSchema] ?? [])[0] ?? "";
+              if (form.foreign_key_table) onLoadFkColumns(form.foreign_key_table, fkSchema);
+            }
+          }}
+        >
+          <span class="toggle-thumb"></span>
+        </button>
+      </div>
+      {#if form.foreign_key_table}
+        {@const fkSchema = form.foreign_key_schema || schemaName}
+        <div class="drawer-section--row">
+          <div class="col-field">
+            <label class="col-field__label" for="add-col-fk-schema">Reference schema</label>
+            <select
+              id="add-col-fk-schema"
+              class="col-select mono"
+              bind:value={form.foreign_key_schema}
+              onchange={() => {
                 form.foreign_key_table = "";
-              } else {
-                form.foreign_key_table = fkTableNames[0] ?? "";
-                if (form.foreign_key_table) onLoadFkColumns(form.foreign_key_table);
-              }
-            }}
-          >
-            <span class="toggle-thumb"></span>
-          </button>
-        </div>
-        {#if form.foreign_key_table}
-          <div class="drawer-section--row">
-            <div class="col-field">
-              <label class="col-field__label" for="add-col-fk-table">References table</label>
-              <select
-                id="add-col-fk-table"
-                class="col-select mono"
-                bind:value={form.foreign_key_table}
-                onchange={() => onLoadFkColumns(form.foreign_key_table)}
-              >
-                {#each fkTableNames as t (t)}
-                  <option value={t}>{t}</option>
+                form.foreign_key_column = "id";
+                if (form.foreign_key_schema) onLoadFkTables(form.foreign_key_schema);
+              }}
+            >
+              {#each fkSchemaNames as s (s)}
+                <option value={s}>{s}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="col-field">
+            <label class="col-field__label" for="add-col-fk-table">References table</label>
+            <select
+              id="add-col-fk-table"
+              class="col-select mono"
+              bind:value={form.foreign_key_table}
+              onchange={() => onLoadFkColumns(form.foreign_key_table, fkSchema)}
+            >
+              {#each fkTableNamesBySchema[fkSchema] ?? [] as t (t)}
+                <option value={t}>{t}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="col-field">
+            <label class="col-field__label" for="add-col-fk-column">References column</label>
+            {#if fkColumnsFor(form.foreign_key_table, fkSchema)}
+              <select id="add-col-fk-column" class="col-select mono" bind:value={form.foreign_key_column}>
+                {#each fkColumnsFor(form.foreign_key_table, fkSchema) ?? [] as c (c)}
+                  <option value={c}>{c}</option>
                 {/each}
               </select>
-            </div>
-            <div class="col-field">
-              <label class="col-field__label" for="add-col-fk-column">References column</label>
-              {#if fkColumnsFor(form.foreign_key_table)}
-                <select id="add-col-fk-column" class="col-select mono" bind:value={form.foreign_key_column}>
-                  {#each fkColumnsFor(form.foreign_key_table) ?? [] as c (c)}
-                    <option value={c}>{c}</option>
-                  {/each}
-                </select>
-              {:else}
+            {:else}
                 <select id="add-col-fk-column" class="col-select mono" disabled>
                   <option>{fkColumnsLoading ? "Loading…" : "id"}</option>
                 </select>

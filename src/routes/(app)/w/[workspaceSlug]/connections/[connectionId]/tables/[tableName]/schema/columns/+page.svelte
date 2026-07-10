@@ -4,7 +4,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaColumnDefinition, SchemaColumnTypeDefinition } from "$lib/api";
+  import type { ApiResult, SchemaColumnDefinition, SchemaColumnTypeDefinition, SchemaSqlPreviewResponse } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
   import AddColumnDrawer from "$lib/components/schema/AddColumnDrawer.svelte";
   import type { NewColumnForm } from "$lib/components/schema/add-column-form";
@@ -34,40 +34,65 @@
   }
 
   // ── Referenceable tables/columns for FK pickers (fetched once, lazily) ──
-  let fkTableNames = $state<string[]>([]);
-  let fkTableNamesLoaded = $state(false);
-  let fkColumnCache = $state<Record<string, string[]>>({});
+  let fkTableNamesBySchema = $state<Record<string, string[]>>({});
+  let fkSchemaNames = $state<string[]>([]);
   let fkColumnsLoading = $state(false);
+  let fkTablesLoading = $state(false);
+  let fkColumnCache = $state<Record<string, string[]>>({});
 
-  async function loadFkTableNames() {
-    if (fkTableNamesLoaded) return;
-    const res = await api.engine.schema.tables(ctx.connId, { schema_name: ctx.schemaName });
-    if (res.ok) fkTableNames = res.data.tables.map((t) => t.name).sort();
-    fkTableNamesLoaded = true;
+  function fkCacheKey(tableName: string, schemaName: string): string {
+    return `${schemaName}::${tableName}`;
   }
 
-  async function loadFkColumns(tableName: string) {
-    if (!tableName || fkColumnCache[tableName]) return;
+  async function loadFkSchemas() {
+    const res = await api.engine.schema.schemas(ctx.connId);
+    if (res.ok) {
+      fkSchemaNames = [...new Set([ctx.schemaName, ...res.data.schemas])]
+        .filter(Boolean)
+        .sort();
+    } else {
+      fkSchemaNames = [ctx.schemaName];
+    }
+  }
+
+  async function loadFkTableNames(schemaName: string) {
+    if (!schemaName || fkTableNamesBySchema[schemaName]) return;
+    fkTablesLoading = true;
+    try {
+      const res = await api.engine.schema.tables(ctx.connId, { schema_name: schemaName });
+      if (res.ok) {
+        fkTableNamesBySchema = {
+          ...fkTableNamesBySchema,
+          [schemaName]: res.data.tables.map((t) => t.name).sort(),
+        };
+      }
+    } finally {
+      fkTablesLoading = false;
+    }
+  }
+
+  async function loadFkColumns(tableName: string, schemaName: string) {
+    const key = fkCacheKey(tableName, schemaName);
+    if (!tableName || !schemaName || fkColumnCache[key]) return;
     fkColumnsLoading = true;
     try {
-      const res = await api.engine.schema.table(ctx.connId, tableName, { schema_name: ctx.schemaName });
+      const res = await api.engine.schema.table(ctx.connId, tableName, { schema_name: schemaName });
       if (res.ok) {
-        fkColumnCache = { ...fkColumnCache, [tableName]: res.data.columns.map((c) => c.name) };
+        fkColumnCache = { ...fkColumnCache, [key]: res.data.columns.map((c) => c.name) };
       }
     } finally {
       fkColumnsLoading = false;
     }
   }
 
-  function fkColumnsFor(tableName: string): string[] | undefined {
-    return fkColumnCache[tableName];
+  function fkColumnsFor(tableName: string, schemaName: string): string[] | undefined {
+    return fkColumnCache[fkCacheKey(tableName, schemaName)];
   }
 
   $effect(() => {
     // Cached FK picker data is scoped to a schema — drop it when the schema changes.
     void ctx.schemaName;
-    fkTableNames = [];
-    fkTableNamesLoaded = false;
+    fkTableNamesBySchema = {};
     fkColumnCache = {};
   });
 
@@ -135,6 +160,7 @@
     check_value: string;
     foreign_key_table: string;
     foreign_key_column: string;
+    foreign_key_schema: string;
   }
 
   const defaultColForm = (): ColForm => ({
@@ -151,6 +177,7 @@
     check_value: "",
     foreign_key_table: "",
     foreign_key_column: "id",
+    foreign_key_schema: "",
   });
   let colForm = $state<ColForm>(defaultColForm());
   let editColOriginal = $state<SchemaColumnDefinition | null>(null);
@@ -173,17 +200,20 @@
       check_value: "",
       foreign_key_table: "",
       foreign_key_column: "id",
+      foreign_key_schema: "",
     };
     typeSearch = "";
     typePickerOpen = false;
     loadColumnTypes();
-    loadFkTableNames();
+    loadFkSchemas();
+    loadFkTableNames(ctx.schemaName);
   }
 
   function openAddColumn() {
     if (ctx.isReadOnly) return;
     loadColumnTypes();
-    loadFkTableNames();
+    loadFkSchemas();
+    loadFkTableNames(ctx.schemaName);
     addColumnDrawerOpen = true;
   }
 
@@ -193,7 +223,11 @@
     typePickerOpen = false;
   }
 
-  async function saveColumn(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function saveColumn(
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null,
+    confirmTokenValue?: string | null
+  ) {
     if (!details) return;
     savingCol = true;
     try {
@@ -214,17 +248,20 @@
               ? colForm.default
               : undefined,
           drop_default: !colForm.default && !!editColOriginal.default ? true : undefined,
+          confirm_token: confirmTokenValue ?? undefined,
           ...mutation.mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          handleSchemaMutationFailure(api.engine.schema, res, () => saveColumn("migration", migrationLabel));
+          handleSchemaMutationFailure(api.engine.schema, res, () =>
+            saveColumn("migration", migrationLabel, confirmTokenValue)
+          );
           return;
         }
-        if (mode === "preview") {
+        if (mode === "preview" || res.data.requires_confirmation) {
           mutation.showSqlPreview(
             res.data,
             "Alter column",
-            () => saveColumn("apply"),
+            () => saveColumn("apply", migrationLabel, res.data.confirm_token ?? undefined),
             (label) => saveColumn("migration", label)
           );
           return;
@@ -242,7 +279,7 @@
             return;
           }
         }
-        await saveColumnShortcuts(editColOriginal.name, colForm, mode, migrationLabel, editColOriginal);
+        if (await saveColumnShortcuts(editColOriginal.name, colForm, mode, migrationLabel, editColOriginal)) return;
         mutation.completeMutation("Column updated", "Alter column", mode, res.data);
         closeColEdit();
         if (mode === "apply") ctx.refresh();
@@ -293,7 +330,7 @@
         );
         return;
       }
-      await saveColumnShortcuts(form.name, form, mode, migrationLabel, null);
+      if (await saveColumnShortcuts(form.name, form, mode, migrationLabel, null)) return;
       mutation.completeMutation("Column added", "Add column", mode, res.data);
       addColumnDrawerOpen = false;
       if (mode === "apply") ctx.refresh();
@@ -310,53 +347,122 @@
     check_value: string;
     foreign_key_table: string;
     foreign_key_column: string;
+    foreign_key_schema: string;
   }
 
+  type ShortcutOp = {
+    label: string;
+    run: (
+      mode: "apply" | "migration",
+      migrationLabel?: string | null,
+      confirmToken?: string | null
+    ) => Promise<ApiResult<SchemaSqlPreviewResponse>>;
+  };
+
+  // Applies column-level constraints (PK / unique / check / FK) after the column itself is created
+  // or altered. Each op is a separate backend call that may individually require confirmation.
+  // Returns true when the flow was intercepted by a SQL-preview/confirmation dialog (caller must
+  // not also call completeMutation). On confirmation, the remaining ops (including the confirmed
+  // one) are resumed from the same index so nothing is skipped or double-applied.
   async function saveColumnShortcuts(
     columnName: string,
     shortcuts: ColumnShortcuts,
-    mode: "preview" | "apply" | "migration",
+    mode: "apply" | "migration",
     migrationLabel?: string | null,
-    original: SchemaColumnDefinition | null = null
-  ) {
-    // NOTE: there is no primary-key creation endpoint on SchemaApi/TablesApi today — marking a
-    // column as primary key via this form is not yet wired to a real backend call. Surfacing this
-    // honestly (rather than silently no-op or guessing an endpoint) until backend adds one.
+    original: SchemaColumnDefinition | null = null,
+    startIndex = 0,
+    confirmToken?: string | null
+  ): Promise<boolean> {
+    const ops: ShortcutOp[] = [];
+
     if (shortcuts.primary_key && !original?.primary_key) {
-      toast.warning(
-        "Primary key not set",
-        "Primary key creation isn't supported by the backend API yet."
-      );
+      ops.push({
+        label: "Add primary key",
+        run: (m, label, token) =>
+          api.engine.schema.createPrimaryKey(ctx.connId, {
+            table: ctx.tableName,
+            schema_name: ctx.schemaName,
+            name: `${ctx.tableName}_pkey`,
+            columns: [columnName],
+            confirmed: m === "apply" && !!token ? true : undefined,
+            confirm_token: token ?? undefined,
+            ...mutation.mutationOptions(m, label),
+          }),
+      });
     }
     if (shortcuts.unique) {
-      await api.engine.schema.createUniqueConstraint(ctx.connId, {
-        table: ctx.tableName,
-        schema_name: ctx.schemaName,
-        name: `${ctx.tableName}_${columnName}_key`,
-        columns: [columnName],
-        ...mutation.mutationOptions(mode, migrationLabel),
+      ops.push({
+        label: "Add unique constraint",
+        run: (m, label, token) =>
+          api.engine.schema.createUniqueConstraint(ctx.connId, {
+            table: ctx.tableName,
+            schema_name: ctx.schemaName,
+            name: `${ctx.tableName}_${columnName}_key`,
+            columns: [columnName],
+            confirmed: m === "apply" && !!token ? true : undefined,
+            confirm_token: token ?? undefined,
+            ...mutation.mutationOptions(m, label),
+          }),
       });
     }
     if (shortcuts.simple_check) {
-      await api.engine.schema.createCheckConstraint(ctx.connId, {
-        table: ctx.tableName,
-        schema_name: ctx.schemaName,
-        name: `${ctx.tableName}_${columnName}_check`,
-        expression: `${columnName} ${shortcuts.check_operator} ${shortcuts.check_value}`,
-        ...mutation.mutationOptions(mode, migrationLabel),
+      ops.push({
+        label: "Add check constraint",
+        run: (m, label, token) =>
+          api.engine.schema.createCheckConstraint(ctx.connId, {
+            table: ctx.tableName,
+            schema_name: ctx.schemaName,
+            name: `${ctx.tableName}_${columnName}_check`,
+            expression: `${columnName} ${shortcuts.check_operator} ${shortcuts.check_value}`,
+            confirmed: m === "apply" && !!token ? true : undefined,
+            confirm_token: token ?? undefined,
+            ...mutation.mutationOptions(m, label),
+          }),
       });
     }
     if (shortcuts.foreign_key_table) {
-      await api.engine.schema.createForeignKey(ctx.connId, {
-        table: ctx.tableName,
-        schema_name: ctx.schemaName,
-        name: `${ctx.tableName}_${columnName}_fkey`,
-        columns: [columnName],
-        ref_table: shortcuts.foreign_key_table,
-        ref_columns: [shortcuts.foreign_key_column || "id"],
-        ...mutation.mutationOptions(mode, migrationLabel),
+      ops.push({
+        label: "Add foreign key",
+        run: (m, label, token) =>
+          api.engine.schema.createForeignKey(ctx.connId, {
+            table: ctx.tableName,
+            schema_name: ctx.schemaName,
+            name: `${ctx.tableName}_${columnName}_fkey`,
+            columns: [columnName],
+            ref_table: shortcuts.foreign_key_table,
+            ref_columns: [shortcuts.foreign_key_column || "id"],
+            ref_schema: shortcuts.foreign_key_schema || undefined,
+            confirmed: m === "apply" && !!token ? true : undefined,
+            confirm_token: token ?? undefined,
+            ...mutation.mutationOptions(m, label),
+          }),
       });
     }
+
+    for (let i = startIndex; i < ops.length; i++) {
+      const op = ops[i];
+      const res = await op.run(mode, migrationLabel, confirmToken);
+      if (!res.ok) {
+        handleSchemaMutationFailure(api.engine.schema, res, async () => {
+          await saveColumnShortcuts(columnName, shortcuts, "migration", migrationLabel, original, i, confirmToken);
+        });
+        return true;
+      }
+      if (res.data.requires_confirmation) {
+        mutation.showSqlPreview(
+          res.data,
+          op.label,
+          async () => {
+            await saveColumnShortcuts(columnName, shortcuts, "apply", null, original, i, res.data.confirm_token ?? undefined);
+          },
+          async (label) => {
+            await saveColumnShortcuts(columnName, shortcuts, "migration", label, original, i, res.data.confirm_token ?? undefined);
+          }
+        );
+        return true;
+      }
+    }
+    return false;
   }
 
   async function dropColumnOperation(
@@ -648,9 +754,12 @@
               onclick={() => {
                 if (colForm.foreign_key_table) {
                   colForm.foreign_key_table = "";
+                  colForm.foreign_key_column = "id";
+                  colForm.foreign_key_schema = "";
                 } else {
-                  colForm.foreign_key_table = fkTableNames[0] ?? "";
-                  if (colForm.foreign_key_table) loadFkColumns(colForm.foreign_key_table);
+                  const schema = colForm.foreign_key_schema || ctx.schemaName;
+                  colForm.foreign_key_table = (fkTableNamesBySchema[schema] ?? [])[0] ?? "";
+                  if (colForm.foreign_key_table) loadFkColumns(colForm.foreign_key_table, schema);
                 }
               }}
             >
@@ -658,25 +767,47 @@
             </button>
           </div>
           {#if colForm.foreign_key_table}
+            {@const fkSchema = colForm.foreign_key_schema || ctx.schemaName}
             <div class="col-form__row col-form__row--split">
+              <div class="col-field">
+                <label class="col-field__label" for={`${fieldPrefix}-fk-schema`}>Reference schema</label>
+                <select
+                  id={`${fieldPrefix}-fk-schema`}
+                  class="col-select mono"
+                  bind:value={colForm.foreign_key_schema}
+                  onchange={() => {
+                    colForm.foreign_key_table = "";
+                    colForm.foreign_key_column = "id";
+                    if (colForm.foreign_key_schema) loadFkTableNames(colForm.foreign_key_schema);
+                  }}
+                >
+                  {#each fkSchemaNames as s (s)}
+                    <option value={s}>{s}</option>
+                  {/each}
+                </select>
+              </div>
               <div class="col-field">
                 <label class="col-field__label" for={`${fieldPrefix}-fk-table`}>References table</label>
                 <select
                   id={`${fieldPrefix}-fk-table`}
                   class="col-select mono"
                   bind:value={colForm.foreign_key_table}
-                  onchange={() => loadFkColumns(colForm.foreign_key_table)}
+                  disabled={fkTablesLoading}
+                  onchange={() => loadFkColumns(colForm.foreign_key_table, fkSchema)}
                 >
-                  {#each fkTableNames as t (t)}
+                  {#if fkTablesLoading}
+                    <option>Loading…</option>
+                  {/if}
+                  {#each fkTableNamesBySchema[fkSchema] ?? [] as t (t)}
                     <option value={t}>{t}</option>
                   {/each}
                 </select>
               </div>
               <div class="col-field">
                 <label class="col-field__label" for={`${fieldPrefix}-fk-column`}>References column</label>
-                {#if fkColumnCache[colForm.foreign_key_table]}
+                {#if fkColumnsFor(colForm.foreign_key_table, fkSchema)}
                   <select id={`${fieldPrefix}-fk-column`} class="col-select mono" bind:value={colForm.foreign_key_column}>
-                    {#each fkColumnCache[colForm.foreign_key_table] as c (c)}
+                    {#each fkColumnsFor(colForm.foreign_key_table, fkSchema) ?? [] as c (c)}
                       <option value={c}>{c}</option>
                     {/each}
                   </select>
@@ -813,10 +944,13 @@
   onclose={() => (addColumnDrawerOpen = false)}
   connId={ctx.connId}
   tableName={ctx.tableName}
+  schemaName={ctx.schemaName}
   {columnTypes}
-  {fkTableNames}
+  {fkSchemaNames}
+  {fkTableNamesBySchema}
   {fkColumnsFor}
   {fkColumnsLoading}
+  onLoadFkTables={loadFkTableNames}
   onLoadFkColumns={loadFkColumns}
   onPreview={(form) => addColumnFromDrawer(form, "preview")}
   onApply={(form) => addColumnFromDrawer(form, "apply")}

@@ -23,6 +23,7 @@
 
   let referencingForeignKeys = $state<SchemaReferencingForeignKey[]>([]);
   let referencingLoading = $state(false);
+  let fkSchemaNames = $state<string[]>([ctx.schemaName]);
 
   async function loadReferencingForeignKeys() {
     if (!ctx.connId || !ctx.tableName) return;
@@ -39,10 +40,18 @@
     }
   }
 
+  async function loadFkSchemas() {
+    const res = await api.engine.schema.schemas(ctx.connId);
+    if (res.ok) {
+      fkSchemaNames = [...new Set([ctx.schemaName, ...res.data.schemas])].filter(Boolean).sort();
+    }
+  }
+
   $effect(() => {
     if (ctx.connId && ctx.tableName) {
       void ctx.schemaName;
       loadReferencingForeignKeys();
+      loadFkSchemas();
     }
   });
 
@@ -58,6 +67,7 @@
     columns: string;
     ref_table: string;
     ref_columns: string;
+    ref_schema: string;
     on_delete: ForeignKeyAction;
     on_update: ForeignKeyAction;
   }
@@ -67,6 +77,7 @@
     columns: "",
     ref_table: "",
     ref_columns: "",
+    ref_schema: "",
     on_delete: "NO ACTION",
     on_update: "NO ACTION",
   });
@@ -92,12 +103,17 @@
       columns: (fk.columns ?? []).join(", "),
       ref_table: fk.ref_table,
       ref_columns: (fk.ref_columns ?? []).join(", "),
+      ref_schema: fk.ref_schema ?? "",
       on_delete: (fk.on_delete ?? "NO ACTION") as ForeignKeyAction,
       on_update: (fk.on_update ?? "NO ACTION") as ForeignKeyAction,
     };
   }
 
-  async function saveFk(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function saveFk(
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null,
+    confirmTokenValue?: string | null
+  ) {
     savingFk = true;
     try {
       const res = editingFk
@@ -121,20 +137,23 @@
               .split(",")
               .map((s) => s.trim())
               .filter(Boolean),
+            ref_schema: fkForm.ref_schema || undefined,
             on_delete: fkForm.on_delete,
             on_update: fkForm.on_update,
+            confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
+            confirm_token: confirmTokenValue ?? undefined,
             ...mutation.mutationOptions(mode, migrationLabel),
           });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => saveFk("migration", migrationLabel));
+        handleSchemaMutationFailure(api.engine.schema, res, () => saveFk("migration", migrationLabel, confirmTokenValue));
         return;
       }
-      if (mode === "preview") {
+      if (mode === "preview" || res.data.requires_confirmation) {
         mutation.showSqlPreview(
           res.data,
           editingFk ? "Edit foreign key" : "Add foreign key",
-          () => saveFk("apply"),
-          (label) => saveFk("migration", label)
+          () => saveFk("apply", null, res.data.confirm_token ?? undefined),
+          (label) => saveFk("migration", label, res.data.confirm_token ?? undefined)
         );
         return;
       }
@@ -284,6 +303,14 @@
             <div class="editor-field">
               <label class="editor-label" for={`${fkFieldPrefix}-ref-table`}>Referenced table</label>
               <input id={`${fkFieldPrefix}-ref-table`} class="editor-input mono" type="text" bind:value={fkForm.ref_table} placeholder="users" disabled={!!editingFk} />
+            </div>
+            <div class="editor-field">
+              <label class="editor-label" for={`${fkFieldPrefix}-ref-schema`}>Referenced schema</label>
+              <select id={`${fkFieldPrefix}-ref-schema`} class="editor-select mono" bind:value={fkForm.ref_schema}>
+                {#each fkSchemaNames as s (s)}
+                  <option value={s}>{s}</option>
+                {/each}
+              </select>
             </div>
             <div class="editor-field">
               <label class="editor-label" for={`${fkFieldPrefix}-ref-columns`}>Referenced columns</label>

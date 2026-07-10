@@ -12,6 +12,7 @@ export interface NewColumnForm {
   check_value: string;
   foreign_key_table: string;
   foreign_key_column: string;
+  foreign_key_schema: string;
 }
 
 export function defaultNewColumnForm(): NewColumnForm {
@@ -29,5 +30,6 @@ export function defaultNewColumnForm(): NewColumnForm {
     check_value: "",
     foreign_key_table: "",
     foreign_key_column: "id",
+    foreign_key_schema: "",
   };
 }

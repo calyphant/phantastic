@@ -86,8 +86,10 @@
 
   // pending_count is the reliable signal — the banner object itself can be present with nothing
   // actually pending (pending_count: 0), so its mere presence isn't enough to show the banner.
+  // A null banner means there is no reliable pending signal, which must read as "not pending"
+  // (not as pending) to avoid a false-positive banner.
   const hasPendingChanges = $derived(
-    (details?.projection_banner?.pending_count ?? 1) > 0
+    details?.projection_banner ? (details.projection_banner.pending_count ?? 0) > 0 : false
   );
 
   let explainOpen = $state(false);
