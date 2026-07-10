@@ -6,6 +6,8 @@ The billing domain records user/workspace purchase intents, creates provider che
 
 Checkout routes (`POST /checkout`, `POST /workspace-slots/checkout`, `POST /workspace/{workspace_id}/ai-credits/refills/checkout`) accept raw card fields over TLS and charge the card directly via the Flutterwave v4 API; the backend encrypts card data with AES-256-GCM in memory and never persists or logs raw values. `POST /payment-instruments` is the exception: it accepts only provider-tokenized references and rejects raw card numbers.
 
+Each billing account (workspace-scoped or personal) carries a legal/tax profile (`GET`/`PATCH /workspace/{workspace_id}/billing-account`, `GET`/`PATCH /billing-account`) used to render invoice PDFs. The two `.../invoices/{invoice_id}/pdf` routes generate PDFs on-demand, idempotently reusing a still-fresh (14-day) generation and falling back to background completion (with an email on completion) when generation doesn't finish within the request's time budget.
+
 ### Base URL
 
 ```txt
@@ -35,6 +37,8 @@ All routes require `Authorization: Bearer <access_token>`.
 | `checkout_intent_not_reusable` | 409 | `checkout_intent_id` | `{}` | A completed, expired, or cancelled checkout session was reused. |
 | `checkout_intent_consumed` | 409 | `checkout_intent_id` | `{}` | A consumed checkout intent was reused. Distinct from `checkout_intent_not_reusable`. |
 | `checkout_in_progress` | 409 | `checkout_intent_id` | `{}` | A pending checkout session is already being created and has not expired. |
+| `checkout_intent_not_found` | 404 | — | `{}` | `POST /checkout/{checkout_intent_id}/authorize` called with a checkout that doesn't exist or belongs to another user. |
+| `checkout_authorization_mismatch` | 409 | — | `{"pending_authorization": "..."}` | Submitted authorization `kind` doesn't match what the checkout is actually waiting on; `meta.pending_authorization` carries the correct value. |
 | `redirect_url_required` | 400 | `redirect_url` | `{}` | Checkout request omitted `redirect_url`. |
 | `invalid_redirect_url` | 400 | `redirect_url` | `{}` | Redirect URL is not HTTPS, contains credentials, has no host, has an invalid port, or is outside configured app/CORS origins. |
 | `unsupported_product_type` | 400 | `product_type` | `{}` | Product type is not one of `subscription`, `workspace_slot`, or `ai_refill`. |
@@ -53,16 +57,19 @@ All routes require `Authorization: Bearer <access_token>`.
 | `card_fingerprint_owner_conflict` | 409 | `provider_card_fingerprint` | `{}` | Provider card fingerprint already belongs to another user. |
 | `card_fingerprint_payload_conflict` | 409 | `provider_card_fingerprint` | `{}` | Provider card fingerprint already exists with a different payload. |
 | `not_found` | 404 | — | `{}` | Caller is not a workspace member or not an owner/admin. Returns 404 to prevent workspace enumeration. |
+| `billing_account_not_found` | 404 | — | `{}` | `GET` billing-account route called before any billing account exists for that workspace/user. `PATCH` never returns this — it creates the account instead. |
+| `billing_profile_incomplete` | 400 | — | `{"missing_fields": ["legal_name", ...]}` | Invoice PDF generation requested before `legal_name`, `address_line1`, and `country` are all set on the relevant billing account. |
+| `invoice_pdf_generation_failed` | 500 | — | `{}` | An unexpected error occurred while rendering or uploading the invoice PDF. Not returned for slow generation — that returns `200` with `status: "pending"` instead. |
 
 ---
 
 ## POST /checkout
 
-Creates a direct card charge for a paid workspace subscription. The charge either completes synchronously or returns a `payment_link` for 3DS/OTP authentication.
+Creates a direct card charge for a paid workspace subscription. The charge either completes synchronously, returns a `payment_link` for 3DS authentication, or returns `pending_authorization` for a PIN/OTP/AVS challenge that must be submitted via `POST /checkout/{checkout_intent_id}/authorize`.
 
 ### Frontend intent
 
-Call this route when the user selects a paid workspace subscription plan and has entered their card details. If the response's `payment_link` is non-null, redirect the user there to complete 3DS/OTP authentication; if it is null, the charge already reached a terminal state — branch on `status`. The frontend should treat `purchase_intent_id` as the durable billing operation id and may retry the same request with the same `idempotency_key` to recover the existing checkout session.
+Call this route when the user selects a paid workspace subscription plan and has entered their card details. Branch on the response in this order: if `pending_authorization` is non-null, collect the corresponding field from the user (PIN, OTP code, or address) and call `POST /checkout/{checkout_intent_id}/authorize`; else if `payment_link` is non-null, redirect the user there to complete 3DS; else the charge already reached a terminal state — branch on `status`. The frontend should treat `purchase_intent_id` as the durable billing operation id and may retry the same request with the same `idempotency_key` to recover the existing checkout session.
 
 Card fields are submitted raw over TLS to this API. The backend encrypts them with AES-256-GCM immediately before calling Flutterwave and never persists or logs raw card values. This differs from `POST /payment-instruments`, which accepts only provider-tokenized references and rejects raw card numbers.
 
@@ -120,6 +127,7 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
 {
   "status": "pending",
   "payment_link": "https://checkout.flutterwave.com/...",
+  "pending_authorization": null,
   "tx_ref": "chg_8e90a1b2c3d4",
   "purchase_intent_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "checkout_intent_id": "8e90a1b2-c3d4-5e6f-7a8b-9c0d1e2f3a4b",
@@ -136,8 +144,9 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `status` | string | Provider charge status: `succeeded`, `pending`, `failed`, or `voided`. `pending` when the charge awaits 3DS/OTP or webhook settlement. |
-| `payment_link` | string or null | 3DS/OTP redirect URL the user must be sent to. Null when the charge completed synchronously — branch on `status` instead. |
+| `status` | string | Provider charge status: `succeeded`, `pending`, `failed`, or `voided`. `pending` when the charge awaits 3DS, PIN/OTP/AVS authorization, or webhook settlement. |
+| `payment_link` | string or null | 3DS redirect URL the user must be sent to. Null when the charge completed synchronously or when `pending_authorization` is set instead — branch on `pending_authorization` first, then `status`. |
+| `pending_authorization` | string or null | One of `pin`, `otp`, `avs` when the card issuer requires an additional authorization step before the charge can complete. Null when no such step is pending. When set, collect the relevant fields from the user and call `POST /checkout/{checkout_intent_id}/authorize`. |
 | `tx_ref` | string | Flutterwave charge id for this checkout session. Use it to reconcile webhook events. |
 | `purchase_intent_id` | UUID | Durable internal purchase intent id. |
 | `checkout_intent_id` | UUID | Durable internal checkout session id. |
@@ -158,7 +167,7 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
 - Creates or reuses a `PurchaseIntent` using the idempotency key.
 - Commits `PurchaseIntent` and its billing account before calling Flutterwave.
 - Encrypts the raw card fields with AES-256-GCM (Flutterwave dashboard encryption key) in memory; raw values are never persisted or logged.
-- Calls the Flutterwave v4 API: resolves the provider customer, registers an encrypted card payment method, then creates a direct charge. A synchronous `succeeded` charge returns a null `payment_link`; a charge requiring 3DS/OTP returns the provider `next_action` redirect URL as `payment_link`.
+- Calls the Flutterwave v4 API: resolves the provider customer, registers an encrypted card payment method, then creates a direct charge. A synchronous `succeeded` charge returns a null `payment_link` and null `pending_authorization`; a charge requiring 3DS returns the provider's redirect URL as `payment_link`; a charge requiring PIN, OTP, or AVS (address verification) returns the corresponding value (`pin`/`otp`/`avs`) in `pending_authorization` instead, with `payment_link` staying null until that step is submitted via `POST /checkout/{checkout_intent_id}/authorize`.
 - The provider customer is created exactly once per `(user, provider)` and cached internally; subsequent checkouts reuse the stored customer id instead of recreating it. This resolution is idempotent — a provider "customer already exists" conflict is transparently resolved to the existing customer and never surfaces as an error. None of this is visible in the request or response contract.
 - Creates or reuses exactly one `CheckoutIntent` per `(purchase_intent_id, provider)`.
 - Returns an existing checkout session for `checkout_created` intents instead of creating a duplicate provider session.
@@ -169,7 +178,7 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
 ### Frontend behavior
 
 - Store `purchase_intent_id` and `checkout_intent_id` for callback/webhook reconciliation and retry recovery.
-- If `payment_link` is non-null, redirect the user there to complete 3DS/OTP. If null, branch on `status`: `succeeded` means paid (fulfillment still completes via webhook), `failed`/`voided` are terminal failures, `pending` means await webhook settlement.
+- Branch in this order: if `pending_authorization` is non-null, prompt the user for the corresponding field (PIN, OTP code, or billing address) and call `POST /checkout/{checkout_intent_id}/authorize` — see that route for the full flow. Else if `payment_link` is non-null, redirect the user there to complete 3DS. Else branch on `status`: `succeeded` means paid (fulfillment still completes via webhook), `failed`/`voided` are terminal failures, `pending` means await webhook settlement.
 - Never store or log the raw `card` values on the client beyond the duration of the request.
 - Retry with the same `idempotency_key` if the request fails after internal commit but before the frontend receives the response.
 - Do not retry a completed, expired, or cancelled `checkout_intent_id`; create a new purchase intent instead.
@@ -220,6 +229,127 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
     "code": "idempotency_conflict",
     "message": "Idempotency key conflicts with another checkout payload.",
     "meta": {}
+  }
+}
+```
+
+## POST /checkout/{checkout_intent_id}/authorize
+
+Submits the additional authorization step (PIN, OTP, or AVS address) that a checkout's `pending_authorization` field indicated is required, continuing an in-progress card charge started by `POST /checkout` (or any other checkout route).
+
+### Frontend intent
+
+Call this route only after a checkout response returned a non-null `pending_authorization`. Collect the field matching that value from the user — a card PIN, a bank-issued OTP code, or a billing address — and submit it here. The response has the exact same shape as `POST /checkout`'s response, since it's the same charge continuing forward: it may resolve immediately (`status` terminal, both `payment_link` and `pending_authorization` null), redirect to 3DS (`payment_link` set), or require yet another authorization step (`pending_authorization` set again — PIN challenges commonly chain directly into an OTP challenge). Keep calling this route in a loop, branching the same way as `POST /checkout`, until both are null and `status` is terminal.
+
+### Authentication
+
+Bearer token required. The caller must be the same user who owns the underlying purchase intent — this is not workspace-role gated the way `POST /checkout` is, since authorization here is scoped to "did you start this checkout," not "can you administer this workspace."
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `checkout_intent_id` | UUID | Yes | Valid UUID | The `checkout_intent_id` returned by the checkout response that had a non-null `pending_authorization`. |
+
+Body: `application/json`. Exactly one of `pin`, `otp_code`, `avs_address` must be present, matching `kind`.
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `kind` | string | Yes | One of `pin`, `otp`, `avs` | Must match the checkout's current `pending_authorization` value exactly, or the request is rejected with `409 checkout_authorization_mismatch`. |
+| `pin` | string | Conditional | 4-12 chars | Required when `kind="pin"`. Raw value submitted over TLS; encrypted server-side with AES-256-GCM immediately before forwarding to Flutterwave — never persisted or logged, same handling as `POST /checkout`'s raw card fields. |
+| `otp_code` | string | Conditional | 4-8 chars | Required when `kind="otp"`. Forwarded to Flutterwave as-is — OTP codes are short-lived bank-issued codes, not persisted credentials, so no server-side encryption is applied. |
+| `avs_address` | object | Conditional | See below | Required when `kind="avs"`. |
+
+`avs_address` object fields:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `avs_address.line1` | string | Yes | 1-255 chars | — |
+| `avs_address.line2` | string | No | Max 255 chars | — |
+| `avs_address.city` | string | Yes | 1-120 chars | — |
+| `avs_address.state` | string | Yes | 1-120 chars | — |
+| `avs_address.country` | string | Yes | Exactly 2 alphabetic chars | Normalized to uppercase server-side. |
+| `avs_address.postal_code` | string | Yes | 1-32 chars | — |
+
+```json
+{
+  "kind": "pin",
+  "pin": "1234"
+}
+```
+
+```json
+{
+  "kind": "otp",
+  "otp_code": "123456"
+}
+```
+
+```json
+{
+  "kind": "avs",
+  "avs_address": {
+    "line1": "221B Baker Street",
+    "city": "Gotham",
+    "state": "Colorado",
+    "country": "US",
+    "postal_code": "94105"
+  }
+}
+```
+
+### Response
+
+Status: `200`
+
+Identical shape to `POST /checkout`'s response — see that section's field table. The same `checkout_intent_id`/`purchase_intent_id` are echoed back; `status`, `payment_link`, and `pending_authorization` reflect the charge's state after this authorization step.
+
+### Backend behavior
+
+- Resolves the `CheckoutIntent` by `checkout_intent_id` and verifies the caller is the purchase intent's original actor — returns `404 checkout_intent_not_found` (not `403`) for both a nonexistent checkout and one owned by another user, to avoid leaking existence.
+- Rejects with `409 checkout_authorization_mismatch` if the submitted `kind` doesn't match the checkout's currently stored `pending_authorization` (e.g. submitting an OTP for a charge actually waiting on a PIN, or one that's already resolved) — this is checked before any call to Flutterwave.
+- For `kind="pin"`: encrypts the raw PIN with AES-256-GCM (Flutterwave dashboard encryption key, fresh nonce per call) in memory before forwarding.
+- Calls Flutterwave's `PUT /charges/{id}` with the encrypted/raw authorization payload, then re-interprets the returned charge's `next_action` using the same logic as `POST /checkout` — a PIN submission commonly returns a new `pending_authorization: "otp"` rather than resolving immediately, since PIN+OTP is one combined bank-side flow.
+- Provider errors are classified the same way as `POST /checkout` (`payment_provider_rejected`/`payment_provider_unavailable`/`payment_provider_timeout`).
+
+### Frontend behavior
+
+- Never submit this route speculatively — only after the checkout response actually set `pending_authorization`, and only with the matching `kind`.
+- After a `pin` submission, expect `pending_authorization` to often become `"otp"` rather than the charge resolving — re-prompt for the OTP and call this route again rather than treating a non-terminal response as an error.
+- Never persist or log the raw `pin` value on the client beyond the duration of the request.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Authorization step submitted; check `status`/`payment_link`/`pending_authorization` for the charge's new state. |
+| `401` | Missing or invalid bearer token. |
+| `404` | Checkout not found, or not owned by the caller. |
+| `409` | `checkout_authorization_mismatch` — submitted `kind` doesn't match the checkout's current `pending_authorization`. |
+| `422` | Request body failed validation (e.g. missing `pin` when `kind="pin"`, `avs_address.country` not 2 letters). |
+| `429` | Rate limit exceeded. |
+| `502` | Provider rejected the request (Flutterwave 4xx). Not retryable. |
+| `503` | Provider unavailable (Flutterwave 5xx/network). |
+| `504` | Provider timeout. |
+
+### Error Codes
+
+| Code | HTTP | `meta` | When |
+| --- | --- | --- | --- |
+| `checkout_intent_not_found` | 404 | `{}` | Checkout does not exist, or exists but belongs to a different user. |
+| `checkout_authorization_mismatch` | 409 | `{"pending_authorization": "..."}` | Submitted `kind` doesn't match what the checkout is actually waiting on; `meta.pending_authorization` carries the correct expected value. |
+| `checkout_intent_not_reusable` | 409 | `{}` | Checkout has no provider charge reference to submit against. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "checkout_authorization_mismatch",
+    "message": "This checkout is not awaiting a 'pin' authorization step.",
+    "meta": {"pending_authorization": "otp"}
   }
 }
 ```
@@ -1588,6 +1718,316 @@ Returns the payment if it exists and belongs to the specified workspace.
 
 ---
 
+## GET /workspace/{workspace_id}/billing-account
+
+Returns the legal/tax billing profile (legal name, tax ID, VAT number, address) for a workspace's billing account.
+
+### Frontend intent
+
+Call this route to render a workspace's billing/invoice settings page — legal entity name, address, tax ID, and VAT number used on generated invoices. Distinct from `GET /billing/me/{workspace_id}` (plan/tier) and `GET /workspace/{workspace_id}/subscription` (subscription lifecycle) — this is purely the legal-identity profile.
+
+### Authentication
+
+Bearer token required. The caller must be a workspace owner or admin for `workspace_id`. Non-admins and non-members both receive `404` (not `403`) to prevent workspace enumeration.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `workspace_id` | UUID | Yes | Valid UUID | The workspace whose billing profile to retrieve. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "3f2b1a10-...",
+  "workspace_id": "a1b2c3d4-...",
+  "owner_user_id": "e5f6a7b8-...",
+  "billing_email": "billing@acme.com",
+  "status": "active",
+  "legal_name": "Acme Inc",
+  "tax_id": "TIN-12345",
+  "vat_number": null,
+  "address_line1": "1 Main St",
+  "address_line2": null,
+  "city": "Lagos",
+  "state": "LA",
+  "postal_code": "100001",
+  "country": "NG",
+  "created_at": "2026-07-08T00:00:00Z",
+  "updated_at": "2026-07-08T00:00:00Z"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Billing account id. |
+| `workspace_id` | UUID or null | Always matches the request path for this route. |
+| `owner_user_id` | UUID or null | User who created/owns the billing account. |
+| `billing_email` | string or null | Contact email for billing notices. |
+| `status` | string | One of `active`, `disabled`, `archived`. |
+| `legal_name` | string or null | Legal entity name printed on generated invoices. `null` until set. |
+| `tax_id` | string or null | Tax identification number. `null` until set. |
+| `vat_number` | string or null | VAT registration number. `null` until set. |
+| `address_line1` | string or null | Street address line 1. `null` until set. |
+| `address_line2` | string or null | Street address line 2. `null` until set. |
+| `city` | string or null | `null` until set. |
+| `state` | string or null | `null` until set. |
+| `postal_code` | string or null | `null` until set. |
+| `country` | string or null | 2-letter ISO country code, uppercase. `null` until set. |
+| `created_at` / `updated_at` | ISO 8601 UTC | — |
+
+### Backend behavior
+
+- Requires workspace owner/admin role via `require_workspace_admin()`.
+- Does **not** auto-create a billing account — returns `404` `billing_account_not_found` if none exists yet for this workspace (e.g. no purchase has ever been made). Use `PATCH` to create-and-set in one call.
+- `legal_name`, `address_line1`, and `country` are the fields required before an invoice PDF can be generated (see `GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf`) — if any are `null`, PDF generation will fail with `billing_profile_incomplete` until this profile is completed via `PATCH`.
+
+### Frontend behavior
+
+- Treat all profile fields as optional/nullable until the workspace admin fills them in via `PATCH`.
+- If `404 billing_account_not_found`, show an empty billing-profile form rather than an error state — the workspace simply hasn't set one up yet.
+- Prompt the user to complete `legal_name`/`address_line1`/`country` if any are `null`, since PDF generation requires them.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Billing profile returned. |
+| `401` | Missing or invalid bearer token. |
+| `404` | Workspace not found, caller is not an owner/admin, or no billing account exists yet for this workspace. |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "billing_account_not_found",
+    "message": "No billing account found for this workspace.",
+    "meta": {}
+  }
+}
+```
+
+---
+
+## PATCH /workspace/{workspace_id}/billing-account
+
+Updates the legal/tax billing profile for a workspace's billing account. Creates the billing account if it does not exist yet.
+
+### Frontend intent
+
+Call this route from the billing/invoice settings page to save legal name, address, tax ID, and VAT number. Only send the fields the user actually changed — omitted fields are left untouched, not cleared.
+
+### Authentication
+
+Bearer token required. The caller must be a workspace owner or admin for `workspace_id`. Non-admins and non-members both receive `404` (not `403`).
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `workspace_id` | UUID | Yes | Valid UUID | The workspace whose billing profile to update. |
+
+Body: `application/json`. All fields optional — **only fields present in the body are changed**; omitted fields keep their current value.
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `billing_email` | string | No | Max 255 chars | — |
+| `legal_name` | string | No | Max 255 chars | — |
+| `tax_id` | string | No | Max 64 chars | — |
+| `vat_number` | string | No | Max 64 chars | — |
+| `address_line1` | string | No | Max 255 chars | — |
+| `address_line2` | string | No | Max 255 chars | — |
+| `city` | string | No | Max 120 chars | — |
+| `state` | string | No | Max 120 chars | — |
+| `postal_code` | string | No | Max 32 chars | — |
+| `country` | string | No | Exactly 2 alphabetic chars | Normalized to uppercase server-side. Non-alphabetic or wrong-length values fail `422`. |
+
+```json
+{
+  "legal_name": "Acme Inc",
+  "address_line1": "1 Main St",
+  "city": "Lagos",
+  "country": "ng"
+}
+```
+
+### Response
+
+Status: `200`
+
+Same shape as `GET /workspace/{workspace_id}/billing-account` — the full billing account record after the patch is applied.
+
+### Backend behavior
+
+- Requires workspace owner/admin role via `require_workspace_admin()`.
+- Creates the billing account row if one does not exist yet for this workspace (unlike the `GET` route, which 404s in that case).
+- Partial update semantics: fields not present in the request body are left unchanged. To clear the intent, this route does not support explicit-null-to-clear — send an empty string if you need to blank a field (server-side validation still applies to length/format).
+- `country` is uppercased and validated as exactly 2 alphabetic characters.
+
+### Frontend behavior
+
+- Send only the fields the user edited in the form — do not resend the full profile on every save if unnecessary field lengths could trip validation on unrelated fields.
+- Re-render the billing profile from the response (not from local form state) after a successful save.
+- On `422`, map validation errors back to the specific form field named in the error detail.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Billing profile updated (or created) successfully. |
+| `401` | Missing or invalid bearer token. |
+| `404` | Workspace not found or caller is not an owner/admin. |
+| `422` | A field failed validation (e.g. `country` not a 2-letter code). |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "not_found",
+    "message": "Not found.",
+    "meta": {}
+  }
+}
+```
+
+---
+
+## GET /billing-account
+
+Returns the legal/tax billing profile for the current user's personal (non-workspace) billing account.
+
+### Frontend intent
+
+Call this route to render the personal billing/invoice settings page — used for purchases billed directly to the user rather than through a workspace (e.g. workspace-slot purchases). Mirrors `GET /workspace/{workspace_id}/billing-account` but scoped to the caller's own account with no workspace context.
+
+### Authentication
+
+Bearer token required. No workspace role check — the caller can only ever see their own personal billing account.
+
+### Request
+
+No path parameters, no body.
+
+### Response
+
+Status: `200`
+
+Same shape as `GET /workspace/{workspace_id}/billing-account`, except `workspace_id` is always `null`.
+
+### Backend behavior
+
+- Looks up the billing account by `owner_user_id` where `workspace_id IS NULL`.
+- Does **not** auto-create — returns `404` `billing_account_not_found` if the user has never made a personal (non-workspace) purchase.
+- Same PDF-generation-prerequisite fields (`legal_name`, `address_line1`, `country`) apply as the workspace variant.
+
+### Frontend behavior
+
+- If `404 billing_account_not_found`, show an empty billing-profile form.
+- Prompt the user to complete `legal_name`/`address_line1`/`country` if any are `null`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Billing profile returned. |
+| `401` | Missing or invalid bearer token. |
+| `404` | No personal billing account exists yet for the caller. |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "billing_account_not_found",
+    "message": "No personal billing account found.",
+    "meta": {}
+  }
+}
+```
+
+---
+
+## PATCH /billing-account
+
+Updates the legal/tax billing profile for the current user's personal (non-workspace) billing account. Creates the billing account if it does not exist yet.
+
+### Frontend intent
+
+Call this route from the personal billing settings page to save legal name, address, tax ID, and VAT number for purchases billed directly to the user.
+
+### Authentication
+
+Bearer token required. No workspace role check — scoped to the caller's own account.
+
+### Request
+
+No path parameters.
+
+Body: `application/json`. Same fields as `PATCH /workspace/{workspace_id}/billing-account` — all optional, only fields present in the body are changed.
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `billing_email` | string | No | Max 255 chars | — |
+| `legal_name` | string | No | Max 255 chars | — |
+| `tax_id` | string | No | Max 64 chars | — |
+| `vat_number` | string | No | Max 64 chars | — |
+| `address_line1` | string | No | Max 255 chars | — |
+| `address_line2` | string | No | Max 255 chars | — |
+| `city` | string | No | Max 120 chars | — |
+| `state` | string | No | Max 120 chars | — |
+| `postal_code` | string | No | Max 32 chars | — |
+| `country` | string | No | Exactly 2 alphabetic chars | Normalized to uppercase server-side. |
+
+### Response
+
+Status: `200`
+
+Same shape as `GET /billing-account` — the full billing account record after the patch is applied.
+
+### Backend behavior
+
+- Creates the personal billing account row if one does not exist yet.
+- Same partial-update semantics as the workspace variant.
+
+### Frontend behavior
+
+- Same as `PATCH /workspace/{workspace_id}/billing-account`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Billing profile updated (or created) successfully. |
+| `401` | Missing or invalid bearer token. |
+| `422` | A field failed validation. |
+| `429` | Rate limit exceeded. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "validation_error",
+    "message": "country must be a 2-letter ISO country code.",
+    "meta": {}
+  }
+}
+```
+
+---
+
 ## GET /workspace/{workspace_id}/invoices
 
 Returns all invoices for a workspace.
@@ -1639,7 +2079,9 @@ Returns a paginated list of invoices for the workspace, ordered by creation date
     "due_at": "2026-06-15T00:00:00+00:00",
     "paid_at": "2026-06-05T14:30:00+00:00",
     "created_at": "2026-06-01T00:00:00+00:00",
-    "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf"
+    "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf",
+    "product_type": "subscription",
+    "plan_code": "team"
   }
 ]
 ```
@@ -1662,6 +2104,8 @@ Returns a paginated list of invoices for the workspace, ordered by creation date
 | `paid_at` | string or null | When payment was received. |
 | `created_at` | string | Record creation timestamp. |
 | `pdf_url` | string or null | URL to download invoice PDF, if available. |
+| `product_type` | string or null | One of `subscription`, `workspace_slot`, `ai_refill`. Use this to distinguish what the invoice was billed for. `null` if the invoice has no lines with a recorded product type (e.g. very old records). |
+| `plan_code` | string or null | The specific product/plan code billed (e.g. `team`, `ai_refill_5000`). `null` if not applicable or not recorded. |
 
 ### Backend behavior
 
@@ -1670,6 +2114,7 @@ Returns a paginated list of invoices for the workspace, ordered by creation date
 - Applies pagination via `limit` (default 20, max 100) and `offset` (default 0).
 - Rate-limited to 10 requests per minute per identity/key.
 - Logs `invoice_count` for observability.
+- `product_type`/`plan_code` are rolled up from the invoice's `InvoiceLine` rows (first non-null value found), not stored directly on the invoice.
 
 ### Frontend behavior
 
@@ -1677,6 +2122,7 @@ Returns a paginated list of invoices for the workspace, ordered by creation date
 - Display `subtotal_minor`, `tax_minor`, and `amount_minor` for full financial breakdown.
 - Show `issued_at` and `due_at` for payment deadline information.
 - Use `pdf_url` to provide a download link if available (may be null).
+- Use `product_type` to group or label invoices by what they were billed for (subscription vs. AI credit refill vs. workspace slot) rather than inferring it from `amount_minor` or `plan_code` alone.
 
 ### Status Codes
 
@@ -1745,13 +2191,15 @@ Returns the invoice if it exists and belongs to the specified workspace.
   "due_at": "2026-06-15T00:00:00+00:00",
   "paid_at": "2026-06-05T14:30:00+00:00",
   "created_at": "2026-06-01T00:00:00+00:00",
-  "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf"
+  "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf",
+  "product_type": "subscription",
+  "plan_code": "team"
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| (same as list response) | | |
+| (same as list response, including `product_type` and `plan_code`) | | |
 
 ### Backend behavior
 
@@ -1789,11 +2237,11 @@ Returns the invoice if it exists and belongs to the specified workspace.
 
 ## GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf
 
-Returns the PDF download URL for an invoice.
+Returns the generated PDF for an invoice, generating it on-demand if it doesn't exist yet or has expired.
 
 ### Frontend intent
 
-Call this route to get the URL for downloading an invoice as a PDF document. The frontend should redirect to the returned URL or open it in a new tab.
+Call this route to get the download URL for an invoice PDF. Unlike a simple lookup, this route actively generates the PDF if needed — check `status` before assuming `pdf_url` is populated. If `status` is `pending`, poll this same route again after a short delay, or wait for the "invoice ready" email that's sent when a deferred generation completes.
 
 ### Authentication
 
@@ -1812,47 +2260,54 @@ Path parameters:
 
 Status: `200`
 
-Returns the PDF URL if available.
-
 ```json
 {
-  "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf"
+  "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf",
+  "status": "ready",
+  "invoice_pdf_id": "1753b797-e1b8-521b-b81f-5e21e38d7cf0"
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `pdf_url` | string or null | Full URL to download invoice PDF, or null if not available. |
+| `pdf_url` | string or null | Presigned download URL, valid for a limited time (1 hour). Populated **only** when `status` is `ready`. Re-request this route to get a fresh URL after it expires — do not cache it long-term. |
+| `status` | string | One of `pending` (generating — check back or wait for email), `ready` (`pdf_url` is usable now), `failed` (generation failed; re-requesting this route retries). |
+| `invoice_pdf_id` | UUID or null | Stable id of the generated PDF record. Same value across regenerations of the same invoice under the same billing outcome (e.g. after expiry-driven regeneration) — safe to use as a cache/dedupe key on the frontend. |
 
 ### Backend behavior
 
 - Requires workspace owner/admin role via `require_workspace_admin()`.
-- Returns `null` for `pdf_url` if the PDF has not been generated or is not available.
-- Rate-limited to 10 requests per minute per identity/key.
+- Requires the workspace's billing profile (`legal_name`, `address_line1`, `country` — see `GET /workspace/{workspace_id}/billing-account`) to be complete; returns `400 billing_profile_incomplete` if not.
+- Idempotent: if a PDF for this invoice already exists and was generated within the last 14 days, it is reused — no regeneration, no new storage cost. Past that window (or if generation previously failed), a fresh one is generated on this call.
+- Generation is attempted synchronously with a short time budget. If it completes in time, `status` is `ready` and `pdf_url` is populated immediately in this same response. If it takes longer, this call returns `status: "pending"` right away — the render continues in the background and the account's billing contact is emailed a link once it completes.
+- Concurrent requests for the same invoice's PDF converge on the same generation — a second caller never triggers a duplicate render while one is already in flight.
+- Rate-limited (`RATE_LIMIT_BILLING_INVOICE_PDF`, default 10/minute per identity) as a backstop against repeated requests for distinct invoices — this is on top of, not instead of, the idempotent reuse above.
 
 ### Frontend behavior
 
-- Check if `pdf_url` is non-null before attempting to download.
-- Handle `null` by showing a message that PDF is not yet available.
-- Redirect to `pdf_url` or open in new tab.
+- Branch on `status`, not just `pdf_url` presence: `ready` → show download/redirect; `pending` → show a "generating, we'll email you" state and optionally poll after a few seconds; `failed` → show a retry affordance (re-calling this route retries generation).
+- Treat `pdf_url` as short-lived — fetch a fresh one via this route rather than storing/bookmarking the URL itself.
+- If `400 billing_profile_incomplete`, prompt the user to complete the workspace billing profile (link to the billing-account settings page) rather than showing a generic error.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | PDF URL returned (may be null). |
+| `200` | Request succeeded — check `status` in the body for generation state (`ready`/`pending`/`failed`). |
+| `400` | `billing_profile_incomplete` — workspace billing profile is missing required fields. |
 | `401` | Missing or invalid bearer token. |
-| `404` | Workspace not found or caller is not an owner/admin. |
+| `404` | Workspace not found, caller is not an owner/admin, or invoice not found. |
 | `429` | Rate limit exceeded. |
+| `500` | `invoice_pdf_generation_failed` — an unexpected error occurred during rendering. |
 
 ### Error Response Shape
 
 ```json
 {
   "detail": {
-    "code": "invoice_not_found",
-    "message": "Invoice not found.",
-    "meta": {}
+    "code": "billing_profile_incomplete",
+    "message": "Complete your billing profile (legal name, address, country) before generating an invoice PDF.",
+    "meta": { "missing_fields": ["legal_name", "country"] }
   }
 }
 ```
@@ -2704,7 +3159,9 @@ Returns a paginated list of the caller's own-account invoices, ordered by creati
     "due_at": null,
     "paid_at": "2026-07-07T14:41:03.901092+00:00",
     "created_at": "2026-07-07T14:41:03.916260+00:00",
-    "pdf_url": null
+    "pdf_url": null,
+    "product_type": "workspace_slot",
+    "plan_code": "extra_workspace_slot"
   }
 ]
 ```
@@ -2727,6 +3184,8 @@ Returns a paginated list of the caller's own-account invoices, ordered by creati
 | `paid_at` | string or null | When payment was received. |
 | `created_at` | string | Record creation timestamp. |
 | `pdf_url` | string or null | URL to download invoice PDF, if available. |
+| `product_type` | string or null | One of `subscription`, `workspace_slot`, `ai_refill`. On this route it is virtually always `workspace_slot`, since that is the only product type currently billed to the user's own account rather than a workspace. `null` if the invoice has no lines with a recorded product type. |
+| `plan_code` | string or null | The specific product code billed (e.g. `extra_workspace_slot`). `null` if not applicable or not recorded. |
 
 ### Backend behavior
 
@@ -2734,11 +3193,13 @@ Returns a paginated list of the caller's own-account invoices, ordered by creati
 - Returns invoices ordered by `created_at` DESC (newest first).
 - Applies pagination via `limit` (default 20, max 100) and `offset` (default 0).
 - Logs `invoice_count` for observability.
+- `product_type`/`plan_code` are rolled up from the invoice's `InvoiceLine` rows (first non-null value found), not stored directly on the invoice.
 
 ### Frontend behavior
 
 - Use `limit` and `offset` for pagination.
 - `workspace_id` is always `null` in this route's response — do not use it to link the invoice to a workspace.
+- Use `product_type` to label the purchase type rather than assuming every row here is a workspace slot purchase — new user-billed product types may be added in the future.
 
 ### Status Codes
 
@@ -2815,11 +3276,11 @@ Same shape as `GET /invoices`. See that section's field table.
 
 ## GET /invoices/{invoice_id}/pdf
 
-Returns the PDF download URL for an invoice billed directly to the caller's own billing account.
+Returns the generated PDF for an invoice billed directly to the caller's own billing account, generating it on-demand if it doesn't exist yet or has expired.
 
 ### Frontend intent
 
-Call this route to get the URL for downloading a slot-purchase invoice as a PDF. The frontend should redirect to the returned URL or open it in a new tab.
+Call this route to get the download URL for a slot-purchase invoice PDF. Check `status` before assuming `pdf_url` is populated — this route actively generates the PDF if needed rather than just looking one up. If `status` is `pending`, poll again shortly or wait for the "invoice ready" email.
 
 ### Authentication
 
@@ -2839,41 +3300,48 @@ Status: `200`
 
 ```json
 {
-  "pdf_url": null
+  "pdf_url": "https://storage.example.com/invoices/inv-2026-0001.pdf",
+  "status": "ready",
+  "invoice_pdf_id": "1753b797-e1b8-521b-b81f-5e21e38d7cf0"
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `pdf_url` | string or null | Full URL to download invoice PDF, or null if not available. |
+| `pdf_url` | string or null | Presigned download URL, valid for a limited time (1 hour). Populated **only** when `status` is `ready`. Re-request this route for a fresh URL after it expires. |
+| `status` | string | One of `pending`, `ready`, `failed` — see `GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf` for the full generation-lifecycle explanation, which is identical here. |
+| `invoice_pdf_id` | UUID or null | Stable id of the generated PDF record, same across regenerations of this invoice under the same billing outcome. |
 
 ### Backend behavior
 
-- Resolves the invoice via the same ownership-scoped lookup as `GET /invoices/{invoice_id}`, then reads `pdf_url` out of `invoice.meta`.
-- Returns `null` for `pdf_url` if the PDF has not been generated — slot-purchase invoices do not currently generate a PDF, so this is `null` for all of them today.
+- Resolves the invoice via the same ownership-scoped lookup as `GET /invoices/{invoice_id}`.
+- Requires the caller's personal billing profile (`legal_name`, `address_line1`, `country` — see `GET /billing-account`) to be complete; returns `400 billing_profile_incomplete` if not.
+- Same idempotent generate-or-reuse behavior, 14-day freshness window, and sync-with-async-fallback generation flow as the workspace-scoped `/pdf` route.
+- Rate-limited (`RATE_LIMIT_BILLING_INVOICE_PDF`, default 10/minute per identity).
 
 ### Frontend behavior
 
-- Check if `pdf_url` is non-null before attempting to download.
-- Handle `null` by showing a message that a PDF is not yet available.
+- Same as `GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf`: branch on `status`, treat `pdf_url` as short-lived, prompt for billing-profile completion on `400 billing_profile_incomplete`.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | PDF URL returned (may be null). |
+| `200` | Request succeeded — check `status` in the body for generation state. |
+| `400` | `billing_profile_incomplete` — personal billing profile is missing required fields. |
 | `401` | Missing or invalid bearer token. |
 | `404` | Invoice not found, or not owned by the caller. |
 | `429` | Rate limit exceeded. |
+| `500` | `invoice_pdf_generation_failed` — an unexpected error occurred during rendering. |
 
 ### Error Response Shape
 
 ```json
 {
   "detail": {
-    "code": "invoice_not_found",
-    "message": "Invoice not found.",
-    "meta": {}
+    "code": "billing_profile_incomplete",
+    "message": "Complete your billing profile (legal name, address, country) before generating an invoice PDF.",
+    "meta": { "missing_fields": ["legal_name", "address_line1"] }
   }
 }
 ```
@@ -3244,6 +3712,11 @@ Rollout controls are lightweight feature-gating records used to enable, disable,
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-07-08 | Added / Fixed | No | **Added:** `POST /checkout/{checkout_intent_id}/authorize` — submits a pending PIN, OTP, or AVS (address verification) authorization step for an in-progress card charge. **Added:** `pending_authorization` field (`string \| null`, one of `pin`/`otp`/`avs`) on `POST /checkout`'s response — non-null when the card issuer requires this extra step before the charge can complete; `payment_link` stays null until it's submitted. **Fixed:** the 3DS/redirect flow on `POST /checkout` was silently broken in production — the backend checked `next_action.type` against the strings `"redirect"`/`"3ds_redirect"`, but Flutterwave's v4 API actually sends `"redirect_url"` (with the URL nested at `redirect_url.url`); every 3DS-requiring charge was hitting an unhandled-type error instead of returning a working `payment_link`. Also fixed: cards requiring PIN, OTP, or AVS previously hit the same unhandled-type error unconditionally — those auth models are now handled via the new `pending_authorization` field and `/authorize` route instead of failing every time. **Added:** `checkout_intent_not_found` (404) and `checkout_authorization_mismatch` (409) error codes. **Frontend migration:** check `pending_authorization` before `payment_link` on every `POST /checkout` response; when set, collect the matching field from the user and call the new `/authorize` route (see its section for the full request/response shape) — repeat until both `payment_link` and `pending_authorization` are null and `status` is terminal, since a PIN submission commonly chains directly into a new `pending_authorization: "otp"` rather than resolving immediately. No action needed for existing `payment_link`-only redirect handling — that path now actually works correctly for the first time. |
+| 2026-07-08 | Changed | Yes | **Changed (breaking):** `GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf` and `GET /invoices/{invoice_id}/pdf` response schema changed from `{"pdf_url": string \| null}` to `{"pdf_url": string \| null, "status": string, "invoice_pdf_id": uuid \| null}`. These routes now actively **generate** the invoice PDF on-demand (idempotently reusing a still-fresh generation, falling back to background completion + email when generation is slow) instead of reading a field that was never populated by anything — every prior call to these routes always returned `pdf_url: null`. **Added:** `billing_profile_incomplete` (400) and `invoice_pdf_generation_failed` (500) error codes; both routes now switched from the shared `RATE_LIMIT_BILLING_PAYMENT_INSTRUMENT` rate limit to a dedicated `RATE_LIMIT_BILLING_INVOICE_PDF` setting (same default value today, 10/minute, but independently configurable going forward). **Frontend migration:** stop checking only `pdf_url` for truthiness — branch on `status` (`pending`/`ready`/`failed`) first; `pdf_url` is a short-lived presigned URL (1 hour) valid only when `status` is `ready`, not a permanent link — re-request the route for a fresh one rather than caching it; handle `400 billing_profile_incomplete` by directing the user to complete the workspace/personal billing profile (see the two entries below). |
+| 2026-07-08 | Added | No | **Added:** invoice PDF generation pipeline. PDFs are rendered from a WeasyPrint/Jinja2 template using the relevant billing account's legal/tax profile and the invoice's line items, uploaded to object storage, and kept for 14 days before being evicted by a scheduled cleanup sweep (regenerated on next request past that point). Generation is triggered automatically right after a payment is fulfilled (fire-and-forget — never blocks or can roll back the payment itself) and is also available on-demand via the two `.../pdf` routes documented below. No route contract changed in this entry by itself — see the following (2026-07-08, Changed) entry for the route-level schema change that exposes this pipeline to callers. **Frontend migration:** none required by this entry alone. |
+| 2026-07-08 | Added | No | **Added:** `GET`/`PATCH /workspace/{workspace_id}/billing-account` and `GET`/`PATCH /billing-account` — legal/tax billing profile (legal name, tax ID, VAT number, postal address) for a workspace's or the caller's personal billing account. `GET` returns `404 billing_account_not_found` if no billing account exists yet for that scope (e.g. never purchased anything); `PATCH` creates the account if needed and only updates fields present in the request body, leaving omitted fields untouched. `country` must be a 2-letter ISO code and is normalized to uppercase server-side. **Added:** `billing_account_not_found` error code. This profile is a prerequisite for invoice PDF generation (see the following entries) — `legal_name`, `address_line1`, and `country` must all be set before a PDF can be generated for that account. **Frontend migration:** none required — these are new, additive routes. Build a billing-profile settings form against them if invoice PDFs are being adopted. |
+| 2026-07-08 | Added | No | **Added:** `product_type` and `plan_code` fields on the invoice response, returned by all four invoice routes (`GET /workspace/{workspace_id}/invoices`, `GET /workspace/{workspace_id}/invoices/{invoice_id}`, `GET /invoices`, `GET /invoices/{invoice_id}`). Previously an invoice gave no way to tell a workspace subscription invoice apart from a workspace-slot or AI-credit-refill invoice — `product_type` is one of `subscription`, `workspace_slot`, `ai_refill`, rolled up from the invoice's underlying line items; `plan_code` carries the specific plan/product code (e.g. `team`, `ai_refill_5000`, `extra_workspace_slot`). Both are `null` if the invoice has no lines with a recorded product type. **Frontend migration:** none required — both fields are additive and optional. Adopt `product_type` anywhere the UI needs to distinguish invoice purpose (e.g. billing history filters/labels) instead of inferring it from `amount_minor` or context. |
 | 2026-07-07 | Added / Fixed | No | **Added:** `GET /invoices`, `GET /invoices/{invoice_id}`, `GET /invoices/{invoice_id}/pdf` — user-scoped invoice routes (ownership via `BillingAccount.owner_user_id`) for purchases with no `workspace_id`, e.g. workspace slots. Previously these invoices existed and were marked `paid` in the database but were unreachable through any endpoint, since `GET /workspace/{workspace_id}/invoices` filters by `workspace_id` and slot-purchase invoices have `workspace_id = null`. **Fixed:** `GET /workspace-slots` was reading `workspace_slots_total` off the JWT-derived auth object (which has no such field) instead of the `User` DB row, so it always returned the schema default of `1` regardless of how many slots the user had actually purchased; it now loads the `User` row by id. No response schema changed on `GET /workspace-slots` — only the correctness of the `workspace_slots_total` value returned. **Frontend migration:** none required for existing routes; adopt `GET /invoices` to surface slot-purchase receipts, which were previously not displayable anywhere in the product. |
 | 2026-07-07 | Changed | Yes | Provider-error taxonomy split by retryability on all three checkout routes (`POST /checkout`, `POST /workspace-slots/checkout`, `POST /workspace/{workspace_id}/ai-credits/refills/checkout`). **Changed (breaking):** a Flutterwave **4xx** rejection previously returned `503 payment_provider_unavailable` with `meta.can_retry: true`; it now returns **`502 payment_provider_rejected`** with `meta.can_retry: false` and `meta.provider_status` (the upstream status). `payment_provider_unavailable` (503) and `payment_provider_timeout` (504) are now scoped to provider 5xx/network failures and timeouts respectively — both still `can_retry: true`. **Added (non-breaking):** `payment_provider_rejected` error code; `provider_status` field in its `meta`. **Fixed (docs):** backend-behavior notes for all checkout routes previously said the flow "creates a customer" on every checkout — corrected to reflect that the provider customer is now created once per `(user, provider)`, cached, and resolved idempotently (a provider "customer already exists" conflict is transparently resolved and never surfaces to the client). No request or response schema changed. **Frontend migration:** stop auto-retrying on `503`/`can_retry` alone — a `502 payment_provider_rejected` (`can_retry: false`) is permanent for that request and must be surfaced to the user (e.g. invalid redirect URL or card), not retried; add a handler for HTTP `502` / code `payment_provider_rejected` alongside the existing `503`/`504` handling. |
 | 2026-07-06 | Breaking | Yes | Flutterwave migrated to API v4 direct card charges. **Added (breaking):** required `card` object (`card_number`, `expiry_month`, `expiry_year`, `cvv`) on `POST /checkout`, `POST /workspace-slots/checkout`, and `POST /workspace/{workspace_id}/ai-credits/refills/checkout` — requests without it now fail with 422. **Changed (breaking):** checkout response `payment_link` is now `string \| null` (null when the charge completes synchronously) and a required `status` field was added (`succeeded`, `pending`, `failed`, `voided`); `tx_ref` is now the Flutterwave charge id instead of the `caly_…` transaction reference. **Changed (non-breaking):** webhook charge verification now uses v4 `GET /charges/{id}` with OAuth2 client-credentials; the `flutterwave-signature` scheme is unchanged. **Frontend migration:** collect card fields in the checkout UI and send them in `card`; replace unconditional redirects to `payment_link` with: redirect only when `payment_link` is non-null, otherwise branch on `status`; treat `tx_ref` as an opaque charge id. |

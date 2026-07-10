@@ -9,6 +9,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
   import { clearAuthTokens, readAccessToken } from "$lib/utils/auth-cookies";
+  import { setActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
   import { wasSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
 
@@ -18,6 +19,13 @@
 
   const workspace = $derived(data.workspace);
   const user = $derived(data.user);
+
+  // Keep the active workspace id current so the refresh timer and the default
+  // auth-failure handler mint/refresh the workspace-scoped token for the
+  // workspace actually being viewed (re-runs when switching workspaces).
+  $effect(() => {
+    setActiveWorkspaceId(workspace?.id ?? null);
+  });
 
   // WS connection
   let wsConnected = $state(false);

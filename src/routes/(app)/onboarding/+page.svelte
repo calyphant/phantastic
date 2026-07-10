@@ -22,7 +22,18 @@
   let loading = $state(false);
 
   // Workspace form
-  let workspaceName = $state("");
+  const user = $derived($page.data?.user);
+
+  // The workspace name is derived from the user's full_name on account creation
+  // (see API contract: auth.md — full_name is the source for the default workspace name).
+  function deriveDefaultWorkspaceName(): string {
+    const name = (user?.full_name ?? "").trim();
+    if (!name) return "";
+    const first = name.split(/\s+/)[0];
+    return `${first}'s Workspace`;
+  }
+
+  let workspaceName = $state(deriveDefaultWorkspaceName());
   let workspaceError = $state("");
   let createdWorkspaceSlug = $state<string | null>(null);
 
@@ -122,7 +133,6 @@
     }
   }
 
-  const user = $derived($page.data?.user);
   const firstName = $derived(() => {
     const name = user?.full_name ?? user?.email ?? "";
     return name.split(" ")[0] || name.split("@")[0] || "there";

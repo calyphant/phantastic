@@ -1,5 +1,6 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/team/+page.svelte -->
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
@@ -38,7 +39,27 @@
   let confirmRemove = $state<string | null>(null);
   let removing = $state<string | null>(null);
 
+  // Leaving the workspace (self-removal)
+  let leaving = $state(false);
+  let confirmLeave = $state(false);
+  let leaveError = $state("");
+
+  // Transferring ownership (owner-only)
+  let showTransfer = $state(false);
+  let transferTarget = $state<string | null>(null);
+  let transferring = $state(false);
+  let transferError = $state("");
+
   const myRole = $derived(workspace?.role ?? "viewer");
+
+  // Owner may leave only if at least one other owner exists.
+  const otherOwners = $derived(members.filter((m) => m.role === "owner" && m.user_id !== currentUser?.id));
+  const canLeave = $derived(myRole !== "owner" || otherOwners.length > 0);
+  // Candidates to receive ownership: any active member except the current owner.
+  const transferCandidates = $derived(
+    members.filter((m) => m.user_id !== currentUser?.id)
+  );
+
   const isAdminOrOwner = $derived(["owner", "admin"].includes(myRole));
   const tierName = $derived(workspace?.billing_tier ?? "explorer");
   const isTeamTier = $derived(["team", "mega_team", "enterprise"].includes(tierName));
@@ -167,6 +188,82 @@
       member_not_found: "That member no longer exists.",
     };
     return messages[cls] ?? "Please try again.";
+  }
+
+  function leaveFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      sole_owner_cannot_leave:
+        "You're the only owner. Transfer ownership to another member or delete the workspace before leaving.",
+      workspace_scope_mismatch: "Your access to this workspace is no longer valid.",
+      share_guest_workspace_forbidden: "Share-link guests cannot leave a workspace.",
+      workspace_membership_missing: "You're no longer a member of this workspace.",
+      validation: "Invalid request. Please try again.",
+    };
+    return messages[cls] ?? "Couldn't leave the workspace. Please try again.";
+  }
+
+  async function leaveWorkspace() {
+    if (!workspace?.id) return;
+    leaving = true;
+    leaveError = "";
+    try {
+      const result = await api.iam.teams.leaveWorkspace(workspace.id);
+      if (result.ok) {
+        // Clear local workspace selection and return to account workspace list.
+        goto("/workspaces");
+      } else {
+        const cls = api.iam.teams.classifyLeaveWorkspaceFailure(result);
+        const msg = leaveFailureMessage(cls);
+        if (cls === "sole_owner_cannot_leave") {
+          leaveError = msg;
+          confirmLeave = false;
+          showTransfer = true;
+        } else {
+          leaveError = msg;
+        }
+      }
+    } catch {
+      leaveError = "Network error. Check your connection.";
+    } finally {
+      leaving = false;
+    }
+  }
+
+  function transferFailureMessage(cls: string): string {
+    const messages: Record<string, string> = {
+      workspace_inactive: "This workspace is inactive. Restore it before transferring ownership.",
+      target_not_workspace_member: "The selected member is no longer in this workspace.",
+      workspace_scope_mismatch: "Your access to this workspace is no longer valid.",
+      share_guest_workspace_forbidden: "Share-link guests cannot transfer ownership.",
+      current_owner_required: "Only the current workspace owner can transfer ownership.",
+      workspace_not_found: "This workspace no longer exists.",
+      validation: "Invalid request. Please try again.",
+    };
+    return messages[cls] ?? "Couldn't transfer ownership. Please try again.";
+  }
+
+  async function transferOwnership() {
+    if (!workspace?.id || !transferTarget) return;
+    transferring = true;
+    transferError = "";
+    try {
+      const result = await api.iam.teams.transferWorkspaceOwnership(workspace.id, {
+        target_user_id: transferTarget,
+      });
+      if (result.ok) {
+        toast.success("Ownership transferred", "You're now an admin of this workspace.");
+        showTransfer = false;
+        transferTarget = null;
+        await load();
+      } else {
+        const cls = api.iam.teams.classifyTransferWorkspaceOwnershipFailure(result);
+        transferError = transferFailureMessage(cls);
+      }
+    } catch {
+      transferError = "Network error. Check your connection.";
+    } finally {
+      transferring = false;
+    }
   }
 
   function roleColor(role: string) {
@@ -478,6 +575,95 @@
         {/each}
       </div>
     {/if}
+  </div>
+
+  <!-- Workspace actions -->
+  <div class="ws-actions">
+    {#if myRole === "owner"}
+      {#if showTransfer}
+        <div class="action-card action-card--transfer">
+          <div class="action-card__head">
+            <h2 class="action-card__title">Transfer ownership</h2>
+            <button
+              class="action-close"
+              onclick={() => {
+                showTransfer = false;
+                transferTarget = null;
+                transferError = "";
+              }}
+              aria-label="Close"
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <p class="action-card__desc">
+            Choose a member to become the owner. You'll be demoted to admin and lose owner-only
+            controls.
+          </p>
+          {#if transferCandidates.length === 0}
+            <p class="action-empty">No other members available to receive ownership.</p>
+          {:else}
+            <select class="field-select" bind:value={transferTarget}>
+              <option value={null} disabled selected>Select a member…</option>
+              {#each transferCandidates as m (m.user_id)}
+                <option value={m.user_id}>{m.name || m.user_id}{m.role === "owner" ? " (owner)" : ""}</option>
+              {/each}
+            </select>
+          {/if}
+          {#if transferError}<p class="field-error">{transferError}</p>{/if}
+          <div class="action-card__footer">
+            <button
+              class="btn-cancel-sm"
+              onclick={() => {
+                showTransfer = false;
+                transferTarget = null;
+                transferError = "";
+              }}>Cancel</button
+            >
+            <button
+              class="btn-transfer"
+              onclick={transferOwnership}
+              disabled={transferring || !transferTarget}
+            >
+              {#if transferring}<span class="spinner-sm"></span>{/if}
+              {transferring ? "Transferring…" : "Transfer ownership"}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <button class="btn-transfer-open" onclick={() => (showTransfer = true)}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1v12M3 5l4-4 4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M3 9l4 4 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 1)" />
+          </svg>
+          Transfer ownership
+        </button>
+      {/if}
+    {/if}
+
+    <div class="leave-area">
+      {#if confirmLeave}
+        <div class="leave-confirm">
+          <span>Leave this workspace?</span>
+          <button class="confirm-yes" onclick={leaveWorkspace} disabled={leaving}>
+            {leaving ? "…" : "Leave"}
+          </button>
+          <button class="confirm-no" onclick={() => (confirmLeave = false)}>Cancel</button>
+        </div>
+      {:else}
+        <button
+          class="btn-leave"
+          onclick={() => (confirmLeave = true)}
+          disabled={!canLeave}
+          title={canLeave ? "Leave this workspace" : "Transfer ownership before leaving"}
+        >
+          Leave workspace
+        </button>
+      {/if}
+      {#if leaveError}<p class="field-error leave-error">{leaveError}</p>{/if}
+    </div>
   </div>
 
   <!-- Info callout about roles -->
@@ -1018,6 +1204,159 @@
     color: var(--text-secondary);
     cursor: pointer;
     font-family: var(--font-sans);
+  }
+
+  /* Workspace actions */
+  .ws-actions {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .btn-transfer-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.5rem 0.875rem;
+    background: var(--surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background var(--duration-fast),
+      border-color var(--duration-fast);
+  }
+  .btn-transfer-open:hover {
+    background: var(--surface-subtle);
+    border-color: var(--border-strong);
+  }
+
+  .leave-area {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .btn-leave {
+    padding: 0.5rem 0.875rem;
+    background: none;
+    color: var(--error);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background var(--duration-fast),
+      color var(--duration-fast);
+  }
+  .btn-leave:hover:not(:disabled) {
+    background: var(--error-subtle);
+  }
+  .btn-leave:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
+
+  .leave-confirm,
+  .leave-error {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+  .leave-error {
+    color: var(--error);
+    margin: 0;
+  }
+  .leave-confirm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .action-card {
+    flex: 1;
+    min-width: 280px;
+    border: 1px solid var(--warning-border, var(--border));
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .action-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.875rem 1.125rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .action-card__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  .action-card__desc {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin: 0;
+    padding: 0.875rem 1.125rem 0;
+  }
+  .action-empty {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0.75rem 1.125rem;
+  }
+  .action-card .field-select {
+    margin: 0.875rem 1.125rem 0;
+    width: calc(100% - 2.25rem);
+  }
+  .action-card__footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 1rem 1.125rem;
+  }
+  .btn-transfer {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.5rem 1.125rem;
+    background: var(--warning, var(--brand));
+    color: #fff;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+  .btn-transfer:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+  .action-close {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    padding: 4px;
+    border-radius: var(--radius-sm);
+    display: flex;
+  }
+  .action-close:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
   }
 
   /* Info callout */

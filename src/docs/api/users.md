@@ -65,7 +65,7 @@ No request body.
 | --- | --- | --- |
 | `id` | UUID string | Stable user account identifier. |
 | `email` | string | Current account email address. |
-| `full_name` | string \| null | User-controlled display name. `null` means no display name is set. |
+| `full_name` | string | User-controlled display name. Always present; never `null`. |
 | `avatar_url` | string \| null | Backend-resolved active display avatar URL. This is output-only; the frontend never submits it. |
 | `avatar` | object \| null | Backend-resolved active avatar. If `source` is `custom`, platform fallback details are not included. If `source` is `platform`, `platform_avatar_slug` identifies the selected platform avatar. |
 | `is_verified` | boolean | Whether the account email/security state is verified. Normal JWT access already requires a verified active account. |
@@ -108,7 +108,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 **Frontend Contract**
 
 - Use this route to hydrate the current account profile after login, refresh, or app boot.
-- Treat `full_name` and `avatar_url` as nullable display fields.
+- Treat `full_name` as an always-present display field and `avatar_url` as a nullable display field.
 - Do not infer workspace role, workspace membership, notification preferences, API keys, or account deletion state from this response.
 - On `401`, clear the current auth session and send the user through login or token refresh flow as appropriate.
 - On `403` with `"Share-link guests cannot perform account operations."`, keep the user in the share-link viewer experience instead of account settings.
@@ -130,7 +130,7 @@ Soft-delete the authenticated account user. This is a destructive account operat
 - Does not accept API-key authentication, even when the API key belongs to the same account.
 - Does not accept share-link guest sessions.
 - Does not accept a request body, query parameters, or path parameters.
-- Marks the user inactive, sets `deleted_at`, anonymizes the account email, clears `full_name`, clears `avatar_url`, clears custom avatar display fields, and increments `auth_version` so previously issued user tokens stop validating.
+- Marks the user inactive, sets `deleted_at`, anonymizes the account email, replaces `full_name` with `"Deleted User"`, clears `avatar_url`, clears custom avatar display fields, and increments `auth_version` so previously issued user tokens stop validating.
 - If the user has a persisted custom avatar R2 key, commits account deletion before deleting that object from storage; the persisted key is cleared only after storage deletion succeeds.
 - Returns `204 No Content` on successful deletion.
 - Returns `503 Service Unavailable` and restores the account row if custom avatar storage cleanup fails; the persisted R2 key remains available for retry or manual cleanup.

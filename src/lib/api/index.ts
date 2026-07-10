@@ -16,6 +16,7 @@ import { AdminApi } from "./platform/admin";
 import { PubSubApi } from "./engine/pubsub";
 import { SchemaApi } from "./engine/schema";
 import { SystemApi } from "./platform/system";
+import { createDefaultOnAuthFailure } from "../utils/api-auth-failure";
 
 export interface CalyphantApi {
   ai: {
@@ -46,7 +47,13 @@ export interface CalyphantApi {
 }
 
 export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi {
-  const client = new ApiClient(options);
+  const clientOptions: ApiClientOptions = { ...options };
+  // Pages that don't wire their own handler get in-place 401/account-403
+  // recovery for free, so they no longer go numb waiting for a navigation.
+  if (!clientOptions.onAuthFailure && !clientOptions.onUnauthorized) {
+    clientOptions.onAuthFailure = createDefaultOnAuthFailure();
+  }
+  const client = new ApiClient(clientOptions);
   return {
     ai: {
       ai: new AiApi(client),

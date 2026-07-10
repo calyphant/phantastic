@@ -8,9 +8,35 @@
   const api = createCalyphantApi();
 
   let fullName = $state($page.data?.user?.full_name ?? "");
-  let avatarUrl = $state("");
+  let avatarUrl = $state($page.data?.user?.avatar_url ?? "");
   let loading = $state(false);
   let errors = $state({ fullName: "", avatarUrl: "", form: "" });
+
+  // The user has no display name yet and should be prompted to set one.
+  const nameMissing = $derived(!fullName.trim());
+
+  // Suggested name derived from the email local-part (e.g. "ada.l" -> "Ada L"),
+  // matching how the workspace name is derived from full_name on account creation.
+  const suggestedName = $derived.by(() => {
+    const local = (user?.email ?? "").split("@")[0];
+    if (!local) return "";
+    return local
+      .split(/[._\-+]+/)
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+      .join(" ");
+  });
+
+  function useSuggestedName() {
+    fullName = suggestedName;
+  }
+
+  const trimmed = $derived(fullName.trim());
+  const currentFullName = $derived((user?.full_name ?? "").trim());
+  let initialAvatarUrl = $state("");
+  const isDirty = $derived(
+    trimmed !== currentFullName || avatarUrl.trim() !== initialAvatarUrl.trim()
+  );
 
   // Delete account
   let showDeleteConfirm = $state(false);
@@ -35,6 +61,7 @@
         }
         fullName = result.data.full_name ?? "";
         avatarUrl = result.data.avatar_url ?? "";
+        initialAvatarUrl = result.data.avatar_url ?? "";
       })
       .catch(() => {});
   });
@@ -76,9 +103,12 @@
 
     loading = true;
     try {
-      const body: Record<string, string | null> = {};
-      if (fullName.trim() !== (user?.full_name ?? "")) body.full_name = fullName.trim() || null;
-      if (avatarUrl.trim()) body.avatar_url = avatarUrl.trim();
+      const body: Record<string, string> = {};
+      // Never send an empty/null full_name: the updateMe validator rejects null/empty,
+      // and the backend backfills a name server-side when one is genuinely absent.
+      if (trimmed.length > 0 && trimmed !== currentFullName) body.full_name = trimmed;
+      if (avatarUrl.trim() && avatarUrl.trim() !== initialAvatarUrl.trim())
+        body.avatar_url = avatarUrl.trim();
 
       const result = await api.iam.users.updateMe(body);
       if (!result.ok) {
@@ -165,7 +195,18 @@
             class="field-input {errors.fullName ? 'field-input--error' : ''}"
             maxlength="120"
           />
-          {#if errors.fullName}<p class="field-error">{errors.fullName}</p>{/if}
+          {#if errors.fullName}
+            <p class="field-error">{errors.fullName}</p>
+          {:else if nameMissing}
+            <p class="field-hint name-prompt">
+              Add your name so teammates see who you are.
+              {#if suggestedName}
+                <button type="button" class="link-inline" onclick={useSuggestedName}
+                  >Use “{suggestedName}”</button
+                >
+              {/if}
+            </p>
+          {/if}
         </div>
 
         <div class="form-field">
@@ -201,7 +242,7 @@
       {/if}
 
       <div class="section-footer">
-        <button class="btn-save" onclick={saveProfile} disabled={loading}>
+        <button class="btn-save" onclick={saveProfile} disabled={loading || !isDirty}>
           {#if loading}<span class="spinner"></span>{/if}
           {loading ? "Saving…" : "Save changes"}
         </button>
@@ -531,6 +572,13 @@
     color: var(--text-muted);
     margin: 0;
     line-height: 1.5;
+  }
+
+  .name-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
   }
 
   .link-inline {

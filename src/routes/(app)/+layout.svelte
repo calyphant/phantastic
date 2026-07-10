@@ -4,15 +4,12 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import type { Snippet } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import PaymentStatusModal from "$lib/components/PaymentStatusModal.svelte";
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import logo from "$lib/assets/logo.svg";
-  import { toast } from "$lib/stores/toast.svelte";
   import { notificationsStore } from "$lib/stores/notifications.svelte";
-  import { clearAuthTokens, readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { clearAuthTokens } from "$lib/utils/auth-cookies";
   import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
 
   let {
@@ -29,18 +26,6 @@
       };
     };
   } = $props();
-
-  const api = createCalyphantApi({
-    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
-    onUnauthorized: async () => {
-      const result = await refreshAccountSession();
-      if (!result.ok) {
-        toast.error("Session expired", "Please sign in again to continue.");
-        return null;
-      }
-      return result.accessToken;
-    },
-  });
 
   const unreadCount = $derived(notificationsStore.unreadCount);
 
@@ -127,122 +112,135 @@
       class:sidebar--open={sidebarOpen}
       class:sidebar--collapsed={sidebarCollapsed}
     >
-    <!-- Logo -->
-    <div class="sidebar__logo">
-      <a href="/workspaces" class="logo-link">
-        <div class="logo-icon">
-          <img src={logo} alt="" width="18" height="18" />
-        </div>
-        <span class="logo-name">Calyphant</span>
-      </a>
-      <button
-        type="button"
-        class="sidebar__collapse-btn"
-        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        data-tooltip={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d={sidebarCollapsed ? "M5 2l4 5-4 5" : "M9 2L5 7l4 5"}
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-    </div>
-
-    <div class="sidebar__body">
-      <!-- Main nav -->
-      <nav class="sidebar__nav" aria-label="Main navigation">
-        {#each navItems as item (item.href)}
-          <a
-            href={item.href}
-            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            data-tooltip={item.label}
-            onclick={() => (sidebarOpen = false)}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            <span class="nav-item__label">{item.label}</span>
-            {#if item.href === "/notifications" && unreadCount > 0}
-              <span class="nav-item__badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
-            {/if}
-          </a>
-        {/each}
-      </nav>
-
-      <!-- Settings -->
-      <div class="sidebar__section">
-        <p class="nav-section-label">Settings</p>
-        {#each settingsItems as item (item.href)}
-          <a
-            href={item.href}
-            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            data-tooltip={item.label}
-            onclick={() => (sidebarOpen = false)}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            <span class="nav-item__label">{item.label}</span>
-          </a>
-        {/each}
-      </div>
-
-      {#if data.user.is_superadmin}
-        <div class="sidebar__section">
-          <p class="nav-section-label">Admin</p>
-          <a
-            href="/admin/dashboard"
-            class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}"
-            data-tooltip="Admin panel"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.2" />
-              <path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-            </svg>
-            <span class="nav-item__label">Admin panel</span>
-          </a>
-        </div>
-      {/if}
-    </div>
-
-    <!-- User account footer -->
-    <div class="sidebar__footer">
-      <div class="sidebar__theme-toggle">
-        <ThemeToggle size="sm" />
-      </div>
-      <div class="user-card" data-user-id={data.user.id}>
-        <div class="user-avatar">
-          {initials()}
-        </div>
-        <div class="user-info">
-          <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
-          <div class="user-meta">
-            <span class="user-email">{data.user.email}</span>
+      <!-- Logo -->
+      <div class="sidebar__logo">
+        <a href="/workspaces" class="logo-link">
+          <div class="logo-icon">
+            <img src={logo} alt="" width="18" height="18" />
           </div>
-        </div>
+          <span class="logo-name">Calyphant</span>
+        </a>
         <button
           type="button"
-          class="logout-btn"
-          onclick={handleLogout}
-          data-tooltip="Sign out"
-          aria-label="Sign out"
+          class="sidebar__collapse-btn"
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          data-tooltip={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path
-              d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+              d={sidebarCollapsed ? "M5 2l4 5-4 5" : "M9 2L5 7l4 5"}
               stroke="currentColor"
-              stroke-width="1.2"
+              stroke-width="1.3"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
           </svg>
         </button>
       </div>
-    </div>
+
+      <div class="sidebar__body">
+        <!-- Main nav -->
+        <nav class="sidebar__nav" aria-label="Main navigation">
+          {#each navItems as item (item.href)}
+            <a
+              href={item.href}
+              class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+              data-tooltip={item.label}
+              onclick={() => (sidebarOpen = false)}
+            >
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html item.icon}
+              <span class="nav-item__label">{item.label}</span>
+              {#if item.href === "/notifications" && unreadCount > 0}
+                <span class="nav-item__badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+              {/if}
+            </a>
+          {/each}
+        </nav>
+
+        <!-- Settings -->
+        <div class="sidebar__section">
+          <p class="nav-section-label">Settings</p>
+          {#each settingsItems as item (item.href)}
+            <a
+              href={item.href}
+              class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+              data-tooltip={item.label}
+              onclick={() => (sidebarOpen = false)}
+            >
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html item.icon}
+              <span class="nav-item__label">{item.label}</span>
+            </a>
+          {/each}
+        </div>
+
+        {#if data.user.is_superadmin}
+          <div class="sidebar__section">
+            <p class="nav-section-label">Admin</p>
+            <a
+              href="/admin/dashboard"
+              class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}"
+              data-tooltip="Admin panel"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <rect
+                  x="2.5"
+                  y="2.5"
+                  width="11"
+                  height="11"
+                  rx="2"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                />
+                <path
+                  d="M5 8h6M8 5v6"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span class="nav-item__label">Admin panel</span>
+            </a>
+          </div>
+        {/if}
+      </div>
+
+      <!-- User account footer -->
+      <div class="sidebar__footer">
+        <div class="sidebar__theme-toggle">
+          <ThemeToggle size="sm" />
+        </div>
+        <div class="user-card" data-user-id={data.user.id}>
+          <div class="user-avatar">
+            {initials()}
+          </div>
+          <div class="user-info">
+            <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
+            <div class="user-meta">
+              <span class="user-email">{data.user.email}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="logout-btn"
+            onclick={handleLogout}
+            data-tooltip="Sign out"
+            aria-label="Sign out"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path
+                d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
     </aside>
   {/if}
 
@@ -299,6 +297,7 @@
 
 <Toaster />
 <PaymentStatusModal />
+
 <style>
   .app-shell {
     display: flex;

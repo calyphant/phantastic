@@ -1,25 +1,5 @@
 # System Documentation
 
-## Isolation Notice
-
-`GET /metrics` is **not** part of the `lib/api/` layer. There is no `getMetrics()` method, no `SystemMetricsResponse` type, and no code path that fetches it through `CalyphantApi`.
-
-`GET /health` and `GET /health/ready`, by contrast, **are** part of `lib/api/` — `SystemApi.getHealth()` and `SystemApi.getReadiness()` on `client.platform.system`. They return real JSON, are cheap to call, and are useful for an admin/status view in the frontend.
-
-### Why `/metrics` was removed from `lib/api/`
-
-Every other route modeled in `lib/api/` — including `/health` and `/health/ready` — returns JSON that fits the `ApiResult<T>` contract. `/metrics` does not:
-
-- It returns Prometheus exposition text (`text/plain`), not JSON — there's no meaningful typed `data` shape for the rest of the app to consume.
-- It's registered outside the OpenAPI schema (`include_in_schema=False`) — it isn't a documented, frontend-facing contract at all.
-- It's scraped exclusively by Prometheus/monitoring infrastructure, never by frontend code.
-
-Modeling it as `SystemApi.getMetrics()` implied it was a peer of `getHealth()`/`getReadiness()` — a route the frontend might reasonably call. It isn't, and doing so would either lie about its return type or force a special-cased non-JSON branch into an otherwise uniform JSON API layer.
-
-### Where `/metrics` now lives
-
-This document is the sole source of truth for `GET /metrics`. If infra tooling ever needs to call it from within the app, add a small standalone fetch helper outside `lib/api/` (not a method on `SystemApi`) so it isn't mistaken for a JSON domain route.
-
 ## Overview
 
 The system domain exposes infrastructure-level endpoints that sit outside every domain router. These routes are mounted directly on the application root — not under `/api/v1` — and require no authentication. The frontend and infrastructure tooling (load balancers, orchestrators, monitoring stacks) use these routes to determine whether the service is alive, whether its dependencies are healthy, and to scrape operational metrics.
@@ -269,5 +249,4 @@ There are no domain-wide error codes for system routes. These endpoints do not u
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
-| 2026-07-03 | Removed | Yes (internal) | Removed `getMetrics()` and `SystemMetricsResponse` from `lib/api/`. `/metrics` returns Prometheus exposition text, not JSON, is excluded from the OpenAPI schema, and is only ever scraped by monitoring infrastructure — it doesn't belong modeled as a domain API method. `SystemApi.getHealth()` and `SystemApi.getReadiness()` are unaffected and remain on `client.platform.system`. This doc remains the source of truth for `/metrics`. |
 | 2026-06-29 | Added | No | Initial documentation for all system endpoints: `GET /health` (60/min), `GET /health/ready` (30/min), `GET /metrics` (30/min). Rate limits added to all system routes. No frontend changes required — these routes are consumed by infrastructure tooling. |

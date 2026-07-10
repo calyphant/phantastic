@@ -470,7 +470,8 @@ List active membership rows for an active workspace. This is a workspace-scoped 
 - Rejects account-scoped tokens and credentials scoped to another workspace.
 - Verifies the workspace is still active before returning members, including for share-link guest sessions.
 - Returns membership rows for the active workspace only.
-- Does not expose member emails, names, avatars, profile fields, invite state, or API-key state.
+- Exposes each member's current display name (`name`, resolved from `User.full_name`) and role. Members are referenced by name in the workspace.
+- Does not expose member emails, avatars, profile fields, invite state, or API-key state.
 - Does not mutate workspace state, membership state, auth versions, share links, API keys, or notification state.
 
 **Path Parameters**
@@ -490,6 +491,7 @@ No request body.
   "members": [
     {
       "user_id": "cdb8a289-10f2-47b2-a0f8-1194b7260a1d",
+      "name": "Ada Lovelace",
       "role": "owner",
       "joined_at": "2026-06-01T12:00:00+00:00"
     }
@@ -500,7 +502,8 @@ No request body.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `members` | array | Membership rows for the active workspace. |
-| `members[].user_id` | UUID string | Member account id. |
+| `members[].user_id` | UUID string | Member account id (stable key). |
+| `members[].name` | string | Member's current display name, resolved from `User.full_name`. Members are referenced by this name. Mutating the user's `full_name` updates this everywhere — it is never duplicated onto `workspace_members`. |
 | `members[].role` | string | Workspace role: `owner`, `admin`, `editor`, or `viewer`. |
 | `members[].joined_at` | ISO 8601 datetime string | Time the membership row was created. |
 
@@ -1590,7 +1593,7 @@ Some events close affected sockets instead of only delivering a message:
 | Code | Meaning | Frontend behavior |
 | --- | --- | --- |
 | `4001` | Missing token. | Do not retry until a token is available. |
-| `4003` | Invalid/stale token, wrong workspace, workspace deleted, membership revoked, or share link revoked. | Stop reconnect loop; refresh auth/share-link state first. |
+| `4003` | Invalid/stale token, wrong workspace, workspace deleted, membership revoked, or share link revoked. | Stop reconnect loop. If the token is stale because `user_auth_version`/`workspace_auth_version` was bumped (e.g. by a billing plan change), `POST /refresh` will also fail with `"Refresh token has been revoked."` since the refresh token carries the same stale version — send the user through full re-login rather than calling refresh. For share-link guests, re-redeem the share link. |
 | `1008` | Ingress rate limit / policy violation. | Back off for at least 5 seconds before attempting reconnect. |
 
 **Frontend Contract**
@@ -1600,7 +1603,7 @@ Some events close affected sockets instead of only delivering a message:
 - Treat query `token` as sensitive. Do not write WebSocket URLs containing tokens to application logs, analytics, crash reports, or browser-visible debug output.
 - Use workspace-scoped JWTs for authenticated users and `guest_session_token` from share-link redemption for share-link guests.
 - Do not use API keys or account-scoped JWTs for this WebSocket route.
-- On `4003`, assume the current token no longer has stream access. Do not reconnect with the same token.
+- On `4003`, assume the current token no longer has stream access. Do not reconnect with the same token. Do not blindly call `POST /refresh` and retry — if the close was caused by an `auth_version` bump, refresh will also fail (`"Refresh token has been revoked."`); fall back to full re-login instead.
 
 ---
 

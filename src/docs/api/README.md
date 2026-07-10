@@ -39,7 +39,7 @@ No hidden rules, no "just look in the backend", no half-known API behavior.
 | Schema Editor | [schema-editor.md](./schema-editor.md) | Visual schema changes and table/column editing behavior. |
 | Schema Intelligence | [schema-intelligence.md](./schema-intelligence.md) | Schema analysis, suggestions, and smart schema helpers. |
 | SSE / PubSub / Webhook | [sse-pubsub-webhook.md](./sse-pubsub-webhook.md) | Realtime updates, event delivery, and webhook-style behavior. |
-| System | [system.md](./system.md) | App-level health and system routes. `/health` and `/health/ready` are wired in `lib/api/` via `SystemApi`; `/metrics` is Prometheus-only and intentionally **not** in `lib/api/`. |
+| System | [system.md](./system.md) | App-level health and system routes. |
 | Tables | [tables.md](./tables.md) | Table browsing, editing, imports, and row-level work. |
 | Teams | [teams.md](./teams.md) | Team/workspace membership and team-level behavior. |
 | Users | [users.md](./users.md) | User profile, user state, and account-level behavior. |

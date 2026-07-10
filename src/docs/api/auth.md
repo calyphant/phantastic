@@ -30,6 +30,18 @@ Access tokens can be account-scoped or workspace-scoped. A workspace-scoped toke
 
 Access tokens returned by Auth are interactive user credentials. They are different from Calyphant API keys and share-link guest sessions. Destructive account routes such as `DELETE /api/v1/users/me` require an interactive access token and reject API-key credentials even when the API key belongs to the same account.
 
+### Token Revocation vs. Expiry
+
+Every protected route (including the `teams` WebSocket, which closes with code `4003`) can reject a request with `401` because the token is either **expired** or **revoked**. These require different frontend recovery:
+
+| Cause | Detail string | Recovery |
+| --- | --- | --- |
+| Access token expired | `"Token has expired."` | Call `POST /refresh` with the stored refresh token. This is expected to succeed. |
+| `user_auth_version` bumped (e.g. password change, logout-all, refresh token replay detected) | `"Token has been revoked."` | Do **not** call `POST /refresh` — the refresh token embeds the same stale `user_auth_version` and will itself fail with `"Refresh token has been revoked."` (see `POST /refresh` below). Discard all stored tokens and send the user through full re-login. |
+| `workspace_auth_version` bumped (e.g. billing plan change, workspace membership change) | `"Workspace token has been revoked."` | The account-level session is still valid, but the workspace-scoped token is not. Re-issue a workspace-scoped token via `POST /refresh` with the same `workspace_id` — the refresh token's `workspace_auth_version` claim is validated the same way, so this itself may return `"Refresh token has been revoked."` if it also predates the bump. If refresh fails, fall back to full re-login. |
+
+In short: a `401`/`4003` alone does not tell you whether `POST /refresh` will help. Only attempt refresh once; if it also fails with a `"...has been revoked."` detail, stop and re-authenticate from scratch instead of looping.
+
 ### Headers
 
 | Header | Required | Description |
@@ -72,7 +84,7 @@ Body: `application/json`
 | --- | --- | --- | --- | --- |
 | `email` | string | Yes | Valid email address, max 255 chars | The backend normalizes this to lowercase before storing pending state. The frontend must use the same 255-char max or a smaller max. |
 | `password` | string | Yes | 8–128 chars | Sent only during registration. The backend hashes it before storing pending state. Never log it client-side. |
-| `full_name` | string or `null` | No | Max 120 chars | Optional display name. The frontend must use the same 120-char max or a smaller max. If omitted or `null`, the eventual workspace name is derived later from the email. |
+| `full_name` | string | Yes | 1–120 chars | Required display name. The frontend must use the same 120-char max or a smaller max, and must reject empty values. The workspace name is derived from this on account creation. |
 
 ```json
 {
@@ -123,7 +135,7 @@ The response is intentionally the same whether the email starts a new pending re
 | Code | When |
 | --- | --- |
 | `202 Accepted` | The request was accepted. This is returned for both new pending registrations and already-existing active accounts. |
-| `422 Unprocessable Entity` | The JSON body is malformed or a field violates validation, including invalid email format, password shorter than 8 chars, password longer than 128 chars, email longer than 255 chars, or full name longer than 120 chars. |
+| `422 Unprocessable Entity` | The JSON body is malformed or a field violates validation, including invalid email format, password shorter than 8 chars, password longer than 128 chars, email longer than 255 chars, a missing or empty full name, or a full name longer than 120 chars. |
 | `429 Too Many Requests` | Registration is temporarily rate-limited for the client IP. Detail: `"Registration temporarily unavailable. Please try again shortly."` |
 | `503 Service Unavailable` | Redis-backed rate limiting is unavailable, or the verification email could not be durably enqueued when required. Detail is `"Registration temporarily unavailable. Please try again shortly."` for Redis unavailability, or `"Email dispatch temporarily unavailable. Please try again shortly."` for email enqueue failure. |
 

@@ -1,5 +1,6 @@
 import { env } from "$env/dynamic/public";
 import { normalizeApiError } from "./errors";
+import { isAuthFailureStatus } from "../utils/auth-failure";
 import type { ApiResult, RequestOptions, ResponseMeta } from "./types";
 
 const API_VERSION_PREFIX = "/api/v1";
@@ -9,6 +10,15 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
   fetchImpl?: typeof fetch;
   getAccessToken?: () => string | null | undefined;
+  /**
+   * Called when a response is a recoverable auth/session failure (401, or the
+   * account-scope 403). Should refresh the appropriate token and return the new
+   * access token, or `null` if recovery is impossible. Tried once, before the
+   * request is surfaced as a failure. Falls back to `onUnauthorized` for 401
+   * when not provided, for backwards compatibility.
+   */
+  onAuthFailure?: () => Promise<string | null>;
+  /** @deprecated prefer `onAuthFailure` (also covers account-scope 403). */
   onUnauthorized?: () => Promise<string | null>;
 }
 
@@ -16,12 +26,14 @@ export class ApiClient {
   readonly baseUrl: string;
   private readonly fetcher: typeof fetch;
   private readonly getAccessToken?: () => string | null | undefined;
+  private readonly onAuthFailure?: () => Promise<string | null>;
   private readonly onUnauthorized?: () => Promise<string | null>;
 
   constructor(options: ApiClientOptions = {}) {
     this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? env.PUBLIC_API_BASE_URL ?? "");
     this.fetcher = options.fetch ?? options.fetchImpl ?? fetch;
     this.getAccessToken = options.getAccessToken;
+    this.onAuthFailure = options.onAuthFailure;
     this.onUnauthorized = options.onUnauthorized;
   }
 
@@ -48,14 +60,28 @@ export class ApiClient {
       return { ok: true, data: (await readJson(response)) as T, meta };
     }
 
-    if (response.status === 401 && this.isAuthenticatedRequest(options) && this.onUnauthorized) {
-      const newToken = await this.onUnauthorized();
+    const apiError = normalizeApiError(response.status, await readJson(response));
+
+    const authHandler = this.onAuthFailure ?? this.onUnauthorized;
+    if (
+      authHandler &&
+      !(options as RequestOptions & { _retried?: boolean })._retried &&
+      this.isAuthenticatedRequest(options) &&
+      isAuthFailureStatus(response.status, apiError.error)
+    ) {
+      const newToken = await authHandler();
       if (newToken) {
-        return this.request<T>(path, { ...options, token: newToken, _retried: true } as RequestOptions);
+        // Tokens are persisted to cookies by the refresh helpers, so the retry
+        // reads the fresh token via `getAccessToken()` rather than the stale
+        // explicit `token` option. This keeps the retry scope-correct (account
+        // vs workspace) regardless of which token was refreshed.
+        const retryOptions = { ...options } as RequestOptions & { token?: string };
+        delete retryOptions.token;
+        return this.request<T>(path, { ...retryOptions, _retried: true } as RequestOptions);
       }
     }
 
-    return { ok: false, error: normalizeApiError(response.status, await readJson(response)), meta };
+    return { ok: false, error: apiError, meta };
   }
 
   private isAuthenticatedRequest(options: RequestOptions): boolean {

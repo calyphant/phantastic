@@ -8,7 +8,7 @@ const POLL_MS = 60_000;
 function createNotificationsStore() {
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
-    onUnauthorized: async () => {
+    onAuthFailure: async () => {
       const result = await refreshAccountSession();
       return result.ok ? result.accessToken : null;
     },
