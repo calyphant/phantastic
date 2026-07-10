@@ -70,6 +70,30 @@
     return roleOrder.indexOf(myRole as TeamsWorkspaceRole) > roleOrder.indexOf(targetRole);
   }
 
+  // Auth failures (missing/expired/revoked token, inactive account, etc.) mean the
+  // workspace-scoped session is no longer valid. Send the user back to workspace
+  // selection so they can re-enter and obtain a fresh scoped token.
+  const AUTH_FAILURES = new Set([
+    "auth_missing",
+    "token_expired",
+    "invalid_token",
+    "invalid_token_type",
+    "account_inactive",
+    "token_revoked",
+    "api_key_invalid_or_expired",
+    "share_guest_session_invalid",
+    "api_key_database_not_ready",
+    "auth_database_not_ready",
+  ]);
+  let redirectedForAuth = false;
+  function redirectToWorkspacesIfAuth(cls: string): boolean {
+    if (!AUTH_FAILURES.has(cls) || redirectedForAuth) return false;
+    redirectedForAuth = true;
+    toast.error("Session expired", "Returning to workspace selection…");
+    goto("/workspaces");
+    return true;
+  }
+
   async function load() {
     loading = true;
     try {
@@ -77,6 +101,8 @@
       if (result.ok) {
         members = result.data.members ?? [];
       } else {
+        const cls = api.iam.teams.classifyListWorkspaceMembersFailure(result);
+        if (redirectToWorkspacesIfAuth(cls)) return;
         toast.error("Couldn't load members", result.error.error ?? "Please try again.");
       }
     } catch {
@@ -111,6 +137,7 @@
         await load();
       } else {
         const cls = api.iam.teams.classifyInviteWorkspaceMemberFailure(result);
+        if (redirectToWorkspacesIfAuth(cls)) return;
         inviteError = inviteFailureMessage(cls);
       }
     } catch {
@@ -143,6 +170,7 @@
         toast.success("Role updated");
       } else {
         const cls = api.iam.teams.classifyUpdateWorkspaceMemberRoleFailure(result);
+        if (redirectToWorkspacesIfAuth(cls)) return;
         toast.error("Couldn't update role", roleChangeFailureMessage(cls));
       }
     } catch {
@@ -172,6 +200,7 @@
         toast.success("Member removed");
       } else {
         const cls = api.iam.teams.classifyRemoveWorkspaceMemberFailure(result);
+        if (redirectToWorkspacesIfAuth(cls)) return;
         toast.error("Couldn't remove member", removeFailureMessage(cls));
       }
     } catch {
@@ -213,6 +242,7 @@
         goto("/workspaces");
       } else {
         const cls = api.iam.teams.classifyLeaveWorkspaceFailure(result);
+        if (redirectToWorkspacesIfAuth(cls)) return;
         const msg = leaveFailureMessage(cls);
         if (cls === "sole_owner_cannot_leave") {
           leaveError = msg;
@@ -257,6 +287,7 @@
         await load();
       } else {
         const cls = api.iam.teams.classifyTransferWorkspaceOwnershipFailure(result);
+        if (redirectToWorkspacesIfAuth(cls)) return;
         transferError = transferFailureMessage(cls);
       }
     } catch {
