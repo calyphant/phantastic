@@ -15,6 +15,7 @@
   const slug = $derived($page.data?.workspaceSlug as string);
   const connId = $derived($page.data?.connectionId as string);
   const tableName = $derived($page.params.tableName);
+  const schemaName = $derived($page.url.searchParams.get("schema") ?? "public");
 
   // ── Stream state ──
   type StreamPhase = "idle" | "connecting" | "streaming" | "done" | "error" | "cancelled";
@@ -68,9 +69,20 @@
     abortController = abort;
 
     try {
-      const result = await api.engine.tables.streamRowEvents(connId!, tableName!, "public", {
-        signal: abort.signal,
-      });
+      // The stream carries no column names, so pre-fetch them from a single row.
+      try {
+        const head = await api.engine.tables.queryRows(connId!, tableName!, { limit: 1 }, schemaName);
+        if (head.ok && head.data.columns.length) columns = head.data.columns;
+      } catch {
+        /* column header is best-effort; rows still render if missing */
+      }
+
+      const result = await api.engine.tables.streamRows(
+        connId!,
+        tableName!,
+        { schema_name: schemaName },
+        abort.signal
+      );
 
       if (!result.ok) {
         errorMsg = result.error.error ?? "Failed to connect to stream.";
@@ -84,40 +96,24 @@
       for await (const event of result.stream) {
         if (abort.signal.aborted) break;
 
-        if ("type" in event) {
-          if (event.type === "chunk") {
-            if (event.columns && columns.length === 0) {
-              columns = event.columns;
-            }
-            if (event.rows && event.rows.length > 0) {
-              rowCount += event.rows.length;
-              if (paused) {
-                pendingRows = [...pendingRows, ...event.rows];
-              } else {
-                appendRows(event.rows);
-              }
-            }
-          } else if (event.type === "done") {
-            streamDone = true;
-            phase = "done";
-            stopTimer();
-          } else if (event.type === "error") {
-            errorMsg = event.error ?? "Stream error.";
-            phase = "error";
-            stopTimer();
-          }
-        } else if ("chunk" in event && "rows" in event) {
-          const evRows = event.rows as Record<string, unknown>[];
-          rowCount += evRows.length;
-          if (paused) {
-            pendingRows = [...pendingRows, ...evRows];
-          } else {
-            appendRows(evRows);
-          }
-        } else if ("done" in event && (event as { done: boolean }).done) {
+        if ("error" in event && event.error) {
+          errorMsg = event.error ?? "Stream error.";
+          phase = "error";
+          stopTimer();
+        } else if ("done" in event) {
           streamDone = true;
           phase = "done";
           stopTimer();
+        } else if ("rows" in event && event.rows) {
+          const evRows = event.rows as Record<string, unknown>[];
+          if (evRows.length > 0) {
+            rowCount += evRows.length;
+            if (paused) {
+              pendingRows = [...pendingRows, ...evRows];
+            } else {
+              appendRows(evRows);
+            }
+          }
         }
       }
 

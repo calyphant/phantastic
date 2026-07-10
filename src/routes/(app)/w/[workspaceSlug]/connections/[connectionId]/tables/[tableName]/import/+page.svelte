@@ -277,6 +277,16 @@
       rowsInserted += result.data.inserted;
     }
 
+    // Finalize the server-side import session.
+    const done = await api.engine.tables.completeImport(connId, {
+      import_session_id: importSessionId!,
+    });
+    if (!done.ok) {
+      importError = scopedErrorMessage(done.meta.status, done.error.error ?? "Failed to finalize import.");
+      phase = "error";
+      return;
+    }
+
     if (!aborted) {
       phase = "done";
       toast.success("Import complete", `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`);

@@ -79,12 +79,12 @@
       }
 
       if (!result.ok) {
-        errorMsg = scopedMessage(result.meta.status, result.error.error ?? "Export failed. Try again.");
+        errorMsg = scopedMessage(result.status, (await result.text()) || "Export failed. Try again.");
         phase = "error";
         return;
       }
 
-      const blob = result.data as Blob;
+      const blob = await result.blob();
       downloadedBytes = blob.size;
 
       // Count rows in CSV by newline count, JSON by array length
