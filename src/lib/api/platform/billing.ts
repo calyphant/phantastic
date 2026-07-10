@@ -7,6 +7,9 @@ import type {
   BillingAiRefillCheckoutRequest,
   BillingCheckoutRequest,
   BillingCheckoutResponse,
+  BillingCheckoutAuthorizeRequest,
+  BillingAccount,
+  BillingAccountPatchRequest,
   BillingErrorCode,
   BillingFailureType,
   BillingGetProductFailureType,
@@ -53,6 +56,21 @@ export class BillingApi {
 
   createCheckout(body: BillingCheckoutRequest, token?: string | null, signal?: AbortSignal) {
     return this.authed<BillingCheckoutResponse>("/checkout", "POST", token, signal, body);
+  }
+
+  authorizeCheckout(
+    checkoutIntentId: string,
+    body: BillingCheckoutAuthorizeRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<BillingCheckoutResponse>(
+      `/checkout/${encodeURIComponent(checkoutIntentId)}/authorize`,
+      "POST",
+      token,
+      signal,
+      body
+    );
   }
 
   listProducts(signal?: AbortSignal): Promise<ApiResult<BillingProduct[]>> {
@@ -389,6 +407,42 @@ export class BillingApi {
     );
   }
 
+  getWorkspaceBillingAccount(workspaceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<BillingAccount>(
+      `/workspace/${encodeURIComponent(workspaceId)}/billing-account`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  updateWorkspaceBillingAccount(
+    workspaceId: string,
+    body: BillingAccountPatchRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<BillingAccount>(
+      `/workspace/${encodeURIComponent(workspaceId)}/billing-account`,
+      "PATCH",
+      token,
+      signal,
+      body
+    );
+  }
+
+  getPersonalBillingAccount(token?: string | null, signal?: AbortSignal) {
+    return this.authed<BillingAccount>("/billing-account", "GET", token, signal);
+  }
+
+  updatePersonalBillingAccount(
+    body: BillingAccountPatchRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<BillingAccount>("/billing-account", "PATCH", token, signal, body);
+  }
+
   classifyBillingFailure(failure: ApiFailure): BillingFailureType {
     if (failure.meta.status === 422) return "validation";
     if (failure.meta.status === 400) {
@@ -405,6 +459,7 @@ export class BillingApi {
       if (code === "sales_contact_required") return "sales_contact_required";
       if (code === "workspace_required") return "workspace_required";
       if (code === "workspace_id_required") return "workspace_id_required";
+      if (code === "billing_profile_incomplete") return "billing_profile_incomplete";
       return "validation";
     }
     if (failure.meta.status === 403) return "payment_instrument_access_denied";
@@ -415,6 +470,8 @@ export class BillingApi {
       if (code === "payment_instrument_not_found") return "payment_instrument_not_found";
       if (code === "payment_not_found") return "payment_not_found";
       if (code === "invoice_not_found") return "invoice_not_found";
+      if (code === "billing_account_not_found") return "billing_account_not_found";
+      if (code === "checkout_intent_not_found") return "checkout_intent_not_found";
       return "not_found";
     }
     if (failure.meta.status === 409) {
@@ -424,6 +481,7 @@ export class BillingApi {
       if (code === "checkout_intent_not_reusable") return "checkout_intent_not_reusable";
       if (code === "checkout_intent_consumed") return "checkout_intent_consumed";
       if (code === "checkout_in_progress") return "checkout_in_progress";
+      if (code === "checkout_authorization_mismatch") return "checkout_authorization_mismatch";
       if (code === "card_fingerprint_owner_conflict") return "card_fingerprint_owner_conflict";
       if (code === "card_fingerprint_payload_conflict") return "card_fingerprint_payload_conflict";
       if (code === "instrument_has_payment_history") return "instrument_has_payment_history";
@@ -439,6 +497,11 @@ export class BillingApi {
       return "unknown";
     }
     if (failure.meta.status === 504) return "payment_provider_timeout";
+    if (failure.meta.status === 500) {
+      const code = failure.error.code as BillingErrorCode | undefined;
+      if (code === "invoice_pdf_generation_failed") return "invoice_pdf_generation_failed";
+      return "unknown";
+    }
     return "unknown";
   }
 
@@ -482,7 +545,7 @@ export class BillingApi {
 
   private authed<T>(
     path: string,
-    method: "GET" | "POST" | "DELETE",
+    method: "GET" | "POST" | "PATCH" | "DELETE",
     token?: string | null,
     signal?: AbortSignal,
     body?: unknown,

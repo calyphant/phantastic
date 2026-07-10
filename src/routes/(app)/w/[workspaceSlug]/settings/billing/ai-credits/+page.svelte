@@ -8,6 +8,7 @@
   import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
+  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
   import type {
     ApiFailure,
     BillingAiCreditGrant,
@@ -15,8 +16,10 @@
     BillingAiCreditsBalance,
     BillingAiRefillCheckoutRequest,
     BillingCardFields,
+    BillingCheckoutAuthorizeRequest,
     BillingCheckoutResponse,
     BillingCurrency,
+    BillingPendingAuthorization,
   } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -129,16 +132,33 @@
     return api.platform.billing.createAiCreditsRefillCheckout(workspace.id, body);
   }
 
+  let authorizeModalOpen = $state(false);
+  let authorizeKind = $state<BillingPendingAuthorization>("pin");
+  let authorizeCheckoutIntentId = $state<string | null>(null);
+
   function handleCheckoutSuccess(response: BillingCheckoutResponse) {
     cardModalOpen = false;
     checkingOut = null;
+    if (response.pending_authorization) {
+      authorizeCheckoutIntentId = response.checkout_intent_id;
+      authorizeKind = response.pending_authorization;
+      authorizeModalOpen = true;
+      return;
+    }
+    resolveCheckout(response);
+  }
+
+  function resolveCheckout(response: BillingCheckoutResponse) {
     stashPendingCheckout({ productType: "ai_refill", txRef: response.tx_ref });
     if (response.payment_link) {
       window.location.href = response.payment_link;
       return;
     }
     if (response.status === "succeeded") {
-      toast.success("Credits added", `${response.amount_display} charged — your balance will update shortly.`);
+      toast.success(
+        "Credits added",
+        `${response.amount_display} charged — your balance will update shortly.`
+      );
       loadBalance();
       loadGrants(true);
     } else if (response.status === "pending") {
@@ -147,6 +167,26 @@
     } else {
       toast.error("Payment failed", "The charge didn't go through. You can try again.");
     }
+  }
+
+  function submitCheckoutAuthorize(body: BillingCheckoutAuthorizeRequest) {
+    return api.platform.billing.authorizeCheckout(authorizeCheckoutIntentId ?? "", body);
+  }
+
+  function handleAuthorizeFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "checkout_authorization_mismatch") {
+      toast.error("Authorization step changed", "Please retry the payment from the start.");
+      authorizeModalOpen = false;
+      return;
+    }
+    if (cls === "rate_limited") {
+      checkoutCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      return;
+    }
+    toast.error("Authorization failed", refillFailureMessage(cls));
+    authorizeModalOpen = false;
   }
 
   function handleCheckoutFailure(failure: ApiFailure) {
@@ -169,18 +209,29 @@
       product_price_unavailable: "That bundle isn't available right now. Try again shortly.",
       payment_provider_timeout: "The payment provider timed out. You can safely retry.",
       payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
-      payment_provider_rejected: "The payment was rejected. Check your card details — retrying won't help.",
+      payment_provider_rejected:
+        "The payment was rejected. Check your card details — retrying won't help.",
       checkout_in_progress: "A checkout is already in progress for this bundle.",
     };
     return messages[cls] ?? "Please try again.";
   }
 
   function formatDate(iso: string) {
-    return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
   }
 
   function grantTypeLabel(type: string) {
-    return { monthly_allocation: "Monthly allocation", paid_refill: "Paid refill", rollover: "Rollover" }[type] ?? type;
+    return (
+      {
+        monthly_allocation: "Monthly allocation",
+        paid_refill: "Paid refill",
+        rollover: "Rollover",
+      }[type] ?? type
+    );
   }
 
   function grantStatusColor(status: string) {
@@ -202,18 +253,32 @@
   <div class="page-head">
     <a href="/w/{slug}/settings/billing" class="back-link">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path
+          d="M9 2L4 7l5 5"
+          stroke="currentColor"
+          stroke-width="1.3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
       Back to Billing
     </a>
     <div class="page-head__row">
       <div>
         <h1 class="page-title">AI Credits</h1>
-        <p class="page-desc">Buy extra AI credits and track how they're used across your workspace.</p>
+        <p class="page-desc">
+          Buy extra AI credits and track how they're used across your workspace.
+        </p>
       </div>
       <div class="currency-toggle">
-        <button class="currency-btn {currency === 'USD' ? 'currency-btn--active' : ''}" onclick={() => (currency = "USD")}>$ USD</button>
-        <button class="currency-btn {currency === 'NGN' ? 'currency-btn--active' : ''}" onclick={() => (currency = "NGN")}>₦ NGN</button>
+        <button
+          class="currency-btn {currency === 'USD' ? 'currency-btn--active' : ''}"
+          onclick={() => (currency = "USD")}>$ USD</button
+        >
+        <button
+          class="currency-btn {currency === 'NGN' ? 'currency-btn--active' : ''}"
+          onclick={() => (currency = "NGN")}>₦ NGN</button
+        >
       </div>
     </div>
   </div>
@@ -226,19 +291,38 @@
   {#if !canManageCredits}
     <div class="access-notice">
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-        <rect x="3" y="8" width="12" height="8" rx="1.5" stroke="var(--text-muted)" stroke-width="1.2"/>
-        <path d="M6 8V5.5a3 3 0 0 1 6 0V8" stroke="var(--text-muted)" stroke-width="1.2" stroke-linecap="round"/>
+        <rect
+          x="3"
+          y="8"
+          width="12"
+          height="8"
+          rx="1.5"
+          stroke="var(--text-muted)"
+          stroke-width="1.2"
+        />
+        <path
+          d="M6 8V5.5a3 3 0 0 1 6 0V8"
+          stroke="var(--text-muted)"
+          stroke-width="1.2"
+          stroke-linecap="round"
+        />
       </svg>
       <div>
         <p class="access-notice__title">Owners and admins only</p>
-        <p class="access-notice__desc">Only workspace owners and admins can view or manage AI credits. Ask your workspace owner if you need more AI capacity.</p>
+        <p class="access-notice__desc">
+          Only workspace owners and admins can view or manage AI credits. Ask your workspace owner
+          if you need more AI capacity.
+        </p>
       </div>
     </div>
   {:else if loading}
     <div class="skeleton-wrap">
       <div class="balance-skeleton">
         <div class="skeleton" style="width: 120px; height: 12px; border-radius: 4px;"></div>
-        <div class="skeleton" style="width: 180px; height: 40px; border-radius: 6px; margin-top: 10px;"></div>
+        <div
+          class="skeleton"
+          style="width: 180px; height: 40px; border-radius: 6px; margin-top: 10px;"
+        ></div>
       </div>
     </div>
   {:else if loadError}
@@ -278,7 +362,9 @@
       <div class="bundles-grid">
         {#each REFILL_BUNDLES as bundle (bundle.code)}
           <div class="bundle-card">
-            <p class="bundle-card__credits">{bundle.credits.toLocaleString()}<span class="bundle-card__unit">credits</span></p>
+            <p class="bundle-card__credits">
+              {bundle.credits.toLocaleString()}<span class="bundle-card__unit">credits</span>
+            </p>
             <p class="bundle-card__blurb">{bundle.blurb}</p>
             <p class="bundle-card__expiry">Expires 90 days after purchase</p>
             <button
@@ -320,7 +406,9 @@
               <span>{grantTypeLabel(grant.grant_type)}</span>
               <span class="mono">{grant.quantity_granted.toLocaleString()}</span>
               <span class="mono">{grant.quantity_remaining.toLocaleString()}</span>
-              <span class="status-chip status-chip--{grantStatusColor(grant.status)}">{grant.status}</span>
+              <span class="status-chip status-chip--{grantStatusColor(grant.status)}"
+                >{grant.status}</span
+              >
               <span>{grant.expires_at ? formatDate(grant.expires_at) : "—"}</span>
             </div>
           {/each}
@@ -379,6 +467,19 @@
   }}
 />
 
+<CheckoutAuthorizationModal
+  open={authorizeModalOpen}
+  kind={authorizeKind}
+  title="Authorize payment"
+  onSubmit={submitCheckoutAuthorize}
+  onResolved={resolveCheckout}
+  onFailure={handleAuthorizeFailure}
+  onClose={() => {
+    authorizeModalOpen = false;
+    authorizeCheckoutIntentId = null;
+  }}
+/>
+
 <style>
   .credits-page {
     max-width: 900px;
@@ -399,7 +500,9 @@
     margin-bottom: 0.75rem;
     transition: color 0.15s;
   }
-  .back-link:hover { color: var(--text-secondary); }
+  .back-link:hover {
+    color: var(--text-secondary);
+  }
 
   .page-head__row {
     display: flex;
@@ -443,7 +546,10 @@
     background: transparent;
     color: var(--text-muted);
     font-family: var(--font-sans);
-    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
   }
 
   .currency-btn--active {
@@ -462,7 +568,9 @@
     color: var(--brand);
     text-decoration: none;
   }
-  .quota-note a:hover { text-decoration: underline; }
+  .quota-note a:hover {
+    text-decoration: underline;
+  }
 
   /* Access notice */
   .access-notice {
@@ -490,7 +598,11 @@
   }
 
   /* Loading / error */
-  .skeleton-wrap { display: flex; flex-direction: column; gap: 1rem; }
+  .skeleton-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
   .balance-skeleton {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -498,11 +610,23 @@
     padding: 1.5rem;
   }
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 
   .error-state {
     display: flex;
@@ -578,11 +702,21 @@
     flex-shrink: 0;
   }
 
-  .bucket__label { color: var(--text-muted); }
-  .bucket__value { font-family: var(--font-mono); font-weight: 600; color: var(--text-primary); }
+  .bucket__label {
+    color: var(--text-muted);
+  }
+  .bucket__value {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
 
   /* Sections */
-  .section { display: flex; flex-direction: column; gap: 0.875rem; }
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
 
   .section-label {
     font-size: 0.6875rem;
@@ -610,7 +744,9 @@
     gap: 0.5rem;
     transition: border-color 0.15s;
   }
-  .bundle-card:hover { border-color: var(--border-strong); }
+  .bundle-card:hover {
+    border-color: var(--border-strong);
+  }
 
   .bundle-card__credits {
     font-family: var(--font-mono);
@@ -655,10 +791,17 @@
     background: var(--brand);
     color: #fff;
     margin-top: 0.25rem;
-    transition: background 0.15s, opacity 0.15s;
+    transition:
+      background 0.15s,
+      opacity 0.15s;
   }
-  .bundle-cta:hover:not(:disabled) { background: var(--brand-hover); }
-  .bundle-cta:disabled { opacity: 0.6; cursor: not-allowed; }
+  .bundle-cta:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .bundle-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   /* Tables */
   .empty-state {
@@ -668,7 +811,11 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
   }
-  .empty-state p { font-size: 0.8125rem; color: var(--text-muted); margin: 0; }
+  .empty-state p {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
 
   .data-table {
     background: var(--surface);
@@ -677,18 +824,21 @@
     overflow: hidden;
   }
 
-  .data-table__header, .data-table__row {
+  .data-table__header,
+  .data-table__row {
     display: grid;
     padding: 0.625rem 1.125rem;
     align-items: center;
     font-size: 0.8125rem;
   }
 
-  .data-table__header--grants, .data-table__row--grants {
+  .data-table__header--grants,
+  .data-table__row--grants {
     grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr;
   }
 
-  .data-table__header--usage, .data-table__row--usage {
+  .data-table__header--usage,
+  .data-table__row--usage {
     grid-template-columns: 1fr 1fr 1fr;
   }
 
@@ -707,10 +857,17 @@
     color: var(--text-secondary);
     transition: background 0.12s;
   }
-  .data-table__row:last-child { border-bottom: none; }
-  .data-table__row:hover { background: var(--surface-subtle); }
+  .data-table__row:last-child {
+    border-bottom: none;
+  }
+  .data-table__row:hover {
+    background: var(--surface-subtle);
+  }
 
-  .mono { font-family: var(--font-mono); color: var(--text-primary); }
+  .mono {
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+  }
 
   .status-chip {
     font-size: 0.6875rem;
@@ -721,9 +878,21 @@
     width: fit-content;
     border: 1px solid;
   }
-  .status-chip--success { background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
-  .status-chip--error { background: var(--error-subtle); color: var(--error); border-color: var(--error-border); }
-  .status-chip--neutral { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
+  .status-chip--success {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+  .status-chip--error {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+  .status-chip--neutral {
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
 
   .load-more-btn {
     align-self: center;
@@ -738,11 +907,17 @@
     font-family: var(--font-sans);
     transition: border-color 0.15s;
   }
-  .load-more-btn:hover:not(:disabled) { border-color: var(--border-strong); }
-  .load-more-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .load-more-btn:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
+  .load-more-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   @media (max-width: 640px) {
-    .data-table__header--grants, .data-table__row--grants {
+    .data-table__header--grants,
+    .data-table__row--grants {
       grid-template-columns: 1.2fr 1fr 1fr;
     }
     .data-table__header--grants > span:nth-child(4),

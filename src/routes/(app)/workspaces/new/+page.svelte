@@ -9,7 +9,14 @@
   import { newIdempotencyKey } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
-  import type { ApiFailure, BillingCardFields, BillingCheckoutResponse } from "$lib/api/types";
+  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
+  import type {
+    ApiFailure,
+    BillingCardFields,
+    BillingCheckoutAuthorizeRequest,
+    BillingCheckoutResponse,
+    BillingPendingAuthorization,
+  } from "$lib/api/types";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -82,8 +89,7 @@
       const result = await api.iam.teams.createWorkspace({ name: name.trim() });
       if (!result.ok) {
         const failureType = api.iam.teams.classifyCreateWorkspaceFailure(result);
-        error =
-          CREATE_WORKSPACE_ERROR_MESSAGES[failureType] ?? "Something went wrong. Try again.";
+        error = CREATE_WORKSPACE_ERROR_MESSAGES[failureType] ?? "Something went wrong. Try again.";
         return;
       }
 
@@ -111,8 +117,22 @@
     });
   }
 
+  let authorizeModalOpen = $state(false);
+  let authorizeKind = $state<BillingPendingAuthorization>("pin");
+  let authorizeCheckoutIntentId = $state<string | null>(null);
+
   function handleCheckoutSuccess(response: BillingCheckoutResponse) {
     cardModalOpen = false;
+    if (response.pending_authorization) {
+      authorizeCheckoutIntentId = response.checkout_intent_id;
+      authorizeKind = response.pending_authorization;
+      authorizeModalOpen = true;
+      return;
+    }
+    resolveCheckout(response);
+  }
+
+  function resolveCheckout(response: BillingCheckoutResponse) {
     if (response.payment_link) {
       window.location.href = response.payment_link;
       return;
@@ -126,6 +146,26 @@
     } else {
       toast.error("Payment failed", "The charge didn't go through. You can try again.");
     }
+  }
+
+  function submitCheckoutAuthorize(body: BillingCheckoutAuthorizeRequest) {
+    return api.platform.billing.authorizeCheckout(authorizeCheckoutIntentId ?? "", body);
+  }
+
+  function handleAuthorizeFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "checkout_authorization_mismatch") {
+      toast.error("Authorization step changed", "Please retry the payment from the start.");
+      authorizeModalOpen = false;
+      return;
+    }
+    if (cls === "rate_limited") {
+      buySlotCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      return;
+    }
+    toast.error("Authorization failed", "The bank rejected this authorization step.");
+    authorizeModalOpen = false;
   }
 
   function handleCheckoutFailure(failure: ApiFailure) {
@@ -145,7 +185,8 @@
       product_price_unavailable: "That price isn't available right now. Try again shortly.",
       payment_provider_timeout: "The payment provider timed out. You can safely retry.",
       payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
-      payment_provider_rejected: "The payment was rejected. Check your card details — retrying won't help.",
+      payment_provider_rejected:
+        "The payment was rejected. Check your card details — retrying won't help.",
     };
     toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
     cardModalOpen = false;
@@ -254,6 +295,19 @@
   onSuccess={handleCheckoutSuccess}
   onFailure={handleCheckoutFailure}
   onClose={() => (cardModalOpen = false)}
+/>
+
+<CheckoutAuthorizationModal
+  open={authorizeModalOpen}
+  kind={authorizeKind}
+  title="Authorize payment"
+  onSubmit={submitCheckoutAuthorize}
+  onResolved={resolveCheckout}
+  onFailure={handleAuthorizeFailure}
+  onClose={() => {
+    authorizeModalOpen = false;
+    authorizeCheckoutIntentId = null;
+  }}
 />
 
 <style>
@@ -427,7 +481,6 @@
     margin: 0;
     line-height: 1.5;
   }
-
 
   .form__actions {
     display: flex;

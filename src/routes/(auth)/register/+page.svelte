@@ -45,8 +45,8 @@
     if (!name.trim()) {
       e.name = "What should we call you?";
       ok = false;
-    } else if (name.trim().length < 2) {
-      e.name = "Name needs at least 2 characters.";
+    } else if (name.trim().length > 120) {
+      e.name = "Name must be at most 120 characters.";
       ok = false;
     }
 
@@ -85,7 +85,9 @@
       if (!result.ok) {
         const failureType = api.iam.auth.classifyRegisterFailure(result);
         errors.form =
-          REGISTER_FAILURE_MESSAGES[failureType] ?? result.error.error ?? "Something went wrong. Try again.";
+          REGISTER_FAILURE_MESSAGES[failureType] ??
+          result.error.error ??
+          "Something went wrong. Try again.";
         toast.error("Registration failed", errors.form);
         return;
       }
@@ -129,8 +131,8 @@
     </div>
     <h1 class="state__title">Check your inbox</h1>
     <p class="state__body">
-      If <strong class="em">{email}</strong> isn't already in use, we've sent a verification link.
-      Click it to activate your account — it's good for 24 hours.
+      If <strong class="em">{email}</strong> isn't already in use, we've sent a verification link. Click
+      it to activate your account — it's good for 24 hours.
     </p>
     <div class="state__tips">
       <p>No email?</p>
@@ -241,6 +243,7 @@
     </p>
   </div>
 {/if}
+
 <style>
   .card {
     width: 100%;

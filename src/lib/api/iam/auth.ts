@@ -335,7 +335,7 @@ export class AuthApi {
     return combineValidationResults(
       validateEmail(body.email),
       validatePassword(body.password),
-      validateOptionalFullName(body.full_name)
+      validateFullName(body.full_name)
     );
   }
 
@@ -407,7 +407,6 @@ export class AuthApi {
     );
   }
 
-
   classifyFailure(failure: ApiFailure): AuthFailureType {
     if (failure.meta.status === 422) return "validation";
     if (failure.meta.status === 429) return "rate_limited";
@@ -454,10 +453,17 @@ function validatePassword(password: string): ValidationResult {
   return result(errors);
 }
 
-function validateOptionalFullName(fullName: string | null | undefined): ValidationResult {
+function validateFullName(fullName: string | null | undefined): ValidationResult {
   const errors: string[] = [];
-  if (fullName !== undefined && fullName !== null && fullName.length > NAME_MAX_LENGTH) {
-    errors.push("full_name must be at most 120 characters");
+  if (fullName === undefined || fullName === null) {
+    errors.push("full_name is required");
+  } else if (typeof fullName !== "string") {
+    errors.push("full_name must be a string");
+  } else {
+    if (fullName.length < 1) errors.push("full_name must be at least 1 character");
+    if (fullName.length > NAME_MAX_LENGTH) {
+      errors.push("full_name must be at most 120 characters");
+    }
   }
   return result(errors);
 }

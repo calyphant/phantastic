@@ -67,7 +67,10 @@
 
   async function invite() {
     inviteError = "";
-    if (!inviteEmail.trim()) { inviteError = "Enter an email address."; return; }
+    if (!inviteEmail.trim()) {
+      inviteError = "Enter an email address.";
+      return;
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())) {
       inviteError = "That doesn't look like a valid email.";
       return;
@@ -99,7 +102,8 @@
   function inviteFailureMessage(cls: string): string {
     const messages: Record<string, string> = {
       admin_role_required: "Only admins and owners can invite members.",
-      invite_role_hierarchy_violation: "You can't invite someone with a role equal to or higher than yours.",
+      invite_role_hierarchy_violation:
+        "You can't invite someone with a role equal to or higher than yours.",
       workspace_member_limit_reached: "This workspace has reached its member limit.",
       invite_rate_limited: "Too many invites sent recently. Try again shortly.",
       invite_rate_limit_unavailable: "Invites are temporarily unavailable. Try again shortly.",
@@ -110,7 +114,9 @@
   async function changeRole(userId: string, newRole: TeamsWorkspaceRole) {
     updatingRole = userId;
     try {
-      const result = await api.iam.teams.updateWorkspaceMemberRole(workspace?.id, userId, { role: newRole });
+      const result = await api.iam.teams.updateWorkspaceMemberRole(workspace?.id, userId, {
+        role: newRole,
+      });
       if (result.ok) {
         members = members.map((m) => (m.user_id === userId ? { ...m, role: newRole } : m));
         toast.success("Role updated");
@@ -164,7 +170,9 @@
   }
 
   function roleColor(role: string) {
-    return { owner: "warning", admin: "brand", editor: "success", viewer: "neutral" }[role] ?? "neutral";
+    return (
+      { owner: "warning", admin: "brand", editor: "success", viewer: "neutral" }[role] ?? "neutral"
+    );
   }
 
   function relTime(iso: string) {
@@ -200,15 +208,33 @@
         {#if !isTeamTier}
           <div class="tier-lock-notice">
             <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <rect x="1.5" y="5.5" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.2" />
-              <path d="M3.5 5.5V4a3 3 0 0 1 6 0v1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              <rect
+                x="1.5"
+                y="5.5"
+                width="10"
+                height="7"
+                rx="1.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+              />
+              <path
+                d="M3.5 5.5V4a3 3 0 0 1 6 0v1.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+              />
             </svg>
             Team+ needed to invite members
           </div>
         {:else if !showInviteForm}
           <button class="btn-invite" onclick={() => (showInviteForm = true)}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              <path
+                d="M7 2v10M2 7h10"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
             </svg>
             Invite member
           </button>
@@ -221,7 +247,9 @@
     {#each settingsLinks as item (item.href)}
       <a
         href={item.href}
-        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/') ? 'settings-tab--active' : ''}"
+        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/')
+          ? 'settings-tab--active'
+          : ''}"
       >
         {item.label}
       </a>
@@ -235,11 +263,20 @@
         <h2 class="invite-card__title">Send an invite</h2>
         <button
           class="invite-close"
-          onclick={() => { showInviteForm = false; inviteEmail = ""; inviteError = ""; }}
+          onclick={() => {
+            showInviteForm = false;
+            inviteEmail = "";
+            inviteError = "";
+          }}
           aria-label="Close"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            <path
+              d="M2 2l10 10M12 2L2 12"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
           </svg>
         </button>
       </div>
@@ -277,7 +314,13 @@
                 class="role-info-card__inner"
                 onclick={() => (inviteRole = r.value)}
               >
-                <span class="role-chip role-chip--{r.value === 'viewer' ? 'neutral' : r.value === 'editor' ? 'success' : 'brand'}">{r.label}</span>
+                <span
+                  class="role-chip role-chip--{r.value === 'viewer'
+                    ? 'neutral'
+                    : r.value === 'editor'
+                      ? 'success'
+                      : 'brand'}">{r.label}</span
+                >
                 <p class="role-info-desc">
                   {#if r.value === "viewer"}
                     Can see tables, queries, and schema — but can't change anything.
@@ -296,8 +339,12 @@
       <div class="invite-card__footer">
         <button
           class="btn-cancel-sm"
-          onclick={() => { showInviteForm = false; inviteEmail = ""; inviteError = ""; }}
-        >Cancel</button>
+          onclick={() => {
+            showInviteForm = false;
+            inviteEmail = "";
+            inviteError = "";
+          }}>Cancel</button
+        >
         <button class="btn-invite-send" onclick={invite} disabled={inviting}>
           {#if inviting}<span class="spinner-sm"></span>{/if}
           {inviting ? "Sending…" : "Send invite"}
@@ -314,7 +361,10 @@
           <div class="member-row-skeleton">
             <div class="skeleton" style="width: 36px; height: 36px; border-radius: 50%;"></div>
             <div style="flex:1; display:flex; flex-direction:column; gap:5px;">
-              <div class="skeleton" style="width: {50 + i*10}%; height: 12px; border-radius: 4px;"></div>
+              <div
+                class="skeleton"
+                style="width: {50 + i * 10}%; height: 12px; border-radius: 4px;"
+              ></div>
               <div class="skeleton" style="width: 30%; height: 10px; border-radius: 4px;"></div>
             </div>
           </div>
@@ -324,8 +374,18 @@
       <div class="members-empty">
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
           <circle cx="12" cy="10" r="4" stroke="var(--border-strong)" stroke-width="1.5" />
-          <path d="M4 26a8 8 0 0 1 16 0" stroke="var(--border-strong)" stroke-width="1.5" stroke-linecap="round" />
-          <path d="M22 13v6M25 16h-6" stroke="var(--border-strong)" stroke-width="1.5" stroke-linecap="round" />
+          <path
+            d="M4 26a8 8 0 0 1 16 0"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+          <path
+            d="M22 13v6M25 16h-6"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
         <p>No members yet. Invite your teammates to get started.</p>
       </div>
@@ -333,13 +393,20 @@
       <div class="members-list">
         {#each members as member (member.user_id)}
           <div class="member-row">
-            <div class="member-avatar" style="background: hsl({Math.abs(member.user_id.charCodeAt(0) * 137) % 360}, 55%, 50%)">
-              {member.user_id[0].toUpperCase()}
+            <div
+              class="member-avatar"
+              style="background: hsl({Math.abs(
+                (member.name || member.user_id).charCodeAt(0) * 137
+              ) % 360}, 55%, 50%)"
+            >
+              {(member.name || member.user_id)[0].toUpperCase()}
             </div>
 
             <div class="member-info">
-              <p class="member-name mono">{member.user_id}</p>
+              <p class="member-name">{member.name || member.user_id}</p>
               <p class="member-meta">
+                <span>{member.user_id}</span>
+                <span class="dot">·</span>
                 <span>Joined {relTime(member.joined_at)}</span>
                 {#if member.user_id === currentUser?.id}
                   <span class="dot">·</span>
@@ -355,7 +422,11 @@
                     class="role-select"
                     value={member.role}
                     disabled={updatingRole === member.user_id}
-                    onchange={(e) => changeRole(member.user_id, (e.target as HTMLSelectElement).value as TeamsWorkspaceRole)}
+                    onchange={(e) =>
+                      changeRole(
+                        member.user_id,
+                        (e.target as HTMLSelectElement).value as TeamsWorkspaceRole
+                      )}
                   >
                     {#each availableRoles as r (r.value)}
                       <option value={r.value}>{r.label}</option>
@@ -392,7 +463,12 @@
                     aria-label="Remove member"
                   >
                     <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                      <path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                      <path
+                        d="M2 2l9 9M11 2L2 11"
+                        stroke="currentColor"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                      />
                     </svg>
                   </button>
                 {/if}
@@ -413,7 +489,8 @@
       </svg>
     </div>
     <p>
-      <strong>How roles work:</strong> Viewers read everything. Editors can change data and run queries. Admins manage the workspace. Only the owner can delete the workspace or transfer ownership.
+      <strong>How roles work:</strong> Viewers read everything. Editors can change data and run queries.
+      Admins manage the workspace. Only the owner can delete the workspace or transfer ownership.
     </p>
   </div>
 </div>
@@ -487,7 +564,9 @@
     transition: background var(--duration-fast);
     white-space: nowrap;
   }
-  .btn-invite:hover { background: var(--brand-hover); }
+  .btn-invite:hover {
+    background: var(--brand-hover);
+  }
 
   /* Settings nav */
   .settings-tabs {
@@ -509,7 +588,10 @@
     font-weight: 500;
     color: var(--text-secondary);
     text-decoration: none;
-    transition: color var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
+    transition:
+      color var(--duration-fast),
+      border-color var(--duration-fast),
+      background var(--duration-fast);
   }
 
   .settings-tab:hover {
@@ -555,9 +637,14 @@
     padding: 4px;
     border-radius: var(--radius-sm);
     display: flex;
-    transition: color var(--duration-fast), background var(--duration-fast);
+    transition:
+      color var(--duration-fast),
+      background var(--duration-fast);
   }
-  .invite-close:hover { color: var(--text-primary); background: var(--surface-subtle); }
+  .invite-close:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
 
   .invite-card__body {
     padding: 1.25rem;
@@ -581,7 +668,9 @@
   .role-info-card {
     border: 1.5px solid var(--border);
     border-radius: var(--radius-md);
-    transition: border-color var(--duration-fast), background var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      background var(--duration-fast);
   }
 
   .role-info-card--active {
@@ -634,8 +723,13 @@
     cursor: pointer;
     transition: background var(--duration-fast);
   }
-  .btn-invite-send:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-invite-send:disabled { opacity: 0.65; cursor: not-allowed; }
+  .btn-invite-send:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .btn-invite-send:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
 
   /* Members list */
   .members-card {
@@ -659,17 +753,28 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .member-row-skeleton:last-child { border-bottom: none; }
+  .member-row-skeleton:last-child {
+    border-bottom: none;
+  }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
   @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
   }
 
   .members-empty {
@@ -697,8 +802,12 @@
     transition: background var(--duration-fast);
   }
 
-  .member-row:last-child { border-bottom: none; }
-  .member-row:hover { background: var(--surface-subtle); }
+  .member-row:last-child {
+    border-bottom: none;
+  }
+  .member-row:hover {
+    background: var(--surface-subtle);
+  }
 
   .member-avatar {
     width: 36px;
@@ -743,7 +852,9 @@
     flex-wrap: wrap;
   }
 
-  .dot { opacity: 0.4; }
+  .dot {
+    opacity: 0.4;
+  }
 
   .you-badge {
     font-size: 0.625rem;
@@ -784,8 +895,13 @@
     appearance: auto;
     transition: border-color var(--duration-fast);
   }
-  .role-select:focus { border-color: var(--brand); }
-  .role-select:disabled { opacity: 0.6; cursor: not-allowed; }
+  .role-select:focus {
+    border-color: var(--brand);
+  }
+  .role-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   .role-badge {
     font-size: 0.6875rem;
@@ -796,10 +912,26 @@
     border: 1px solid;
   }
 
-  .role-badge--warning { background: var(--warning-subtle); color: var(--warning); border-color: var(--warning-border); }
-  .role-badge--brand { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
-  .role-badge--success { background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
-  .role-badge--neutral { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
+  .role-badge--warning {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
+  .role-badge--brand {
+    background: var(--brand-subtle);
+    color: var(--brand);
+    border-color: var(--brand-border);
+  }
+  .role-badge--success {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+  .role-badge--neutral {
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
 
   .role-chip {
     font-size: 0.6875rem;
@@ -810,9 +942,21 @@
     border: 1px solid;
     width: fit-content;
   }
-  .role-chip--brand { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
-  .role-chip--success { background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
-  .role-chip--neutral { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
+  .role-chip--brand {
+    background: var(--brand-subtle);
+    color: var(--brand);
+    border-color: var(--brand-border);
+  }
+  .role-chip--success {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+  .role-chip--neutral {
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
 
   .member-actions {
     flex-shrink: 0;
@@ -830,11 +974,19 @@
     display: flex;
     align-items: center;
     opacity: 0;
-    transition: background var(--duration-fast), color var(--duration-fast), opacity var(--duration-fast);
+    transition:
+      background var(--duration-fast),
+      color var(--duration-fast),
+      opacity var(--duration-fast);
   }
 
-  .member-row:hover .remove-btn { opacity: 1; }
-  .remove-btn:hover { background: var(--error-subtle); color: var(--error); }
+  .member-row:hover .remove-btn {
+    opacity: 1;
+  }
+  .remove-btn:hover {
+    background: var(--error-subtle);
+    color: var(--error);
+  }
 
   .remove-confirm {
     display: flex;
@@ -879,7 +1031,10 @@
     border-radius: var(--radius-md);
   }
 
-  .roles-info__icon { flex-shrink: 0; margin-top: 1px; }
+  .roles-info__icon {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 
   .roles-info p {
     font-size: 0.8125rem;
@@ -888,10 +1043,16 @@
     line-height: 1.5;
   }
 
-  .roles-info strong { color: var(--text-primary); }
+  .roles-info strong {
+    color: var(--text-primary);
+  }
 
   /* Shared form styles */
-  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
 
   .field-label {
     font-size: 0.8125rem;
@@ -910,10 +1071,17 @@
     outline: none;
     width: 100%;
     box-sizing: border-box;
-    transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
-  .field-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--focus-ring); }
-  .field-input--error { border-color: var(--error); }
+  .field-input:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .field-input--error {
+    border-color: var(--error);
+  }
 
   .field-select {
     padding: 0.5rem 0.75rem;
@@ -928,7 +1096,9 @@
     transition: border-color var(--duration-fast);
     width: 100%;
   }
-  .field-select:focus { border-color: var(--brand); }
+  .field-select:focus {
+    border-color: var(--brand);
+  }
 
   .field-error {
     font-size: 0.75rem;
@@ -946,14 +1116,19 @@
     color: var(--text-secondary);
     cursor: pointer;
     font-family: var(--font-sans);
-    transition: border-color var(--duration-fast), color var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      color var(--duration-fast);
   }
-  .btn-cancel-sm:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .btn-cancel-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 
   .spinner-sm {
     width: 13px;
     height: 13px;
-    border: 2px solid rgba(255,255,255,0.3);
+    border: 2px solid rgba(255, 255, 255, 0.3);
     border-top-color: #fff;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
@@ -968,10 +1143,18 @@
     animation: spin 0.7s linear infinite;
   }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   @media (max-width: 640px) {
-    .invite-fields { grid-template-columns: 1fr; }
-    .role-info-grid { grid-template-columns: 1fr; }
+    .invite-fields {
+      grid-template-columns: 1fr;
+    }
+    .role-info-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
@@ -10,11 +11,15 @@
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
   import { formatMoney } from "$lib/utils/money";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
+  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
   import type {
     ApiFailure,
     BillingCardFields,
+    BillingCheckoutAuthorizeRequest,
     BillingCheckoutResponse,
     BillingInvoice,
+    BillingInvoicePdfStatus,
+    BillingPendingAuthorization,
     BillingWorkspaceSlotLedgerEntry,
   } from "$lib/api/types";
 
@@ -34,6 +39,8 @@
     },
   });
 
+  const currentPath = $derived($page.url.pathname);
+
   let loading = $state(true);
   let slotsTotal = $state(0);
   let slotsRemaining = $state(0);
@@ -44,6 +51,8 @@
   let cardModalOpen = $state(false);
   let invoiceModal = $state<BillingInvoice | null>(null);
   let invoiceModalLoading = $state(false);
+  let billingProfileIncomplete = $state(false);
+  const billingProfileHref = "/settings/workspace-slots/billing";
   let invoicePdfLoading = $state(false);
 
   const history = $derived.by((): HistoryRow[] => {
@@ -102,6 +111,7 @@
   async function openInvoice(invoiceId: string) {
     invoiceModalLoading = true;
     invoiceModal = null;
+    billingProfileIncomplete = false;
     const result = await api.platform.billing.getInvoice(invoiceId);
     invoiceModalLoading = false;
     if (!result.ok) {
@@ -113,6 +123,7 @@
 
   function closeInvoiceModal() {
     invoiceModal = null;
+    billingProfileIncomplete = false;
   }
 
   async function downloadInvoicePdf() {
@@ -120,11 +131,40 @@
     invoicePdfLoading = true;
     const result = await api.platform.billing.getInvoicePdf(invoiceModal.id);
     invoicePdfLoading = false;
-    if (!result.ok || !result.data.pdf_url) {
-      toast.error("PDF not available", "This invoice doesn't have a downloadable PDF yet.");
+    if (!result.ok) {
+      const cls = api.platform.billing.classifyBillingFailure(result);
+      if (cls === "billing_profile_incomplete") {
+        billingProfileIncomplete = true;
+        toast.error(
+          "Complete your billing profile",
+          "Add your legal name, address, and country before downloading invoices."
+        );
+        return;
+      }
+      if (cls === "invoice_pdf_generation_failed") {
+        toast.error("PDF generation failed", "Please try again shortly.");
+        return;
+      }
+      toast.error("Couldn't load PDF", result.error.error ?? "Please try again.");
       return;
     }
-    window.open(result.data.pdf_url, "_blank", "noopener");
+    branchInvoicePdf(result.data.status, result.data.pdf_url);
+  }
+
+  function branchInvoicePdf(status: BillingInvoicePdfStatus, pdfUrl: string | null) {
+    if (status === "ready" && pdfUrl) {
+      window.open(pdfUrl, "_blank", "noopener");
+      return;
+    }
+    if (status === "pending") {
+      toast.info("Generating PDF", "We'll email you a download link when it's ready.");
+      return;
+    }
+    if (status === "failed") {
+      toast.error("PDF generation failed", "Please try again shortly.");
+      return;
+    }
+    toast.error("PDF not available", "This invoice doesn't have a downloadable PDF yet.");
   }
 
   function buySlot() {
@@ -141,8 +181,22 @@
     });
   }
 
+  let authorizeModalOpen = $state(false);
+  let authorizeKind = $state<BillingPendingAuthorization>("pin");
+  let authorizeCheckoutIntentId = $state<string | null>(null);
+
   function handleCheckoutSuccess(response: BillingCheckoutResponse) {
     cardModalOpen = false;
+    if (response.pending_authorization) {
+      authorizeCheckoutIntentId = response.checkout_intent_id;
+      authorizeKind = response.pending_authorization;
+      authorizeModalOpen = true;
+      return;
+    }
+    resolveCheckout(response);
+  }
+
+  function resolveCheckout(response: BillingCheckoutResponse) {
     if (response.payment_link) {
       window.location.href = response.payment_link;
       return;
@@ -156,6 +210,26 @@
     } else {
       toast.error("Payment failed", "The charge didn't go through. You can try again.");
     }
+  }
+
+  function submitCheckoutAuthorize(body: BillingCheckoutAuthorizeRequest) {
+    return api.platform.billing.authorizeCheckout(authorizeCheckoutIntentId ?? "", body);
+  }
+
+  function handleAuthorizeFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "checkout_authorization_mismatch") {
+      toast.error("Authorization step changed", "Please retry the payment from the start.");
+      authorizeModalOpen = false;
+      return;
+    }
+    if (cls === "rate_limited") {
+      buySlotCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      return;
+    }
+    toast.error("Authorization failed", "The bank rejected this authorization step.");
+    authorizeModalOpen = false;
   }
 
   function handleCheckoutFailure(failure: ApiFailure) {
@@ -175,7 +249,8 @@
       product_price_unavailable: "That price isn't available right now. Try again shortly.",
       payment_provider_timeout: "The payment provider timed out. You can safely retry.",
       payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
-      payment_provider_rejected: "The payment was rejected. Check your card details — retrying won't help.",
+      payment_provider_rejected:
+        "The payment was rejected. Check your card details — retrying won't help.",
     };
     toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
     cardModalOpen = false;
@@ -183,7 +258,11 @@
 
   function formatDate(iso: string) {
     return new Date(iso).toLocaleDateString("en-US", {
-      month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
     });
   }
 
@@ -193,6 +272,15 @@
       workspace_slot_consumed: "Slot used (workspace created)",
     };
     return labels[reason] ?? reason.replace(/_/g, " ");
+  }
+
+  function invoiceProductTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      subscription: "Subscription",
+      workspace_slot: "Workspace slot",
+      ai_refill: "AI credit refill",
+    };
+    return labels[type] ?? type;
   }
 
   onMount(load);
@@ -207,8 +295,8 @@
     <div>
       <h1 class="page-title">Workspace slots</h1>
       <p class="page-desc">
-        Slots control how many workspaces you can own. They're tied to your account, not a
-        specific workspace.
+        Slots control how many workspaces you can own. They're tied to your account, not a specific
+        workspace.
       </p>
     </div>
     <button class="btn-buy" onclick={buySlot} disabled={buySlotCooldown.active}>
@@ -219,6 +307,23 @@
       {/if}
     </button>
   </div>
+
+  <nav class="settings-tabs" aria-label="Workspace slots sections">
+    <a
+      href="/settings/workspace-slots"
+      class="settings-tab {currentPath === '/settings/workspace-slots' ||
+      (currentPath.startsWith('/settings/workspace-slots/') &&
+        !currentPath.startsWith('/settings/workspace-slots/billing'))
+        ? 'settings-tab--active'
+        : ''}">Workspace slots</a
+    >
+    <a
+      href="/settings/workspace-slots/billing"
+      class="settings-tab {currentPath.startsWith('/settings/workspace-slots/billing')
+        ? 'settings-tab--active'
+        : ''}">Billing profile</a
+    >
+  </nav>
 
   {#if loading}
     <div class="summary-skeleton">
@@ -244,7 +349,9 @@
 
     {#if slotsRemaining > 0}
       <button class="create-ws-nudge" onclick={() => goto("/workspaces/new")}>
-        <span>You have {slotsRemaining} free slot{slotsRemaining === 1 ? "" : "s"} — create a workspace →</span>
+        <span
+          >You have {slotsRemaining} free slot{slotsRemaining === 1 ? "" : "s"} — create a workspace →</span
+        >
       </button>
     {/if}
   {/if}
@@ -263,8 +370,21 @@
     {:else if history.length === 0}
       <div class="ledger-empty">
         <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-          <rect x="4" y="4" width="18" height="18" rx="3" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <path d="M8 9h10M8 13h7M8 17h4" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round"/>
+          <rect
+            x="4"
+            y="4"
+            width="18"
+            height="18"
+            rx="3"
+            stroke="var(--border-strong)"
+            stroke-width="1.3"
+          />
+          <path
+            d="M8 9h10M8 13h7M8 17h4"
+            stroke="var(--text-muted)"
+            stroke-width="1.3"
+            stroke-linecap="round"
+          />
         </svg>
         <p>No slot activity yet.</p>
       </div>
@@ -286,17 +406,23 @@
               onclick={() => openInvoice(invoice.id)}
             >
               <span class="ledger-date">{formatDate(row.created_at)}</span>
-              <span class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+              <span
+                class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}"
+              >
                 {row.delta !== 0 ? `${row.delta > 0 ? "+" : ""}${row.delta}` : ""}
               </span>
               <span class="ledger-reason">{reasonLabel(row.reason)}</span>
-              <span class="ledger-reason">{formatMoney(invoice.amount_minor, invoice.currency)}</span>
+              <span class="ledger-reason"
+                >{formatMoney(invoice.amount_minor, invoice.currency)}</span
+              >
               <span class="ledger-reason">{invoice.status}</span>
             </button>
           {:else}
             <div class="ledger-row">
               <span class="ledger-date">{formatDate(row.created_at)}</span>
-              <span class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+              <span
+                class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}"
+              >
                 {row.delta > 0 ? "+" : ""}{row.delta}
               </span>
               <span class="ledger-reason">{reasonLabel(row.reason)}</span>
@@ -321,12 +447,21 @@
   onClose={() => (cardModalOpen = false)}
 />
 
+<CheckoutAuthorizationModal
+  open={authorizeModalOpen}
+  kind={authorizeKind}
+  title="Authorize payment"
+  onSubmit={submitCheckoutAuthorize}
+  onResolved={resolveCheckout}
+  onFailure={handleAuthorizeFailure}
+  onClose={() => {
+    authorizeModalOpen = false;
+    authorizeCheckoutIntentId = null;
+  }}
+/>
+
 {#if invoiceModalLoading || invoiceModal}
-  <button
-    type="button"
-    class="modal-overlay"
-    aria-label="Close dialog"
-    onclick={closeInvoiceModal}
+  <button type="button" class="modal-overlay" aria-label="Close dialog" onclick={closeInvoiceModal}
   ></button>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
     {#if invoiceModalLoading}
@@ -338,6 +473,14 @@
           <span>Status</span>
           <span class="invoice-detail__value">{invoiceModal.status}</span>
         </div>
+        {#if invoiceModal.product_type}
+          <div class="invoice-detail__row">
+            <span>Type</span>
+            <span class="invoice-detail__value"
+              >{invoiceProductTypeLabel(invoiceModal.product_type)}</span
+            >
+          </div>
+        {/if}
         <div class="invoice-detail__row">
           <span>Subtotal</span>
           <span class="invoice-detail__value"
@@ -377,14 +520,18 @@
       </div>
       <div class="modal__actions">
         <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
-        <button
-          type="button"
-          class="btn-buy"
-          onclick={downloadInvoicePdf}
-          disabled={invoicePdfLoading}
-        >
-          {invoicePdfLoading ? "Loading…" : "Download PDF"}
-        </button>
+        {#if billingProfileIncomplete}
+          <a class="btn-buy" href={billingProfileHref}>Complete billing profile</a>
+        {:else}
+          <button
+            type="button"
+            class="btn-buy"
+            onclick={downloadInvoicePdf}
+            disabled={invoicePdfLoading}
+          >
+            {invoicePdfLoading ? "Loading…" : "Download PDF"}
+          </button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -443,8 +590,13 @@
     transition: background var(--duration-fast);
   }
 
-  .btn-buy:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-buy:disabled { opacity: 0.65; cursor: not-allowed; }
+  .btn-buy:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .btn-buy:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
 
   .summary-grid {
     display: grid;
@@ -504,9 +656,15 @@
     transition: background 0.15s;
   }
 
-  .create-ws-nudge:hover { background: color-mix(in oklab, var(--brand) 14%, var(--surface)); }
+  .create-ws-nudge:hover {
+    background: color-mix(in oklab, var(--brand) 14%, var(--surface));
+  }
 
-  .section { display: flex; flex-direction: column; gap: 0.875rem; }
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
 
   .section-label {
     font-size: 0.6875rem;
@@ -546,8 +704,12 @@
     align-items: center;
   }
 
-  .ledger-row:last-child { border-bottom: none; }
-  .ledger-row:hover { background: var(--surface-subtle); }
+  .ledger-row:last-child {
+    border-bottom: none;
+  }
+  .ledger-row:hover {
+    background: var(--surface-subtle);
+  }
 
   .ledger-row--invoice {
     width: 100%;
@@ -559,21 +721,37 @@
     text-align: left;
   }
 
-  .ledger-row--invoice:last-child { border-bottom: none; }
-  .ledger-row--invoice:hover:not(:disabled) { background: var(--surface-subtle); }
-  .ledger-row--invoice:disabled { cursor: default; opacity: 0.7; }
+  .ledger-row--invoice:last-child {
+    border-bottom: none;
+  }
+  .ledger-row--invoice:hover:not(:disabled) {
+    background: var(--surface-subtle);
+  }
+  .ledger-row--invoice:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
 
-  .ledger-date { color: var(--text-secondary); }
+  .ledger-date {
+    color: var(--text-secondary);
+  }
 
   .ledger-delta {
     font-family: var(--font-mono);
     font-weight: 700;
   }
 
-  .ledger-delta--pos { color: var(--success); }
-  .ledger-delta--neg { color: var(--text-muted); }
+  .ledger-delta--pos {
+    color: var(--success);
+  }
+  .ledger-delta--neg {
+    color: var(--text-muted);
+  }
 
-  .ledger-reason { color: var(--text-primary); text-transform: capitalize; }
+  .ledger-reason {
+    color: var(--text-primary);
+    text-transform: capitalize;
+  }
 
   .ledger-skeleton {
     display: flex;
@@ -583,15 +761,29 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .ledger-skeleton:last-child { border-bottom: none; }
+  .ledger-skeleton:last-child {
+    border-bottom: none;
+  }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 
   .ledger-empty {
     display: flex;
@@ -603,7 +795,11 @@
     opacity: 0.6;
   }
 
-  .ledger-empty p { font-size: 0.875rem; color: var(--text-secondary); margin: 0; }
+  .ledger-empty p {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+  }
 
   .ledger-note {
     font-size: 0.75rem;
@@ -612,8 +808,15 @@
   }
 
   @media (max-width: 560px) {
-    .summary-grid, .summary-skeleton { grid-template-columns: 1fr; }
-    .ledger-header, .ledger-row, .ledger-row--invoice { grid-template-columns: 1fr 0.5fr; }
+    .summary-grid,
+    .summary-skeleton {
+      grid-template-columns: 1fr;
+    }
+    .ledger-header,
+    .ledger-row,
+    .ledger-row--invoice {
+      grid-template-columns: 1fr 0.5fr;
+    }
     .ledger-header > span:nth-child(3),
     .ledger-row > span:nth-child(3),
     .ledger-row--invoice > span:nth-child(3),
@@ -622,7 +825,9 @@
     .ledger-row--invoice > span:nth-child(4),
     .ledger-header > span:nth-child(5),
     .ledger-row > span:nth-child(5),
-    .ledger-row--invoice > span:nth-child(5) { display: none; }
+    .ledger-row--invoice > span:nth-child(5) {
+      display: none;
+    }
   }
 
   /* Invoice modal */
@@ -708,5 +913,40 @@
   .btn-outline-sm:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
+  }
+
+  .settings-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-tab {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition:
+      color var(--duration-fast),
+      border-color var(--duration-fast),
+      background var(--duration-fast);
+  }
+
+  .settings-tab:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
+
+  .settings-tab--active {
+    color: var(--brand);
+    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   }
 </style>

@@ -95,7 +95,7 @@ export interface AuthTokens {
 export interface AuthRegisterRequest {
   email: string;
   password: string;
-  full_name?: string | null;
+  full_name: string;
 }
 
 export interface AuthRegisterResponse {
@@ -172,6 +172,7 @@ export interface TeamsListWorkspacesResponse {
 
 export interface TeamsWorkspaceMember {
   user_id: string;
+  name: string;
   role: TeamsWorkspaceRole;
   joined_at: string;
 }
@@ -503,7 +504,7 @@ export type UserAvatar =
 export interface UserProfile {
   id: string;
   email: string;
-  full_name: string | null;
+  full_name: string;
   avatar_url: string | null;
   avatar: UserAvatar | null;
   is_verified: boolean;
@@ -920,9 +921,11 @@ export interface ExportMigrationResponse {
 
 // ─── Migration: governance / approval ──────────────────────────────────────
 
-export type MigrationApprovalRequestStatus = "pending" | "approved" | "rejected" | "cancelled" | "expired";
+export type MigrationApprovalRequestStatus =
+  "pending" | "approved" | "rejected" | "cancelled" | "expired";
 export type MigrationApprovalDecision = "approved" | "rejected";
-export type MigrationApprovalPolicyRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+export type MigrationApprovalPolicyRiskLevel =
+  "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
 
 export interface MigrationApprovalRequest {
   idempotency_key: string;
@@ -972,7 +975,7 @@ export interface MigrationApprovalRequestResponse {
 }
 
 export type MigrationApprovalStatus =
-  | "pending" | "approved" | "rejected" | "cancelled" | "expired" | "not_required" | "missing";
+  "pending" | "approved" | "rejected" | "cancelled" | "expired" | "not_required" | "missing";
 
 export interface MigrationApprovalStatusResponse {
   migration_id: string;
@@ -1004,8 +1007,10 @@ export interface MigrationPaginatedList<T> {
   offset: number;
 }
 
-export type MigrationApprovalCommentListResponse = MigrationPaginatedList<MigrationApprovalCommentResponse>;
-export type MigrationApprovalRequestListResponse = MigrationPaginatedList<MigrationApprovalRequestResponse>;
+export type MigrationApprovalCommentListResponse =
+  MigrationPaginatedList<MigrationApprovalCommentResponse>;
+export type MigrationApprovalRequestListResponse =
+  MigrationPaginatedList<MigrationApprovalRequestResponse>;
 
 // ─── Migration: apply windows ──────────────────────────────────────────────
 
@@ -1103,7 +1108,8 @@ export type MigrationEventListResponse = MigrationPaginatedList<MigrationEventRe
 
 // ─── Migration: governance policy ──────────────────────────────────────────
 
-export type MigrationGovernancePolicyScopeKind = "workspace" | "connection" | "environment" | "connection_environment";
+export type MigrationGovernancePolicyScopeKind =
+  "workspace" | "connection" | "environment" | "connection_environment";
 
 export interface MigrationGovernancePolicyResponse {
   id: string;
@@ -1172,7 +1178,8 @@ export interface UpdateGovernancePolicyParams {
 
 // ─── Migration: notifications outbox ───────────────────────────────────────
 
-export type MigrationNotificationStatus = "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+export type MigrationNotificationStatus =
+  "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
 
 export interface MigrationNotificationResponse {
   id: string;
@@ -1194,7 +1201,8 @@ export interface MigrationNotificationResponse {
   created_at: string;
   sent_at: string | null;
 }
-export type MigrationNotificationListResponse = MigrationPaginatedList<MigrationNotificationResponse>;
+export type MigrationNotificationListResponse =
+  MigrationPaginatedList<MigrationNotificationResponse>;
 
 export interface MigrationNotificationDispatchRequest {
   channel?: string;
@@ -1273,7 +1281,9 @@ export interface MigrationEnvironmentRequest {
   requires_approval?: boolean;
   requires_backup?: boolean;
 }
-export type MigrationEnvironmentPatchRequest = Partial<Omit<MigrationEnvironmentRequest, "connection_id">>;
+export type MigrationEnvironmentPatchRequest = Partial<
+  Omit<MigrationEnvironmentRequest, "connection_id">
+>;
 
 // ─── Migration: promotion runs ─────────────────────────────────────────────
 
@@ -2149,9 +2159,7 @@ export type ConnectionListFailureType =
   | "validation"
   | "unknown";
 export type ConnectionGetFailureType =
-  | Exclude<ConnectionAuthFailureType, "share_guest_forbidden">
-  | "connection_not_found"
-  | "unknown";
+  Exclude<ConnectionAuthFailureType, "share_guest_forbidden"> | "connection_not_found" | "unknown";
 export type ConnectionUpdateFailureType =
   | ConnectionAuthFailureType
   | "insufficient_role"
@@ -2168,8 +2176,7 @@ export type ConnectionHeartbeatFailureType =
   Exclude<ConnectionAuthFailureType, "share_guest_forbidden"> | "connection_not_found" | "unknown";
 export type ConnectionRefreshFailureType = ConnectionPingFailureType;
 export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
-export type ConnectionReonboardBaselineFailureType =
-  ConnectionDeleteFailureType | "validation";
+export type ConnectionReonboardBaselineFailureType = ConnectionDeleteFailureType | "validation";
 export type ConnectionFailureType =
   | ConnectionTestFailureType
   | ConnectionCreateFailureType
@@ -2416,16 +2423,17 @@ export type BillingFailureType =
   | "instrument_in_use"
   | "payment_not_found"
   | "invoice_not_found"
+  | "billing_account_not_found"
+  | "billing_profile_incomplete"
+  | "invoice_pdf_generation_failed"
+  | "checkout_intent_not_found"
+  | "checkout_authorization_mismatch"
   | "not_found"
   | "rate_limited"
   | "unknown";
 
 export type BillingGetProductFailureType =
-  | "validation"
-  | "PRODUCT_NOT_FOUND"
-  | "not_found"
-  | "rate_limited"
-  | "unknown";
+  "validation" | "PRODUCT_NOT_FOUND" | "not_found" | "rate_limited" | "unknown";
 
 export type BillingSubscriptionChangeFailureType =
   | "validation"
@@ -2482,6 +2490,11 @@ export type BillingErrorCode =
   | "instrument_in_use"
   | "payment_not_found"
   | "invoice_not_found"
+  | "billing_account_not_found"
+  | "billing_profile_incomplete"
+  | "invoice_pdf_generation_failed"
+  | "checkout_intent_not_found"
+  | "checkout_authorization_mismatch"
   | "subscription_not_found"
   | "cancelled_subscription"
   | "target_plan_code_required"
@@ -2537,6 +2550,8 @@ export interface BillingCardFields {
 
 export type BillingChargeStatus = "succeeded" | "pending" | "failed" | "voided";
 
+export type BillingPendingAuthorization = "pin" | "otp" | "avs";
+
 export interface BillingCheckoutRequest {
   product_type: "subscription";
   product_code: "team" | "business";
@@ -2550,6 +2565,7 @@ export interface BillingCheckoutRequest {
 export interface BillingCheckoutResponse {
   status: BillingChargeStatus;
   payment_link: string | null;
+  pending_authorization: BillingPendingAuthorization | null;
   tx_ref: string;
   purchase_intent_id: string;
   checkout_intent_id: string;
@@ -2656,10 +2672,68 @@ export interface BillingInvoice {
   paid_at: string | null;
   created_at: string;
   pdf_url: string | null;
+  product_type: BillingInvoiceProductType | null;
+  plan_code: string | null;
 }
+
+export type BillingInvoiceProductType = "subscription" | "workspace_slot" | "ai_refill";
 
 export interface BillingInvoicePdfResponse {
   pdf_url: string | null;
+  status: BillingInvoicePdfStatus;
+  invoice_pdf_id: string | null;
+}
+
+export type BillingInvoicePdfStatus = "pending" | "ready" | "failed";
+
+export type BillingAccountStatus = "active" | "disabled" | "archived";
+
+export interface BillingAccount {
+  id: string;
+  workspace_id: string | null;
+  owner_user_id: string | null;
+  billing_email: string | null;
+  status: BillingAccountStatus;
+  legal_name: string | null;
+  tax_id: string | null;
+  vat_number: string | null;
+  address_line1: string | null;
+  address_line2: string | null;
+  city: string | null;
+  state: string | null;
+  postal_code: string | null;
+  country: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BillingAccountPatchRequest {
+  billing_email?: string;
+  legal_name?: string;
+  tax_id?: string;
+  vat_number?: string;
+  address_line1?: string;
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  postal_code?: string;
+  country?: string;
+}
+
+export interface BillingCheckoutAuthorizeRequest {
+  kind: BillingPendingAuthorization;
+  pin?: string;
+  otp_code?: string;
+  avs_address?: BillingAvsAddress;
+}
+
+export interface BillingAvsAddress {
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  country: string;
+  postal_code: string;
 }
 
 export interface BillingSubscription {
@@ -3216,7 +3290,6 @@ export type MonitoringErrorCode =
   | "RATE_LIMITED"
   | "VALIDATION_ERROR";
 
-
 // ─── Query ────────────────────────────────────────────────────────────────
 
 export type QueryRow = Record<string, unknown>;
@@ -3387,7 +3460,6 @@ export type QueryFailureType =
   | "validation"
   | "service_unavailable"
   | "unknown";
-
 
 // ─── Admin ────────────────────────────────────────────────────────────────
 
@@ -4416,14 +4488,7 @@ export interface SchemaAddPrimaryKeyRequest extends SchemaApplyModeRequest {
   schema_name?: string;
 }
 export type SchemaGrantPrivilege =
-  | "SELECT"
-  | "INSERT"
-  | "UPDATE"
-  | "DELETE"
-  | "TRUNCATE"
-  | "REFERENCES"
-  | "TRIGGER"
-  | "ALL";
+  "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
 export interface SchemaGrantRequest extends SchemaApplyModeRequest {
   table: string;
   schema_name?: string;
@@ -4849,15 +4914,7 @@ export type PubSubWebSocketServerMessage =
   | PubSubWorkspaceEventEnvelope
   | PubSubRowPresenceEvent;
 
-export type PubSubWebSocketCloseCode =
-  | 4001
-  | 4003
-  | 4009
-  | 1008
-  | 1009
-  | 1000
-  | 1001
-  | 1006;
+export type PubSubWebSocketCloseCode = 4001 | 4003 | 4009 | 1008 | 1009 | 1000 | 1001 | 1006;
 
 export type PubSubWebSocketCloseType =
   | "missing_token"

@@ -13,12 +13,16 @@
   import type {
     ApiFailure,
     BillingCardFields,
+    BillingCheckoutAuthorizeRequest,
     BillingCheckoutResponse,
     BillingCurrency,
     BillingInvoice,
+    BillingInvoicePdfStatus,
+    BillingPendingAuthorization,
     BillingPlan,
     BillingSubscription,
   } from "$lib/api/types";
+  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -43,13 +47,23 @@
   let invoiceModal = $state<BillingInvoice | null>(null);
   let invoiceModalLoading = $state(false);
   let invoicePdfLoading = $state(false);
+  let billingProfileIncomplete = $state(false);
+  const billingProfileHref = $derived(`/w/${slug}/settings/billing/profile`);
 
   const CHECKOUT_SUPPORTED_TIERS = ["team", "business"];
 
   const tierMeta: Record<string, { label: string; color: string; desc: string }> = {
-    explorer: { label: "Explorer", color: "var(--text-muted)", desc: "For individuals getting started" },
+    explorer: {
+      label: "Explorer",
+      color: "var(--text-muted)",
+      desc: "For individuals getting started",
+    },
     team: { label: "Team", color: "var(--brand)", desc: "For collaborating teams" },
-    business: { label: "Business", color: "var(--pulse)", desc: "For larger teams with more scale" },
+    business: {
+      label: "Business",
+      color: "var(--pulse)",
+      desc: "For larger teams with more scale",
+    },
     enterprise: { label: "Enterprise", color: "var(--warning)", desc: "Custom everything" },
   };
 
@@ -98,6 +112,7 @@
   async function openInvoice(invoiceId: string) {
     invoiceModalLoading = true;
     invoiceModal = null;
+    billingProfileIncomplete = false;
     const result = await api.platform.billing.getWorkspaceInvoice(workspace.id, invoiceId);
     invoiceModalLoading = false;
     if (!result.ok) {
@@ -109,6 +124,7 @@
 
   function closeInvoiceModal() {
     invoiceModal = null;
+    billingProfileIncomplete = false;
   }
 
   async function downloadInvoicePdf() {
@@ -116,11 +132,40 @@
     invoicePdfLoading = true;
     const result = await api.platform.billing.getWorkspaceInvoicePdf(workspace.id, invoiceModal.id);
     invoicePdfLoading = false;
-    if (!result.ok || !result.data.pdf_url) {
-      toast.error("PDF not available", "This invoice doesn't have a downloadable PDF yet.");
+    if (!result.ok) {
+      const cls = api.platform.billing.classifyBillingFailure(result);
+      if (cls === "billing_profile_incomplete") {
+        billingProfileIncomplete = true;
+        toast.error(
+          "Complete your billing profile",
+          "Add your legal name, address, and country before downloading invoices."
+        );
+        return;
+      }
+      if (cls === "invoice_pdf_generation_failed") {
+        toast.error("PDF generation failed", "Please try again shortly.");
+        return;
+      }
+      toast.error("Couldn't load PDF", result.error.error ?? "Please try again.");
       return;
     }
-    window.open(result.data.pdf_url, "_blank", "noopener");
+    branchInvoicePdf(result.data.status, result.data.pdf_url);
+  }
+
+  function branchInvoicePdf(status: BillingInvoicePdfStatus, pdfUrl: string | null) {
+    if (status === "ready" && pdfUrl) {
+      window.open(pdfUrl, "_blank", "noopener");
+      return;
+    }
+    if (status === "pending") {
+      toast.info("Generating PDF", "We'll email you a download link when it's ready.");
+      return;
+    }
+    if (status === "failed") {
+      toast.error("PDF generation failed", "Please try again shortly.");
+      return;
+    }
+    toast.error("PDF not available", "This invoice doesn't have a downloadable PDF yet.");
   }
 
   async function checkout(tier: string) {
@@ -183,8 +228,22 @@
     });
   }
 
+  let authorizeModalOpen = $state(false);
+  let authorizeKind = $state<BillingPendingAuthorization>("pin");
+  let authorizeCheckoutIntentId = $state<string | null>(null);
+
   function handleCheckoutSuccess(response: BillingCheckoutResponse) {
     cardModalOpen = false;
+    if (response.pending_authorization) {
+      authorizeCheckoutIntentId = response.checkout_intent_id;
+      authorizeKind = response.pending_authorization;
+      authorizeModalOpen = true;
+      return;
+    }
+    resolveCheckout(response);
+  }
+
+  function resolveCheckout(response: BillingCheckoutResponse) {
     stashPendingCheckout({ productType: "subscription", txRef: response.tx_ref });
     if (response.payment_link) {
       window.location.href = response.payment_link;
@@ -199,6 +258,26 @@
     } else {
       toast.error("Payment failed", "The charge didn't go through. You can try again.");
     }
+  }
+
+  function submitCheckoutAuthorize(body: BillingCheckoutAuthorizeRequest) {
+    return api.platform.billing.authorizeCheckout(authorizeCheckoutIntentId ?? "", body);
+  }
+
+  function handleAuthorizeFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "checkout_authorization_mismatch") {
+      toast.error("Authorization step changed", "Please retry the payment from the start.");
+      authorizeModalOpen = false;
+      return;
+    }
+    if (cls === "rate_limited") {
+      checkoutCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      return;
+    }
+    toast.error("Authorization failed", billingFailureMessage(cls));
+    authorizeModalOpen = false;
   }
 
   function handleCheckoutFailure(failure: ApiFailure) {
@@ -221,7 +300,9 @@
   async function cancelSubscription(immediate: boolean) {
     cancelling = true;
     try {
-      const result = await api.platform.billing.cancelWorkspaceSubscription(workspace.id, { immediate });
+      const result = await api.platform.billing.cancelWorkspaceSubscription(workspace.id, {
+        immediate,
+      });
       if (result.ok) {
         subscription = result.data;
         toast.success(immediate ? "Subscription cancelled" : "Cancellation scheduled");
@@ -239,7 +320,8 @@
       product_price_unavailable: "That price isn't available right now. Try again shortly.",
       payment_provider_timeout: "The payment provider timed out. You can safely retry.",
       payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
-      payment_provider_rejected: "The payment was rejected. Check your card details — retrying won't help.",
+      payment_provider_rejected:
+        "The payment was rejected. Check your card details — retrying won't help.",
       checkout_in_progress: "A checkout is already in progress for this plan.",
       workspace_required: "A workspace is required for this purchase.",
     };
@@ -258,8 +340,19 @@
 
   function formatDate(iso: string) {
     return new Date(iso).toLocaleDateString("en-US", {
-      month: "short", day: "numeric", year: "numeric"
+      month: "short",
+      day: "numeric",
+      year: "numeric",
     });
+  }
+
+  function invoiceProductTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      subscription: "Subscription",
+      workspace_slot: "Workspace slot",
+      ai_refill: "AI credit refill",
+    };
+    return labels[type] ?? type;
   }
 
   function daysUntil(iso: string) {
@@ -288,12 +381,12 @@
     <div class="currency-toggle">
       <button
         class="currency-btn {currency === 'NGN' ? 'currency-btn--active' : ''}"
-        onclick={() => (currency = "NGN")}
-      >₦ NGN</button>
+        onclick={() => (currency = "NGN")}>₦ NGN</button
+      >
       <button
         class="currency-btn {currency === 'USD' ? 'currency-btn--active' : ''}"
-        onclick={() => (currency = "USD")}
-      >$ USD</button>
+        onclick={() => (currency = "USD")}>$ USD</button
+      >
     </div>
   </div>
 
@@ -301,11 +394,26 @@
     {#each settingsLinks as item (item.href)}
       <a
         href={item.href}
-        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/') ? 'settings-tab--active' : ''}"
+        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/')
+          ? 'settings-tab--active'
+          : ''}"
       >
         {item.label}
       </a>
     {/each}
+  </nav>
+
+  <nav class="sub-tabs" aria-label="Billing sections">
+    <a
+      href={workspaceSettingsHref(slug, "billing")}
+      class="sub-tab {!currentPath.startsWith(billingProfileHref) ? 'sub-tab--active' : ''}"
+      >Overview</a
+    >
+    <a
+      href={billingProfileHref}
+      class="sub-tab {currentPath.startsWith(billingProfileHref) ? 'sub-tab--active' : ''}"
+      >Billing profile</a
+    >
   </nav>
 
   {#if loading}
@@ -314,8 +422,14 @@
       {#each { length: 3 } as _, i (i)}
         <div class="plan-skeleton">
           <div class="skeleton" style="width: 60px; height: 10px; border-radius: 4px;"></div>
-          <div class="skeleton" style="width: 90px; height: 28px; border-radius: 4px; margin-top: 8px;"></div>
-          <div class="skeleton" style="width: 140px; height: 11px; border-radius: 4px; margin-top: 6px;"></div>
+          <div
+            class="skeleton"
+            style="width: 90px; height: 28px; border-radius: 4px; margin-top: 8px;"
+          ></div>
+          <div
+            class="skeleton"
+            style="width: 140px; height: 11px; border-radius: 4px; margin-top: 6px;"
+          ></div>
         </div>
       {/each}
     </div>
@@ -323,7 +437,13 @@
     <!-- Current plan status -->
     <div class="current-plan-card">
       <div class="current-plan-card__left">
-        <div class="current-plan-badge" style="color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}; border-color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}33; background: {tierMeta[currentTier]?.color ?? 'var(--brand)'}11;">
+        <div
+          class="current-plan-badge"
+          style="color: {tierMeta[currentTier]?.color ?? 'var(--brand)'}; border-color: {tierMeta[
+            currentTier
+          ]?.color ?? 'var(--brand)'}33; background: {tierMeta[currentTier]?.color ??
+            'var(--brand)'}11;"
+        >
           {tierMeta[currentTier]?.label ?? currentTier}
         </div>
         <div>
@@ -336,7 +456,9 @@
             {:else if currentStatus === "active" && subscription?.current_period_end}
               Renews {formatDate(subscription.current_period_end)}
               {#if daysUntil(subscription.current_period_end) <= 7}
-                <span class="renew-soon">· in {daysUntil(subscription.current_period_end)} days</span>
+                <span class="renew-soon"
+                  >· in {daysUntil(subscription.current_period_end)} days</span
+                >
               {/if}
             {:else if currentStatus === "grace_period"}
               Payment overdue — grace period
@@ -347,7 +469,8 @@
             {/if}
             {#if subscription?.pending_plan_code}
               <span class="renew-soon">
-                · switching to {tierMeta[subscription.pending_plan_code]?.label ?? subscription.pending_plan_code} at period end
+                · switching to {tierMeta[subscription.pending_plan_code]?.label ??
+                  subscription.pending_plan_code} at period end
               </span>
             {/if}
           </p>
@@ -357,19 +480,31 @@
         <a href="/w/{slug}/settings/billing/ai-credits" class="btn-limits-link">AI credits →</a>
         <a href="/w/{slug}/settings/billing/limits" class="btn-limits-link">View usage →</a>
         {#if currentStatus === "active" && !subscription?.cancel_at_period_end}
-          <button class="btn-cancel-link" onclick={() => (showCancelConfirm = true)}>Cancel plan</button>
+          <button class="btn-cancel-link" onclick={() => (showCancelConfirm = true)}
+            >Cancel plan</button
+          >
         {/if}
       </div>
     </div>
 
     {#if showCancelConfirm}
       <div class="cancel-confirm">
-        <p>Cancel your subscription? You'll keep access until the end of the current billing period.</p>
+        <p>
+          Cancel your subscription? You'll keep access until the end of the current billing period.
+        </p>
         <div class="cancel-confirm__actions">
-          <button class="btn-outline-sm" onclick={() => (showCancelConfirm = false)} disabled={cancelling}>
+          <button
+            class="btn-outline-sm"
+            onclick={() => (showCancelConfirm = false)}
+            disabled={cancelling}
+          >
             Keep plan
           </button>
-          <button class="btn-danger-sm" onclick={() => cancelSubscription(false)} disabled={cancelling}>
+          <button
+            class="btn-danger-sm"
+            onclick={() => cancelSubscription(false)}
+            disabled={cancelling}
+          >
             {cancelling ? "Cancelling…" : "Cancel at period end"}
           </button>
         </div>
@@ -386,8 +521,13 @@
           {@const isDowngrade = tierOrder.indexOf(plan.tier) < currentTierIndex}
           {@const meta = tierMeta[plan.tier]}
           {@const price = plan.prices[currency]}
-          <div class="plan-card {isCurrent ? 'plan-card--current' : ''} {plan.tier === 'team' && !isCurrent ? 'plan-card--popular' : ''}">
-            {#if plan.tier === 'team' && !isCurrent}
+          <div
+            class="plan-card {isCurrent ? 'plan-card--current' : ''} {plan.tier === 'team' &&
+            !isCurrent
+              ? 'plan-card--popular'
+              : ''}"
+          >
+            {#if plan.tier === "team" && !isCurrent}
               <div class="popular-tag">Most popular</div>
             {/if}
             <div class="plan-card__head">
@@ -409,23 +549,66 @@
 
             <div class="plan-limits">
               <div class="plan-limit-item">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.1"/><circle cx="6" cy="6" r="1.5" fill="currentColor"/></svg>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                  ><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.1" /><circle
+                    cx="6"
+                    cy="6"
+                    r="1.5"
+                    fill="currentColor"
+                  /></svg
+                >
                 <span>{plan.limits.connections ?? "—"} connections</span>
               </div>
               <div class="plan-limit-item">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="4" cy="4" r="2.5" stroke="currentColor" stroke-width="1.1"/><path d="M1 10a3 3 0 0 1 6 0" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><path d="M8 6l1.5 1.5L12 4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>{plan.limits.workspace_members === 1 ? "Solo" : `Up to ${plan.limits.workspace_members ?? "—"} members`}</span>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                  ><circle cx="4" cy="4" r="2.5" stroke="currentColor" stroke-width="1.1" /><path
+                    d="M1 10a3 3 0 0 1 6 0"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                    stroke-linecap="round"
+                  /><path
+                    d="M8 6l1.5 1.5L12 4"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                <span
+                  >{plan.limits.workspace_members === 1
+                    ? "Solo"
+                    : `Up to ${plan.limits.workspace_members ?? "—"} members`}</span
+                >
               </div>
               <div class="plan-limit-item">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span>{plan.features.includes("ai_assist") ? "AI assistant" : "No AI assistant"}</span>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                  ><path
+                    d="M2 6l3 3 5-5"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                <span
+                  >{plan.features.includes("ai_assist") ? "AI assistant" : "No AI assistant"}</span
+                >
               </div>
             </div>
 
             <button
-              class="plan-cta {isCurrent ? 'plan-cta--current' : isUpgrade ? 'plan-cta--upgrade' : isDowngrade ? 'plan-cta--downgrade' : ''}"
+              class="plan-cta {isCurrent
+                ? 'plan-cta--current'
+                : isUpgrade
+                  ? 'plan-cta--upgrade'
+                  : isDowngrade
+                    ? 'plan-cta--downgrade'
+                    : ''}"
               onclick={() => !isCurrent && plan.checkout_supported && checkout(plan.tier)}
-              disabled={isCurrent || checkingOut === plan.tier || !plan.checkout_supported || checkoutCooldown.active}
+              disabled={isCurrent ||
+                checkingOut === plan.tier ||
+                !plan.checkout_supported ||
+                checkoutCooldown.active}
             >
               {#if checkingOut === plan.tier}
                 <span class="spinner-sm"></span>
@@ -454,26 +637,63 @@
           <div class="plan-price">
             <span class="plan-price__amount">Custom</span>
           </div>
-          <p class="plan-desc">For large orgs with custom SLAs, audit logs, and dedicated support.</p>
+          <p class="plan-desc">
+            For large orgs with custom SLAs, audit logs, and dedicated support.
+          </p>
           <div class="plan-limits">
             <div class="plan-limit-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                ><path
+                  d="M2 6l3 3 5-5"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
               <span>Custom connections</span>
             </div>
             <div class="plan-limit-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                ><path
+                  d="M2 6l3 3 5-5"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
               <span>Custom member limit</span>
             </div>
             <div class="plan-limit-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                ><path
+                  d="M2 6l3 3 5-5"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
               <span>SLA + dedicated support</span>
             </div>
             <div class="plan-limit-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                ><path
+                  d="M2 6l3 3 5-5"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              >
               <span>Audit logs + SAML SSO</span>
             </div>
           </div>
-          <a href="mailto:hello@calyphant.com?subject=Enterprise+Plan+Inquiry" class="plan-cta plan-cta--enterprise">
+          <a
+            href="mailto:hello@calyphant.com?subject=Enterprise+Plan+Inquiry"
+            class="plan-cta plan-cta--enterprise"
+          >
             Contact us →
           </a>
         </div>
@@ -488,7 +708,10 @@
       <div class="invoices-table">
         {#each { length: 3 } as _, i (i)}
           <div class="invoice-skeleton">
-            <div class="skeleton" style="width: {80 + i * 20}px; height: 11px; border-radius: 4px;"></div>
+            <div
+              class="skeleton"
+              style="width: {80 + i * 20}px; height: 11px; border-radius: 4px;"
+            ></div>
             <div class="skeleton" style="width: 60px; height: 11px; border-radius: 4px;"></div>
           </div>
         {/each}
@@ -496,8 +719,21 @@
     {:else if invoices.length === 0}
       <div class="invoices-empty">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-          <rect x="4" y="4" width="20" height="20" rx="3" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <path d="M8 10h12M8 14h8M8 18h5" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round"/>
+          <rect
+            x="4"
+            y="4"
+            width="20"
+            height="20"
+            rx="3"
+            stroke="var(--border-strong)"
+            stroke-width="1.3"
+          />
+          <path
+            d="M8 10h12M8 14h8M8 18h5"
+            stroke="var(--text-muted)"
+            stroke-width="1.3"
+            stroke-linecap="round"
+          />
         </svg>
         <p>No payments yet. Invoices will appear here after your first charge.</p>
       </div>
@@ -510,7 +746,11 @@
           <span>Status</span>
         </div>
         {#each invoices as inv (inv.id)}
-          <button type="button" class="invoice-row invoice-row--clickable" onclick={() => openInvoice(inv.id)}>
+          <button
+            type="button"
+            class="invoice-row invoice-row--clickable"
+            onclick={() => openInvoice(inv.id)}
+          >
             <span class="invoice-date">{formatDate(inv.created_at)}</span>
             <span class="invoice-tier">{inv.invoice_number}</span>
             <span class="invoice-amount">{formatMoney(inv.amount_minor, inv.currency)}</span>
@@ -526,10 +766,19 @@
   <!-- Help note -->
   <div class="billing-note">
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <circle cx="7" cy="7" r="5.5" stroke="var(--text-muted)" stroke-width="1.2"/>
-      <path d="M7 6v4M7 4.5v.5" stroke="var(--text-muted)" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="7" cy="7" r="5.5" stroke="var(--text-muted)" stroke-width="1.2" />
+      <path
+        d="M7 6v4M7 4.5v.5"
+        stroke="var(--text-muted)"
+        stroke-width="1.4"
+        stroke-linecap="round"
+      />
     </svg>
-    <p>Payments are processed by Flutterwave. Need help? Email <a href="mailto:billing@calyphant.com">billing@calyphant.com</a>.</p>
+    <p>
+      Payments are processed by Flutterwave. Need help? Email <a href="mailto:billing@calyphant.com"
+        >billing@calyphant.com</a
+      >.
+    </p>
   </div>
 </div>
 
@@ -546,12 +795,21 @@
   }}
 />
 
+<CheckoutAuthorizationModal
+  open={authorizeModalOpen}
+  kind={authorizeKind}
+  title="Authorize payment"
+  onSubmit={submitCheckoutAuthorize}
+  onResolved={resolveCheckout}
+  onFailure={handleAuthorizeFailure}
+  onClose={() => {
+    authorizeModalOpen = false;
+    authorizeCheckoutIntentId = null;
+  }}
+/>
+
 {#if invoiceModalLoading || invoiceModal}
-  <button
-    type="button"
-    class="modal-overlay"
-    aria-label="Close dialog"
-    onclick={closeInvoiceModal}
+  <button type="button" class="modal-overlay" aria-label="Close dialog" onclick={closeInvoiceModal}
   ></button>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="invoice-modal-title">
     {#if invoiceModalLoading}
@@ -563,6 +821,14 @@
           <span>Status</span>
           <span class="invoice-detail__value">{invoiceModal.status}</span>
         </div>
+        {#if invoiceModal.product_type}
+          <div class="invoice-detail__row">
+            <span>Type</span>
+            <span class="invoice-detail__value"
+              >{invoiceProductTypeLabel(invoiceModal.product_type)}</span
+            >
+          </div>
+        {/if}
         <div class="invoice-detail__row">
           <span>Subtotal</span>
           <span class="invoice-detail__value"
@@ -602,14 +868,18 @@
       </div>
       <div class="modal__actions">
         <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
-        <button
-          type="button"
-          class="btn-download"
-          onclick={downloadInvoicePdf}
-          disabled={invoicePdfLoading}
-        >
-          {invoicePdfLoading ? "Loading…" : "Download PDF"}
-        </button>
+        {#if billingProfileIncomplete}
+          <a class="btn-download" href={billingProfileHref}>Complete billing profile</a>
+        {:else}
+          <button
+            type="button"
+            class="btn-download"
+            onclick={downloadInvoicePdf}
+            disabled={invoicePdfLoading}
+          >
+            {invoicePdfLoading ? "Loading…" : "Download PDF"}
+          </button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -669,7 +939,10 @@
     background: transparent;
     color: var(--text-muted);
     font-family: var(--font-sans);
-    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
   }
 
   .currency-btn--active {
@@ -698,7 +971,10 @@
     font-weight: 500;
     color: var(--text-secondary);
     text-decoration: none;
-    transition: color var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
+    transition:
+      color var(--duration-fast),
+      border-color var(--duration-fast),
+      background var(--duration-fast);
   }
 
   .settings-tab:hover {
@@ -710,6 +986,35 @@
     color: var(--brand);
     border-color: color-mix(in srgb, var(--brand) 30%, transparent);
     background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  }
+
+  .sub-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .sub-tab {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 0.3rem 0.6rem;
+    border-radius: var(--radius-md);
+    transition:
+      color var(--duration-fast),
+      background var(--duration-fast);
+  }
+
+  .sub-tab:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
+
+  .sub-tab--active {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+    font-weight: 600;
   }
 
   /* Current plan card */
@@ -777,7 +1082,9 @@
     transition: color 0.15s;
   }
 
-  .btn-limits-link:hover { color: var(--brand-hover); }
+  .btn-limits-link:hover {
+    color: var(--brand-hover);
+  }
 
   .btn-cancel-link {
     font-size: 0.8125rem;
@@ -791,7 +1098,9 @@
     transition: color 0.15s;
   }
 
-  .btn-cancel-link:hover { color: var(--error); }
+  .btn-cancel-link:hover {
+    color: var(--error);
+  }
 
   .cancel-confirm {
     display: flex;
@@ -817,7 +1126,8 @@
     flex-shrink: 0;
   }
 
-  .btn-outline-sm, .btn-danger-sm {
+  .btn-outline-sm,
+  .btn-danger-sm {
     padding: 0.4rem 0.75rem;
     font-size: 0.8125rem;
     font-weight: 600;
@@ -838,7 +1148,11 @@
     color: #fff;
   }
 
-  .btn-outline-sm:disabled, .btn-danger-sm:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-outline-sm:disabled,
+  .btn-danger-sm:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   /* Skeleton */
   .skeleton-wrap {
@@ -855,12 +1169,24 @@
   }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 
   /* Section label */
   .section-label {
@@ -873,7 +1199,10 @@
   }
 
   /* Plans grid */
-  .plans-section { display: flex; flex-direction: column; }
+  .plans-section {
+    display: flex;
+    flex-direction: column;
+  }
 
   .plans-grid {
     display: grid;
@@ -890,10 +1219,14 @@
     display: flex;
     flex-direction: column;
     gap: 0.875rem;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
   }
 
-  .plan-card:hover { border-color: var(--border-strong); }
+  .plan-card:hover {
+    border-color: var(--border-strong);
+  }
 
   .plan-card--current {
     border-color: var(--brand);
@@ -1000,7 +1333,10 @@
     color: var(--text-secondary);
   }
 
-  .plan-limit-item svg { flex-shrink: 0; color: var(--text-muted); }
+  .plan-limit-item svg {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
 
   .plan-cta {
     width: 100%;
@@ -1016,7 +1352,9 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    transition: background 0.15s, opacity 0.15s;
+    transition:
+      background 0.15s,
+      opacity 0.15s;
   }
 
   .plan-cta--upgrade {
@@ -1024,7 +1362,9 @@
     color: #fff;
   }
 
-  .plan-cta--upgrade:hover:not(:disabled) { background: var(--brand-hover); }
+  .plan-cta--upgrade:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
 
   .plan-cta--current {
     background: var(--surface-subtle);
@@ -1039,7 +1379,10 @@
     border: 1px solid var(--border);
   }
 
-  .plan-cta--downgrade:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .plan-cta--downgrade:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 
   .plan-cta--enterprise {
     background: color-mix(in oklab, var(--warning) 10%, transparent);
@@ -1047,10 +1390,16 @@
     border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent);
   }
 
-  .plan-cta:disabled { opacity: 0.6; cursor: not-allowed; }
+  .plan-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   /* Invoices */
-  .invoices-section { display: flex; flex-direction: column; }
+  .invoices-section {
+    display: flex;
+    flex-direction: column;
+  }
 
   .invoices-table {
     background: var(--surface);
@@ -1093,12 +1442,25 @@
     text-align: left;
   }
 
-  .invoice-row:last-child { border-bottom: none; }
-  .invoice-row:hover { background: var(--surface-subtle); }
+  .invoice-row:last-child {
+    border-bottom: none;
+  }
+  .invoice-row:hover {
+    background: var(--surface-subtle);
+  }
 
-  .invoice-date { color: var(--text-secondary); }
-  .invoice-tier { color: var(--text-primary); font-weight: 500; }
-  .invoice-amount { font-family: var(--font-mono); color: var(--text-primary); font-weight: 600; }
+  .invoice-date {
+    color: var(--text-secondary);
+  }
+  .invoice-tier {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .invoice-amount {
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
 
   .invoice-status {
     font-size: 0.6875rem;
@@ -1116,7 +1478,8 @@
     border-color: var(--success-border);
   }
 
-  .invoice-status--void, .invoice-status--uncollectible {
+  .invoice-status--void,
+  .invoice-status--uncollectible {
     background: var(--error-subtle);
     color: var(--error);
     border-color: var(--error-border);
@@ -1136,7 +1499,9 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .invoice-skeleton:last-child { border-bottom: none; }
+  .invoice-skeleton:last-child {
+    border-bottom: none;
+  }
 
   .invoices-empty {
     display: flex;
@@ -1148,7 +1513,11 @@
     opacity: 0.6;
   }
 
-  .invoices-empty p { font-size: 0.875rem; color: var(--text-secondary); margin: 0; }
+  .invoices-empty p {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+  }
 
   /* Billing note */
   .billing-note {
@@ -1168,19 +1537,28 @@
     line-height: 1.55;
   }
 
-  .billing-note a { color: var(--brand); text-decoration: none; }
-  .billing-note a:hover { text-decoration: underline; }
+  .billing-note a {
+    color: var(--brand);
+    text-decoration: none;
+  }
+  .billing-note a:hover {
+    text-decoration: underline;
+  }
 
   .spinner-sm {
     width: 13px;
     height: 13px;
-    border: 2px solid rgba(255,255,255,0.3);
+    border: 2px solid rgba(255, 255, 255, 0.3);
     border-top-color: #fff;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
   }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   /* Invoice modal */
   .modal-overlay {
@@ -1260,17 +1638,31 @@
     transition: background 0.15s;
   }
 
-  .btn-download:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-download:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-download:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .btn-download:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 
   @media (max-width: 640px) {
-    .plans-grid { grid-template-columns: 1fr 1fr; }
-    .invoices-header, .invoice-row { grid-template-columns: 1fr 1fr 1fr; }
+    .plans-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .invoices-header,
+    .invoice-row {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
     .invoices-header > span:nth-child(2),
-    .invoice-row > span:nth-child(2) { display: none; }
+    .invoice-row > span:nth-child(2) {
+      display: none;
+    }
   }
 
   @media (max-width: 480px) {
-    .plans-grid { grid-template-columns: 1fr; }
+    .plans-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
