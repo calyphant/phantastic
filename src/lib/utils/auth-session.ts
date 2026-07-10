@@ -17,7 +17,12 @@ export type RefreshSessionResult =
       message: string;
     };
 
-const api = createCalyphantApi();
+let cachedApi: ReturnType<typeof createCalyphantApi> | null = null;
+function getApi(): ReturnType<typeof createCalyphantApi> {
+  if (!cachedApi) cachedApi = createCalyphantApi();
+  return cachedApi;
+}
+
 const REFRESH_LOCK_KEY = "caly_refresh_lock";
 const REFRESH_LOCK_TTL_MS = 8_000;
 const REFRESH_LOCK_RENEW_MS = REFRESH_LOCK_TTL_MS / 2;
@@ -276,7 +281,7 @@ async function performRefresh(scope: RefreshScope): Promise<RefreshSessionResult
       };
     }
 
-    const result = await api.iam.auth.refresh(
+    const result = await getApi().iam.auth.refresh(
       scope.kind === "workspace"
         ? { refresh_token: refreshToken, workspace_id: scope.workspaceId }
         : { refresh_token: refreshToken }
@@ -291,7 +296,7 @@ async function performRefresh(scope: RefreshScope): Promise<RefreshSessionResult
       return { ok: true, accessToken: result.data.access_token, tokens: result.data, scope };
     }
 
-    const failureType = api.iam.auth.classifyRefreshFailure(result);
+    const failureType = getApi().iam.auth.classifyRefreshFailure(result);
     if (
       failureType === "session_invalid" ||
       failureType === "invalid_token_type" ||
