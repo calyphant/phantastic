@@ -1,5 +1,7 @@
 <!-- src/routes/(marketing)/+page.svelte -->
 <script lang="ts">
+  import { Accordion as AccordionPrimitive } from "bits-ui";
+
   let visible = $state(false);
 
   $effect(() => {
@@ -121,8 +123,6 @@
     },
   ];
 
-  let openFaq = $state<number | null>(null);
-
   const pricingTiers = [
     {
       name: "Explorer",
@@ -133,48 +133,48 @@
       href: "/register",
       highlight: false,
       features: [
-        "1 workspace",
-        "3 database connections",
+        "2 database connections",
         "Schema editor",
         "SQL query editor",
-        "AI assistant (20 queries/day)",
+        "AI assistant (starter credits)",
         "Community support",
       ],
     },
     {
-      name: "Builder",
-      price: "₦17,000",
+      name: "Team",
+      price: "₦34,800",
       priceNote: "/ month",
-      priceUSD: "$12",
+      priceUSD: "$29",
       desc: "For professional developers who need safety and speed.",
       cta: "Start building",
-      href: "/register?plan=builder",
+      href: "/register?plan=team",
       highlight: true,
       features: [
         "Everything in Explorer",
-        "10 connections",
+        "30 connections",
         "Automated backups",
         "Migration history",
-        "AI assistant (unlimited)",
+        "More AI credits, monthly",
         "Keep-alive for serverless DBs",
+        "Up to 15 team members",
         "Email support",
       ],
     },
     {
-      name: "Team",
-      price: "₦45,000",
+      name: "Business",
+      price: "₦94,800",
       priceNote: "/ month",
-      priceUSD: "$30",
+      priceUSD: "$79",
       desc: "For teams that need collaboration and control.",
-      cta: "Try Team",
-      href: "/register?plan=team",
+      cta: "Try Business",
+      href: "/register?plan=business",
       highlight: false,
       features: [
-        "Everything in Builder",
-        "25 connections",
-        "Up to 10 team members",
+        "Everything in Team",
+        "100 connections",
+        "Up to 50 team members",
         "Role-based permissions",
-        "Workspace share links",
+        "Audit logs",
         "Schema diff tool",
         "Priority support",
       ],
@@ -362,16 +362,16 @@
               </thead>
               <tbody>
                 {#each [
-                  ["001", "ada@fintrac.ng", "Ada Okonkwo", "builder", "2024-11-12"],
-                  ["002", "kelechi@wov.io", "Kelechi Menakaya", "team", "2024-11-18"],
-                  ["003", "temi@payvise.co", "Temi Adeyemi", "explorer", "2024-11-22"],
+                  ["001", "ada@fintrac.ng", "Ada Okonkwo", "team", "2026-06-12"],
+                  ["002", "kelechi@wov.io", "Kelechi Menakaya", "business", "2026-06-18"],
+                  ["003", "temi@payvise.co", "Temi Adeyemi", "explorer", "2026-06-22"],
                 ] as row, i (row[0])}
                   <tr class="border-b border-border last:border-0 hover:bg-surface-subtle/50 transition-colors" class:bg-brand-subtle={i === 0} class:border-brand-border={i === 0}>
                     <td class="px-3 py-2 font-mono text-text-muted">{row[0]}</td>
                     <td class="px-3 py-2 text-brand">{row[1]}</td>
                     <td class="px-3 py-2 text-text-primary font-medium">{row[2]}</td>
                     <td class="px-3 py-2">
-                      <span class="badge text-[10px] py-0 {row[3] === 'team' ? 'badge-brand' : row[3] === 'builder' ? 'badge-success' : 'badge-neutral'}">{row[3]}</span>
+                      <span class="badge text-[10px] py-0 {row[3] === 'team' ? 'badge-brand' : row[3] === 'business' ? 'badge-success' : 'badge-neutral'}">{row[3]}</span>
                     </td>
                     <td class="px-3 py-2 font-mono text-text-muted">{row[4]}</td>
                   </tr>
@@ -523,12 +523,12 @@
               <div class="w-px flex-1 min-h-12 mt-2 bg-linear-to-b from-brand/30 to-transparent"></div>
             {/if}
           </div>
-          <div class="pb-8 flex-1">
+          <div class="pb-8 flex-1 min-w-0">
             <h3 class="font-semibold text-text-primary text-lg mb-2">{step.title}</h3>
             <p class="text-text-secondary text-sm leading-relaxed mb-3">{step.desc}</p>
             {#if step.code}
-              <div class="bg-surface-subtle border border-border rounded-lg px-4 py-2.5 inline-block">
-                <code class="text-xs text-brand" style="font-family: var(--font-mono)">{step.code}</code>
+              <div class="max-w-full bg-surface-subtle border border-border rounded-lg px-4 py-2.5">
+                <code class="text-xs text-brand break-all" style="font-family: var(--font-mono)">{step.code}</code>
               </div>
             {/if}
           </div>
@@ -643,29 +643,33 @@
       Questions people ask.
     </h2>
 
-    <div class="flex flex-col gap-3">
+    <AccordionPrimitive.Root type="single" class="flex flex-col gap-3">
       {#each faqs as faq, i (faq.q)}
-        <div class="bg-surface rounded-xl border border-border overflow-hidden transition-all duration-200 {openFaq === i ? 'border-brand/40' : ''}">
-          <button
-            class="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-surface-subtle/50 transition-colors"
-            onclick={() => (openFaq = openFaq === i ? null : i)}
-          >
-            <span class="font-medium text-text-primary text-sm">{faq.q}</span>
-            <svg
-              width="16" height="16" viewBox="0 0 16 16" fill="none"
-              class="shrink-0 text-text-muted transition-transform duration-200 {openFaq === i ? 'rotate-45' : ''}"
+        <AccordionPrimitive.Item
+          value={String(i)}
+          class="bg-surface rounded-xl border border-border overflow-hidden transition-colors duration-200 data-[state=open]:border-brand/40"
+        >
+          <AccordionPrimitive.Header>
+            <AccordionPrimitive.Trigger
+              class="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-surface-subtle/50 transition-colors group"
             >
-              <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-          </button>
-          {#if openFaq === i}
+              <span class="font-medium text-text-primary text-sm">{faq.q}</span>
+              <svg
+                width="16" height="16" viewBox="0 0 16 16" fill="none"
+                class="shrink-0 text-text-muted transition-transform duration-200 group-data-[state=open]:rotate-45"
+              >
+                <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </AccordionPrimitive.Trigger>
+          </AccordionPrimitive.Header>
+          <AccordionPrimitive.Content class="overflow-hidden data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up">
             <div class="px-5 pb-5 text-sm text-text-secondary leading-relaxed border-t border-border pt-4">
               {faq.a}
             </div>
-          {/if}
-        </div>
+          </AccordionPrimitive.Content>
+        </AccordionPrimitive.Item>
       {/each}
-    </div>
+    </AccordionPrimitive.Root>
   </div>
 </section>
 

@@ -22,16 +22,6 @@ function createThemeStore() {
     document.documentElement.classList.toggle('light', t === 'light');
     document.documentElement.setAttribute('data-theme', t);
     localStorage.setItem(THEME_KEY, t);
-    updateFavicon(t);
-  }
-
-  // Update favicon when theme changes
-  function updateFavicon(t: Theme) {
-    if (!browser) return;
-    const favicon = document.querySelector('link[rel="icon"]');
-    if (favicon) {
-      favicon.href = t === 'dark' ? '/favicon-dark.ico' : '/favicon-light.ico';
-    }
   }
 
   // Init on first load

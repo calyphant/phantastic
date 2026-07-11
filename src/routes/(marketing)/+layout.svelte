@@ -115,7 +115,7 @@
           <p class="text-text-muted text-sm leading-relaxed max-w-xs">
             The PostgreSQL workspace your team actually wants to use.
           </p>
-          <p class="text-text-muted/60 text-xs mt-4">Built in Lagos 🇳🇬 · Works everywhere</p>
+          <p class="text-text-muted/60 text-xs mt-4">Built in Osun 🇳🇬 · Works everywhere</p>
         </div>
 
         <div>
