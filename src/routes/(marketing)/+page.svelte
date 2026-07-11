@@ -712,7 +712,6 @@
 </section>
 
 <style>
-  .rotate-45 { transform: rotate(45deg); }
   .mt-18 { margin-top: 4.5rem; }
 
   :global(.transition-all) {

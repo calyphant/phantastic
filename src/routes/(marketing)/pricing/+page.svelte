@@ -157,7 +157,7 @@
 <!-- Plans grid -->
 <section class="pb-24 px-5 sm:px-8">
   <div class="max-w-6xl mx-auto">
-    <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-5">
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
       {#each plans as plan (plan.tier)}
         <div class="rounded-xl border p-6 flex flex-col gap-5 relative {plan.highlight ? 'border-brand shadow-lg bg-surface' : 'border-border bg-surface hover:border-border-strong'} transition-all duration-200">
           {#if plan.highlight}
@@ -166,9 +166,9 @@
             </div>
           {/if}
 
-          <div>
+          <div class="text-center">
             <p class="text-xs font-semibold text-text-muted uppercase tracking-widest mb-2">{plan.name}</p>
-            <div class="flex items-baseline gap-1 mb-1">
+            <div class="flex items-baseline justify-center gap-1 mb-1">
               <span class="text-3xl font-bold text-text-primary" style="font-family: var(--font-mono)">
                 {currency === "NGN" ? plan.priceNGN : plan.priceUSD}
               </span>
