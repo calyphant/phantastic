@@ -212,6 +212,7 @@
     aws_rds: "AWS RDS",
     google_cloud_sql: "Google Cloud SQL",
     azure: "Azure Database",
+    aiven: "Aiven",
     local: "Local / Self-hosted",
     unknown: "Managed / Custom PostgreSQL",
   };

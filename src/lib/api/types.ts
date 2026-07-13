@@ -2014,6 +2014,7 @@ export type ConnectionCloudProvider =
   | "aws_rds"
   | "google_cloud_sql"
   | "azure"
+  | "aiven"
   | "local"
   | "unknown";
 

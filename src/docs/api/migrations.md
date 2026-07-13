@@ -5328,6 +5328,18 @@ Status: `200`
 
 ## Changelog
 
+### 2026-07-11 — NON-BREAKING
+
+**Fixed**
+
+- Baseline DDL rendering (`render_baseline_ddl` → `_foreign_key_ddl`) and promotion drift comparison (`_schema_drift_fingerprint` → `_drift_raw`) now accept foreign-key metadata under either naming convention: the introspection/snapshot convention (`referred_schema` / `referred_table` / `referred_columns`) or the Schema Editor's request convention (`ref_schema` / `ref_table` / `ref_columns`, see `AddForeignKeyRequest` in `docs/api-doc/schema-editor.md`). Previously, a foreign key described using the `ref_*` shape would render with an empty `REFERENCES ()` clause during baseline initialization (or raise `KeyError` if `ref_table` was the only form present), and would fail to match its canonically-shaped counterpart during promotion drift comparison — a false-positive drift block. Canonical (`referred_*`) keys take precedence when both are present; this is metadata normalization only, not a schema or response contract change.
+
+**Impact**
+
+- No frontend action needed — no request/response field was added, removed, or retyped. If a foreign key was authored through the Schema Editor and then hit a baseline initialization or promotion attempt that failed with a missing-reference error or an unexpected drift block, that failure mode is now resolved.
+
+---
+
 ### 2026-07-05
 
 **Added**

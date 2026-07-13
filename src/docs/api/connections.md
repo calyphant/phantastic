@@ -61,7 +61,7 @@ The transition from `ready` back to `baseline_required` is forbidden without an 
 
 Detected automatically from the connection hostname:
 
-`neon`, `supabase`, `railway`, `render`, `aws_rds`, `google_cloud_sql`, `azure`, `local`, `unknown`
+`neon`, `supabase`, `railway`, `render`, `aws_rds`, `google_cloud_sql`, `azure`, `aiven`, `local`, `unknown`
 
 ---
 
@@ -141,6 +141,20 @@ Status: `200`
 | `was_sleeping` | boolean | True if the provider is known to suspend idle databases and the connection exhibited sleep-like behavior. |
 | `error` | string or null | Human-readable error message on failure. |
 
+#### capabilities.privileges fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `is_read_only` | boolean | `true` if the role cannot `CREATE` in the `public` schema. Gates the schema editor, migration apply, and data import UI. |
+| `can_create_schema` | boolean | `true` if the role has `CREATE` on the current database. |
+| `can_manage_extensions` | boolean | `true` if the role can install extensions. Determined by an actual `CREATE EXTENSION` attempt (rolled back), not role membership — see backend behavior above. Superuser roles always report `true` without running the probe. |
+| `can_read_stats` | boolean | `true` if the role is a member of `pg_monitor`. Gates access to `pg_stat_statements`/`pg_locks`-backed monitoring views. |
+| `current_role` | string | The role name used for this connection (`current_user`). |
+| `missing_roles` | array of strings | Human-readable list of missing capabilities for UI display. **Not a stable enum** — do not switch on these strings; use the boolean fields above instead. |
+| `privilege_warnings` | array of strings | Human-readable warning messages for UI display. **Not a stable enum** — do not switch on these strings. |
+
+If privilege introspection itself fails (e.g. the connection drops mid-check), `capabilities.privileges` is a conservative default: `is_read_only: true`, all other booleans `false`, `current_role: "unknown"`, with one warning noting privileges could not be determined. `capabilities` may also omit the `privileges` key entirely if introspection raised before producing a report — treat an absent key the same as the conservative default.
+
 ### Backend behavior
 
 - Parses the URL and resolves DNS asynchronously.
@@ -151,7 +165,9 @@ Status: `200`
 - Translates `sslmode` to Python `ssl.SSLContext`.
 - Retries transient failures (OSError, PostgresConnectionError) up to 3 times with exponential backoff.
 - Extends timeout to 20s for providers known to suspend idle databases (Neon, Supabase, Railway, Render).
-- Runs privilege introspection (read-only, O(1) queries) and includes the result in `capabilities.privileges`. Introspection failures are swallowed — the test still succeeds.
+- Runs privilege introspection and includes the result in `capabilities.privileges`. Introspection failures are swallowed — the test still succeeds.
+  - Most checks are read-only, O(1) queries (`current_user`, `usesuper`, `has_database_privilege`, `has_schema_privilege`, `pg_monitor` membership).
+  - `can_manage_extensions` is determined by an actual transactional probe — `CREATE EXTENSION IF NOT EXISTS pg_trgm` inside `BEGIN`/`ROLLBACK` — rather than a role-membership check. Static signals (`pg_extension_owner` membership, the `superuser` column in `pg_available_extension_versions`) do not reliably predict this on managed providers: Aiven and Neon both permit non-superuser roles to install extensions their own catalogs mark as superuser-only. The probe always rolls back, so it never persists an extension the role didn't already have installed.
 
 ### Frontend behavior
 
@@ -835,5 +851,21 @@ All routes that return connection data use this shape:
 ## Background: Keep-Alive Worker
 
 Connections with `keep_alive_enabled: true` are pinged at the configured `keep_alive_interval_seconds` (default 300s / 5 minutes, range 60–3600) by a Celery Beat task on the `keep_alive` queue. Each ping decrypts the URL, fires `SELECT 1`, and updates the connection status. Keep-alive is a premium feature — free tier (`explorer`) users are rejected at the API boundary.
+
+---
+
+## Changelog
+
+### 2026-07-11 — NON-BREAKING
+
+#### Fixed
+
+- `POST /test` and `POST /{id}/refresh`: `capabilities.privileges.can_manage_extensions` was previously computed from `pg_has_role(current_user, 'pg_extension_owner', 'MEMBER')`, a role that does not exist on any stock PostgreSQL version (13–17 all lack it) — the check always failed and fell through to a Neon-only heuristic fallback. It now runs an actual capability probe (`CREATE EXTENSION IF NOT EXISTS pg_trgm` inside `BEGIN`/`ROLLBACK`, no persisted effect) that works identically across all providers. Field name and type are unchanged; the value is now accurate. Aiven connections (and any other provider previously misdetected or falling outside the Neon-only fallback) will now correctly report `can_manage_extensions: true` where the role actually has that capability.
+- `missing_roles` / `privilege_warnings` text changed for the extensions-related entry (was: `"superuser or pg_extension_owner (for extension management)"` / referenced "pg_extension_owner"; now: `"permission to install extensions"` and generic install-permission wording). These fields are documented as non-stable display strings — no contract impact for consumers following that guidance.
+- Cloud Providers list: added `aiven`, which was already a valid `cloud_provider` enum value but missing from this document.
+
+#### Frontend Migration
+
+- None required. No field added, removed, or retyped. If any frontend code was pattern-matching on the literal warning string mentioning `pg_extension_owner` (against the documented guidance not to), update it to check the `can_manage_extensions` boolean instead.
 
 The frontend heartbeat (`POST /{id}/heartbeat`) is a separate mechanism for free-tier users: it keeps the database awake only while the Calyphant tab is open, without requiring a paid plan.

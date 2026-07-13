@@ -101,6 +101,7 @@
       railway: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="var(--pulse)" opacity="0.2"/><circle cx="12" cy="12" r="5" fill="var(--pulse)"/></svg>`,
       render: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="4" fill="var(--info)" opacity="0.2"/><path d="M7 12l5-5 5 5-5 5z" fill="var(--info)"/></svg>`,
       aws_rds: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" fill="var(--warning)" opacity="0.2"/><path d="M7 8h10M7 12h10M7 16h6" stroke="var(--warning)" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      aiven: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="var(--danger)" opacity="0.2"/><circle cx="12" cy="12" r="4" fill="var(--danger)"/></svg>`,
       local: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" stroke="var(--text-secondary)" stroke-width="1.5"/><path d="M8 21h8M12 17v4" stroke="var(--text-secondary)" stroke-width="1.5" stroke-linecap="round"/></svg>`,
     };
     return icons[provider] ?? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="var(--text-muted)" stroke-width="1.5"/><circle cx="12" cy="12" r="3" fill="var(--text-muted)"/></svg>`;
@@ -109,7 +110,7 @@
   function cloudLabel(provider: string): string {
     const labels: Record<string, string> = {
       neon: "Neon", supabase: "Supabase", railway: "Railway", render: "Render",
-      aws_rds: "AWS RDS", google_cloud_sql: "Cloud SQL", azure: "Azure",
+      aws_rds: "AWS RDS", google_cloud_sql: "Cloud SQL", azure: "Azure", aiven: "Aiven",
       local: "Local", unknown: "Managed / Custom PostgreSQL",
     };
     return labels[provider] ?? "Managed / Custom PostgreSQL";
