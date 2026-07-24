@@ -118,7 +118,7 @@ Query parameters:
 | `applied` | boolean | No | — | Filter by applied state. Omit to return all. |
 | `limit` | integer | No | 1–500, default 100 | Page size. |
 | `offset` | integer | No | >= 0, default 0 | Pagination offset. |
-| `table_name` | string | No | — | Filter to migrations that affect this table. Matched against each migration's structured `affected_objects` metadata, with a best-effort SQL-scan fallback for legacy records that predate structured metadata. **`limit`/`offset` are applied after this filter**, not pushed into the underlying query — pagination is over the filtered result set. |
+| `table_name` | string | No | — | Filter to migrations that affect this table. Matched against each migration's structured `affected_objects` metadata (`meta.schema_change.affected_objects`) using an indexed JSONB containment query, fully pushed into the database with `limit`/`offset`. Only records with structured metadata match — records that describe no table change (e.g. baselines) are not returned. Matching is case-insensitive. |
 
 ```
 GET /migrations/{connection_id}?applied=false&limit=50&offset=0
@@ -200,7 +200,7 @@ Returns a JSON array of `MigrationResponse` objects.
 
 - Validates connection ownership within the workspace.
 - Loads migrations with optional `applied` filter.
-- When `table_name` is supplied: filters against each record's structured `affected_objects` metadata (falling back to a SQL-scan of `up_sql` for legacy records without structured metadata), then applies `limit`/`offset` to the filtered set.
+- When `table_name` is supplied: matches against each record's structured `affected_objects` metadata (persisted canonically in `meta.schema_change.affected_objects` at registration) using an indexed JSONB containment (`@>`) query backed by the `ix_migration_records_affected_objects` GIN index, so only matching rows are read and `limit`/`offset` are pushed into the query. Records without structured metadata (e.g. baselines, which describe no table change) do not match — there is no `up_sql` scan fallback.
 - When `table_name` is omitted: applies `limit`/`offset` directly in the query, as before.
 - Enriches each record with derived status, apply-lease awareness, pending predecessor counts, series context, and governance summaries.
 
@@ -5327,6 +5327,30 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-07-17 — NON-BREAKING
+
+**Changed**
+
+- `GET /{connection_id}` (`table_name` filter): the filter now runs entirely in the database as an indexed JSONB containment (`@>`) query over `meta.schema_change.affected_objects` (new GIN index `ix_migration_records_affected_objects`), with `limit`/`offset` pushed into the query — replacing the previous in-memory scan of every row for the connection. Affected-object identifiers are now stored canonically (lowercased, dequoted) at registration, so matching is exact and case-insensitive. The `up_sql` scan fallback for records without structured metadata has been removed: such records (e.g. baselines, which describe no table change) no longer appear in a `table_name` filter. For migrations registered through the normal schema-change flow this makes no observable difference; only records that never had structured metadata are affected.
+- `GET /{connection_id}/series/tree`: the `limit` query parameter's maximum and default are now `MAX_SERIES_PER_CONNECTION` (default 200) instead of a fixed 100, so the full series lineage graph is fetchable in one request without orphaned edges across pages.
+
+**Added**
+
+- `POST /{connection_id}/series`: a hard cap of `MAX_SERIES_PER_CONNECTION` (default 200) live series (status `active` or `archived`) per connection. Creating a series past the cap returns `409 Conflict` with code `SERIES_LIMIT_REACHED`. Merged/abandoned series do not count toward the cap.
+
+**Fixed**
+
+- Documented that `affected_objects` and `risk_level` are persisted in `meta.schema_change` at registration (they were always written there; the list route's `risk_level` and `affected_objects` are read from this location, not recomputed).
+- Affected-object identifiers (`schema_name`, `table_name`, `name`) are now stored canonically (stripped, dequoted, lowercased) — enforced at the `AffectedObject` write boundary. This makes the indexed `table_name` filter exact.
+
+**Impact**
+
+- No request/response field was added, removed, or retyped for the list or tree routes — no frontend action needed for those. The `table_name` filter and `series/tree` responses are unchanged in shape.
+- **Series creation**: handle `409 SERIES_LIMIT_REACHED` on `POST /{connection_id}/series` — surface a "branch limit reached, archive or merge first" message. Previously series creation had no cap.
+- Frontends rendering the series graph should pin the `series/tree` `limit` to the cap (or omit it to accept the new default of 200) rather than the old 100.
+
+---
 
 ### 2026-07-11 — NON-BREAKING
 

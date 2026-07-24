@@ -80,7 +80,9 @@ Status: `200`
 {
   "available": true,
   "default_model": "gemini-2.5-flash",
-  "thinking_model": "gemini-2.5-flash-thinking"
+  "thinking_model": "gemini-2.5-flash-thinking",
+  "chat_enabled": false,
+  "free_tasks": ["query_explain", "table_explain"]
 }
 ```
 
@@ -89,6 +91,8 @@ Status: `200`
 | `available` | boolean | `false` means all AI endpoints will return `503` |
 | `default_model` | string | Model used for standard requests |
 | `thinking_model` | string | Model used when `use_thinking_model: true` |
+| `chat_enabled` | boolean | Whether the multi-turn chat endpoints are live. This is the exact gate the chat routes enforce — do not mount chat UI when `false` (the routes return `503`). May change between this call and a later turn; the routes stay authoritative. |
+| `free_tasks` | string[] | Task names that run free (rate-capped only, no credit debit). Every other task debits AI credits and returns `402` at zero balance. Use to show a credit badge / gate paid actions. |
 
 ### Status Codes
 
@@ -801,7 +805,193 @@ Status: `200`
 
 ---
 
+## Multi-Turn Chat (ai.chat.v1)
+
+A floating assistant scoped to one database connection: pick schema/table context, ask, and reply
+to answers in a conversation the server remembers. Shipped **dark** — every route below returns
+`503` unless both `AI_AVAILABLE` and `AI_CHAT_ENABLED` are true. Check `chat_enabled` on
+`GET /status` before mounting chat UI.
+
+**Session model.** A session is pinned to one connection and holds the transcript **server-side**,
+so each turn sends only the new message (never the whole history — that is what avoids a mid-chat
+`413`). The context scope is governed **once** at create with the same allowed-keys and
+sensitive-column denylist as `POST /{connection_id}/task`. Sessions live in Redis with a sliding
+24h TTL (each turn resets it), are bounded (max 20 turns / 100 KB transcript — oldest turns drop,
+scope is kept), and are capped at 5 active sessions per user.
+
+**Safety.** Read-only is enforced on **every** turn, not just create; `safety` must be
+`{ "mode": "read_only_assistant", "allow_execution": false, "allow_destructive_sql": false }`.
+Chat has **no apply path** — actionable suggestions are advisory; to actually change schema, use
+`POST /{connection_id}/schema-change`. `safety.execution_performed` in the terminal frame is always
+the literal `false`.
+
+**Cost.** A chat turn is credit-gated (not in `free_tasks`): it consumes one quota unit and one AI
+credit, settled only after the stream completes. A zero-credit workspace gets `402` before the
+model is called. A failed or aborted turn is charged nothing.
+
+**Ownership.** A session is private to the user who created it — not shared workspace-wide.
+Sharing a session with other workspace members is not supported yet. A session owned by another
+workspace, owned by another user in the same workspace, or missing/expired, all return `404` —
+existence is never confirmed either way.
+
+### POST /{connection_id}/chat/sessions
+
+Open a chat session pinned to `connection_id`. Governs the scope once and returns a session id.
+
+**Request** — Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `scope` | object | No | Same keys as `context` on `/task` | Schema/table context the whole conversation is grounded in. Governed and denylist-masked once here. |
+| `safety` | object | Yes | Must be the read-only literal (see above) | Rejected with `422` otherwise. |
+
+**Response** — Status `201`
+
+```json
+{
+  "contract_version": "ai.chat.v1",
+  "session_id": "uuid",
+  "connection_id": "uuid",
+  "scope_summary": { "keys": ["schema_snapshot", "sql"] },
+  "expires_at": "2026-07-18T10:30:00Z"
+}
+```
+
+**Status Codes**
+
+| Code | When |
+| --- | --- |
+| `201` | Session created |
+| `402` | (on first turn, not create) — see the turn route |
+| `409` | User already has 5 active sessions (`AI_CHAT_MAX_SESSIONS_PER_USER`) |
+| `413` | Governed scope exceeds `AI_CONTEXT_MAX_BYTES` |
+| `422` | `safety` is not the read-only literal |
+| `503` | Chat disabled (`AI_CHAT_ENABLED` / `AI_AVAILABLE` false) |
+
+### POST /{connection_id}/chat/sessions/{session_id}
+
+Send one user message. Streams the model reply as SSE, then a terminal envelope frame. Response
+media type `text/event-stream`.
+
+**Request** — Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `message` | string | Yes | 1–8000 chars | The user's new turn. |
+| `safety` | object | Yes | Read-only literal | Re-validated on every turn. |
+| `use_thinking_model` | boolean | No | — | Defaults `false`. `true` burns 3× quota/credit. |
+
+Optional `Idempotency-Key` header — a retry of the same turn does not double-charge credit.
+
+**SSE frames** (each is a `data:` line with a JSON object):
+
+| `type` | Fields | Meaning |
+| --- | --- | --- |
+| `chunk` | `text` | Incremental model output. Concatenate in order. |
+| `envelope` | `suggested_actions`, `confidence`, `warnings`, `safety` | Terminal structured frame after the last chunk. `suggested_actions` is advisory (no apply path); `safety.execution_performed` is always `false`. |
+| `done` | — | Stream complete. The turn is now persisted. |
+| `error` | `error`, `status?` | Provider/stream failure. Nothing is persisted; the transcript is unchanged. |
+
+The user + model turn pair is persisted **only** after `done`. On `error` or client disconnect,
+nothing is appended.
+
+**Status Codes** (pre-stream; once streaming starts, failures arrive as an `error` frame)
+
+| Code | When |
+| --- | --- |
+| `200` | Stream opened |
+| `402` | Workspace has no AI credit |
+| `404` | Session missing, expired, cross-workspace, or not pinned to this connection |
+| `422` | `safety` not read-only |
+| `429` | Daily AI quota exhausted |
+| `503` | Chat disabled |
+
+### GET /{connection_id}/chat/sessions/{session_id}
+
+Fetch a session transcript for reload / reconnect.
+
+**Response** — Status `200`
+
+```json
+{
+  "contract_version": "ai.chat.v1",
+  "session_id": "uuid",
+  "connection_id": "uuid",
+  "turns": [
+    { "role": "user", "text": "why is this query slow?", "ts": "2026-07-17T10:30:00Z" },
+    { "role": "model", "text": "the WHERE clause is unindexed...", "ts": "2026-07-17T10:30:04Z" }
+  ],
+  "created_at": "2026-07-17T10:29:00Z",
+  "updated_at": "2026-07-17T10:30:04Z",
+  "expires_at": "2026-07-18T10:30:04Z"
+}
+```
+
+| Code | When |
+| --- | --- |
+| `200` | Transcript returned |
+| `404` | Session missing, expired, cross-workspace, or not on this connection |
+| `503` | Chat disabled |
+
+### DELETE /{connection_id}/chat/sessions/{session_id}
+
+End a session. Returns `204` with no body.
+
+| Code | When |
+| --- | --- |
+| `204` | Session deleted |
+| `404` | Session missing, expired, cross-workspace, or not on this connection |
+| `503` | Chat disabled |
+
+### GET /{connection_id}/chat/sessions
+
+List the caller's active sessions on this connection, newest first.
+
+**Response** — Status `200`
+
+```json
+{
+  "contract_version": "ai.chat.v1",
+  "sessions": [
+    {
+      "session_id": "uuid",
+      "connection_id": "uuid",
+      "turn_count": 4,
+      "created_at": "2026-07-17T10:29:00Z",
+      "updated_at": "2026-07-17T10:35:00Z"
+    }
+  ]
+}
+```
+
+| Code | When |
+| --- | --- |
+| `200` | List returned (may be empty) |
+| `503` | Chat disabled |
+
+---
+
 ## Changelog
+
+### 2026-07-17 — NON-BREAKING
+
+**Added**
+
+- **Multi-turn chat (`ai.chat.v1`)** — five new routes under `/{connection_id}/chat/sessions` (create, turn, transcript, delete, list). Sessions are connection-pinned, server-held in Redis, read-only on every turn, and have no apply path. Shipped **dark** behind `AI_CHAT_ENABLED` (default off) — all five return `503` until enabled. See the Multi-Turn Chat section.
+- `GET /status` response: `chat_enabled` (boolean) and `free_tasks` (string[]) fields.
+
+**Changed**
+
+- **Credit metering** — AI tasks now debit the workspace AI credit ledger. `query_explain` and `table_explain` remain free (rate-capped only, `free_tasks`). Every other task (`query_optimize`, `table_explain`'s siblings `schema_assist`, `result_analyze`, `error_fix`, plus chat) is credit-gated: it returns `402` when the workspace balance is zero and debits one credit on success. A failed generation is not charged. Previously no AI task touched the credit ledger.
+
+**Impact**
+
+- **New `402` on credit-gated tasks** — handle `402 Payment Required` on `POST /{connection_id}/task`, `/task/stream`, `/optimize`, `/sql`, and chat turns: surface an "add AI credits" prompt. `query_explain` / `table_explain` never return `402`.
+- Read `free_tasks` from `GET /status` to know which features are free rather than hard-coding the list.
+- Chat is a purely additive dark-launched feature — no existing route changed shape. Gate chat UI on `chat_enabled`.
+- Send an `Idempotency-Key` on chat turns and credit-gated task requests to make network retries safe against double-charge.
+
+---
 
 ### 2026-07-05
 
