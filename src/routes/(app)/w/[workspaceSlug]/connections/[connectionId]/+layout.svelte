@@ -197,12 +197,6 @@
       baselineGated: true,
     },
     {
-      segment: "ai",
-      label: "AI",
-      icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M5 7.5h5M7.5 5v5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor"/></svg>`,
-      writeOnly: false,
-    },
-    {
       segment: "backups",
       label: "Backups",
       icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 2v7M4.5 6l3 3 3-3M2 12h11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,

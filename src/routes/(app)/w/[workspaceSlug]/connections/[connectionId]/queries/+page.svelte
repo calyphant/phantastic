@@ -6,6 +6,9 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
+  import AiQuotaModal from "$lib/components/ai/AiQuotaModal.svelte";
+  import SqlEditor from "$lib/components/ui/SqlEditor.svelte";
   import type {
     QueryExecutionResult,
     SavedQuery,
@@ -13,6 +16,7 @@
     Connection,
     ExplainSqlResponse,
     ExplainAiSqlResponse,
+    AiQuotaResponse,
   } from "$lib/api";
 
   // ── API + page context ────────────────────────────────────────────────────
@@ -25,7 +29,6 @@
 
   // ── Editor state ──────────────────────────────────────────────────────────
   let sql = $state("-- Write your SQL here.\n-- Ctrl+Enter to run.\n\nSELECT * FROM ");
-  let editorEl = $state<HTMLTextAreaElement | undefined>(undefined);
 
   // ── Execution state ───────────────────────────────────────────────────────
   type RunMode = "execute" | "explain" | "stream";
@@ -58,6 +61,169 @@
   let explainAiExpanded = $state(false);
   let showAiPayload = $state(false);
   let aiUnavailable = $state(false);
+
+  // ── AI assistant panel (NL→SQL + schema Q&A; merged from the old /ai page) ──
+  let aiPanelOpen = $state(false);
+  type AiPanelTab = "ask" | "schema";
+  let aiPanelTab = $state<AiPanelTab>("ask");
+
+  let aiAssistantAvailable = $state(true);
+  let aiQuota = $state<AiQuotaResponse | null>(null);
+  let aiQuotaModalOpen = $state(false);
+  let aiThinking = $state(false);
+  let aiThinkingWarned = $state(false);
+
+  // Ask → SQL (writes into the `sql` editor state, never runs it)
+  let aiPrompt = $state("");
+  let aiAsking = $state(false);
+  let aiAskError = $state("");
+  let aiAskAbort: AbortController | null = null;
+
+  // Ask about a schema (read-only Q&A; never touches `sql`)
+  let aiSchemas = $state<string[]>([]);
+  let aiSchemasLoading = $state(false);
+  let aiSelectedSchema = $state("");
+  let aiSchemaQuestion = $state("");
+  let aiSchemaAsking = $state(false);
+  let aiSchemaAnswer = $state("");
+  let aiSchemaError = $state("");
+  let aiSchemaAbort: AbortController | null = null;
+
+  async function loadAiStatus() {
+    const [statusR, quotaR] = await Promise.all([api.ai.ai.status(), api.ai.ai.quota()]);
+    if (statusR.ok) aiAssistantAvailable = statusR.data.available;
+    if (quotaR.ok) aiQuota = quotaR.data;
+  }
+
+  async function loadAiSchemas() {
+    if (aiSchemas.length || aiSchemasLoading) return;
+    aiSchemasLoading = true;
+    const res = await api.engine.schema.schemas(connId);
+    if (res.ok) {
+      aiSchemas = res.data.schemas;
+      if (!aiSelectedSchema && aiSchemas.length) aiSelectedSchema = aiSchemas[0];
+    }
+    aiSchemasLoading = false;
+  }
+
+  function openAiPanel(tab: AiPanelTab = "ask") {
+    aiPanelOpen = true;
+    aiPanelTab = tab;
+    if (tab === "schema") loadAiSchemas();
+  }
+
+  // Ask AI to write SQL for `aiPrompt` — streams straight into the editor's `sql`
+  // state. AI never runs it; the user reviews and clicks the existing Run button.
+  async function aiAsk() {
+    if (!aiPrompt.trim() || aiAsking) return;
+    if (!aiAssistantAvailable) { toast.error("AI is not available right now."); return; }
+    if (aiQuota && aiQuota.remaining <= 0 && !aiQuota.unlimited) {
+      toast.error("Quota exhausted", `Resets at ${new Date(aiQuota.resets_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`);
+      return;
+    }
+
+    aiAskAbort?.abort();
+    aiAskAbort = new AbortController();
+    aiAsking = true;
+    aiAskError = "";
+    sql = "";
+
+    const result = await api.ai.ai.generateSqlStream(
+      connId,
+      { natural_language: aiPrompt.trim(), use_thinking_model: aiThinking },
+      {
+        signal: aiAskAbort.signal,
+        onError: (ev) => { aiAskError = ev.error ?? "Stream error"; },
+      }
+    );
+
+    if (!result.ok) {
+      if (result.meta.status === 429) {
+        toast.error("Rate limited", "You're sending too fast. Try again shortly.");
+      } else if (result.meta.status === 400 && result.error.error?.includes("cache")) {
+        aiAskError = "Schema not synced yet — sync the connection's schema, then try again.";
+      } else {
+        scopedToast(result.meta.status, "AI error", result.error.error ?? "");
+      }
+      aiAsking = false;
+      return;
+    }
+
+    for await (const ev of result.stream) {
+      if (ev.type === "chunk") { sql += ev.text; continue; }
+      if (ev.type === "done") break;
+      if (ev.type === "error") { aiAskError = ev.error; break; }
+    }
+
+    aiAsking = false;
+    aiAskAbort = null;
+    if (sql.trim() && !aiAskError) await loadAiStatus();
+  }
+
+  function cancelAiAsk() {
+    aiAskAbort?.abort();
+    aiAsking = false;
+    aiAskAbort = null;
+  }
+
+  // Ask a read-only question about the selected schema. Answer is prose only —
+  // no SQL is executed and the editor's `sql` state is never touched.
+  async function aiAskSchema() {
+    if (!aiSchemaQuestion.trim() || !aiSelectedSchema || aiSchemaAsking) return;
+    if (!aiAssistantAvailable) { toast.error("AI is not available right now."); return; }
+
+    aiSchemaAbort?.abort();
+    aiSchemaAbort = new AbortController();
+    aiSchemaAsking = true;
+    aiSchemaError = "";
+    aiSchemaAnswer = "";
+
+    const tablesRes = await api.engine.schema.tables(connId, { schema_name: aiSelectedSchema });
+    const schemaSnapshot = tablesRes.ok
+      ? { schema_name: aiSelectedSchema, tables: tablesRes.data.tables }
+      : { schema_name: aiSelectedSchema };
+
+    const result = await api.ai.ai.taskStream(
+      connId,
+      {
+        task: "schema_assist",
+        intent: aiSchemaQuestion.trim(),
+        context: { schema_snapshot: schemaSnapshot },
+        safety: { mode: "read_only_assistant", allow_execution: false, allow_destructive_sql: false },
+      },
+      {
+        signal: aiSchemaAbort.signal,
+        onError: (ev) => { aiSchemaError = ev.error ?? "Stream error"; },
+      }
+    );
+
+    if (!result.ok) {
+      aiSchemaError = result.error.error ?? "AI request failed.";
+      aiSchemaAsking = false;
+      return;
+    }
+
+    for await (const ev of result.stream) {
+      if (ev.type === "chunk") { aiSchemaAnswer += ev.text; continue; }
+      if (ev.type === "done") break;
+      if (ev.type === "error") { aiSchemaError = ev.error; break; }
+    }
+
+    aiSchemaAsking = false;
+    aiSchemaAbort = null;
+  }
+
+  function cancelAiAskSchema() {
+    aiSchemaAbort?.abort();
+    aiSchemaAsking = false;
+    aiSchemaAbort = null;
+  }
+
+  const aiQuotaPct = $derived(
+    aiQuota && !aiQuota.unlimited
+      ? Math.round(((aiQuota.daily_limit - aiQuota.remaining) / aiQuota.daily_limit) * 100)
+      : 0
+  );
 
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
@@ -313,26 +479,6 @@
     activeExplainAction = null;
   }
 
-  // ── Keyboard shortcut ─────────────────────────────────────────────────────
-  function handleEditorKey(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      runSQL();
-    }
-    // Tab inserts spaces
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const el = e.target as HTMLTextAreaElement;
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      sql = sql.slice(0, start) + "  " + sql.slice(end);
-      // Need to wait for DOM update
-      setTimeout(() => {
-        el.selectionStart = el.selectionEnd = start + 2;
-      }, 0);
-    }
-  }
-
   // ── Save query ────────────────────────────────────────────────────────────
   async function saveQuery() {
     if (!saveName.trim()) return;
@@ -501,17 +647,23 @@
   // ── Cleanup ───────────────────────────────────────────────────────────────
   onDestroy(() => {
     if (streamAbort) streamAbort.abort();
+    aiAskAbort?.abort();
+    aiSchemaAbort?.abort();
   });
 
   onMount(() => {
-    // Focus editor
-    editorEl?.focus();
+    loadAiStatus();
   });
 </script>
 
 <svelte:head>
   <title>Queries — {conn?.name ?? "Connection"}{slug ? ` · ${slug}` : ""}</title>
 </svelte:head>
+
+<!-- ── AI quota modal ── -->
+{#if aiQuotaModalOpen}
+  <AiQuotaModal workspaceSlug={slug ?? ""} onclose={() => (aiQuotaModalOpen = false)} />
+{/if}
 
 <!-- ── Append/Replace dialog ── -->
 {#if appendDialog}
@@ -721,6 +873,17 @@
         Saved
       </button>
 
+      <button
+        class="panel-toggle panel-toggle--ai {aiPanelOpen ? 'panel-toggle--active' : ''}"
+        onclick={() => (aiPanelOpen ? (aiPanelOpen = false) : openAiPanel())}
+        title="AI assistant"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M7 1.5l1.2 2.3 2.6.4-1.9 1.8.5 2.5L7 7.3 4.6 8.5l.5-2.5L3.2 4.2l2.6-.4L7 1.5z" fill="currentColor"/>
+        </svg>
+        Ask AI
+      </button>
+
       <!-- Quick name + Save button -->
       <input
         type="text"
@@ -794,29 +957,19 @@
   </div>
 
   <!-- ── MAIN BODY: editor + results + panels ── -->
-  <div class="qp__body" class:qp__body--with-panel={savedPanel || historyPanel}>
+  <div class="qp__body" class:qp__body--with-panel={savedPanel || historyPanel || aiPanelOpen}>
 
     <!-- ── EDITOR + RESULTS ── -->
     <div class="qp__editor-area">
 
       <!-- Editor -->
       <div class="editor-wrap">
-        <div class="editor-gutter" aria-hidden="true">
-          {#each sql.split("\n") as _, i (i)}
-            <span class="gutter-num">{i + 1}</span>
-          {/each}
-        </div>
-        <textarea
-          bind:this={editorEl}
+        <SqlEditor
           bind:value={sql}
-          class="editor-ta"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          onkeydown={handleEditorKey}
-          placeholder="-- Write your SQL here&#10;-- Ctrl+Enter or Cmd+Enter to run"
-          aria-label="SQL editor"
-        ></textarea>
+          placeholder="-- Write your SQL here
+-- Ctrl+Enter or Cmd+Enter to run"
+          onrun={runSQL}
+        />
       </div>
 
       <!-- ── RESULTS AREA ── -->
@@ -1223,6 +1376,169 @@
                 </button>
               {/each}
             </div>
+          {/if}
+        </div>
+      </aside>
+    {/if}
+
+    <!-- ── AI PANEL ── -->
+    {#if aiPanelOpen}
+      <aside class="side-panel side-panel--ai" aria-label="AI assistant">
+        <div class="side-panel__head">
+          <h2 class="side-panel__title">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M7 1.5l1.2 2.3 2.6.4-1.9 1.8.5 2.5L7 7.3 4.6 8.5l.5-2.5L3.2 4.2l2.6-.4L7 1.5z" fill="currentColor"/>
+            </svg>
+            AI assistant
+          </h2>
+          <button class="side-panel__close" aria-label="Close" onclick={() => (aiPanelOpen = false)}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="ai-panel-tabs">
+          <button
+            class="ai-panel-tab {aiPanelTab === 'ask' ? 'ai-panel-tab--active' : ''}"
+            onclick={() => (aiPanelTab = "ask")}
+          >
+            Ask → SQL
+          </button>
+          <button
+            class="ai-panel-tab {aiPanelTab === 'schema' ? 'ai-panel-tab--active' : ''}"
+            onclick={() => { aiPanelTab = "schema"; loadAiSchemas(); }}
+          >
+            Ask about schema
+          </button>
+        </div>
+
+        {#if !aiAssistantAvailable}
+          <div class="ai-panel-banner ai-panel-banner--error">
+            AI is temporarily unavailable. Check back soon.
+          </div>
+        {/if}
+
+        <div class="side-panel__body ai-panel-body">
+          {#if aiPanelTab === "ask"}
+            <!-- Ask → SQL: streams straight into the editor. AI never runs it. -->
+            <p class="ai-panel-hint">
+              Describe what you want — the generated SQL lands in the editor above.
+              Review it, then hit Run yourself.
+            </p>
+            <textarea
+              bind:value={aiPrompt}
+              disabled={aiAsking || !aiAssistantAvailable}
+              placeholder="e.g. Top 10 customers by revenue this quarter"
+              class="ai-prompt-input"
+              rows={3}
+              onkeydown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); aiAsk(); }
+              }}
+            ></textarea>
+
+            <label class="ai-thinking-check" title={aiThinking ? "Deep reasoning uses 3× quota" : "Enable deep reasoning (3× quota)"}>
+              <input
+                type="checkbox"
+                bind:checked={aiThinking}
+                onchange={() => {
+                  if (aiThinking && !aiThinkingWarned) {
+                    toast.info("Deep reasoning uses 3× your daily quota.", "Think before you toggle!");
+                    aiThinkingWarned = true;
+                  }
+                }}
+              />
+              Deep reasoning {#if aiThinking}<span class="ai-think-badge">3× quota</span>{/if}
+            </label>
+
+            <div class="ai-panel-actions">
+              {#if aiAsking}
+                <button class="btn btn-danger-ghost btn-sm" onclick={cancelAiAsk}>Stop</button>
+              {:else}
+                <button
+                  class="btn btn-ai btn-sm"
+                  onclick={aiAsk}
+                  disabled={!aiPrompt.trim() || !aiAssistantAvailable || (aiQuota ? aiQuota.remaining <= 0 && !aiQuota.unlimited : false)}
+                >
+                  Ask
+                  <span class="kbd">⌘↵</span>
+                </button>
+              {/if}
+            </div>
+
+            {#if aiAskError}
+              <div class="ai-panel-error">{aiAskError}</div>
+            {/if}
+
+            {#if aiQuota && !aiQuota.unlimited}
+              <div class="ai-quota-inline">
+                <div class="ai-quota-bar">
+                  <div
+                    class="ai-quota-bar__fill {aiQuotaPct >= 90 ? 'ai-quota-bar__fill--critical' : aiQuotaPct >= 70 ? 'ai-quota-bar__fill--warn' : ''}"
+                    style="width: {aiQuotaPct}%"
+                  ></div>
+                </div>
+                <span class="ai-quota-text">
+                  {aiQuota.remaining} / {aiQuota.daily_limit} left today
+                </span>
+                <button type="button" class="ai-quota-link" onclick={() => (aiQuotaModalOpen = true)}>View quota</button>
+              </div>
+            {/if}
+
+          {:else}
+            <!-- Ask about schema: read-only Q&A, never touches `sql`, never runs. -->
+            <p class="ai-panel-hint">
+              Pick a schema, ask a question about it. AI answers in place — nothing runs.
+            </p>
+
+            <div class="field">
+              <label class="field__label" for="ai-schema-select">Schema</label>
+              {#if aiSchemasLoading}
+                <div class="ai-schema-loading">Loading schemas…</div>
+              {:else}
+                <select id="ai-schema-select" class="limit-select ai-schema-select" bind:value={aiSelectedSchema}>
+                  {#each aiSchemas as s (s)}
+                    <option value={s}>{s}</option>
+                  {/each}
+                </select>
+              {/if}
+            </div>
+
+            <textarea
+              bind:value={aiSchemaQuestion}
+              disabled={aiSchemaAsking || !aiAssistantAvailable || !aiSelectedSchema}
+              placeholder="e.g. What tables reference the orders table, and how?"
+              class="ai-prompt-input"
+              rows={3}
+              onkeydown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); aiAskSchema(); }
+              }}
+            ></textarea>
+
+            <div class="ai-panel-actions">
+              {#if aiSchemaAsking}
+                <button class="btn btn-danger-ghost btn-sm" onclick={cancelAiAskSchema}>Stop</button>
+              {:else}
+                <button
+                  class="btn btn-ai btn-sm"
+                  onclick={aiAskSchema}
+                  disabled={!aiSchemaQuestion.trim() || !aiSelectedSchema || !aiAssistantAvailable}
+                >
+                  Ask about schema
+                  <span class="kbd">⌘↵</span>
+                </button>
+              {/if}
+            </div>
+
+            {#if aiSchemaError}
+              <div class="ai-panel-error">{aiSchemaError}</div>
+            {/if}
+
+            {#if aiSchemaAnswer}
+              <div class="ai-schema-answer">
+                <MarkdownRenderer source={aiSchemaAnswer} />
+              </div>
+            {/if}
           {/if}
         </div>
       </aside>
@@ -1660,47 +1976,6 @@
     overflow: hidden;
     resize: vertical;
   }
-
-  .editor-gutter {
-    display: flex;
-    flex-direction: column;
-    padding: 0.75rem 0.5rem 0.75rem 0.625rem;
-    background: var(--surface-subtle);
-    border-right: 1px solid var(--border);
-    min-width: 36px;
-    user-select: none;
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-
-  .gutter-num {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    line-height: 1.6;
-    text-align: right;
-    display: block;
-  }
-
-  .editor-ta {
-    flex: 1;
-    padding: 0.75rem 1rem;
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.6;
-    color: var(--text-primary);
-    background: var(--surface);
-    border: none;
-    outline: none;
-    resize: none;
-    tab-size: 2;
-    white-space: pre;
-    overflow-x: auto;
-    caret-color: var(--brand);
-  }
-
-  .editor-ta::placeholder { color: var(--text-muted); }
-  .editor-ta::selection { background: color-mix(in oklab, var(--brand) 20%, transparent); }
 
   /* ── Result bar ── */
   .result-bar {
@@ -2148,6 +2423,189 @@
   .side-panel__body {
     flex: 1;
     overflow-y: auto;
+  }
+
+  /* ── AI panel ── */
+  .panel-toggle--ai.panel-toggle--active {
+    background: var(--info-subtle);
+    color: var(--info);
+    border-color: var(--info-border);
+  }
+
+  .side-panel--ai { width: 340px; }
+
+  .ai-panel-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0.5rem 0.625rem 0;
+    flex-shrink: 0;
+  }
+
+  .ai-panel-tab {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .ai-panel-tab:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); border-right: none; }
+  .ai-panel-tab:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+
+  .ai-panel-tab--active {
+    background: var(--info-subtle);
+    color: var(--info);
+    border-color: var(--info-border);
+    font-weight: 600;
+    z-index: 1;
+    position: relative;
+  }
+
+  .ai-panel-banner {
+    margin: 0.625rem 0.625rem 0;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.75rem;
+    border-radius: var(--radius-sm);
+    flex-shrink: 0;
+  }
+
+  .ai-panel-banner--error {
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    color: var(--error);
+  }
+
+  .ai-panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.75rem 0.625rem;
+  }
+
+  .ai-panel-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .ai-prompt-input {
+    padding: 0.5rem 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    outline: none;
+    resize: vertical;
+    min-height: 64px;
+    transition: border-color 0.15s;
+  }
+  .ai-prompt-input:focus { border-color: var(--info-border); }
+  .ai-prompt-input::placeholder { color: var(--text-muted); }
+
+  .ai-thinking-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .ai-thinking-check input { accent-color: var(--info); }
+
+  .ai-think-badge {
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: var(--info);
+    background: var(--info-subtle);
+    border: 1px solid var(--info-border);
+    padding: 1px 5px;
+    border-radius: 999px;
+  }
+
+  .ai-panel-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .ai-panel-error {
+    font-size: 0.75rem;
+    color: var(--error);
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.625rem;
+  }
+
+  .ai-quota-inline {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .ai-quota-bar {
+    flex: 1;
+    min-width: 60px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+  }
+
+  .ai-quota-bar__fill {
+    height: 100%;
+    background: var(--info);
+    border-radius: 999px;
+    transition: width 0.2s;
+  }
+  .ai-quota-bar__fill--warn { background: var(--warning); }
+  .ai-quota-bar__fill--critical { background: var(--error); }
+
+  .ai-quota-text {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .ai-quota-link {
+    font-size: 0.6875rem;
+    font-family: var(--font-sans);
+    color: var(--brand);
+    text-decoration: none;
+    white-space: nowrap;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .ai-quota-link:hover { text-decoration: underline; }
+
+  .ai-schema-select { width: 100%; }
+
+  .ai-schema-loading {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    padding: 0.375rem 0;
+  }
+
+  .ai-schema-answer {
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    line-height: 1.5;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
   }
 
   /* Panel items */

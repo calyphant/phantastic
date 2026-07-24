@@ -1428,17 +1428,22 @@ strong {
 }
 
 .modal {
+  /* Anchored to the bottom-right corner with a small gap. The box grows
+     toward the top-left as its content needs more room — the bottom-right
+     corner never moves. Callers that need a wider dialog can override
+     --modal-max-width instead of redeclaring the whole rule. */
+  --modal-max-width: 560px;
   position: fixed;
   z-index: var(--z-modal);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  right: 1.25rem;
+  bottom: 1.25rem;
+  transform-origin: bottom right;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-xl);
-  width: min(560px, calc(100dvw - 32px));
-  max-height: calc(100dvh - 64px);
+  width: min(var(--modal-max-width), calc(100dvw - 2.5rem));
+  max-height: calc(100dvh - 2.5rem);
   overflow: hidden;
   display: flex;
   flex-direction: column;

@@ -550,7 +550,7 @@
             href: `/w/${slug}/connections/${connId}/queries`,
             icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4.5h14M2 9h9M2 13.5h6" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round"/><circle cx="14" cy="13" r="3" stroke="var(--success)" stroke-width="1.3"/><path d="M16.2 15.2l1.5 1.5" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round"/></svg>`,
             label: "SQL editor",
-            desc: "Write and run queries. Explain plans, stream big results, save your favorites.",
+            desc: "Write and run queries, or ask AI to write SQL for you. Explain plans, stream big results, save your favorites.",
             disabled: false,
           },
           {
@@ -567,13 +567,6 @@
             desc: "Track schema changes, apply or roll back migrations with full SQL preview.",
             disabled: isReadOnly || conn?.lifecycle_state === "baseline_required",
             lockLabel: conn?.lifecycle_state === "baseline_required" ? "Baseline required" : "Read-only",
-          },
-          {
-            href: `/w/${slug}/connections/${connId}/ai`,
-            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7" stroke="var(--pulse)" stroke-width="1.3"/><path d="M6 9h6M9 6v6" stroke="var(--pulse)" stroke-width="1.3" stroke-linecap="round"/><circle cx="9" cy="9" r="2" fill="var(--pulse)" opacity="0.3"/></svg>`,
-            label: "AI assistant",
-            desc: "Describe what you need in plain English and get SQL back instantly.",
-            disabled: false,
           },
           {
             href: `/w/${slug}/connections/${connId}/monitoring`,
