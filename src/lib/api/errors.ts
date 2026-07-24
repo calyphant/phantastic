@@ -124,6 +124,19 @@ export function isAiUnavailableFailure(failure: ApiFailure): boolean {
   return failure.meta.status === 503;
 }
 
+// 402 on a credit-gated AI task/chat turn — the workspace AI credit balance is
+// zero. Surface an "add AI credits" prompt (added 2026-07-17). query_explain and
+// table_explain are free and never return 402.
+export function isAiCreditExhaustedFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 402;
+}
+
+// 409 on POST /{connection_id}/chat/sessions — the caller already holds the
+// maximum concurrent chat sessions (AI_CHAT_MAX_SESSIONS_PER_USER).
+export function isAiChatSessionLimitFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 409;
+}
+
 export function isQueryWorkspaceRequiredFailure(failure: ApiFailure): boolean {
   return (
     failure.error.status === 403 &&

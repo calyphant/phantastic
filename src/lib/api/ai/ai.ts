@@ -1,6 +1,11 @@
 import { detailText } from "../errors";
 import type { ApiClient } from "../client";
 import type {
+  AiChatSessionCreateRequest,
+  AiChatSessionCreateResponse,
+  AiChatSessionListResponse,
+  AiChatSessionResponse,
+  AiChatTurnRequest,
   AiFailureType,
   AiGenerateSqlRequest,
   AiOptimizeRequest,
@@ -131,6 +136,70 @@ export class AiApi {
     );
   }
 
+  // ─── Multi-turn chat (ai.chat.v1) ────────────────────────────────────────
+  // Dark-launched behind AI_CHAT_ENABLED; every route returns 503 until enabled.
+  // Gate chat UI on AiStatusResponse.chat_enabled before calling these.
+
+  createChatSession(
+    connectionId: string,
+    body: AiChatSessionCreateRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiChatSessionCreateResponse>> {
+    return this.client.request<AiChatSessionCreateResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions`,
+      { method: "POST", body, auth: true, signal, expectedStatuses: [201] }
+    );
+  }
+
+  chatTurnStream(
+    connectionId: string,
+    sessionId: string,
+    body: AiChatTurnRequest,
+    options: AiStreamOptions = {},
+    idempotencyKey?: string
+  ): Promise<AiStreamResult> {
+    // Optional Idempotency-Key makes a network retry safe against double-charge.
+    const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
+    return this.openStream(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      body,
+      options,
+      headers
+    );
+  }
+
+  getChatSession(
+    connectionId: string,
+    sessionId: string,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiChatSessionResponse>> {
+    return this.client.request<AiChatSessionResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "GET", auth: true, signal, expectedStatuses: [200] }
+    );
+  }
+
+  deleteChatSession(
+    connectionId: string,
+    sessionId: string,
+    signal?: AbortSignal
+  ): Promise<ApiResult<void>> {
+    return this.client.request<void>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE", auth: true, signal, expectedStatuses: [204] }
+    );
+  }
+
+  listChatSessions(
+    connectionId: string,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiChatSessionListResponse>> {
+    return this.client.request<AiChatSessionListResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions`,
+      { method: "GET", auth: true, signal, expectedStatuses: [200] }
+    );
+  }
+
   validateConnectionId(connectionId: string): ValidationResult {
     if (!UUID_PATTERN.test(connectionId))
       return { valid: false, errors: ["Connection id must be a valid UUID."] };
@@ -164,9 +233,11 @@ export class AiApi {
     if (status === 400)
       return detail.includes("cache") ? "schema_cache_not_ready" : "sql_validation_failed";
     if (status === 401) return "unauthorized";
+    if (status === 402) return "payment_required";
     if (status === 403)
       return detail.includes("privilege") ? "insufficient_privileges" : "workspace_forbidden";
     if (status === 404) return "connection_not_found";
+    if (status === 409) return "chat_session_limit";
     if (status === 413) return "context_too_large";
     if (status === 422) return "validation";
     if (status === 429) return detail.includes("quota") ? "quota_exhausted" : "rate_limited";
@@ -178,11 +249,15 @@ export class AiApi {
   private async openStream(
     path: string,
     body: unknown,
-    options: AiStreamOptions
+    options: AiStreamOptions,
+    extraHeaders?: Record<string, string>
   ): Promise<AiStreamResult> {
     const headers = new Headers({ "Content-Type": "application/json" });
     const token = this.client.accessToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (extraHeaders) {
+      for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+    }
     const response = await fetch(this.client.url(path), {
       method: "POST",
       headers,
@@ -225,6 +300,7 @@ export class AiApi {
       try {
         for await (const event of source) {
           if (event.type === "chunk") options.onChunk?.(event);
+          if (event.type === "envelope") options.onEnvelope?.(event);
           if (event.type === "done") options.onDone?.();
           if (event.type === "error") options.onError?.(event);
           yield event;

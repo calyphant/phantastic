@@ -23,6 +23,12 @@ const routeMethods = [
   "taskStream",
   "schemaChange",
   "registerSqlMigration",
+  // ai.chat.v1 — dark-launched multi-turn chat.
+  "createChatSession",
+  "chatTurnStream",
+  "getChatSession",
+  "deleteChatSession",
+  "listChatSessions",
 ];
 const helperMethods = ["validateConnectionId", "validateTaskRequest", "classifyFailure"];
 
@@ -50,7 +56,12 @@ assert.deepEqual(
 // base path -- either via client.request() directly or via the shared
 // openStream() SSE opener. No route should silently skip stating its auth
 // requirement.
-const streamingRoutes = new Set(["generateSqlStream", "explainStream", "taskStream"]);
+const streamingRoutes = new Set([
+  "generateSqlStream",
+  "explainStream",
+  "taskStream",
+  "chatTurnStream",
+]);
 for (const name of routeMethods) {
   const start = aiApi.search(new RegExp(`\\n  ${name}\\(`));
   const openParen = aiApi.indexOf("(", start);
@@ -193,9 +204,11 @@ for (const typeName of importedTypeNames) {
   assert.equal(classifyFailure(failureOf(400, "schema cache not ready")), "schema_cache_not_ready");
   assert.equal(classifyFailure(failureOf(400, "invalid sql")), "sql_validation_failed");
   assert.equal(classifyFailure(failureOf(401, "expired token")), "unauthorized");
+  assert.equal(classifyFailure(failureOf(402, "no ai credit")), "payment_required");
   assert.equal(classifyFailure(failureOf(403, "insufficient privilege")), "insufficient_privileges");
   assert.equal(classifyFailure(failureOf(403, "not in workspace")), "workspace_forbidden");
   assert.equal(classifyFailure(failureOf(404, "no such connection")), "connection_not_found");
+  assert.equal(classifyFailure(failureOf(409, "session limit reached")), "chat_session_limit");
   assert.equal(classifyFailure(failureOf(413, "too big")), "context_too_large");
   assert.equal(classifyFailure(failureOf(422, "bad payload")), "validation");
   assert.equal(classifyFailure(failureOf(429, "daily quota exhausted")), "quota_exhausted");
@@ -229,6 +242,31 @@ for (const typeName of importedTypeNames) {
     fakeSseResponse(['data: {"type": "error", "error": "boom", "status": 429}\n\n'])
   );
   assert.deepEqual(events[0], { type: "error", error: "boom", status: 429 });
+}
+// ai.chat.v1 terminal envelope frame — the chat turn stream ends with a
+// structured envelope carrying suggested_actions/confidence/warnings/safety.
+// Missing fields default rather than throw, so a sparse frame is still typed.
+{
+  const events = await collectEvents(
+    fakeSseResponse([
+      'data: {"type": "chunk", "text": "the orders table"}\n\n',
+      'data: {"type": "envelope", "suggested_actions": [], "confidence": {"level": "high", "reason": "grounded"}, "warnings": [], "safety": {"destructive_possible": false, "execution_performed": false}}\n\n',
+      'data: {"type": "done"}\n\n',
+    ])
+  );
+  assert.deepEqual(events[0], { type: "chunk", text: "the orders table" });
+  assert.equal(events[1].type, "envelope", "an envelope frame parses into a typed envelope event");
+  assert.equal(events[1].envelope.confidence.level, "high", "envelope carries the confidence block");
+  assert.equal(events[1].envelope.safety.execution_performed, false, "chat never performs execution");
+  assert.deepEqual(events[2], { type: "done" });
+}
+{
+  const events = await collectEvents(
+    fakeSseResponse(['data: {"type": "envelope"}\n\n'])
+  );
+  assert.equal(events[0].type, "envelope", "a fieldless envelope frame still yields an envelope event");
+  assert.deepEqual(events[0].envelope.suggested_actions, [], "missing suggested_actions defaults to []");
+  assert.deepEqual(events[0].envelope.warnings, [], "missing warnings defaults to []");
 }
 
 async function collectEvents(response) {

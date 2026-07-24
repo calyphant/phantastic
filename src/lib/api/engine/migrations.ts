@@ -371,4 +371,5 @@ const MIGRATION_ERROR_CODES = new Set<MigrationFailureType>([
   "notification_not_found", "notification_dispatch_permanently_failed", "promotion_environment_conflict",
   "promotion_environment_not_found", "promotion_bundle_invalid", "promotion_bundle_not_found",
   "promotion_import_invalid", "promotion_drift_stale", "invalid_migration_series_request",
+  "series_limit_reached",
 ]);

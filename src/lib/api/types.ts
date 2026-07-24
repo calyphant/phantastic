@@ -1624,6 +1624,8 @@ export type MigrationFailureType =
   | "promotion_import_invalid"
   | "promotion_drift_stale"
   | "invalid_migration_series_request"
+  // 409 on POST /{connection_id}/series — MAX_SERIES_PER_CONNECTION reached (added 2026-07-17).
+  | "series_limit_reached"
   | "unknown";
 
 // ─── AI ─────────────────────────────────────────────────────────────────
@@ -1632,6 +1634,10 @@ export interface AiStatusResponse {
   available: boolean;
   default_model: string;
   thinking_model: string;
+  // Chat routes return 503 unless this is true — gate chat UI on it (added 2026-07-17).
+  chat_enabled: boolean;
+  // Task names that run free (rate-capped only); every other task debits credit.
+  free_tasks: string[];
 }
 
 export interface AiQuotaResponse {
@@ -1835,8 +1841,73 @@ export interface AiRegisterSqlMigrationResponse {
   series_id: string;
 }
 
+// Terminal structured frame on chat turn streams (ai.chat.v1). `suggested_actions`
+// is advisory (chat has no apply path); `safety.execution_performed` is always false.
+export interface AiChatEnvelope {
+  suggested_actions: AiSuggestedAction[];
+  confidence: AiTaskConfidence;
+  warnings: string[];
+  safety: AiTaskResponseSafety;
+}
+
+// ─── AI multi-turn chat (ai.chat.v1) ────────────────────────────────────
+// Dark-launched behind AI_CHAT_ENABLED — every route returns 503 until enabled.
+// Check AiStatusResponse.chat_enabled before mounting chat UI.
+
+export interface AiChatSessionCreateRequest {
+  // Same keys as AiTaskContext — governed and denylist-masked once at create.
+  scope?: AiTaskContext;
+  safety: AiTaskSafety;
+}
+
+export interface AiChatSessionCreateResponse {
+  contract_version: "ai.chat.v1";
+  session_id: string;
+  connection_id: string;
+  scope_summary: { keys: string[] };
+  expires_at: string;
+}
+
+export interface AiChatTurnRequest {
+  message: string;
+  safety: AiTaskSafety;
+  use_thinking_model?: boolean;
+}
+
+export type AiChatTurnRole = "user" | "model";
+
+export interface AiChatTurn {
+  role: AiChatTurnRole;
+  text: string;
+  ts: string;
+}
+
+export interface AiChatSessionResponse {
+  contract_version: "ai.chat.v1";
+  session_id: string;
+  connection_id: string;
+  turns: AiChatTurn[];
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+}
+
+export interface AiChatSessionSummary {
+  session_id: string;
+  connection_id: string;
+  turn_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiChatSessionListResponse {
+  contract_version: "ai.chat.v1";
+  sessions: AiChatSessionSummary[];
+}
+
 export type AiStreamEvent =
   | { type: "chunk"; text: string }
+  | { type: "envelope"; envelope: AiChatEnvelope }
   | { type: "done" }
   | { type: "error"; error: string; status?: number };
 
@@ -1844,6 +1915,7 @@ export interface AiStreamOptions {
   signal?: AbortSignal;
   onStart?: (meta: ResponseMeta) => void;
   onChunk?: (event: Extract<AiStreamEvent, { type: "chunk" }>) => void;
+  onEnvelope?: (event: Extract<AiStreamEvent, { type: "envelope" }>) => void;
   onDone?: () => void;
   onError?: (event: Extract<AiStreamEvent, { type: "error" }>) => void;
   onAbort?: () => void;
@@ -1861,6 +1933,10 @@ export type AiFailureType =
   | "connection_not_found"
   | "context_too_large"
   | "validation"
+  // 402 — workspace has no AI credit; surface an "add AI credits" prompt (added 2026-07-17).
+  | "payment_required"
+  // 409 on chat session create — user hit AI_CHAT_MAX_SESSIONS_PER_USER.
+  | "chat_session_limit"
   | "quota_exhausted"
   | "rate_limited"
   | "upstream_ai_error"

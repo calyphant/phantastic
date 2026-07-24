@@ -1,4 +1,4 @@
-import type { AiStreamEvent } from "../types";
+import type { AiChatEnvelope, AiStreamEvent } from "../types";
 
 export async function* readAiSseStream(response: Response): AsyncGenerator<AiStreamEvent> {
   if (!response.body) {
@@ -60,9 +60,25 @@ function parseFrame(frame: string): AiStreamEvent | null {
     .join("\n");
   if (!data) return null;
   try {
-    const parsed = JSON.parse(data) as Partial<AiStreamEvent>;
+    const parsed = JSON.parse(data) as Partial<AiStreamEvent> & {
+      // Chat turn streams inline the envelope fields on the frame itself.
+      suggested_actions?: AiChatEnvelope["suggested_actions"];
+      confidence?: AiChatEnvelope["confidence"];
+      warnings?: AiChatEnvelope["warnings"];
+      safety?: AiChatEnvelope["safety"];
+    };
     if (parsed.type === "chunk" && typeof parsed.text === "string")
       return { type: "chunk", text: parsed.text };
+    if (parsed.type === "envelope")
+      return {
+        type: "envelope",
+        envelope: {
+          suggested_actions: parsed.suggested_actions ?? [],
+          confidence: parsed.confidence ?? { level: "low", reason: "" },
+          warnings: parsed.warnings ?? [],
+          safety: parsed.safety ?? { destructive_possible: false, execution_performed: false },
+        },
+      };
     if (parsed.type === "done") return { type: "done" };
     if (parsed.type === "error" && typeof parsed.error === "string") {
       return typeof parsed.status === "number"
