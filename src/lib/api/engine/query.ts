@@ -32,6 +32,8 @@ const MAX_AI_SQL_LENGTH = 15_000;
 const MAX_SAVE_DESCRIPTION_LENGTH = 2_000;
 const MAX_SAVE_TAGS = 20;
 const EXPLAINABLE_SQL_PATTERN = /^(select|with|insert|update|delete|merge|values)\b/i;
+const WRITE_SQL_PATTERN =
+  /^(insert|update|delete|merge|truncate|drop|alter|create|grant|revoke)\b/i;
 
 export class QueryApi {
   constructor(private readonly client: ApiClient) {}
@@ -260,6 +262,11 @@ export class QueryApi {
     return { isDmlExplainable: true };
   }
 
+  isWriteStatement(sql: string): boolean {
+    const stripped = stripSqlComments(sql).trim();
+    return WRITE_SQL_PATTERN.test(stripped);
+  }
+
   classifyFailure(failure: ApiFailure): QueryFailureType {
     if (failure.meta.status === 401) return "unauthorized";
     if (failure.meta.status === 403)
@@ -374,7 +381,7 @@ function query(params: Record<string, unknown>): string {
   return text ? `?${text}` : "";
 }
 
-function stripSqlComments(sql: string): string {
+export function stripSqlComments(sql: string): string {
   return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--.*$/gm, " ");
 }
 

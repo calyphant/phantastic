@@ -4,12 +4,14 @@
      textarea it replaces so callers don't need to change their layout. -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { EditorState, Compartment } from "@codemirror/state";
+  import { EditorState, Compartment, Prec } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, placeholder as placeholderExt } from "@codemirror/view";
   import { defaultKeymap, historyKeymap, history, indentWithTab } from "@codemirror/commands";
   import { sql as sqlLang, PostgreSQL } from "@codemirror/lang-sql";
   import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput } from "@codemirror/language";
   import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from "@codemirror/autocomplete";
+  import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
+  import { parse as parsePgSql } from "pgsql-ast-parser";
   import { oneDark } from "@codemirror/theme-one-dark";
   import { themeStore } from "$lib/stores/theme.svelte";
 
@@ -27,17 +29,82 @@
   const themeCompartment = new Compartment();
   const schemaCompartment = new Compartment();
 
+  // @codemirror/commands' defaultKeymap already binds Mod-Enter to insertBlankLine,
+  // which always returns true and so would otherwise swallow the keystroke before
+  // it ever reaches this binding. Prec.highest forces this one to be tried first,
+  // regardless of where it sits in the extensions array.
   function runKeymap() {
-    return keymap.of([
-      {
-        key: "Mod-Enter",
-        run: () => {
-          onrun?.();
-          return true;
+    return Prec.highest(
+      keymap.of([
+        {
+          key: "Mod-Enter",
+          run: () => {
+            onrun?.();
+            return true;
+          },
         },
-      },
-    ]);
+      ])
+    );
   }
+
+  // pgsql-ast-parser covers standard DML/DQL/DDL but not utility/admin
+  // commands (VACUUM, REINDEX, ANALYZE, COPY, GRANT, EXPLAIN, ...) — verified
+  // empirically against the query domain's supported statement set
+  // (query.md notes VACUUM/REINDEX as valid `execute` input). Skip linting
+  // those rather than flag valid SQL the parser simply doesn't grammar-check.
+  const UNSUPPORTED_STATEMENT =
+    /^\s*(vacuum|reindex|analyze|copy|grant|revoke|explain|cluster|checkpoint|listen|notify|unlisten|prepare|deallocate|call|do)\b/i;
+
+  // pgsql-ast-parser's thrown error carries no usable position: `err.offset` and
+  // `err.token` are not character offsets into the source (verified empirically —
+  // they're constant/undefined regardless of where the real error is). The only
+  // usable location is baked into `err.message` ("at line N col M"), and even that
+  // drifts when `--` line comments precede the error, because the parser's lexer
+  // skips comment tokens without keeping its line counter in sync. Blanking out
+  // comments (same length, same newlines) before parsing keeps every other
+  // character's offset identical while eliminating that drift.
+  function blankSqlComments(sql: string): string {
+    return sql
+      .replace(/--[^\n]*/g, (m) => " ".repeat(m.length))
+      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  }
+
+  const SYNTAX_ERROR_LOCATION = /at line (\d+) col (\d+)/;
+
+  const sqlLinter = linter((view): Diagnostic[] => {
+    const text = view.state.doc.toString();
+    const trimmed = text.trim();
+    if (!trimmed || UNSUPPORTED_STATEMENT.test(trimmed)) return [];
+    try {
+      parsePgSql(blankSqlComments(text));
+      return [];
+    } catch (err) {
+      if (!(err instanceof Error)) return [];
+      const docLen = view.state.doc.length;
+      const loc = SYNTAX_ERROR_LOCATION.exec(err.message);
+      let from: number;
+      if (loc && Number(loc[1]) >= 1 && Number(loc[1]) <= view.state.doc.lines) {
+        const lineInfo = view.state.doc.line(Number(loc[1]));
+        const col = Math.max(1, Number(loc[2]));
+        from = Math.min(lineInfo.from + col - 1, lineInfo.to);
+      } else {
+        // No reliable location (e.g. "Unexpected end of input") — anchor at the
+        // end of the document rather than guessing a line/col.
+        from = Math.max(0, docLen - 1);
+      }
+      from = Math.min(from, Math.max(0, docLen - 1));
+      const to = Math.min(from + 1, docLen);
+      return [
+        {
+          from,
+          to,
+          severity: "error",
+          message: err.message.split("\n")[0] || "SQL syntax error.",
+          source: "sql",
+        },
+      ];
+    }
+  });
 
   function buildExtensions() {
     return [
@@ -54,6 +121,8 @@
       ),
       autocompletion(),
       placeholderExt(placeholder),
+      sqlLinter,
+      lintGutter(),
       keymap.of([
         ...closeBracketsKeymap,
         ...defaultKeymap,

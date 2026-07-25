@@ -379,6 +379,12 @@
     flex-direction: column;
     min-height: 0;
     flex: 1;
+    /* .main-content (our parent) is a block with a definite height but no
+       flex context, so `flex: 1` above is inert and .conn-shell would size to
+       content. Pin it to the parent's height so the internal column resolves —
+       .conn-content becomes the scroll owner and app-like pages (queries) can
+       pin their own footer via height:100% instead of drifting with content. */
+    height: 100%;
   }
 
   /* ── Read-only banner ── */

@@ -307,7 +307,7 @@
   }
 
   .app-shell--workspace {
-    display: block;
+    display: flex;
   }
 
   /* ── Sidebar ── */

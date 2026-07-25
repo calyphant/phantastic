@@ -9,21 +9,25 @@
   import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
   import AiQuotaModal from "$lib/components/ai/AiQuotaModal.svelte";
   import SqlEditor from "$lib/components/ui/SqlEditor.svelte";
+  import Modal from "$lib/components/ui/Modal.svelte";
+  import QueryChart, { type ChartSpec, type ChartType } from "$lib/components/charts/QueryChart.svelte";
   import type {
     QueryExecutionResult,
     SavedQuery,
     QueryHistoryItem,
-    Connection,
+    ConnectionResponse,
     ExplainSqlResponse,
     ExplainAiSqlResponse,
     AiQuotaResponse,
+    ApiFailure,
+    QueryColumnDescription,
   } from "$lib/api";
 
   // ── API + page context ────────────────────────────────────────────────────
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn = $derived($page.data?.connection as Connection | undefined);
+  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
   const slug = $derived($page.data?.workspaceSlug as string | undefined);
   const connId = $derived($page.data?.connectionId as string);
 
@@ -52,6 +56,17 @@
   let duration = $state<number | null>(null);
   let runError = $state("");
   let activeExplainAction = $state<"db" | "ai" | null>(null);
+  let lastExecutedSql = $state("");
+
+  // ── Chart tab (describe() — column metadata for charting) ─────────────────
+  let describeColumns = $state<QueryColumnDescription[]>([]);
+  let describeLoading = $state(false);
+  let describeError = $state("");
+  let describedForSql = $state<string | null>(null);
+  let chartSpec = $state<ChartSpec | null>(null);
+
+  // ── Result table modal (expand for wide/tall results) ──────────────────────
+  let resultModalOpen = $state(false);
 
   // ── Explain options ───────────────────────────────────────────────────────
   let explainAnalyze = $state(false);
@@ -107,6 +122,8 @@
   }
 
   function openAiPanel(tab: AiPanelTab = "ask") {
+    savedPanel = false;
+    historyPanel = false;
     aiPanelOpen = true;
     aiPanelTab = tab;
     if (tab === "schema") loadAiSchemas();
@@ -231,12 +248,42 @@
     else toast.error(fallbackTitle, fallbackMessage);
   }
 
+  // Single source of query-domain error copy, keyed off the layer's own failure
+  // taxonomy (api.engine.query.classifyFailure) instead of ad-hoc status checks.
+  function queryFailureMessage(res: ApiFailure, fallback: string): string {
+    const kind = api.engine.query.classifyFailure(res);
+    if (kind === "unauthorized") return "Your session has expired. Sign in again.";
+    if (kind === "workspace_required") return "Select a workspace to run queries.";
+    if (kind === "not_found") return "Connection not found.";
+    if (kind === "validation") return "Please check the submitted fields.";
+    if (kind === "service_unavailable") return "Service unavailable — try again.";
+    return res.error.error ?? fallback;
+  }
+
   // ── Save dialog ───────────────────────────────────────────────────────────
   let showSaveDialog = $state(false);
   let saveName = $state("");
   let saveDesc = $state("");
+  let saveTags = $state<string[]>([]);
+  let saveTagInput = $state("");
+  let saveIsPublic = $state(false);
   let saving = $state(false);
   let saveNameEl = $state<HTMLInputElement | undefined>(undefined);
+
+  function addSaveTag() {
+    const tag = saveTagInput.trim();
+    saveTagInput = "";
+    if (!tag || saveTags.includes(tag)) return;
+    if (saveTags.length >= 20) {
+      toast.error("Too many tags", "Tags must be 20 items or fewer.");
+      return;
+    }
+    saveTags = [...saveTags, tag];
+  }
+
+  function removeSaveTag(tag: string) {
+    saveTags = saveTags.filter((t) => t !== tag);
+  }
 
   $effect(() => {
     if (showSaveDialog) {
@@ -249,15 +296,26 @@
   let savedPanel = $state(false);
   let historyPanel = $state(false);
   let savedQueries = $state<SavedQuery[]>([]);
+  let savedTagFilter = $state<string | null>(null);
+  const allSavedTags = $derived(
+    Array.from(new Set(savedQueries.flatMap((q) => q.tags ?? []))).sort()
+  );
+  const filteredSaved = $derived(
+    savedTagFilter ? savedQueries.filter((q) => q.tags?.includes(savedTagFilter as string)) : savedQueries
+  );
   let historyItems = $state<QueryHistoryItem[]>([]);
   let loadingSaved = $state(false);
   let loadingHistory = $state(false);
+  let loadingMoreHistory = $state(false);
+  let historyOffset = $state(0);
+  let historyHasMore = $state(true);
+  const HISTORY_PAGE_SIZE = 50;
   let deletingSaved = $state<string | null>(null);
   let clearingHistory = $state(false);
   let confirmClearHistory = $state(false);
 
   // ── Result view ───────────────────────────────────────────────────────────
-  type ResultTab = "table" | "json" | "explain" | "explain_ai" | "stream";
+  type ResultTab = "table" | "json" | "explain" | "explain_ai" | "stream" | "chart";
   let resultTab = $state<ResultTab>("table");
   let rowLimit = $state(1000);
 
@@ -269,16 +327,20 @@
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const isWriteSQL = $derived(api.engine.query.isWriteStatement(sql));
+  const blockRun = $derived(isReadOnly && isWriteSQL);
+  // Display hint only — the server is the authority on the actual timeout (query.md:28).
+  // Doc's entitlements table uses Explorer/Builder/Scale/Enterprise labels; billing's
+  // canonical tier codes are explorer/team/business/enterprise. Builder == team, Scale == business.
+  const TIER_TIMEOUTS: Record<string, number> = {
+    explorer: 60,
+    team: 300,
+    business: 600,
+    enterprise: 1200,
+  };
   const tierTimeoutSeconds = $derived(() => {
     const tier = ($page.data?.workspace?.billing_tier ?? "explorer") as string;
-    const map: Record<string, number> = {
-      explorer: 60,
-      builder: 180,
-      team: 300,
-      mega_team: 600,
-      enterprise: 1200,
-    };
-    return map[tier] ?? 60;
+    return TIER_TIMEOUTS[tier] ?? 60;
   });
 
   const resultRows = $derived(
@@ -293,11 +355,53 @@
   const explainEligibility = $derived(api.engine.query.getExplainEligibility(sql));
   const canRunDbExplain = $derived(explainEligibility.isDmlExplainable);
 
-  // ── Run SQL ───────────────────────────────────────────────────────────────
-  async function runSQL() {
-    const query = sql.trim();
-    if (!query || running || streaming) return;
-    runError = "";
+  // ── Chart axis eligibility (derived from describe()'s column `kind`) ──────
+  const chartXOptions = $derived(
+    describeColumns.filter((c) => c.kind === "temporal" || c.kind === "categorical" || c.kind === "numeric")
+  );
+  const chartYOptions = $derived(describeColumns.filter((c) => c.kind === "numeric"));
+  const chartGroupOptions = $derived(describeColumns.filter((c) => c.kind === "categorical"));
+  const canChart = $derived(chartYOptions.length > 0 && chartXOptions.length > 0);
+
+  async function loadDescribe() {
+    const targetSql = lastExecutedSql;
+    if (!targetSql || describedForSql === targetSql) return;
+    describeLoading = true;
+    describeError = "";
+    try {
+      const res = await api.engine.query.describe(connId, { sql: targetSql });
+      if (res.ok) {
+        if (res.data.error) {
+          describeError = res.data.error;
+          describeColumns = [];
+        } else {
+          describeColumns = res.data.columns;
+          describedForSql = targetSql;
+          if (describeColumns.length > 0) {
+            const x = describeColumns.find((c) => c.kind === "temporal") ?? describeColumns.find((c) => c.kind === "categorical") ?? describeColumns[0];
+            const y = describeColumns.find((c) => c.kind === "numeric");
+            chartSpec = x && y ? { type: "bar", x: x.name, y: y.name } : null;
+          }
+        }
+      } else {
+        describeError = queryFailureMessage(res, "Couldn't load chart metadata.");
+        describeColumns = [];
+      }
+    } catch {
+      describeError = "Network error.";
+      describeColumns = [];
+    } finally {
+      describeLoading = false;
+    }
+  }
+
+  function selectChartTab() {
+    resultTab = "chart";
+    loadDescribe();
+  }
+
+  // Clears the results pane only — never touches the `sql` editor state.
+  function resetResultState() {
     result = null;
     explainResult = null;
     explainAiResult = null;
@@ -307,9 +411,35 @@
     streamDone = false;
     streamCount = 0;
     duration = null;
+    describeColumns = [];
+    describeError = "";
+    describedForSql = null;
+    chartSpec = null;
+  }
+
+  function clearResults() {
+    resetResultState();
+    runError = "";
+    resultTab = "table";
+  }
+
+  // ── Run SQL ───────────────────────────────────────────────────────────────
+  async function runSQL() {
+    const query = sql.trim();
+    if (!query || running || streaming) return;
+    // Defense in depth for Ctrl+Enter (SqlEditor's onrun) — the Run button is
+    // already disabled via blockRun, but EXPLAIN itself is always side-effect
+    // free (rolled back, query.md:386) so only execute/stream are gated.
+    if (blockRun && runMode !== "explain") {
+      runError = "This connection is read-only — write statements are blocked.";
+      return;
+    }
+    runError = "";
+    resetResultState();
 
     if (runMode === "execute") {
       running = true;
+      lastExecutedSql = query;
       const start = Date.now();
       try {
         const res = await api.engine.query.execute(connId, {
@@ -326,7 +456,7 @@
             toast.warning("Results truncated", `Showing first ${res.data.row_count} rows. Add LIMIT to control this.`);
           }
         } else {
-          runError = res.error.error ?? "Query failed.";
+          runError = queryFailureMessage(res, "Query failed.");
           if (res.meta.status === 429) {
             scopedToast(res.meta.status, "Rate limited", "Slow down a bit.");
           }
@@ -355,7 +485,7 @@
           explainResult = res.data;
           resultTab = "explain";
         } else {
-          runError = res.error.error ?? "EXPLAIN failed.";
+          runError = queryFailureMessage(res, "EXPLAIN failed.");
         }
       } catch {
         runError = "Network error.";
@@ -376,7 +506,7 @@
         }, { signal: abort.signal });
 
         if (!streamResult.ok) {
-          runError = streamResult.error.error ?? "Stream failed.";
+          runError = queryFailureMessage(streamResult, "Stream failed.");
           streaming = false;
           streamAbort = null;
           return;
@@ -385,25 +515,18 @@
         for await (const event of streamResult.stream) {
           if (abort.signal.aborted) break;
 
-          if ("type" in event) {
-            if (event.type === "meta" && "pid" in event) {
-              currentPid = event.pid as number;
-            } else if (event.type === "chunk") {
-              if (event.columns && streamColumns.length === 0) streamColumns = event.columns;
-              if (event.rows) {
-                streamRows = [...streamRows, ...event.rows];
-                streamCount += event.rows.length;
-              }
-            } else if (event.type === "done") {
-              streamDone = true;
-            } else if (event.type === "error") {
-              runError = event.error ?? "Stream error.";
+          if (event.type === "meta") {
+            currentPid = event.pid;
+          } else if (event.type === "chunk") {
+            if (event.columns && streamColumns.length === 0) streamColumns = event.columns;
+            if (event.rows) {
+              streamRows = [...streamRows, ...event.rows];
+              streamCount += event.rows.length;
             }
-          } else if ("chunk" in event && "rows" in event) {
-            streamRows = [...streamRows, ...(event.rows as Record<string, unknown>[])];
-            streamCount += (event.rows as unknown[]).length;
-          } else if ("done" in event && event.done) {
+          } else if (event.type === "done") {
             streamDone = true;
+          } else if (event.type === "error") {
+            runError = event.error ?? "Stream error.";
           }
         }
       } catch (err) {
@@ -420,12 +543,27 @@
 
   async function runExplainWithAi() {
     const query = sql.trim();
-    if (!query || running || streaming) return;
+    if (!query || running || streaming || aiUnavailable) return;
     runError = "";
     result = null;
     explainResult = null;
     explainAiResult = null;
     duration = null;
+
+    // Same pre-flight quota guard as the Ask-AI panel (aiAsk) — the doc warns
+    // quota is debited even on a provider error, so don't fire a call we know
+    // will be wasted (query.md:461). Thinking model costs 3x (query.md:428).
+    if (aiQuota && !aiQuota.unlimited) {
+      const cost = explainAiThinking ? 3 : 1;
+      if (aiQuota.remaining < cost) {
+        toast.error(
+          "Quota exhausted",
+          `Resets at ${new Date(aiQuota.resets_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`
+        );
+        return;
+      }
+    }
+
     running = true;
     activeExplainAction = "ai";
     const start = Date.now();
@@ -449,9 +587,19 @@
         resultTab = "explain_ai";
         aiUnavailable = false;
         explainAiExpanded = false;
+        await loadAiStatus();
       } else {
-        runError = res.error.error ?? "AI explain failed.";
-        aiUnavailable = res.meta.status === 503;
+        const kind = api.engine.query.classifyFailure(res);
+        if (kind === "forbidden") {
+          // A plain 403 here (not the workspace-context variant) means the
+          // user is flagged/penalty-boxed — the doc blocks AI entirely for
+          // them (query.md:38, 419, 457-458).
+          aiUnavailable = true;
+          runError = "AI features are disabled for your account.";
+        } else {
+          runError = queryFailureMessage(res, "AI explain failed.");
+          aiUnavailable = kind === "service_unavailable";
+        }
       }
     } catch {
       runError = "Network error.";
@@ -467,10 +615,17 @@
     }
     if (currentPid) {
       try {
-        await api.engine.query.cancel(connId, currentPid);
-        toast.info("Query cancelled");
+        const res = await api.engine.query.cancel(connId, currentPid);
+        if (res.ok) {
+          // Doc: message is always safe to display regardless of cancelled outcome (query.md:306).
+          toast.info(res.data.message);
+        } else if (api.engine.query.classifyFailure(res) === "forbidden") {
+          toast.error("Couldn't cancel", "You can only cancel your own queries.");
+        } else {
+          toast.error("Couldn't cancel", queryFailureMessage(res, "Cancellation failed."));
+        }
       } catch {
-        // silent
+        toast.error("Network error");
       }
     }
     streaming = false;
@@ -488,15 +643,20 @@
         name: saveName.trim(),
         sql: sql.trim(),
         description: saveDesc.trim() || undefined,
+        tags: saveTags.length ? saveTags : undefined,
+        is_public: saveIsPublic,
       });
       if (res.ok) {
         toast.success("Query saved", saveName.trim());
         showSaveDialog = false;
         saveName = "";
         saveDesc = "";
+        saveTags = [];
+        saveTagInput = "";
+        saveIsPublic = false;
         if (savedPanel) loadSaved();
       } else {
-        scopedToast(res.meta.status, "Couldn't save query", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't save query", queryFailureMessage(res, "Save failed."));
       }
     } catch {
       toast.error("Network error");
@@ -525,8 +685,13 @@
       if (res.ok) {
         savedQueries = savedQueries.filter((q) => q.id !== id);
         toast.success("Query deleted");
+      } else if (api.engine.query.classifyFailure(res) === "not_found") {
+        // 2026-06-27: delete now enforces created_by ownership; a 404 here may
+        // mean "belongs to another member," not "already gone" (query.md:838-844).
+        toast.error("Saved query not found", "It may belong to another member or was already removed.");
+        savedQueries = savedQueries.filter((q) => q.id !== id);
       } else {
-        scopedToast(res.meta.status, "Couldn't delete", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't delete", queryFailureMessage(res, "Delete failed."));
       }
     } catch {
       toast.error("Network error");
@@ -538,13 +703,43 @@
   // ── Load history ──────────────────────────────────────────────────────────
   async function loadHistory() {
     loadingHistory = true;
+    historyOffset = 0;
     try {
-      const res = await api.engine.query.history(connId, { limit: 50 });
-      if (res.ok) historyItems = res.data.history ?? [];
+      const res = await api.engine.query.history(connId, { limit: HISTORY_PAGE_SIZE, offset: 0 });
+      if (res.ok) {
+        historyItems = res.data.history ?? [];
+        historyHasMore = historyItems.length === HISTORY_PAGE_SIZE;
+        historyOffset = historyItems.length;
+      } else {
+        scopedToast(res.meta.status, "Couldn't load history", queryFailureMessage(res, "History unavailable."));
+      }
     } catch {
-      // silent
+      toast.error("Network error");
     } finally {
       loadingHistory = false;
+    }
+  }
+
+  async function loadMoreHistory() {
+    if (loadingMoreHistory || !historyHasMore) return;
+    loadingMoreHistory = true;
+    try {
+      const res = await api.engine.query.history(connId, {
+        limit: HISTORY_PAGE_SIZE,
+        offset: historyOffset,
+      });
+      if (res.ok) {
+        const page = res.data.history ?? [];
+        historyItems = [...historyItems, ...page];
+        historyHasMore = page.length === HISTORY_PAGE_SIZE;
+        historyOffset += page.length;
+      } else {
+        scopedToast(res.meta.status, "Couldn't load more history", queryFailureMessage(res, "History unavailable."));
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      loadingMoreHistory = false;
     }
   }
 
@@ -554,10 +749,12 @@
       const res = await api.engine.query.clearHistory(connId);
       if (res.ok) {
         historyItems = [];
+        historyOffset = 0;
+        historyHasMore = false;
         confirmClearHistory = false;
         toast.success("History cleared");
       } else {
-        scopedToast(res.meta.status, "Couldn't clear history", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't clear history", queryFailureMessage(res, "Clear failed."));
       }
     } catch {
       toast.error("Network error");
@@ -600,12 +797,14 @@
   // ── Toggle panels ─────────────────────────────────────────────────────────
   function toggleSaved() {
     if (historyPanel) historyPanel = false;
+    if (aiPanelOpen) aiPanelOpen = false;
     savedPanel = !savedPanel;
     if (savedPanel) loadSaved();
   }
 
   function toggleHistory() {
     if (savedPanel) savedPanel = false;
+    if (aiPanelOpen) aiPanelOpen = false;
     historyPanel = !historyPanel;
     if (historyPanel) loadHistory();
   }
@@ -721,6 +920,44 @@
             rows="2"
           ></textarea>
         </div>
+        <div class="field" style="margin-top: 0.875rem;">
+          <label class="field__label" for="save-tags">Tags (optional)</label>
+          <div class="tag-input-row">
+            {#each saveTags as tag (tag)}
+              <span class="tag-chip">
+                {tag}
+                <button
+                  type="button"
+                  class="tag-chip__remove"
+                  aria-label="Remove tag {tag}"
+                  onclick={() => removeSaveTag(tag)}
+                >×</button>
+              </span>
+            {/each}
+            <input
+              id="save-tags"
+              type="text"
+              bind:value={saveTagInput}
+              placeholder={saveTags.length ? "" : "e.g. users, analytics"}
+              class="tag-input"
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addSaveTag(); }
+                else if (e.key === "Backspace" && !saveTagInput && saveTags.length) removeSaveTag(saveTags[saveTags.length - 1]);
+              }}
+              onblur={addSaveTag}
+            />
+          </div>
+        </div>
+        <div class="field field--row" style="margin-top: 0.875rem;">
+          <label class="visibility-toggle">
+            <input type="radio" name="save-visibility" checked={!saveIsPublic} onchange={() => (saveIsPublic = false)} />
+            Private
+          </label>
+          <label class="visibility-toggle">
+            <input type="radio" name="save-visibility" checked={saveIsPublic} onchange={() => (saveIsPublic = true)} />
+            Public to workspace
+          </label>
+        </div>
         <div class="sql-preview">
           <code>{truncateSQL(sql, 160)}</code>
         </div>
@@ -733,6 +970,69 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#snippet resultTableSnippet(rows: Record<string, unknown>[], columns: string[])}
+  <div class="result-table-wrap">
+    <table class="result-table">
+      <thead>
+        <tr>
+          <th class="row-num-head">#</th>
+          {#each columns as col (col)}
+            <th>{col}</th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each rows as row, rowIdx (rowIdx)}
+          <tr>
+            <td class="row-num">{rowIdx + 1}</td>
+            {#each columns as col (col)}
+              <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if rows.length === 0 && !running}
+      <div class="table-empty">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect x="3" y="3" width="22" height="22" rx="2" stroke="var(--border-strong)" stroke-width="1.3"/>
+          <path d="M3 9h22" stroke="var(--border-strong)" stroke-width="1.3"/>
+        </svg>
+        <p>No rows returned.</p>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#if resultModalOpen}
+  <Modal title="Query result" size="lg" onclose={() => (resultModalOpen = false)}>
+    {#snippet body()}
+      <div class="result-modal-body">
+        <div class="result-modal-meta">
+          {#if duration !== null}
+            <span class="meta-chip">{fmtMs(duration)}</span>
+          {/if}
+          <span class="meta-chip">{resultRows.length} rows</span>
+          <span class="meta-chip">{resultColumns.length} cols</span>
+        </div>
+        {@render resultTableSnippet(resultRows, resultColumns)}
+      </div>
+    {/snippet}
+    {#snippet footer()}
+      <button
+        class="btn btn-secondary btn-sm"
+        onclick={() => {
+          navigator.clipboard.writeText(JSON.stringify(resultRows, null, 2));
+          toast.success("Copied JSON");
+        }}
+      >
+        Copy JSON
+      </button>
+      <button class="btn btn-primary btn-sm" onclick={() => (resultModalOpen = false)}>Close</button>
+    {/snippet}
+  </Modal>
 {/if}
 
 <!-- ── Main layout ── -->
@@ -820,6 +1120,8 @@
             <option value={1000}>1,000</option>
             <option value={5000}>5,000</option>
             <option value={10000}>10,000</option>
+            <option value={25000}>25,000</option>
+            <option value={50000}>50,000</option>
           </select>
           <span class="limit-label">rows</span>
         </div>
@@ -876,7 +1178,8 @@
       <button
         class="panel-toggle panel-toggle--ai {aiPanelOpen ? 'panel-toggle--active' : ''}"
         onclick={() => (aiPanelOpen ? (aiPanelOpen = false) : openAiPanel())}
-        title="AI assistant"
+        disabled={aiUnavailable}
+        title={aiUnavailable ? "AI features are disabled for your account." : "AI assistant"}
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path d="M7 1.5l1.2 2.3 2.6.4-1.9 1.8.5 2.5L7 7.3 4.6 8.5l.5-2.5L3.2 4.2l2.6-.4L7 1.5z" fill="currentColor"/>
@@ -894,7 +1197,14 @@
       />
       <button
         class="btn btn-secondary btn-sm"
-        onclick={() => { showSaveDialog = true; saveName = saveQueryName; saveDesc = ""; }}
+        onclick={() => {
+          showSaveDialog = true;
+          saveName = saveQueryName;
+          saveDesc = "";
+          saveTags = [];
+          saveTagInput = "";
+          saveIsPublic = false;
+        }}
         disabled={!sql.trim()}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -943,8 +1253,8 @@
         <button
           class="btn btn-run btn-sm"
           onclick={runSQL}
-          disabled={!sql.trim()}
-          title="Ctrl+Enter"
+          disabled={!sql.trim() || blockRun}
+          title={blockRun ? "This connection is read-only — write statements are blocked." : "Ctrl+Enter"}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 2l8 4-8 4V2z" fill="currentColor"/>
@@ -957,7 +1267,7 @@
   </div>
 
   <!-- ── MAIN BODY: editor + results + panels ── -->
-  <div class="qp__body" class:qp__body--with-panel={savedPanel || historyPanel || aiPanelOpen}>
+  <div class="qp__body">
 
     <!-- ── EDITOR + RESULTS ── -->
     <div class="qp__editor-area">
@@ -1008,6 +1318,14 @@
               >
                 JSON
               </button>
+              {#if result && !result.error}
+                <button
+                  class="result-tab {resultTab === 'chart' ? 'result-tab--active' : ''}"
+                  onclick={selectChartTab}
+                >
+                  Chart
+                </button>
+              {/if}
             {/if}
             {#if runMode === "explain" && (explainResult || explainAiResult)}
               {#if explainResult}
@@ -1069,6 +1387,9 @@
               <span class="meta-chip">
                 {resultColumns.length} col{resultColumns.length !== 1 ? "s" : ""}
               </span>
+              <button class="meta-btn" onclick={() => (resultModalOpen = true)} title="Expand to full-screen table">
+                Expand
+              </button>
             {/if}
 
             <!-- Copy JSON -->
@@ -1083,47 +1404,94 @@
                 Copy JSON
               </button>
             {/if}
+
+            <button class="meta-btn" onclick={clearResults} disabled={running || streaming} title="Clear results (keeps the editor)">
+              Clear
+            </button>
           </div>
         </div>
 
         <!-- Result content -->
         <div class="result-content">
           {#if resultTab === "table" && resultColumns.length > 0}
-            <div class="result-table-wrap">
-              <table class="result-table">
-                <thead>
-                  <tr>
-                    <th class="row-num-head">#</th>
-                    {#each resultColumns as col (col)}
-                      <th>{col}</th>
-                    {/each}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each resultRows as row, rowIdx (rowIdx)}
-                    <tr>
-                      <td class="row-num">{rowIdx + 1}</td>
-                      {#each resultColumns as col (col)}
-                        <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
-                      {/each}
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-              {#if resultRows.length === 0 && !running}
-                <div class="table-empty">
-                  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                    <rect x="3" y="3" width="22" height="22" rx="2" stroke="var(--border-strong)" stroke-width="1.3"/>
-                    <path d="M3 9h22" stroke="var(--border-strong)" stroke-width="1.3"/>
-                  </svg>
-                  <p>No rows returned.</p>
-                </div>
-              {/if}
-            </div>
+            {@render resultTableSnippet(resultRows, resultColumns)}
 
           {:else if resultTab === "json" && result}
             <div class="json-wrap">
               <pre class="json-block">{JSON.stringify(result.rows, null, 2)}</pre>
+            </div>
+
+          {:else if resultTab === "chart" && result}
+            <div class="chart-wrap">
+              {#if describeLoading}
+                <div class="chart-status">
+                  <div class="stream-waiting__pulse"></div>
+                  <p>Reading column types…</p>
+                </div>
+              {:else if describeError}
+                <div class="chart-status chart-status--error">
+                  <p>{describeError}</p>
+                </div>
+              {:else if !canChart}
+                <div class="chart-status">
+                  <p>No numeric column to plot.</p>
+                </div>
+              {:else if chartSpec}
+                <div class="chart-builder">
+                  <div class="chart-controls">
+                    <div class="chart-type-tabs">
+                      {#each (["bar", "line", "area", "scatter"] as ChartType[]) as t (t)}
+                        <button
+                          class="chart-type-tab {chartSpec.type === t ? 'chart-type-tab--active' : ''}"
+                          onclick={() => chartSpec && (chartSpec = { ...chartSpec, type: t })}
+                        >
+                          {t[0].toUpperCase() + t.slice(1)}
+                        </button>
+                      {/each}
+                    </div>
+                    <label class="chart-axis-field">
+                      <span class="limit-label">X</span>
+                      <select
+                        class="limit-select"
+                        value={chartSpec.x}
+                        onchange={(e) => chartSpec && (chartSpec = { ...chartSpec, x: e.currentTarget.value })}
+                      >
+                        {#each chartXOptions as c (c.name)}
+                          <option value={c.name}>{c.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    <label class="chart-axis-field">
+                      <span class="limit-label">Y</span>
+                      <select
+                        class="limit-select"
+                        value={chartSpec.y}
+                        onchange={(e) => chartSpec && (chartSpec = { ...chartSpec, y: e.currentTarget.value })}
+                      >
+                        {#each chartYOptions as c (c.name)}
+                          <option value={c.name}>{c.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    {#if chartGroupOptions.length > 0}
+                      <label class="chart-axis-field">
+                        <span class="limit-label">Group</span>
+                        <select
+                          class="limit-select"
+                          value={chartSpec.group ?? ""}
+                          onchange={(e) => chartSpec && (chartSpec = { ...chartSpec, group: e.currentTarget.value || undefined })}
+                        >
+                          <option value="">None</option>
+                          {#each chartGroupOptions as c (c.name)}
+                            <option value={c.name}>{c.name}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    {/if}
+                  </div>
+                  <QueryChart rows={result.rows} columns={describeColumns} spec={chartSpec} />
+                </div>
+              {/if}
             </div>
 
           {:else if resultTab === "explain" && runMode === "explain" && explainResult}
@@ -1160,28 +1528,7 @@
 
           {:else if runMode === "stream"}
             {#if streamColumns.length > 0}
-              <div class="result-table-wrap">
-                <table class="result-table">
-                  <thead>
-                    <tr>
-                      <th class="row-num-head">#</th>
-                      {#each streamColumns as col (col)}
-                        <th>{col}</th>
-                      {/each}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {#each streamRows as row, rowIdx (rowIdx)}
-                      <tr>
-                        <td class="row-num">{rowIdx + 1}</td>
-                        {#each streamColumns as col (col)}
-                          <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
-                        {/each}
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
+              {@render resultTableSnippet(streamRows, streamColumns)}
             {:else if streaming}
               <div class="stream-waiting">
                 <div class="stream-waiting__pulse"></div>
@@ -1265,17 +1612,47 @@
               <p class="panel-empty__sub">Hit "Save" after writing a query you like.</p>
             </div>
           {:else}
+            {#if allSavedTags.length > 0}
+              <div class="tag-filter-row">
+                <button
+                  class="tag-filter-chip {savedTagFilter === null ? 'tag-filter-chip--active' : ''}"
+                  onclick={() => (savedTagFilter = null)}
+                >
+                  All
+                </button>
+                {#each allSavedTags as tag (tag)}
+                  <button
+                    class="tag-filter-chip {savedTagFilter === tag ? 'tag-filter-chip--active' : ''}"
+                    onclick={() => (savedTagFilter = savedTagFilter === tag ? null : tag)}
+                  >
+                    {tag}
+                  </button>
+                {/each}
+              </div>
+            {/if}
             <div class="panel-list">
-              {#each savedQueries as q (q.id)}
+              {#each filteredSaved as q (q.id)}
                 <div class="panel-item">
                   <button
                     class="panel-item__body"
                     onclick={() => importSQL(q.sql, q.name, "saved")}
                     title="Load into editor"
                   >
-                    <span class="panel-item__name">{q.name}</span>
+                    <span class="panel-item__name-row">
+                      <span class="panel-item__name">{q.name}</span>
+                      <span class="visibility-badge {q.is_public ? 'visibility-badge--public' : ''}">
+                        {q.is_public ? "Public" : "Private"}
+                      </span>
+                    </span>
                     {#if q.description}
                       <span class="panel-item__desc">{q.description}</span>
+                    {/if}
+                    {#if q.tags && q.tags.length > 0}
+                      <span class="panel-item__tags">
+                        {#each q.tags as tag (tag)}
+                          <span class="tag-chip tag-chip--readonly">{tag}</span>
+                        {/each}
+                      </span>
                     {/if}
                     <span class="panel-item__sql">{truncateSQL(q.sql, 60)}</span>
                     <span class="panel-item__date">{fmtDate(q.created_at)}</span>
@@ -1363,10 +1740,10 @@
                   <span class="panel-item__sql">{truncateSQL(h.sql, 70)}</span>
                   <div class="history-meta">
                     <span class="history-meta__date">{fmtDate(h.executed_at)}</span>
-                    {#if h.duration_ms !== undefined}
+                    {#if h.duration_ms != null}
                       <span class="history-meta__dur">{fmtMs(h.duration_ms)}</span>
                     {/if}
-                    {#if h.row_count !== undefined}
+                    {#if h.row_count != null}
                       <span class="history-meta__rows">{h.row_count} rows</span>
                     {/if}
                     {#if h.error}
@@ -1375,6 +1752,15 @@
                   </div>
                 </button>
               {/each}
+              {#if historyHasMore}
+                <button
+                  class="btn-ghost-xs history-load-more"
+                  onclick={loadMoreHistory}
+                  disabled={loadingMoreHistory}
+                >
+                  {loadingMoreHistory ? "Loading…" : "Load more"}
+                </button>
+              {/if}
             </div>
           {/if}
         </div>
@@ -1458,7 +1844,7 @@
                 <button
                   class="btn btn-ai btn-sm"
                   onclick={aiAsk}
-                  disabled={!aiPrompt.trim() || !aiAssistantAvailable || (aiQuota ? aiQuota.remaining <= 0 && !aiQuota.unlimited : false)}
+                  disabled={!aiPrompt.trim() || !aiAssistantAvailable || aiUnavailable || (aiQuota ? aiQuota.remaining <= 0 && !aiQuota.unlimited : false)}
                 >
                   Ask
                   <span class="kbd">⌘↵</span>
@@ -1522,7 +1908,7 @@
                 <button
                   class="btn btn-ai btn-sm"
                   onclick={aiAskSchema}
-                  disabled={!aiSchemaQuestion.trim() || !aiSelectedSchema || !aiAssistantAvailable}
+                  disabled={!aiSchemaQuestion.trim() || !aiSelectedSchema || !aiAssistantAvailable || aiUnavailable}
                 >
                   Ask about schema
                   <span class="kbd">⌘↵</span>
@@ -1584,9 +1970,14 @@
   .qp {
     display: flex;
     flex-direction: column;
+    /* % height, not a viewport unit — .qp isn't guaranteed to start at the
+       top of the viewport (workspace sidebar chrome, mobile topbar), so a
+       hardcoded 100dvh can push its bottom edge past the real fold. Sized
+       against whatever .ws-content actually hands it instead. */
     height: 100%;
     min-height: 0;
     flex: 1;
+    overflow: hidden;
     background: var(--bg);
     font-family: var(--font-sans);
   }
@@ -1946,13 +2337,10 @@
   /* ── Body ── */
   .qp__body {
     display: flex;
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow: hidden;
-  }
-
-  .qp__body--with-panel .qp__editor-area {
-    border-right: 1px solid var(--border);
   }
 
   /* ── Editor area ── */
@@ -2104,6 +2492,28 @@
     overflow: auto;
     max-height: 100%;
     height: 100%;
+  }
+
+  .result-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    height: 100%;
+    min-height: 60vh;
+  }
+
+  .result-modal-meta {
+    display: flex;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .result-modal-body .result-table-wrap {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
   }
 
   .result-table {
@@ -2265,6 +2675,82 @@
     50% { transform: scale(1.3); opacity: 0.3; }
   }
 
+  /* Chart */
+  .chart-wrap {
+    height: 100%;
+    overflow: auto;
+    padding: 1rem;
+  }
+
+  .chart-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 3rem;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  .chart-status--error { color: var(--error); }
+
+  .chart-builder {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: 100%;
+  }
+
+  .chart-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .chart-type-tabs {
+    display: flex;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .chart-type-tab {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .chart-type-tab:hover { color: var(--text-primary); }
+
+  .chart-type-tab--active {
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    font-weight: 600;
+  }
+
+  .chart-axis-field {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
   /* Empty result */
   .empty-result {
     display: flex;
@@ -2362,14 +2848,24 @@
     word-break: break-word;
   }
 
-  /* ── Side panels ── */
+  /* ── Side panels ──
+     Self-contained slide-in overlays: absolutely positioned against
+     .qp__body (top:0/bottom:0 pins their height to the viewport slice),
+     so their content can never push .qp__body — and therefore the
+     page — taller. They float over the editor/results instead of
+     sharing row space with it. */
   .side-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
     width: 300px;
-    flex-shrink: 0;
+    z-index: 20;
     background: var(--surface);
     display: flex;
     flex-direction: column;
     border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-xl);
     animation: slide-in-right 0.18s var(--ease-out) both;
     overflow: hidden;
   }
@@ -2422,6 +2918,7 @@
 
   .side-panel__body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
 
@@ -2614,6 +3111,10 @@
     flex-direction: column;
   }
 
+  .history-load-more {
+    margin: 0.625rem auto;
+  }
+
   .panel-item {
     display: flex;
     align-items: stretch;
@@ -2689,6 +3190,63 @@
     color: var(--text-muted);
     display: block;
     margin-top: 2px;
+  }
+
+  .panel-item__name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .panel-item__name-row .panel-item__name { min-width: 0; flex: 1; }
+
+  .visibility-badge {
+    flex-shrink: 0;
+    font-size: 0.5625rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    padding: 0.0625rem 0.375rem;
+    border-radius: var(--radius-full, 999px);
+    color: var(--text-muted);
+    background: var(--surface-hover);
+  }
+  .visibility-badge--public {
+    color: var(--brand);
+    background: color-mix(in oklab, var(--brand) 12%, transparent);
+  }
+
+  .panel-item__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0.1875rem 0;
+  }
+
+  .tag-chip--readonly {
+    font-size: 0.625rem;
+    padding: 0.0625rem 0.375rem;
+  }
+
+  .tag-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0.625rem 0.75rem 0;
+  }
+
+  .tag-filter-chip {
+    font-size: 0.6875rem;
+    padding: 0.1875rem 0.5rem;
+    border-radius: var(--radius-full, 999px);
+    color: var(--text-secondary);
+    background: var(--surface-hover);
+    border: 1px solid transparent;
+  }
+  .tag-filter-chip:hover { border-color: var(--border); }
+  .tag-filter-chip--active {
+    color: var(--brand);
+    background: color-mix(in oklab, var(--brand) 12%, transparent);
+    border-color: color-mix(in oklab, var(--brand) 30%, transparent);
   }
 
   .panel-item__del {
@@ -2791,6 +3349,9 @@
     background: var(--surface-subtle);
     border-top: 1px solid var(--border);
     flex-shrink: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
   }
 
   .status-left,
@@ -2938,6 +3499,62 @@
     transition: border-color 0.15s;
   }
   .field__textarea:focus { border-color: var(--brand); }
+
+  .field--row {
+    flex-direction: row;
+    gap: 1.25rem;
+    align-items: center;
+  }
+
+  .tag-input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .tag-input-row:focus-within { border-color: var(--brand); }
+
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    background: var(--surface-hover);
+    border-radius: var(--radius-full, 999px);
+  }
+
+  .tag-chip__remove {
+    color: var(--text-muted);
+    line-height: 1;
+    font-size: 0.9375rem;
+  }
+  .tag-chip__remove:hover { color: var(--error); }
+
+  .tag-input {
+    flex: 1;
+    min-width: 6rem;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+
+  .visibility-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
 
   .sql-preview {
     margin-top: 0.875rem;
