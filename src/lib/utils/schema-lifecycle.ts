@@ -1,4 +1,7 @@
-import type { ApplyLeaseState, SignalEvent } from "$lib/api";
+import type { MigrationApplyLeaseState, TeamsWorkspaceSignalEvent } from "$lib/api";
+
+type ApplyLeaseState = MigrationApplyLeaseState;
+type SignalEvent = TeamsWorkspaceSignalEvent;
 
 const APPLY_LEASE_ACTIVE_STATES = new Set([
   "queued",

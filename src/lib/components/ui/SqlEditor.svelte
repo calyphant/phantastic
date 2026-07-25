@@ -19,10 +19,11 @@
     value: string;
     placeholder?: string;
     onrun?: () => void;
+    onlint?: (hasError: boolean) => void;
     schema?: Record<string, string[]>;
   }
 
-  let { value = $bindable(), placeholder = "", onrun, schema }: Props = $props();
+  let { value = $bindable(), placeholder = "", onrun, onlint, schema }: Props = $props();
 
   let host = $state<HTMLDivElement | undefined>(undefined);
   let view: EditorView | undefined;
@@ -74,12 +75,20 @@
   const sqlLinter = linter((view): Diagnostic[] => {
     const text = view.state.doc.toString();
     const trimmed = text.trim();
-    if (!trimmed || UNSUPPORTED_STATEMENT.test(trimmed)) return [];
+    if (!trimmed || UNSUPPORTED_STATEMENT.test(trimmed)) {
+      onlint?.(false);
+      return [];
+    }
     try {
       parsePgSql(blankSqlComments(text));
+      onlint?.(false);
       return [];
     } catch (err) {
-      if (!(err instanceof Error)) return [];
+      if (!(err instanceof Error)) {
+        onlint?.(false);
+        return [];
+      }
+      onlint?.(true);
       const docLen = view.state.doc.length;
       const loc = SYNTAX_ERROR_LOCATION.exec(err.message);
       let from: number;

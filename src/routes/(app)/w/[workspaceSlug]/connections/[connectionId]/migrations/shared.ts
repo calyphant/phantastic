@@ -102,7 +102,9 @@ export function fmtVersion(v: string): string {
 
 function detailObject(failure: ApiFailure): Record<string, unknown> | null {
   const d = failure.error.detail;
-  return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
+  return d && typeof d === "object" && !Array.isArray(d)
+    ? (d as unknown as Record<string, unknown>)
+    : null;
 }
 
 function detailMeta(failure: ApiFailure): Record<string, unknown> {

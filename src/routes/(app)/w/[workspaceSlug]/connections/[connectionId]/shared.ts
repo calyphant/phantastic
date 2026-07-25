@@ -68,7 +68,9 @@ export function baselineErrorMessage(state: ConnectionBaselineState | null | und
 
 function detailObject(failure: ApiFailure): Record<string, unknown> | null {
   const d = failure.error.detail;
-  return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
+  return d && typeof d === "object" && !Array.isArray(d)
+    ? (d as unknown as Record<string, unknown>)
+    : null;
 }
 
 /** Human-readable message from the failure, preferring the domain detail. */

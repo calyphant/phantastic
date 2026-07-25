@@ -33,6 +33,8 @@
 
   // ── Editor state ──────────────────────────────────────────────────────────
   let sql = $state("-- Write your SQL here.\n-- Ctrl+Enter to run.\n\nSELECT * FROM ");
+  // Kept in sync by SqlEditor's onlint callback, which runs on every doc change.
+  let lintHasError = $state(false);
 
   // ── Execution state ───────────────────────────────────────────────────────
   type RunMode = "execute" | "explain" | "stream";
@@ -432,6 +434,11 @@
     // free (rolled back, query.md:386) so only execute/stream are gated.
     if (blockRun && runMode !== "explain") {
       runError = "This connection is read-only — write statements are blocked.";
+      return;
+    }
+    // EXPLAIN is side-effect free (query.md:386) so it's exempt, same as blockRun above.
+    if (lintHasError && runMode !== "explain") {
+      runError = "Fix the SQL syntax error before running.";
       return;
     }
     runError = "";
@@ -1253,8 +1260,12 @@
         <button
           class="btn btn-run btn-sm"
           onclick={runSQL}
-          disabled={!sql.trim() || blockRun}
-          title={blockRun ? "This connection is read-only — write statements are blocked." : "Ctrl+Enter"}
+          disabled={!sql.trim() || blockRun || lintHasError}
+          title={blockRun
+            ? "This connection is read-only — write statements are blocked."
+            : lintHasError
+              ? "Fix the SQL syntax error before running."
+              : "Ctrl+Enter"}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 2l8 4-8 4V2z" fill="currentColor"/>
@@ -1279,6 +1290,7 @@
           placeholder="-- Write your SQL here
 -- Ctrl+Enter or Cmd+Enter to run"
           onrun={runSQL}
+          onlint={(hasError) => (lintHasError = hasError)}
         />
       </div>
 
