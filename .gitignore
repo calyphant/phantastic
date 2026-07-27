@@ -11,4 +11,3 @@ build
 *.tsbuildinfo
 
 local/
-plan
