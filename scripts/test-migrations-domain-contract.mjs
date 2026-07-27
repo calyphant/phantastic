@@ -20,8 +20,8 @@ const routeMethods = [
   "listApplyWindows", "createApplyWindow", "updateApplyWindow", "deleteApplyWindow",
   "listForceAudits", "updateForceAuditRetention", "listEvents", "updateEventRetention",
   "getGovernancePolicy", "updateGovernancePolicy",
-  "listNotifications", "dispatchNotifications", "claimNotification", "markNotificationSent",
-  "markNotificationFailed", "retryNotification", "deadLetterNotification", "cancelNotification",
+  "listNotifications", "dispatchNotifications",
+  "retryNotification", "deadLetterNotification", "cancelNotification",
   "listEnvironments", "createEnvironment", "updateEnvironment", "createPromotionRun",
   "runDriftCheck", "getPromotionRun", "importPromotionRun", "applyPromotionRun",
   "cancelPromotionRun", "getPromotionBundle",
@@ -40,7 +40,7 @@ for (const name of routeMethods) {
   const occurrences = migrationsApi.match(new RegExp(`\\n {2}${name}\\(`, "g")) ?? [];
   assert.equal(occurrences.length, 1, `MigrationsApi#${name} is defined exactly once`);
 }
-assert.equal(routeMethods.length, 64, "sanity: the domain contract tracks exactly 64 route methods");
+assert.equal(routeMethods.length, 61, "sanity: the domain contract tracks exactly 61 route methods");
 
 // 2. No public methods exist beyond the ones this contract knows about
 // (routes + classifier) -- catches a silent addition that never got a

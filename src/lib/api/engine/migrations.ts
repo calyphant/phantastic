@@ -38,15 +38,11 @@ import type {
   MigrationGovernancePolicyRequest,
   MigrationGovernancePolicyResponse,
   MigrationNotificationCancelRequest,
-  MigrationNotificationClaimRequest,
-  MigrationNotificationClaimResponse,
   MigrationNotificationDeadLetterRequest,
   MigrationNotificationDispatchRequest,
   MigrationNotificationDispatchResponse,
-  MigrationNotificationFailedRequest,
   MigrationNotificationResponse,
   MigrationNotificationRetryRequest,
-  MigrationNotificationSentRequest,
   MigrationPaginatedList,
   MigrationPromotionApplyRequest,
   MigrationPromotionBundleResponse,
@@ -196,21 +192,18 @@ export class MigrationsApi {
   }
 
   // ─── Notifications outbox ─────────────────────────────────────────────
+  // Admin ops plane only (list/retry/dead-letter/cancel/dispatch) — kept for a future admin
+  // delivery dashboard, not yet built (no user has asked for one; see plan/migrations/
+  // remediation-tasks.md #12). `claim`/`sent`/`failed` are worker-internal state transitions the
+  // doc itself says aren't frontend-called ("used by external notification workers") — removed
+  // from this browser client. End-user migration notifications are read via the platform
+  // notifications system (src/lib/api/platform/notifications.ts, /notifications page), not here.
 
   listNotifications(connectionId: string, params: Record<string, unknown> = {}, token?: string | null) {
     return this.getPaginatedList<MigrationNotificationResponse>(`${connectionId}/notifications${query(params)}`, token);
   }
   dispatchNotifications(connectionId: string, body: MigrationNotificationDispatchRequest = {}, token?: string | null) {
     return this.postObject<MigrationNotificationDispatchResponse>(`${connectionId}/notifications/dispatch`, body, token);
-  }
-  claimNotification(connectionId: string, body: MigrationNotificationClaimRequest = {}, token?: string | null) {
-    return this.postObject<MigrationNotificationClaimResponse>(`${connectionId}/notifications/claim`, body, token);
-  }
-  markNotificationSent(connectionId: string, notificationId: string, body: MigrationNotificationSentRequest, token?: string | null) {
-    return this.postObject<MigrationNotificationResponse>(`${connectionId}/notifications/${notificationId}/sent`, body, token);
-  }
-  markNotificationFailed(connectionId: string, notificationId: string, body: MigrationNotificationFailedRequest, token?: string | null) {
-    return this.postObject<MigrationNotificationResponse>(`${connectionId}/notifications/${notificationId}/failed`, body, token);
   }
   retryNotification(connectionId: string, notificationId: string, body: MigrationNotificationRetryRequest, token?: string | null) {
     return this.postObject<MigrationNotificationResponse>(`${connectionId}/notifications/${notificationId}/retry`, body, token);

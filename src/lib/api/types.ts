@@ -1218,27 +1218,7 @@ export interface MigrationNotificationDispatchResponse {
   dead_lettered_count: number;
   items: MigrationNotificationResponse[];
 }
-export interface MigrationNotificationClaimRequest {
-  channel?: string;
-  limit?: number;
-  lock_seconds?: number;
-}
-export interface MigrationNotificationClaimResponse {
-  dispatch_token: string;
-  items: MigrationNotificationResponse[];
-  claimed_count: number;
-  locked_until: string;
-}
-export interface MigrationNotificationSentRequest {
-  dispatch_token: string;
-  sent_at: string;
-}
-export interface MigrationNotificationFailedRequest {
-  dispatch_token: string;
-  error: string;
-  next_attempt_at?: string | null;
-  permanently_failed?: boolean;
-}
+
 export interface MigrationNotificationRetryRequest {
   idempotency_key: string;
   next_attempt_at: string;

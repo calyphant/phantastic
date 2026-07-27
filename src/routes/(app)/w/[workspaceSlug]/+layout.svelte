@@ -12,6 +12,7 @@
   import { setActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
   import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
   import { wasSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
+  import { workspaceEvents } from "$lib/stores/workspace-events.svelte";
 
   import type { LayoutData } from "./$types";
 
@@ -126,6 +127,10 @@
       ) {
         toast.info("Schema updated", `${message.entity_id ?? "Object"} changed`);
       }
+      // Fan out to any domain-specific subscribers (migrations, etc.) registered via
+      // subscribeWorkspaceEvent(). This is the ONE workspace WebSocket — other domains must
+      // never open a second connection, they subscribe here instead.
+      workspaceEvents.dispatch(message);
     });
 
     ws.addEventListener("close", (ev) => {
