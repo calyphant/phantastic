@@ -2,6 +2,8 @@
 
 Source of truth: `src/docs/api/migrations.md`; frontend API surface audited at `src/lib/api/engine/migrations.ts` and migration types in `src/lib/api/types.ts`.
 
+Implementation blueprint: `plan/migrations/migrations-implementation-blueprint.md` completes this route plan with error recovery, acceptance criteria, test coverage, cross-domain save-change payloads, and dependency-ordered tasks.
+
 ## API layer gap report
 
 ### Implemented browser-facing routes
