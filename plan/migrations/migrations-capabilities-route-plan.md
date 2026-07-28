@@ -24,6 +24,160 @@ The API layer documents this as worker-internal and keeps only admin-plane notif
 - Most list methods use the shared `MigrationPaginatedList<T>` response shape: `items`, `total`, `limit`, `offset`.
 - Route methods return `ApiResult<T>`, so UI use cases must branch on `ok` and classify migration-specific failures with `MigrationsApi.classifyFailure` when a migration capability has backend-declared blockers.
 
+## Feature belonging and surface map
+
+This section separates migration capabilities by where they should live in the product, which parts they need, and whether they are shared across domains, dependent on other migration capabilities, or independently buildable.
+
+### Surface taxonomy
+
+| Surface kind                  | Purpose                                                                                            | Ownership rule                                                                                     | Examples                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Page                          | Owns route-level data loading, URL state, permissions, empty/loading/error states, and deep links. | Use for durable workflows users return to, bookmark, or administer.                                | Timeline, approvals queue, series, governance, promotion, audit, diagnostics.                      |
+| Right slide-in panel          | Owns contextual inspection or guided work without leaving the current page.                        | Use for selected migration/series details, conflict analysis, apply blockers, and previews.        | Migration detail, conflict diff, approval status, promotion run status.                            |
+| Modal                         | Owns bounded transactional decisions that block background interaction.                            | Use for confirmations, creation forms, destructive changes, and short forms with one submit path.  | Create migration, apply confirmation, rollback confirmation, delete window, cancel approval.       |
+| Shared cross-domain component | Owns behavior reused by schema editor, tables, AI, backups, and migrations.                        | Keep domain-specific API calls outside; pass typed callbacks and backend-derived blocker state in. | Save schema change as migration, SQL validation summary, idempotent submit guard, blocker callout. |
+| Inline component              | Owns row/card-local status and actions.                                                            | Use for low-risk display and action entry points; delegate complex flows to panels/modals.         | Timeline row actions, conflict badges, approval badges, apply lock indicator.                      |
+| State/API module              | Owns typed API calls, request lifecycle, polling, cancellation, and shared state transitions.      | Every surface above depends on this; UI must not call `fetch` directly.                            | Migrations API, migration flow state, shared idempotency helper.                                   |
+
+### Real product route map
+
+| Product route or host                                                     | Belongs here                                   | Surface type                                                          | Primary parts                                                                                                                | Migration API dependencies                                                                                                                                           | Cross-domain dependencies                                                                 | Build independence                                                                      |
+| ------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/connections/[connId]/migrations`                                        | Connection migration timeline and row actions. | Page with inline components and right panel host.                     | Timeline list, status filters, branch filters, apply lock banner, conflict summary, row action menu.                         | `list`, `applyStatus`, `conflicts`, `get`, `export`.                                                                                                                 | Connection identity and role, table/schema links.                                         | Foundation; many other migration surfaces depend on it.                                 |
+| `/connections/[connId]/migrations/[migrationId]` or timeline side panel   | Migration inspection.                          | Right slide-in panel, optionally deep-linkable page.                  | SQL preview, metadata, status, risk, approvals, conflict tabs, export action.                                                | `get`, `export`, `approvalStatus`, `conflictDiff`, `explainConflicts`, `suggestRenameResolution`.                                                                    | SQL viewer, AI explanation renderer.                                                      | Depends on timeline/detail API only; can be built after foundation.                     |
+| Timeline action menu                                                      | Apply, rollback, export, delete entry points.  | Inline action component opening modals/panels.                        | Permission-gated buttons, disabled lock state, duplicate-submit guard.                                                       | `applyStatus`, `apply`, `rollback`, `delete`, `export`.                                                                                                              | Backup picker, governance policy, shared confirm modal.                                   | Depends on apply flow and role state.                                                   |
+| Global schema editor save flow                                            | Save schema/table/column change as migration.  | Shared cross-domain modal.                                            | Change summary, generated SQL, validation result, active series selector/readout, create/replace decision if backend allows. | `validate`, `create`, `listSeries`, `getSeriesTree`, optional `simulateSeries`.                                                                                      | Schema editor diff/apply_mode, tables domain, AI SQL generation, connection schema epoch. | Shared dependency; should be built as reusable component before schema-specific wiring. |
+| Table detail route                                                        | Table-scoped migration history.                | Embedded tab or right panel.                                          | Table migration list, status badges, open migration detail.                                                                  | `list` with `table_name`, `get`.                                                                                                                                     | Tables/schema route and selected table identity.                                          | Independent after timeline list contract exists.                                        |
+| `/connections/[connId]/migrations/new` or create modal                    | Manual migration authoring.                    | Modal for quick create; page for long-form authoring.                 | SQL editor, label/down SQL fields, validation, generated_by source, submit guard.                                            | `validate`, `create`, `listSeries`.                                                                                                                                  | AI SQL generation, schema diff import.                                                    | Independent, but uses shared validation and idempotent submit patterns.                 |
+| Migration detail conflict tab                                             | Conflict resolution.                           | Right slide-in panel section with nested modals for mutation choices. | Conflict diff, AI explanation, strategy selector, split grouping, rename suggestions.                                        | `conflicts`, `conflictDiff`, `explainConflicts`, `suggestRenameResolution`, `resolve`, `split`.                                                                      | AI availability/credits for explanation.                                                  | Depends on detail panel and conflict summary.                                           |
+| Apply blocker flow                                                        | Apply remediation.                             | Right slide-in panel plus modals for confirmation/backup/approval.    | Blocker callout, confirmation token form, backup selector, approval request launcher, apply-window hint.                     | `apply`, `applyAll`, `applyStatus`, `approvalStatus`, `createApprovalRequest`, `getGovernancePolicy`, `listApplyWindows`.                                            | Backups domain, governance settings, notifications.                                       | Depends on apply mutation and governance policy.                                        |
+| `/connections/[connId]/migrations/approvals`                              | Approval queue.                                | Page with right detail panel.                                         | Queue list, filters, reviewer actions, comments, status timeline.                                                            | `listConnectionApprovalRequests`, `approvalStatus`, `reviewApproval`, `cancelApproval`, `addApprovalComment`, `listApprovalComments`.                                | Team member identity, notification preferences.                                           | Independent after approval API state module exists.                                     |
+| Migration detail approval widget                                          | Single migration approval status.              | Inline card or right-panel tab.                                       | Required/received approvals, reviewer decisions, request/cancel/review buttons, comments.                                    | Approval status/request/review/cancel/comment routes.                                                                                                                | Teams/members for reviewers.                                                              | Depends on approval queue primitives; reusable in detail and apply blocker.             |
+| `/connections/[connId]/settings/migrations`                               | Migration governance settings.                 | Settings page.                                                        | Governance policy form, effective policy preview, version mismatch recovery.                                                 | `getGovernancePolicy`, `updateGovernancePolicy`.                                                                                                                     | Workspace roles, environment selector.                                                    | Independent admin/settings workstream.                                                  |
+| `/connections/[connId]/settings/migrations/apply-windows` or settings tab | Apply windows management.                      | Settings page section with create/edit/delete modals.                 | Window table, timezone preview, risk-level selectors, delete confirm.                                                        | `listApplyWindows`, `createApplyWindow`, `updateApplyWindow`, `deleteApplyWindow`.                                                                                   | Timezone utilities, governance policy.                                                    | Independent but referenced by apply blocker flow.                                       |
+| `/connections/[connId]/migrations/series`                                 | Branch/series management.                      | Page with tree/list and side panel.                                   | Branch tree, active marker, archive/restore controls, create/edit modal.                                                     | `listSeries`, `getSeriesTree`, `createSeries`, `getSeries`, `updateSeries`, `activateSeries`, `archiveSeries`, `restoreSeries`.                                      | Timeline filter state, schema editor active series.                                       | Foundation for branch-aware features.                                                   |
+| Series compare/rebase/merge flow                                          | Branch integration.                            | Right slide-in panel plus confirm modal.                              | Compare report, warnings, conflict status, rebase/merge form, squash label.                                                  | `compareSeries`, `rebaseSeries`, `mergeSeries`, `simulateSeries`.                                                                                                    | Conflict diff, SQL projection viewer.                                                     | Depends on series page.                                                                 |
+| `/connections/[connId]/migrations/audit`                                  | Governance audit trail.                        | Admin page.                                                           | Force-apply audit table, event table, retention edit modal, redacted payload viewer.                                         | `listForceAudits`, `updateForceAuditRetention`, `listEvents`, `updateEventRetention`.                                                                                | Admin role and compliance UI patterns.                                                    | Independent admin workstream.                                                           |
+| `/connections/[connId]/migrations/notifications`                          | Migration notification outbox admin.           | Admin page.                                                           | Outbox list, dispatch action, retry/dead-letter/cancel modals.                                                               | `listNotifications`, `dispatchNotifications`, `retryNotification`, `deadLetterNotification`, `cancelNotification`.                                                   | Platform notifications for end-user notifications.                                        | Independent; should not block end-user migration flows.                                 |
+| `/migrations/promotion` or `/connections/[connId]/migrations/promotion`   | Promotion between environments.                | Multi-step page with status side panel.                               | Environment selector, promotion run wizard, drift check, import/apply steps, bundle viewer.                                  | Environment routes, `createPromotionRun`, `runDriftCheck`, `getPromotionRun`, `importPromotionRun`, `applyPromotionRun`, `cancelPromotionRun`, `getPromotionBundle`. | Connections, backups, governance, schema epoch/checksum.                                  | Larger dependent workflow; build after series and apply primitives.                     |
+| `/connections/[connId]/migrations/diagnostics`                            | Migration diagnostics.                         | Admin page.                                                           | Diagnostic summary, warnings, check detail accordion.                                                                        | `diagnostics`.                                                                                                                                                       | Admin/system health patterns.                                                             | Independent.                                                                            |
+
+### Shared component inventory
+
+| Component/module                 | Surface kind                   | Consumed by                                                               | Responsibilities                                                                                             | Must not own                                                                  |
+| -------------------------------- | ------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `MigrationSaveChangeModal`       | Shared modal                   | Schema editor, table designer, AI generated SQL, manual migration create. | Show schema-change summary, SQL, validation, active series, create submit, duplicate-submit guard.           | It must not invent SQL, risk, confirmation, migration order, or schema epoch. |
+| `MigrationValidationPanel`       | Shared inline/panel component  | Authoring modal/page, schema save modal, AI SQL flows.                    | Render validating/success/error states for `validate`; discard stale validation.                             | It must not decide that apply will succeed.                                   |
+| `MigrationApplyBlockerPanel`     | Right slide-in panel           | Timeline, detail, promotion apply.                                        | Present blocker-specific remediation: approval, backup, confirmation, apply window, conflicts, predecessors. | It must not bypass backend blocker codes.                                     |
+| `MigrationApprovalWidget`        | Shared card/panel              | Detail panel, approval queue, apply blocker.                              | Show approval status, create/cancel/review/comment actions.                                                  | It must not decide approval requirements without backend status/policy.       |
+| `MigrationConflictPanel`         | Right slide-in panel           | Detail panel, timeline conflict action.                                   | Diff, explanation, rename suggestions, strategy-specific resolve forms.                                      | It must not expose strategies absent from backend `resolution_options`.       |
+| `MigrationSeriesSelector`        | Shared inline/select component | Create modal, schema save modal, series page, promotion wizard.           | Show active/current series and optionally allow branch selection where the route supports it.                | It must not move migrations between series client-side.                       |
+| `MigrationIdempotentSubmitGuard` | State utility                  | All mutation modals/panels.                                               | Generate and hold one idempotency key per user attempt; clear on success/cancel.                             | It must not reuse keys across separate user attempts.                         |
+| `MigrationOperationPoller`       | State utility                  | Timeline, apply blocker, promotion apply.                                 | Poll apply status with teardown on route/connection change.                                                  | It must not poll globally forever.                                            |
+| `MigrationSqlPreview`            | Shared viewer                  | Detail, export, conflict diff, promotion bundle.                          | Read-only SQL display, redaction markers, copy/download affordance.                                          | It must not execute SQL or mutate migration records.                          |
+| `MigrationRetentionModal`        | Shared modal                   | Audit force records, governance events.                                   | Reasoned retention hold/update flow.                                                                         | It must not silently change retention without reason.                         |
+
+### Dependency graph
+
+```text
+Connection/auth/role state
+  └─ Migrations API + typed errors + classifyFailure
+      ├─ Timeline foundation (list, applyStatus, conflicts)
+      │   ├─ Migration detail panel
+      │   │   ├─ Conflict panel (diff/explain/suggest/resolve/split)
+      │   │   ├─ Approval widget
+      │   │   └─ Export/download
+      │   ├─ Apply blocker flow (apply/rollback/apply-all + governance + backups + approvals)
+      │   └─ Table-scoped migration history
+      ├─ Shared schema-save modal (validate/create + series selector)
+      │   ├─ Schema editor save-change flow
+      │   ├─ Table designer save-change flow
+      │   └─ AI generated SQL registration flow
+      ├─ Series page
+      │   └─ Compare/rebase/merge/simulate flow
+      ├─ Governance settings
+      │   └─ Apply windows settings
+      ├─ Promotion page
+      │   ├─ Environments
+      │   ├─ Drift check
+      │   ├─ Import
+      │   └─ Apply promotion
+      └─ Admin-only pages
+          ├─ Audit trail
+          ├─ Notification outbox
+          └─ Diagnostics
+```
+
+### Independent versus dependent build units
+
+| Build unit                | Independent?                   | Depends on                                                                   | Blocks                                                         |
+| ------------------------- | ------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Timeline foundation       | No, it is the foundation.      | Connection/auth/role state and migrations API.                               | Detail, apply, conflict, table history, series filters.        |
+| Manual create modal/page  | Mostly.                        | Validation API and active series readout.                                    | Schema-save modal can reuse its primitives.                    |
+| Shared schema-save modal  | No.                            | Validation, create, series selector, schema/table/AI callers.                | Schema editor/table designer migration integration.            |
+| Detail side panel         | No.                            | Timeline selection or deep-linked migration ID.                              | Conflict and approval detail experiences.                      |
+| Conflict resolution panel | No.                            | Detail, conflicts, diff/explain/suggest APIs.                                | Apply unblocking for conflicted migrations.                    |
+| Apply blocker flow        | No.                            | Apply mutation, apply-status polling, governance policy, approvals, backups. | Safe apply/rollback/apply-all.                                 |
+| Approval queue page       | Yes, after approval API state. | Team identity for reviewer display.                                          | Nothing foundational; reused by blocker/detail.                |
+| Governance settings       | Yes.                           | Owner role and policy API.                                                   | Better blocker explanations and admin control.                 |
+| Apply windows settings    | Yes.                           | Admin role and window API.                                                   | Apply-window remediation.                                      |
+| Series page               | Mostly.                        | Timeline foundation for branch context.                                      | Branch-aware create, rebase/merge, promotion source selection. |
+| Promotion page            | No.                            | Series, environments, drift, apply primitives, governance/backup blockers.   | Deployment/promotion workflow.                                 |
+| Audit page                | Yes.                           | Admin role and audit/event APIs.                                             | Compliance visibility only.                                    |
+| Notification outbox page  | Yes.                           | Admin role and notification APIs.                                            | Delivery operations only.                                      |
+| Diagnostics page          | Yes.                           | Admin role and diagnostics API.                                              | Rollout/support only.                                          |
+
+### Recommended route hierarchy
+
+```text
+/connections/[connId]/migrations
+  - timeline page
+  - hosts right slide-in panel for selected migration
+  - hosts create/apply/rollback/delete modals
+
+/connections/[connId]/migrations/[migrationId]
+  - optional deep-link detail page using the same detail panel internals
+
+/connections/[connId]/migrations/approvals
+  - approval queue page
+  - hosts approval detail side panel
+
+/connections/[connId]/migrations/series
+  - branch/series tree and list
+  - hosts create/edit/activate/archive/restore modals
+  - hosts compare/rebase/merge side panel
+
+/connections/[connId]/migrations/audit
+  - force audits and event trail
+
+/connections/[connId]/migrations/notifications
+  - admin notification outbox only
+
+/connections/[connId]/migrations/diagnostics
+  - admin diagnostic report
+
+/connections/[connId]/settings/migrations
+  - governance policy settings
+  - apply windows settings or child tab/page
+
+/migrations/promotion
+  - cross-connection promotion hub
+  - can deep-link to source/target connection-specific runs
+```
+
+### Modal versus panel decision map
+
+| User job                        | Use modal when                                                                 | Use right panel when                                                  | Use page when                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Save schema change as migration | The user is confirming one generated change from another domain.               | The user needs to inspect detailed diff/SQL beside the schema editor. | The user is authoring or editing a long migration script.           |
+| Create manual migration         | Quick create from timeline.                                                    | N/A unless embedded in detail context.                                | Long-form SQL authoring needs deep link, autosave, or large editor. |
+| Apply migration                 | Final confirmation, force reason, backup choice, rollback/delete confirmation. | Backend returns blockers requiring explanation/remediation.           | Bulk apply-all review across many pending migrations.               |
+| Resolve conflict                | Strategy requires small confirmation.                                          | User must inspect diff, explanation, suggestions, or split groups.    | Connection-wide conflict triage queue is introduced later.          |
+| Review approval                 | Confirm approve/reject action.                                                 | Inspect migration, comments, and policy context.                      | Work through approval queue.                                        |
+| Manage governance               | Delete/reset confirmation.                                                     | Preview policy impact from blocker context.                           | Edit policy/apply windows.                                          |
+| Manage series                   | Create/rename/archive/restore confirmation.                                    | Compare, rebase, merge, simulate.                                     | Browse branch tree/list.                                            |
+| Promote migrations              | Confirm cancel/apply.                                                          | Inspect run status or bundle details.                                 | Multi-step promotion wizard.                                        |
+
 ## Route groups and use cases
 
 ### Timeline, discovery, and status
