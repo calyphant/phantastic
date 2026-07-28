@@ -178,6 +178,672 @@ Connection/auth/role state
 | Manage series                   | Create/rename/archive/restore confirmation.                                    | Compare, rebase, merge, simulate.                                     | Browse branch tree/list.                                            |
 | Promote migrations              | Confirm cancel/apply.                                                          | Inspect run status or bundle details.                                 | Multi-step promotion wizard.                                        |
 
+## Existing frontend route and file inventory
+
+Audit commands used for this inventory:
+
+```bash
+find src/routes -maxdepth 5 -type f | sort
+find 'src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]' -type f | sort
+find src/lib -maxdepth 4 -type f \( -path '*state*' -o -path '*states*' -o -path '*store*' -o -path '*stores*' \) | sort
+rg -n "migrations|Migration|migration" src/routes src/lib/components src/lib/states src/lib/stores
+```
+
+### Route parameter reality
+
+| Scope             | Actual route param names              | Source of context                                                                                                                                  | Implementation rule                                                                                                                  |
+| ----------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Workspace routes  | `[workspaceSlug]`                     | `src/routes/(app)/w/[workspaceSlug]/+layout.server.ts` loads `workspace` and `user`.                                                               | New migration routes must live under `/w/[workspaceSlug]` when workspace-scoped.                                                     |
+| Connection routes | `[connectionId]`, not `[connId]`      | `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.server.ts` loads `connection`, `connectionId`, `workspaceSlug`, and `user`. | File paths must use `[connectionId]`; user-facing docs can say `connId` only as shorthand.                                           |
+| Table routes      | `[tableName]` under connection routes | Table schema routes already inherit connection layout data.                                                                                        | Table migration history and save-as-migration entry points must reuse `[connectionId]` and `[tableName]`.                            |
+| Admin routes      | no workspace slug                     | `src/routes/admin/+layout.server.ts` and admin layout own platform-admin auth.                                                                     | Migration domain admin pages that are workspace/connection-specific should not go here unless they are platform-wide operator tools. |
+
+### Existing route files that migration work can build on
+
+| Existing file/route                                                                                             | Current role                                                                                                  | Migration-domain use                                                                                          |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `src/routes/(app)/+layout.server.ts`                                                                            | Requires signed-in user and returns `user`.                                                                   | Base auth gate for all app migration pages.                                                                   |
+| `src/routes/(app)/w/[workspaceSlug]/+layout.server.ts`                                                          | Resolves workspace by slug and returns `workspace` plus `user`.                                               | Workspace role and slug context for migration pages.                                                          |
+| `src/routes/(app)/w/[workspaceSlug]/+layout.svelte`                                                             | Owns workspace shell and the single workspace WebSocket fan-out through `workspaceEvents`.                    | Migration realtime listeners must subscribe through `workspaceEvents`; do not open a second workspace socket. |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.server.ts`                               | Loads connection details and exposes `connection`, `connectionId`, `workspaceSlug`, `user`.                   | Parent layout for all connection-scoped migration pages.                                                      |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.svelte`                                  | Owns connection shell, read-only banner, privilege warnings, baseline polling, heartbeat, and connection nav. | Host-level migration gating must respect read-only and baseline-required states from this layout.             |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+page.svelte`                                    | Connection overview and connection actions.                                                                   | Can link to migration timeline/settings but should not host migration panels.                                 |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/+page.svelte`                             | Schema editor.                                                                                                | Primary caller for shared save-schema-change-as-migration flow.                                               |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/history-diff/+page.svelte`                | Existing migration-history-adjacent diff page; loads applied migrations through `api.engine.migrations.list`. | Reuse migration list state/types; replace local ad hoc migration loading when domain state exists.            |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/settings/+page.svelte` | Table settings mutations with inline save-as-migration behavior.                                              | Replace inline label/save handling with shared `MigrationSaveChangeModal` or shared save component.           |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/overview/+page.svelte` | Shows pending migrations touching a table.                                                                    | Link to table-scoped migration history and migration detail panel.                                            |
+| `src/routes/(app)/notifications/+page.svelte`                                                                   | End-user notification inbox with migration category mapping.                                                  | Keep user-facing migration notifications here, not in migration notification outbox admin.                    |
+| `src/routes/admin/monitoring/diagnostics/+page.svelte`                                                          | Platform diagnostics.                                                                                         | Do not use for connection-scoped migration diagnostics; create connection-scoped diagnostics route instead.   |
+
+### Existing state and component files that migration work must align with
+
+| Existing file                                      | Current responsibility                                                                                           | Migration implementation impact                                                                                         |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/stores/schema-mutation.svelte.ts`         | Existing preview/apply/save-as-migration helper for schema mutations.                                            | Either evolve into shared schema-save migration state or wrap it; do not create conflicting save-as-migration behavior. |
+| `src/lib/stores/schema-epoch.svelte.ts`            | Tracks schema epoch changes from websocket payloads.                                                             | Apply/rollback/promotion apply success must feed/refetch schema epoch through this existing pattern.                    |
+| `src/lib/stores/workspace-events.svelte.ts`        | Domain event fan-out from the single workspace WebSocket.                                                        | Migration state modules must subscribe here for migration/schema events and tear down subscriptions.                    |
+| `src/lib/components/SchemaChangeStatePanel.svelte` | Renders schema-change and migration metadata from schema mutation responses.                                     | Reuse or compose inside save-as-migration and apply blocker experiences.                                                |
+| `src/lib/components/PendingChangeBanners.svelte`   | Links pending schema changes to `/w/{workspaceSlug}/connections/{connectionId}/migrations` and migration detail. | These links currently point to routes that do not exist and must become real migration routes.                          |
+| `src/lib/components/schema/AddColumnDrawer.svelte` | Has an `onSaveMigration` callback and local migration label input.                                               | Replace local save-as-migration affordance with shared modal/contract.                                                  |
+
+### Migration routes to create
+
+All paths use actual SvelteKit params: `[workspaceSlug]` and `[connectionId]`.
+
+| Needed route file                                                                                     | Product route                                                            | Hosts                                                                                      | Depends on                                                                   |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/+page.svelte`               | `/w/[workspaceSlug]/connections/[connectionId]/migrations`               | Timeline page, create/apply/rollback/delete modals, migration detail side panel.           | `migrationTimelineState`, `migrationDetailState`, `migrationApplyFlowState`. |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/[migrationId]/+page.svelte` | `/w/[workspaceSlug]/connections/[connectionId]/migrations/[migrationId]` | Deep-link migration detail using same detail panel internals.                              | `migrationDetailState`, conflict/approval widgets.                           |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/approvals/+page.svelte`     | `/w/[workspaceSlug]/connections/[connectionId]/migrations/approvals`     | Approval queue and approval detail panel.                                                  | `migrationApprovalState`.                                                    |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/series/+page.svelte`        | `/w/[workspaceSlug]/connections/[connectionId]/migrations/series`        | Series tree/list, create/edit/activate/archive/restore modals, compare/rebase/merge panel. | `migrationSeriesState`, `migrationTimelineState`.                            |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/audit/+page.svelte`         | `/w/[workspaceSlug]/connections/[connectionId]/migrations/audit`         | Force audits, event trail, retention modal.                                                | `migrationAuditState`.                                                       |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/notifications/+page.svelte` | `/w/[workspaceSlug]/connections/[connectionId]/migrations/notifications` | Admin notification outbox only.                                                            | `migrationNotificationOutboxState`.                                          |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/diagnostics/+page.svelte`   | `/w/[workspaceSlug]/connections/[connectionId]/migrations/diagnostics`   | Connection-scoped migration diagnostics.                                                   | `migrationDiagnosticsState`.                                                 |
+| `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/settings/migrations/+page.svelte`      | `/w/[workspaceSlug]/connections/[connectionId]/settings/migrations`      | Governance policy and apply-window settings.                                               | `migrationGovernanceState`, `migrationApplyWindowState`.                     |
+| `src/routes/(app)/w/[workspaceSlug]/migrations/promotion/+page.svelte`                                | `/w/[workspaceSlug]/migrations/promotion`                                | Workspace-level cross-connection promotion hub.                                            | `migrationPromotionState`, connections list, governance/backups.             |
+
+### Existing routes that should host migration panels/modals
+
+| Existing host file                                | Migration surface to mount                                                         | Required behavior                                                                                               |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `schema/+page.svelte`                             | `MigrationSaveChangeModal`, `MigrationValidationPanel`, `MigrationSeriesSelector`. | Schema editor passes backend-authored SQL/change metadata to the modal; modal returns created migration result. |
+| `tables/[tableName]/schema/settings/+page.svelte` | `MigrationSaveChangeModal` for rename/comment/drop flows.                          | Remove duplicated inline migration label/save logic once shared modal exists.                                   |
+| `tables/[tableName]/schema/overview/+page.svelte` | Table-scoped migration history link or embedded tab.                               | Use `list({ table_name })`; open migration detail route/panel.                                                  |
+| `schema/history-diff/+page.svelte`                | Migration selector powered by `migrationTimelineState`.                            | Replace local list loading with shared timeline list filtered to applied migrations.                            |
+| `connections/[connectionId]/+layout.svelte`       | Migration nav active/gated state.                                                  | Keep migrations baseline-gated and write-restricted; migration child pages inherit banners.                     |
+| `notifications/+page.svelte`                      | End-user migration notification category.                                          | Do not mix with admin notification outbox routes.                                                               |
+
+## Exact state module contracts
+
+State modules should be created under `src/lib/stores/migrations/` as Svelte 5 rune modules. Each module exports a factory so route instances are scoped by workspace/connection and can be disposed on route destroy. All API calls return or normalize `ApiResult<T>`, expose visible failure state, and rethrow or return failure details where a caller must show route-specific remediation.
+
+### Shared state conventions
+
+```ts
+export interface MigrationStateContext {
+  workspaceSlug: string;
+  connectionId: string;
+  getToken: () => string | null;
+}
+
+export interface MigrationAsyncState {
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  lastUpdatedAt: number | null;
+}
+
+export interface DisposableMigrationState {
+  dispose: () => void;
+}
+```
+
+Rules:
+
+- Every state module receives `connectionId`; none reads route params directly.
+- Every load action accepts an optional `AbortSignal` or creates an internal `AbortController` that is aborted on `dispose()` and superseding loads.
+- Every poller/timer/subscription is stopped in `dispose()`.
+- Every mutation has a `pendingAction` or per-ID pending map to block duplicate submits.
+- Every state module has a `resetForConnection(nextConnectionId)` or is recreated when the route param changes.
+- Every state module exposes backend blocker/failure detail, not only a string toast message.
+
+### `migrationTimelineState`
+
+Purpose: connection timeline foundation used by `/migrations`, table-scoped history, selectors, and history-diff.
+
+Fields:
+
+```ts
+items: MigrationResponse[];
+filters: ListMigrationsParams;
+loading: boolean;
+refreshing: boolean;
+error: ApiFailure | null;
+emptyReason: "none" | "no_migrations" | "filtered_empty" | "table_empty";
+applyStatus: MigrationApplyStatusResponse | null;
+conflicts: MigrationConflictsResponse | null;
+selectedMigrationId: string | null;
+lastUpdatedAt: number | null;
+```
+
+Actions:
+
+```ts
+load(params?: ListMigrationsParams): Promise<void>;
+refresh(): Promise<void>;
+setFilters(params: ListMigrationsParams): Promise<void>;
+selectMigration(id: string | null): void;
+loadApplyStatus(): Promise<void>;
+startApplyStatusPolling(intervalMs?: number): void;
+stopApplyStatusPolling(): void;
+loadConflicts(): Promise<void>;
+removeLocalMigration(id: string): void;
+replaceLocalMigration(migration: MigrationResponse): void;
+dispose(): void;
+```
+
+Loading/error behavior:
+
+- `loading` is true only for initial load.
+- `refreshing` is true for background refetch after mutations.
+- `emptyReason` distinguishes no migrations from filters that hide migrations.
+- `applyStatus.applying === true` disables apply/rollback actions.
+
+Cancellation/teardown:
+
+- Abort any in-flight `list`, `conflicts`, or `applyStatus` request on `dispose()` or connection change.
+- Stop apply-status polling when the route is destroyed, tab hidden for prolonged periods, or `applying` is false after a confirmation refresh.
+
+### `migrationDetailState`
+
+Purpose: selected migration details, export, conflict detail, AI explanation, and rename suggestions.
+
+Fields:
+
+```ts
+migration: MigrationResponse | null;
+loading: boolean;
+error: ApiFailure | null;
+exporting: boolean;
+exportError: ApiFailure | null;
+conflictDiff: MigrationConflictDiffResponse | null;
+conflictDiffLoading: boolean;
+conflictDiffError: ApiFailure | null;
+explanation: MigrationExplainConflictsResponse | null;
+explanationLoading: boolean;
+renameSuggestions: MigrationSuggestRenameResolutionResponse | null;
+renameLoading: boolean;
+selectedTab: "overview" | "sql" | "conflicts" | "approvals" | "events";
+```
+
+Actions:
+
+```ts
+load(migrationId: string): Promise<void>;
+refresh(): Promise<void>;
+exportMigration(): Promise<ExportMigrationResponse>;
+loadConflictDiff(params?: { schema_name?: string }): Promise<void>;
+explainConflicts(body?: MigrationExplainConflictsRequest): Promise<void>;
+loadRenameSuggestions(): Promise<void>;
+setTab(tab: MigrationDetailTab): void;
+clear(): void;
+dispose(): void;
+```
+
+Loading/error behavior:
+
+- Missing migration shows a not-found state with a link back to timeline.
+- Conflict diff partial projection must be visible, not collapsed into a generic error.
+- AI explanation errors do not block deterministic conflict diff.
+
+Cancellation/teardown:
+
+- Changing `migrationId` aborts prior detail/diff/explanation/suggestion loads.
+
+### `migrationApplyFlowState`
+
+Purpose: single apply, apply-all, rollback, delete, confirmation, backup, force-apply, and blocker remediation.
+
+Fields:
+
+```ts
+pendingAction: null | "apply" | "apply_all" | "rollback" | "delete";
+activeMigrationId: string | null;
+idempotencyKey: string | null;
+blocker: ApiFailure | null;
+confirmationRequired: boolean;
+confirmToken: string | null;
+backupId: string | null;
+forceApply: boolean;
+forceReason: string;
+lastResult: MigrationResponse | MigrationResponse[] | null;
+```
+
+Actions:
+
+```ts
+beginAttempt(action: MigrationApplyAction, migrationId?: string): void;
+setConfirmation(token: string | null): void;
+setBackup(id: string | null): void;
+setForceApply(value: boolean, reason?: string): void;
+apply(migrationId: string): Promise<MigrationResponse>;
+applyAll(): Promise<MigrationResponse[]>;
+rollback(migrationId: string): Promise<MigrationResponse>;
+deleteMigration(migrationId: string): Promise<void>;
+resetAttempt(): void;
+dispose(): void;
+```
+
+Loading/error behavior:
+
+- Duplicate submit is blocked while `pendingAction` is non-null.
+- The same `idempotencyKey` is reused for retries of one user attempt and cleared on success/cancel.
+- `blocker` stores backend failure details for `MigrationApplyBlockerPanel`.
+
+Cancellation/teardown:
+
+- Mutations are not silently aborted after submission unless the browser aborts navigation; UI must show unknown outcome and refresh timeline on return.
+
+### `migrationApprovalState`
+
+Purpose: approval queue, single migration approval widget, comments, review/cancel/request flows.
+
+Fields:
+
+```ts
+queue: MigrationApprovalRequestResponse[];
+queuePagination: Omit<MigrationPaginatedList<MigrationApprovalRequestResponse>, "items"> | null;
+statusByMigrationId: Record<string, MigrationApprovalStatusResponse>;
+commentsByMigrationId: Record<string, MigrationApprovalCommentResponse[]>;
+loadingQueue: boolean;
+loadingStatus: Record<string, boolean>;
+loadingComments: Record<string, boolean>;
+pendingAction: null | "request" | "review" | "cancel" | "comment";
+error: ApiFailure | null;
+idempotencyKey: string | null;
+```
+
+Actions:
+
+```ts
+loadQueue(params?: Record<string, unknown>): Promise<void>;
+loadStatus(migrationId: string): Promise<void>;
+startStatusPolling(migrationId: string, intervalMs?: number): void;
+stopStatusPolling(migrationId?: string): void;
+createRequest(migrationId: string, body: Omit<MigrationApprovalRequest, "idempotency_key">): Promise<MigrationApprovalRequestResponse>;
+review(migrationId: string, body: Omit<MigrationApprovalReviewRequest, "idempotency_key">): Promise<MigrationApprovalStatusResponse>;
+cancel(migrationId: string, body: Omit<MigrationApprovalCancelRequest, "idempotency_key">): Promise<MigrationApprovalStatusResponse>;
+addComment(migrationId: string, comment: string): Promise<MigrationApprovalCommentResponse>;
+loadComments(migrationId: string, params?: Record<string, unknown>): Promise<void>;
+dispose(): void;
+```
+
+Loading/error behavior:
+
+- Pending approval status can poll lightly; final statuses stop polling.
+- Rejection requires comment when backend rejects missing comment.
+- Self-approval and duplicate-review blockers surface inline in reviewer controls.
+
+### `migrationSeriesState`
+
+Purpose: branch list/tree and branch operations.
+
+Fields:
+
+```ts
+items: MigrationSeriesResponse[];
+tree: MigrationSeriesTreeResponse | null;
+activeSeriesId: string | null;
+selectedSeriesId: string | null;
+comparison: MigrationSeriesCompareResponse | null;
+simulation: MigrationSeriesSimulationResponse | null;
+loading: boolean;
+operationPending: null | "create" | "update" | "activate" | "archive" | "restore" | "compare" | "rebase" | "merge" | "simulate";
+error: ApiFailure | null;
+idempotencyKey: string | null;
+```
+
+Actions:
+
+```ts
+load(params?: ListMigrationSeriesParams): Promise<void>;
+loadTree(params?: ListMigrationSeriesParams): Promise<void>;
+select(seriesId: string | null): void;
+create(body: Omit<MigrationSeriesRequest, "idempotency_key">): Promise<MigrationSeriesResponse>;
+update(seriesId: string, body: Omit<MigrationSeriesPatchRequest, "idempotency_key">): Promise<MigrationSeriesResponse>;
+activate(seriesId: string): Promise<MigrationSeriesActivateResponse>;
+archive(seriesId: string): Promise<MigrationSeriesResponse>;
+restore(seriesId: string): Promise<MigrationSeriesResponse>;
+compare(sourceSeriesId: string, targetSeriesId: string): Promise<MigrationSeriesCompareResponse>;
+rebase(sourceSeriesId: string, body: Omit<MigrationSeriesOperationRequest, "idempotency_key">): Promise<MigrationSeriesOperationResponse>;
+merge(sourceSeriesId: string, body: Omit<MigrationSeriesMergeRequest, "idempotency_key">): Promise<MigrationSeriesOperationResponse>;
+simulate(seriesId: string, body?: MigrationSimulationRequest): Promise<MigrationSeriesSimulationResponse>;
+dispose(): void;
+```
+
+Loading/error behavior:
+
+- Active series changes must refresh timeline filters and schema-save series selector.
+- Series operation lock contention blocks rebase/merge controls and prompts retry after refresh.
+
+### `migrationPromotionState`
+
+Purpose: environment management and promotion run lifecycle.
+
+Fields:
+
+```ts
+environments: MigrationEnvironmentResponse[];
+selectedEnvironmentId: string | null;
+runsById: Record<string, MigrationPromotionRunResponse>;
+activeRunId: string | null;
+bundle: MigrationPromotionBundleResponse | null;
+loading: boolean;
+pendingAction: null | "create_environment" | "update_environment" | "create_run" | "drift_check" | "import" | "apply" | "cancel" | "bundle";
+error: ApiFailure | null;
+idempotencyKey: string | null;
+```
+
+Actions:
+
+```ts
+loadEnvironments(): Promise<void>;
+createEnvironment(body: MigrationEnvironmentRequest): Promise<MigrationEnvironmentResponse>;
+updateEnvironment(environmentId: string, body: MigrationEnvironmentPatchRequest): Promise<MigrationEnvironmentResponse>;
+createRun(sourceConnectionId: string, seriesId: string, body: MigrationPromotionRunRequest): Promise<MigrationPromotionRunResponse>;
+loadRun(promotionRunId: string): Promise<void>;
+runDriftCheck(promotionRunId: string, body?: MigrationPromotionDriftCheckRequest): Promise<MigrationPromotionRunResponse>;
+importRun(promotionRunId: string, body?: MigrationPromotionImportRequest): Promise<MigrationPromotionRunResponse>;
+applyRun(promotionRunId: string, body?: Omit<MigrationPromotionApplyRequest, "idempotency_key">): Promise<MigrationPromotionRunResponse>;
+cancelRun(promotionRunId: string): Promise<MigrationPromotionRunResponse>;
+loadBundle(promotionRunId: string): Promise<MigrationPromotionBundleResponse>;
+dispose(): void;
+```
+
+Loading/error behavior:
+
+- Import/apply are disabled when drift is stale, bundle invalid, or target epoch/checksum blockers are present.
+- Promotion apply reuses `migrationApplyFlowState` blocker UI patterns for backup/confirmation/force fields.
+
+## Component prop and event contracts
+
+These are implementation contracts, not final styling specs. Components must remain backend-authoritative: they receive generated SQL/change metadata from caller/backend flows and call typed callbacks; they do not invent SQL, risk, conflict, confirmation, migration identity, series order, schema epoch, or approval requirements.
+
+### `MigrationSaveChangeModal`
+
+Purpose: shared cross-domain modal for schema editor, table designer, AI SQL, and manual migration-create flows that save a backend-authored change as a migration.
+
+Required props:
+
+```ts
+interface MigrationSaveChangeModalProps {
+  open: boolean;
+  workspaceSlug: string;
+  connectionId: string;
+  source: "schema_editor" | "table_designer" | "table_settings" | "ai_sql" | "manual";
+  title: string;
+  changeSummary: string;
+  generatedSql: string;
+  generatedDownSql?: string | null;
+  suggestedLabel?: string | null;
+  affectedObjects: MigrationAffectedObject[];
+  schemaEpoch?: number | null;
+  schemaChecksum?: string | null;
+  defaultSeriesId?: string | null;
+  allowSeriesSelection: boolean;
+  readOnly: boolean;
+  blockers: MigrationSaveBlocker[];
+  validateOnOpen?: boolean;
+  validate: (sql: string, signal: AbortSignal) => Promise<ApiResult<ValidateMigrationResponse>>;
+  createMigration: (
+    request: CreateMigrationRequest,
+    signal: AbortSignal
+  ) => Promise<ApiResult<MigrationResponse>>;
+}
+```
+
+Emitted events/callbacks:
+
+```ts
+interface MigrationSaveChangeModalEvents {
+  onClose: () => void;
+  onCreated: (result: MigrationSaveChangeResult) => void;
+  onValidationChanged?: (result: ValidateMigrationResponse | null) => void;
+  onError?: (failure: ApiFailure) => void;
+}
+
+interface MigrationSaveChangeResult {
+  migration: MigrationResponse;
+  source: MigrationSaveChangeModalProps["source"];
+  schemaEpoch: number | null;
+  schemaChecksum: string | null;
+}
+```
+
+Ownership rules:
+
+- Caller owns `generatedSql`, `generatedDownSql`, `affectedObjects`, `schemaEpoch`, and `schemaChecksum` because those come from backend/domain-specific schema-change flows.
+- Modal owns editable `label`, optional `down_sql` override if enabled later, selected `series_id` only if the backend route supports it, validation state, submit state, and visible errors.
+- Modal submits `CreateMigrationRequest` using the documented migration API shape; if the create route does not accept `series_id`, the modal displays active series as read-only and does not send `series_id`.
+- Modal never computes risk, confirmation, approval, migration order, conflict state, schema epoch, or SQL from UI-only data.
+
+Validation lifecycle:
+
+1. On open, abort any previous validation from the last open instance.
+2. If `validateOnOpen` is true, validate `generatedSql` immediately.
+3. When SQL changes through an allowed edit path, debounce validation and abort stale validation.
+4. Disable submit while latest validation is pending.
+5. If validation fails, keep the modal open with field-level SQL error.
+6. On successful create, emit `onCreated`, close or let caller close, and request timeline/schema refresh.
+
+Visible states:
+
+- Loading series/validation.
+- Validation success.
+- Validation error.
+- Read-only/blocked by connection privileges.
+- Backend create error.
+- Duplicate submit disabled.
+- Created success with migration version/id.
+
+### `MigrationValidationPanel`
+
+Props:
+
+```ts
+interface MigrationValidationPanelProps {
+  sql: string;
+  connectionId: string;
+  autoValidate: boolean;
+  debounceMs?: number;
+  validate: (sql: string, signal: AbortSignal) => Promise<ApiResult<ValidateMigrationResponse>>;
+}
+```
+
+Events:
+
+```ts
+onResult: (result: ValidateMigrationResponse) => void;
+onError: (failure: ApiFailure) => void;
+onPendingChange?: (pending: boolean) => void;
+```
+
+Contract:
+
+- Aborts stale validation when SQL changes.
+- Renders pending, valid, invalid, and network/API error states.
+- Does not promise apply success; it only reports syntax validation response.
+
+### `MigrationApplyBlockerPanel`
+
+Props:
+
+```ts
+interface MigrationApplyBlockerPanelProps {
+  open: boolean;
+  connectionId: string;
+  migrationId?: string | null;
+  blocker: ApiFailure;
+  applyStatus: MigrationApplyStatusResponse | null;
+  governancePolicy: MigrationGovernancePolicyGetResponse | null;
+  approvalStatus?: MigrationApprovalStatusResponse | null;
+  backupRequired: boolean;
+  forceApplyAllowed: boolean;
+}
+```
+
+Events:
+
+```ts
+onClose: () => void;
+onRequestApproval: () => void;
+onSelectBackup: (backupId: string) => void;
+onConfirm: (confirmToken: string) => void;
+onForceApply: (reason: string) => void;
+onOpenConflict: (migrationId: string) => void;
+onRefresh: () => void;
+```
+
+Contract:
+
+- Maps backend blocker codes to specific remediation UI.
+- Never hides an unknown blocker behind a successful state.
+- Does not retry apply automatically except through explicit user action.
+
+### `MigrationApprovalWidget`
+
+Props:
+
+```ts
+interface MigrationApprovalWidgetProps {
+  connectionId: string;
+  migrationId: string;
+  status: MigrationApprovalStatusResponse | null;
+  comments: MigrationApprovalCommentResponse[];
+  currentUserId: string;
+  canReview: boolean;
+  canRequest: boolean;
+  loading: boolean;
+  pendingAction: boolean;
+}
+```
+
+Events:
+
+```ts
+onRequest: (body: Omit<MigrationApprovalRequest, "idempotency_key">) => void;
+onReview: (body: Omit<MigrationApprovalReviewRequest, "idempotency_key">) => void;
+onCancel: (body: Omit<MigrationApprovalCancelRequest, "idempotency_key">) => void;
+onComment: (comment: string) => void;
+onRefresh: () => void;
+```
+
+Contract:
+
+- Shows pending/approved/rejected/cancelled/expired/not-required/missing states.
+- Disables duplicate review/request/cancel/comment submits.
+- Displays self-approval, duplicate-review, reviewer-required, and rejection-comment blockers inline.
+
+### `MigrationConflictPanel`
+
+Props:
+
+```ts
+interface MigrationConflictPanelProps {
+  connectionId: string;
+  migrationId: string;
+  conflictSummary: MigrationConflictsResponse | null;
+  diff: MigrationConflictDiffResponse | null;
+  explanation: MigrationExplainConflictsResponse | null;
+  renameSuggestions: MigrationSuggestRenameResolutionResponse | null;
+  allowedStrategies: MigrationConflictStrategy[];
+  loading: boolean;
+}
+```
+
+Events:
+
+```ts
+onLoadDiff: (params?: { schema_name?: string }) => void;
+onExplain: (body?: MigrationExplainConflictsRequest) => void;
+onSuggestRename: () => void;
+onResolve: (body: ResolveMigrationRequest) => void;
+onSplit: (body: MigrationSplitRequest) => void;
+onClose: () => void;
+```
+
+Contract:
+
+- Only renders strategies present in `allowedStrategies`.
+- Shows projection confidence, unsupported SQL fragments, and warnings from diff/simulation responses.
+- Split UI submits statement indexes from backend/client parser output; it does not reorder backend migration order.
+
+### `MigrationSeriesSelector`
+
+Props:
+
+```ts
+interface MigrationSeriesSelectorProps {
+  connectionId: string;
+  series: MigrationSeriesResponse[];
+  activeSeriesId: string | null;
+  selectedSeriesId: string | null;
+  allowSelection: boolean;
+  includeArchived: boolean;
+  loading: boolean;
+  disabledReason?: string | null;
+}
+```
+
+Events:
+
+```ts
+onSelect: (seriesId: string | null) => void;
+onCreateSeries?: () => void;
+onRefresh: () => void;
+```
+
+Contract:
+
+- If migration create API does not accept `series_id`, render active series as read-only context.
+- Never moves migrations between series; rebase/merge flows own branch movement.
+
+### `MigrationDetailPanel`
+
+Props:
+
+```ts
+interface MigrationDetailPanelProps {
+  open: boolean;
+  workspaceSlug: string;
+  connectionId: string;
+  migrationId: string | null;
+  migration: MigrationResponse | null;
+  loading: boolean;
+  error: ApiFailure | null;
+  readOnly: boolean;
+}
+```
+
+Events:
+
+```ts
+onClose: () => void;
+onRefresh: () => void;
+onApply: (migrationId: string) => void;
+onRollback: (migrationId: string) => void;
+onDelete: (migrationId: string) => void;
+onExport: (migrationId: string) => void;
+onOpenApproval: (migrationId: string) => void;
+onOpenConflict: (migrationId: string) => void;
+```
+
+Contract:
+
+- Hosts overview, SQL, conflicts, approvals, and event metadata tabs.
+- All destructive actions route through modals or apply blocker flow.
+
+### `MigrationIdempotentSubmitGuard`
+
+API contract:
+
+```ts
+interface MigrationIdempotentSubmitGuard {
+  currentKey: string | null;
+  beginAttempt(): string;
+  reuseCurrentAttempt(): string;
+  completeAttempt(): void;
+  cancelAttempt(): void;
+}
+```
+
+Contract:
+
+- One key per user attempt.
+- Reuse for retry of the same failed/backend-uncertain attempt.
+- Clear on success or user cancel.
+- Do not persist across browser sessions unless a specific recovery flow is implemented.
+
 ## Route groups and use cases
 
 ### Timeline, discovery, and status
