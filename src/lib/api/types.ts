@@ -1561,6 +1561,7 @@ export interface MigrationSplitDetail {
 
 export type MigrationFailureType =
   | "validation"
+  | "token_expired"
   | "insufficient_role"
   | "insufficient_privileges"
   | "connection_not_found"
