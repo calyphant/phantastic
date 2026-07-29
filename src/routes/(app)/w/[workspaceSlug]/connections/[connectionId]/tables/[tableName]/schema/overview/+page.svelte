@@ -2,6 +2,8 @@
 <script lang="ts">
   import { getContext } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import { createMigrationTimelineState } from "$lib/stores/migrations/timeline.svelte";
+  import MigrationBadges from "$lib/components/migrations/MigrationBadges.svelte";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaTableSummary, SchemaPendingMigrationSummary } from "$lib/api";
@@ -32,6 +34,19 @@
     }
   }
 
+  const migrationContext = {
+    workspaceSlug: ctx.slug,
+    connectionId: ctx.connId,
+    api: api.engine.migrations,
+    getToken: () => readAccessToken(),
+  };
+  const migrationTimeline = createMigrationTimelineState(migrationContext);
+
+  async function loadTableMigrations() {
+    if (!ctx.connId || !ctx.tableName) return;
+    await migrationTimeline.load({ table_name: ctx.tableName, limit: 25 });
+  }
+
   async function loadPending() {
     if (!ctx.connId || !ctx.tableName) return;
     pendingLoading = true;
@@ -56,6 +71,7 @@
       void ctx.schemaName;
       loadSummary();
       loadPending();
+      loadTableMigrations();
     }
   });
 
@@ -144,12 +160,54 @@
       </div>
     </div>
 
+    <div class="table-migrations">
+      <div class="table-migrations__head">
+        <div>
+          <span class="pending-list__title">Migration history for this table</span>
+          <p>Backend-authoritative migrations filtered by <code>{ctx.tableName}</code>.</p>
+        </div>
+        <a
+          class="btn btn--ghost btn--sm"
+          href="/w/{ctx.slug}/connections/{ctx.connId}/migrations?table_name={encodeURIComponent(
+            ctx.tableName
+          )}">Open timeline</a
+        >
+      </div>
+      {#if migrationTimeline.list.status === "loading"}
+        <p class="activity-copy">Loading table migrations…</p>
+      {:else if migrationTimeline.list.status === "error"}
+        <p class="activity-copy activity-copy--error" role="alert">
+          {migrationTimeline.list.error?.recovery.message}
+        </p>
+      {:else if migrationTimeline.list.status === "empty"}
+        <p class="activity-copy">No migrations touch this table yet.</p>
+      {:else}
+        <div class="table-migration-list">
+          {#each migrationTimeline.list.data ?? [] as migration (migration.id)}
+            <a
+              class="table-migration-row"
+              href="/w/{ctx.slug}/connections/{ctx.connId}/migrations/{migration.id}"
+            >
+              <span><strong>{migration.version}</strong>{migration.label}</span>
+              <MigrationBadges
+                kind="status"
+                label="Status"
+                value={migration.derived_status ?? migration.status}
+              />
+            </a>
+          {/each}
+        </div>
+      {/if}
+    </div>
+
     {#if pending.length}
       <div class="pending-list">
         <span class="pending-list__title">Pending changes</span>
         {#each pending as change (change.migration_id)}
           <div class="pending-row">
-            <span class="pending-row__label">{change.label ?? change.version ?? change.migration_id}</span>
+            <span class="pending-row__label"
+              >{change.label ?? change.version ?? change.migration_id}</span
+            >
             {#if change.status}<span class="entity-tag">{change.status}</span>{/if}
             {#if change.object_type}<span class="pending-row__meta"
                 >{change.object_type}{change.object_name ? ` · ${change.object_name}` : ""}</span
@@ -271,6 +329,50 @@
 
   .mono {
     font-family: var(--font-mono);
+  }
+
+  .table-migrations {
+    margin: 1rem 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+
+  .table-migrations__head,
+  .table-migration-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .table-migrations__head p {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+
+  .table-migration-list {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .table-migration-row {
+    color: inherit;
+    text-decoration: none;
+    padding: 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .table-migration-row strong {
+    display: block;
+  }
+
+  .activity-copy--error {
+    color: var(--error);
   }
 
   .pending-list {
