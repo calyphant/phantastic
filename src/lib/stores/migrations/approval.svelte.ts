@@ -20,7 +20,8 @@ import { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
 export function createMigrationApprovalState(ctx: MigrationStateContext) {
   let disposed = false,
     poll: ReturnType<typeof setInterval> | null = null,
-    blocker: MigrationBackendBlocker | null = null;
+    blocker: MigrationBackendBlocker | null = null,
+    pendingScope: string | null = null;
   const guard = new MigrationIdempotentSubmitGuard();
   const queue =
       createMigrationAsyncState<MigrationPaginatedList<MigrationApprovalRequestResponse>>(null),
@@ -32,6 +33,7 @@ export function createMigrationApprovalState(ctx: MigrationStateContext) {
   async function loadQueue(params: Record<string, unknown> = {}) {
     queue.status = "loading";
     const r = await ctx.api.listConnectionApprovalRequests(ctx.connectionId, params, null);
+    if (disposed) return;
     if (isApiFailure(r)) {
       queue.error = migrationFailure(ctx, r);
       queue.status = "error";
@@ -43,6 +45,7 @@ export function createMigrationApprovalState(ctx: MigrationStateContext) {
   async function loadStatus(migrationId: string) {
     status.status = "loading";
     const r = await ctx.api.approvalStatus(ctx.connectionId, migrationId, null);
+    if (disposed) return;
     if (isApiFailure(r)) {
       status.error = migrationFailure(ctx, r);
       status.status = "error";
@@ -54,6 +57,7 @@ export function createMigrationApprovalState(ctx: MigrationStateContext) {
   async function loadComments(migrationId: string, params: Record<string, unknown> = {}) {
     comments.status = "loading";
     const r = await ctx.api.listApprovalComments(ctx.connectionId, migrationId, params, null);
+    if (disposed) return;
     if (isApiFailure(r)) {
       comments.error = migrationFailure(ctx, r);
       comments.status = "error";
@@ -121,13 +125,21 @@ export function createMigrationApprovalState(ctx: MigrationStateContext) {
   ) {
     const a = guard.begin(scope, scope);
     if (!a) return null;
+    pendingScope = scope;
+    blocker = null;
     const r = await call(a.idempotencyKey);
+    if (disposed) return null;
     if (isApiFailure(r)) {
       blocker = migrationBlocker(ctx, r);
       guard.failForRetry(a);
+      pendingScope = null;
       return null;
     }
     guard.succeed(a);
+    pendingScope = null;
+    blocker = null;
+    const migrationId = (r.data as { migration_id?: string }).migration_id;
+    if (migrationId) await Promise.all([loadStatus(migrationId), loadComments(migrationId)]);
     return r.data;
   }
   function dispose() {
@@ -140,6 +152,9 @@ export function createMigrationApprovalState(ctx: MigrationStateContext) {
     },
     get blocker() {
       return blocker;
+    },
+    get pendingScope() {
+      return pendingScope;
     },
     queue,
     status,

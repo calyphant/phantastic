@@ -13,7 +13,10 @@
   import MigrationApplyBlockerPanel from "$lib/components/migrations/MigrationApplyBlockerPanel.svelte";
   import MigrationBadges from "$lib/components/migrations/MigrationBadges.svelte";
   import MigrationConfirmModals from "$lib/components/migrations/MigrationConfirmModals.svelte";
+  import { createMigrationApprovalState } from "$lib/stores/migrations/approval.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApprovalWidget from "$lib/components/migrations/MigrationApprovalWidget.svelte";
+  import MigrationConflictPanel from "$lib/components/migrations/MigrationConflictPanel.svelte";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
   const workspaceSlug =
@@ -30,6 +33,7 @@
   };
   const detail = createMigrationDetailState(context);
   const timeline = createMigrationTimelineState(context);
+  const approval = createMigrationApprovalState(context);
   const applyFlow = createMigrationApplyFlowState(context, async () => {
     await detail.refresh();
     await timeline.loadApplyStatus();
@@ -40,14 +44,38 @@
   const migration = $derived(detail.detail.data);
 
   onMount(async () => {
-    await Promise.all([detail.load(migrationId), timeline.loadApplyStatus()]);
+    await Promise.all([
+      detail.load(migrationId),
+      timeline.loadApplyStatus(),
+      timeline.loadConflicts(),
+      approval.loadStatus(migrationId),
+      approval.loadComments(migrationId),
+    ]);
+    approval.startStatusPolling(migrationId);
     timeline.startApplyStatusPolling();
   });
   onDestroy(() => {
     detail.dispose();
     timeline.dispose();
     applyFlow.dispose();
+    approval.dispose();
   });
+
+  async function handleBlockerAction(action: string) {
+    if (action === "request_approval") {
+      await goto(`/w/${workspaceSlug}/connections/${connectionId}/migrations/approvals`);
+      return;
+    }
+    if (action === "resolve_conflicts") {
+      detail.selectedTab = "conflicts";
+      return;
+    }
+    if (action === "open_apply_window" || action === "edit_policy") {
+      await goto(`/w/${workspaceSlug}/connections/${connectionId}/settings/migrations`);
+      return;
+    }
+    await Promise.all([detail.refresh(), timeline.loadApplyStatus(), timeline.loadConflicts()]);
+  }
 
   function openConfirm(action: MigrationApplyFlowAction) {
     confirmAction = action;
@@ -79,7 +107,7 @@
       Apply lock active for {timeline.applyStatus.data.migration_version ??
         timeline.applyStatus.data.migration_id}.
     </div>{/if}
-  <MigrationApplyBlockerPanel blocker={applyFlow.blocker} />
+  <MigrationApplyBlockerPanel blocker={applyFlow.blocker} onAction={handleBlockerAction} />
   {#if detail.notFound}<div class="not-found" role="alert">
       Migration not found. Return to the timeline and refresh.
     </div>{/if}
@@ -108,6 +136,19 @@
       >{#if disabledReason}<span role="alert">{disabledReason}</span>{/if}
     </section>{/if}
   <MigrationDetailPanel state={detail} />
+  {#if migration}
+    <MigrationApprovalWidget
+      state={approval}
+      {migrationId}
+      reviewerDisabledReason={disabledReason}
+    />
+    <MigrationConflictPanel
+      state={detail}
+      {migrationId}
+      conflicts={timeline.conflicts.data?.conflicts ?? []}
+      canResolve={!disabledReason}
+    />
+  {/if}
 </div>
 
 <MigrationConfirmModals
@@ -122,6 +163,7 @@
   onForceReasonChange={(v) => (applyFlow.forceReason = v)}
   onConfirm={runConfirmed}
   onCancel={() => (confirmOpen = false)}
+  onBlockerAction={handleBlockerAction}
 />
 
 <style>

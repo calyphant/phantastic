@@ -23,7 +23,7 @@ const timelineNeedles = [
   "MigrationSeriesSelector",
   "MigrationConfirmModals",
   'openConfirm("apply-all")',
-  "api.engine.migrations.resolve",
+  "MigrationConflictPanel",
   "Read-only connection",
   "table_name",
 ];

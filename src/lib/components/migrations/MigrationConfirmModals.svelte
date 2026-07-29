@@ -15,6 +15,7 @@
     onForceReasonChange = undefined,
     onConfirm,
     onCancel,
+    onBlockerAction = undefined,
   }: {
     open?: boolean;
     action: MigrationApplyFlowAction;
@@ -27,6 +28,7 @@
     onForceReasonChange?: ((value: string) => void) | undefined;
     onConfirm: () => Promise<void> | void;
     onCancel: () => void;
+    onBlockerAction?: ((action: string) => void) | undefined;
   } = $props();
   const needsForceReason = $derived(action === "apply" || action === "apply-all");
   const forceInvalid = $derived(
@@ -55,7 +57,7 @@
         aria-invalid={forceInvalid}></textarea>{/if}
     {#if disabledReason}<p role="alert">{disabledReason}</p>{/if}
     {#if forceInvalid}<p role="alert">Force reason must be at least 10 characters.</p>{/if}
-    <MigrationApplyBlockerPanel {blocker} />
+    <MigrationApplyBlockerPanel {blocker} onAction={onBlockerAction} />
     <footer>
       <button type="button" onclick={onCancel}>Cancel</button><button
         type="button"

@@ -2,11 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/stores";
-  import {
-    createCalyphantApi,
-    type MigrationResponse,
-    type MigrationConflictStrategy,
-  } from "$lib/api";
+  import { createCalyphantApi, type MigrationResponse } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { createMigrationTimelineState } from "$lib/stores/migrations/timeline.svelte";
@@ -16,6 +12,7 @@
     type MigrationApplyFlowAction,
   } from "$lib/stores/migrations/apply-flow.svelte";
   import { createMigrationSeriesState } from "$lib/stores/migrations/series.svelte";
+  import { createMigrationApprovalState } from "$lib/stores/migrations/approval.svelte";
   import MigrationApplyBlockerPanel from "$lib/components/migrations/MigrationApplyBlockerPanel.svelte";
   import MigrationBadges from "$lib/components/migrations/MigrationBadges.svelte";
   import MigrationConfirmModals from "$lib/components/migrations/MigrationConfirmModals.svelte";
@@ -23,6 +20,8 @@
   import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
   import MigrationSeriesSelector from "$lib/components/migrations/MigrationSeriesSelector.svelte";
   import MigrationValidationPanel from "$lib/components/migrations/MigrationValidationPanel.svelte";
+  import MigrationApprovalWidget from "$lib/components/migrations/MigrationApprovalWidget.svelte";
+  import MigrationConflictPanel from "$lib/components/migrations/MigrationConflictPanel.svelte";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
   const workspaceSlug =
@@ -46,6 +45,7 @@
   const timeline = createMigrationTimelineState(context);
   const detail = createMigrationDetailState(context);
   const series = createMigrationSeriesState(context);
+  const approval = createMigrationApprovalState(context);
   const applyFlow = createMigrationApplyFlowState(context, async () => {
     await timeline.refresh();
     if (detail.migrationId) await detail.refresh();
@@ -102,12 +102,14 @@
     detail.dispose();
     applyFlow.dispose();
     series.dispose();
+    approval.dispose();
   });
 
   async function selectMigration(migration: MigrationResponse) {
     selectedForPanel = migration.id;
     timeline.selectedMigrationId = migration.id;
     await detail.load(migration.id);
+    await Promise.all([approval.loadStatus(migration.id), approval.loadComments(migration.id)]);
   }
 
   async function exportMigration(migration: MigrationResponse) {
@@ -147,13 +149,21 @@
     await selectMigration(migration);
   }
 
-  async function resolveSelected(strategy: string) {
-    if (!selectedForPanel || disabledReason) return;
-    const result = await api.engine.migrations.resolve(connectionId, selectedForPanel, {
-      strategy: strategy as MigrationConflictStrategy,
-    });
-    if (result.ok) await timeline.refresh();
-    else toast.error("Resolve failed", result.error.error);
+  async function handleBlockerAction(action: string) {
+    if (action === "request_approval") {
+      await goto(`/w/${workspaceSlug}/connections/${connectionId}/migrations/approvals`);
+      return;
+    }
+    if (action === "resolve_conflicts") {
+      detail.selectedTab = "conflicts";
+      return;
+    }
+    if (action === "open_apply_window" || action === "edit_policy") {
+      await goto(`/w/${workspaceSlug}/connections/${connectionId}/settings/migrations`);
+      return;
+    }
+    await Promise.all([loadFilters(), timeline.loadConflicts(), timeline.loadApplyStatus()]);
+    if (detail.migrationId) await detail.refresh();
   }
 </script>
 
@@ -184,7 +194,10 @@
       Apply lock held by {timeline.applyStatus.data.user_id ?? "another user"} for migration {timeline
         .applyStatus.data.migration_version ?? timeline.applyStatus.data.migration_id}.
     </div>{/if}
-  <MigrationApplyBlockerPanel blocker={applyFlow.blocker ?? timeline.blocker} />
+  <MigrationApplyBlockerPanel
+    blocker={applyFlow.blocker ?? timeline.blocker}
+    onAction={handleBlockerAction}
+  />
 
   <section class="toolbar" aria-label="Migration filters">
     <label
@@ -310,6 +323,19 @@
           </p>{/if}
       </section>
       <MigrationDetailPanel state={detail} />
+      {#if selectedForPanel}
+        <MigrationApprovalWidget
+          state={approval}
+          migrationId={selectedForPanel}
+          reviewerDisabledReason={disabledReason}
+        />
+        <MigrationConflictPanel
+          state={detail}
+          migrationId={selectedForPanel}
+          conflicts={timeline.conflicts.data?.conflicts ?? []}
+          canResolve={!disabledReason}
+        />
+      {/if}
     </aside>
   </div>
 </div>
@@ -326,6 +352,7 @@
   onForceReasonChange={(v) => (applyFlow.forceReason = v)}
   onConfirm={runConfirmed}
   onCancel={() => (confirmOpen = false)}
+  onBlockerAction={handleBlockerAction}
 />
 <MigrationSaveChangeModal
   open={saveModalOpen}

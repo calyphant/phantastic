@@ -4,15 +4,21 @@ import type {
   MigrationExplainConflictsResponse,
   MigrationResponse,
   MigrationSuggestRenameResolutionResponse,
+  ResolveMigrationResponse,
+  MigrationConflictStrategy,
+  MigrationSplitResponse,
 } from "$lib/api/types";
 import {
   createAbortScope,
   createMigrationAsyncState,
   isApiFailure,
+  migrationBlocker,
   migrationFailure,
   migrationToken,
+  type MigrationBackendBlocker,
   type MigrationStateContext,
 } from "./context";
+import { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
 
 export type MigrationDetailTab = "overview" | "sql" | "conflicts" | "approvals" | "events";
 
@@ -22,6 +28,8 @@ export function createMigrationDetailState(ctx: MigrationStateContext) {
   let migrationId: string | null = null;
   let selectedTab: MigrationDetailTab = "overview";
   let notFound = false;
+  let blocker: MigrationBackendBlocker | null = null;
+  const guard = new MigrationIdempotentSubmitGuard();
   const detail = createMigrationAsyncState<MigrationResponse>(null);
   const exported = createMigrationAsyncState<ExportMigrationResponse>(null);
   const conflictDiff = createMigrationAsyncState<MigrationConflictDiffResponse>(null);
@@ -66,6 +74,49 @@ export function createMigrationDetailState(ctx: MigrationStateContext) {
         ctx.api.explainConflicts(ctx.connectionId, migrationId!, { use_thinking_model }, null)
       );
   }
+  async function resolveConflict(
+    strategy: MigrationConflictStrategy,
+    rename_suggestion_index?: number
+  ): Promise<ResolveMigrationResponse | null> {
+    if (!migrationId) return null;
+    const result = await ctx.api.resolve(
+      ctx.connectionId,
+      migrationId,
+      { strategy, rename_suggestion_index },
+      await migrationToken(ctx)
+    );
+    if (isApiFailure(result)) {
+      blocker = migrationBlocker(ctx, result);
+      return null;
+    }
+    blocker = null;
+    await refresh();
+    return result.data;
+  }
+
+  async function splitConflict(
+    groups: Array<{ label: string; statement_indexes: number[] }>
+  ): Promise<MigrationSplitResponse | null> {
+    if (!migrationId) return null;
+    const attempt = guard.begin(`split:${migrationId}`, `split:${migrationId}`);
+    if (!attempt) return null;
+    const result = await ctx.api.split(
+      ctx.connectionId,
+      migrationId,
+      { groups, idempotency_key: attempt.idempotencyKey },
+      await migrationToken(ctx)
+    );
+    if (isApiFailure(result)) {
+      blocker = migrationBlocker(ctx, result);
+      guard.failForRetry(attempt);
+      return null;
+    }
+    guard.succeed(attempt);
+    blocker = null;
+    await refresh();
+    return result.data;
+  }
+
   async function suggestRenameResolution(): Promise<void> {
     if (migrationId)
       await run(renameSuggestions, () =>
@@ -118,6 +169,9 @@ export function createMigrationDetailState(ctx: MigrationStateContext) {
     get notFound() {
       return notFound;
     },
+    get blocker() {
+      return blocker;
+    },
     detail,
     exported,
     conflictDiff,
@@ -128,6 +182,8 @@ export function createMigrationDetailState(ctx: MigrationStateContext) {
     exportSql,
     loadConflictDiff,
     explainConflicts,
+    resolveConflict,
+    splitConflict,
     suggestRenameResolution,
     clear,
     dispose,
