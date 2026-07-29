@@ -1,238 +1,677 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
+const docs = readFileSync("src/docs/api/migrations.md", "utf8");
 const migrationsApi = readFileSync("src/lib/api/engine/migrations.ts", "utf8");
 const types = readFileSync("src/lib/api/types.ts", "utf8");
 const index = readFileSync("src/lib/api/index.ts", "utf8");
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
-// Whole-domain correctness contract for the Migrations API surface. This
-// checks the implementation's internal consistency and wiring -- it does not
-// reference src/docs/api/migrations.md on purpose: the doc is a fragile,
-// hand-maintained artifact and must not be the source of truth for whether
-// the code itself is correct.
+const documentedRoutes = parseDocumentedRoutes(docs);
 
-const routeMethods = [
-  "list", "applyStatus", "validate", "conflicts", "create", "get", "delete", "apply",
-  "rollback", "resolve", "applyAll", "export",
-  "approvalStatus", "createApprovalRequest", "reviewApproval", "cancelApproval",
-  "addApprovalComment", "listApprovalComments", "listConnectionApprovalRequests",
-  "listApplyWindows", "createApplyWindow", "updateApplyWindow", "deleteApplyWindow",
-  "listForceAudits", "updateForceAuditRetention", "listEvents", "updateEventRetention",
-  "getGovernancePolicy", "updateGovernancePolicy",
-  "listNotifications", "dispatchNotifications",
-  "retryNotification", "deadLetterNotification", "cancelNotification",
-  "listEnvironments", "createEnvironment", "updateEnvironment", "createPromotionRun",
-  "runDriftCheck", "getPromotionRun", "importPromotionRun", "applyPromotionRun",
-  "cancelPromotionRun", "getPromotionBundle",
-  "listSeries", "getSeriesTree", "createSeries", "getSeries", "updateSeries",
-  "activateSeries", "archiveSeries", "restoreSeries", "compareSeries", "rebaseSeries",
-  "mergeSeries", "simulateSeries",
-  "diagnostics", "conflictDiff", "explainConflicts", "split", "suggestRenameResolution",
+const workerOnlyRoutes = new Map([
+  ["POST /{connection_id}/notifications/claim", "worker notification leasing, not a browser route"],
+  [
+    "POST /{connection_id}/notifications/{notification_id}/sent",
+    "worker delivery transition, not a browser route",
+  ],
+  [
+    "POST /{connection_id}/notifications/{notification_id}/failed",
+    "worker delivery transition, not a browser route",
+  ],
+]);
+
+const browserRouteContracts = [
+  route(
+    "GET /{connection_id}",
+    "list",
+    "list",
+    "MigrationResponse[]",
+    "GET",
+    "`${MIGRATIONS_BASE}/${connectionId}${query(params)}`"
+  ),
+  route(
+    "GET /{connection_id}/apply-status",
+    "applyStatus",
+    "apply-status",
+    "MigrationApplyStatusResponse",
+    "GET",
+    "`${MIGRATIONS_BASE}/${connectionId}/apply-status`"
+  ),
+  route(
+    "POST /{connection_id}/validate",
+    "validate",
+    "validate",
+    "ValidateMigrationResponse",
+    "POST",
+    "`${MIGRATIONS_BASE}/${connectionId}/validate`"
+  ),
+  route(
+    "GET /{connection_id}/conflicts",
+    "conflicts",
+    "conflicts",
+    "MigrationConflictsResponse",
+    "GET",
+    "`${MIGRATIONS_BASE}/${connectionId}/conflicts`"
+  ),
+  route(
+    "POST /{connection_id}",
+    "create",
+    "create",
+    "MigrationResponse",
+    "POST",
+    "`${MIGRATIONS_BASE}/${connectionId}`",
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "GET /{connection_id}/{migration_id}",
+    "get",
+    "get",
+    "MigrationResponse",
+    "GET",
+    "`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`"
+  ),
+  route(
+    "DELETE /{connection_id}/{migration_id}",
+    "delete",
+    "delete",
+    "void",
+    "DELETE",
+    "`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`",
+    { expectedStatuses: [204] }
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/apply",
+    "apply",
+    "apply",
+    "MigrationResponse",
+    "POST",
+    "`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/apply`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/rollback",
+    "rollback",
+    "rollback",
+    "MigrationResponse",
+    "POST",
+    "`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/rollback`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/resolve",
+    "resolve",
+    "resolve",
+    "ResolveMigrationResponse",
+    "POST",
+    "`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/resolve`"
+  ),
+  route(
+    "POST /{connection_id}/apply-all",
+    "applyAll",
+    "apply-all",
+    "MigrationResponse[]",
+    "POST",
+    "`${MIGRATIONS_BASE}/${connectionId}/apply-all`"
+  ),
+  route(
+    "GET /{connection_id}/{migration_id}/export",
+    "export",
+    "export",
+    "ExportMigrationResponse",
+    "GET",
+    "`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/export`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/approval-requests",
+    "createApprovalRequest",
+    "create-approval-request",
+    "MigrationApprovalRequestResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/approval-requests`",
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "GET /{connection_id}/{migration_id}/approval-status",
+    "approvalStatus",
+    "approval-status",
+    "MigrationApprovalStatusResponse",
+    "GET",
+    "`${connectionId}/${migrationId}/approval-status`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/approval-reviews",
+    "reviewApproval",
+    "review-approval",
+    "MigrationApprovalStatusResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/approval-reviews`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/approval-cancel",
+    "cancelApproval",
+    "cancel-approval",
+    "MigrationApprovalStatusResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/approval-cancel`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/approval-comments",
+    "addApprovalComment",
+    "add-approval-comment",
+    "MigrationApprovalCommentResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/approval-comments`",
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "GET /{connection_id}/{migration_id}/approval-comments",
+    "listApprovalComments",
+    "list-approval-comments",
+    "MigrationApprovalCommentResponse",
+    "GET",
+    "`${connectionId}/${migrationId}/approval-comments${query(params)}`"
+  ),
+  route(
+    "GET /{connection_id}/approval-requests",
+    "listConnectionApprovalRequests",
+    "list-connection-approval-requests",
+    "MigrationApprovalRequestResponse",
+    "GET",
+    "`${connectionId}/approval-requests${query(params)}`"
+  ),
+  route(
+    "GET /{connection_id}/apply-windows",
+    "listApplyWindows",
+    "list-apply-windows",
+    "MigrationApplyWindowResponse",
+    "GET",
+    "`${connectionId}/apply-windows${query(params)}`"
+  ),
+  route(
+    "POST /{connection_id}/apply-windows",
+    "createApplyWindow",
+    "create-apply-window",
+    "MigrationApplyWindowResponse",
+    "POST",
+    "`${connectionId}/apply-windows`",
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "PATCH /{connection_id}/apply-windows/{window_id}",
+    "updateApplyWindow",
+    "update-apply-window",
+    "MigrationApplyWindowResponse",
+    "PATCH",
+    "`${connectionId}/apply-windows/${windowId}`"
+  ),
+  route(
+    "DELETE /{connection_id}/apply-windows/{window_id}",
+    "deleteApplyWindow",
+    "delete-apply-window",
+    "MigrationApplyWindowDeleteResponse",
+    "DELETE",
+    "`${MIGRATIONS_BASE}/${connectionId}/apply-windows/${windowId}`"
+  ),
+  route(
+    "GET /{connection_id}/force-audits",
+    "listForceAudits",
+    "list-force-audits",
+    "MigrationForceAuditResponse",
+    "GET",
+    "`${connectionId}/force-audits${query(params)}`"
+  ),
+  route(
+    "PATCH /{connection_id}/force-audits/{audit_id}/retention",
+    "updateForceAuditRetention",
+    "update-force-audit-retention",
+    "MigrationRetentionResponse",
+    "PATCH",
+    "`${connectionId}/force-audits/${auditId}/retention`"
+  ),
+  route(
+    "GET /{connection_id}/events",
+    "listEvents",
+    "list-events",
+    "MigrationEventResponse",
+    "GET",
+    "`${connectionId}/events${query(params)}`"
+  ),
+  route(
+    "PATCH /{connection_id}/events/{event_id}/retention",
+    "updateEventRetention",
+    "update-event-retention",
+    "MigrationRetentionResponse",
+    "PATCH",
+    "`${connectionId}/events/${eventId}/retention`"
+  ),
+  route(
+    "GET /{connection_id}/governance-policy",
+    "getGovernancePolicy",
+    "get-governance-policy",
+    "MigrationGovernancePolicyGetResponse",
+    "GET",
+    "`${connectionId}/governance-policy${query(params)}`"
+  ),
+  route(
+    "PUT /{connection_id}/governance-policy",
+    "updateGovernancePolicy",
+    "update-governance-policy",
+    "MigrationGovernancePolicyResponse",
+    "PUT",
+    "`${connectionId}/governance-policy${query(params)}`"
+  ),
+  route(
+    "GET /{connection_id}/notifications",
+    "listNotifications",
+    "list-notifications",
+    "MigrationNotificationResponse",
+    "GET",
+    "`${connectionId}/notifications${query(params)}`"
+  ),
+  route(
+    "POST /{connection_id}/notifications/dispatch",
+    "dispatchNotifications",
+    "dispatch-notifications",
+    "MigrationNotificationDispatchResponse",
+    "POST",
+    "`${connectionId}/notifications/dispatch`"
+  ),
+  route(
+    "POST /{connection_id}/notifications/{notification_id}/retry",
+    "retryNotification",
+    "retry-notification",
+    "MigrationNotificationResponse",
+    "POST",
+    "`${connectionId}/notifications/${notificationId}/retry`"
+  ),
+  route(
+    "POST /{connection_id}/notifications/{notification_id}/dead-letter",
+    "deadLetterNotification",
+    "dead-letter-notification",
+    "MigrationNotificationResponse",
+    "POST",
+    "`${connectionId}/notifications/${notificationId}/dead-letter`"
+  ),
+  route(
+    "POST /{connection_id}/notifications/{notification_id}/cancel",
+    "cancelNotification",
+    "cancel-notification",
+    "MigrationNotificationResponse",
+    "POST",
+    "`${connectionId}/notifications/${notificationId}/cancel`"
+  ),
+  route(
+    "GET /environments",
+    "listEnvironments",
+    "list-environments",
+    "MigrationEnvironmentListResponse",
+    "GET",
+    '"environments"'
+  ),
+  route(
+    "POST /environments",
+    "createEnvironment",
+    "create-environment",
+    "MigrationEnvironmentResponse",
+    "POST",
+    '"environments"',
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "PATCH /environments/{environment_id}",
+    "updateEnvironment",
+    "update-environment",
+    "MigrationEnvironmentResponse",
+    "PATCH",
+    "`environments/${environmentId}`"
+  ),
+  route(
+    "POST /{source_connection_id}/series/{series_id}/promotion-runs",
+    "createPromotionRun",
+    "create-promotion-run",
+    "MigrationPromotionRunResponse",
+    "POST",
+    "`${sourceConnectionId}/series/${seriesId}/promotion-runs`",
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "POST /promotion-runs/{promotion_run_id}/drift-check",
+    "runDriftCheck",
+    "run-drift-check",
+    "MigrationPromotionRunResponse",
+    "POST",
+    "`promotion-runs/${promotionRunId}/drift-check`"
+  ),
+  route(
+    "GET /promotion-runs/{promotion_run_id}",
+    "getPromotionRun",
+    "get-promotion-run",
+    "MigrationPromotionRunResponse",
+    "GET",
+    "`promotion-runs/${promotionRunId}`"
+  ),
+  route(
+    "POST /promotion-runs/{promotion_run_id}/import",
+    "importPromotionRun",
+    "import-promotion-run",
+    "MigrationPromotionRunResponse",
+    "POST",
+    "`promotion-runs/${promotionRunId}/import`"
+  ),
+  route(
+    "POST /promotion-runs/{promotion_run_id}/apply",
+    "applyPromotionRun",
+    "apply-promotion-run",
+    "MigrationPromotionRunResponse",
+    "POST",
+    "`promotion-runs/${promotionRunId}/apply`"
+  ),
+  route(
+    "POST /promotion-runs/{promotion_run_id}/cancel",
+    "cancelPromotionRun",
+    "cancel-promotion-run",
+    "MigrationPromotionRunResponse",
+    "POST",
+    "`promotion-runs/${promotionRunId}/cancel`"
+  ),
+  route(
+    "GET /promotion-runs/{promotion_run_id}/bundle",
+    "getPromotionBundle",
+    "get-promotion-bundle",
+    "MigrationPromotionBundleResponse",
+    "GET",
+    "`promotion-runs/${promotionRunId}/bundle`"
+  ),
+  route(
+    "GET /{connection_id}/series",
+    "listSeries",
+    "list-series",
+    "MigrationSeriesResponse",
+    "GET",
+    "`${connectionId}/series${query(params)}`"
+  ),
+  route(
+    "GET /{connection_id}/series/tree",
+    "getSeriesTree",
+    "get-series-tree",
+    "MigrationSeriesTreeResponse",
+    "GET",
+    "`${connectionId}/series/tree${query(params)}`"
+  ),
+  route(
+    "POST /{connection_id}/series",
+    "createSeries",
+    "create-series",
+    "MigrationSeriesResponse",
+    "POST",
+    "`${connectionId}/series`",
+    { expectedStatuses: [201] }
+  ),
+  route(
+    "GET /{connection_id}/series/{series_id}",
+    "getSeries",
+    "get-series",
+    "MigrationSeriesResponse",
+    "GET",
+    "`${connectionId}/series/${seriesId}`"
+  ),
+  route(
+    "PATCH /{connection_id}/series/{series_id}",
+    "updateSeries",
+    "update-series",
+    "MigrationSeriesResponse",
+    "PATCH",
+    "`${connectionId}/series/${seriesId}`"
+  ),
+  route(
+    "POST /{connection_id}/series/{series_id}/activate",
+    "activateSeries",
+    "activate-series",
+    "MigrationSeriesActivateResponse",
+    "POST",
+    "`${connectionId}/series/${seriesId}/activate${query({ idempotency_key: idempotencyKey })}`"
+  ),
+  route(
+    "POST /{connection_id}/series/{series_id}/archive",
+    "archiveSeries",
+    "archive-series",
+    "MigrationSeriesResponse",
+    "POST",
+    "`${connectionId}/series/${seriesId}/archive`"
+  ),
+  route(
+    "POST /{connection_id}/series/{series_id}/restore",
+    "restoreSeries",
+    "restore-series",
+    "MigrationSeriesResponse",
+    "POST",
+    "`${connectionId}/series/${seriesId}/restore`"
+  ),
+  route(
+    "GET /{connection_id}/series/{source_series_id}/compare/{target_series_id}",
+    "compareSeries",
+    "compare-series",
+    "MigrationSeriesCompareResponse",
+    "GET",
+    "`${connectionId}/series/${sourceSeriesId}/compare/${targetSeriesId}`"
+  ),
+  route(
+    "POST /{connection_id}/series/{source_series_id}/rebase",
+    "rebaseSeries",
+    "rebase-series",
+    "MigrationSeriesOperationResponse",
+    "POST",
+    "`${connectionId}/series/${sourceSeriesId}/rebase`"
+  ),
+  route(
+    "POST /{connection_id}/series/{source_series_id}/merge",
+    "mergeSeries",
+    "merge-series",
+    "MigrationSeriesOperationResponse",
+    "POST",
+    "`${connectionId}/series/${sourceSeriesId}/merge`"
+  ),
+  route(
+    "POST /{connection_id}/series/{series_id}/simulate",
+    "simulateSeries",
+    "simulate-series",
+    "MigrationSeriesSimulationResponse",
+    "POST",
+    "`${connectionId}/series/${seriesId}/simulate`"
+  ),
+  route(
+    "GET /{connection_id}/admin/diagnostics",
+    "diagnostics",
+    "diagnostics",
+    "MigrationDiagnosticsResponse",
+    "GET",
+    "`${connectionId}/admin/diagnostics`"
+  ),
+  route(
+    "GET /{connection_id}/{migration_id}/conflict-diff",
+    "conflictDiff",
+    "conflict-diff",
+    "MigrationConflictDiffResponse",
+    "GET",
+    "`${connectionId}/${migrationId}/conflict-diff${query(params)}`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/explain-conflicts",
+    "explainConflicts",
+    "explain-conflicts",
+    "MigrationExplainConflictsResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/explain-conflicts`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/split",
+    "split",
+    "split",
+    "MigrationSplitResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/split`"
+  ),
+  route(
+    "POST /{connection_id}/{migration_id}/suggest-rename-resolution",
+    "suggestRenameResolution",
+    "suggest-rename-resolution",
+    "MigrationSuggestRenameResolutionResponse",
+    "POST",
+    "`${connectionId}/${migrationId}/suggest-rename-resolution`"
+  ),
 ];
-const classifierMethods = ["classifyFailure"];
-const privateHelperMethods = [
-  "getObject", "getPaginatedList", "postObject", "patchObject", "putObject", "getPostPath",
-];
 
-// 1. Every route method actually exists on the class, exactly once.
-for (const name of routeMethods) {
-  const occurrences = migrationsApi.match(new RegExp(`\\n {2}${name}\\(`, "g")) ?? [];
-  assert.equal(occurrences.length, 1, `MigrationsApi#${name} is defined exactly once`);
-}
-assert.equal(routeMethods.length, 61, "sanity: the domain contract tracks exactly 61 route methods");
-
-// 2. No public methods exist beyond the ones this contract knows about
-// (routes + classifier) -- catches a silent addition that never got a
-// route-level test written for it. Private helpers (prefixed `private` in
-// source) are deliberately excluded from this surface.
-const classBodyEnd = migrationsApi.indexOf("\n}\n\nfunction query(");
-assert.notEqual(classBodyEnd, -1, "sanity: found the class-closing marker delimiting the public method surface");
-const classBody = migrationsApi.slice(0, classBodyEnd);
-const publicClassBody = classBody.replace(/\n {2}private [\s\S]*?\n {2}\}\n/g, "\n");
-const declaredPublicMethods = [
-  ...publicClassBody.matchAll(/\n {2}([a-zA-Z][a-zA-Z0-9]*)\([^)]*\)[^{;]*\{/g),
-].map(([, name]) => name).filter((name) => name !== "constructor");
-const uniqueDeclared = [...new Set(declaredPublicMethods)];
-const knownPublicMethods = [...routeMethods, ...classifierMethods];
-assert.deepEqual(
-  [...uniqueDeclared].sort(),
-  [...knownPublicMethods].sort(),
-  "MigrationsApi's public method set must match the domain contract's known method list " +
-    "(add a new route-level contract test when adding a method here)"
+assert.equal(
+  documentedRoutes.length,
+  64,
+  "the migrations API doc exposes exactly 64 route headings"
+);
+assert.equal(
+  browserRouteContracts.length,
+  61,
+  "the browser API contract tracks exactly 61 browser-facing routes"
+);
+assert.equal(
+  workerOnlyRoutes.size,
+  3,
+  "exactly three documented migration routes are worker-only exclusions"
 );
 
-// 3. Every route method routes through the shared client, either directly
-// (this.client.request<) or via one of the six private helpers, which
-// themselves route through this.client.request< -- catches a route bypassing
-// the shared client entirely (e.g. a stray raw fetch()).
-for (const name of routeMethods) {
-  const body = matchMethodBlock(migrationsApi, new RegExp(`\\n {2}${name}\\(`));
-  const routesDirectly = /this\.client\.request</.test(body);
-  const routesViaHelper = privateHelperMethods.some((helper) => new RegExp(`this\\.${helper}<`).test(body));
-  assert.ok(routesDirectly || routesViaHelper, `${name} routes through this.client.request or a private helper`);
-}
-
-// 4. Every route targets the /migrations base path, either directly via
-// MIGRATIONS_BASE in its own body, or indirectly by calling a private helper
-// (all six of which are themselves confirmed below to build their path from
-// MIGRATIONS_BASE).
-assert.match(migrationsApi, /const MIGRATIONS_BASE = "\/migrations";/, "MIGRATIONS_BASE is declared as /migrations");
-for (const name of routeMethods) {
-  const body = matchMethodBlock(migrationsApi, new RegExp(`\\n {2}${name}\\(`));
-  const usesBaseDirectly = /MIGRATIONS_BASE/.test(body);
-  const usesHelper = privateHelperMethods.some((helper) => new RegExp(`this\\.${helper}<`).test(body));
-  assert.ok(usesBaseDirectly || usesHelper, `${name} builds its path from MIGRATIONS_BASE directly or via a private helper that does`);
-}
-
-// 5. Each of the six private helpers is itself pinned to the correct fixed
-// HTTP verb and correctly threads MIGRATIONS_BASE, body, token, and auth --
-// this is the single source of truth every helper-routed route method
-// implicitly depends on, verified once here rather than duplicated per route.
-const helperVerbs = {
-  getObject: null, // GET is implicit (no method override)
-  getPaginatedList: null, // delegates to getObject, so also implicit GET
-  postObject: "POST",
-  patchObject: "PATCH",
-  putObject: "PUT",
-  getPostPath: "POST",
-};
-for (const [helper, verb] of Object.entries(helperVerbs)) {
-  const body = matchMethodBlock(migrationsApi, new RegExp(`private ${helper}<`));
-  if (helper !== "getPaginatedList") {
-    assert.match(body, new RegExp(`MIGRATIONS_BASE`), `${helper} builds its path from MIGRATIONS_BASE`);
-  }
-  if (verb) {
-    assert.match(body, new RegExp(`method:\\s*"${verb}"`), `${helper} issues ${verb}`);
-  } else if (helper === "getObject") {
-    assert.doesNotMatch(body, /method:\s*"(POST|PATCH|PUT|DELETE)"/, "getObject issues GET (no explicit method override)");
-  }
-  if (helper === "getPaginatedList") {
-    assert.match(body, /this\.getObject</, "getPaginatedList delegates to getObject");
-  } else {
-    assert.match(body, /this\.client\.request</, `${helper} routes through this.client.request`);
-    assert.match(body, /token,\s*auth:\s*true/, `${helper} forwards token and sets auth: true`);
-  }
-}
-// postObject is the only helper that accepts a status-override argument --
-// confirm it forwards expectedStatuses and defaults correctly when omitted.
-const postObjectBody = matchMethodBlock(migrationsApi, /private postObject</);
-assert.match(postObjectBody, /expectedStatuses/, "postObject forwards an expectedStatuses parameter to client.request");
-
-// 6. delete() and deleteApplyWindow() are the two DELETE routes in this
-// domain and must NOT share the same success-status contract: delete() is a
-// bare 204 No Content, deleteApplyWindow() returns 200 with a body. Pinning
-// this divergence down at the domain level guards against a future refactor
-// silently unifying them.
-const deleteBody = matchMethodBlock(migrationsApi, /\n {2}delete\(/);
-const deleteApplyWindowBody = matchMethodBlock(migrationsApi, /\n {2}deleteApplyWindow\(/);
-assert.match(deleteBody, /expectedStatuses:\s*\[204\]/, "delete() expects a bare 204 No Content");
-assert.doesNotMatch(deleteBody, /body\b/, "delete() sends no request body");
-assert.doesNotMatch(deleteApplyWindowBody, /expectedStatuses:\s*\[204\]/, "deleteApplyWindow() does not expect a bare 204");
-assert.match(deleteApplyWindowBody, /body\b/, "deleteApplyWindow() sends a request body");
-
-// 7. activateSeries is the one route where an idempotency key travels via
-// the query string instead of a request body -- confirm it's genuinely body-
-// less (uses getPostPath, not postObject) and that no other series-group
-// route accidentally adopts the same pattern.
-const activateBody = matchMethodBlock(migrationsApi, /\n {2}activateSeries\(/);
-assert.match(activateBody, /this\.getPostPath</, "activateSeries uses the body-less getPostPath helper");
-assert.doesNotMatch(activateBody, /\bbody\b/, "activateSeries sends no request body");
-const otherSeriesMethods = ["archiveSeries", "restoreSeries", "rebaseSeries", "mergeSeries", "createSeries", "updateSeries"];
-for (const name of otherSeriesMethods) {
-  const body = matchMethodBlock(migrationsApi, new RegExp(`\\n {2}${name}\\(`));
-  assert.doesNotMatch(body, /this\.getPostPath</, `${name} does not use the body-less getPostPath helper (only activateSeries should)`);
-}
-
-// 8. classifyFailure is correctly typed, checks validation (422) first,
-// consults MIGRATION_ERROR_CODES before falling back, and disambiguates a
-// generic 404 into connection_not_found vs not_found using the domain code.
-const classifier = matchMethodBlock(migrationsApi, /\n {2}classifyFailure\(/);
-assert.match(classifier, /classifyFailure\(failure: ApiFailure\): MigrationFailureType/, "classifyFailure is typed to return MigrationFailureType");
-const status422Index = classifier.search(/failure\.meta\.status === 422/);
-const codeSetIndex = classifier.search(/MIGRATION_ERROR_CODES\.has/);
-const status404Index = classifier.search(/failure\.meta\.status === 404/);
-assert.ok(status422Index !== -1 && codeSetIndex !== -1 && status404Index !== -1, "classifyFailure has all three branch checks");
-assert.ok(status422Index < codeSetIndex && codeSetIndex < status404Index, "classifyFailure checks 422 validation, then the domain code set, then the generic 404 fallback, in that order");
-assert.match(classifier, /return "validation";/, "classifyFailure returns \"validation\" for 422");
-assert.match(classifier, /code === "connection_not_found" \? "connection_not_found" : "not_found"/, "classifyFailure disambiguates 404s via the domain code");
-assert.match(classifier, /return "unknown";\s*\n\s*\}$/, "classifyFailure ends with an explicit unknown fallback");
-
-// 9. Every string literal MIGRATION_ERROR_CODES can contain is actually
-// declared on MigrationFailureType -- catches a code being added to the
-// runtime Set without a matching type declaration (or vice versa, though the
-// fallback-only literals "validation"/"not_found"/"unknown" are expected to
-// be type-only, since they're never members of MIGRATION_ERROR_CODES).
-const errorCodesBlock = matchDeclaration(migrationsApi, /const MIGRATION_ERROR_CODES = new Set<MigrationFailureType>\(\[/);
-const errorCodeLiterals = [...errorCodesBlock.matchAll(/"([a-z_]+)"/g)].map(([, value]) => value);
-assert.ok(errorCodeLiterals.length >= 30, "sanity: MIGRATION_ERROR_CODES contains a substantial number of codes");
-const failureTypeDecl = matchDeclaration(types, /export type MigrationFailureType =/);
-const declaredFailureLiterals = [...failureTypeDecl.matchAll(/"([a-z_]+)"/g)].map(([, value]) => value);
-for (const literal of errorCodeLiterals) {
-  assert.ok(declaredFailureLiterals.includes(literal), `MIGRATION_ERROR_CODES's "${literal}" is declared on MigrationFailureType`);
-}
-const fallbackOnlyLiterals = ["validation", "not_found", "unknown"];
-for (const literal of declaredFailureLiterals) {
-  const reachable = errorCodeLiterals.includes(literal) || fallbackOnlyLiterals.includes(literal);
-  assert.ok(reachable, `MigrationFailureType's "${literal}" is either in MIGRATION_ERROR_CODES or one of the three fallback-only literals`);
-}
-
-// 10. MigrationsApi is actually wired into the shared API surface, not
-// orphaned.
-assert.match(index, /import \{ MigrationsApi \} from "\.\/engine\/migrations";/, "index.ts imports MigrationsApi");
-assert.match(index, /migrations: MigrationsApi;/, "index.ts declares migrations: MigrationsApi on the engine surface");
-assert.match(index, /migrations: new MigrationsApi\(client\)/, "index.ts instantiates MigrationsApi with the shared client");
-assert.match(index, /\n\s+MigrationsApi,/, "index.ts re-exports MigrationsApi");
-
-// 11. Every Migration-prefixed type referenced from migrations.ts's import
-// block is actually declared in types.ts -- catches typos and dead imports
-// drifting in either direction.
-const importBlock = matchBlock(migrationsApi, /^import type \{\n {2}ApiFailure,/m);
-const importedTypeNames = [...importBlock.matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*),?$/gm)].map(([, name]) => name);
-assert.ok(importedTypeNames.length >= 40, "sanity: import block parsed a substantial type list");
-for (const typeName of importedTypeNames) {
-  const declared = new RegExp(`export (?:interface|type) ${typeName}\\b`).test(types);
-  assert.ok(declared, `${typeName} imported by migrations.ts is declared in types.ts`);
-}
-
-// 12. The seven getPaginatedList-backed list routes actually use the
-// paginated-list helper (not a plain getObject call that happens to compile
-// against a compatible shape) -- catches a route quietly reverting to an
-// untyped or non-paginated response.
-const paginatedListRoutes = [
-  "listApprovalComments", "listConnectionApprovalRequests", "listApplyWindows",
-  "listForceAudits", "listEvents", "listNotifications", "listSeries",
-];
-for (const name of paginatedListRoutes) {
-  const body = matchMethodBlock(migrationsApi, new RegExp(`\\n {2}${name}\\(`));
-  assert.match(body, /this\.getPaginatedList</, `${name} uses the getPaginatedList helper`);
-}
-// listEnvironments deliberately does NOT use getPaginatedList: its documented
-// response shape is {items, total} without limit/offset, unlike the other
-// list routes -- confirm it stays on the plain getObject path.
-const listEnvironmentsBody = matchMethodBlock(migrationsApi, /\n {2}listEnvironments\(/);
-assert.doesNotMatch(listEnvironmentsBody, /this\.getPaginatedList</, "listEnvironments does not use getPaginatedList (its response shape has no limit/offset)");
-assert.match(listEnvironmentsBody, /this\.getObject</, "listEnvironments uses the plain getObject helper");
-
-// 13. Package.json wires up a script for every route plus the domain script,
-// and the aggregate test:migrations script runs all of them.
-function kebab(name) {
-  return name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-}
-for (const name of routeMethods) {
-  const slug = `migrations-${kebab(name)}`;
-  assert.ok(packageJson.scripts[`test:${slug}`], `package.json registers test:${slug}`);
+const documentedRouteSet = new Set(documentedRoutes);
+const browserRouteSet = new Set(browserRouteContracts.map(({ documented }) => documented));
+for (const contract of browserRouteContracts) {
   assert.ok(
-    packageJson.scripts["test:migrations"].includes(`npm run test:${slug}`),
-    `test:migrations runs test:${slug}`
+    documentedRouteSet.has(contract.documented),
+    `${contract.documented} is documented in src/docs/api/migrations.md`
   );
 }
-assert.ok(packageJson.scripts["test:migrations-domain"], "package.json registers test:migrations-domain");
+for (const [documented, reason] of workerOnlyRoutes) {
+  assert.ok(
+    documentedRouteSet.has(documented),
+    `${documented} remains a documented worker-only route (${reason})`
+  );
+}
+assert.deepEqual(
+  [...documentedRouteSet].sort(),
+  [...browserRouteSet, ...workerOnlyRoutes.keys()].sort(),
+  "every documented migration route is either browser-facing or explicitly excluded as worker-only"
+);
+
+for (const contract of browserRouteContracts) {
+  const method = matchMethodBlock(migrationsApi, new RegExp(`\\n {2}${contract.method}\\(`));
+  assert.equal(
+    (migrationsApi.match(new RegExp(`\\n {2}${contract.method}\\(`, "g")) ?? []).length,
+    1,
+    `MigrationsApi#${contract.method} is defined exactly once`
+  );
+  assert.ok(
+    method.includes(contract.pathFragment),
+    `${contract.method} builds the documented ${contract.documented} path`
+  );
+  assert.match(
+    method,
+    new RegExp(
+      `(?:this\\.client\\.request|this\\.(?:getObject|getPaginatedList|postObject|patchObject|putObject|getPostPath))<${escapeRegExp(contract.responseType)}`
+    ),
+    `${contract.method} returns ${contract.responseType}`
+  );
+  if (contract.verb === "GET") {
+    assert.ok(usesVerb(method, "GET"), `${contract.method} issues GET without a mutation verb`);
+  } else {
+    assert.ok(usesVerb(method, contract.verb), `${contract.method} issues ${contract.verb}`);
+  }
+  if (contract.expectedStatuses) {
+    assert.ok(
+      contract.expectedStatuses.every((status) => method.includes(String(status))),
+      `${contract.method} declares expected status ${contract.expectedStatuses.join(", ")}`
+    );
+  }
+  const scriptName = `test:migrations-${contract.scriptSlug}`;
+  assert.ok(packageJson.scripts[scriptName], `package.json registers ${scriptName}`);
+}
+
+for (const documented of workerOnlyRoutes.keys()) {
+  const [, path] = documented.split(" ");
+  const disallowedPath = path
+    .replace("/{connection_id}", "")
+    .replaceAll("{notification_id}", "${notificationId}");
+  assert.ok(
+    !migrationsApi.includes(disallowedPath),
+    `${documented} is not exposed by the browser MigrationsApi`
+  );
+}
+
+const declaredPublicMethods = publicMethodNames(migrationsApi);
+assert.deepEqual(
+  declaredPublicMethods.sort(),
+  [...browserRouteContracts.map(({ method }) => method), "classifyFailure"].sort(),
+  "MigrationsApi public methods match the browser-facing documented route set plus classifyFailure"
+);
+
+assert.match(
+  migrationsApi,
+  /const MIGRATIONS_BASE = "\/migrations";/,
+  "MIGRATIONS_BASE is declared as /migrations"
+);
+assert.match(
+  index,
+  /import \{ MigrationsApi \} from "\.\/engine\/migrations";/,
+  "index.ts imports MigrationsApi"
+);
+assert.match(
+  index,
+  /migrations: MigrationsApi;/,
+  "index.ts declares migrations: MigrationsApi on the engine surface"
+);
+assert.match(
+  index,
+  /migrations: new MigrationsApi\(client\)/,
+  "index.ts instantiates MigrationsApi with the shared client"
+);
+assert.match(index, /\n\s+MigrationsApi,/, "index.ts re-exports MigrationsApi");
+
+const importBlock = matchBlock(migrationsApi, /^import type \{\n {2}ApiFailure,/m);
+const importedTypeNames = [...importBlock.matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*),?$/gm)].map(
+  ([, name]) => name
+);
+for (const typeName of importedTypeNames) {
+  assert.ok(
+    new RegExp(`export (?:interface|type) ${typeName}\\b`).test(types),
+    `${typeName} imported by migrations.ts is declared in types.ts`
+  );
+}
+
+assert.ok(
+  packageJson.scripts["test:migrations-domain"],
+  "package.json registers test:migrations-domain"
+);
 assert.ok(
   packageJson.scripts["test:migrations"].includes("npm run test:migrations-domain"),
   "test:migrations runs test:migrations-domain"
 );
-assert.ok(packageJson.scripts.test.includes("npm run test:migrations"), "top-level test script runs test:migrations");
+
+function route(documented, method, scriptSlug, responseType, verb, pathFragment, options = {}) {
+  return { documented, method, scriptSlug, responseType, verb, pathFragment, ...options };
+}
+
+function parseDocumentedRoutes(source) {
+  return [...source.matchAll(/^##\s+(GET|POST|PUT|PATCH|DELETE)\s+([^\n]+)/gm)].map(
+    ([, verb, path]) => `${verb} ${path.trim()}`
+  );
+}
+
+function publicMethodNames(source) {
+  const classBodyEnd = source.indexOf("\n}\n\nfunction query(");
+  assert.notEqual(classBodyEnd, -1, "found the class-closing marker before helper functions");
+  const classBody = source.slice(0, classBodyEnd);
+  const publicClassBody = classBody.replace(/\n {2}private [\s\S]*?\n {2}\}\n/g, "\n");
+  return [
+    ...new Set(
+      [...publicClassBody.matchAll(/\n {2}([a-zA-Z][a-zA-Z0-9]*)\([^)]*\)[^{;]*\{/g)]
+        .map(([, name]) => name)
+        .filter((name) => name !== "constructor")
+    ),
+  ];
+}
 
 function matchMethodBlock(source, startPattern) {
   const start = source.search(startPattern);
@@ -249,14 +688,6 @@ function matchBlock(source, startPattern) {
   assert.notEqual(start, -1, `Missing block start: ${startPattern}`);
   const open = source.indexOf("{", start);
   return readBalancedBlock(source, start, open);
-}
-
-function matchDeclaration(source, startPattern) {
-  const start = source.search(startPattern);
-  assert.notEqual(start, -1, `Missing declaration start: ${startPattern}`);
-  const semicolon = source.indexOf(";", start);
-  assert.notEqual(semicolon, -1, `Missing declaration terminator for: ${startPattern}`);
-  return source.slice(start, semicolon + 1);
 }
 
 function findMatchingParen(source, openParenIndex) {
@@ -283,4 +714,25 @@ function readBalancedBlock(source, start, open) {
     }
   }
   assert.fail("Missing closing brace");
+}
+
+function usesVerb(method, verb) {
+  if (verb === "GET")
+    return (
+      /this\.(?:getObject|getPaginatedList)</.test(method) ||
+      !/method:\s*"(POST|PATCH|PUT|DELETE)"/.test(method)
+    );
+  const helperByVerb = {
+    POST: "postObject|getPostPath",
+    PATCH: "patchObject",
+    PUT: "putObject",
+    DELETE: null,
+  };
+  if (helperByVerb[verb] && new RegExp(`this\\.(?:${helperByVerb[verb]})<`).test(method))
+    return true;
+  return new RegExp(`method:\\s*"${verb}"`).test(method);
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

@@ -351,7 +351,7 @@ function domainCode(failure: ApiFailure): string | null {
 }
 
 const MIGRATION_ERROR_CODES = new Set<MigrationFailureType>([
-  "insufficient_role", "insufficient_privileges", "connection_not_found", "apply_lock_contention",
+  "token_expired", "insufficient_role", "insufficient_privileges", "connection_not_found", "apply_lock_contention",
   "series_operation_lock_contention", "stale_idempotency_key", "concurrent_state_transition_conflict",
   "unresolved_conflicts", "pending_predecessors", "parent_not_applied", "syntax_validation_failed",
   "outside_apply_window", "confirmation_required", "backup_required", "projected_chain_validation_failed",
