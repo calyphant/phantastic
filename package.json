@@ -411,7 +411,7 @@
     "test:realtime-domain": "vite-node scripts/test-realtime-domain-contract.mjs",
     "test:migrations-errors": "vite-node scripts/test-migrations-error-classifier-contract.mjs",
     "test:migrations-routes": "vite-node scripts/test-migrations-routes.mjs",
-    "test:migrations-state": "vite-node scripts/test-migrations-state.mjs"
+    "test:migrations-state": "vite-node scripts/test-migrations-state.mjs && vite-node scripts/test-migrations-idempotency.mjs && vite-node scripts/test-migrations-phase2-state.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.1.0",
