@@ -6,7 +6,11 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaIndexMethodDefinition } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+  } from "$lib/stores/schema-mutation.svelte";
+  import SchemaSaveMigrationHost from "$lib/components/migrations/SchemaSaveMigrationHost.svelte";
   import { fieldId, missingIndexWarnings } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -23,7 +27,12 @@
 
   const indexWarnings = $derived(
     details
-      ? missingIndexWarnings(details.indexes, details.foreign_keys, details.policies, details.columns)
+      ? missingIndexWarnings(
+          details.indexes,
+          details.foreign_keys,
+          details.policies,
+          details.columns
+        )
       : []
   );
 
@@ -101,7 +110,10 @@
     idxForm = defaultIdxForm();
   }
 
-  async function saveIndex(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function saveIndex(
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null
+  ) {
     savingIndex = true;
     try {
       const cols = idxForm.columns
@@ -128,7 +140,9 @@
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => saveIndex("migration", migrationLabel));
+        handleSchemaMutationFailure(api.engine.schema, res, () =>
+          saveIndex("migration", migrationLabel)
+        );
         return;
       }
       if (mode === "preview") {
@@ -171,7 +185,8 @@
         res.data,
         `Drop index ${indexName}`,
         () => dropIndexOperation(indexName, "apply", null, res.data.confirm_token ?? undefined),
-        (label) => dropIndexOperation(indexName, "migration", label, res.data.confirm_token ?? undefined)
+        (label) =>
+          dropIndexOperation(indexName, "migration", label, res.data.confirm_token ?? undefined)
       );
       return;
     }
@@ -238,22 +253,38 @@
           <div class="entity-row__main">
             <span class="entity-row__icon">
               <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
-                ><path d="M1 2.5h9M1 5.5h6M1 8.5h3" stroke="var(--dv-index)" stroke-width="1.1" stroke-linecap="round" /></svg
+                ><path
+                  d="M1 2.5h9M1 5.5h6M1 8.5h3"
+                  stroke="var(--dv-index)"
+                  stroke-width="1.1"
+                  stroke-linecap="round"
+                /></svg
               >
             </span>
             <span class="entity-row__name mono">{idx.name}</span>
             <span class="entity-row__type mono">{idx.columns.join(", ")}</span>
             {#if idx.unique}<span class="entity-tag entity-tag--unique">UNIQUE</span>{/if}
             <span class="entity-tag">{(idx.method ?? "btree").toUpperCase()}</span>
-            {#if idx.partial}<span class="entity-tag entity-tag--check" title={idx.predicate ?? ""}>PARTIAL</span>{/if}
+            {#if idx.partial}<span class="entity-tag entity-tag--check" title={idx.predicate ?? ""}
+                >PARTIAL</span
+              >{/if}
             {#if !ctx.isReadOnly}
-              <button class="entity-row__drop" onclick={() => dropIndex(idx.name)} title="Drop index">
+              <button
+                class="entity-row__drop"
+                onclick={() => dropIndex(idx.name)}
+                title="Drop index"
+              >
                 <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
                   ><path
                     d="M2 3h7l-.6 5a1 1 0 0 1-1 .9H3.6a1 1 0 0 1-1-.9L2 3z"
                     stroke="currentColor"
                     stroke-width="0.9"
-                  /><path d="M1 3h9M4 3V2h3v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" /></svg
+                  /><path
+                    d="M1 3h9M4 3V2h3v1"
+                    stroke="currentColor"
+                    stroke-width="0.9"
+                    stroke-linecap="round"
+                  /></svg
                 >
               </button>
             {/if}
@@ -266,31 +297,68 @@
         <div class="entity-add-form">
           <div class="entity-add-form__head">
             <span class="entity-add-form__title">New index</span>
-            <button class="icon-btn" type="button" onclick={closeAddIndex} aria-label="Close new index form" title="Close new index form">
+            <button
+              class="icon-btn"
+              type="button"
+              onclick={closeAddIndex}
+              aria-label="Close new index form"
+              title="Close new index form"
+            >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
+                ><path
+                  d="M2 2l9 9M11 2L2 11"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                /></svg
               >
             </button>
           </div>
           <div class="editor-grid">
             <div class="editor-field">
               <label class="editor-label" for={`${indexFieldPrefix}-name`}>Index name</label>
-              <input id={`${indexFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={idxForm.name} placeholder="idx_table_column" />
+              <input
+                id={`${indexFieldPrefix}-name`}
+                class="editor-input mono"
+                type="text"
+                bind:value={idxForm.name}
+                placeholder="idx_table_column"
+              />
             </div>
             <div class="editor-field">
-              <label class="editor-label" for={`${indexFieldPrefix}-columns`}>Columns (comma-separated)</label>
-              <input id={`${indexFieldPrefix}-columns`} class="editor-input mono" type="text" bind:value={idxForm.columns} placeholder="col1, col2" />
+              <label class="editor-label" for={`${indexFieldPrefix}-columns`}
+                >Columns (comma-separated)</label
+              >
+              <input
+                id={`${indexFieldPrefix}-columns`}
+                class="editor-input mono"
+                type="text"
+                bind:value={idxForm.columns}
+                placeholder="col1, col2"
+              />
             </div>
             <div class="editor-field">
               <label class="editor-label" for={`${indexFieldPrefix}-method`}>Method</label>
               {#if indexMethods.length}
-                <select id={`${indexFieldPrefix}-method`} class="editor-select" bind:value={idxForm.method}>
+                <select
+                  id={`${indexFieldPrefix}-method`}
+                  class="editor-select"
+                  bind:value={idxForm.method}
+                >
                   {#each indexMethods as m (m.name)}
-                    <option value={m.name}>{m.name.toUpperCase()}{m.requires_extension ? ` (${m.requires_extension})` : ""}</option>
+                    <option value={m.name}
+                      >{m.name.toUpperCase()}{m.requires_extension
+                        ? ` (${m.requires_extension})`
+                        : ""}</option
+                    >
                   {/each}
                 </select>
               {:else}
-                <select id={`${indexFieldPrefix}-method`} class="editor-select" bind:value={idxForm.method}>
+                <select
+                  id={`${indexFieldPrefix}-method`}
+                  class="editor-select"
+                  bind:value={idxForm.method}
+                >
                   {#each ["btree", "hash", "gin", "gist", "spgist", "brin", "hnsw", "ivfflat"] as m (m)}
                     <option value={m}>{m.toUpperCase()}</option>
                   {/each}
@@ -298,7 +366,9 @@
               {/if}
             </div>
             <div class="editor-field">
-              <label class="editor-label" for={`${indexFieldPrefix}-predicate`}>Predicate (partial index, optional)</label>
+              <label class="editor-label" for={`${indexFieldPrefix}-predicate`}
+                >Predicate (partial index, optional)</label
+              >
               <input
                 id={`${indexFieldPrefix}-predicate`}
                 class="editor-input mono"
@@ -322,16 +392,35 @@
             {/if}
             {#if selectedIndexSupportsVectorOptions()}
               <div class="editor-field">
-                <label class="editor-label" for={`${indexFieldPrefix}-vector-lists`}>Vector lists</label>
-                <input id={`${indexFieldPrefix}-vector-lists`} class="editor-input mono" type="number" bind:value={idxForm.vector_lists} />
+                <label class="editor-label" for={`${indexFieldPrefix}-vector-lists`}
+                  >Vector lists</label
+                >
+                <input
+                  id={`${indexFieldPrefix}-vector-lists`}
+                  class="editor-input mono"
+                  type="number"
+                  bind:value={idxForm.vector_lists}
+                />
               </div>
               <div class="editor-field">
                 <label class="editor-label" for={`${indexFieldPrefix}-vector-m`}>Vector M</label>
-                <input id={`${indexFieldPrefix}-vector-m`} class="editor-input mono" type="number" bind:value={idxForm.vector_m} />
+                <input
+                  id={`${indexFieldPrefix}-vector-m`}
+                  class="editor-input mono"
+                  type="number"
+                  bind:value={idxForm.vector_m}
+                />
               </div>
               <div class="editor-field">
-                <label class="editor-label" for={`${indexFieldPrefix}-vector-ef`}>Vector ef construction</label>
-                <input id={`${indexFieldPrefix}-vector-ef`} class="editor-input mono" type="number" bind:value={idxForm.vector_ef_construction} />
+                <label class="editor-label" for={`${indexFieldPrefix}-vector-ef`}
+                  >Vector ef construction</label
+                >
+                <input
+                  id={`${indexFieldPrefix}-vector-ef`}
+                  class="editor-input mono"
+                  type="number"
+                  bind:value={idxForm.vector_ef_construction}
+                />
               </div>
             {/if}
             {#if selectedIndexSupportsConcurrentBuild()}
@@ -345,7 +434,11 @@
           </div>
           <div class="editor-actions">
             <button class="btn btn--ghost btn--sm" onclick={closeAddIndex}>Cancel</button>
-            <button class="btn btn--ghost btn--sm" onclick={() => saveIndex("preview")} disabled={savingIndex}>Preview SQL</button>
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveIndex("preview")}
+              disabled={savingIndex}>Preview SQL</button
+            >
             <input
               class="editor-input editor-input--migration-label"
               type="text"
@@ -353,10 +446,16 @@
               placeholder="Migration label"
               aria-label="Migration label"
             />
-            <button class="btn btn--ghost btn--sm" onclick={() => saveIndex("migration", schemaInlineMigrationLabel)} disabled={savingIndex}
-              >Save as migration</button
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveIndex("migration", schemaInlineMigrationLabel)}
+              disabled={savingIndex}>Save as migration</button
             >
-            <button class="btn btn--primary btn--sm" onclick={() => saveIndex("apply")} disabled={savingIndex}>
+            <button
+              class="btn btn--primary btn--sm"
+              onclick={() => saveIndex("apply")}
+              disabled={savingIndex}
+            >
               {savingIndex ? "Applying…" : "Apply now"}
             </button>
           </div>
@@ -370,6 +469,14 @@
   {/if}
 </div>
 
+<SchemaSaveMigrationHost
+  {mutation}
+  api={api.engine.migrations}
+  workspaceSlug={ctx.slug}
+  connectionId={ctx.connId}
+  token={readAccessToken()}
+  onCreated={ctx.refresh}
+/>
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
   <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
@@ -417,7 +524,10 @@
 
 {#if mutation.sqlPreview}
   {@const preview = mutation.sqlPreview}
-  <Modal title={`Operation result — ${mutation.sqlPreviewLabel}`} onclose={mutation.closeSqlPreview}>
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
     {#snippet body()}
       {#if preview.error}
         <div class="sql-preview-error">{preview.error}</div>
@@ -452,8 +562,12 @@
         <div class="sql-preview-info">
           <strong>Migration metadata:</strong>
           <ul class="operation-list">
-            {#if preview.migration_id}<li>ID: <span class="mono">{preview.migration_id}</span></li>{/if}
-            {#if preview.migration_version}<li>Version: <span class="mono">{preview.migration_version}</span></li>{/if}
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
             {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
           </ul>
         </div>

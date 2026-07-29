@@ -6,7 +6,11 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaForeignKeyDefinition, SchemaReferencingForeignKey } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+  } from "$lib/stores/schema-mutation.svelte";
+  import SchemaSaveMigrationHost from "$lib/components/migrations/SchemaSaveMigrationHost.svelte";
   import { canonicalTableHref, fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -29,7 +33,9 @@
     if (!ctx.connId || !ctx.tableName) return;
     referencingLoading = true;
     try {
-      const res = await api.engine.schema.referencingForeignKeys(ctx.connId, ctx.tableName, { schema_name: ctx.schemaName });
+      const res = await api.engine.schema.referencingForeignKeys(ctx.connId, ctx.tableName, {
+        schema_name: ctx.schemaName,
+      });
       if (res.ok) {
         referencingForeignKeys = res.data.referencing_foreign_keys;
       } else {
@@ -145,7 +151,9 @@
             ...mutation.mutationOptions(mode, migrationLabel),
           });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => saveFk("migration", migrationLabel, confirmTokenValue));
+        handleSchemaMutationFailure(api.engine.schema, res, () =>
+          saveFk("migration", migrationLabel, confirmTokenValue)
+        );
         return;
       }
       if (mode === "preview" || res.data.requires_confirmation) {
@@ -253,7 +261,13 @@
           <div class="entity-row__main">
             <span class="entity-row__icon">
               <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
-                ><circle cx="2.5" cy="5.5" r="1.8" stroke="var(--dv-relation)" stroke-width="0.9" /><circle
+                ><circle
+                  cx="2.5"
+                  cy="5.5"
+                  r="1.8"
+                  stroke="var(--dv-relation)"
+                  stroke-width="0.9"
+                /><circle
                   cx="8.5"
                   cy="5.5"
                   r="1.8"
@@ -266,15 +280,29 @@
             <span class="entity-row__type">
               <span class="mono">{(fk.columns ?? []).join(", ")}</span>
               <span class="fk-arrow">→</span>
-              <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.ref_table, fk.ref_schema ?? ctx.schemaName)} class="fk-ref mono">
+              <a
+                href={canonicalTableHref(
+                  ctx.slug,
+                  ctx.connId,
+                  fk.ref_table,
+                  fk.ref_schema ?? ctx.schemaName
+                )}
+                class="fk-ref mono"
+              >
                 {fk.ref_schema ?? "public"}.{fk.ref_table}({(fk.ref_columns ?? []).join(", ")})
               </a>
             </span>
             <span class="entity-tag">ON DELETE {fk.on_delete}</span>
             <span class="entity-tag">ON UPDATE {fk.on_update}</span>
             {#if !ctx.isReadOnly}
-              <button class="btn btn--ghost btn--sm" onclick={() => openEditFk(fk)}>Edit behavior</button>
-              <button class="entity-row__drop" onclick={() => dropFk(fk.name)} title="Drop foreign key">Drop</button>
+              <button class="btn btn--ghost btn--sm" onclick={() => openEditFk(fk)}
+                >Edit behavior</button
+              >
+              <button
+                class="entity-row__drop"
+                onclick={() => dropFk(fk.name)}
+                title="Drop foreign key">Drop</button
+              >
             {/if}
           </div>
         </div>
@@ -284,41 +312,94 @@
         {@const fkFieldPrefix = fieldId("new-foreign-key")}
         <div class="entity-add-form">
           <div class="entity-add-form__head">
-            <span class="entity-add-form__title">{editingFk ? "Edit foreign key behavior" : "New foreign key"}</span>
-            <button class="icon-btn" type="button" onclick={closeAddFk} aria-label="Close new foreign key form" title="Close new foreign key form">
+            <span class="entity-add-form__title"
+              >{editingFk ? "Edit foreign key behavior" : "New foreign key"}</span
+            >
+            <button
+              class="icon-btn"
+              type="button"
+              onclick={closeAddFk}
+              aria-label="Close new foreign key form"
+              title="Close new foreign key form"
+            >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
+                ><path
+                  d="M2 2l9 9M11 2L2 11"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                /></svg
               >
             </button>
           </div>
           <div class="editor-grid">
             <div class="editor-field">
               <label class="editor-label" for={`${fkFieldPrefix}-name`}>Constraint name</label>
-              <input id={`${fkFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={fkForm.name} disabled={!!editingFk} />
+              <input
+                id={`${fkFieldPrefix}-name`}
+                class="editor-input mono"
+                type="text"
+                bind:value={fkForm.name}
+                disabled={!!editingFk}
+              />
             </div>
             <div class="editor-field">
               <label class="editor-label" for={`${fkFieldPrefix}-columns`}>Local columns</label>
-              <input id={`${fkFieldPrefix}-columns`} class="editor-input mono" type="text" bind:value={fkForm.columns} placeholder="user_id" disabled={!!editingFk} />
+              <input
+                id={`${fkFieldPrefix}-columns`}
+                class="editor-input mono"
+                type="text"
+                bind:value={fkForm.columns}
+                placeholder="user_id"
+                disabled={!!editingFk}
+              />
             </div>
             <div class="editor-field">
-              <label class="editor-label" for={`${fkFieldPrefix}-ref-table`}>Referenced table</label>
-              <input id={`${fkFieldPrefix}-ref-table`} class="editor-input mono" type="text" bind:value={fkForm.ref_table} placeholder="users" disabled={!!editingFk} />
+              <label class="editor-label" for={`${fkFieldPrefix}-ref-table`}>Referenced table</label
+              >
+              <input
+                id={`${fkFieldPrefix}-ref-table`}
+                class="editor-input mono"
+                type="text"
+                bind:value={fkForm.ref_table}
+                placeholder="users"
+                disabled={!!editingFk}
+              />
             </div>
             <div class="editor-field">
-              <label class="editor-label" for={`${fkFieldPrefix}-ref-schema`}>Referenced schema</label>
-              <select id={`${fkFieldPrefix}-ref-schema`} class="editor-select mono" bind:value={fkForm.ref_schema}>
+              <label class="editor-label" for={`${fkFieldPrefix}-ref-schema`}
+                >Referenced schema</label
+              >
+              <select
+                id={`${fkFieldPrefix}-ref-schema`}
+                class="editor-select mono"
+                bind:value={fkForm.ref_schema}
+              >
                 {#each fkSchemaNames as s (s)}
                   <option value={s}>{s}</option>
                 {/each}
               </select>
             </div>
             <div class="editor-field">
-              <label class="editor-label" for={`${fkFieldPrefix}-ref-columns`}>Referenced columns</label>
-              <input id={`${fkFieldPrefix}-ref-columns`} class="editor-input mono" type="text" bind:value={fkForm.ref_columns} placeholder="id" disabled={!!editingFk} />
+              <label class="editor-label" for={`${fkFieldPrefix}-ref-columns`}
+                >Referenced columns</label
+              >
+              <input
+                id={`${fkFieldPrefix}-ref-columns`}
+                class="editor-input mono"
+                type="text"
+                bind:value={fkForm.ref_columns}
+                placeholder="id"
+                disabled={!!editingFk}
+              />
             </div>
             <div class="editor-field">
               <label class="editor-label" for={`${fkFieldPrefix}-on-delete`}>On Delete</label>
-              <select id={`${fkFieldPrefix}-on-delete`} class="editor-select" bind:value={fkForm.on_delete}>
+              <select
+                id={`${fkFieldPrefix}-on-delete`}
+                class="editor-select"
+                bind:value={fkForm.on_delete}
+              >
                 {#each ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"] as a (a)}
                   <option value={a}>{a}</option>
                 {/each}
@@ -326,7 +407,11 @@
             </div>
             <div class="editor-field">
               <label class="editor-label" for={`${fkFieldPrefix}-on-update`}>On Update</label>
-              <select id={`${fkFieldPrefix}-on-update`} class="editor-select" bind:value={fkForm.on_update}>
+              <select
+                id={`${fkFieldPrefix}-on-update`}
+                class="editor-select"
+                bind:value={fkForm.on_update}
+              >
                 {#each ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"] as a (a)}
                   <option value={a}>{a}</option>
                 {/each}
@@ -335,7 +420,11 @@
           </div>
           <div class="editor-actions">
             <button class="btn btn--ghost btn--sm" onclick={closeAddFk}>Cancel</button>
-            <button class="btn btn--ghost btn--sm" onclick={() => saveFk("preview")} disabled={savingFk}>Preview SQL</button>
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveFk("preview")}
+              disabled={savingFk}>Preview SQL</button
+            >
             <input
               class="editor-input editor-input--migration-label"
               type="text"
@@ -343,10 +432,16 @@
               placeholder="Migration label"
               aria-label="Migration label"
             />
-            <button class="btn btn--ghost btn--sm" onclick={() => saveFk("migration", schemaInlineMigrationLabel)} disabled={savingFk}
-              >Save as migration</button
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveFk("migration", schemaInlineMigrationLabel)}
+              disabled={savingFk}>Save as migration</button
             >
-            <button class="btn btn--primary btn--sm" onclick={() => saveFk("apply")} disabled={savingFk}>
+            <button
+              class="btn btn--primary btn--sm"
+              onclick={() => saveFk("apply")}
+              disabled={savingFk}
+            >
               {savingFk ? "Applying…" : "Apply now"}
             </button>
           </div>
@@ -363,7 +458,13 @@
               <div class="entity-row__main entity-row__main--static">
                 <span class="entity-row__icon">
                   <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
-                    ><circle cx="2.5" cy="5.5" r="1.8" stroke="var(--dv-relation)" stroke-width="0.9" /><circle
+                    ><circle
+                      cx="2.5"
+                      cy="5.5"
+                      r="1.8"
+                      stroke="var(--dv-relation)"
+                      stroke-width="0.9"
+                    /><circle
                       cx="8.5"
                       cy="5.5"
                       r="1.8"
@@ -374,8 +475,18 @@
                 </span>
                 <span class="entity-row__name mono">{fk.name}</span>
                 <span class="entity-row__type">
-                  <a href={canonicalTableHref(ctx.slug, ctx.connId, fk.referencing_table, fk.referencing_schema)} class="fk-ref mono">
-                    {fk.referencing_schema}.{fk.referencing_table}({(fk.referencing_columns ?? []).join(", ")})
+                  <a
+                    href={canonicalTableHref(
+                      ctx.slug,
+                      ctx.connId,
+                      fk.referencing_table,
+                      fk.referencing_schema
+                    )}
+                    class="fk-ref mono"
+                  >
+                    {fk.referencing_schema}.{fk.referencing_table}({(
+                      fk.referencing_columns ?? []
+                    ).join(", ")})
                   </a>
                   <span class="fk-arrow">→</span>
                   <span class="mono">{(fk.referred_columns ?? []).join(", ")}</span>
@@ -397,6 +508,14 @@
   {/if}
 </div>
 
+<SchemaSaveMigrationHost
+  {mutation}
+  api={api.engine.migrations}
+  workspaceSlug={ctx.slug}
+  connectionId={ctx.connId}
+  token={readAccessToken()}
+  onCreated={ctx.refresh}
+/>
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
   <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
@@ -444,7 +563,10 @@
 
 {#if mutation.sqlPreview}
   {@const preview = mutation.sqlPreview}
-  <Modal title={`Operation result — ${mutation.sqlPreviewLabel}`} onclose={mutation.closeSqlPreview}>
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
     {#snippet body()}
       {#if preview.error}
         <div class="sql-preview-error">{preview.error}</div>
@@ -479,8 +601,12 @@
         <div class="sql-preview-info">
           <strong>Migration metadata:</strong>
           <ul class="operation-list">
-            {#if preview.migration_id}<li>ID: <span class="mono">{preview.migration_id}</span></li>{/if}
-            {#if preview.migration_version}<li>Version: <span class="mono">{preview.migration_version}</span></li>{/if}
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
             {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
           </ul>
         </div>

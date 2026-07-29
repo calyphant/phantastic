@@ -6,7 +6,11 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import type { SchemaGrantPrivilege, SchemaTableGrant } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+  } from "$lib/stores/schema-mutation.svelte";
+  import SchemaSaveMigrationHost from "$lib/components/migrations/SchemaSaveMigrationHost.svelte";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);
@@ -36,7 +40,9 @@
     if (!ctx.connId || !ctx.tableName) return;
     grantsLoading = true;
     try {
-      const res = await api.engine.schema.grants(ctx.connId, ctx.tableName, { schema_name: ctx.schemaName });
+      const res = await api.engine.schema.grants(ctx.connId, ctx.tableName, {
+        schema_name: ctx.schemaName,
+      });
       if (res.ok) grants = res.data.grants;
     } finally {
       grantsLoading = false;
@@ -78,7 +84,10 @@
     addingGrant = false;
   }
 
-  async function saveGrant(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function saveGrant(
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null
+  ) {
     if (!grantForm.grantee.trim()) return;
     savingGrant = true;
     try {
@@ -91,11 +100,18 @@
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => saveGrant("migration", migrationLabel));
+        handleSchemaMutationFailure(api.engine.schema, res, () =>
+          saveGrant("migration", migrationLabel)
+        );
         return;
       }
       if (mode === "preview") {
-        mutation.showSqlPreview(res.data, "Grant privilege", () => saveGrant("apply"), (label) => saveGrant("migration", label));
+        mutation.showSqlPreview(
+          res.data,
+          "Grant privilege",
+          () => saveGrant("apply"),
+          (label) => saveGrant("migration", label)
+        );
         return;
       }
       mutation.completeMutation("Privilege granted", "Grant privilege", mode, res.data);
@@ -121,7 +137,9 @@
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => revokeOperation(grant, "migration", migrationLabel));
+        handleSchemaMutationFailure(api.engine.schema, res, () =>
+          revokeOperation(grant, "migration", migrationLabel)
+        );
         return;
       }
       if (mode === "preview" || res.data.requires_confirmation) {
@@ -133,7 +151,12 @@
         );
         return;
       }
-      mutation.completeMutation("Privilege revoked", `Revoke ${grant.privilege_type} from ${grant.grantee}`, mode, res.data);
+      mutation.completeMutation(
+        "Privilege revoked",
+        `Revoke ${grant.privilege_type} from ${grant.grantee}`,
+        mode,
+        res.data
+      );
       if (mode === "apply") loadGrants();
     } finally {
       revokingGrant = null;
@@ -169,14 +192,22 @@
     {#if ctx.isReadOnly}
       <div class="perm-row perm-row--warn">
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-          ><path d="M6.5 1.5L11.5 11H1.5L6.5 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round" /><path
+          ><path
+            d="M6.5 1.5L11.5 11H1.5L6.5 1.5z"
+            stroke="var(--warning)"
+            stroke-width="1.1"
+            stroke-linejoin="round"
+          /><path
             d="M6.5 5v3M6.5 9.5v.5"
             stroke="var(--warning)"
             stroke-width="1.2"
             stroke-linecap="round"
           /></svg
         >
-        <span>This connection has <strong>read-only</strong> privileges. Schema changes and data writes are disabled.</span>
+        <span
+          >This connection has <strong>read-only</strong> privileges. Schema changes and data writes are
+          disabled.</span
+        >
       </div>
     {:else}
       <div class="perm-row perm-row--ok">
@@ -217,7 +248,8 @@
           <div class="entity-row__main">
             <span class="entity-tag">{grant.privilege_type}</span>
             <span class="entity-row__name mono">{grant.grantee}</span>
-            {#if grant.is_grantable}<span class="entity-tag entity-tag--grantable">GRANTABLE</span>{/if}
+            {#if grant.is_grantable}<span class="entity-tag entity-tag--grantable">GRANTABLE</span
+              >{/if}
             {#if !ctx.isReadOnly}
               <button
                 class="entity-row__drop"
@@ -225,7 +257,9 @@
                 disabled={revokingGrant === `${grant.grantee}-${grant.privilege_type}`}
                 title="Revoke"
               >
-                {revokingGrant === `${grant.grantee}-${grant.privilege_type}` ? "Revoking…" : "Revoke"}
+                {revokingGrant === `${grant.grantee}-${grant.privilege_type}`
+                  ? "Revoking…"
+                  : "Revoke"}
               </button>
             {/if}
           </div>
@@ -236,16 +270,33 @@
         <div class="entity-add-form">
           <div class="entity-add-form__head">
             <span class="entity-add-form__title">Grant privilege</span>
-            <button class="icon-btn" type="button" onclick={closeAddGrant} aria-label="Close grant form" title="Close grant form">
+            <button
+              class="icon-btn"
+              type="button"
+              onclick={closeAddGrant}
+              aria-label="Close grant form"
+              title="Close grant form"
+            >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
+                ><path
+                  d="M2 2l9 9M11 2L2 11"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                /></svg
               >
             </button>
           </div>
           <div class="editor-grid">
             <div class="editor-field">
               <label class="editor-label" for="grant-grantee">Role / grantee</label>
-              <input id="grant-grantee" class="editor-input mono" type="text" bind:value={grantForm.grantee} placeholder="app_user" />
+              <input
+                id="grant-grantee"
+                class="editor-input mono"
+                type="text"
+                bind:value={grantForm.grantee}
+                placeholder="app_user"
+              />
             </div>
             <div class="editor-field">
               <label class="editor-label" for="grant-privilege">Privilege</label>
@@ -262,7 +313,11 @@
           </div>
           <div class="editor-actions">
             <button class="btn btn--ghost btn--sm" onclick={closeAddGrant}>Cancel</button>
-            <button class="btn btn--ghost btn--sm" onclick={() => saveGrant("preview")} disabled={savingGrant}>Preview SQL</button>
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveGrant("preview")}
+              disabled={savingGrant}>Preview SQL</button
+            >
             <input
               class="editor-input editor-input--migration-label"
               type="text"
@@ -270,10 +325,16 @@
               placeholder="Migration label"
               aria-label="Migration label"
             />
-            <button class="btn btn--ghost btn--sm" onclick={() => saveGrant("migration", schemaInlineMigrationLabel)} disabled={savingGrant}
-              >Save as migration</button
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveGrant("migration", schemaInlineMigrationLabel)}
+              disabled={savingGrant}>Save as migration</button
             >
-            <button class="btn btn--primary btn--sm" onclick={() => saveGrant("apply")} disabled={savingGrant}>
+            <button
+              class="btn btn--primary btn--sm"
+              onclick={() => saveGrant("apply")}
+              disabled={savingGrant}
+            >
               {savingGrant ? "Applying…" : "Apply now"}
             </button>
           </div>
@@ -287,6 +348,14 @@
   </div>
 </div>
 
+<SchemaSaveMigrationHost
+  {mutation}
+  api={api.engine.migrations}
+  workspaceSlug={ctx.slug}
+  connectionId={ctx.connId}
+  token={readAccessToken()}
+  onCreated={ctx.refresh}
+/>
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
   <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
@@ -334,7 +403,10 @@
 
 {#if mutation.sqlPreview}
   {@const preview = mutation.sqlPreview}
-  <Modal title={`Operation result — ${mutation.sqlPreviewLabel}`} onclose={mutation.closeSqlPreview}>
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
     {#snippet body()}
       {#if preview.error}
         <div class="sql-preview-error">{preview.error}</div>
@@ -369,8 +441,12 @@
         <div class="sql-preview-info">
           <strong>Migration metadata:</strong>
           <ul class="operation-list">
-            {#if preview.migration_id}<li>ID: <span class="mono">{preview.migration_id}</span></li>{/if}
-            {#if preview.migration_version}<li>Version: <span class="mono">{preview.migration_version}</span></li>{/if}
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
             {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
           </ul>
         </div>

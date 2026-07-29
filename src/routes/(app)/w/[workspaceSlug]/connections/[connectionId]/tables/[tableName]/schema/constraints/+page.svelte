@@ -6,7 +6,11 @@
   import { toast } from "$lib/stores/toast.svelte";
   import type { SchemaConstraintDetail } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+  } from "$lib/stores/schema-mutation.svelte";
+  import SchemaSaveMigrationHost from "$lib/components/migrations/SchemaSaveMigrationHost.svelte";
   import { fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -36,7 +40,10 @@
     if (!ctx.connId || !ctx.tableName) return;
     constraintDetailsLoading = true;
     try {
-      const res = await api.engine.schema.constraints(ctx.connId, { table_name: ctx.tableName, schema_name: ctx.schemaName });
+      const res = await api.engine.schema.constraints(ctx.connId, {
+        table_name: ctx.tableName,
+        schema_name: ctx.schemaName,
+      });
       if (res.ok) {
         constraintDetails = res.data.constraints;
       } else {
@@ -98,7 +105,10 @@
     constraintForm = defaultConstraintForm();
   }
 
-  async function saveConstraint(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function saveConstraint(
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null
+  ) {
     savingConstraint = true;
     try {
       let res;
@@ -128,7 +138,9 @@
         });
       }
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => saveConstraint("migration", migrationLabel));
+        handleSchemaMutationFailure(api.engine.schema, res, () =>
+          saveConstraint("migration", migrationLabel)
+        );
         return;
       }
       if (mode === "preview") {
@@ -140,7 +152,12 @@
         );
         return;
       }
-      mutation.completeMutation("Constraint added", `Add ${addingConstraint} constraint`, mode, res.data);
+      mutation.completeMutation(
+        "Constraint added",
+        `Add ${addingConstraint} constraint`,
+        mode,
+        res.data
+      );
       closeAddConstraint();
       if (mode === "apply") {
         ctx.refresh();
@@ -175,7 +192,8 @@
         res.data,
         `Drop constraint ${name}`,
         () => dropConstraintOperation(name, "apply", null, res.data.confirm_token ?? undefined),
-        (label) => dropConstraintOperation(name, "migration", label, res.data.confirm_token ?? undefined)
+        (label) =>
+          dropConstraintOperation(name, "migration", label, res.data.confirm_token ?? undefined)
       );
       return;
     }
@@ -214,7 +232,10 @@
       <div class="section-head__summary">
         <span class="section-head__title">Constraints</span>
         <span class="section-head__count"
-          >{uniqueConstraints.length + checkConstraints.length + foreignKeys.length + (primaryKeyColumns.length ? 1 : 0)}</span
+          >{uniqueConstraints.length +
+            checkConstraints.length +
+            foreignKeys.length +
+            (primaryKeyColumns.length ? 1 : 0)}</span
         >
       </div>
       {#if !ctx.isReadOnly}
@@ -223,11 +244,19 @@
             class="section-head__add"
             type="button"
             disabled={primaryKeyColumns.length > 0}
-            title={primaryKeyColumns.length > 0 ? "This table already has a primary key" : "Add primary key"}
+            title={primaryKeyColumns.length > 0
+              ? "This table already has a primary key"
+              : "Add primary key"}
             onclick={() => openAddConstraint("primary_key")}>+ Primary key</button
           >
-          <button class="section-head__add" type="button" onclick={() => openAddConstraint("unique")}>+ Unique</button>
-          <button class="section-head__add" type="button" onclick={() => openAddConstraint("check")}>+ Check</button>
+          <button
+            class="section-head__add"
+            type="button"
+            onclick={() => openAddConstraint("unique")}>+ Unique</button
+          >
+          <button class="section-head__add" type="button" onclick={() => openAddConstraint("check")}
+            >+ Check</button
+          >
         </div>
       {/if}
     </div>
@@ -261,8 +290,14 @@
             <span class="entity-row__name mono">{uc.name}</span>
             <span class="entity-row__type mono">{uc.columns.join(", ")}</span>
             {#if !ctx.isReadOnly}
-              <button class="btn btn--ghost btn--sm" disabled title="Backend edit support not advertised">Edit when supported</button>
-              <button class="entity-row__drop" onclick={() => dropConstraint(uc.name)} title="Drop">Drop</button>
+              <button
+                class="btn btn--ghost btn--sm"
+                disabled
+                title="Backend edit support not advertised">Edit when supported</button
+              >
+              <button class="entity-row__drop" onclick={() => dropConstraint(uc.name)} title="Drop"
+                >Drop</button
+              >
             {/if}
           </div>
         </div>
@@ -274,8 +309,14 @@
             <span class="entity-row__name mono">{cc.name}</span>
             <span class="entity-row__type mono">{cc.expression}</span>
             {#if !ctx.isReadOnly}
-              <button class="btn btn--ghost btn--sm" disabled title="Backend edit support not advertised">Edit when supported</button>
-              <button class="entity-row__drop" onclick={() => dropConstraint(cc.name)} title="Drop">Drop</button>
+              <button
+                class="btn btn--ghost btn--sm"
+                disabled
+                title="Backend edit support not advertised">Edit when supported</button
+              >
+              <button class="entity-row__drop" onclick={() => dropConstraint(cc.name)} title="Drop"
+                >Drop</button
+              >
             {/if}
           </div>
         </div>
@@ -286,7 +327,8 @@
             <span class="entity-tag">FK</span>
             <span class="entity-row__name mono">{fk.name}</span>
             <span class="entity-row__type mono"
-              >{fk.columns.join(", ")} → {fk.ref_schema ?? "public"}.{fk.ref_table}({fk.ref_columns.join(", ")})</span
+              >{fk.columns.join(", ")} → {fk.ref_schema ??
+                "public"}.{fk.ref_table}({fk.ref_columns.join(", ")})</span
             >
           </div>
         </div>
@@ -297,46 +339,94 @@
         <div class="entity-add-form">
           <div class="entity-add-form__head">
             <span class="entity-add-form__title">New {addingConstraint} constraint</span>
-            <button class="icon-btn" type="button" onclick={closeAddConstraint} aria-label="Close new constraint form">
+            <button
+              class="icon-btn"
+              type="button"
+              onclick={closeAddConstraint}
+              aria-label="Close new constraint form"
+            >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
+                ><path
+                  d="M2 2l9 9M11 2L2 11"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                /></svg
               >
             </button>
           </div>
           <div class="editor-grid">
             <div class="editor-field">
-              <label class="editor-label" for={`${constraintFieldPrefix}-name`}>Constraint name</label>
-              <input id={`${constraintFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={constraintForm.name} placeholder="constraint_name" />
+              <label class="editor-label" for={`${constraintFieldPrefix}-name`}
+                >Constraint name</label
+              >
+              <input
+                id={`${constraintFieldPrefix}-name`}
+                class="editor-input mono"
+                type="text"
+                bind:value={constraintForm.name}
+                placeholder="constraint_name"
+              />
             </div>
             {#if addingConstraint === "unique" || addingConstraint === "primary_key"}
               <div class="editor-field">
-                <label class="editor-label" for={`${constraintFieldPrefix}-columns`}>Columns (comma-separated)</label>
-                <input id={`${constraintFieldPrefix}-columns`} class="editor-input mono" type="text" bind:value={constraintForm.columns} placeholder="col1, col2" />
+                <label class="editor-label" for={`${constraintFieldPrefix}-columns`}
+                  >Columns (comma-separated)</label
+                >
+                <input
+                  id={`${constraintFieldPrefix}-columns`}
+                  class="editor-input mono"
+                  type="text"
+                  bind:value={constraintForm.columns}
+                  placeholder="col1, col2"
+                />
               </div>
             {:else}
               <div class="editor-field">
                 <label class="editor-label" for={`${constraintFieldPrefix}-column`}>Column</label>
-                <select id={`${constraintFieldPrefix}-column`} class="editor-select" bind:value={constraintForm.column}>
-                  {#each details.columns as c (c.name)}<option value={c.name}>{c.name}</option>{/each}
+                <select
+                  id={`${constraintFieldPrefix}-column`}
+                  class="editor-select"
+                  bind:value={constraintForm.column}
+                >
+                  {#each details.columns as c (c.name)}<option value={c.name}>{c.name}</option
+                    >{/each}
                 </select>
               </div>
               <div class="editor-field">
-                <label class="editor-label" for={`${constraintFieldPrefix}-operator`}>Operator</label>
-                <select id={`${constraintFieldPrefix}-operator`} class="editor-select" bind:value={constraintForm.operator}>
-                  {#each [">", ">=", "<", "<=", "=", "!=", "IS NOT NULL", "IS NULL"] as op (op)}<option value={op}>{op}</option>{/each}
+                <label class="editor-label" for={`${constraintFieldPrefix}-operator`}
+                  >Operator</label
+                >
+                <select
+                  id={`${constraintFieldPrefix}-operator`}
+                  class="editor-select"
+                  bind:value={constraintForm.operator}
+                >
+                  {#each [">", ">=", "<", "<=", "=", "!=", "IS NOT NULL", "IS NULL"] as op (op)}<option
+                      value={op}>{op}</option
+                    >{/each}
                 </select>
               </div>
               {#if !["IS NOT NULL", "IS NULL"].includes(constraintForm.operator)}
                 <div class="editor-field">
                   <label class="editor-label" for={`${constraintFieldPrefix}-value`}>Value</label>
-                  <input id={`${constraintFieldPrefix}-value`} class="editor-input mono" type="text" bind:value={constraintForm.value} />
+                  <input
+                    id={`${constraintFieldPrefix}-value`}
+                    class="editor-input mono"
+                    type="text"
+                    bind:value={constraintForm.value}
+                  />
                 </div>
               {/if}
             {/if}
           </div>
           <div class="editor-actions">
             <button class="btn btn--ghost btn--sm" onclick={closeAddConstraint}>Cancel</button>
-            <button class="btn btn--ghost btn--sm" onclick={() => saveConstraint("preview")} disabled={savingConstraint}>Preview SQL</button>
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveConstraint("preview")}
+              disabled={savingConstraint}>Preview SQL</button
+            >
             <input
               class="editor-input editor-input--migration-label"
               type="text"
@@ -344,10 +434,16 @@
               placeholder="Migration label"
               aria-label="Migration label"
             />
-            <button class="btn btn--ghost btn--sm" onclick={() => saveConstraint("migration", schemaInlineMigrationLabel)} disabled={savingConstraint}
-              >Save as migration</button
+            <button
+              class="btn btn--ghost btn--sm"
+              onclick={() => saveConstraint("migration", schemaInlineMigrationLabel)}
+              disabled={savingConstraint}>Save as migration</button
             >
-            <button class="btn btn--primary btn--sm" onclick={() => saveConstraint("apply")} disabled={savingConstraint}>
+            <button
+              class="btn btn--primary btn--sm"
+              onclick={() => saveConstraint("apply")}
+              disabled={savingConstraint}
+            >
               {savingConstraint ? "Applying…" : "Apply now"}
             </button>
           </div>
@@ -368,16 +464,27 @@
           <div class="constraint-detail-row">
             <span class="entity-tag">{cd.type}</span>
             <span class="mono">{cd.name}</span>
-            {#if cd.definition}<span class="constraint-detail-row__def mono">{cd.definition}</span>{/if}
+            {#if cd.definition}<span class="constraint-detail-row__def mono">{cd.definition}</span
+              >{/if}
           </div>
         {/each}
       {:else}
-        <span class="constraint-detail-panel__meta">No additional detail returned by the backend for this table.</span>
+        <span class="constraint-detail-panel__meta"
+          >No additional detail returned by the backend for this table.</span
+        >
       {/if}
     </div>
   {/if}
 </div>
 
+<SchemaSaveMigrationHost
+  {mutation}
+  api={api.engine.migrations}
+  workspaceSlug={ctx.slug}
+  connectionId={ctx.connId}
+  token={readAccessToken()}
+  onCreated={ctx.refresh}
+/>
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
   <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
@@ -425,7 +532,10 @@
 
 {#if mutation.sqlPreview}
   {@const preview = mutation.sqlPreview}
-  <Modal title={`Operation result — ${mutation.sqlPreviewLabel}`} onclose={mutation.closeSqlPreview}>
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
     {#snippet body()}
       {#if preview.error}
         <div class="sql-preview-error">{preview.error}</div>
@@ -460,8 +570,12 @@
         <div class="sql-preview-info">
           <strong>Migration metadata:</strong>
           <ul class="operation-list">
-            {#if preview.migration_id}<li>ID: <span class="mono">{preview.migration_id}</span></li>{/if}
-            {#if preview.migration_version}<li>Version: <span class="mono">{preview.migration_version}</span></li>{/if}
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
             {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
           </ul>
         </div>

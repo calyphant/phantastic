@@ -1,5 +1,11 @@
 import { toast } from "$lib/stores/toast.svelte";
-import type { ApiFailure, SchemaApi, SchemaApplyModeRequest, SchemaSqlPreviewResponse } from "$lib/api";
+import type {
+  ApiFailure,
+  SchemaAffectedObject,
+  SchemaApi,
+  SchemaApplyModeRequest,
+  SchemaSqlPreviewResponse,
+} from "$lib/api";
 import { markSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
 
 export type SchemaMutationMode = "preview" | "apply" | "migration";
@@ -51,6 +57,8 @@ export function createSchemaMutationFlow() {
   let sqlPreviewMigrationLabel = $state("");
   let applyingSqlPreview = $state(false);
   let savingSqlMigration = $state(false);
+  let saveChangePreview = $state<SchemaSqlPreviewResponse | null>(null);
+  let saveChangeSuggestedLabel = $state("");
 
   let schemaOperationChoice = $state<SchemaOperationChoice | null>(null);
   let schemaOperationChoiceBusy = $state<"preview" | "apply" | "migration" | null>(null);
@@ -59,10 +67,10 @@ export function createSchemaMutationFlow() {
     mode: SchemaMutationMode,
     migrationLabel?: string | null
   ): SchemaApplyModeRequest {
+    if (mode === "migration") saveChangeSuggestedLabel = migrationLabel?.trim() ?? "";
     return {
-      dry_run: mode === "preview",
-      apply_mode: mode === "migration" ? "pending" : mode === "apply" ? "now" : undefined,
-      migration_label: mode === "migration" ? migrationLabel?.trim() || null : undefined,
+      dry_run: mode === "preview" || mode === "migration",
+      apply_mode: mode === "apply" ? "now" : undefined,
     };
   }
 
@@ -140,7 +148,11 @@ export function createSchemaMutationFlow() {
     if (mode !== "preview") {
       for (const obj of response.affected_objects) markSelfInitiatedSchemaChange(obj.name);
     }
-    if (mode === "migration" || hasOperationDetails(response)) {
+    if (mode === "migration") {
+      openSaveChangeModal(response);
+      return;
+    }
+    if (hasOperationDetails(response)) {
       showSqlPreview(response, resultLabel);
       return;
     }
@@ -167,6 +179,21 @@ export function createSchemaMutationFlow() {
     } finally {
       savingSqlMigration = false;
     }
+  }
+
+  function openSaveChangeModal(response: SchemaSqlPreviewResponse) {
+    saveChangePreview = response;
+    if (!saveChangeSuggestedLabel) saveChangeSuggestedLabel = response.migration_label ?? "";
+  }
+
+  function closeSaveChangeModal() {
+    if (savingSqlMigration) return;
+    saveChangePreview = null;
+    saveChangeSuggestedLabel = "";
+  }
+
+  function previewSqlText(response: SchemaSqlPreviewResponse | null): string {
+    return response?.sql.join("\n\n") ?? "";
   }
 
   function openSchemaOperationChoice(choice: Omit<SchemaOperationChoice, "migrationLabel">) {
@@ -204,6 +231,24 @@ export function createSchemaMutationFlow() {
     set sqlPreviewMigrationLabel(value: string) {
       sqlPreviewMigrationLabel = value;
     },
+    get saveChangeModalOpen() {
+      return saveChangePreview !== null;
+    },
+    get saveChangeSql() {
+      return previewSqlText(saveChangePreview);
+    },
+    get saveChangeSuggestedLabel() {
+      return saveChangeSuggestedLabel;
+    },
+    get saveChangeAffectedObjects(): SchemaAffectedObject[] {
+      return saveChangePreview?.affected_objects ?? [];
+    },
+    get saveChangeCurrentSchemaEpoch() {
+      return saveChangePreview?.current_schema_epoch ?? null;
+    },
+    get saveChangeClientSchemaEpoch() {
+      return saveChangePreview?.client_schema_epoch ?? null;
+    },
     get applyingSqlPreview() {
       return applyingSqlPreview;
     },
@@ -227,6 +272,8 @@ export function createSchemaMutationFlow() {
     completeMutation,
     showSqlPreview,
     closeSqlPreview,
+    openSaveChangeModal,
+    closeSaveChangeModal,
     applySqlPreview,
     saveSqlPreviewAsMigration,
     openSchemaOperationChoice,

@@ -12,7 +12,11 @@
     SchemaRlsStatus,
   } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+  } from "$lib/stores/schema-mutation.svelte";
+  import SchemaSaveMigrationHost from "$lib/components/migrations/SchemaSaveMigrationHost.svelte";
   import { fieldId, policyExpressionToText } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -27,8 +31,10 @@
   const details = $derived(ctx.details);
 
   // ── AST builder types ──
-  type OperandKind = "column" | "literal" | "auth_uid" | "auth_jwt_claim" | "current_user" | "current_role";
-  type ExprOperator = "AND" | "OR" | "NOT" | "=" | "!=" | ">" | ">=" | "<" | "<=" | "IS NULL" | "IS NOT NULL" | "IN";
+  type OperandKind =
+    "column" | "literal" | "auth_uid" | "auth_jwt_claim" | "current_user" | "current_role";
+  type ExprOperator =
+    "AND" | "OR" | "NOT" | "=" | "!=" | ">" | ">=" | "<" | "<=" | "IS NULL" | "IS NOT NULL" | "IN";
 
   interface AstNode {
     id: string;
@@ -51,7 +57,9 @@
   const defaultPolicyModes = ["PERMISSIVE", "RESTRICTIVE"];
 
   const policyCommands = $derived(
-    policyCapabilities?.policy_commands.length ? policyCapabilities.policy_commands : defaultPolicyCommands
+    policyCapabilities?.policy_commands.length
+      ? policyCapabilities.policy_commands
+      : defaultPolicyCommands
   );
   const policyModes = $derived(
     policyCapabilities?.policy_modes.length ? policyCapabilities.policy_modes : defaultPolicyModes
@@ -91,7 +99,9 @@
     if (policiesLoaded || !ctx.connId || !ctx.tableName) return;
     loadingPolicies = true;
     try {
-      const res = await api.engine.schema.policies(ctx.connId, ctx.tableName, { schema_name: ctx.schemaName });
+      const res = await api.engine.schema.policies(ctx.connId, ctx.tableName, {
+        schema_name: ctx.schemaName,
+      });
       if (res.ok) {
         policiesData = { rls: res.data.rls, policies: res.data.policies };
         policiesLoaded = true;
@@ -149,7 +159,8 @@
           res.data,
           label,
           () => toggleRls(enable, "apply", null, res.data.confirm_token ?? undefined),
-          (saveLabel) => toggleRls(enable, "migration", saveLabel, res.data.confirm_token ?? undefined)
+          (saveLabel) =>
+            toggleRls(enable, "migration", saveLabel, res.data.confirm_token ?? undefined)
         );
         return;
       }
@@ -205,7 +216,8 @@
         res.data,
         label,
         () => toggleForceRls(force, "apply", null, res.data.confirm_token ?? undefined),
-        (saveLabel) => toggleForceRls(force, "migration", saveLabel, res.data.confirm_token ?? undefined)
+        (saveLabel) =>
+          toggleForceRls(force, "migration", saveLabel, res.data.confirm_token ?? undefined)
       );
       return;
     }
@@ -269,7 +281,8 @@
     if (node.operandKind === "auth_uid") return { kind: "auth_uid" };
     if (node.operandKind === "current_user") return { kind: "current_user" };
     if (node.operandKind === "current_role") return { kind: "current_role" };
-    if (node.operandKind === "auth_jwt_claim") return { kind: "auth_jwt_claim", value: node.claim ?? "" };
+    if (node.operandKind === "auth_jwt_claim")
+      return { kind: "auth_jwt_claim", value: node.claim ?? "" };
     return null;
   }
 
@@ -335,7 +348,8 @@
     if (operator === "IS NULL" || operator === "IS NOT NULL") {
       right = undefined;
     } else if (operator === "IN") {
-      right = Array.isArray(node.right) && node.right.length ? node.right : [makeOperand("literal")];
+      right =
+        Array.isArray(node.right) && node.right.length ? node.right : [makeOperand("literal")];
     } else if (operator === "AND" || operator === "OR") {
       right =
         !Array.isArray(node.right) && node.right && node.right.kind !== "operand"
@@ -343,7 +357,9 @@
           : makeBinary();
     } else {
       right =
-        !Array.isArray(node.right) && node.right?.kind === "operand" ? node.right : makeOperand("auth_uid");
+        !Array.isArray(node.right) && node.right?.kind === "operand"
+          ? node.right
+          : makeOperand("auth_uid");
     }
 
     return { ...node, operator, left: node.left ?? makeOperand("column"), right };
@@ -434,7 +450,10 @@
     initAstFromForm();
   }
 
-  async function savePolicy(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function savePolicy(
+    mode: "preview" | "apply" | "migration" = "apply",
+    migrationLabel?: string | null
+  ) {
     savingPolicy = true;
     try {
       const compiledUsing = showUsing && usingAst ? astToBackend(usingAst) : null;
@@ -458,11 +477,18 @@
           ...mutation.mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          handleSchemaMutationFailure(api.engine.schema, res, () => savePolicy("migration", migrationLabel));
+          handleSchemaMutationFailure(api.engine.schema, res, () =>
+            savePolicy("migration", migrationLabel)
+          );
           return;
         }
         if (mode === "preview") {
-          mutation.showSqlPreview(res.data, "Create policy", () => savePolicy("apply"), (label) => savePolicy("migration", label));
+          mutation.showSqlPreview(
+            res.data,
+            "Create policy",
+            () => savePolicy("apply"),
+            (label) => savePolicy("migration", label)
+          );
           return;
         }
         mutation.completeMutation("Policy created", "Create policy", mode, res.data);
@@ -481,11 +507,18 @@
           ...mutation.mutationOptions(mode, migrationLabel),
         });
         if (!res.ok) {
-          handleSchemaMutationFailure(api.engine.schema, res, () => savePolicy("migration", migrationLabel));
+          handleSchemaMutationFailure(api.engine.schema, res, () =>
+            savePolicy("migration", migrationLabel)
+          );
           return;
         }
         if (mode === "preview") {
-          mutation.showSqlPreview(res.data, "Alter policy", () => savePolicy("apply"), (label) => savePolicy("migration", label));
+          mutation.showSqlPreview(
+            res.data,
+            "Alter policy",
+            () => savePolicy("apply"),
+            (label) => savePolicy("migration", label)
+          );
           return;
         }
         mutation.completeMutation("Policy updated", "Alter policy", mode, res.data);
@@ -523,7 +556,8 @@
         res.data,
         `Drop policy ${name}`,
         () => dropPolicyOperation(name, "apply", null, res.data.confirm_token ?? undefined),
-        (label) => dropPolicyOperation(name, "migration", label, res.data.confirm_token ?? undefined)
+        (label) =>
+          dropPolicyOperation(name, "migration", label, res.data.confirm_token ?? undefined)
       );
       return;
     }
@@ -558,7 +592,11 @@
         <select
           class="ast-select ast-select--kind"
           value={node.operandKind}
-          onchange={(e) => patch(node.id, (n) => ({ ...n, operandKind: (e.target as HTMLSelectElement).value as OperandKind }))}
+          onchange={(e) =>
+            patch(node.id, (n) => ({
+              ...n,
+              operandKind: (e.target as HTMLSelectElement).value as OperandKind,
+            }))}
         >
           <option value="column">Column</option>
           <option value="literal">Literal</option>
@@ -571,7 +609,8 @@
           <select
             class="ast-select ast-select--col"
             value={node.column}
-            onchange={(e) => patch(node.id, (n) => ({ ...n, column: (e.target as HTMLSelectElement).value }))}
+            onchange={(e) =>
+              patch(node.id, (n) => ({ ...n, column: (e.target as HTMLSelectElement).value }))}
           >
             <option value="">— pick column —</option>
             {#each columns as c (c.name)}
@@ -584,7 +623,8 @@
             type="text"
             placeholder="value"
             value={node.value ?? ""}
-            oninput={(e) => patch(node.id, (n) => ({ ...n, value: (e.target as HTMLInputElement).value }))}
+            oninput={(e) =>
+              patch(node.id, (n) => ({ ...n, value: (e.target as HTMLInputElement).value }))}
           />
         {:else if node.operandKind === "auth_jwt_claim"}
           <input
@@ -592,7 +632,8 @@
             type="text"
             placeholder="claim name e.g. workspace_id"
             value={node.claim ?? ""}
-            oninput={(e) => patch(node.id, (n) => ({ ...n, claim: (e.target as HTMLInputElement).value }))}
+            oninput={(e) =>
+              patch(node.id, (n) => ({ ...n, claim: (e.target as HTMLInputElement).value }))}
           />
         {/if}
       </div>
@@ -604,7 +645,10 @@
         <select
           class="ast-select ast-select--op"
           value={node.operator}
-          onchange={(e) => patch(node.id, (n) => setBinaryOperator(n, (e.target as HTMLSelectElement).value as ExprOperator))}
+          onchange={(e) =>
+            patch(node.id, (n) =>
+              setBinaryOperator(n, (e.target as HTMLSelectElement).value as ExprOperator)
+            )}
         >
           {#each ["=", "!=", ">", ">=", "<", "<=", "AND", "OR", "IS NULL", "IS NOT NULL", "IN"] as op (op)}
             <option value={op}>{op}</option>
@@ -630,9 +674,19 @@
                 </button>
               </div>
             {:else if node.operator === "AND" || node.operator === "OR"}
-              {@render astNode(!Array.isArray(node.right) && node.right ? node.right : makeBinary(), patch, columns, depth + 1)}
+              {@render astNode(
+                !Array.isArray(node.right) && node.right ? node.right : makeBinary(),
+                patch,
+                columns,
+                depth + 1
+              )}
             {:else}
-              {@render astNode(!Array.isArray(node.right) && node.right ? node.right : makeOperand(), patch, columns, depth + 1)}
+              {@render astNode(
+                !Array.isArray(node.right) && node.right ? node.right : makeOperand(),
+                patch,
+                columns,
+                depth + 1
+              )}
             {/if}
           </div>
         {/if}
@@ -641,21 +695,41 @@
             <button
               type="button"
               class="ast-action-btn"
-              onclick={() => patch(node.id, (n) => ({ id: makeId(), kind: "binary", operator: "AND", left: n, right: makeBinary() }))}
+              onclick={() =>
+                patch(node.id, (n) => ({
+                  id: makeId(),
+                  kind: "binary",
+                  operator: "AND",
+                  left: n,
+                  right: makeBinary(),
+                }))}
             >
               AND
             </button>
             <button
               type="button"
               class="ast-action-btn"
-              onclick={() => patch(node.id, (n) => ({ id: makeId(), kind: "binary", operator: "OR", left: n, right: makeBinary() }))}
+              onclick={() =>
+                patch(node.id, (n) => ({
+                  id: makeId(),
+                  kind: "binary",
+                  operator: "OR",
+                  left: n,
+                  right: makeBinary(),
+                }))}
             >
               OR
             </button>
             <button
               type="button"
               class="ast-action-btn"
-              onclick={() => patch(node.id, (n) => ({ id: makeId(), kind: "unary", operator: "NOT", expression: n }))}
+              onclick={() =>
+                patch(node.id, (n) => ({
+                  id: makeId(),
+                  kind: "unary",
+                  operator: "NOT",
+                  expression: n,
+                }))}
             >
               NOT
             </button>
@@ -666,7 +740,11 @@
       <div class="ast-unary">
         <span class="ast-not-label">NOT</span>
         {@render astNode(node.expression!, patch, columns, depth + 1)}
-        <button type="button" class="ast-action-btn ast-action-btn--remove" onclick={() => patch(node.id, (n) => n.expression!)}>
+        <button
+          type="button"
+          class="ast-action-btn ast-action-btn--remove"
+          onclick={() => patch(node.id, (n) => n.expression!)}
+        >
           unwrap
         </button>
       </div>
@@ -690,16 +768,25 @@
       <div class="section-head__summary">
         <span class="section-head__title">Policies</span>
         <span class="section-head__count">{policiesData?.policies.length ?? 0}</span>
-        <span class="rls-badge" class:rls-badge--on={rlsEnabled}>RLS {rlsEnabled ? "ON" : "OFF"}</span>
+        <span class="rls-badge" class:rls-badge--on={rlsEnabled}
+          >RLS {rlsEnabled ? "ON" : "OFF"}</span
+        >
         {#if rlsEnabled}
-          <span class="rls-badge" class:rls-badge--on={rlsForced}>FORCE {rlsForced ? "ON" : "OFF"}</span>
+          <span class="rls-badge" class:rls-badge--on={rlsForced}
+            >FORCE {rlsForced ? "ON" : "OFF"}</span
+          >
         {/if}
       </div>
       {#if !ctx.isReadOnly}
         <div class="section-head__actions">
           <button class="section-head__add" type="button" onclick={openAddPolicy}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
-              ><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+              ><path
+                d="M6 1v10M1 6h10"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              /></svg
             >
             Add policy
           </button>
@@ -712,16 +799,22 @@
           <div class="rls-control-item">
             <span class="rls-control-label">Row Level Security</span>
             <div class="rls-operation-actions">
-              <button class="btn btn--ghost btn--sm" onclick={() => toggleRls(!rlsEnabled, "preview")} disabled={togglingRls}
-                >Preview SQL</button
+              <button
+                class="btn btn--ghost btn--sm"
+                onclick={() => toggleRls(!rlsEnabled, "preview")}
+                disabled={togglingRls}>Preview SQL</button
               >
               <button
                 class="btn btn--primary btn--sm"
                 onclick={() => toggleRls(!rlsEnabled, "apply")}
                 disabled={togglingRls}
                 type="button"
-                aria-label={rlsEnabled ? "Apply now: disable row level security" : "Apply now: enable row level security"}
-                title={rlsEnabled ? "Apply now: disable row level security" : "Apply now: enable row level security"}
+                aria-label={rlsEnabled
+                  ? "Apply now: disable row level security"
+                  : "Apply now: enable row level security"}
+                title={rlsEnabled
+                  ? "Apply now: disable row level security"
+                  : "Apply now: enable row level security"}
               >
                 {togglingRls ? "Applying…" : "Apply now"}
               </button>
@@ -741,9 +834,13 @@
           </div>
           {#if rlsEnabled}
             <div class="rls-control-item">
-              <span class="rls-control-label">Force RLS (applies to table owner) — currently {rlsForced ? "on" : "off"}</span>
+              <span class="rls-control-label"
+                >Force RLS (applies to table owner) — currently {rlsForced ? "on" : "off"}</span
+              >
               <div class="rls-operation-actions">
-                <button class="btn btn--ghost btn--sm" onclick={() => toggleForceRls(!rlsForced, "preview")}
+                <button
+                  class="btn btn--ghost btn--sm"
+                  onclick={() => toggleForceRls(!rlsForced, "preview")}
                   >Preview SQL (force {rlsForced ? "off" : "on"})</button
                 >
                 <button
@@ -768,7 +865,8 @@
                 />
                 <button
                   class="btn btn--ghost btn--sm"
-                  onclick={() => toggleForceRls(!rlsForced, "migration", schemaInlineMigrationLabel)}
+                  onclick={() =>
+                    toggleForceRls(!rlsForced, "migration", schemaInlineMigrationLabel)}
                   >Save as migration</button
                 >
               </div>
@@ -837,10 +935,22 @@
               {@const isExpanded = expandedPolicy === policy.name}
               {@const policyFieldPrefix = fieldId("policy", policy.name)}
               <div class="entity-row" class:entity-row--expanded={isExpanded}>
-                <button class="entity-row__main" title="Edit policy" onclick={() => (isExpanded ? closeAddPolicy() : openEditPolicy(policy))}>
+                <button
+                  class="entity-row__main"
+                  title="Edit policy"
+                  onclick={() => (isExpanded ? closeAddPolicy() : openEditPolicy(policy))}
+                >
                   <span class="entity-row__icon">
                     <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
-                      ><rect x="0.5" y="5" width="10" height="6" rx="1" stroke="var(--pulse)" stroke-width="0.9" /><path
+                      ><rect
+                        x="0.5"
+                        y="5"
+                        width="10"
+                        height="6"
+                        rx="1"
+                        stroke="var(--pulse)"
+                        stroke-width="0.9"
+                      /><path
                         d="M3 5V3.5a2.5 2.5 0 0 1 5 0V5"
                         stroke="var(--pulse)"
                         stroke-width="0.9"
@@ -850,11 +960,16 @@
                   </span>
                   <span class="entity-row__name mono">{policy.name}</span>
                   <span class="entity-tag">{policy.command}</span>
-                  <span class="entity-tag entity-tag--{policy.permissive === false ? 'check' : 'default'}"
+                  <span
+                    class="entity-tag entity-tag--{policy.permissive === false
+                      ? 'check'
+                      : 'default'}"
                     >{policy.permissive === false ? "RESTRICTIVE" : "PERMISSIVE"}</span
                   >
                   <span class="entity-row__type">{(policy.roles ?? []).join(", ")}</span>
-                  {#if policy.definition}<span class="entity-tag mono" title="Database definition">{policy.definition}</span>{/if}
+                  {#if policy.definition}<span class="entity-tag mono" title="Database definition"
+                      >{policy.definition}</span
+                    >{/if}
                   <span class="entity-row__chevron" class:rotated={isExpanded}>
                     <svg width="10" height="10" viewBox="0 0 10 10" fill="none"
                       ><path
@@ -872,23 +987,43 @@
                   <div class="entity-editor">
                     <div class="editor-grid">
                       <div class="editor-field">
-                        <label class="editor-label" for={`${policyFieldPrefix}-name`}>Policy name</label>
-                        <input id={`${policyFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={policyForm.name} />
+                        <label class="editor-label" for={`${policyFieldPrefix}-name`}
+                          >Policy name</label
+                        >
+                        <input
+                          id={`${policyFieldPrefix}-name`}
+                          class="editor-input mono"
+                          type="text"
+                          bind:value={policyForm.name}
+                        />
                       </div>
                       <div class="editor-field">
-                        <label class="editor-label" for={`${policyFieldPrefix}-command`}>Command</label>
-                        <select id={`${policyFieldPrefix}-command`} class="editor-select" bind:value={policyForm.command}>
+                        <label class="editor-label" for={`${policyFieldPrefix}-command`}
+                          >Command</label
+                        >
+                        <select
+                          id={`${policyFieldPrefix}-command`}
+                          class="editor-select"
+                          bind:value={policyForm.command}
+                        >
                           {#each policyCommands as c (c)}<option value={c}>{c}</option>{/each}
                         </select>
                       </div>
                       <div class="editor-field">
                         <label class="editor-label" for={`${policyFieldPrefix}-mode`}>Mode</label>
-                        <select id={`${policyFieldPrefix}-mode`} class="editor-select" bind:value={policyForm.mode}>
-                          {#each policyModes as mode (mode)}<option value={mode}>{mode}</option>{/each}
+                        <select
+                          id={`${policyFieldPrefix}-mode`}
+                          class="editor-select"
+                          bind:value={policyForm.mode}
+                        >
+                          {#each policyModes as mode (mode)}<option value={mode}>{mode}</option
+                            >{/each}
                         </select>
                       </div>
                       <div class="editor-field">
-                        <label class="editor-label" for={`${policyFieldPrefix}-roles`}>Roles (comma-separated)</label>
+                        <label class="editor-label" for={`${policyFieldPrefix}-roles`}
+                          >Roles (comma-separated)</label
+                        >
                         <input
                           id={`${policyFieldPrefix}-roles`}
                           class="editor-input mono"
@@ -902,13 +1037,26 @@
                           <div class="ast-label-row">
                             <span class="editor-label">USING expression</span>
                             {#if !usingAst}
-                              <button type="button" class="ast-add-btn" onclick={() => (usingAst = makeBinary())}>+ Add condition</button>
+                              <button
+                                type="button"
+                                class="ast-add-btn"
+                                onclick={() => (usingAst = makeBinary())}>+ Add condition</button
+                              >
                             {:else}
-                              <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => (usingAst = null)}>✕ Clear</button>
+                              <button
+                                type="button"
+                                class="ast-add-btn ast-add-btn--clear"
+                                onclick={() => (usingAst = null)}>✕ Clear</button
+                              >
                             {/if}
                           </div>
                           {#if usingAst}
-                            {@render astNode(usingAst, (id, u) => patchUsing(id, u), details?.columns ?? [], 0)}
+                            {@render astNode(
+                              usingAst,
+                              (id, u) => patchUsing(id, u),
+                              details?.columns ?? [],
+                              0
+                            )}
                           {:else}
                             <p class="editor-hint">No condition — all rows visible to this role.</p>
                           {/if}
@@ -919,27 +1067,50 @@
                           <div class="ast-label-row">
                             <span class="editor-label">WITH CHECK expression</span>
                             {#if !withCheckAst}
-                              <button type="button" class="ast-add-btn" onclick={() => (withCheckAst = makeBinary())}>+ Add condition</button>
+                              <button
+                                type="button"
+                                class="ast-add-btn"
+                                onclick={() => (withCheckAst = makeBinary())}
+                                >+ Add condition</button
+                              >
                             {:else}
-                              <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => (withCheckAst = null)}>✕ Clear</button>
+                              <button
+                                type="button"
+                                class="ast-add-btn ast-add-btn--clear"
+                                onclick={() => (withCheckAst = null)}>✕ Clear</button
+                              >
                             {/if}
                           </div>
                           {#if withCheckAst}
-                            {@render astNode(withCheckAst, (id, u) => patchCheck(id, u), details?.columns ?? [], 0)}
+                            {@render astNode(
+                              withCheckAst,
+                              (id, u) => patchCheck(id, u),
+                              details?.columns ?? [],
+                              0
+                            )}
                           {:else}
-                            <p class="editor-hint">No condition — all new/updated row shapes allowed.</p>
+                            <p class="editor-hint">
+                              No condition — all new/updated row shapes allowed.
+                            </p>
                           {/if}
                         </div>
                       {/if}
                       <div class="editor-field editor-field--full">
                         <span class="editor-label">Database expression text</span>
-                        <pre class="sql-preview-block">USING: {policyExpressionToText(policy.using) || "—"}
+                        <pre class="sql-preview-block">USING: {policyExpressionToText(
+                            policy.using
+                          ) || "—"}
 WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                       </div>
                     </div>
                     <div class="editor-actions">
-                      <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button>
-                      <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("preview")} disabled={savingPolicy}>Preview SQL</button>
+                      <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button
+                      >
+                      <button
+                        class="btn btn--ghost btn--sm"
+                        onclick={() => savePolicy("preview")}
+                        disabled={savingPolicy}>Preview SQL</button
+                      >
                       <input
                         class="editor-input editor-input--migration-label"
                         type="text"
@@ -947,13 +1118,22 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                         placeholder="Migration label"
                         aria-label="Migration label"
                       />
-                      <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("migration", schemaInlineMigrationLabel)} disabled={savingPolicy}
-                        >Save as migration</button
+                      <button
+                        class="btn btn--ghost btn--sm"
+                        onclick={() => savePolicy("migration", schemaInlineMigrationLabel)}
+                        disabled={savingPolicy}>Save as migration</button
                       >
-                      <button class="btn btn--primary btn--sm" onclick={() => savePolicy("apply")} disabled={savingPolicy}>
+                      <button
+                        class="btn btn--primary btn--sm"
+                        onclick={() => savePolicy("apply")}
+                        disabled={savingPolicy}
+                      >
                         {savingPolicy ? "Applying…" : "Apply now"}
                       </button>
-                      <button class="btn btn--danger-soft btn--sm" onclick={() => dropPolicy(policy.name)}>Drop policy</button>
+                      <button
+                        class="btn btn--danger-soft btn--sm"
+                        onclick={() => dropPolicy(policy.name)}>Drop policy</button
+                      >
                     </div>
                   </div>
                 {/if}
@@ -967,45 +1147,91 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
           <div class="entity-add-form">
             <div class="entity-add-form__head">
               <span class="entity-add-form__title">New policy</span>
-              <button class="icon-btn" type="button" onclick={closeAddPolicy} aria-label="Close new policy form" title="Close new policy form">
+              <button
+                class="icon-btn"
+                type="button"
+                onclick={closeAddPolicy}
+                aria-label="Close new policy form"
+                title="Close new policy form"
+              >
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                  ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
+                  ><path
+                    d="M2 2l9 9M11 2L2 11"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linecap="round"
+                  /></svg
                 >
               </button>
             </div>
             <div class="editor-grid">
               <div class="editor-field">
                 <label class="editor-label" for={`${newPolicyFieldPrefix}-name`}>Policy name</label>
-                <input id={`${newPolicyFieldPrefix}-name`} class="editor-input mono" type="text" bind:value={policyForm.name} placeholder="policy_name" />
+                <input
+                  id={`${newPolicyFieldPrefix}-name`}
+                  class="editor-input mono"
+                  type="text"
+                  bind:value={policyForm.name}
+                  placeholder="policy_name"
+                />
               </div>
               <div class="editor-field">
                 <label class="editor-label" for={`${newPolicyFieldPrefix}-command`}>Command</label>
-                <select id={`${newPolicyFieldPrefix}-command`} class="editor-select" bind:value={policyForm.command}>
+                <select
+                  id={`${newPolicyFieldPrefix}-command`}
+                  class="editor-select"
+                  bind:value={policyForm.command}
+                >
                   {#each policyCommands as c (c)}<option value={c}>{c}</option>{/each}
                 </select>
               </div>
               <div class="editor-field">
                 <label class="editor-label" for={`${newPolicyFieldPrefix}-mode`}>Mode</label>
-                <select id={`${newPolicyFieldPrefix}-mode`} class="editor-select" bind:value={policyForm.mode}>
+                <select
+                  id={`${newPolicyFieldPrefix}-mode`}
+                  class="editor-select"
+                  bind:value={policyForm.mode}
+                >
                   {#each policyModes as mode (mode)}<option value={mode}>{mode}</option>{/each}
                 </select>
               </div>
               <div class="editor-field">
-                <label class="editor-label" for={`${newPolicyFieldPrefix}-roles`}>Roles (comma-separated)</label>
-                <input id={`${newPolicyFieldPrefix}-roles`} class="editor-input mono" type="text" bind:value={policyForm.roles} placeholder="authenticated" />
+                <label class="editor-label" for={`${newPolicyFieldPrefix}-roles`}
+                  >Roles (comma-separated)</label
+                >
+                <input
+                  id={`${newPolicyFieldPrefix}-roles`}
+                  class="editor-input mono"
+                  type="text"
+                  bind:value={policyForm.roles}
+                  placeholder="authenticated"
+                />
               </div>
               {#if showUsing}
                 <div class="editor-field editor-field--full">
                   <div class="ast-label-row">
                     <span class="editor-label">USING expression</span>
                     {#if !usingAst}
-                      <button type="button" class="ast-add-btn" onclick={() => (usingAst = makeBinary())}>+ Add condition</button>
+                      <button
+                        type="button"
+                        class="ast-add-btn"
+                        onclick={() => (usingAst = makeBinary())}>+ Add condition</button
+                      >
                     {:else}
-                      <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => (usingAst = null)}>✕ Clear</button>
+                      <button
+                        type="button"
+                        class="ast-add-btn ast-add-btn--clear"
+                        onclick={() => (usingAst = null)}>✕ Clear</button
+                      >
                     {/if}
                   </div>
                   {#if usingAst}
-                    {@render astNode(usingAst, (id, u) => patchUsing(id, u), details?.columns ?? [], 0)}
+                    {@render astNode(
+                      usingAst,
+                      (id, u) => patchUsing(id, u),
+                      details?.columns ?? [],
+                      0
+                    )}
                   {:else}
                     <p class="editor-hint">No condition — all rows visible to this role.</p>
                   {/if}
@@ -1016,13 +1242,26 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                   <div class="ast-label-row">
                     <span class="editor-label">WITH CHECK expression</span>
                     {#if !withCheckAst}
-                      <button type="button" class="ast-add-btn" onclick={() => (withCheckAst = makeBinary())}>+ Add condition</button>
+                      <button
+                        type="button"
+                        class="ast-add-btn"
+                        onclick={() => (withCheckAst = makeBinary())}>+ Add condition</button
+                      >
                     {:else}
-                      <button type="button" class="ast-add-btn ast-add-btn--clear" onclick={() => (withCheckAst = null)}>✕ Clear</button>
+                      <button
+                        type="button"
+                        class="ast-add-btn ast-add-btn--clear"
+                        onclick={() => (withCheckAst = null)}>✕ Clear</button
+                      >
                     {/if}
                   </div>
                   {#if withCheckAst}
-                    {@render astNode(withCheckAst, (id, u) => patchCheck(id, u), details?.columns ?? [], 0)}
+                    {@render astNode(
+                      withCheckAst,
+                      (id, u) => patchCheck(id, u),
+                      details?.columns ?? [],
+                      0
+                    )}
                   {:else}
                     <p class="editor-hint">No condition — all new/updated row shapes allowed.</p>
                   {/if}
@@ -1031,7 +1270,11 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
             </div>
             <div class="editor-actions">
               <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button>
-              <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("preview")} disabled={savingPolicy}>Preview SQL</button>
+              <button
+                class="btn btn--ghost btn--sm"
+                onclick={() => savePolicy("preview")}
+                disabled={savingPolicy}>Preview SQL</button
+              >
               <input
                 class="editor-input editor-input--migration-label"
                 type="text"
@@ -1039,10 +1282,16 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                 placeholder="Migration label"
                 aria-label="Migration label"
               />
-              <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("migration", schemaInlineMigrationLabel)} disabled={savingPolicy}
-                >Save as migration</button
+              <button
+                class="btn btn--ghost btn--sm"
+                onclick={() => savePolicy("migration", schemaInlineMigrationLabel)}
+                disabled={savingPolicy}>Save as migration</button
               >
-              <button class="btn btn--primary btn--sm" onclick={() => savePolicy("apply")} disabled={savingPolicy}>
+              <button
+                class="btn btn--primary btn--sm"
+                onclick={() => savePolicy("apply")}
+                disabled={savingPolicy}
+              >
                 {savingPolicy ? "Applying…" : "Apply now"}
               </button>
             </div>
@@ -1050,13 +1299,23 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
         {/if}
 
         {#if !policiesData?.policies.length && !addingPolicy && policiesLoaded}
-          <div class="empty-section">No policies defined{rlsEnabled ? "" : " — enable RLS to use policies"}</div>
+          <div class="empty-section">
+            No policies defined{rlsEnabled ? "" : " — enable RLS to use policies"}
+          </div>
         {/if}
       {/if}
     </div>
   {/if}
 </div>
 
+<SchemaSaveMigrationHost
+  {mutation}
+  api={api.engine.migrations}
+  workspaceSlug={ctx.slug}
+  connectionId={ctx.connId}
+  token={readAccessToken()}
+  onCreated={ctx.refresh}
+/>
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
   <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
@@ -1077,10 +1336,18 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
     {/snippet}
     {#snippet footer()}
       <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
-      <button class="btn btn--ghost" onclick={() => mutation.runSchemaOperationChoice("preview")} disabled={mutation.schemaOperationChoiceBusy !== null}>
+      <button
+        class="btn btn--ghost"
+        onclick={() => mutation.runSchemaOperationChoice("preview")}
+        disabled={mutation.schemaOperationChoiceBusy !== null}
+      >
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
-      <button class="btn btn--ghost" onclick={() => mutation.runSchemaOperationChoice("migration")} disabled={mutation.schemaOperationChoiceBusy !== null}>
+      <button
+        class="btn btn--ghost"
+        onclick={() => mutation.runSchemaOperationChoice("migration")}
+        disabled={mutation.schemaOperationChoiceBusy !== null}
+      >
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
@@ -1096,7 +1363,10 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
 
 {#if mutation.sqlPreview}
   {@const preview = mutation.sqlPreview}
-  <Modal title={`Operation result — ${mutation.sqlPreviewLabel}`} onclose={mutation.closeSqlPreview}>
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
     {#snippet body()}
       {#if preview.error}
         <div class="sql-preview-error">{preview.error}</div>
@@ -1131,8 +1401,12 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
         <div class="sql-preview-info">
           <strong>Migration metadata:</strong>
           <ul class="operation-list">
-            {#if preview.migration_id}<li>ID: <span class="mono">{preview.migration_id}</span></li>{/if}
-            {#if preview.migration_version}<li>Version: <span class="mono">{preview.migration_version}</span></li>{/if}
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
             {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
           </ul>
         </div>

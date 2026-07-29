@@ -4,6 +4,7 @@
     CreateMigrationRequest,
     MigrationGeneratedBy,
     MigrationResponse,
+    SchemaAffectedObject,
   } from "$lib/api/types";
   import type { MigrationsApi } from "$lib/api/engine/migrations";
   import type { MigrationBackendBlocker } from "$lib/stores/migrations/context";
@@ -23,6 +24,10 @@
     onClose,
     onCreated,
     returnFocusTo = null,
+    affectedObjects = [],
+    currentSchemaEpoch = null,
+    clientSchemaEpoch = null,
+    initialLabel = "",
   }: {
     open?: boolean;
     api: MigrationsApi;
@@ -34,6 +39,10 @@
     onClose: () => void;
     onCreated: (migration: MigrationResponse) => Promise<void> | void;
     returnFocusTo?: HTMLElement | null;
+    affectedObjects?: SchemaAffectedObject[];
+    currentSchemaEpoch?: number | null;
+    clientSchemaEpoch?: number | null;
+    initialLabel?: string;
   } = $props();
   let label = $state("");
   let validated = $state(false);
@@ -46,7 +55,9 @@
   let activeAttempt: ReturnType<MigrationIdempotentSubmitGuard["begin"]> = null;
 
   $effect(() => {
-    if (open) tick().then(() => dialog?.focus());
+    if (!open) return;
+    label = initialLabel;
+    tick().then(() => dialog?.focus());
   });
   function close() {
     if (activeAttempt) guard.cancel(activeAttempt);
@@ -131,6 +142,23 @@
       ><input type="checkbox" bind:checked={simulate} disabled={status === "creating"} /> Run optional
       simulation before handoff</label
     >
+    {#if currentSchemaEpoch !== null || clientSchemaEpoch !== null}
+      <div class="meta" role="status">
+        <span>Current schema epoch: {currentSchemaEpoch ?? "unknown"}</span>
+        <span>Client schema epoch: {clientSchemaEpoch ?? "unknown"}</span>
+      </div>
+    {/if}
+    {#if affectedObjects.length}
+      <div class="affected" aria-label="Affected schema objects">
+        <strong>Affected objects</strong>
+        <ul>
+          {#each affectedObjects as object (`${object.type}:${object.schema_name}:${object.name}:${object.operation}`)}<li
+            >
+              {object.operation}: {object.schema_name}.{object.name}
+            </li>{/each}
+        </ul>
+      </div>
+    {/if}
     <pre aria-label="Backend-authored SQL preview">{sql}</pre>
     {#if status === "blocked" || status === "error"}<MigrationApplyBlockerPanel
         {blocker}
@@ -202,6 +230,19 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
+  }
+  .meta,
+  .affected {
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    display: grid;
+    gap: 0.35rem;
+    background: #f8fafc;
+  }
+  .affected ul {
+    margin: 0.25rem 0 0;
+    padding-left: 1.25rem;
   }
   .message {
     margin: 0;

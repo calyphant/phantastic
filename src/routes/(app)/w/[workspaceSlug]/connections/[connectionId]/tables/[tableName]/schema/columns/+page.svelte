@@ -4,11 +4,20 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
-  import type { ApiResult, SchemaColumnDefinition, SchemaColumnTypeDefinition, SchemaSqlPreviewResponse } from "$lib/api";
+  import type {
+    ApiResult,
+    SchemaColumnDefinition,
+    SchemaColumnTypeDefinition,
+    SchemaSqlPreviewResponse,
+  } from "$lib/api";
   import Modal from "$lib/components/ui/Modal.svelte";
   import AddColumnDrawer from "$lib/components/schema/AddColumnDrawer.svelte";
   import type { NewColumnForm } from "$lib/components/schema/add-column-form";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+  } from "$lib/stores/schema-mutation.svelte";
+  import SchemaSaveMigrationHost from "$lib/components/migrations/SchemaSaveMigrationHost.svelte";
   import { columnDependencies, fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -47,9 +56,7 @@
   async function loadFkSchemas() {
     const res = await api.engine.schema.schemas(ctx.connId);
     if (res.ok) {
-      fkSchemaNames = [...new Set([ctx.schemaName, ...res.data.schemas])]
-        .filter(Boolean)
-        .sort();
+      fkSchemaNames = [...new Set([ctx.schemaName, ...res.data.schemas])].filter(Boolean).sort();
     } else {
       fkSchemaNames = [ctx.schemaName];
     }
@@ -272,14 +279,27 @@
             ctx.connId,
             ctx.tableName,
             editColOriginal.name,
-            { comment: colForm.comment || null, schema_name: ctx.schemaName, ...mutation.mutationOptions(mode, migrationLabel) }
+            {
+              comment: colForm.comment || null,
+              schema_name: ctx.schemaName,
+              ...mutation.mutationOptions(mode, migrationLabel),
+            }
           );
           if (!commentRes.ok) {
             toast.error("Column saved, comment failed", commentRes.error.error);
             return;
           }
         }
-        if (await saveColumnShortcuts(editColOriginal.name, colForm, mode, migrationLabel, editColOriginal)) return;
+        if (
+          await saveColumnShortcuts(
+            editColOriginal.name,
+            colForm,
+            mode,
+            migrationLabel,
+            editColOriginal
+          )
+        )
+          return;
         mutation.completeMutation("Column updated", "Alter column", mode, res.data);
         closeColEdit();
         if (mode === "apply") ctx.refresh();
@@ -444,7 +464,15 @@
       const res = await op.run(mode, migrationLabel, confirmToken);
       if (!res.ok) {
         handleSchemaMutationFailure(api.engine.schema, res, async () => {
-          await saveColumnShortcuts(columnName, shortcuts, "migration", migrationLabel, original, i, confirmToken);
+          await saveColumnShortcuts(
+            columnName,
+            shortcuts,
+            "migration",
+            migrationLabel,
+            original,
+            i,
+            confirmToken
+          );
         });
         return true;
       }
@@ -453,10 +481,26 @@
           res.data,
           op.label,
           async () => {
-            await saveColumnShortcuts(columnName, shortcuts, "apply", null, original, i, res.data.confirm_token ?? undefined);
+            await saveColumnShortcuts(
+              columnName,
+              shortcuts,
+              "apply",
+              null,
+              original,
+              i,
+              res.data.confirm_token ?? undefined
+            );
           },
           async (label) => {
-            await saveColumnShortcuts(columnName, shortcuts, "migration", label, original, i, res.data.confirm_token ?? undefined);
+            await saveColumnShortcuts(
+              columnName,
+              shortcuts,
+              "migration",
+              label,
+              original,
+              i,
+              res.data.confirm_token ?? undefined
+            );
           }
         );
         return true;
@@ -541,7 +585,12 @@
       </div>
       {#if !ctx.isReadOnly}
         <div class="section-head__actions">
-          <button class="section-head__add" type="button" onclick={openAddColumn} title="Add column">
+          <button
+            class="section-head__add"
+            type="button"
+            onclick={openAddColumn}
+            title="Add column"
+          >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
               ><path
                 d="M6 1v10M1 6h10"
@@ -586,8 +635,20 @@
                   }}
                 >
                   <span>{selectedTypeLabel(colForm.data_type)}</span>
-                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" class="type-picker__chevron" class:rotated={typePickerOpen}
-                    ><path d="M2.5 4l2.5 2.5 2.5-2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 10 10"
+                    fill="none"
+                    class="type-picker__chevron"
+                    class:rotated={typePickerOpen}
+                    ><path
+                      d="M2.5 4l2.5 2.5 2.5-2.5"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    /></svg
                   >
                 </button>
                 {#if typePickerOpen}
@@ -600,7 +661,13 @@
                   >
                     <div class="type-picker__search">
                       <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
-                        ><circle cx="5.2" cy="5.2" r="3.7" stroke="currentColor" stroke-width="1.1" /><path
+                        ><circle
+                          cx="5.2"
+                          cy="5.2"
+                          r="3.7"
+                          stroke="currentColor"
+                          stroke-width="1.1"
+                        /><path
                           d="M8 8l2.3 2.3"
                           stroke="currentColor"
                           stroke-width="1.1"
@@ -627,7 +694,9 @@
                           onclick={() => selectDataType(ct.pg_type)}
                         >
                           <span class="mono">{ct.name}</span>
-                          {#if ct.requires_extension}<span class="type-picker__ext">{ct.requires_extension}</span>{/if}
+                          {#if ct.requires_extension}<span class="type-picker__ext"
+                              >{ct.requires_extension}</span
+                            >{/if}
                         </button>
                       {:else}
                         <div class="type-picker__empty">No matching types</div>
@@ -640,7 +709,9 @@
 
             {#if typeIsArrayCapable(colForm.data_type)}
               <div class="col-field col-field--narrow">
-                <label class="col-field__label" for={`${fieldPrefix}-array-dims`}>Array dimensions</label>
+                <label class="col-field__label" for={`${fieldPrefix}-array-dims`}
+                  >Array dimensions</label
+                >
                 <input
                   id={`${fieldPrefix}-array-dims`}
                   class="col-input mono"
@@ -731,12 +802,21 @@
           </div>
           {#if colForm.simple_check}
             <div class="col-form__row col-form__row--check">
-              <select class="col-select mono" bind:value={colForm.check_operator} aria-label="Check operator">
+              <select
+                class="col-select mono"
+                bind:value={colForm.check_operator}
+                aria-label="Check operator"
+              >
                 {#each [">", ">=", "<", "<=", "=", "!=", "IS NOT NULL", "IS NULL"] as op (op)}
                   <option value={op}>{op}</option>
                 {/each}
               </select>
-              <input class="col-input mono" type="text" bind:value={colForm.check_value} placeholder="Value" />
+              <input
+                class="col-input mono"
+                type="text"
+                bind:value={colForm.check_value}
+                placeholder="Value"
+              />
             </div>
           {/if}
 
@@ -770,7 +850,9 @@
             {@const fkSchema = colForm.foreign_key_schema || ctx.schemaName}
             <div class="col-form__row col-form__row--split">
               <div class="col-field">
-                <label class="col-field__label" for={`${fieldPrefix}-fk-schema`}>Reference schema</label>
+                <label class="col-field__label" for={`${fieldPrefix}-fk-schema`}
+                  >Reference schema</label
+                >
                 <select
                   id={`${fieldPrefix}-fk-schema`}
                   class="col-select mono"
@@ -787,7 +869,9 @@
                 </select>
               </div>
               <div class="col-field">
-                <label class="col-field__label" for={`${fieldPrefix}-fk-table`}>References table</label>
+                <label class="col-field__label" for={`${fieldPrefix}-fk-table`}
+                  >References table</label
+                >
                 <select
                   id={`${fieldPrefix}-fk-table`}
                   class="col-select mono"
@@ -804,9 +888,15 @@
                 </select>
               </div>
               <div class="col-field">
-                <label class="col-field__label" for={`${fieldPrefix}-fk-column`}>References column</label>
+                <label class="col-field__label" for={`${fieldPrefix}-fk-column`}
+                  >References column</label
+                >
                 {#if fkColumnsFor(colForm.foreign_key_table, fkSchema)}
-                  <select id={`${fieldPrefix}-fk-column`} class="col-select mono" bind:value={colForm.foreign_key_column}>
+                  <select
+                    id={`${fieldPrefix}-fk-column`}
+                    class="col-select mono"
+                    bind:value={colForm.foreign_key_column}
+                  >
                     {#each fkColumnsFor(colForm.foreign_key_table, fkSchema) ?? [] as c (c)}
                       <option value={c}>{c}</option>
                     {/each}
@@ -838,7 +928,13 @@
             </div>
             <div class="col-field">
               <label class="col-field__label" for={`${fieldPrefix}-comment`}>Comment</label>
-              <input id={`${fieldPrefix}-comment`} class="col-input" type="text" bind:value={colForm.comment} placeholder="Optional description" />
+              <input
+                id={`${fieldPrefix}-comment`}
+                class="col-input"
+                type="text"
+                bind:value={colForm.comment}
+                placeholder="Optional description"
+              />
             </div>
           </div>
         </div>
@@ -866,7 +962,10 @@
         {@const isExpanded = expandedCol === col.name}
         {@const colFieldPrefix = fieldId("edit-column", col.name)}
         <div class="entity-row" class:entity-row--expanded={isExpanded}>
-          <button class="entity-row__main" onclick={() => (isExpanded ? closeColEdit() : openColEdit(col))}>
+          <button
+            class="entity-row__main"
+            onclick={() => (isExpanded ? closeColEdit() : openColEdit(col))}
+          >
             <span class="entity-row__icon col-icon">
               <svg width="11" height="11" viewBox="0 0 11 11" fill="none"
                 ><rect
@@ -885,7 +984,9 @@
             {#if col.primary_key}<span class="entity-tag entity-tag--pk">PK</span>{/if}
             {#if !col.nullable}<span class="entity-tag entity-tag--nn">NOT NULL</span>{/if}
             {#if col.default}<span class="entity-tag entity-tag--default">DEFAULT</span>{/if}
-            {#if col.comment}<span class="entity-tag entity-tag--comment" title={col.comment}>note</span>{/if}
+            {#if col.comment}<span class="entity-tag entity-tag--comment" title={col.comment}
+                >note</span
+              >{/if}
             <span class="entity-row__chevron" class:rotated={isExpanded}>
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none"
                 ><path
@@ -904,8 +1005,10 @@
               {@render columnForm(colFieldPrefix, col)}
               <div class="editor-actions">
                 <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
-                <button class="btn btn--ghost btn--sm" onclick={() => saveColumn("preview")} disabled={savingCol}
-                  >Preview SQL</button
+                <button
+                  class="btn btn--ghost btn--sm"
+                  onclick={() => saveColumn("preview")}
+                  disabled={savingCol}>Preview SQL</button
                 >
                 <input
                   class="editor-input editor-input--migration-label"
@@ -919,7 +1022,11 @@
                   onclick={() => saveColumn("migration", schemaInlineMigrationLabel)}
                   disabled={savingCol}>Save as migration</button
                 >
-                <button class="btn btn--primary btn--sm" onclick={() => saveColumn("apply")} disabled={savingCol}>
+                <button
+                  class="btn btn--primary btn--sm"
+                  onclick={() => saveColumn("apply")}
+                  disabled={savingCol}
+                >
                   {savingCol ? "Applying…" : "Apply now"}
                 </button>
                 <button
@@ -934,7 +1041,6 @@
           {/if}
         </div>
       {/each}
-
     </div>
   {/if}
 </div>
@@ -958,6 +1064,14 @@
   saving={addingColumnFromDrawer}
 />
 
+<SchemaSaveMigrationHost
+  {mutation}
+  api={api.engine.migrations}
+  workspaceSlug={ctx.slug}
+  connectionId={ctx.connId}
+  token={readAccessToken()}
+  onCreated={ctx.refresh}
+/>
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
   <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
@@ -1005,7 +1119,10 @@
 
 {#if mutation.sqlPreview}
   {@const preview = mutation.sqlPreview}
-  <Modal title={`Operation result — ${mutation.sqlPreviewLabel}`} onclose={mutation.closeSqlPreview}>
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
     {#snippet body()}
       {#if preview.error}
         <div class="sql-preview-error">{preview.error}</div>
@@ -1040,8 +1157,12 @@
         <div class="sql-preview-info">
           <strong>Migration metadata:</strong>
           <ul class="operation-list">
-            {#if preview.migration_id}<li>ID: <span class="mono">{preview.migration_id}</span></li>{/if}
-            {#if preview.migration_version}<li>Version: <span class="mono">{preview.migration_version}</span></li>{/if}
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
             {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
           </ul>
         </div>
@@ -1423,7 +1544,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
     width: 100%;
   }
   .col-input.mono,
@@ -1595,7 +1718,9 @@
     border: 1px solid var(--border);
     position: relative;
     cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
     flex-shrink: 0;
   }
   .toggle--on {
