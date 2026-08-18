@@ -17,8 +17,13 @@
     type TimelineUserRole,
   } from "$lib/stores/migrations/timeline-state.svelte";
   import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
+  import {
+    createMigrationExportAction,
+    createExportFetcherFromApi,
+  } from "$lib/stores/migrations/export-action.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
   import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import MigrationApplyAllReviewModal from "$lib/components/migrations/MigrationApplyAllReviewModal.svelte";
   import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
   import MigrationDeleteConfirmationModal from "$lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
   import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
@@ -80,6 +85,15 @@
 
   const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
 
+  // Row-level "Export as Alembic" reuses the shared action so the timeline row
+  // and the detail panel share one download side-effect and one classifier.
+  // A single instance covers the whole page — the action guards duplicate
+  // clicks itself and aborts an in-flight run when a different row is chosen.
+  const rowExportAction = createMigrationExportAction({
+    fetch: createExportFetcherFromApi(api.engine.migrations),
+    classifyFailure: (failure) => api.engine.migrations.classifyFailure(failure),
+  });
+
   // Foreground poller — feeds apply-status into the timeline gates and, once
   // apply/rollback modals exist, into their live-lock UI. Poller is bound to
   // the connection id; the state module reconciles the flag via setApplyStatus.
@@ -99,6 +113,7 @@
     poller.dispose();
     timelineState.dispose();
     dispatcher.dispose();
+    rowExportAction.dispose();
   });
 
   // Deep-link: `?migration={id}` (used by PendingChangeBanners today, and by
@@ -143,6 +158,26 @@
   let applyModalMigration: MigrationResponse | null = $state(null);
   let rollbackModalMigration: MigrationResponse | null = $state(null);
   let deleteModalMigration: MigrationResponse | null = $state(null);
+  let applyAllModalOpen = $state(false);
+
+  // Pending, non-archived batch — the review list mirrors the § 4.7.2 rule
+  // that apply-all runs the active series' pending set in execution order.
+  const pendingBatch = $derived(
+    migrations.filter(
+      (m) =>
+        !m.applied &&
+        !m.rolled_back_at &&
+        !m.is_archived_series &&
+        (m.execution_status ?? "pending") === "pending"
+    )
+  );
+  const canOpenApplyAll = $derived(
+    pendingBatch.length > 0 &&
+      !timelineState.snapshot.gates.applying &&
+      !timelineState.snapshot.gates.isReadOnly &&
+      !timelineState.snapshot.gates.baselineRequired &&
+      (viewerRole === "admin" || viewerRole === "owner")
+  );
 
   function handleRowActionClick(row: MigrationResponse, action: TimelineRowAction) {
     if (action === "apply") {
@@ -157,6 +192,10 @@
       deleteModalMigration = row;
       return;
     }
+    if (action === "export") {
+      void rowExportAction.run(connId, row.id);
+      return;
+    }
     // Split and request-approval modals arrive in later todo tasks (17, 19).
     // Falling through to the detail panel keeps the row menu useful in the
     // meantime.
@@ -165,6 +204,13 @@
       return;
     }
     timelineState.selectMigration(row.id);
+  }
+
+  function exportStatusForRow(row: MigrationResponse): "loading" | "error" | null {
+    const phase = rowExportAction.snapshot.phase;
+    if (phase.kind === "loading" && phase.migrationId === row.id) return "loading";
+    if (phase.kind === "error" && phase.migrationId === row.id) return "error";
+    return null;
   }
 
   function refreshAfterSchemaMutation(updated: MigrationResponse) {
@@ -189,6 +235,12 @@
     timelineState.removeMigration(deletedId);
     deleteModalMigration = null;
   }
+
+  function handleApplyAllSuccess(applied: MigrationResponse[]) {
+    for (const row of applied) timelineState.replaceMigration(row);
+    schemaEpoch.bump(connId);
+    applyAllModalOpen = false;
+  }
 </script>
 
 <svelte:head>
@@ -202,6 +254,19 @@
       {#if timelineState.snapshot.refreshing}
         <span class="mig-page__refreshing" aria-live="polite">Refreshing…</span>
       {/if}
+      <div class="mig-page__actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          disabled={!canOpenApplyAll}
+          title={!canOpenApplyAll && pendingBatch.length === 0
+            ? "No pending migrations to apply."
+            : undefined}
+          onclick={() => (applyAllModalOpen = true)}
+        >
+          Apply all pending ({pendingBatch.length})
+        </button>
+      </div>
     </div>
     <p class="mig-page__hint">
       Timeline of migrations for <code>{conn?.name ?? connId}</code>.
@@ -289,14 +354,27 @@
             </button>
             <div class="mig-page__row-actions" role="group" aria-label="Row actions">
               {#each actions as descriptor (descriptor.action)}
+                {@const exportStatus =
+                  descriptor.action === "export" ? exportStatusForRow(row) : null}
                 <button
                   type="button"
                   class="mig-page__action"
-                  disabled={descriptor.disabled}
-                  title={descriptor.disabledReason ?? undefined}
+                  class:mig-page__action--busy={exportStatus === "loading"}
+                  class:mig-page__action--error={exportStatus === "error"}
+                  disabled={descriptor.disabled || exportStatus === "loading"}
+                  title={descriptor.disabledReason ??
+                    (exportStatus === "error"
+                      ? "Export failed. Click to retry."
+                      : undefined)}
                   onclick={() => handleRowActionClick(row, descriptor.action)}
                 >
-                  {ACTION_LABELS[descriptor.action]}
+                  {#if exportStatus === "loading"}
+                    Exporting…
+                  {:else if exportStatus === "error"}
+                    Retry export
+                  {:else}
+                    {ACTION_LABELS[descriptor.action]}
+                  {/if}
                 </button>
               {/each}
             </div>
@@ -342,6 +420,25 @@
         applyLeaseState={target.apply_lease_state ?? null}
         onSuccess={handleRollbackSuccess}
         onClose={() => (rollbackModalMigration = null)}
+      />
+    {/key}
+  {/if}
+
+  {#if applyAllModalOpen && pendingBatch.length > 0}
+    {#key pendingBatch.map((m) => m.id).join(",")}
+      <MigrationApplyAllReviewModal
+        connectionId={connId}
+        migrations={pendingBatch}
+        fetch={async (id, body, signal) => {
+          const result = await api.engine.migrations.applyAll(id, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
+        applyLeaseState={null}
+        onSuccess={handleApplyAllSuccess}
+        onClose={() => (applyAllModalOpen = false)}
       />
     {/key}
   {/if}
@@ -402,6 +499,12 @@
     display: flex;
     align-items: baseline;
     gap: 0.75rem;
+  }
+
+  .mig-page__actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.5rem;
   }
 
   .mig-page__title-row h1 {
@@ -609,6 +712,15 @@
   .mig-page__action:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  .mig-page__action--busy {
+    color: var(--text-muted);
+  }
+
+  .mig-page__action--error {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
 
   .mig-page__detail {

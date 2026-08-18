@@ -7,6 +7,13 @@ import type {
   MigrationResponse,
   MigrationSuggestRenameResolutionResponse,
 } from "$lib/api/types";
+
+/**
+ * Note: the actual export GET + browser download side-effect lives in
+ * `export-action.svelte.ts` (surface map § 4.3 detail-panel action) so the
+ * detail panel and timeline row share one path. `DetailFetchers.export` is
+ * kept below as the seam the panel hands to the export action.
+ */
 import type { MigrationsApi } from "$lib/api/engine/migrations";
 
 /**
@@ -123,7 +130,6 @@ export interface MigrationDetailSnapshot {
   conflictDiffSchemaName: string | null;
   aiExplanation: LoadStatus<MigrationExplainConflictsResponse>;
   renameSuggestions: LoadStatus<MigrationSuggestRenameResolutionResponse>;
-  exportResult: LoadStatus<ExportMigrationResponse>;
   events: LoadStatus<{ items: unknown[] }>;
 }
 
@@ -143,7 +149,6 @@ export interface MigrationDetailState {
   reloadConflictDiff(): void;
   requestAiExplanation(): void;
   requestRenameSuggestions(): void;
-  requestExport(): void;
   reloadEvents(): void;
   dispose(): void;
 }
@@ -160,7 +165,6 @@ function emptySnapshot(initialTab: DetailPanelTab): MigrationDetailSnapshot {
     conflictDiffSchemaName: null,
     aiExplanation: IDLE,
     renameSuggestions: IDLE,
-    exportResult: IDLE,
     events: IDLE,
   };
 }
@@ -173,8 +177,6 @@ function emptySnapshot(initialTab: DetailPanelTab): MigrationDetailSnapshot {
  * - Lazy: `conflictDiff` loads when the conflicts tab is entered or the schema
  *   selector changes. AI explanation and rename suggestions load only on
  *   explicit request from the conflicts tab.
- * - Export is on-demand from the overview action; a failure surfaces on the
- *   exportResult slot without clobbering `migration`.
  * - Events are on-demand from the events tab when a listEvents fetcher is wired.
  *
  * Abort discipline: every sub-load owns an AbortController scoped to a
@@ -211,7 +213,6 @@ export function createMigrationDetailState(
     conflictDiff: 0,
     aiExplanation: 0,
     renameSuggestions: 0,
-    exportResult: 0,
     events: 0,
   };
 
@@ -221,7 +222,6 @@ export function createMigrationDetailState(
     conflictDiff: null,
     aiExplanation: null,
     renameSuggestions: null,
-    exportResult: null,
     events: null,
   };
 
@@ -373,19 +373,6 @@ export function createMigrationDetailState(
     );
   }
 
-  function loadExport(): void {
-    const migrationId = snapshot.migrationId;
-    if (!migrationId) return;
-    const idAtStart = idGeneration;
-    void runSubLoad(
-      "exportResult",
-      migrationId,
-      idAtStart,
-      (signal) => options.fetchers.export(options.connectionId, migrationId, signal),
-      (data) => ({ status: "loaded", data })
-    );
-  }
-
   function loadEvents(): void {
     const migrationId = snapshot.migrationId;
     if (!migrationId) return;
@@ -449,7 +436,6 @@ export function createMigrationDetailState(
     reloadConflictDiff: loadConflictDiff,
     requestAiExplanation: loadAiExplanation,
     requestRenameSuggestions: loadRenameSuggestions,
-    requestExport: loadExport,
     reloadEvents: loadEvents,
     dispose,
   };
@@ -461,5 +447,4 @@ type SubLoadKey =
   | "conflictDiff"
   | "aiExplanation"
   | "renameSuggestions"
-  | "exportResult"
   | "events";

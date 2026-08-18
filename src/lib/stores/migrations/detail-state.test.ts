@@ -251,25 +251,9 @@ describe("createMigrationDetailState", () => {
     expect(state.snapshot.migration.status).toBe("not_found");
   });
 
-  it("surfaces export failures on the export slot without clobbering migration", async () => {
-    const { stubs, fetchers } = createStubs();
-    const state = createMigrationDetailState({ connectionId: "conn-1", fetchers });
-    state.selectMigration("mig-1");
-    stubs.get.resolve(ok(migration()));
-    stubs.approvalStatus.resolve(ok(approvalStatus()));
-    await flush();
-
-    state.requestExport();
-    expect(state.snapshot.exportResult.status).toBe("loading");
-    stubs.export.resolve(domainFailure(500, "export_failed", "export failed"));
-    await flush();
-
-    expect(state.snapshot.exportResult.status).toBe("error");
-    if (state.snapshot.exportResult.status === "error") {
-      expect(state.snapshot.exportResult.message).toBe("export failed");
-    }
-    expect(state.snapshot.migration.status).toBe("loaded");
-  });
+  // Export lives in `export-action.svelte.ts` now — the detail state no longer
+  // owns an `exportResult` slot. `DetailFetchers.export` stays as the seam the
+  // panel hands to that action; see export-action.test.ts for its coverage.
 
   it("keeps partial-projection diff on the loaded slot instead of collapsing to an error", async () => {
     const { stubs, fetchers } = createStubs();

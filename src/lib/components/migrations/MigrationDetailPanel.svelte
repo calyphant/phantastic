@@ -13,6 +13,12 @@
     type LoadStatus,
     type MigrationDetailSnapshot,
   } from "$lib/stores/migrations/detail-state.svelte";
+  import {
+    createMigrationExportAction,
+    type MigrationExportAdapters,
+    type MigrationExportClassify,
+    type MigrationExportFetcher,
+  } from "$lib/stores/migrations/export-action.svelte";
 
   interface Props {
     connectionId: string;
@@ -25,10 +31,28 @@
      * reflect load state on the row without threading state back through the API.
      */
     onSnapshot?: (snapshot: MigrationDetailSnapshot) => void;
+    /**
+     * Optional DOM seam override for the export download side-effect. Tests
+     * and SSR-adjacent hosts inject a stub; default resolves to browser globals.
+     */
+    exportAdapters?: MigrationExportAdapters;
+    /**
+     * Optional narrowed classifier for the export action. Falls back to the
+     * DetailFetchers classifier, which returns MigrationFailureType (already a
+     * subset of MigrationRecoveryKey | "not_found").
+     */
+    classifyExportFailure?: MigrationExportClassify;
   }
 
-  let { connectionId, migrationId, fetchers, initialTab = "overview", onSnapshot }: Props =
-    $props();
+  let {
+    connectionId,
+    migrationId,
+    fetchers,
+    initialTab = "overview",
+    onSnapshot,
+    exportAdapters,
+    classifyExportFailure,
+  }: Props = $props();
 
   // Panel is mounted per connection; caller remounts via {#key connectionId}
   // if the connection identity ever changes.
@@ -45,9 +69,30 @@
     initialTab: initialTabValue,
   });
 
+  // Export owns its own state/download side-effect so the detail panel's core
+  // load slots (§ 4.2.1) stay unaffected by a failed download attempt.
+  const exportFetcher: MigrationExportFetcher = (id, migId, signal) =>
+    initialFetchers.export(id, migId, signal);
+  // svelte-ignore state_referenced_locally
+  const initialExportAdapters = exportAdapters;
+  // svelte-ignore state_referenced_locally
+  const initialExportClassify = classifyExportFailure;
+  const exportClassify: MigrationExportClassify =
+    initialExportClassify ??
+    ((failure) =>
+      initialFetchers.classifyFailure(failure) as ReturnType<MigrationExportClassify>);
+  const exportAction = createMigrationExportAction({
+    fetch: exportFetcher,
+    classifyFailure: exportClassify,
+    adapters: initialExportAdapters,
+  });
+
   $effect(() => {
     const next = migrationId;
-    untrack(() => state.selectMigration(next));
+    untrack(() => {
+      state.selectMigration(next);
+      exportAction.reset();
+    });
   });
 
   $effect(() => {
@@ -55,7 +100,15 @@
     untrack(() => onSnapshot?.(snapshot));
   });
 
-  onDestroy(() => state.dispose());
+  onDestroy(() => {
+    state.dispose();
+    exportAction.dispose();
+  });
+
+  function triggerExport() {
+    if (!state.snapshot.migrationId) return;
+    void exportAction.run(connectionId, state.snapshot.migrationId);
+  }
 
   function statusLabel<T>(load: LoadStatus<T>): string {
     switch (load.status) {
@@ -148,17 +201,31 @@
           </div>
         </dl>
         <div class="detail-panel__actions">
-          <button type="button" onclick={() => state.requestExport()}>Export</button>
-          {#if state.snapshot.exportResult.status === "loading"}
-            <span class="detail-panel__hint">Exporting…</span>
-          {:else if state.snapshot.exportResult.status === "error"}
-            <span class="detail-panel__error-inline"
-              >Export failed: {state.snapshot.exportResult.message}</span
-            >
-          {:else if state.snapshot.exportResult.status === "loaded"}
-            <span class="detail-panel__hint"
-              >Ready: {state.snapshot.exportResult.data.filename}</span
-            >
+          <button
+            type="button"
+            class="detail-panel__export"
+            disabled={exportAction.snapshot.phase.kind === "loading"}
+            onclick={triggerExport}
+          >
+            Export as Alembic
+          </button>
+          {#if exportAction.snapshot.phase.kind === "loading"}
+            <span class="detail-panel__hint" aria-live="polite">Preparing download…</span>
+          {:else if exportAction.snapshot.phase.kind === "success"}
+            <span class="detail-panel__hint" aria-live="polite">
+              Downloaded {exportAction.snapshot.phase.filename}
+            </span>
+          {:else if exportAction.snapshot.phase.kind === "error"}
+            <span class="detail-panel__error-inline" role="alert">
+              Export failed ({exportAction.snapshot.phase.failureType}).
+              <button
+                type="button"
+                class="detail-panel__link-action"
+                onclick={triggerExport}
+              >
+                Retry
+              </button>
+            </span>
           {/if}
         </div>
       {:else}
@@ -342,6 +409,24 @@
   .detail-panel__error-inline {
     color: var(--error);
     font-size: 0.75rem;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.375rem;
+  }
+
+  .detail-panel__export:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .detail-panel__link-action {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
   }
 
   .detail-panel__warnings {
