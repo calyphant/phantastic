@@ -486,6 +486,145 @@ Every modal is guarded by the shared idempotent submit guard (§ 4.4.1) and disp
 
 Every worker respects connection scope, disposes on route/connection change, and never opens a second workspace socket.
 
+### 4.7 Interaction specifics
+
+These are the sub-placement decisions that would otherwise force the implementer to guess. Each subsection lives inside a surface already placed in § 4.1–4.6 — no new routes, no new placements. Where the API doc leaves a UI detail open, the choice made here is explicit.
+
+#### 4.7.1 Realtime event → refresh matrix
+
+The API doc names event kinds by example rather than enumeration (`migration_applied`, `migration_rolled_back`, `approval_request_created`, and — mentioned generally — apply-failure and cancellation events). The frontend must not depend on a closed set. Rule:
+
+- Every event delivered via `workspaceEvents` that carries a `connection_id` matching an active migration surface triggers **at minimum** a timeline refresh in that surface's `timeline-state`, subject to the platform's 250 ms hydration-debounce mandate (`sse-pubsub-websocket.md` § "Hydration Debounce Mandate").
+- Named event kinds get targeted refreshes when they arrive; unknown kinds fall through to the timeline-only refresh so future backend event additions don't cause silent staleness.
+
+| Event kind (as documented / observed) | Additional targeted refresh                                              |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| `migration_applied` / apply-failure   | Timeline row replace + `apply-status-poller` re-poll + `schema-epoch` refetch + detail panel refresh if migration selected. |
+| `migration_rolled_back`               | Timeline row replace + `schema-epoch` refetch + detail panel refresh if selected. |
+| `migration_created`                   | Timeline refresh (row insert or invalidate). |
+| `migration_resolved` / conflict change| Timeline row replace + `conflicts` refetch + detail panel conflict tab refresh. |
+| `migration_deleted` / `migration_superseded` | Timeline row remove + close detail panel if selected. |
+| `series_activated` / `series_archived` / `series_restored` | `series-state` refresh + timeline series filter refresh + save-change modal active-series stale warning if open. |
+| `approval_request_created` / `approval_request_reviewed` / `approval_request_cancelled` | Approval poller for that migration + approval widget refresh + approval queue refresh if mounted. |
+| `apply_window_created` / `apply_window_updated` / `apply_window_deleted` | Governance settings apply-window list refresh; apply-blocker window hint refresh if visible. |
+| `governance_policy_changed`           | Governance settings refresh + apply-blocker recompute for any open blocker panel. |
+| `notification_outbox_changed`         | Outbox list refresh if mounted (admin only). |
+| Any event with `migration_id` and no matching rule above | Fall-through: timeline row invalidate for that id. |
+
+Frontend never trusts events for state transitions — every refresh re-reads the authoritative resource. If the platform stream drops (per WS reconnection strategy), the reconnection handshake triggers a full state re-hydration on all mounted migration surfaces.
+
+#### 4.7.2 Apply-all review modal (batch inputs)
+
+The apply-all body (`force_apply`, `force_reason`, `confirmed`, `confirm_token`, `backup_id`, `idempotency_key`) is **batch-level**, not per-item. There are no per-row form fields.
+
+The modal renders:
+
+- A read-only review list of pending migrations in execution order, each row showing `label`, `version`, `risk_level` badge, `requires_confirmation` icon, `approval_status`, and `has_conflict` badge. Rows are visual — no per-row controls.
+- One batch-level section with `confirmed` toggle + `confirm_token` field (when any listed row has `requires_confirmation` or the response to a first submit returned `CONFIRMATION_REQUIRED` / `BATCH_GOVERNANCE_INPUT_REQUIRED`).
+- One batch-level backup picker (cross-domain to backups) when any listed row's `risk_level` is in the effective policy's `backup_required_risk_levels`.
+- One batch-level force-apply section (toggle + `force_reason` textarea) gated on `force_apply_allowed` for the user's role per effective policy.
+- Submit disabled until every backend-declared blocker has a filled input.
+
+`BATCH_GOVERNANCE_INPUT_REQUIRED` is treated as "reveal the batch-level inputs and re-enable submit," not "collect per-row inputs."
+
+#### 4.7.3 Split modal (statement partitioner)
+
+The API doc's split body requires `groups[].statement_indexes` (zero-based, unique within a group, 1–500 items each, 2–100 groups). The frontend does not parse SQL to derive indexes — the source of truth for statement segmentation is a call to `explainConflicts` when available (its projected-changes response indexes statements) or, when only the raw migration is present, a client-side split on `;` with statement boundaries surfaced as a read-only preview.
+
+The modal renders:
+
+- The migration's `up_sql` as a numbered read-only statement list. Statement 0, 1, 2… — the numbering is the statement_indexes value.
+- A group list. Each group has a label field and a checkbox column for every statement. Selecting a statement checkbox in group N unchecks it in every other group (indexes are unique across a group but the modal enforces the stricter "each statement in exactly one group" rule to avoid dropped/duplicated SQL).
+- "Add group" / "Remove group" buttons (2–100 groups enforced).
+- A live warning when any statement is unassigned or when a group has zero statements.
+- Optional `comment` textarea.
+- Submit sends `groups[]` with each group's `label` + `statement_indexes` in ascending order.
+
+On success (`superseded_by_migration_ids` returned), the timeline row for the original is replaced by the returned `migrations[]` list; the modal shows the replacement count and closes.
+
+#### 4.7.4 Rename suggestion → resolve handoff
+
+`suggestRenameResolution` returns `suggestions[]` with `old_name`, `new_name`, `object_type`, `sql`, plus batch-level `risks[]`, `required_approval`, `required_confirmation`.
+
+The conflict panel rename tab renders each suggestion as a card with the SQL and old→new pair; `risks[]` above the list as warnings; `required_approval` / `required_confirmation` as pre-submit notices.
+
+On "Apply this suggestion", the panel calls `resolve(migrationId, { strategy: "convert_to_rename", rename_suggestion_index: N })` where `N` is the suggestion's zero-based index. The `resolve` response is the new migration, which replaces the original in the timeline. No client-side rename SQL is generated — the backend owns the rewrite.
+
+#### 4.7.5 Conflict diff schema scoping
+
+`conflictDiff` accepts an optional `schema_name` query param. The conflict panel renders a schema selector only when the summary's `affected_objects` span more than one schema; otherwise the panel calls `conflictDiff` without `schema_name` and hides the selector. Selecting a schema re-issues `conflictDiff` with `schema_name` set and aborts the prior in-flight request. "All schemas" clears `schema_name` and re-fetches unfiltered.
+
+#### 4.7.6 Reviewer eligibility resolution
+
+The approval request modal needs an eligible-reviewer list. Cross-domain read: fetch workspace members from the existing team/members store (workspace-scoped, already loaded by `/w/[workspaceSlug]/+layout.server.ts`) and filter by:
+
+- Not the current user, unless `effective_policy.self_approval_allowed` is `true`.
+- Role in the set implied by `effective_policy.review_required_risk_levels` and the migration's `risk_level` (admin+ for `destructive` and `security_sensitive`, editor+ for `risky`).
+
+The reviewer selector renders eligible members grouped by role; ineligible members are hidden, not disabled, so the list is not noisy. If the list is empty, submit is disabled with an explanation of the required role — this is the `REVIEWER_REQUIRED` blocker pre-empted client-side.
+
+The queue's per-request reviewer avatars pull display names from the same members store; when a reviewer_id is not in the current members list (former member), render "Former member" without exposing the id.
+
+#### 4.7.7 Diagnostics `backfill_safety` panel
+
+The response is `{ contract: "migration_rollout_diagnostics.v1", status, total_findings, checks, backfill_safety }`. The page renders:
+
+- Header with the overall `status` badge (`pass` green, `warning` amber), `total_findings` count, and `generated_at` relative time.
+- `checks` as a section of collapsible cards, one per key in the object; each card's title is the key, body is the check's structured detail (values rendered as a definition list; nested objects rendered recursively with a two-level depth cap before falling back to a JSON viewer).
+- `backfill_safety` as a separate section (visually distinct) titled "Backfill safety" with the same recursive rendering. A warning banner if any child field's `status` is `warning`.
+- A "Re-run diagnostics" button that re-calls `diagnostics` and replaces the report; the button shows loading state, not a full page skeleton.
+
+The panel does not interpret specific check names — new checks added to the backend surface automatically via the recursive renderer. Contract version `migration_rollout_diagnostics.v1` is asserted on parse; unknown contract versions render a "Report format is newer than this UI supports — [Open raw JSON]" fallback rather than crashing.
+
+#### 4.7.8 Effective-vs-explicit governance policy rendering
+
+`getGovernancePolicy` returns `{ requested_scope, policy, effective_policy }`.
+
+The settings page renders one form bound to `policy` (the explicit configuration at the current scope). Each field shows:
+
+- The value from `policy` when non-null (editable).
+- When `policy` is null (no explicit value at this scope), the field renders the value from `effective_policy` in a muted style with a small "Inherited from workspace" (or "workspace default") label, and a "Set here" affordance to lift it into `policy` for editing.
+
+A read-only "Effective policy" side panel shows the full `effective_policy` for reference — always visible, always current post-save.
+
+`version` is displayed as a small "Policy version N" chip in the form header. On save (`updateGovernancePolicy`), `expected_version` is set from this chip. `OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH` triggers a modal: "Someone else changed the policy. Reload to see the current version, then re-apply your changes." — the modal reloads on confirm, discarding local edits after a second confirmation, or copies local edits to the clipboard for manual re-entry.
+
+`environment_id` query param is exposed as an "Environment scope" selector at the top of the page; changing it reloads `policy` + `effective_policy` for that scope.
+
+#### 4.7.9 Timeline row actions per execution status
+
+Actions visible per `execution_status` (in the row's action menu):
+
+| Action                | `pending` | `applied` | `failed` | `rolled_back` | `superseded` |
+| --------------------- | :-------: | :-------: | :------: | :-----------: | :----------: |
+| Open detail           |     ✓     |     ✓     |    ✓     |       ✓       |      ✓       |
+| Apply                 |     ✓     |           |    ✓     |       ✓       |              |
+| Rollback              |           |     ✓     |          |               |              |
+| Delete                |     ✓     |           |    ✓     |       ✓       |              |
+| Export as Alembic     |     ✓     |     ✓     |    ✓     |       ✓       |      ✓       |
+| Open conflict panel   |  ✓ if `has_conflict` |  |  ✓ if `has_conflict` | ✓ if `has_conflict` |  |
+| Split                 |     ✓     |           |    ✓     |       ✓       |              |
+| Request approval      | ✓ if `approval_status ∈ {null, "not_required"}` |  | ✓ | ✓ |  |
+| Save-as-migration → replace | (n/a — save-change modal only creates)                                  |
+
+Additional gates that apply regardless of status:
+
+- `is_archived_series` disables Apply, Rollback, Delete, Split, Request approval.
+- Read-only connection (from connection layout) disables Apply, Rollback, Delete, Split, Request approval.
+- Insufficient role hides actions the role cannot invoke (admin-only actions hidden for editor; editor-only actions hidden for viewer).
+- `apply_lease_state.applying === true` disables Apply, Rollback, Apply-all across all rows for the connection.
+- `baseline_rollback_forbidden` (from a prior rollback failure or the backend flag on the row) permanently disables Rollback for baseline records.
+
+#### 4.7.10 Promotion bundle: viewer vs download
+
+`getPromotionBundle` returns a full payload — potentially large. The bundle viewer panel is the default rendering; download is opt-in.
+
+- Panel opens with a summary header (`bundle_checksum`, `signature` verified/absent badge, `expires_at` with expired warning, `encryption_key_id` if present, `redaction_summary` count).
+- Body shows `bundle.migrations[]` as a virtualized list — each row lazily expands to show the migration's SQL and metadata.
+- "Copy checksum" and "Copy signature" buttons for out-of-band verification.
+- "Download bundle" button generates a JSON file from the response payload and triggers a browser download — no separate backend route, no additional fetch. Filename: `promotion-run-{promotion_run_id}-bundle.json`.
+- When `expires_at` is in the past, the panel renders the summary in a warning state and disables Download (the exported file would carry an expired bundle); the user is directed to re-create the run.
+
 ---
 
 ## 5. Cross-domain save-change payload contract
