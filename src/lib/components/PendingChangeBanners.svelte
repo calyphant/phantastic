@@ -21,8 +21,11 @@
 
   const visibleChanges = $derived((changes ?? []).filter(Boolean));
   const hasChanges = $derived(visibleChanges.length > 0);
+  // Timeline route — the fake `?tab=active#apply-queue` deep-link this used to
+  // carry was invented; the timeline surface (§ 4.1.1) has no such tab or
+  // anchor. Land on the timeline itself and let the user pick from there.
   const applyQueueHref = $derived(
-    `/w/${workspaceSlug}/connections/${connectionId}/migrations?tab=active#apply-queue`
+    `/w/${workspaceSlug}/connections/${connectionId}/migrations`
   );
 
   function asText(value: unknown): string | null {
@@ -77,8 +80,15 @@
     return domain ?? action;
   }
 
+  // Migration detail is a slide-in owned by the timeline page (§ 4.2.1); the
+  // dedicated detail deep-link route (§ 4.1.2) doesn't exist yet — todo task
+  // 11 builds it. Until then, land on the timeline with a `?migration=` query
+  // param that the timeline reads to open the panel for that row. When the
+  // deep-link page ships, this can switch to `/migrations/${id}` — the check
+  // in `scripts/check-pending-change-banner-links.mjs` verifies whatever URL
+  // shape lives here still resolves to a real route file.
   function migrationHref(id: string): string {
-    return `/w/${workspaceSlug}/connections/${connectionId}/migrations/${id}`;
+    return `/w/${workspaceSlug}/connections/${connectionId}/migrations?migration=${encodeURIComponent(id)}`;
   }
 
   function extensionHref(name: string): string {
