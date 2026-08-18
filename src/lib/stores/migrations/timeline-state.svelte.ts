@@ -239,8 +239,12 @@ export function timelineRowStatus(row: MigrationResponse): TimelineRowStatus {
  * expose no down-SQL, so the API returns `baseline_rollback_forbidden`; we
  * also treat a rolled-back baseline pattern (marker via `derived_status`) the
  * same way to avoid re-enabling the button after a first rollback attempt.
+ *
+ * Exported so the rollback confirmation modal (§ 4.3) applies the same rule
+ * before it even opens — the "permanent lock" the surface map calls for lives
+ * in one place instead of drifting between the row-action gate and the modal.
  */
-function isBaselineRollbackForbidden(row: MigrationResponse): boolean {
+export function isMigrationRollbackForbidden(row: MigrationResponse): boolean {
   if (row.generated_by === "restore") return true;
   const status = (row.status ?? "").toLowerCase();
   return status === "baseline" || status === "baseline_applied";
@@ -527,7 +531,7 @@ export function createMigrationTimelineState(options: TimelineStateOptions): Tim
 
   function actionsForRow(row: MigrationResponse): TimelineActionDescriptor[] {
     const status = timelineRowStatus(row);
-    const rowIsBaselineForbidden = isBaselineRollbackForbidden(row);
+    const rowIsBaselineForbidden = isMigrationRollbackForbidden(row);
     const rowIsArchivedSeries = row.is_archived_series === true;
 
     return (Object.keys(ACTION_STATUS_MATRIX) as TimelineRowAction[]).map((action) => {
