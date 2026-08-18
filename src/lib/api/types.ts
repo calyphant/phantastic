@@ -791,6 +791,10 @@ export type AuthFailureType =
 
 export type MigrationLifecycleState =
   "pending" | "applied" | "failed" | "rolled_back" | "superseded";
+// `rolled_back` is a lifecycle state in the API doc but NOT a value the backend
+// puts on this enum — rollback is signalled by `rolled_back_at` (timestamp) on
+// `MigrationResponse`. Row-status logic that needs `rolled_back` as a first-class
+// state derives it from that timestamp (see `timelineRowStatus`).
 export type MigrationExecutionStatus = "pending" | "applied" | "failed" | "skipped" | "superseded";
 export type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto_migration" | "restore";
 export type MigrationCreateGeneratedBy = "manual" | "diff" | "ai";

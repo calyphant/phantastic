@@ -21,8 +21,11 @@
 
   const visibleChanges = $derived((changes ?? []).filter(Boolean));
   const hasChanges = $derived(visibleChanges.length > 0);
+  // Timeline route — the fake `?tab=active#apply-queue` deep-link this used to
+  // carry was invented; the timeline surface (§ 4.1.1) has no such tab or
+  // anchor. Land on the timeline itself and let the user pick from there.
   const applyQueueHref = $derived(
-    `/w/${workspaceSlug}/connections/${connectionId}/migrations?tab=active#apply-queue`
+    `/w/${workspaceSlug}/connections/${connectionId}/migrations`
   );
 
   function asText(value: unknown): string | null {
@@ -77,8 +80,11 @@
     return domain ?? action;
   }
 
+  // Migration detail deep-link (§ 4.1.2) — a full-page rendering of the
+  // detail panel, appropriate here because the banner already carries a
+  // specific migration id and wants to focus the user on that one row.
   function migrationHref(id: string): string {
-    return `/w/${workspaceSlug}/connections/${connectionId}/migrations/${id}`;
+    return `/w/${workspaceSlug}/connections/${connectionId}/migrations/${encodeURIComponent(id)}`;
   }
 
   function extensionHref(name: string): string {
