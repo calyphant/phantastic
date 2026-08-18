@@ -14,9 +14,9 @@
  * that. It only verifies "route exists".
  */
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..");
@@ -57,12 +57,31 @@ function templateToRoutePath(template) {
 
 // Turn a route path pattern (`/w/[workspaceSlug]/connections/[connectionId]/migrations`)
 // into a concrete `+page.svelte` path under src/routes, respecting the
-// `(app)` group segment SvelteKit uses to scope the app shell.
+// `(app)` group segment SvelteKit uses to scope the app shell. Segments that
+// arrive as `*` (an unknown dynamic value in the template) resolve to the
+// first `[param]` directory under the parent — SvelteKit's convention for
+// dynamic route params.
 function routePathToFile(routePath) {
   const parts = routePath.split("/").filter(Boolean);
-  // Every URL the banner emits sits under the `(app)` group.
-  const rel = ["(app)", ...parts, "+page.svelte"].join("/");
-  return resolve(ROUTES_ROOT, rel);
+  let current = join(ROUTES_ROOT, "(app)");
+  for (const part of parts) {
+    if (part === "*") {
+      let dyn = null;
+      try {
+        dyn = readdirSync(current, { withFileTypes: true })
+          .find((entry) => entry.isDirectory() && /^\[[^\]]+\]$/.test(entry.name))
+          ?.name;
+      } catch {
+        // Missing intermediate directory — fall through to a nonexistent path
+        // so the existsSync check downstream reports the failure clearly.
+      }
+      if (!dyn) return join(current, "*", "+page.svelte");
+      current = join(current, dyn);
+    } else {
+      current = join(current, part);
+    }
+  }
+  return join(current, "+page.svelte");
 }
 
 const source = readFileSync(COMPONENT, "utf8");
