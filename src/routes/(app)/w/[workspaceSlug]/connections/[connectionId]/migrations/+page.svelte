@@ -18,6 +18,8 @@
   } from "$lib/stores/migrations/timeline-state.svelte";
   import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -49,7 +51,7 @@
   // svelte-ignore state_referenced_locally
   const initialBaselineRequired = baselineRequired;
 
-  const state = createMigrationTimelineState({
+  const timelineState = createMigrationTimelineState({
     connectionId: initialConnId,
     fetchers: createTimelineFetchersFromApi(api.engine.migrations),
     gates: {
@@ -69,9 +71,9 @@
       role: viewerRole,
       isReadOnly,
       baselineRequired,
-      applying: state.snapshot.gates.applying,
+      applying: timelineState.snapshot.gates.applying,
     };
-    untrack(() => state.setGates(gates));
+    untrack(() => timelineState.setGates(gates));
   });
 
   const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
@@ -87,13 +89,13 @@
       if (!result.ok) throw new Error(result.error.error);
       return result.data;
     },
-    onUpdate: (status) => state.setApplyStatus(status),
+    onUpdate: (status) => timelineState.setApplyStatus(status),
   });
   poller.start();
 
   onDestroy(() => {
     poller.dispose();
-    state.dispose();
+    timelineState.dispose();
     dispatcher.dispose();
   });
 
@@ -103,14 +105,14 @@
   $effect(() => {
     const wanted = $page.url.searchParams.get("migration");
     untrack(() => {
-      if (wanted && state.snapshot.selectedMigrationId !== wanted) {
-        state.selectMigration(wanted);
+      if (wanted && timelineState.snapshot.selectedMigrationId !== wanted) {
+        timelineState.selectMigration(wanted);
       }
     });
   });
 
   const migrations = $derived(
-    state.snapshot.migrations.status === "loaded" ? state.snapshot.migrations.data : []
+    timelineState.snapshot.migrations.status === "loaded" ? timelineState.snapshot.migrations.data : []
   );
 
   const ACTION_LABELS: Readonly<Record<TimelineRowAction, string>> = {
@@ -125,7 +127,7 @@
   };
 
   function visibleActions(row: MigrationResponse): TimelineActionDescriptor[] {
-    return state.actionsForRow(row).filter((a) => a.visible);
+    return timelineState.actionsForRow(row).filter((a) => a.visible);
   }
 
   function statusPillLabel(row: MigrationResponse): string {
@@ -133,18 +135,33 @@
     return status;
   }
 
+  // Row targeted by the currently open mutation modal. Kept separate from
+  // `selectedMigrationId` (the detail panel) so a user can review the panel
+  // and act on a different row without losing context.
+  let applyModalMigration: MigrationResponse | null = $state(null);
+
   function handleRowActionClick(row: MigrationResponse, action: TimelineRowAction) {
-    // The modals for apply/rollback/delete/etc. are the next todo items (10+).
-    // Until they exist, actions other than open_detail land here as a no-op —
-    // the row menu is still the correct place to hang them; clicking one
-    // simply opens the detail panel where the eventual modals will live.
-    if (action === "open_detail" || action === "open_conflict") {
-      state.selectMigration(row.id);
+    if (action === "apply") {
+      applyModalMigration = row;
       return;
     }
-    // For every non-navigational action, opening the detail panel gives the
-    // user context; the actual mutation modal wires in with tasks 10+.
-    state.selectMigration(row.id);
+    // Rollback/delete/split/request-approval modals arrive in later todo tasks
+    // (13, 14, 17, 19). Falling through to the detail panel keeps the row
+    // menu useful in the meantime.
+    if (action === "open_detail" || action === "open_conflict") {
+      timelineState.selectMigration(row.id);
+      return;
+    }
+    timelineState.selectMigration(row.id);
+  }
+
+  function handleApplySuccess(updated: MigrationResponse) {
+    timelineState.replaceMigration(updated);
+    // Bump per-connection schema-epoch so /tables, /extensions, and other
+    // read-once loaders know to refetch. Apply/rollback are the two events
+    // documented as changing the live schema.
+    schemaEpoch.bump(connId);
+    applyModalMigration = null;
   }
 </script>
 
@@ -156,7 +173,7 @@
   <header class="mig-page__header">
     <div class="mig-page__title-row">
       <h1>Migrations</h1>
-      {#if state.snapshot.refreshing}
+      {#if timelineState.snapshot.refreshing}
         <span class="mig-page__refreshing" aria-live="polite">Refreshing…</span>
       {/if}
     </div>
@@ -164,46 +181,46 @@
       Timeline of migrations for <code>{conn?.name ?? connId}</code>.
     </p>
 
-    {#if state.snapshot.gates.applying}
+    {#if timelineState.snapshot.gates.applying}
       <div class="mig-page__banner mig-page__banner--warning" role="status">
         Another migration is applying on this connection. Apply and rollback are paused
         until it settles.
       </div>
     {/if}
 
-    {#if state.snapshot.migrations.status === "error" && state.snapshot.migrations.failureType === "insufficient_role"}
+    {#if timelineState.snapshot.migrations.status === "error" && timelineState.snapshot.migrations.failureType === "insufficient_role"}
       <div class="mig-page__banner mig-page__banner--error" role="alert">
         You don't have access to view migrations on this connection.
       </div>
-    {:else if state.snapshot.migrations.status === "error" && state.snapshot.migrations.failureType === "connection_not_found"}
+    {:else if timelineState.snapshot.migrations.status === "error" && timelineState.snapshot.migrations.failureType === "connection_not_found"}
       <div class="mig-page__banner mig-page__banner--error" role="alert">
         This connection no longer exists.
       </div>
-    {:else if state.snapshot.migrations.status === "error"}
+    {:else if timelineState.snapshot.migrations.status === "error"}
       <div class="mig-page__banner mig-page__banner--error" role="alert">
-        Failed to load migrations: {state.snapshot.migrations.message}
+        Failed to load migrations: {timelineState.snapshot.migrations.message}
       </div>
     {/if}
   </header>
 
   <section class="mig-page__timeline" aria-label="Migrations timeline">
-    {#if state.snapshot.loading}
+    {#if timelineState.snapshot.loading}
       <div class="mig-page__skeleton" aria-hidden="true">
         {#each Array(4) as _, i (i)}
           <div class="mig-page__skeleton-row"></div>
         {/each}
       </div>
-    {:else if state.snapshot.emptyKind === "no_migrations"}
+    {:else if timelineState.snapshot.emptyKind === "no_migrations"}
       <div class="mig-page__empty">
         <h2>No migrations yet</h2>
         <p>Save a schema change as a migration, or create one manually.</p>
       </div>
-    {:else if state.snapshot.emptyKind === "table_scoped_empty"}
+    {:else if timelineState.snapshot.emptyKind === "table_scoped_empty"}
       <div class="mig-page__empty">
         <h2>No migrations touch this table</h2>
         <p>Clear the table filter to see every migration in the connection.</p>
       </div>
-    {:else if state.snapshot.emptyKind === "filtered_empty"}
+    {:else if timelineState.snapshot.emptyKind === "filtered_empty"}
       <div class="mig-page__empty">
         <h2>No migrations match the current filters</h2>
         <p>Adjust or clear a filter to widen the results.</p>
@@ -214,12 +231,12 @@
           {@const actions = visibleActions(row)}
           <li
             class="mig-page__row"
-            class:mig-page__row--selected={state.snapshot.selectedMigrationId === row.id}
+            class:mig-page__row--selected={timelineState.snapshot.selectedMigrationId === row.id}
           >
             <button
               type="button"
               class="mig-page__row-open"
-              onclick={() => state.selectMigration(row.id)}
+              onclick={() => timelineState.selectMigration(row.id)}
             >
               <span class="mig-page__row-version"><code>{row.version}</code></span>
               <span class="mig-page__row-label">{row.label}</span>
@@ -263,19 +280,40 @@
     {/if}
   </section>
 
-  {#if state.snapshot.selectedMigrationId}
+  {#if applyModalMigration}
+    {@const target = applyModalMigration}
+    {#key target.id}
+      <MigrationApplyConfirmationModal
+        connectionId={connId}
+        migration={target}
+        fetch={async (id, migId, body, signal) => {
+          const result = await api.engine.migrations.apply(id, migId, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
+        applyLeaseState={target.apply_lease_state ?? null}
+        onSuccess={handleApplySuccess}
+        onClose={() => (applyModalMigration = null)}
+        onOpenConflicts={() => timelineState.selectMigration(target.id)}
+      />
+    {/key}
+  {/if}
+
+  {#if timelineState.snapshot.selectedMigrationId}
     <aside class="mig-page__detail" aria-label="Migration detail">
       <button
         type="button"
         class="mig-page__detail-close"
-        onclick={() => state.selectMigration(null)}
+        onclick={() => timelineState.selectMigration(null)}
         aria-label="Close detail panel"
       >
         Close
       </button>
       <MigrationDetailPanel
         connectionId={connId}
-        migrationId={state.snapshot.selectedMigrationId}
+        migrationId={timelineState.snapshot.selectedMigrationId}
         fetchers={detailFetchers}
       />
     </aside>
