@@ -1,0 +1,520 @@
+<script lang="ts">
+  import { page } from "$app/stores";
+  import { onDestroy, untrack } from "svelte";
+  import { createCalyphantApi } from "$lib/api";
+  import type { ConnectionResponse, MigrationResponse } from "$lib/api";
+  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
+  import {
+    createMigrationApplyStatusPoller,
+  } from "$lib/stores/migrations/apply-status-poller.svelte";
+  import {
+    createMigrationTimelineState,
+    createTimelineFetchersFromApi,
+    timelineRowStatus,
+    type TimelineActionDescriptor,
+    type TimelineRowAction,
+    type TimelineUserRole,
+  } from "$lib/stores/migrations/timeline-state.svelte";
+  import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
+  import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
+
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
+
+  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived($page.data?.connectionId as string);
+
+  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
+
+  // The connection layout doesn't yet expose a per-connection viewer role for
+  // this workspace (that resolution is queued for the layout & navigation task,
+  // todo #44). Until then we render row actions with the widest role that also
+  // respects every other gate — the modals themselves re-check via the API
+  // response, so this only decides visibility in the row menu.
+  const viewerRole: TimelineUserRole = "admin";
+
+  // svelte-ignore state_referenced_locally
+  const initialConnId = connId;
+  const dispatcher = createMigrationEventRefreshDispatcher();
+
+  // Initial gate values reflect the derived state at construction time; the
+  // $effect below keeps them live as the layout signals change.
+  // svelte-ignore state_referenced_locally
+  const initialIsReadOnly = isReadOnly;
+  // svelte-ignore state_referenced_locally
+  const initialBaselineRequired = baselineRequired;
+
+  const state = createMigrationTimelineState({
+    connectionId: initialConnId,
+    fetchers: createTimelineFetchersFromApi(api.engine.migrations),
+    gates: {
+      role: viewerRole,
+      isReadOnly: initialIsReadOnly,
+      baselineRequired: initialBaselineRequired,
+      applying: false,
+    },
+    eventDispatcher: dispatcher,
+  });
+
+  // Keep the gate values live — read-only / baseline flip during a session
+  // (e.g. after baseline completes), and the row action set must reflect that
+  // without a page reload.
+  $effect(() => {
+    const gates = {
+      role: viewerRole,
+      isReadOnly,
+      baselineRequired,
+      applying: state.snapshot.gates.applying,
+    };
+    untrack(() => state.setGates(gates));
+  });
+
+  const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
+
+  // Foreground poller — feeds apply-status into the timeline gates and, once
+  // apply/rollback modals exist, into their live-lock UI. Poller is bound to
+  // the connection id; the state module reconciles the flag via setApplyStatus.
+  const poller = createMigrationApplyStatusPoller({
+    connectionId: initialConnId,
+    fetch: async (id, signal) => {
+      const result = await api.engine.migrations.applyStatus(id, undefined);
+      if (signal.aborted) throw new DOMException("aborted", "AbortError");
+      if (!result.ok) throw new Error(result.error.error);
+      return result.data;
+    },
+    onUpdate: (status) => state.setApplyStatus(status),
+  });
+  poller.start();
+
+  onDestroy(() => {
+    poller.dispose();
+    state.dispose();
+    dispatcher.dispose();
+  });
+
+  const migrations = $derived(
+    state.snapshot.migrations.status === "loaded" ? state.snapshot.migrations.data : []
+  );
+
+  const ACTION_LABELS: Readonly<Record<TimelineRowAction, string>> = {
+    open_detail: "Open detail",
+    apply: "Apply",
+    rollback: "Rollback",
+    delete: "Delete",
+    export: "Export as Alembic",
+    open_conflict: "Open conflict panel",
+    split: "Split",
+    request_approval: "Request approval",
+  };
+
+  function visibleActions(row: MigrationResponse): TimelineActionDescriptor[] {
+    return state.actionsForRow(row).filter((a) => a.visible);
+  }
+
+  function statusPillLabel(row: MigrationResponse): string {
+    const status = row.status ?? row.derived_status ?? timelineRowStatus(row);
+    return status;
+  }
+
+  function handleRowActionClick(row: MigrationResponse, action: TimelineRowAction) {
+    // The modals for apply/rollback/delete/etc. are the next todo items (10+).
+    // Until they exist, actions other than open_detail land here as a no-op —
+    // the row menu is still the correct place to hang them; clicking one
+    // simply opens the detail panel where the eventual modals will live.
+    if (action === "open_detail" || action === "open_conflict") {
+      state.selectMigration(row.id);
+      return;
+    }
+    // For every non-navigational action, opening the detail panel gives the
+    // user context; the actual mutation modal wires in with tasks 10+.
+    state.selectMigration(row.id);
+  }
+</script>
+
+<svelte:head>
+  <title>Migrations — {conn?.name ?? "Connection"}</title>
+</svelte:head>
+
+<div class="mig-page">
+  <header class="mig-page__header">
+    <div class="mig-page__title-row">
+      <h1>Migrations</h1>
+      {#if state.snapshot.refreshing}
+        <span class="mig-page__refreshing" aria-live="polite">Refreshing…</span>
+      {/if}
+    </div>
+    <p class="mig-page__hint">
+      Timeline of migrations for <code>{conn?.name ?? connId}</code>.
+    </p>
+
+    {#if state.snapshot.gates.applying}
+      <div class="mig-page__banner mig-page__banner--warning" role="status">
+        Another migration is applying on this connection. Apply and rollback are paused
+        until it settles.
+      </div>
+    {/if}
+
+    {#if state.snapshot.migrations.status === "error" && state.snapshot.migrations.failureType === "insufficient_role"}
+      <div class="mig-page__banner mig-page__banner--error" role="alert">
+        You don't have access to view migrations on this connection.
+      </div>
+    {:else if state.snapshot.migrations.status === "error" && state.snapshot.migrations.failureType === "connection_not_found"}
+      <div class="mig-page__banner mig-page__banner--error" role="alert">
+        This connection no longer exists.
+      </div>
+    {:else if state.snapshot.migrations.status === "error"}
+      <div class="mig-page__banner mig-page__banner--error" role="alert">
+        Failed to load migrations: {state.snapshot.migrations.message}
+      </div>
+    {/if}
+  </header>
+
+  <section class="mig-page__timeline" aria-label="Migrations timeline">
+    {#if state.snapshot.loading}
+      <div class="mig-page__skeleton" aria-hidden="true">
+        {#each Array(4) as _, i (i)}
+          <div class="mig-page__skeleton-row"></div>
+        {/each}
+      </div>
+    {:else if state.snapshot.emptyKind === "no_migrations"}
+      <div class="mig-page__empty">
+        <h2>No migrations yet</h2>
+        <p>Save a schema change as a migration, or create one manually.</p>
+      </div>
+    {:else if state.snapshot.emptyKind === "table_scoped_empty"}
+      <div class="mig-page__empty">
+        <h2>No migrations touch this table</h2>
+        <p>Clear the table filter to see every migration in the connection.</p>
+      </div>
+    {:else if state.snapshot.emptyKind === "filtered_empty"}
+      <div class="mig-page__empty">
+        <h2>No migrations match the current filters</h2>
+        <p>Adjust or clear a filter to widen the results.</p>
+      </div>
+    {:else}
+      <ul class="mig-page__list">
+        {#each migrations as row (row.id)}
+          {@const actions = visibleActions(row)}
+          <li
+            class="mig-page__row"
+            class:mig-page__row--selected={state.snapshot.selectedMigrationId === row.id}
+          >
+            <button
+              type="button"
+              class="mig-page__row-open"
+              onclick={() => state.selectMigration(row.id)}
+            >
+              <span class="mig-page__row-version"><code>{row.version}</code></span>
+              <span class="mig-page__row-label">{row.label}</span>
+              <span class="mig-page__row-status" data-status={timelineRowStatus(row)}>
+                {statusPillLabel(row)}
+              </span>
+              {#if row.has_conflict}
+                <span class="mig-page__row-badge mig-page__row-badge--conflict">Conflict</span>
+              {/if}
+              {#if row.risk_level && row.risk_level !== "normal"}
+                <span
+                  class="mig-page__row-badge mig-page__row-badge--risk"
+                  data-risk={row.risk_level}>{row.risk_level}</span
+                >
+              {/if}
+              {#if row.approval_status && row.approval_status !== "not_required"}
+                <span class="mig-page__row-badge mig-page__row-badge--approval">
+                  Approval: {row.approval_status}
+                </span>
+              {/if}
+              {#if row.is_archived_series}
+                <span class="mig-page__row-badge">Archived series</span>
+              {/if}
+            </button>
+            <div class="mig-page__row-actions" role="group" aria-label="Row actions">
+              {#each actions as descriptor (descriptor.action)}
+                <button
+                  type="button"
+                  class="mig-page__action"
+                  disabled={descriptor.disabled}
+                  title={descriptor.disabledReason ?? undefined}
+                  onclick={() => handleRowActionClick(row, descriptor.action)}
+                >
+                  {ACTION_LABELS[descriptor.action]}
+                </button>
+              {/each}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
+  {#if state.snapshot.selectedMigrationId}
+    <aside class="mig-page__detail" aria-label="Migration detail">
+      <button
+        type="button"
+        class="mig-page__detail-close"
+        onclick={() => state.selectMigration(null)}
+        aria-label="Close detail panel"
+      >
+        Close
+      </button>
+      <MigrationDetailPanel
+        connectionId={connId}
+        migrationId={state.snapshot.selectedMigrationId}
+        fetchers={detailFetchers}
+      />
+    </aside>
+  {/if}
+</div>
+
+<style>
+  .mig-page {
+    display: grid;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .mig-page__header {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .mig-page__title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+
+  .mig-page__title-row h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .mig-page__refreshing {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .mig-page__hint {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .mig-page__banner {
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-md, 8px);
+    font-size: 0.8125rem;
+    border: 1px solid var(--border);
+  }
+
+  .mig-page__banner--warning {
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+
+  .mig-page__banner--error {
+    background: color-mix(in oklab, var(--error) 8%, var(--surface));
+    border-color: var(--error);
+    color: var(--error);
+  }
+
+  .mig-page__timeline {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+    padding: 0.5rem;
+  }
+
+  .mig-page__skeleton {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .mig-page__skeleton-row {
+    height: 40px;
+    border-radius: 6px;
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 0%,
+      var(--border) 50%,
+      var(--surface-subtle) 100%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.4s infinite;
+  }
+
+  @keyframes skeleton-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .mig-page__empty {
+    padding: 2rem;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  .mig-page__empty h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    color: var(--text-primary);
+  }
+
+  .mig-page__list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .mig-page__row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+  }
+
+  .mig-page__row:hover,
+  .mig-page__row--selected {
+    background: var(--surface-subtle);
+    border-color: var(--border);
+  }
+
+  .mig-page__row-open {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: none;
+    border: none;
+    text-align: left;
+    padding: 0.25rem;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .mig-page__row-version code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .mig-page__row-label {
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mig-page__row-status {
+    display: inline-flex;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .mig-page__row-status[data-status="applied"] {
+    color: var(--success);
+    border-color: color-mix(in oklab, var(--success) 40%, transparent);
+  }
+
+  .mig-page__row-status[data-status="failed"] {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
+  }
+
+  .mig-page__row-status[data-status="rolled_back"] {
+    color: var(--warning);
+    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+  }
+
+  .mig-page__row-badge {
+    font-size: 0.6875rem;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+
+  .mig-page__row-badge--conflict {
+    color: var(--warning);
+    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+  }
+
+  .mig-page__row-badge--risk[data-risk="high"],
+  .mig-page__row-badge--risk[data-risk="critical"] {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
+  }
+
+  .mig-page__row-actions {
+    display: flex;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+  }
+
+  .mig-page__action {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .mig-page__action:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+
+  .mig-page__action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .mig-page__detail {
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+    padding: 0.75rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .mig-page__detail-close {
+    justify-self: end;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+</style>
