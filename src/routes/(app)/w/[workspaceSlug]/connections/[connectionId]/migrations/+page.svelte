@@ -19,6 +19,7 @@
   import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
   import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
   import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
 
   const api = createCalyphantApi({
@@ -139,15 +140,20 @@
   // `selectedMigrationId` (the detail panel) so a user can review the panel
   // and act on a different row without losing context.
   let applyModalMigration: MigrationResponse | null = $state(null);
+  let rollbackModalMigration: MigrationResponse | null = $state(null);
 
   function handleRowActionClick(row: MigrationResponse, action: TimelineRowAction) {
     if (action === "apply") {
       applyModalMigration = row;
       return;
     }
-    // Rollback/delete/split/request-approval modals arrive in later todo tasks
-    // (13, 14, 17, 19). Falling through to the detail panel keeps the row
-    // menu useful in the meantime.
+    if (action === "rollback") {
+      rollbackModalMigration = row;
+      return;
+    }
+    // Delete/split/request-approval modals arrive in later todo tasks (14,
+    // 17, 19). Falling through to the detail panel keeps the row menu useful
+    // in the meantime.
     if (action === "open_detail" || action === "open_conflict") {
       timelineState.selectMigration(row.id);
       return;
@@ -155,13 +161,22 @@
     timelineState.selectMigration(row.id);
   }
 
-  function handleApplySuccess(updated: MigrationResponse) {
+  function refreshAfterSchemaMutation(updated: MigrationResponse) {
     timelineState.replaceMigration(updated);
     // Bump per-connection schema-epoch so /tables, /extensions, and other
     // read-once loaders know to refetch. Apply/rollback are the two events
     // documented as changing the live schema.
     schemaEpoch.bump(connId);
+  }
+
+  function handleApplySuccess(updated: MigrationResponse) {
+    refreshAfterSchemaMutation(updated);
     applyModalMigration = null;
+  }
+
+  function handleRollbackSuccess(updated: MigrationResponse) {
+    refreshAfterSchemaMutation(updated);
+    rollbackModalMigration = null;
   }
 </script>
 
@@ -297,6 +312,25 @@
         onSuccess={handleApplySuccess}
         onClose={() => (applyModalMigration = null)}
         onOpenConflicts={() => timelineState.selectMigration(target.id)}
+      />
+    {/key}
+  {/if}
+
+  {#if rollbackModalMigration}
+    {@const target = rollbackModalMigration}
+    {#key target.id}
+      <MigrationRollbackConfirmationModal
+        connectionId={connId}
+        migration={target}
+        fetch={async (id, migId, signal) => {
+          const result = await api.engine.migrations.rollback(id, migId);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        applyLeaseState={target.apply_lease_state ?? null}
+        onSuccess={handleRollbackSuccess}
+        onClose={() => (rollbackModalMigration = null)}
       />
     {/key}
   {/if}
