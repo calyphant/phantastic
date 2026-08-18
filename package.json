@@ -253,6 +253,7 @@
     "test:migrations-split": "vite-node scripts/test-migrations-split-contract.mjs",
     "test:migrations-suggest-rename-resolution": "vite-node scripts/test-migrations-suggest-rename-resolution-contract.mjs",
     "test:migrations-domain": "vite-node scripts/test-migrations-domain-contract.mjs",
+    "test:migrations-surface": "vite-node scripts/test-migrations-surface-coverage.mjs",
     "test:schema-column-types": "vite-node scripts/test-schema-column-types-contract.mjs",
     "test:schema-index-methods": "vite-node scripts/test-schema-index-methods-contract.mjs",
     "test:schema-policy-capabilities": "vite-node scripts/test-schema-policy-capabilities-contract.mjs",
