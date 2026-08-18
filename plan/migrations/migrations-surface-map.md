@@ -726,9 +726,9 @@ Modules that were in the prior plan but are **not** built as separate stores (pa
 3. **Route file coverage.** Assert every page listed in § 4.1 has a `+page.svelte` file at the exact path, and every path uses `[workspaceSlug]` and `[connectionId]` (no `[connId]`).
 4. **Placement uniqueness.** Assert every route in § 1 has exactly one `Primary owner`. `Also reached from` values are informational only.
 
-Package script: `"test:migrations-surface": "vite-node scripts/test-migrations-surface-coverage.mjs"`.
+Package script: `"test:migrations-surface": "vite-node scripts/test-migrations-surface-coverage.mjs"`, invoked as `pnpm test:migrations-surface` (this repo uses pnpm; `pnpm-lock.yaml` is the lockfile). The existing `test:migrations` script composition in `package.json` uses `npm run` internally as project convention — do not rewrite it; only user-facing invocations run through `pnpm`.
 
-Absent scripts: no separate `test:migrations-domain`, `-errors`, `-routes`, `-state` — the four assertions above are the drift-guard set. State-module behavior is covered by co-located vitest tests, not by a doc-parsing contract script.
+This is additive to the existing per-route contract scripts (`test:migrations-list`, `test:migrations-apply`, etc.) in `package.json`, which check the API layer against the doc endpoint-by-endpoint. `test:migrations-surface` is one layer up — it checks that the surface map, the API layer, and the doc all agree on the route set and every capability has a placement.
 
 ---
 
@@ -785,9 +785,9 @@ Dependency-strict. Each step is complete before the next starts.
 28. Diagnostics page (§ 4.1.8).
 
 **Verification (10)**
-29. `npm run test:migrations-surface` — resolve all four assertions.
+29. `pnpm test:migrations-surface` — resolve all four assertions.
 30. Co-located vitest suites for every state module + panel/modal.
-31. `npm run check` + `npm run lint` clean.
+31. `pnpm check` + `pnpm lint` clean.
 32. Manual pass: create migration, save schema change, apply with blocker, approval request/review, resolve conflict, series switch, rebase/merge, promotion drift/import/apply, governance/apply-window edit, audit retention, notification outbox actions, diagnostics.
 
 ---
@@ -804,7 +804,7 @@ Any change to `src/docs/api/migrations.md` requires:
 
 1. Update `src/lib/api/engine/migrations.ts` and `src/lib/api/types.ts` to match.
 2. Update this file's § 1 and § 3 tables.
-3. Re-run `npm run test:migrations-surface`.
+3. Re-run `pnpm test:migrations-surface`.
 4. Update whichever section of § 4 owns the affected capability.
 
 If the API doc adds a route with no clear placement, the change is blocked until this file assigns one. Unknown power, unused power, and misused power are all coverage-script failures.
