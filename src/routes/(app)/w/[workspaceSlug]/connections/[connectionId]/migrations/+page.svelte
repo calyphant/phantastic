@@ -25,6 +25,8 @@
 
   const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
   const connId = $derived($page.data?.connectionId as string);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- consumed by the detail deep-link (todo task 11).
+  const slug = $derived($page.data?.workspaceSlug as string);
 
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
