@@ -23,6 +23,7 @@
   } from "$lib/stores/migrations/export-action.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
   import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import MigrationApplyAllReviewModal from "$lib/components/migrations/MigrationApplyAllReviewModal.svelte";
   import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
   import MigrationDeleteConfirmationModal from "$lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
   import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
@@ -157,6 +158,26 @@
   let applyModalMigration: MigrationResponse | null = $state(null);
   let rollbackModalMigration: MigrationResponse | null = $state(null);
   let deleteModalMigration: MigrationResponse | null = $state(null);
+  let applyAllModalOpen = $state(false);
+
+  // Pending, non-archived batch — the review list mirrors the § 4.7.2 rule
+  // that apply-all runs the active series' pending set in execution order.
+  const pendingBatch = $derived(
+    migrations.filter(
+      (m) =>
+        !m.applied &&
+        !m.rolled_back_at &&
+        !m.is_archived_series &&
+        (m.execution_status ?? "pending") === "pending"
+    )
+  );
+  const canOpenApplyAll = $derived(
+    pendingBatch.length > 0 &&
+      !timelineState.snapshot.gates.applying &&
+      !timelineState.snapshot.gates.isReadOnly &&
+      !timelineState.snapshot.gates.baselineRequired &&
+      (viewerRole === "admin" || viewerRole === "owner")
+  );
 
   function handleRowActionClick(row: MigrationResponse, action: TimelineRowAction) {
     if (action === "apply") {
@@ -214,6 +235,12 @@
     timelineState.removeMigration(deletedId);
     deleteModalMigration = null;
   }
+
+  function handleApplyAllSuccess(applied: MigrationResponse[]) {
+    for (const row of applied) timelineState.replaceMigration(row);
+    schemaEpoch.bump(connId);
+    applyAllModalOpen = false;
+  }
 </script>
 
 <svelte:head>
@@ -227,6 +254,19 @@
       {#if timelineState.snapshot.refreshing}
         <span class="mig-page__refreshing" aria-live="polite">Refreshing…</span>
       {/if}
+      <div class="mig-page__actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          disabled={!canOpenApplyAll}
+          title={!canOpenApplyAll && pendingBatch.length === 0
+            ? "No pending migrations to apply."
+            : undefined}
+          onclick={() => (applyAllModalOpen = true)}
+        >
+          Apply all pending ({pendingBatch.length})
+        </button>
+      </div>
     </div>
     <p class="mig-page__hint">
       Timeline of migrations for <code>{conn?.name ?? connId}</code>.
@@ -384,6 +424,25 @@
     {/key}
   {/if}
 
+  {#if applyAllModalOpen && pendingBatch.length > 0}
+    {#key pendingBatch.map((m) => m.id).join(",")}
+      <MigrationApplyAllReviewModal
+        connectionId={connId}
+        migrations={pendingBatch}
+        fetch={async (id, body, signal) => {
+          const result = await api.engine.migrations.applyAll(id, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
+        applyLeaseState={null}
+        onSuccess={handleApplyAllSuccess}
+        onClose={() => (applyAllModalOpen = false)}
+      />
+    {/key}
+  {/if}
+
   {#if deleteModalMigration}
     {@const target = deleteModalMigration}
     {#key target.id}
@@ -440,6 +499,12 @@
     display: flex;
     align-items: baseline;
     gap: 0.75rem;
+  }
+
+  .mig-page__actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.5rem;
   }
 
   .mig-page__title-row h1 {
