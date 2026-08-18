@@ -17,6 +17,10 @@
     type TimelineUserRole,
   } from "$lib/stores/migrations/timeline-state.svelte";
   import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
+  import {
+    createMigrationExportAction,
+    createExportFetcherFromApi,
+  } from "$lib/stores/migrations/export-action.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
   import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
   import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
@@ -80,6 +84,15 @@
 
   const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
 
+  // Row-level "Export as Alembic" reuses the shared action so the timeline row
+  // and the detail panel share one download side-effect and one classifier.
+  // A single instance covers the whole page — the action guards duplicate
+  // clicks itself and aborts an in-flight run when a different row is chosen.
+  const rowExportAction = createMigrationExportAction({
+    fetch: createExportFetcherFromApi(api.engine.migrations),
+    classifyFailure: (failure) => api.engine.migrations.classifyFailure(failure),
+  });
+
   // Foreground poller — feeds apply-status into the timeline gates and, once
   // apply/rollback modals exist, into their live-lock UI. Poller is bound to
   // the connection id; the state module reconciles the flag via setApplyStatus.
@@ -99,6 +112,7 @@
     poller.dispose();
     timelineState.dispose();
     dispatcher.dispose();
+    rowExportAction.dispose();
   });
 
   // Deep-link: `?migration={id}` (used by PendingChangeBanners today, and by
@@ -157,6 +171,10 @@
       deleteModalMigration = row;
       return;
     }
+    if (action === "export") {
+      void rowExportAction.run(connId, row.id);
+      return;
+    }
     // Split and request-approval modals arrive in later todo tasks (17, 19).
     // Falling through to the detail panel keeps the row menu useful in the
     // meantime.
@@ -165,6 +183,13 @@
       return;
     }
     timelineState.selectMigration(row.id);
+  }
+
+  function exportStatusForRow(row: MigrationResponse): "loading" | "error" | null {
+    const phase = rowExportAction.snapshot.phase;
+    if (phase.kind === "loading" && phase.migrationId === row.id) return "loading";
+    if (phase.kind === "error" && phase.migrationId === row.id) return "error";
+    return null;
   }
 
   function refreshAfterSchemaMutation(updated: MigrationResponse) {
@@ -289,14 +314,27 @@
             </button>
             <div class="mig-page__row-actions" role="group" aria-label="Row actions">
               {#each actions as descriptor (descriptor.action)}
+                {@const exportStatus =
+                  descriptor.action === "export" ? exportStatusForRow(row) : null}
                 <button
                   type="button"
                   class="mig-page__action"
-                  disabled={descriptor.disabled}
-                  title={descriptor.disabledReason ?? undefined}
+                  class:mig-page__action--busy={exportStatus === "loading"}
+                  class:mig-page__action--error={exportStatus === "error"}
+                  disabled={descriptor.disabled || exportStatus === "loading"}
+                  title={descriptor.disabledReason ??
+                    (exportStatus === "error"
+                      ? "Export failed. Click to retry."
+                      : undefined)}
                   onclick={() => handleRowActionClick(row, descriptor.action)}
                 >
-                  {ACTION_LABELS[descriptor.action]}
+                  {#if exportStatus === "loading"}
+                    Exporting…
+                  {:else if exportStatus === "error"}
+                    Retry export
+                  {:else}
+                    {ACTION_LABELS[descriptor.action]}
+                  {/if}
                 </button>
               {/each}
             </div>
@@ -609,6 +647,15 @@
   .mig-page__action:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  .mig-page__action--busy {
+    color: var(--text-muted);
+  }
+
+  .mig-page__action--error {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
 
   .mig-page__detail {
