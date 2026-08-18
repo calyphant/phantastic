@@ -20,6 +20,7 @@
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
   import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
   import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
+  import MigrationDeleteConfirmationModal from "$lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
   import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
 
   const api = createCalyphantApi({
@@ -141,6 +142,7 @@
   // and act on a different row without losing context.
   let applyModalMigration: MigrationResponse | null = $state(null);
   let rollbackModalMigration: MigrationResponse | null = $state(null);
+  let deleteModalMigration: MigrationResponse | null = $state(null);
 
   function handleRowActionClick(row: MigrationResponse, action: TimelineRowAction) {
     if (action === "apply") {
@@ -151,9 +153,13 @@
       rollbackModalMigration = row;
       return;
     }
-    // Delete/split/request-approval modals arrive in later todo tasks (14,
-    // 17, 19). Falling through to the detail panel keeps the row menu useful
-    // in the meantime.
+    if (action === "delete") {
+      deleteModalMigration = row;
+      return;
+    }
+    // Split and request-approval modals arrive in later todo tasks (17, 19).
+    // Falling through to the detail panel keeps the row menu useful in the
+    // meantime.
     if (action === "open_detail" || action === "open_conflict") {
       timelineState.selectMigration(row.id);
       return;
@@ -177,6 +183,11 @@
   function handleRollbackSuccess(updated: MigrationResponse) {
     refreshAfterSchemaMutation(updated);
     rollbackModalMigration = null;
+  }
+
+  function handleDeleteSuccess(deletedId: string) {
+    timelineState.removeMigration(deletedId);
+    deleteModalMigration = null;
   }
 </script>
 
@@ -331,6 +342,24 @@
         applyLeaseState={target.apply_lease_state ?? null}
         onSuccess={handleRollbackSuccess}
         onClose={() => (rollbackModalMigration = null)}
+      />
+    {/key}
+  {/if}
+
+  {#if deleteModalMigration}
+    {@const target = deleteModalMigration}
+    {#key target.id}
+      <MigrationDeleteConfirmationModal
+        connectionId={connId}
+        migration={target}
+        fetch={async (id, migId, signal) => {
+          const result = await api.engine.migrations.delete(id, migId);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        onSuccess={handleDeleteSuccess}
+        onClose={() => (deleteModalMigration = null)}
       />
     {/key}
   {/if}
