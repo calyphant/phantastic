@@ -12,6 +12,8 @@
   } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApprovalReviewModal from "$lib/components/migrations/MigrationApprovalReviewModal.svelte";
+  import MigrationApprovalCancelModal from "$lib/components/migrations/MigrationApprovalCancelModal.svelte";
   import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
   import { createApprovalPollRegistry } from "$lib/stores/migrations/approval-poll-registry.svelte";
@@ -156,6 +158,26 @@
   // this as the `approval_already_resolved` branch.
   function isResolved(request: MigrationApprovalRequestResponse): boolean {
     return request.status !== "pending";
+  }
+
+  // Row-scoped modal state — one review/cancel modal open at a time. Kept
+  // outside the queue snapshot so re-fetches don't collapse an in-flight modal.
+  let reviewModalRequest = $state<MigrationApprovalRequestResponse | null>(null);
+  let cancelModalRequest = $state<MigrationApprovalRequestResponse | null>(null);
+
+  function openReview(request: MigrationApprovalRequestResponse) {
+    reviewModalRequest = request;
+  }
+
+  function openCancel(request: MigrationApprovalRequestResponse) {
+    cancelModalRequest = request;
+  }
+
+  function handleStatusMutation(migrationId: string, status: MigrationApprovalStatusResponse) {
+    // Merge the fresh status into the queue so the row chip and counts update
+    // without waiting on the next poll tick; the event refresh will still fire
+    // and reconcile any race.
+    queue.applyStatusUpdate(migrationId, status);
   }
 
   // Deep-link support: `?request={id}` opens the given request's detail on load.
@@ -353,10 +375,24 @@
                     </ul>
                   {/if}
                 {/if}
-                <p class="queue-row__muted queue-row__deferred">
-                  Review, cancel, and comment controls open from the migration detail panel
-                  above.
-                </p>
+                {#if request.status === "pending"}
+                  <div class="queue-row__actions" role="group" aria-label="Request actions">
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm"
+                      onclick={() => openReview(request)}
+                    >
+                      Submit review
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      onclick={() => openCancel(request)}
+                    >
+                      Cancel request
+                    </button>
+                  </div>
+                {/if}
               </section>
             </div>
           {/if}
@@ -385,6 +421,45 @@
         Next →
       </button>
     </nav>
+  {/if}
+
+  {#if reviewModalRequest}
+    {@const target = reviewModalRequest}
+    {#key target.id}
+      <MigrationApprovalReviewModal
+        connectionId={connId}
+        migrationId={target.migration_id}
+        currentUserId={currentUserId}
+        request={target}
+        fetch={async (id, migId, body, signal) => {
+          const result = await api.engine.migrations.reviewApproval(id, migId, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        onSuccess={(status) => handleStatusMutation(target.migration_id, status)}
+        onClose={() => (reviewModalRequest = null)}
+      />
+    {/key}
+  {/if}
+
+  {#if cancelModalRequest}
+    {@const target = cancelModalRequest}
+    {#key target.id}
+      <MigrationApprovalCancelModal
+        connectionId={connId}
+        migrationId={target.migration_id}
+        request={target}
+        fetch={async (id, migId, body, signal) => {
+          const result = await api.engine.migrations.cancelApproval(id, migId, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        onSuccess={(status) => handleStatusMutation(target.migration_id, status)}
+        onClose={() => (cancelModalRequest = null)}
+      />
+    {/key}
   {/if}
 
   <p class="queue-page__current-user" hidden={!currentUserId}>
@@ -755,6 +830,12 @@
     font-size: 0.6875rem;
     color: var(--text-muted);
     text-align: right;
+  }
+
+  .queue-row__actions {
+    display: flex;
+    gap: 0.5rem;
+    padding-top: 0.25rem;
   }
 
   .queue-row__comment-body {
