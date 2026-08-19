@@ -1,6 +1,7 @@
 import { toast } from "$lib/stores/toast.svelte";
 import type { ApiFailure, SchemaApi, SchemaApplyModeRequest, SchemaSqlPreviewResponse } from "$lib/api";
 import { markSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
+import type { MigrationSaveChangePayload } from "$lib/stores/migrations/save-change-state.svelte";
 
 export type SchemaMutationMode = "preview" | "apply" | "migration";
 
@@ -47,6 +48,15 @@ export function createSchemaMutationFlow() {
   let sqlPreviewMigrationAction = $state<((migrationLabel: string | null) => Promise<void>) | null>(
     null
   );
+  // Task 25: preferred path — build a `MigrationSaveChangePayload` from the
+  // preview response and open `MigrationSaveChangeModal` instead of calling
+  // back into the schema API. Sections that haven't migrated yet keep passing
+  // `sqlPreviewMigrationAction`; both paths coexist until every caller moves
+  // over (tasks 26/27 finish the migration).
+  let sqlPreviewSaveChangeBuilder = $state<
+    ((migrationLabel: string | null) => MigrationSaveChangePayload | null) | null
+  >(null);
+  let saveChangeRequest = $state<MigrationSaveChangePayload | null>(null);
   let sqlPreviewLabel = $state("");
   let sqlPreviewMigrationLabel = $state("");
   let applyingSqlPreview = $state(false);
@@ -115,12 +125,30 @@ export function createSchemaMutationFlow() {
     res: SchemaSqlPreviewResponse,
     label: string,
     onApply?: () => Promise<void>,
-    onSaveMigration?: (migrationLabel: string | null) => Promise<void>
+    onSaveMigration?:
+      | ((migrationLabel: string | null) => Promise<void>)
+      | ((migrationLabel: string | null) => MigrationSaveChangePayload | null)
+      | null,
+    options?: { saveChangeBuilder?: (migrationLabel: string | null) => MigrationSaveChangePayload | null }
   ) {
     sqlPreview = res;
     sqlPreviewLabel = label;
     sqlPreviewAction = onApply ?? null;
-    sqlPreviewMigrationAction = onSaveMigration ?? null;
+    // The preferred task-25 path is `options.saveChangeBuilder`. Legacy
+    // callers pass a `Promise<void>` callback here — accepted as-is until
+    // their section moves over.
+    if (options?.saveChangeBuilder) {
+      sqlPreviewSaveChangeBuilder = options.saveChangeBuilder;
+      sqlPreviewMigrationAction = null;
+    } else if (typeof onSaveMigration === "function") {
+      sqlPreviewMigrationAction = onSaveMigration as (
+        migrationLabel: string | null
+      ) => Promise<void>;
+      sqlPreviewSaveChangeBuilder = null;
+    } else {
+      sqlPreviewMigrationAction = null;
+      sqlPreviewSaveChangeBuilder = null;
+    }
     sqlPreviewMigrationLabel = res.migration_label ?? "";
   }
 
@@ -128,7 +156,12 @@ export function createSchemaMutationFlow() {
     sqlPreview = null;
     sqlPreviewAction = null;
     sqlPreviewMigrationAction = null;
+    sqlPreviewSaveChangeBuilder = null;
     sqlPreviewMigrationLabel = "";
+  }
+
+  function closeSaveChangeRequest() {
+    saveChangeRequest = null;
   }
 
   function completeMutation(
@@ -159,7 +192,19 @@ export function createSchemaMutationFlow() {
   }
 
   async function saveSqlPreviewAsMigration() {
-    if (!sqlPreviewMigrationAction || savingSqlMigration) return;
+    if (savingSqlMigration) return;
+    // Prefer the task-25 path: build the payload here, hand it to the host
+    // page for `MigrationSaveChangeModal` to render. The preview modal closes
+    // so the two dialogs don't stack; the save-change modal owns the label
+    // input from here on.
+    if (sqlPreviewSaveChangeBuilder) {
+      const payload = sqlPreviewSaveChangeBuilder(sqlPreviewMigrationLabel);
+      if (!payload) return;
+      saveChangeRequest = payload;
+      closeSqlPreview();
+      return;
+    }
+    if (!sqlPreviewMigrationAction) return;
     savingSqlMigration = true;
     try {
       await sqlPreviewMigrationAction(sqlPreviewMigrationLabel);
@@ -214,7 +259,10 @@ export function createSchemaMutationFlow() {
       return !!sqlPreviewAction;
     },
     get canSaveMigration() {
-      return !!sqlPreviewMigrationAction;
+      return !!sqlPreviewMigrationAction || !!sqlPreviewSaveChangeBuilder;
+    },
+    get saveChangeRequest() {
+      return saveChangeRequest;
     },
     get schemaOperationChoice() {
       return schemaOperationChoice;
@@ -229,6 +277,7 @@ export function createSchemaMutationFlow() {
     closeSqlPreview,
     applySqlPreview,
     saveSqlPreviewAsMigration,
+    closeSaveChangeRequest,
     openSchemaOperationChoice,
     closeSchemaOperationChoice,
     runSchemaOperationChoice,

@@ -88,16 +88,16 @@ export class MigrationsApi {
     return this.client.request<MigrationApplyStatusResponse>(`${MIGRATIONS_BASE}/${connectionId}/apply-status`, { token, auth: true });
   }
 
-  validate(connectionId: string, body: ValidateMigrationRequest, token?: string | null) {
-    return this.client.request<ValidateMigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/validate`, { method: "POST", body, token, auth: true });
+  validate(connectionId: string, body: ValidateMigrationRequest, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<ValidateMigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/validate`, { method: "POST", body, token, auth: true, signal });
   }
 
   conflicts(connectionId: string, token?: string | null) {
     return this.client.request<MigrationConflictsResponse>(`${MIGRATIONS_BASE}/${connectionId}/conflicts`, { token, auth: true });
   }
 
-  create(connectionId: string, body: CreateMigrationRequest, token?: string | null) {
-    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}`, { method: "POST", body, token, auth: true, expectedStatuses: [201] });
+  create(connectionId: string, body: CreateMigrationRequest, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}`, { method: "POST", body, token, auth: true, expectedStatuses: [201], signal });
   }
 
   get(connectionId: string, migrationId: string, token?: string | null) {
