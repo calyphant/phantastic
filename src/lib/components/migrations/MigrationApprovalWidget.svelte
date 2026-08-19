@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import type {
+    ApiFailure,
+    ApiResult,
     MigrationApprovalPolicyRiskLevel,
+    MigrationApprovalRequest,
+    MigrationApprovalRequestResponse,
     MigrationApprovalStatusResponse,
     TeamsWorkspaceMember,
   } from "$lib/api/types";
@@ -11,6 +15,8 @@
     isTerminalStatus,
     type ApprovalWidgetFetchers,
   } from "$lib/stores/migrations/approval-widget-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  import MigrationApprovalRequestModal from "./MigrationApprovalRequestModal.svelte";
 
   interface Props {
     connectionId: string;
@@ -19,8 +25,17 @@
     riskLevel: MigrationApprovalPolicyRiskLevel | null;
     fetchers: ApprovalWidgetFetchers;
     selfApprovalAllowed?: boolean;
-    reviewRequiredRiskLevels?: readonly MigrationApprovalPolicyRiskLevel[];
     members?: readonly TeamsWorkspaceMember[];
+    /**
+     * Required to route the Request Approval flow through the shared modal
+     * (§ 4.3 row 12 primary owner). Without a classifier the widget can still
+     * render status/review/cancel but the "Request approval" button stays
+     * disabled so submissions never bypass the classifier.
+     */
+    classifyFailure?: (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+    /** Optional migration metadata for the request modal header. */
+    migrationLabel?: string;
+    migrationVersion?: string;
     onStatusChange?: (status: MigrationApprovalStatusResponse) => void;
     onError?: (err: unknown) => void;
   }
@@ -32,8 +47,10 @@
     riskLevel,
     fetchers,
     selfApprovalAllowed = false,
-    reviewRequiredRiskLevels = [],
     members = [],
+    classifyFailure,
+    migrationLabel,
+    migrationVersion,
     onStatusChange,
     onError,
   }: Props = $props();
@@ -74,20 +91,11 @@
 
   onDestroy(() => state.dispose());
 
-  let requestReason = $state("");
-  let selectedReviewerIds = $state<string[]>([]);
   let reviewComment = $state("");
   let reviewDecision = $state<"approved" | "rejected">("approved");
   let cancelReason = $state("");
   let newComment = $state("");
-
-  async function handleSubmitRequest() {
-    await state.submitRequest(requestReason, selectedReviewerIds);
-    if (state.snapshot.requestSubmit.kind === "success") {
-      requestReason = "";
-      selectedReviewerIds = [];
-    }
-  }
+  let requestModalOpen = $state(false);
 
   async function handleSubmitReview() {
     await state.submitReview(reviewDecision, reviewComment || undefined);
@@ -111,13 +119,34 @@
     }
   }
 
-  function toggleReviewer(userId: string) {
-    if (selectedReviewerIds.includes(userId)) {
-      selectedReviewerIds = selectedReviewerIds.filter((id) => id !== userId);
-    } else {
-      selectedReviewerIds = [...selectedReviewerIds, userId];
-    }
+  function openRequestModal() {
+    requestModalOpen = true;
   }
+
+  function closeRequestModal() {
+    requestModalOpen = false;
+  }
+
+  function handleRequestSuccess(_req: MigrationApprovalRequestResponse) {
+    // Refresh status so the widget rerenders from "missing" to "pending" with
+    // the reviewer decisions the request created. The modal shows its own
+    // success confirmation; closing is user-driven from that view.
+    state.loadStatus();
+  }
+
+  // Modal fetcher adapts the widget's fetcher signature (no signal) to the
+  // modal's (with signal). The signal is honored best-effort: an aborted
+  // request throws so the modal's controller sees an AbortError.
+  const requestModalFetch = async (
+    connId: string,
+    migId: string,
+    body: MigrationApprovalRequest,
+    signal: AbortSignal
+  ): Promise<ApiResult<MigrationApprovalRequestResponse>> => {
+    const result = await fetchers.createApprovalRequest(connId, migId, body);
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    return result;
+  };
 </script>
 
 <section class="approval-widget" aria-label="Approval">
@@ -186,7 +215,7 @@
       </p>
     {/if}
 
-    <!-- Request controls — only for "missing" or "not_required" where user might want to request anyway -->
+    <!-- Request controls — launch the shared modal (§ 4.3 row 12 primary owner). -->
     {#if data.status === "missing"}
       <div class="approval-widget__section">
         <h4 class="approval-widget__heading">Request Approval</h4>
@@ -195,50 +224,18 @@
           <p class="approval-widget__blocker" role="alert">
             {state.snapshot.eligibilityBlocker}
           </p>
+        {:else if !classifyFailure}
+          <p class="approval-widget__hint">
+            Request approval is unavailable in this context (missing failure classifier).
+          </p>
         {:else}
-          {#if state.snapshot.eligibleReviewers.length > 0}
-            <fieldset class="approval-widget__reviewer-picker">
-              <legend class="approval-widget__legend">Select reviewers</legend>
-              {#each state.snapshot.eligibleReviewers as member (member.user_id)}
-                <label class="approval-widget__reviewer-option">
-                  <input
-                    type="checkbox"
-                    checked={selectedReviewerIds.includes(member.user_id)}
-                    onchange={() => toggleReviewer(member.user_id)}
-                  />
-                  <span>{member.name}</span>
-                  <span class="approval-widget__role-tag">{member.role}</span>
-                </label>
-              {/each}
-            </fieldset>
-          {/if}
-
-          <label class="approval-widget__field">
-            <span>Reason</span>
-            <textarea
-              class="approval-widget__textarea"
-              bind:value={requestReason}
-              placeholder="Why is this migration needed?"
-              rows="2"
-            ></textarea>
-          </label>
-
           <button
             type="button"
             class="approval-widget__btn approval-widget__btn--primary"
-            disabled={state.snapshot.requestSubmit.kind === "submitting" || !requestReason.trim()}
-            onclick={handleSubmitRequest}
+            onclick={openRequestModal}
           >
-            {#if state.snapshot.requestSubmit.kind === "submitting"}
-              Requesting…
-            {:else}
-              Request approval
-            {/if}
+            Request approval…
           </button>
-
-          {#if state.snapshot.requestSubmit.kind === "error"}
-            <p class="approval-widget__error">{state.snapshot.requestSubmit.message}</p>
-          {/if}
         {/if}
       </div>
     {/if}
@@ -384,6 +381,24 @@
     <p class="approval-widget__hint">Approval status not loaded.</p>
   {/if}
 </section>
+
+{#if requestModalOpen && classifyFailure}
+  <MigrationApprovalRequestModal
+    connectionId={connectionId}
+    migrationId={migrationId}
+    migrationLabel={migrationLabel ?? migrationId}
+    migrationVersion={migrationVersion ?? ""}
+    migrationRiskLevel={riskLevel}
+    currentUserId={currentUserId}
+    riskLevel={riskLevel}
+    members={members}
+    selfApprovalAllowed={selfApprovalAllowed}
+    fetch={requestModalFetch}
+    classifyFailure={classifyFailure}
+    onSuccess={handleRequestSuccess}
+    onClose={closeRequestModal}
+  />
+{/if}
 
 <style>
   .approval-widget {

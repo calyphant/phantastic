@@ -3,7 +3,6 @@
   import type {
     MigrationApprovalPolicyRiskLevel,
     MigrationApprovalRequestResponse,
-    MigrationResponse,
     TeamsWorkspaceMember,
   } from "$lib/api/types";
   import {
@@ -15,7 +14,13 @@
 
   interface Props {
     connectionId: string;
-    migration: MigrationResponse;
+    migrationId: string;
+    /** Human-readable migration label for the modal header. */
+    migrationLabel: string;
+    /** Version string (short id) for the modal subtitle. */
+    migrationVersion: string;
+    /** Risk level from the migration row, so the modal can echo the risk chip. */
+    migrationRiskLevel?: MigrationApprovalPolicyRiskLevel | null;
     currentUserId: string;
     riskLevel: MigrationApprovalPolicyRiskLevel | null;
     members: readonly TeamsWorkspaceMember[];
@@ -28,7 +33,10 @@
 
   let {
     connectionId,
-    migration,
+    migrationId,
+    migrationLabel,
+    migrationVersion,
+    migrationRiskLevel = null,
     currentUserId,
     riskLevel,
     members,
@@ -42,7 +50,7 @@
   // svelte-ignore state_referenced_locally
   const initialConnectionId = connectionId;
   // svelte-ignore state_referenced_locally
-  const initialMigrationId = migration.id;
+  const initialMigrationId = migrationId;
   // svelte-ignore state_referenced_locally
   const initialCurrentUserId = currentUserId;
   // svelte-ignore state_referenced_locally
@@ -100,12 +108,12 @@
     <header class="req-modal__header">
       <div>
         <span class="req-modal__eyebrow">Request approval</span>
-        <h2 id="req-modal-title" class="req-modal__title">{migration.label}</h2>
+        <h2 id="req-modal-title" class="req-modal__title">{migrationLabel}</h2>
         <p class="req-modal__subtitle">
-          <code>{migration.version}</code>
-          {#if migration.risk_level && migration.risk_level !== "normal"}
-            <span class="req-modal__risk" data-risk={migration.risk_level}>
-              risk: {migration.risk_level}
+          <code>{migrationVersion}</code>
+          {#if migrationRiskLevel && migrationRiskLevel !== "normal" && migrationRiskLevel !== "safe"}
+            <span class="req-modal__risk" data-risk={migrationRiskLevel}>
+              risk: {migrationRiskLevel}
             </span>
           {/if}
         </p>

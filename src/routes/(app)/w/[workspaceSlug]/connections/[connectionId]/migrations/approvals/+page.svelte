@@ -56,6 +56,22 @@
 
   const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
 
+  // Approval-widget fetchers hand the widget the exact seams it needs — the
+  // detail panel receives them via `approvalWidget` context so the request
+  // modal is reachable inside the approvals tab too.
+  const approvalWidgetFetchers = {
+    approvalStatus: (id: string, migId: string) => api.engine.migrations.approvalStatus(id, migId),
+    createApprovalRequest: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.createApprovalRequest>[2]) =>
+      api.engine.migrations.createApprovalRequest(id, migId, body),
+    reviewApproval: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.reviewApproval>[2]) =>
+      api.engine.migrations.reviewApproval(id, migId, body),
+    cancelApproval: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.cancelApproval>[2]) =>
+      api.engine.migrations.cancelApproval(id, migId, body),
+    listApprovalComments: (id: string, migId: string) => api.engine.migrations.listApprovalComments(id, migId),
+    addApprovalComment: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.addApprovalComment>[2]) =>
+      api.engine.migrations.addApprovalComment(id, migId, body),
+  };
+
   // Workspace members feed § 4.7.6 reviewer display resolution: current names for
   // known reviewers, "Former member" fallback for ids that left the workspace.
   let members = $state<TeamsWorkspaceMember[]>([]);
@@ -338,6 +354,15 @@
                   connectionId={connId}
                   migrationId={request.migration_id}
                   fetchers={detailFetchers}
+                  approvalWidget={{
+                    currentUserId,
+                    riskLevel: request.risk_level,
+                    members,
+                    fetchers: approvalWidgetFetchers,
+                    classifyFailure: (f) => api.engine.migrations.classifyFailure(f),
+                    migrationLabel: request.reason,
+                    migrationVersion: request.migration_id,
+                  }}
                 />
               </section>
 
