@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { MigrationResponse } from "$lib/api/types";
+  import type { MigrationResponse, MigrationSeriesResponse } from "$lib/api/types";
   import {
     createSaveChangeState,
     type MigrationSaveChangePayload,
@@ -8,10 +8,21 @@
     type SaveChangeFetchers,
     type SaveChangeState,
   } from "$lib/stores/migrations/save-change-state.svelte";
+  import MigrationSeriesSelector from "./MigrationSeriesSelector.svelte";
 
   interface Props {
     payload: MigrationSaveChangePayload;
     fetchers: SaveChangeFetchers;
+    /**
+     * Optional pre-loaded series for this connection. Passed straight to
+     * `MigrationSeriesSelector` (§ 4.4.5). When empty the selector renders
+     * the read-only active-series fallback.
+     */
+    series?: readonly MigrationSeriesResponse[];
+    /** Retry hook for the caller's series loader. */
+    onRetrySeries?: () => void;
+    /** Refresh hook for the active-series drift affordance (§ 5). */
+    onRefreshActiveSeries?: () => void;
     /**
      * Fired after a 201. Callers execute every target in `payload.callerRefresh`
      * from here; the modal itself never refreshes caller state.
@@ -20,7 +31,15 @@
     onClose: () => void;
   }
 
-  let { payload, fetchers, onSuccess, onClose }: Props = $props();
+  let {
+    payload,
+    fetchers,
+    series = [],
+    onRetrySeries,
+    onRefreshActiveSeries,
+    onSuccess,
+    onClose,
+  }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const initialPayload = payload;
@@ -99,30 +118,14 @@
           </p>
         </section>
       {:else}
-        <!-- Series selector (§ 4.4.5). Read-only until CreateMigrationRequest
-             accepts series_id; task 23 will replace this with the dedicated
-             MigrationSeriesSelector component. -->
-        <div class="save-modal__series">
-          <span class="save-modal__label">Series</span>
-          {#if payload.activeSeriesId}
-            <code class="save-modal__series-id">{payload.activeSeriesId}</code>
-            <span class="save-modal__series-mode">
-              {#if payload.allowSeriesSelection}
-                selectable
-              {:else}
-                read-only (active series)
-              {/if}
-            </span>
-          {:else}
-            <span class="save-modal__muted">No active series</span>
-          {/if}
-          {#if state.snapshot.activeSeriesStale}
-            <p class="save-modal__stale" role="alert">
-              The active series changed while this dialog was open. Close and reopen to
-              pick it up before saving.
-            </p>
-          {/if}
-        </div>
+        <MigrationSeriesSelector
+          {series}
+          activeSeriesId={payload.activeSeriesId ?? null}
+          allowSeriesSelection={payload.allowSeriesSelection}
+          activeSeriesStale={state.snapshot.activeSeriesStale}
+          onRetry={onRetrySeries}
+          onRefreshActive={onRefreshActiveSeries}
+        />
 
         <label class="save-modal__field">
           <span class="save-modal__label">Migration label</span>
@@ -374,38 +377,6 @@
     overflow-y: auto;
     display: grid;
     gap: 0.75rem;
-  }
-
-  .save-modal__series {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.625rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--surface-subtle);
-  }
-
-  .save-modal__series-id {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--text-primary);
-  }
-
-  .save-modal__series-mode {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
-
-  .save-modal__stale {
-    flex-basis: 100%;
-    margin: 0.25rem 0 0;
-    padding: 0.375rem 0.5rem;
-    border-radius: 6px;
-    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
-    color: var(--warning);
-    font-size: 0.75rem;
   }
 
   .save-modal__field {
