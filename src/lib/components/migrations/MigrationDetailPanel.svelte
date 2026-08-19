@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import type {
+    ApiFailure,
+    MigrationApprovalPolicyRiskLevel,
     MigrationApprovalStatusResponse,
     MigrationConflictDiffResponse,
     MigrationResponse,
+    TeamsWorkspaceMember,
   } from "$lib/api/types";
   import {
     DETAIL_PANEL_TABS,
@@ -19,6 +22,27 @@
     type MigrationExportClassify,
     type MigrationExportFetcher,
   } from "$lib/stores/migrations/export-action.svelte";
+  import type { ApprovalWidgetFetchers } from "$lib/stores/migrations/approval-widget-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  import MigrationApprovalWidget from "./MigrationApprovalWidget.svelte";
+
+  /**
+   * Bundle of dependencies the embedded approval widget needs — kept as one
+   * optional prop so callers thread a single object instead of a scatter of
+   * loose props. Absent when the caller (e.g. the timeline slide-in) does not
+   * yet plumb the workspace-members store; the panel then falls back to the
+   * status headline it always rendered.
+   */
+  export interface DetailApprovalWidgetContext {
+    currentUserId: string;
+    riskLevel: MigrationApprovalPolicyRiskLevel | null;
+    members: readonly TeamsWorkspaceMember[];
+    selfApprovalAllowed?: boolean;
+    fetchers: ApprovalWidgetFetchers;
+    classifyFailure: (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+    migrationLabel?: string;
+    migrationVersion?: string;
+  }
 
   interface Props {
     connectionId: string;
@@ -42,6 +66,12 @@
      * subset of MigrationRecoveryKey | "not_found").
      */
     classifyExportFailure?: MigrationExportClassify;
+    /**
+     * Optional context for the embedded approval widget. When provided, the
+     * approvals tab renders the full widget (request/review/cancel/comments);
+     * when absent it falls back to the status headline.
+     */
+    approvalWidget?: DetailApprovalWidgetContext;
   }
 
   let {
@@ -52,6 +82,7 @@
     onSnapshot,
     exportAdapters,
     classifyExportFailure,
+    approvalWidget,
   }: Props = $props();
 
   // Panel is mounted per connection; caller remounts via {#key connectionId}
@@ -285,7 +316,22 @@
     </div>
   {:else if state.snapshot.tab === "approvals"}
     <div class="detail-panel__body">
-      {#if state.snapshot.approval.status === "loaded"}
+      {#if approvalWidget && migrationId}
+        {#key migrationId}
+          <MigrationApprovalWidget
+            connectionId={connectionId}
+            migrationId={migrationId}
+            currentUserId={approvalWidget.currentUserId}
+            riskLevel={approvalWidget.riskLevel}
+            fetchers={approvalWidget.fetchers}
+            selfApprovalAllowed={approvalWidget.selfApprovalAllowed ?? false}
+            members={approvalWidget.members}
+            classifyFailure={approvalWidget.classifyFailure}
+            migrationLabel={approvalWidget.migrationLabel}
+            migrationVersion={approvalWidget.migrationVersion}
+          />
+        {/key}
+      {:else if state.snapshot.approval.status === "loaded"}
         <p>{approvalHeadline(state.snapshot.approval.data)}</p>
       {:else}
         <p class="detail-panel__hint">{statusLabel(state.snapshot.approval)}</p>
