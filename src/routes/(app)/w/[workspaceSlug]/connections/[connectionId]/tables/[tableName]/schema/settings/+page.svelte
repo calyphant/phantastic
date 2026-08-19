@@ -2,10 +2,19 @@
 <script lang="ts">
   import { getContext } from "svelte";
   import { createCalyphantApi } from "$lib/api";
+  import type { ApiFailure, SchemaSqlPreviewResponse } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import Modal from "$lib/components/ui/Modal.svelte";
   import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildSchemaSaveChangePayload } from "$lib/stores/migrations/schema-save-change-payload";
+  import type {
+    MigrationSaveChangePayload,
+    MigrationSaveRefreshTarget,
+    SaveChangeFetchers,
+  } from "$lib/stores/migrations/save-change-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);
@@ -16,7 +25,56 @@
 
   const mutation = createSchemaMutationFlow();
 
-  let schemaInlineMigrationLabel = $state("");
+  // Table settings routes rename / comment / drop through
+  // `MigrationSaveChangeModal` (surface map § 4.5). These fetchers hand the
+  // shared modal a direct wire to the migrations API — the legacy schema
+  // `apply_mode: "pending"` path is gone from this page. `classifyFailure`
+  // returns `MigrationFailureType`, which is a subset of the modal's
+  // `MigrationRecoveryKey | "not_found"` union — the state module maps
+  // `not_found` onto `migration_not_found` itself.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  // Refresh targets § 4.5 mandates for the table-settings caller. Timeline
+  // lives on a sibling page; `event-refresh-dispatcher` picks up
+  // `migration_created` there. Locally we only need to refetch the table
+  // detail so the header/state pill and pending banner see the new migration.
+  const TABLE_SETTINGS_REFRESH: readonly MigrationSaveRefreshTarget[] = [
+    "table_schema",
+    "table_overview",
+    "timeline",
+  ];
+
+  function buildTableSettingsSaveChange(
+    preview: SchemaSqlPreviewResponse,
+    title: string,
+    changeSummary: string,
+  ): MigrationSaveChangePayload {
+    return buildSchemaSaveChangePayload(preview, {
+      source: "table_settings",
+      workspaceSlug: ctx.slug,
+      connectionId: ctx.connId,
+      tableName: ctx.tableName,
+      title,
+      changeSummary,
+      callerRefresh: [...TABLE_SETTINGS_REFRESH],
+    });
+  }
+
+  function handleSaveChangeSuccess() {
+    // `table_schema` + `table_overview` targets — the layout's schema fetch
+    // covers both. `timeline` refreshes on the timeline page via the
+    // event-refresh-dispatcher; we do not open it here.
+    ctx.refresh();
+    mutation.closeSaveChangeRequest();
+    toast.success("Migration saved");
+  }
 
   async function exportTableSchema() {
     const res = await api.engine.schema.exportTable(ctx.connId, ctx.tableName, {
@@ -42,16 +100,19 @@
   let tableComment = $state("");
   let savingComment = $state(false);
 
-  async function saveTableComment(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function saveTableComment(mode: "preview" | "apply" = "apply") {
     savingComment = true;
     try {
       const res = await api.engine.schema.commentTable(ctx.connId, ctx.tableName, {
         comment: tableComment || null,
         schema_name: ctx.schemaName,
-        ...mutation.mutationOptions(mode, migrationLabel),
+        ...mutation.mutationOptions(mode),
       });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => saveTableComment("migration", migrationLabel));
+        // MIGRATION_REGISTRATION_REQUIRED on apply → re-run as preview so the
+        // user reaches the save-change modal (§ 4.5) instead of the removed
+        // `apply_mode: "pending"` route.
+        handleSchemaMutationFailure(api.engine.schema, res, () => saveTableCommentAsMigration());
         return;
       }
       if (mode === "preview") {
@@ -59,7 +120,15 @@
           res.data,
           "Update table comment",
           () => saveTableComment("apply"),
-          (label) => saveTableComment("migration", label)
+          null,
+          {
+            saveChangeBuilder: () =>
+              buildTableSettingsSaveChange(
+                res.data,
+                "Update table comment",
+                `${ctx.schemaName}.${ctx.tableName} comment`,
+              ),
+          },
         );
         return;
       }
@@ -70,11 +139,35 @@
     }
   }
 
+  async function saveTableCommentAsMigration() {
+    savingComment = true;
+    try {
+      const res = await api.engine.schema.commentTable(ctx.connId, ctx.tableName, {
+        comment: tableComment || null,
+        schema_name: ctx.schemaName,
+        ...mutation.mutationOptions("preview"),
+      });
+      if (!res.ok) {
+        toast.error("Failed to prepare migration", res.error.error);
+        return;
+      }
+      mutation.openSaveChangeRequest(
+        buildTableSettingsSaveChange(
+          res.data,
+          "Update table comment",
+          `${ctx.schemaName}.${ctx.tableName} comment`,
+        ),
+      );
+    } finally {
+      savingComment = false;
+    }
+  }
+
   let renamingTable = $state(false);
   let newTableName = $state("");
   let savingRename = $state(false);
 
-  async function renameTable(mode: "preview" | "apply" | "migration" = "apply", migrationLabel?: string | null) {
+  async function renameTable(mode: "preview" | "apply" = "apply") {
     if (!newTableName.trim()) return;
     savingRename = true;
     try {
@@ -82,14 +175,27 @@
       const res = await api.engine.schema.renameTable(ctx.connId, ctx.tableName, {
         new_name: targetName,
         schema_name: ctx.schemaName,
-        ...mutation.mutationOptions(mode, migrationLabel),
+        ...mutation.mutationOptions(mode),
       });
       if (!res.ok) {
-        handleSchemaMutationFailure(api.engine.schema, res, () => renameTable("migration", migrationLabel));
+        handleSchemaMutationFailure(api.engine.schema, res, () => renameTableAsMigration());
         return;
       }
       if (mode === "preview") {
-        mutation.showSqlPreview(res.data, "Rename table", () => renameTable("apply"), (label) => renameTable("migration", label));
+        mutation.showSqlPreview(
+          res.data,
+          "Rename table",
+          () => renameTable("apply"),
+          null,
+          {
+            saveChangeBuilder: () =>
+              buildTableSettingsSaveChange(
+                res.data,
+                "Rename table",
+                `${ctx.schemaName}.${ctx.tableName} → ${targetName}`,
+              ),
+          },
+        );
         return;
       }
       mutation.completeMutation("Table renamed", "Rename table", mode, res.data);
@@ -102,12 +208,37 @@
     }
   }
 
+  async function renameTableAsMigration() {
+    const targetName = newTableName.trim();
+    if (!targetName) return;
+    savingRename = true;
+    try {
+      const res = await api.engine.schema.renameTable(ctx.connId, ctx.tableName, {
+        new_name: targetName,
+        schema_name: ctx.schemaName,
+        ...mutation.mutationOptions("preview"),
+      });
+      if (!res.ok) {
+        toast.error("Failed to prepare migration", res.error.error);
+        return;
+      }
+      mutation.openSaveChangeRequest(
+        buildTableSettingsSaveChange(
+          res.data,
+          "Rename table",
+          `${ctx.schemaName}.${ctx.tableName} → ${targetName}`,
+        ),
+      );
+    } finally {
+      savingRename = false;
+    }
+  }
+
   let droppingTable = $state(false);
 
   async function dropTableOperation(
-    mode: "preview" | "apply" | "migration" = "apply",
-    migrationLabel?: string | null,
-    confirmTokenValue?: string | null
+    mode: "preview" | "apply" = "apply",
+    confirmTokenValue?: string | null,
   ) {
     droppingTable = true;
     try {
@@ -115,11 +246,11 @@
         schema_name: ctx.schemaName,
         confirmed: mode === "apply" && !!confirmTokenValue ? true : undefined,
         confirm_token: confirmTokenValue ?? undefined,
-        ...mutation.mutationOptions(mode, migrationLabel),
+        ...mutation.mutationOptions(mode),
       });
       if (!res.ok) {
         handleSchemaMutationFailure(api.engine.schema, res, () =>
-          dropTableOperation("migration", migrationLabel, confirmTokenValue)
+          dropTableAsMigration(confirmTokenValue),
         );
         return;
       }
@@ -127,16 +258,44 @@
         mutation.showSqlPreview(
           res.data,
           `DROP TABLE ${ctx.tableName}`,
-          () => dropTableOperation("apply", null, res.data.confirm_token ?? undefined),
-          (label) => dropTableOperation("migration", label, res.data.confirm_token ?? undefined)
+          () => dropTableOperation("apply", res.data.confirm_token ?? undefined),
+          null,
+          {
+            saveChangeBuilder: () =>
+              buildTableSettingsSaveChange(
+                res.data,
+                `Drop table ${ctx.tableName}`,
+                `Drop ${ctx.schemaName}.${ctx.tableName}`,
+              ),
+          },
         );
         return;
       }
-      if (mode === "migration") {
-        mutation.completeMutation("Migration saved", `DROP TABLE ${ctx.tableName}`, mode, res.data);
+      window.location.href = `/w/${ctx.slug}/connections/${ctx.connId}/tables?schema=${encodeURIComponent(ctx.schemaName)}`;
+    } finally {
+      droppingTable = false;
+    }
+  }
+
+  async function dropTableAsMigration(confirmTokenValue?: string | null) {
+    droppingTable = true;
+    try {
+      const res = await api.engine.schema.dropTable(ctx.connId, ctx.tableName, {
+        schema_name: ctx.schemaName,
+        confirm_token: confirmTokenValue ?? undefined,
+        ...mutation.mutationOptions("preview"),
+      });
+      if (!res.ok) {
+        toast.error("Failed to prepare migration", res.error.error);
         return;
       }
-      window.location.href = `/w/${ctx.slug}/connections/${ctx.connId}/tables?schema=${encodeURIComponent(ctx.schemaName)}`;
+      mutation.openSaveChangeRequest(
+        buildTableSettingsSaveChange(
+          res.data,
+          `Drop table ${ctx.tableName}`,
+          `Drop ${ctx.schemaName}.${ctx.tableName}`,
+        ),
+      );
     } finally {
       droppingTable = false;
     }
@@ -149,7 +308,7 @@
       danger: true,
       preview: () => dropTableOperation("preview"),
       apply: () => dropTableOperation("apply"),
-      saveMigration: (label) => dropTableOperation("migration", label),
+      saveMigration: () => dropTableAsMigration(),
     });
   }
 </script>
@@ -169,14 +328,7 @@
         <input class="editor-input" type="text" bind:value={tableComment} placeholder="Describe this table…" disabled={ctx.isReadOnly} />
         {#if !ctx.isReadOnly}
           <button class="btn btn--ghost btn--sm" onclick={() => saveTableComment("preview")} disabled={savingComment}>Preview SQL</button>
-          <input
-            class="editor-input editor-input--migration-label"
-            type="text"
-            bind:value={schemaInlineMigrationLabel}
-            placeholder="Migration label"
-            aria-label="Migration label"
-          />
-          <button class="btn btn--ghost btn--sm" onclick={() => saveTableComment("migration", schemaInlineMigrationLabel)} disabled={savingComment}
+          <button class="btn btn--ghost btn--sm" onclick={saveTableCommentAsMigration} disabled={savingComment}
             >Save as migration</button
           >
           <button class="btn btn--primary btn--sm" onclick={() => saveTableComment("apply")} disabled={savingComment}>
@@ -196,14 +348,7 @@
           {#if renamingTable}
             <input class="editor-input mono" type="text" bind:value={newTableName} placeholder={ctx.tableName} />
             <button class="btn btn--ghost btn--sm" onclick={() => renameTable("preview")} disabled={savingRename}>Preview SQL</button>
-            <input
-              class="editor-input editor-input--migration-label"
-              type="text"
-              bind:value={schemaInlineMigrationLabel}
-              placeholder="Migration label"
-              aria-label="Migration label"
-            />
-            <button class="btn btn--ghost btn--sm" onclick={() => renameTable("migration", schemaInlineMigrationLabel)} disabled={savingRename}
+            <button class="btn btn--ghost btn--sm" onclick={renameTableAsMigration} disabled={savingRename}
               >Save as migration</button
             >
             <button class="btn btn--primary btn--sm" onclick={() => renameTable("apply")} disabled={savingRename}>
@@ -249,16 +394,11 @@
       <div class:schema-operation-warning={choice.danger} class="schema-operation-copy">
         {choice.message}
       </div>
-      <div class="editor-field">
-        <label class="editor-label" for="schema-operation-migration-label">Migration label</label>
-        <input
-          id="schema-operation-migration-label"
-          class="editor-input"
-          type="text"
-          bind:value={choice.migrationLabel}
-          placeholder="Optional migration label"
-        />
-      </div>
+      <!--
+        No inline migration-label input here — the save-as-migration branch
+        opens `MigrationSaveChangeModal`, which owns the label input for
+        every save-change source (surface map § 5).
+      -->
     {/snippet}
     {#snippet footer()}
       <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
@@ -322,18 +462,6 @@
           </ul>
         </div>
       {/if}
-      {#if mutation.canSaveMigration && !preview.error}
-        <div class="editor-field">
-          <label class="editor-label" for="sql-preview-migration-label">Migration label</label>
-          <input
-            id="sql-preview-migration-label"
-            class="editor-input"
-            type="text"
-            bind:value={mutation.sqlPreviewMigrationLabel}
-            placeholder="Optional migration label"
-          />
-        </div>
-      {/if}
     {/snippet}
     {#snippet footer()}
       <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
@@ -357,6 +485,16 @@
       {/if}
     {/snippet}
   </Modal>
+{/if}
+
+{#if mutation.saveChangeRequest}
+  {@const request = mutation.saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={mutation.closeSaveChangeRequest}
+  />
 {/if}
 
 <style>
@@ -439,20 +577,6 @@
     text-transform: uppercase;
     letter-spacing: 0.07em;
     color: var(--error);
-  }
-
-  .editor-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .editor-label {
-    font-size: 0.6875rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
 
   .editor-input {
