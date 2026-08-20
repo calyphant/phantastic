@@ -13,6 +13,11 @@
     createMigrationSeriesState,
     createSeriesFetchersFromApi,
   } from "$lib/stores/migrations/series-state.svelte";
+  import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
+  import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
+  import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
+  import MigrationSeriesArchiveModal from "$lib/components/migrations/MigrationSeriesArchiveModal.svelte";
+  import MigrationSeriesRestoreModal from "$lib/components/migrations/MigrationSeriesRestoreModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -155,6 +160,49 @@
 
   const isReadOnlyConnection = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const lock = $derived(seriesState.snapshot.operationLock);
+
+  // Modal state — each modal target holds the series it operates on (or true
+  // for create). Kept off the state module because it belongs to the page's
+  // interaction cycle, not to the loaded series graph.
+  let createModalOpen = $state(false);
+  let editModalTarget: MigrationSeriesResponse | null = $state(null);
+  let activateModalTarget: MigrationSeriesResponse | null = $state(null);
+  let archiveModalTarget: MigrationSeriesResponse | null = $state(null);
+  let restoreModalTarget: MigrationSeriesResponse | null = $state(null);
+
+  function handleCreated(series: MigrationSeriesResponse): void {
+    seriesState.replaceSeries(series);
+    createModalOpen = false;
+    seriesState.selectSeries(series.id);
+  }
+
+  function handleEdited(series: MigrationSeriesResponse): void {
+    seriesState.replaceSeries(series);
+    editModalTarget = null;
+  }
+
+  function handleArchived(series: MigrationSeriesResponse): void {
+    seriesState.replaceSeries(series);
+    archiveModalTarget = null;
+  }
+
+  function handleRestored(series: MigrationSeriesResponse): void {
+    seriesState.replaceSeries(series);
+    restoreModalTarget = null;
+  }
+
+  function handleActivated(data: {
+    previous_series: MigrationSeriesResponse | null;
+    new_series: MigrationSeriesResponse;
+  }): void {
+    if (data.previous_series) seriesState.replaceSeries(data.previous_series);
+    seriesState.replaceSeries(data.new_series);
+    activateModalTarget = null;
+    // The dispatcher will fan out `series_activated` to the timeline filter
+    // and save-change selector; a defensive local refresh belt-and-braces it
+    // in case the event stream is late.
+    seriesState.refresh();
+  }
 </script>
 
 <svelte:head>
@@ -206,6 +254,7 @@
             : lock.locked
               ? "A series operation is in progress."
               : undefined}
+          onclick={() => (createModalOpen = true)}
         >
           New series
         </button>
@@ -356,12 +405,20 @@
               </div>
             </dl>
             <div class="ser-page__detail-actions" role="group" aria-label="Series actions">
-              <button type="button" class="ser-page__action" disabled>Edit</button>
+              <button
+                type="button"
+                class="ser-page__action"
+                disabled={isReadOnlyConnection || lock.locked}
+                onclick={() => (editModalTarget = selectedDetail)}
+              >
+                Edit
+              </button>
               <button
                 type="button"
                 class="ser-page__action"
                 disabled={readOnly || isReadOnlyConnection || lock.locked || selectedDetail.is_active}
                 title={selectedDetail.is_active ? "Series is already active." : undefined}
+                onclick={() => (activateModalTarget = selectedDetail)}
               >
                 Activate
               </button>
@@ -377,6 +434,7 @@
                   type="button"
                   class="ser-page__action"
                   disabled={isReadOnlyConnection || lock.locked}
+                  onclick={() => (restoreModalTarget = selectedDetail)}
                 >
                   Restore
                 </button>
@@ -385,16 +443,14 @@
                   type="button"
                   class="ser-page__action"
                   disabled={readOnly || isReadOnlyConnection || lock.locked}
+                  onclick={() => (archiveModalTarget = selectedDetail)}
                 >
                   Archive
                 </button>
               {/if}
             </div>
             <p class="ser-page__detail-note">
-              Series create / edit / activate / archive / restore modals arrive in the
-              next todo tasks (31); the compare / rebase / merge panel and simulation
-              preview arrive in tasks 32–33. This shell wires the state module, event
-              refresh, and gating so those modals plug in without churn.
+              Compare / rebase / merge and the simulation preview arrive in tasks 32–33.
             </p>
           </div>
         {/if}
@@ -402,6 +458,99 @@
     {/if}
   </div>
 </div>
+
+{#if createModalOpen}
+  <MigrationSeriesCreateModal
+    connectionId={connId}
+    fetch={async (id, body, signal) => {
+      const result = await api.engine.migrations.createSeries(id, body);
+      if (signal.aborted) throw new DOMException("aborted", "AbortError");
+      return result;
+    }}
+    classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+    onSuccess={handleCreated}
+    onClose={() => (createModalOpen = false)}
+  />
+{/if}
+
+{#if editModalTarget}
+  {@const target = editModalTarget}
+  {#key target.id}
+    <MigrationSeriesEditModal
+      connectionId={connId}
+      series={target}
+      fetch={async (id, seriesId, body, signal) => {
+        const result = await api.engine.migrations.updateSeries(id, seriesId, body);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={handleEdited}
+      onClose={() => (editModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if activateModalTarget}
+  {@const target = activateModalTarget}
+  {#key target.id}
+    <MigrationSeriesActivateModal
+      connectionId={connId}
+      series={target}
+      fetch={async (id, seriesId, idempotencyKey, signal) => {
+        const result = await api.engine.migrations.activateSeries(id, seriesId, idempotencyKey);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onOperationLock={(id, msg) => seriesState.markOperationLock(id, msg)}
+      onSuccess={handleActivated}
+      onClose={() => (activateModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if archiveModalTarget}
+  {@const target = archiveModalTarget}
+  {#key target.id}
+    <MigrationSeriesArchiveModal
+      connectionId={connId}
+      series={target}
+      fetch={async (id, seriesId, idempotencyKey, signal) => {
+        const result = await api.engine.migrations.archiveSeries(id, seriesId, {
+          idempotency_key: idempotencyKey,
+        });
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onOperationLock={(id, msg) => seriesState.markOperationLock(id, msg)}
+      onSuccess={handleArchived}
+      onClose={() => (archiveModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if restoreModalTarget}
+  {@const target = restoreModalTarget}
+  {#key target.id}
+    <MigrationSeriesRestoreModal
+      connectionId={connId}
+      series={target}
+      fetch={async (id, seriesId, idempotencyKey, signal) => {
+        const result = await api.engine.migrations.restoreSeries(id, seriesId, {
+          idempotency_key: idempotencyKey,
+        });
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onOperationLock={(id, msg) => seriesState.markOperationLock(id, msg)}
+      onSuccess={handleRestored}
+      onClose={() => (restoreModalTarget = null)}
+    />
+  {/key}
+{/if}
 
 {#snippet TreeBranch(node: TreeNode, depth: number)}
   {@const isSelected = seriesState.snapshot.selectedSeriesId === node.series.id}
