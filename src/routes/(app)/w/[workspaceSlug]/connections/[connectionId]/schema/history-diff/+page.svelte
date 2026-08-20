@@ -25,7 +25,14 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "$lib/api";
+  import type { ApiFailure, MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "$lib/api";
+  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildHistoryDiffSaveChangePayload } from "$lib/stores/migrations/history-diff-save-change-payload";
+  import type {
+    MigrationSaveChangePayload,
+    SaveChangeFetchers,
+  } from "$lib/stores/migrations/save-change-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -169,6 +176,42 @@
     runError  = "";
     copiedUp  = false;
     copiedDown = false;
+  }
+
+  // ── Save-as-migration (surface map § 4.5 "Schema history diff", task 28)
+  // The diff response already carries backend-authored up/down SQL and a typed
+  // change list — everything `MigrationSaveChangeModal` needs. `generated_by`
+  // is fixed at "diff" in the builder.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  let saveChangeRequest = $state<MigrationSaveChangePayload | null>(null);
+
+  function openCreateMigrationFromDiff() {
+    if (!result) return;
+    saveChangeRequest = buildHistoryDiffSaveChangePayload(result, {
+      workspaceSlug: slug,
+      connectionId: connId,
+    });
+  }
+
+  function closeSaveChangeRequest() {
+    saveChangeRequest = null;
+  }
+
+  function handleSaveChangeSuccess() {
+    // § 4.5 refresh target for this surface is `timeline`, which lives on a
+    // sibling page and picks up `migration_created` via `event-refresh-
+    // dispatcher`. Nothing local to invalidate — the diff result stays valid
+    // as a historical view.
+    closeSaveChangeRequest();
+    toast.success("Migration saved");
   }
 
   // ── Change helpers ────────────────────────────────────────────────────────
@@ -775,18 +818,27 @@
             {/if}
           </div>
 
-          <!-- Apply to migrations hint -->
+          <!--
+            Save-as-migration entry point (surface map § 4.5, task 28).
+            Opens `MigrationSaveChangeModal` with the diff's up/down SQL and
+            change list. The old "Go to Migrations →" hint pointed the user
+            away without carrying the SQL over; the modal replaces it with
+            an in-place validate → create flow.
+          -->
           <div class="sql-hint">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <circle cx="6" cy="6" r="4.5" stroke="var(--brand)" stroke-width="1"/>
               <path d="M6 5v3M6 3.5v.5" stroke="var(--brand)" stroke-width="1" stroke-linecap="round"/>
             </svg>
-            <p>
-              Want to create a new migration from this SQL?
-              <a href="/w/{slug}/connections/{connId}/migrations" class="sql-hint__link">
-                Go to Migrations →
-              </a>
-            </p>
+            <p>Turn this range into a reviewable migration.</p>
+            <button
+              type="button"
+              class="sql-hint__cta"
+              onclick={openCreateMigrationFromDiff}
+              disabled={!result.up_sql}
+            >
+              Create migration from this diff
+            </button>
           </div>
         </div>
       </div>
@@ -839,6 +891,16 @@
   {/if}
 
 </div>
+
+{#if saveChangeRequest}
+  {@const request = saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={closeSaveChangeRequest}
+  />
+{/if}
 
 <style>
   /* ── Breadcrumb ── */
@@ -1797,13 +1859,21 @@
   .sql-hint svg { flex-shrink: 0; margin-top: 1px; }
   .sql-hint p { margin: 0; line-height: 1.5; }
 
-  .sql-hint__link {
-    color: var(--brand);
-    text-decoration: none;
-    font-weight: 500;
-    transition: color 0.12s;
+  .sql-hint__cta {
+    margin-left: auto;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand);
+    border: 1px solid var(--brand);
+    border-radius: var(--radius-md, 6px);
+    cursor: pointer;
+    transition: background 0.12s;
+    white-space: nowrap;
   }
-  .sql-hint__link:hover { color: var(--brand-hover); }
+  .sql-hint__cta:hover:not(:disabled) { background: var(--brand-hover); }
+  .sql-hint__cta:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* ── Timeline strip ── */
   .timeline-strip {
