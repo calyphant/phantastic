@@ -161,4 +161,27 @@ describe("createSchemaMutationFlow — save-change opt-in path", () => {
     });
     expect(flow.canSaveMigration).toBe(true);
   });
+
+  it("openSaveChangeRequest surfaces a payload directly without going through the preview modal", () => {
+    // Task-26 direct path: table-settings "Save as migration" buttons run
+    // the schema API with `dry_run: true` under the hood and hand the built
+    // payload straight to the save-change modal, skipping the intermediate
+    // SQL preview dialog.
+    const flow = createSchemaMutationFlow();
+    const payload = fakePayload("drop_users_table");
+
+    flow.openSaveChangeRequest(payload);
+
+    expect(flow.saveChangeRequest).toBe(payload);
+    // No preview modal was opened by this path.
+    expect(flow.sqlPreview).toBeNull();
+  });
+
+  it("openSaveChangeRequest and closeSaveChangeRequest round-trip cleanly", () => {
+    const flow = createSchemaMutationFlow();
+    flow.openSaveChangeRequest(fakePayload("x"));
+    expect(flow.saveChangeRequest).not.toBeNull();
+    flow.closeSaveChangeRequest();
+    expect(flow.saveChangeRequest).toBeNull();
+  });
 });

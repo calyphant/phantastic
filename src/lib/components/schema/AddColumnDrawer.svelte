@@ -5,6 +5,12 @@
   workspace feel like one system. Owns its own form state; the parent supplies
   data-source loaders (column types, FK tables/columns) and the actual save call so
   this stays a presentation + interaction layer over the existing mutation flow.
+
+  Save-as-migration is intentionally not a drawer-local affordance (surface map
+  § 4.5 + § 5, todo task 27). The drawer exposes Preview + Apply only; the
+  "Save as migration" button lives on the resulting SQL-preview modal, which
+  routes through `MigrationSaveChangeModal` — the single source of truth for
+  the migration label, validation, and idempotency guard.
 -->
 <script lang="ts">
   import { createCalyphantApi } from "$lib/api";
@@ -28,7 +34,6 @@
     onLoadFkColumns: (tableName: string, schemaName: string) => void;
     onPreview: (form: NewColumnForm) => Promise<void>;
     onApply: (form: NewColumnForm) => Promise<void>;
-    onSaveMigration: (form: NewColumnForm, migrationLabel: string | null) => Promise<void>;
     saving: boolean;
   }
 
@@ -47,14 +52,12 @@
     onLoadFkColumns,
     onPreview,
     onApply,
-    onSaveMigration,
     saving,
   }: Props = $props();
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
   let form = $state<NewColumnForm>(defaultNewColumnForm());
-  let migrationLabel = $state("");
   let typeSearch = $state("");
   let typePickerOpen = $state(false);
 
@@ -62,7 +65,6 @@
   $effect(() => {
     if (open) {
       form = defaultNewColumnForm();
-      migrationLabel = "";
       typeSearch = "";
       typePickerOpen = false;
       aiState = "idle";
@@ -516,19 +518,15 @@
       </div>
     </div>
 
+    <!--
+      Preview + Apply only. Save-as-migration lives on the SQL-preview modal
+      that Preview opens (surface map § 4.5 + § 5, task 27). The old
+      migration-label input and "Save as migration" button here duplicated
+      controls that `MigrationSaveChangeModal` already owns.
+    -->
     <div class="drawer-footer">
-      <input
-        class="migration-input"
-        type="text"
-        bind:value={migrationLabel}
-        placeholder="Migration label (optional)"
-        aria-label="Migration label"
-      />
       <div class="drawer-footer__actions">
         <button type="button" class="btn btn--ghost" onclick={() => onPreview(form)} disabled={!canSubmit || saving}>Preview SQL</button>
-        <button type="button" class="btn btn--ghost" onclick={() => onSaveMigration(form, migrationLabel)} disabled={!canSubmit || saving}
-          >Save as migration</button
-        >
         <button type="button" class="btn btn--primary" onclick={() => onApply(form)} disabled={!canSubmit || saving}>
           {saving ? "Applying…" : "Apply now"}
         </button>
@@ -1009,21 +1007,6 @@
     border-top: 1px solid var(--border);
     background: var(--surface-subtle);
     flex-shrink: 0;
-  }
-
-  .migration-input {
-    padding: 0.4375rem 0.625rem;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    outline: none;
-    width: 100%;
-  }
-  .migration-input:focus {
-    border-color: var(--brand);
   }
 
   .drawer-footer__actions {

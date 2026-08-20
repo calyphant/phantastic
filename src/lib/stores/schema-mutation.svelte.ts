@@ -164,6 +164,17 @@ export function createSchemaMutationFlow() {
     saveChangeRequest = null;
   }
 
+  /**
+   * Open `MigrationSaveChangeModal` directly, bypassing the SQL preview modal.
+   * Sections that already have a backend-authored preview response (e.g. a
+   * table-settings "Save as migration" button that ran `dry_run: true` under
+   * the hood) hand the built payload here so the user lands on the shared
+   * modal in one click instead of first passing through the preview dialog.
+   */
+  function openSaveChangeRequest(payload: MigrationSaveChangePayload) {
+    saveChangeRequest = payload;
+  }
+
   function completeMutation(
     successLabel: string,
     resultLabel: string,
@@ -277,6 +288,7 @@ export function createSchemaMutationFlow() {
     closeSqlPreview,
     applySqlPreview,
     saveSqlPreviewAsMigration,
+    openSaveChangeRequest,
     closeSaveChangeRequest,
     openSchemaOperationChoice,
     closeSchemaOperationChoice,

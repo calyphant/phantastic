@@ -9,6 +9,15 @@
   import AddColumnDrawer from "$lib/components/schema/AddColumnDrawer.svelte";
   import type { NewColumnForm } from "$lib/components/schema/add-column-form";
   import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildSchemaSaveChangePayload } from "$lib/stores/migrations/schema-save-change-payload";
+  import type { ApiFailure } from "$lib/api";
+  import type {
+    MigrationSaveChangePayload,
+    MigrationSaveRefreshTarget,
+    SaveChangeFetchers,
+  } from "$lib/stores/migrations/save-change-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
   import { columnDependencies, fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -19,6 +28,53 @@
   });
 
   const mutation = createSchemaMutationFlow();
+
+  // Save-change wiring for `MigrationSaveChangeModal` (surface map § 4.5 + § 5).
+  // Task 27 routes AddColumnDrawer's save-as-migration through the shared
+  // modal — the drawer no longer owns a migration label field or a "Save as
+  // migration" button. `classifyFailure` returns `MigrationFailureType`, a
+  // subset of the modal's `MigrationRecoveryKey | "not_found"` union; the
+  // save-change state maps `not_found` onto `migration_not_found` itself.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  // Column DDL invalidates the table schema and its overview; timeline picks
+  // up `migration_created` on its own page via `event-refresh-dispatcher`.
+  const COLUMN_SAVE_REFRESH: readonly MigrationSaveRefreshTarget[] = [
+    "table_schema",
+    "table_overview",
+    "timeline",
+  ];
+
+  function buildColumnAddSaveChange(
+    preview: SchemaSqlPreviewResponse,
+    columnName: string,
+  ): MigrationSaveChangePayload {
+    return buildSchemaSaveChangePayload(preview, {
+      source: "schema_editor",
+      workspaceSlug: ctx.slug,
+      connectionId: ctx.connId,
+      tableName: ctx.tableName,
+      title: "Add column",
+      changeSummary: `${ctx.schemaName}.${ctx.tableName} · ADD ${columnName}`,
+      callerRefresh: [...COLUMN_SAVE_REFRESH],
+    });
+  }
+
+  function handleSaveChangeSuccess() {
+    // `table_schema` + `table_overview` — the layout's schema fetch covers
+    // both. Timeline runs on its own page via `event-refresh-dispatcher`.
+    ctx.refresh();
+    mutation.closeSaveChangeRequest();
+    addColumnDrawerOpen = false;
+    toast.success("Migration saved");
+  }
 
   const details = $derived(ctx.details);
 
@@ -316,17 +372,25 @@
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
+        // MIGRATION_REGISTRATION_REQUIRED on apply → route via preview so the
+        // save-change modal handles migration creation (§ 4.5). The removed
+        // `apply_mode: "pending"` retry is intentionally not resurrected.
         handleSchemaMutationFailure(api.engine.schema, res, () =>
-          addColumnFromDrawer(form, "migration", migrationLabel)
+          addColumnFromDrawer(form, "preview", migrationLabel)
         );
         return;
       }
       if (mode === "preview") {
+        // Task 27: register a save-change builder alongside the apply hook so
+        // the preview modal's "Save as migration" button opens
+        // `MigrationSaveChangeModal`. Drawer no longer owns an inline
+        // save-as-migration affordance.
         mutation.showSqlPreview(
           res.data,
           "Add column",
           () => addColumnFromDrawer(form, "apply"),
-          (label) => addColumnFromDrawer(form, "migration", label)
+          null,
+          { saveChangeBuilder: () => buildColumnAddSaveChange(res.data, form.name) },
         );
         return;
       }
@@ -954,9 +1018,18 @@
   onLoadFkColumns={loadFkColumns}
   onPreview={(form) => addColumnFromDrawer(form, "preview")}
   onApply={(form) => addColumnFromDrawer(form, "apply")}
-  onSaveMigration={(form, label) => addColumnFromDrawer(form, "migration", label)}
   saving={addingColumnFromDrawer}
 />
+
+{#if mutation.saveChangeRequest}
+  {@const request = mutation.saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={mutation.closeSaveChangeRequest}
+  />
+{/if}
 
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}

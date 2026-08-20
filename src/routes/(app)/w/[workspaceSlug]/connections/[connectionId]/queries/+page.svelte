@@ -11,6 +11,16 @@
   import SqlEditor from "$lib/components/ui/SqlEditor.svelte";
   import Modal from "$lib/components/ui/Modal.svelte";
   import QueryChart, { type ChartSpec, type ChartType } from "$lib/components/charts/QueryChart.svelte";
+  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import {
+    buildAiSqlSaveChangePayload,
+    suggestLabelFromPrompt,
+  } from "$lib/stores/migrations/ai-sql-save-change-payload";
+  import type {
+    MigrationSaveChangePayload,
+    SaveChangeFetchers,
+  } from "$lib/stores/migrations/save-change-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
   import type {
     QueryExecutionResult,
     SavedQuery,
@@ -96,6 +106,70 @@
   let aiAskError = $state("");
   let aiAskAbort: AbortController | null = null;
 
+  // AI turn metadata captured at the moment `aiAsk` succeeded (task 29).
+  // Snapshotted here rather than read live off `aiPrompt` / `aiThinking` so
+  // the user can start typing a new prompt without disturbing the "Accept as
+  // migration" affordance that belongs to the SQL currently in the editor.
+  let aiSqlPrompt = $state<string | null>(null);
+  let aiSqlUsedThinking = $state(false);
+  let aiSqlAt = $state<string | null>(null); // ISO timestamp of the ask
+  // The AI stream's raw output snapshot. Used to detect when the user has
+  // hand-edited the editor: `aiGeneratedSqlAvailable` compares `sql` to this
+  // and drops the "Accept as migration" affordance the moment they diverge —
+  // once edited, the SQL is no longer AI SQL and `generated_by: "ai"` would
+  // misclassify the source.
+  let lastAiGeneratedSql = $state<string | null>(null);
+  const aiGeneratedSqlAvailable = $derived(
+    !!lastAiGeneratedSql && sql === lastAiGeneratedSql && !!aiSqlPrompt,
+  );
+
+  // Save-as-migration wiring (surface map § 4.5 "AI SQL", § 5). Fetchers
+  // hand `MigrationSaveChangeModal` a direct wire to the migrations API.
+  // classifyFailure returns `MigrationFailureType`, a subset of the modal's
+  // `MigrationRecoveryKey | "not_found"` union; the save-change state maps
+  // `not_found` onto `migration_not_found` itself.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  let saveChangeRequest = $state<MigrationSaveChangePayload | null>(null);
+
+  function openAcceptAsMigration() {
+    if (!aiGeneratedSqlAvailable) return;
+    saveChangeRequest = buildAiSqlSaveChangePayload(sql, {
+      workspaceSlug: slug ?? "",
+      connectionId: connId,
+      suggestedLabel: suggestLabelFromPrompt(aiSqlPrompt),
+      callerMetadata: {
+        aiPrompt: aiSqlPrompt,
+        useThinkingModel: aiSqlUsedThinking,
+        generatedAt: aiSqlAt,
+      },
+    });
+  }
+
+  function closeSaveChangeRequest() {
+    saveChangeRequest = null;
+  }
+
+  function handleSaveChangeSuccess() {
+    // § 4.5 refresh targets are `["timeline","ai_task"]`. Timeline runs on
+    // its own page via `event-refresh-dispatcher`. For `ai_task` we mark
+    // the current AI-generated SQL as registered by clearing
+    // `lastAiGeneratedSql` — `aiGeneratedSqlAvailable` derives to false and
+    // the "Accept as migration" button disappears until the user asks the
+    // AI again, so the same SQL cannot be registered twice.
+    closeSaveChangeRequest();
+    lastAiGeneratedSql = null;
+    aiSqlPrompt = null;
+    toast.success("Migration saved");
+  }
+
   // Ask about a schema (read-only Q&A; never touches `sql`)
   let aiSchemas = $state<string[]>([]);
   let aiSchemasLoading = $state(false);
@@ -146,10 +220,20 @@
     aiAsking = true;
     aiAskError = "";
     sql = "";
+    // The previous AI-generated SQL (if any) is no longer in the editor —
+    // clear the "Accept as migration" affordance before the new stream lands.
+    lastAiGeneratedSql = null;
+    aiSqlPrompt = null;
+
+    // Snapshot the ask so `openAcceptAsMigration` uses the prompt that
+    // produced the SQL — not whatever the user is typing next.
+    const askedPrompt = aiPrompt.trim();
+    const askedThinking = aiThinking;
+    const askedAt = new Date().toISOString();
 
     const result = await api.ai.ai.generateSqlStream(
       connId,
-      { natural_language: aiPrompt.trim(), use_thinking_model: aiThinking },
+      { natural_language: askedPrompt, use_thinking_model: askedThinking },
       {
         signal: aiAskAbort.signal,
         onError: (ev) => { aiAskError = ev.error ?? "Stream error"; },
@@ -176,7 +260,15 @@
 
     aiAsking = false;
     aiAskAbort = null;
-    if (sql.trim() && !aiAskError) await loadAiStatus();
+    if (sql.trim() && !aiAskError) {
+      // Record the AI stream's output so `aiGeneratedSqlAvailable` reads
+      // true until the user hand-edits the editor.
+      lastAiGeneratedSql = sql;
+      aiSqlPrompt = askedPrompt;
+      aiSqlUsedThinking = askedThinking;
+      aiSqlAt = askedAt;
+      await loadAiStatus();
+    }
   }
 
   function cancelAiAsk() {
@@ -869,6 +961,17 @@
 <!-- ── AI quota modal ── -->
 {#if aiQuotaModalOpen}
   <AiQuotaModal workspaceSlug={slug ?? ""} onclose={() => (aiQuotaModalOpen = false)} />
+{/if}
+
+<!-- ── Accept-as-migration modal (task 29) ── -->
+{#if saveChangeRequest}
+  {@const request = saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={closeSaveChangeRequest}
+  />
 {/if}
 
 <!-- ── Append/Replace dialog ── -->
@@ -1866,6 +1969,28 @@
 
             {#if aiAskError}
               <div class="ai-panel-error">{aiAskError}</div>
+            {/if}
+
+            <!--
+              Save-as-migration entry point for AI-generated SQL (surface
+              map § 4.5 "AI SQL", task 29). Only exposed while the editor
+              still holds the unmodified AI stream output — the moment the
+              user hand-edits, the SQL is no longer "AI SQL" and
+              `generated_by: "ai"` would misclassify the source.
+            -->
+            {#if aiGeneratedSqlAvailable && !aiAsking}
+              <div class="ai-panel-accept">
+                <p class="ai-panel-accept__hint">
+                  Turn this AI-generated SQL into a reviewable migration.
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-ai btn-sm"
+                  onclick={openAcceptAsMigration}
+                >
+                  Accept as migration
+                </button>
+              </div>
             {/if}
 
             {#if aiQuota && !aiQuota.unlimited}
@@ -3053,6 +3178,23 @@
     border: 1px solid var(--error-border);
     border-radius: var(--radius-sm);
     padding: 0.5rem 0.625rem;
+  }
+
+  .ai-panel-accept {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--info) 5%, transparent);
+    border-radius: var(--radius-sm);
+  }
+
+  .ai-panel-accept__hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
   }
 
   .ai-quota-inline {
