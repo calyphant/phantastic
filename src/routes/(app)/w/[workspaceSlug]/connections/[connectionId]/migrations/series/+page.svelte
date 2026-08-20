@@ -18,6 +18,10 @@
   import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
   import MigrationSeriesArchiveModal from "$lib/components/migrations/MigrationSeriesArchiveModal.svelte";
   import MigrationSeriesRestoreModal from "$lib/components/migrations/MigrationSeriesRestoreModal.svelte";
+  import MigrationSeriesComparePanel from "$lib/components/migrations/MigrationSeriesComparePanel.svelte";
+  import MigrationSeriesRebaseModal from "$lib/components/migrations/MigrationSeriesRebaseModal.svelte";
+  import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
+  import type { MigrationSeriesCompareResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -169,6 +173,18 @@
   let activateModalTarget: MigrationSeriesResponse | null = $state(null);
   let archiveModalTarget: MigrationSeriesResponse | null = $state(null);
   let restoreModalTarget: MigrationSeriesResponse | null = $state(null);
+  let comparePanelOpen = $state(false);
+  // Rebase and merge share their entry through the compare panel — both need
+  // the target series AND the compare snapshot the reviewer looked at, so the
+  // page hands both to the modal in one payload.
+  let rebaseModalTarget: {
+    target: MigrationSeriesResponse;
+    compare: MigrationSeriesCompareResponse;
+  } | null = $state(null);
+  let mergeModalTarget: {
+    target: MigrationSeriesResponse;
+    compare: MigrationSeriesCompareResponse;
+  } | null = $state(null);
 
   function handleCreated(series: MigrationSeriesResponse): void {
     seriesState.replaceSeries(series);
@@ -203,6 +219,26 @@
     // in case the event stream is late.
     seriesState.refresh();
   }
+
+  function handleRebaseMergeSuccess(data: {
+    source_series: MigrationSeriesResponse;
+    target_series: MigrationSeriesResponse;
+  }): void {
+    // Both sides moved; splice the authoritative rows in so the tree/list
+    // reprojects without waiting for the event fan-out.
+    seriesState.replaceSeries(data.source_series);
+    seriesState.replaceSeries(data.target_series);
+    rebaseModalTarget = null;
+    mergeModalTarget = null;
+    seriesState.refresh();
+  }
+
+  const compareEntry = $derived(seriesState.currentCompare());
+  const compareTargets = $derived(
+    // Compare source is the selected series; targets are every other series
+    // the user could reasonably compare against — active branches first.
+    listData.filter((s) => s.id !== seriesState.snapshot.selectedSeriesId)
+  );
 </script>
 
 <svelte:head>
@@ -425,9 +461,9 @@
               <button
                 type="button"
                 class="ser-page__action"
-                disabled={readOnly || isReadOnlyConnection || lock.locked}
+                onclick={() => (comparePanelOpen = !comparePanelOpen)}
               >
-                Compare
+                {comparePanelOpen ? "Hide compare" : "Compare"}
               </button>
               {#if selectedDetail.status === "archived"}
                 <button
@@ -449,9 +485,28 @@
                 </button>
               {/if}
             </div>
-            <p class="ser-page__detail-note">
-              Compare / rebase / merge and the simulation preview arrive in tasks 32–33.
-            </p>
+            {#if comparePanelOpen}
+              <MigrationSeriesComparePanel
+                sourceSeries={selectedDetail}
+                availableTargets={compareTargets}
+                entry={compareEntry}
+                targetSeriesId={seriesState.snapshot.compareTargetId}
+                operationLocked={lock.locked}
+                readOnly={readOnly || isReadOnlyConnection}
+                onSelectTarget={(id) => seriesState.setCompareTarget(id)}
+                onRefresh={() =>
+                  seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, {
+                    force: true,
+                  })}
+                onRebase={(target, compare) => (rebaseModalTarget = { target, compare })}
+                onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
+                onClose={() => (comparePanelOpen = false)}
+              />
+            {:else}
+              <p class="ser-page__detail-note">
+                The simulation preview arrives in task 33.
+              </p>
+            {/if}
           </div>
         {/if}
       </aside>
@@ -548,6 +603,58 @@
       onOperationLock={(id, msg) => seriesState.markOperationLock(id, msg)}
       onSuccess={handleRestored}
       onClose={() => (restoreModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if rebaseModalTarget && selectedDetail}
+  {@const target = rebaseModalTarget}
+  {#key `${selectedDetail.id}->${target.target.id}`}
+    <MigrationSeriesRebaseModal
+      connectionId={connId}
+      sourceSeries={selectedDetail}
+      targetSeries={target.target}
+      referenceCompare={target.compare}
+      compareFetcher={async (id, sourceId, targetId, signal) => {
+        const result = await api.engine.migrations.compareSeries(id, sourceId, targetId);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      rebaseFetcher={async (id, sourceId, body, signal) => {
+        const result = await api.engine.migrations.rebaseSeries(id, sourceId, body);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onOperationLock={(id, msg) => seriesState.markOperationLock(id, msg)}
+      onSuccess={handleRebaseMergeSuccess}
+      onClose={() => (rebaseModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if mergeModalTarget && selectedDetail}
+  {@const target = mergeModalTarget}
+  {#key `${selectedDetail.id}->${target.target.id}`}
+    <MigrationSeriesMergeModal
+      connectionId={connId}
+      sourceSeries={selectedDetail}
+      targetSeries={target.target}
+      referenceCompare={target.compare}
+      compareFetcher={async (id, sourceId, targetId, signal) => {
+        const result = await api.engine.migrations.compareSeries(id, sourceId, targetId);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      mergeFetcher={async (id, sourceId, body, signal) => {
+        const result = await api.engine.migrations.mergeSeries(id, sourceId, body);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onOperationLock={(id, msg) => seriesState.markOperationLock(id, msg)}
+      onSuccess={handleRebaseMergeSuccess}
+      onClose={() => (mergeModalTarget = null)}
     />
   {/key}
 {/if}
