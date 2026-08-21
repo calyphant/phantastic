@@ -68,6 +68,10 @@
       applying: false,
     },
     eventDispatcher: dispatcher,
+    // The timeline's client-side series filter is reconciled automatically
+    // by timeline-state on active-series events (todo #34 / § 4.7.1). The
+    // callback below is optional additional wiring for page-level banners
+    // or filter dropdowns once those land; no work needed here yet.
   });
 
   // Keep the gate values live — read-only / baseline flip during a session

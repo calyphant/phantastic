@@ -8,6 +8,10 @@
     type SaveChangeFetchers,
     type SaveChangeState,
   } from "$lib/stores/migrations/save-change-state.svelte";
+  import {
+    createMigrationEventRefreshDispatcher,
+    type MigrationEventRefreshDispatcher,
+  } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
   import MigrationSeriesSelector from "./MigrationSeriesSelector.svelte";
 
   interface Props {
@@ -24,6 +28,17 @@
     /** Refresh hook for the active-series drift affordance (§ 5). */
     onRefreshActiveSeries?: () => void;
     /**
+     * Optional dispatcher shared with the host page. When passed, the modal
+     * uses it as-is. When omitted, the modal provisions its own dispatcher
+     * for the lifetime of the mount; either way the modal subscribes ONCE
+     * to `series_active_filter` and marks itself stale on
+     * `series_activated` / `_archived` / `_restored` (§ 4.7.1). Sharing a
+     * dispatcher with the host is preferred so the whole page reads events
+     * from one subscription; self-provisioning is the fallback so every
+     * caller gets the wiring without having to plumb a dispatcher through.
+     */
+    eventDispatcher?: MigrationEventRefreshDispatcher;
+    /**
      * Fired after a 201. Callers execute every target in `payload.callerRefresh`
      * from here; the modal itself never refreshes caller state.
      */
@@ -37,6 +52,7 @@
     series = [],
     onRetrySeries,
     onRefreshActiveSeries,
+    eventDispatcher,
     onSuccess,
     onClose,
   }: Props = $props();
@@ -45,6 +61,14 @@
   const initialPayload = payload;
   // svelte-ignore state_referenced_locally
   const initialFetchers = fetchers;
+  // Prefer the host's dispatcher when one is passed. When it isn't, spin up a
+  // local one and remember to dispose it on unmount so the workspaceEvents
+  // subscription doesn't leak past the modal.
+  // svelte-ignore state_referenced_locally
+  const ownsDispatcher = eventDispatcher === undefined;
+  // svelte-ignore state_referenced_locally
+  const initialDispatcher: MigrationEventRefreshDispatcher =
+    eventDispatcher ?? createMigrationEventRefreshDispatcher();
 
   const state: SaveChangeState = createSaveChangeState({
     payload: initialPayload,
@@ -59,7 +83,22 @@
     if (initialPayload.requiresSimulation) void state.simulate();
   });
 
-  onDestroy(() => state.dispose());
+  // Single dispatcher subscription — surface map § 4.7.1: any series
+  // activated/archived/restored event marks this modal stale so the caller
+  // reopens with the fresh active series. The registration returns an
+  // unsubscribe function that's fired in onDestroy so the subscription is
+  // one-per-modal-instance, never leaked across remounts.
+  const disposeActiveSeriesSubscription = initialDispatcher.register({
+    target: "series_active_filter",
+    connectionId: initialPayload.connectionId,
+    handler: () => state.markActiveSeriesStale(),
+  });
+
+  onDestroy(() => {
+    disposeActiveSeriesSubscription();
+    state.dispose();
+    if (ownsDispatcher) initialDispatcher.dispose();
+  });
 
   function handleBackdrop(): void {
     if (state.snapshot.submission.kind === "submitting") return;
