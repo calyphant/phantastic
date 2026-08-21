@@ -34,8 +34,13 @@
 
   const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
   const connId = $derived($page.data?.connectionId as string);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- consumed by the detail deep-link (todo task 11).
   const slug = $derived($page.data?.workspaceSlug as string);
+  // Deep-link for admins on `outside_apply_window` blockers — hosted here so
+  // the two apply modals reuse the same URL and don't drift (§ 4.7.8 → apply
+  // blocker panel deep-link).
+  const governanceSettingsHref = $derived(
+    `/w/${slug}/connections/${connId}/settings/migrations`
+  );
 
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
@@ -402,6 +407,7 @@
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
         applyLeaseState={target.apply_lease_state ?? null}
+        {governanceSettingsHref}
         onSuccess={handleApplySuccess}
         onClose={() => (applyModalMigration = null)}
         onOpenConflicts={() => timelineState.selectMigration(target.id)}
@@ -441,6 +447,7 @@
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
         applyLeaseState={null}
+        {governanceSettingsHref}
         onSuccess={handleApplyAllSuccess}
         onClose={() => (applyAllModalOpen = false)}
       />
