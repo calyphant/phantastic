@@ -255,6 +255,7 @@
     "test:migrations-domain": "vite-node scripts/test-migrations-domain-contract.mjs",
     "test:migrations-surface": "vite-node scripts/test-migrations-surface-coverage.mjs",
     "test:pending-change-banner-links": "node scripts/check-pending-change-banner-links.mjs",
+    "test:outside-apply-window-deep-link": "node scripts/check-outside-apply-window-deep-link.mjs",
     "test:schema-column-types": "vite-node scripts/test-schema-column-types-contract.mjs",
     "test:schema-index-methods": "vite-node scripts/test-schema-index-methods-contract.mjs",
     "test:schema-policy-capabilities": "vite-node scripts/test-schema-policy-capabilities-contract.mjs",
