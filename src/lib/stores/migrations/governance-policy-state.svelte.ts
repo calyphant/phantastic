@@ -202,6 +202,13 @@ export interface GovernancePolicyState {
    * re-enter their edits into the reloaded form manually.
    */
   formatAttemptedForClipboard(): string;
+  /**
+   * Splice in a created/updated apply window returned by a modal so the list
+   * reprojects without waiting for the event fan-out.
+   */
+  replaceApplyWindow(window: import("$lib/api/types").MigrationApplyWindowResponse): void;
+  /** Splice a deleted apply window out of the local list. */
+  removeApplyWindow(windowId: string): void;
   dispose(): void;
 }
 
@@ -543,6 +550,33 @@ export function createGovernancePolicyState(
     return JSON.stringify(sorted, null, 2);
   }
 
+  function replaceApplyWindow(window: import("$lib/api/types").MigrationApplyWindowResponse): void {
+    if (disposed) return;
+    if (snapshot.windows.status !== "loaded") return;
+    const idx = snapshot.windows.items.findIndex((w) => w.id === window.id);
+    const nextItems =
+      idx === -1
+        ? [...snapshot.windows.items, window]
+        : [
+            ...snapshot.windows.items.slice(0, idx),
+            window,
+            ...snapshot.windows.items.slice(idx + 1),
+          ];
+    snapshot = { ...snapshot, windows: { status: "loaded", items: nextItems } };
+  }
+
+  function removeApplyWindow(windowId: string): void {
+    if (disposed) return;
+    if (snapshot.windows.status !== "loaded") return;
+    snapshot = {
+      ...snapshot,
+      windows: {
+        status: "loaded",
+        items: snapshot.windows.items.filter((w) => w.id !== windowId),
+      },
+    };
+  }
+
   function dispose(): void {
     if (disposed) return;
     disposed = true;
@@ -575,6 +609,8 @@ export function createGovernancePolicyState(
     reloadAfterMismatch,
     discardAfterMismatch,
     formatAttemptedForClipboard,
+    replaceApplyWindow,
+    removeApplyWindow,
     dispose,
   };
 }

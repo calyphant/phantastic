@@ -5,6 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import type {
     ConnectionResponse,
+    MigrationApplyWindowResponse,
     MigrationApprovalPolicyRiskLevel,
     MigrationGovernancePolicyResponse,
   } from "$lib/api/types";
@@ -19,6 +20,9 @@
     type GovernancePolicyFieldKey,
   } from "$lib/stores/migrations/governance-policy-state.svelte";
   import MigrationGovernanceVersionMismatchModal from "$lib/components/migrations/MigrationGovernanceVersionMismatchModal.svelte";
+  import MigrationApplyWindowCreateModal from "$lib/components/migrations/MigrationApplyWindowCreateModal.svelte";
+  import MigrationApplyWindowEditModal from "$lib/components/migrations/MigrationApplyWindowEditModal.svelte";
+  import MigrationApplyWindowDeleteModal from "$lib/components/migrations/MigrationApplyWindowDeleteModal.svelte";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
@@ -283,6 +287,31 @@
   }
 
   const submitPhase = $derived(snap.submit);
+
+  // ─── Apply-window modal state ─────────────────────────────────────────
+  // Kept as page-local $state per surface map § 6: the create/edit/delete
+  // flows carry their own state modules, so the page only needs to track
+  // which modal (if any) is open. `apply_window_not_found` from an edit or
+  // delete refreshes the list — the state module's registration on
+  // apply_window events also picks up peer changes.
+  let createWindowOpen = $state(false);
+  let editWindowTarget: MigrationApplyWindowResponse | null = $state(null);
+  let deleteWindowTarget: MigrationApplyWindowResponse | null = $state(null);
+
+  function handleWindowCreated(window: MigrationApplyWindowResponse): void {
+    policyState.replaceApplyWindow(window);
+  }
+  function handleWindowUpdated(window: MigrationApplyWindowResponse): void {
+    policyState.replaceApplyWindow(window);
+  }
+  function handleWindowDeleted(windowId: string): void {
+    policyState.removeApplyWindow(windowId);
+  }
+  function handleWindowNotFound(windowId: string): void {
+    // Splice the stale row out and refresh the list so a peer's edit lands.
+    policyState.removeApplyWindow(windowId);
+    policyState.refresh();
+  }
 </script>
 
 <svelte:head>
@@ -580,11 +609,18 @@
 
     <section class="gov-page__windows-panel" aria-label="Apply windows">
       <div class="gov-page__windows-head">
-        <h2>Apply windows</h2>
-        <p>
-          Time windows within which risky migrations are permitted. Editing windows is available
-          from this page once the window modals ship.
-        </p>
+        <div class="gov-page__windows-head-row">
+          <h2>Apply windows</h2>
+          <button
+            type="button"
+            class="btn btn-primary btn--sm"
+            disabled={isReadOnlyConnection || snap.windows.status !== "loaded"}
+            onclick={() => (createWindowOpen = true)}
+          >
+            New window
+          </button>
+        </div>
+        <p>Time windows within which risky migrations are permitted.</p>
       </div>
       {#if snap.windows.status === "loading"}
         <div class="gov-page__skeleton" aria-hidden="true">
@@ -597,10 +633,17 @@
           Failed to load apply windows: {snap.windows.message}
         </p>
       {:else if snap.windows.status === "loaded" && snap.windows.items.length === 0}
-        <p class="gov-page__windows-status">
-          No apply windows configured. Risky migrations may apply at any time allowed by the active
-          governance policy.
-        </p>
+        <div class="gov-page__windows-empty">
+          <p class="gov-page__windows-status">
+            No apply windows configured. Risky migrations may apply at any time allowed by the
+            active governance policy.
+          </p>
+          {#if !isReadOnlyConnection}
+            <button type="button" class="btn btn-primary" onclick={() => (createWindowOpen = true)}>
+              Create first window
+            </button>
+          {/if}
+        </div>
       {:else if snap.windows.status === "loaded"}
         <ul class="gov-page__windows-list">
           {#each snap.windows.items as w (w.id)}
@@ -610,6 +653,24 @@
                 <span class="gov-page__window-badge" data-active={w.is_active}>
                   {w.is_active ? "Active" : "Inactive"}
                 </span>
+                <div class="gov-page__window-actions">
+                  <button
+                    type="button"
+                    class="gov-page__window-action"
+                    disabled={isReadOnlyConnection}
+                    onclick={() => (editWindowTarget = w)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    class="gov-page__window-action gov-page__window-action--danger"
+                    disabled={isReadOnlyConnection}
+                    onclick={() => (deleteWindowTarget = w)}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
               <div class="gov-page__window-meta">
                 <span>{w.timezone}</span>
@@ -641,6 +702,70 @@
     onDiscard={() => policyState.discardAfterMismatch()}
     onClose={() => policyState.discardAfterMismatch()}
   />
+{/if}
+
+{#if createWindowOpen}
+  <MigrationApplyWindowCreateModal
+    connectionId={connId}
+    fetch={async (id, body, signal) => {
+      const result = await api.engine.migrations.createApplyWindow(id, body);
+      if (signal.aborted) throw new DOMException("aborted", "AbortError");
+      return result;
+    }}
+    classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+    onSuccess={handleWindowCreated}
+    onClose={() => (createWindowOpen = false)}
+  />
+{/if}
+
+{#if editWindowTarget}
+  {@const target = editWindowTarget}
+  {#key target.id}
+    <MigrationApplyWindowEditModal
+      connectionId={connId}
+      window={target}
+      fetch={async (id, windowId, body, signal) => {
+        const result = await api.engine.migrations.updateApplyWindow(id, windowId, body);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={(w) => {
+        handleWindowUpdated(w);
+        editWindowTarget = null;
+      }}
+      onNotFound={(id) => {
+        handleWindowNotFound(id);
+        editWindowTarget = null;
+      }}
+      onClose={() => (editWindowTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if deleteWindowTarget}
+  {@const target = deleteWindowTarget}
+  {#key target.id}
+    <MigrationApplyWindowDeleteModal
+      connectionId={connId}
+      window={target}
+      fetch={async (id, windowId, body, signal) => {
+        const result = await api.engine.migrations.deleteApplyWindow(id, windowId, body);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={(id) => {
+        handleWindowDeleted(id);
+        deleteWindowTarget = null;
+      }}
+      onNotFound={(id) => {
+        handleWindowNotFound(id);
+        deleteWindowTarget = null;
+      }}
+      onClose={() => (deleteWindowTarget = null)}
+    />
+  {/key}
 {/if}
 
 <style>
@@ -1103,13 +1228,42 @@
   .gov-page__window-head {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: 0.5rem;
+    flex-wrap: wrap;
   }
   .gov-page__window-name {
     font-weight: 600;
     color: var(--text-primary);
     font-size: 0.8125rem;
+    flex: 1;
+    min-width: 0;
+  }
+  .gov-page__window-actions {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+  .gov-page__window-action {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    padding: 2px 8px;
+    font-size: 0.7rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .gov-page__window-action:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+  .gov-page__window-action--danger:hover:not(:disabled) {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
+  }
+  .gov-page__window-action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .gov-page__window-badge {
     font-size: 0.625rem;
@@ -1120,6 +1274,22 @@
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--text-muted);
+  }
+  .gov-page__windows-empty {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+  }
+  .gov-page__windows-head-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .btn--sm {
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
   }
   .gov-page__window-badge[data-active="true"] {
     color: var(--success);

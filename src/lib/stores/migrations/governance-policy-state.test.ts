@@ -385,6 +385,70 @@ describe("createGovernancePolicyState — environment scope switch", () => {
   });
 });
 
+describe("createGovernancePolicyState — apply-window local splicing", () => {
+  it("inserts an unseen window and updates an existing one in place", async () => {
+    const existing: MigrationApplyWindowResponse = {
+      id: "win-1",
+      workspace_id: "ws",
+      connection_id: "conn-1",
+      name: "biz",
+      timezone: "UTC",
+      days_of_week: [1, 2, 3, 4, 5],
+      start_time: "09:00:00",
+      end_time: "17:00:00",
+      applies_to_risk_levels: ["destructive"],
+      is_active: true,
+      created_by: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    } as unknown as MigrationApplyWindowResponse;
+    const fetchers = makeFetchers({
+      listWindows: vi.fn(async () => ok(makeWindowsList([existing]))),
+    });
+    const state = createGovernancePolicyState({ connectionId: "conn-1", fetchers });
+    await flush();
+    await flush();
+    state.replaceApplyWindow({ ...existing, name: "biz-2" });
+    if (state.snapshot.windows.status !== "loaded") throw new Error("expected loaded");
+    expect(state.snapshot.windows.items.find((w) => w.id === "win-1")?.name).toBe("biz-2");
+    const inserted: MigrationApplyWindowResponse = { ...existing, id: "win-2", name: "extra" };
+    state.replaceApplyWindow(inserted);
+    if (state.snapshot.windows.status !== "loaded") throw new Error("expected loaded");
+    expect(state.snapshot.windows.items.map((w) => w.id)).toContain("win-2");
+    state.dispose();
+  });
+
+  it("removes a deleted window from the list", async () => {
+    const existing: MigrationApplyWindowResponse = {
+      id: "win-1",
+      workspace_id: "ws",
+      connection_id: "conn-1",
+      name: "biz",
+      timezone: "UTC",
+      days_of_week: [1],
+      start_time: "09:00:00",
+      end_time: "17:00:00",
+      applies_to_risk_levels: [],
+      is_active: true,
+      created_by: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    } as unknown as MigrationApplyWindowResponse;
+    const state = createGovernancePolicyState({
+      connectionId: "conn-1",
+      fetchers: makeFetchers({
+        listWindows: vi.fn(async () => ok(makeWindowsList([existing]))),
+      }),
+    });
+    await flush();
+    await flush();
+    state.removeApplyWindow("win-1");
+    if (state.snapshot.windows.status !== "loaded") throw new Error("expected loaded");
+    expect(state.snapshot.windows.items).toHaveLength(0);
+    state.dispose();
+  });
+});
+
 describe("createGovernancePolicyState — disposal", () => {
   it("stops accepting mutations after dispose", async () => {
     const state = createGovernancePolicyState({ connectionId: "conn-1", fetchers: makeFetchers() });
