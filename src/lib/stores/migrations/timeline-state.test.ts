@@ -753,6 +753,114 @@ describe("createMigrationTimelineState — filter changes", () => {
   });
 });
 
+describe("createMigrationTimelineState — active-series propagation (§ 4.7.1)", () => {
+  async function primed(dispatcher: FakeDispatcher) {
+    const { stubs, fetchers } = createStubs();
+    const state = createMigrationTimelineState({
+      connectionId: "conn-1",
+      fetchers,
+      gates: defaultGates(),
+      eventDispatcher: dispatcher,
+      filters: { seriesId: "series-A" },
+    });
+    stubs.list.resolve(
+      ok([migration({ series_id: "series-A" }), migration({ id: "mig-2", series_id: "series-B" })])
+    );
+    stubs.conflicts.resolve(ok(conflictsResponse()));
+    stubs.applyStatus.resolve(ok(applyStatusResponse()));
+    await flush();
+    await flush();
+    return { state, stubs };
+  }
+
+  it("registers exactly one series_active_filter subscription — never a duplicate", async () => {
+    const dispatcher = createFakeDispatcher();
+    const { state } = await primed(dispatcher);
+    const activeFilterRegs = dispatcher.registered.filter(
+      (r) => r.target === "series_active_filter"
+    );
+    expect(activeFilterRegs).toHaveLength(1);
+    state.dispose();
+  });
+
+  it("clears a client-side seriesId filter on a series_active_filter event", async () => {
+    const dispatcher = createFakeDispatcher();
+    const { state } = await primed(dispatcher);
+    expect(state.snapshot.filters.seriesId).toBe("series-A");
+
+    dispatcher.fire({
+      target: "series_active_filter",
+      connectionId: "conn-1",
+      migrationId: null,
+      eventKind: "series_activated",
+      cause: "event",
+      raw: null,
+    });
+
+    expect(state.snapshot.filters.seriesId).toBeNull();
+    // With the filter cleared, both rows are visible again.
+    expect(state.snapshot.migrations.status).toBe("loaded");
+    if (state.snapshot.migrations.status === "loaded") {
+      expect(state.snapshot.migrations.data).toHaveLength(2);
+    }
+    state.dispose();
+  });
+
+  it("does not refetch on the series_active_filter subscription (only reprojects)", async () => {
+    const dispatcher = createFakeDispatcher();
+    const { state, stubs } = await primed(dispatcher);
+    const listCallsBefore = stubs.list.calls.length;
+
+    // Fire directly at the series_active_filter subscribers only, bypassing
+    // the `timeline` fall-through — this simulates the seam and asserts that
+    // the active-series handler alone does NOT re-hit the list endpoint.
+    const activeFilterReg = dispatcher.registered.find(
+      (r) => r.target === "series_active_filter"
+    )!;
+    activeFilterReg.handler({
+      target: "series_active_filter",
+      connectionId: "conn-1",
+      migrationId: null,
+      eventKind: "series_activated",
+      cause: "event",
+      raw: null,
+    });
+
+    expect(stubs.list.calls.length).toBe(listCallsBefore);
+    state.dispose();
+  });
+
+  it("invokes onActiveSeriesChange callback when provided", async () => {
+    const dispatcher = createFakeDispatcher();
+    const { stubs, fetchers } = createStubs();
+    const callback = vi.fn();
+    const state = createMigrationTimelineState({
+      connectionId: "conn-1",
+      fetchers,
+      gates: defaultGates(),
+      eventDispatcher: dispatcher,
+      onActiveSeriesChange: callback,
+    });
+    stubs.list.resolve(ok([]));
+    stubs.conflicts.resolve(ok(conflictsResponse()));
+    stubs.applyStatus.resolve(ok(applyStatusResponse()));
+    await flush();
+    await flush();
+
+    const reg = dispatcher.registered.find((r) => r.target === "series_active_filter")!;
+    reg.handler({
+      target: "series_active_filter",
+      connectionId: "conn-1",
+      migrationId: null,
+      eventKind: "series_restored",
+      cause: "event",
+      raw: null,
+    });
+    expect(callback).toHaveBeenCalledTimes(1);
+    state.dispose();
+  });
+});
+
 // Sanity type coverage: TimelineRowStatus values line up with the action matrix
 // keys — a compile-time cross-check keeps the matrix and the enum from drifting.
 const _statusMatrixCovers: Record<TimelineRowStatus, true> = {

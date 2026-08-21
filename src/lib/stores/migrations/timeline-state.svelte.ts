@@ -172,6 +172,16 @@ export interface TimelineStateOptions {
    * `timeline` fall-through; each firing triggers `refresh()`.
    */
   eventDispatcher?: MigrationEventRefreshDispatcher;
+  /**
+   * Fires on `series_activated` / `_archived` / `_restored` events (§ 4.7.1
+   * "series active filter refresh"). The refresh side-effect is already
+   * covered by the `timeline` fall-through registration — this callback is
+   * ONLY for pages that want to reconcile a client-side series filter (or
+   * an active-series banner) with the new state. Kept as a distinct-purpose
+   * subscription so the page doesn't have to double-register or peek at
+   * unrelated event kinds.
+   */
+  onActiveSeriesChange?: (event: MigrationRefreshEvent) => void;
   /** Non-abort errors from fetches; aborted requests are silent by design. */
   onError?: (error: unknown) => void;
 }
@@ -352,6 +362,20 @@ export function createMigrationTimelineState(options: TimelineStateOptions): Tim
         })
       );
     }
+    // Distinct-purpose subscription: only reconciles the client-side series
+    // filter and fires the caller's optional callback, never a duplicate
+    // `refresh()`. The `timeline` handler above already covers the data
+    // refetch for these event kinds via the § 4.7.1 baseline rule — this one
+    // exists so the timeline stops showing rows for the former active series
+    // (and pages can reconcile an active-series banner) without peeking at
+    // unrelated event kinds.
+    unsubscribers.push(
+      options.eventDispatcher.register({
+        target: "series_active_filter",
+        connectionId: options.connectionId,
+        handler: handleActiveSeriesEvent,
+      })
+    );
   }
 
   function abortAll(): void {
@@ -527,6 +551,21 @@ export function createMigrationTimelineState(options: TimelineStateOptions): Tim
     // refresh trigger. § 4.7.1 baseline rule: any connection-scoped event
     // triggers at minimum a timeline refresh.
     triggerLoad(false);
+  }
+
+  function handleActiveSeriesEvent(event: MigrationRefreshEvent): void {
+    // A `series_active_filter` firing means the workspace's active series
+    // just changed; if the timeline is currently client-filtered to the
+    // former active series, that filter is now pointing at a series that is
+    // no longer the write target. Clear it so the user isn't left staring
+    // at rows for a branch they didn't switch to. Server-affecting filters
+    // aren't touched — the caller may have deliberately scoped by `applied`
+    // or `tableName`, and those are orthogonal to active-series identity.
+    if (snapshot.filters.seriesId !== undefined && snapshot.filters.seriesId !== null) {
+      snapshot = { ...snapshot, filters: { ...snapshot.filters, seriesId: null } };
+      reproject();
+    }
+    options.onActiveSeriesChange?.(event);
   }
 
   function actionsForRow(row: MigrationResponse): TimelineActionDescriptor[] {
