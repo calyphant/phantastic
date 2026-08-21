@@ -16,6 +16,12 @@
     createPromotionFetchersFromApi,
     type PromotionWizardStep,
   } from "$lib/stores/migrations/promotion-state.svelte";
+  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  import MigrationEnvironmentCreateModal from "$lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
+  import MigrationEnvironmentEditModal from "$lib/components/migrations/MigrationEnvironmentEditModal.svelte";
+  import MigrationPromotionCreateModal from "$lib/components/migrations/MigrationPromotionCreateModal.svelte";
+  import MigrationPromotionCancelModal from "$lib/components/migrations/MigrationPromotionCancelModal.svelte";
+  import MigrationApplyBlockerPanel from "$lib/components/migrations/MigrationApplyBlockerPanel.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -155,10 +161,6 @@
     // functional so state transitions can be exercised in the meantime.
     await promotionState.applyRun({ confirmed: true });
   }
-  async function handleCancel(): Promise<void> {
-    await promotionState.cancelRun();
-  }
-
   function handleResetWizard(): void {
     promotionState.setActiveRun(null);
     promotionState.clearBundle();
@@ -167,6 +169,78 @@
   const envMutationDisabled = $derived(
     promotionState.snapshot.environments.status === "loading"
   );
+
+  // ─── Modal state ────────────────────────────────────────────────────────
+  let envCreateModalOpen = $state(false);
+  let envEditModalTarget: MigrationEnvironmentResponse | null = $state(null);
+  let createRunModalOpen = $state(false);
+  let cancelRunModalTarget: MigrationPromotionRunResponse | null = $state(null);
+
+  function handleEnvCreated(env: MigrationEnvironmentResponse): void {
+    promotionState.replaceEnvironment(env);
+    envCreateModalOpen = false;
+  }
+
+  function handleEnvEdited(env: MigrationEnvironmentResponse): void {
+    promotionState.replaceEnvironment(env);
+    envEditModalTarget = null;
+  }
+
+  function handleEnvNotFound(envId: string): void {
+    // Peer removed the environment — drop it locally so the row disappears
+    // when the user dismisses the modal.
+    promotionState.removeEnvironment(envId);
+  }
+
+  function handleRunCreated(run: MigrationPromotionRunResponse): void {
+    // createRun on the state module already adopts the returned run; the
+    // modal's onSuccess fires after that adoption is complete, so we just
+    // close it here.
+    void run;
+    createRunModalOpen = false;
+  }
+
+  function handleRunCancelled(run: MigrationPromotionRunResponse): void {
+    void run;
+    cancelRunModalTarget = null;
+  }
+
+  // The apply step's blocker panel reads its inputs from the apply mutation
+  // failure. We derive them here so the panel gets typed props even when
+  // the panel isn't currently rendered — cheaper than a re-derive per branch.
+  const applyBlockerContext = $derived.by(() => {
+    const apply = promotionState.snapshot.apply;
+    if (apply.status !== "error") return null;
+    if (!apply.failureType) return null;
+    return {
+      failureType: apply.failureType as MigrationRecoveryKey,
+      message: apply.message,
+    };
+  });
+
+  const currentTargetEnvironment = $derived(
+    activeRun
+      ? environmentsList.find((e) => e.connection_id === activeRun.target_connection_id) ?? null
+      : null
+  );
+
+  // Cross-domain reader: the wizard's series selector needs the source's
+  // series list. Wrap the API in the shape the modal expects.
+  const listSeriesForModal = async (
+    sourceConnectionId: string,
+    signal: AbortSignal
+  ) => {
+    const result = await api.engine.migrations.listSeries(sourceConnectionId);
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    if (result.ok) {
+      return {
+        ok: true as const,
+        data: result.data.items ?? [],
+        meta: result.meta,
+      };
+    }
+    return result;
+  };
 
   const groupedByKind = $derived.by(() => {
     const groups = new SvelteMap<MigrationEnvironmentKind, MigrationEnvironmentResponse[]>();
@@ -211,10 +285,11 @@
         <button
           type="button"
           class="btn btn-primary"
-          disabled={activeRun !== null && !isTerminalRun(activeRun)}
+          disabled={(activeRun !== null && !isTerminalRun(activeRun)) || connectionsLoading}
           title={activeRun !== null && !isTerminalRun(activeRun)
             ? "A promotion is already in progress. Complete or cancel it first."
             : undefined}
+          onclick={() => (createRunModalOpen = true)}
         >
           New promotion run
         </button>
@@ -236,7 +311,12 @@
     <section class="prom-page__envs" aria-label="Promotion environments">
       <div class="prom-page__section-head">
         <h2>Environments</h2>
-        <button type="button" class="prom-page__link-btn" disabled={envMutationDisabled}>
+        <button
+          type="button"
+          class="prom-page__link-btn"
+          disabled={envMutationDisabled}
+          onclick={() => (envCreateModalOpen = true)}
+        >
           + Add environment
         </button>
       </div>
@@ -255,7 +335,12 @@
             production, and so on). Environments control approval and backup requirements
             for migrations promoted into them.
           </p>
-          <button type="button" class="btn btn-primary" disabled={envMutationDisabled}>
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={envMutationDisabled}
+            onclick={() => (envCreateModalOpen = true)}
+          >
             Add your first environment
           </button>
         </div>
@@ -294,7 +379,13 @@
                         {/if}
                       </div>
                       <div class="prom-page__env-actions">
-                        <button type="button" class="prom-page__action">Edit</button>
+                        <button
+                          type="button"
+                          class="prom-page__action"
+                          onclick={() => (envEditModalTarget = env)}
+                        >
+                          Edit
+                        </button>
                       </div>
                     </li>
                   {/each}
@@ -332,7 +423,12 @@
             Start a new promotion run to package migrations from a source series and
             promote them to a target connection.
           </p>
-          <button type="button" class="btn btn-primary" disabled={connectionsLoading}>
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={connectionsLoading}
+            onclick={() => (createRunModalOpen = true)}
+          >
             Start promotion
           </button>
         </div>
@@ -400,7 +496,11 @@
                     ? "Re-run drift check"
                     : "Run drift check"}
               </button>
-              <button type="button" class="btn btn-secondary" onclick={handleCancel}>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onclick={() => (cancelRunModalTarget = activeRun)}
+              >
                 Cancel run
               </button>
             </div>
@@ -427,7 +527,11 @@
                   ? "Importing…"
                   : "Import bundle"}
               </button>
-              <button type="button" class="btn btn-secondary" onclick={handleCancel}>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                onclick={() => (cancelRunModalTarget = activeRun)}
+              >
                 Cancel run
               </button>
             </div>
@@ -460,16 +564,16 @@
                 type="button"
                 class="btn btn-secondary"
                 disabled={activeRun.status === "applying"}
-                onclick={handleCancel}
+                onclick={() => (cancelRunModalTarget = activeRun)}
               >
                 Cancel run
               </button>
             </div>
-            {#if promotionState.snapshot.apply.status === "error"}
-              <p class="prom-page__step-error">
-                {promotionState.snapshot.apply.message}
-                {#if promotionState.snapshot.apply.failureType === "promotion_drift_stale"}
-                  — the target changed since the last drift check.
+            {#if applyBlockerContext}
+              {#if applyBlockerContext.failureType === "promotion_drift_stale"}
+                <div class="prom-page__banner prom-page__banner--warning" role="status">
+                  <strong>Drift detected since last check.</strong>
+                  {applyBlockerContext.message}
                   <button
                     type="button"
                     class="prom-page__link-btn"
@@ -477,8 +581,21 @@
                   >
                     Re-run drift check
                   </button>
-                {/if}
-              </p>
+                </div>
+              {:else}
+                <MigrationApplyBlockerPanel
+                  failureType={applyBlockerContext.failureType}
+                  environmentRequiresApproval={currentTargetEnvironment?.requires_approval ?? false}
+                  environmentRequiresBackup={currentTargetEnvironment?.requires_backup ?? false}
+                  onRemediate={() => {
+                    // The blocker panel emits the resubmit fields the caller
+                    // should focus. Tasks 40+ will wire the backup picker /
+                    // confirmation into the apply modal; today we clear the
+                    // apply error so the user can amend and retry.
+                    void promotionState.refreshActiveRun();
+                  }}
+                />
+              {/if}
             {/if}
           </div>
         {:else if currentStep === "terminal"}
@@ -505,6 +622,64 @@
     </section>
   </div>
 </div>
+
+{#if envCreateModalOpen}
+  <MigrationEnvironmentCreateModal
+    {connections}
+    fetch={async (body, signal) => {
+      const result = await api.engine.migrations.createEnvironment(body);
+      if (signal.aborted) throw new DOMException("aborted", "AbortError");
+      return result;
+    }}
+    classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+    onSuccess={handleEnvCreated}
+    onClose={() => (envCreateModalOpen = false)}
+  />
+{/if}
+
+{#if envEditModalTarget}
+  {@const target = envEditModalTarget}
+  {#key target.id}
+    <MigrationEnvironmentEditModal
+      environment={target}
+      {connections}
+      fetch={async (id, body, signal) => {
+        const result = await api.engine.migrations.updateEnvironment(id, body);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={handleEnvEdited}
+      onNotFound={handleEnvNotFound}
+      onClose={() => (envEditModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if createRunModalOpen}
+  <MigrationPromotionCreateModal
+    {connections}
+    listSeries={listSeriesForModal}
+    createRun={(sourceId, seriesId, body) =>
+      promotionState.createRun(sourceId, seriesId, body)}
+    classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+    onSuccess={handleRunCreated}
+    onClose={() => (createRunModalOpen = false)}
+  />
+{/if}
+
+{#if cancelRunModalTarget}
+  {@const target = cancelRunModalTarget}
+  {#key target.id}
+    <MigrationPromotionCancelModal
+      run={target}
+      cancel={() => promotionState.cancelRun()}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={handleRunCancelled}
+      onClose={() => (cancelRunModalTarget = null)}
+    />
+  {/key}
+{/if}
 
 <style>
   .prom-page {
