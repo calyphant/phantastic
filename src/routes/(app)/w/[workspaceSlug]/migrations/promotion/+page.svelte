@@ -22,6 +22,8 @@
   import MigrationPromotionCreateModal from "$lib/components/migrations/MigrationPromotionCreateModal.svelte";
   import MigrationPromotionCancelModal from "$lib/components/migrations/MigrationPromotionCancelModal.svelte";
   import MigrationApplyBlockerPanel from "$lib/components/migrations/MigrationApplyBlockerPanel.svelte";
+  import MigrationPromotionRunStatusPanel from "$lib/components/migrations/MigrationPromotionRunStatusPanel.svelte";
+  import MigrationPromotionBundleViewerPanel from "$lib/components/migrations/MigrationPromotionBundleViewerPanel.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -175,6 +177,17 @@
   let envEditModalTarget: MigrationEnvironmentResponse | null = $state(null);
   let createRunModalOpen = $state(false);
   let cancelRunModalTarget: MigrationPromotionRunResponse | null = $state(null);
+  let bundleViewerOpen = $state(false);
+
+  function handleOpenBundle(): void {
+    bundleViewerOpen = true;
+    if (promotionState.snapshot.bundle.status === "idle") {
+      promotionState.loadBundle();
+    }
+  }
+  function handleCloseBundle(): void {
+    bundleViewerOpen = false;
+  }
 
   function handleEnvCreated(env: MigrationEnvironmentResponse): void {
     promotionState.replaceEnvironment(env);
@@ -447,26 +460,38 @@
           {/each}
         </ol>
 
-        <div class="prom-page__run-summary">
-          <dl>
-            <div>
-              <dt>Source</dt>
-              <dd>{connectionLabel(activeRun.source_connection_id)}</dd>
+        <MigrationPromotionRunStatusPanel
+          run={activeRun}
+          polling={promotionState.snapshot.polling}
+          sourceConnectionName={connectionsById.get(activeRun.source_connection_id)?.name ?? null}
+          targetConnectionName={connectionsById.get(activeRun.target_connection_id)?.name ?? null}
+          onOpenBundle={handleOpenBundle}
+          onRefresh={() => promotionState.refreshActiveRun()}
+        />
+
+        {#if bundleViewerOpen}
+          {#if promotionState.snapshot.bundle.status === "loading"}
+            <div class="prom-page__bundle-status" role="status" aria-live="polite">
+              Loading bundle…
             </div>
-            <div>
-              <dt>Target</dt>
-              <dd>{connectionLabel(activeRun.target_connection_id)}</dd>
+          {:else if promotionState.snapshot.bundle.status === "error"}
+            <div
+              class="prom-page__banner prom-page__banner--error"
+              role="alert"
+            >
+              Could not load the bundle: {promotionState.snapshot.bundle.message}
+              {#if promotionState.snapshot.bundle.failureType === "promotion_bundle_not_found"}
+                — the bundle export is missing. Re-create the promotion run.
+              {/if}
             </div>
-            <div>
-              <dt>Migrations</dt>
-              <dd>{activeRun.items.length}</dd>
-            </div>
-            <div>
-              <dt>Bundle checksum</dt>
-              <dd class="prom-page__mono">{activeRun.bundle_checksum}</dd>
-            </div>
-          </dl>
-        </div>
+          {:else if promotionState.snapshot.bundle.status === "loaded"}
+            <MigrationPromotionBundleViewerPanel
+              promotionRunId={activeRun.id}
+              bundle={promotionState.snapshot.bundle.data}
+              onClose={handleCloseBundle}
+            />
+          {/if}
+        {/if}
 
         {#if currentStep === "drift_check"}
           <div class="prom-page__step-body">
@@ -1015,51 +1040,13 @@
     background: var(--success);
   }
 
-  .prom-page__run-summary dl {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-    margin: 0;
-  }
-
-  @media (min-width: 640px) {
-    .prom-page__run-summary dl {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-
-  .prom-page__run-summary div {
-    display: grid;
-    gap: 2px;
-    padding: 6px 8px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    min-width: 0;
-  }
-
-  .prom-page__run-summary dt {
-    margin: 0;
-    font-size: 0.625rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .prom-page__run-summary dd {
-    margin: 0;
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .prom-page__mono {
-    font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 0.75rem;
-    font-weight: 500;
+  .prom-page__bundle-status {
+    padding: 0.75rem;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
   }
 
   .prom-page__step-body {
