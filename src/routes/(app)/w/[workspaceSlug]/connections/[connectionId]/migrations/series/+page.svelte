@@ -21,6 +21,7 @@
   import MigrationSeriesComparePanel from "$lib/components/migrations/MigrationSeriesComparePanel.svelte";
   import MigrationSeriesRebaseModal from "$lib/components/migrations/MigrationSeriesRebaseModal.svelte";
   import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
+  import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
   import type { MigrationSeriesCompareResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -502,11 +503,17 @@
                 onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
                 onClose={() => (comparePanelOpen = false)}
               />
-            {:else}
-              <p class="ser-page__detail-note">
-                The simulation preview arrives in task 33.
-              </p>
             {/if}
+
+            <MigrationSimulationPreviewPanel
+              connectionId={connId}
+              series={selectedDetail}
+              fetch={async (id, seriesId, body, signal) => {
+                const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
+                if (signal.aborted) throw new DOMException("aborted", "AbortError");
+                return result;
+              }}
+            />
           </div>
         {/if}
       </aside>
