@@ -22,6 +22,7 @@
   import MigrationSeriesRebaseModal from "$lib/components/migrations/MigrationSeriesRebaseModal.svelte";
   import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
   import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
+  import SeriesTreeCanvas from "$lib/components/migrations/series-tree/SeriesTreeCanvas.svelte";
   import type { MigrationSeriesCompareResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -48,12 +49,10 @@
     dispatcher.dispose();
   });
 
-  // View mode toggle — the surface map calls for "branch tree + list toggle"
-  // (§ 4.1.4). Both views read from the same state module; only the projection
-  // differs, so a mode flip is instant.
-  type ViewMode = "tree" | "list";
-  let viewMode: ViewMode = $state("tree");
-
+  // Tree endpoint is the source of truth for what the canvas draws; the list
+  // endpoint stays subscribed so the compare-targets selector, active-id
+  // fallback, and modal-success splices all keep working while the tree is
+  // reloading. Both live in seriesState — no separate fetch here.
   const listData = $derived(
     seriesState.snapshot.list.status === "loaded" ? seriesState.snapshot.list.data : []
   );
@@ -63,7 +62,7 @@
 
   // Prefer the tree endpoint's authoritative active id; fall back to the list
   // rows' `is_active` flag when the tree is still loading, so the "Active"
-  // pill doesn't flicker off during a background refresh.
+  // pill on the detail aside doesn't flicker off during a background refresh.
   const activeSeriesId = $derived(
     treeData?.active_series_id ?? listData.find((s) => s.is_active)?.id ?? null
   );
@@ -72,90 +71,7 @@
     seriesState.snapshot.selected.status === "loaded" ? seriesState.snapshot.selected.data : null
   );
 
-  // Sort: active first, then other active-status series alphabetically, then
-  // archived/merged/abandoned at the bottom — matches the selector ordering
-  // so the two surfaces read the same way.
-  function sortedForList(rows: MigrationSeriesResponse[]): MigrationSeriesResponse[] {
-    const copy = [...rows];
-    copy.sort((a, b) => {
-      const aActive = a.id === activeSeriesId ? 0 : 1;
-      const bActive = b.id === activeSeriesId ? 0 : 1;
-      if (aActive !== bActive) return aActive - bActive;
-      const aRank = statusRank(a.status);
-      const bRank = statusRank(b.status);
-      if (aRank !== bRank) return aRank - bRank;
-      return a.name.localeCompare(b.name);
-    });
-    return copy;
-  }
-
-  function statusRank(status: MigrationSeriesStatus): number {
-    if (status === "active") return 0;
-    if (status === "merged") return 1;
-    if (status === "archived") return 2;
-    return 3;
-  }
-
-  const sortedList = $derived(sortedForList(listData));
-
-  // Tree grouping: parent series (base_migration_id null) render at the top;
-  // children nest under the parent whose head_migration matches their base.
-  // The backend doesn't expose an explicit parent-series id today, so we
-  // derive it from the base_migration linkage — every migration knows its
-  // series, so a child's base_migration_id maps back to a series id.
-  interface TreeNode {
-    series: MigrationSeriesResponse;
-    children: TreeNode[];
-  }
-
-  function buildTree(rows: MigrationSeriesResponse[]): TreeNode[] {
-    // Local lookup for pure tree assembly — no reactive consumers.
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const bySeries = new Map<string, MigrationSeriesResponse>();
-    for (const row of rows) bySeries.set(row.id, row);
-
-    // migration_id → owning series_id. Head + tail cover the common cases;
-    // anything else falls into the "roots" bucket which is the desired
-    // conservative behavior (show under root rather than hide it).
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const migrationOwner = new Map<string, string>();
-    for (const row of rows) {
-      if (row.head_migration) migrationOwner.set(row.head_migration.id, row.id);
-      if (row.tail_migration) migrationOwner.set(row.tail_migration.id, row.id);
-    }
-
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const nodes = new Map<string, TreeNode>();
-    for (const row of rows) nodes.set(row.id, { series: row, children: [] });
-
-    const roots: TreeNode[] = [];
-    for (const row of rows) {
-      const parentSeriesId = row.base_migration_id
-        ? (migrationOwner.get(row.base_migration_id) ?? null)
-        : null;
-      const node = nodes.get(row.id);
-      if (!node) continue;
-      if (parentSeriesId && parentSeriesId !== row.id) {
-        nodes.get(parentSeriesId)?.children.push(node);
-      } else {
-        roots.push(node);
-      }
-    }
-
-    const sortNode = (n: TreeNode) => {
-      n.children = sortedForList(n.children.map((c) => c.series))
-        .map((s) => nodes.get(s.id))
-        .filter((x): x is TreeNode => Boolean(x));
-      for (const c of n.children) sortNode(c);
-    };
-    const rootsSorted = sortedForList(roots.map((r) => r.series))
-      .map((s) => nodes.get(s.id))
-      .filter((x): x is TreeNode => Boolean(x));
-    for (const r of rootsSorted) sortNode(r);
-    return rootsSorted;
-  }
-
-  const treeRoots = $derived(buildTree(listData));
+  const canvasItems = $derived(treeData?.items ?? listData);
 
   function statusLabel(status: MigrationSeriesStatus): string {
     return status.charAt(0).toUpperCase() + status.slice(1);
@@ -229,7 +145,7 @@
     source_series: MigrationSeriesResponse;
     target_series: MigrationSeriesResponse;
   }): void {
-    // Both sides moved; splice the authoritative rows in so the tree/list
+    // Both sides moved; splice the authoritative rows in so the tree
     // reprojects without waiting for the event fan-out.
     seriesState.replaceSeries(data.source_series);
     seriesState.replaceSeries(data.target_series);
@@ -241,7 +157,7 @@
   const compareEntry = $derived(seriesState.currentCompare());
   const compareTargets = $derived(
     // Compare source is the selected series; targets are every other series
-    // the user could reasonably compare against — active branches first.
+    // the user could reasonably compare against.
     listData.filter((s) => s.id !== seriesState.snapshot.selectedSeriesId)
   );
 </script>
@@ -264,28 +180,6 @@
         {#if seriesState.snapshot.refreshing}
           <span class="ser-page__refreshing" aria-live="polite">Refreshing…</span>
         {/if}
-        <div class="ser-page__view-toggle" role="tablist" aria-label="View mode">
-          <button
-            type="button"
-            role="tab"
-            class="ser-page__view-btn"
-            class:ser-page__view-btn--active={viewMode === "tree"}
-            aria-selected={viewMode === "tree"}
-            onclick={() => (viewMode = "tree")}
-          >
-            Tree
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="ser-page__view-btn"
-            class:ser-page__view-btn--active={viewMode === "list"}
-            aria-selected={viewMode === "list"}
-            onclick={() => (viewMode = "list")}
-          >
-            List
-          </button>
-        </div>
         <button
           type="button"
           class="btn btn-primary"
@@ -331,68 +225,20 @@
   </header>
 
   <div class="ser-page__body">
-    <section class="ser-page__list" aria-label="Series {viewMode}">
+    <section class="ser-page__canvas" aria-label="Series tree">
       {#if seriesState.snapshot.loading}
         <div class="ser-page__skeleton" aria-hidden="true">
           {#each Array(4) as _, i (i)}
             <div class="ser-page__skeleton-row"></div>
           {/each}
         </div>
-      {:else if listData.length === 0}
-        <div class="ser-page__empty">
-          <h2>No series yet</h2>
-          <p>Every connection starts with an implicit main branch. Create a series to fan out.</p>
-        </div>
-      {:else if viewMode === "list"}
-        <ul class="ser-page__rows">
-          {#each sortedList as row (row.id)}
-            {@const isSelected = seriesState.snapshot.selectedSeriesId === row.id}
-            {@const isActive = row.id === activeSeriesId}
-            {@const readOnly = !isSelectableWrite(row)}
-            <li
-              class="ser-page__row"
-              class:ser-page__row--selected={isSelected}
-              class:ser-page__row--readonly={readOnly}
-            >
-              <button
-                type="button"
-                class="ser-page__row-open"
-                onclick={() => seriesState.selectSeries(row.id)}
-              >
-                <span class="ser-page__row-name">{row.name}</span>
-                {#if isActive}
-                  <span class="ser-page__pill ser-page__pill--active">Active</span>
-                {/if}
-                <span class="ser-page__pill" data-status={row.status}>
-                  {statusLabel(row.status)}
-                </span>
-                {#if row.retention_hold}
-                  <span class="ser-page__pill ser-page__pill--hold">Retention hold</span>
-                {/if}
-                <span class="ser-page__row-counts">
-                  <span title="Pending migrations">{row.pending_count} pending</span>
-                  <span class="ser-page__row-count-sep">·</span>
-                  <span title="Applied migrations">{row.applied_count} applied</span>
-                  {#if row.failed_count > 0}
-                    <span class="ser-page__row-count-sep">·</span>
-                    <span class="ser-page__row-count-failed" title="Failed migrations">
-                      {row.failed_count} failed
-                    </span>
-                  {/if}
-                </span>
-              </button>
-              {#if row.description}
-                <p class="ser-page__row-desc">{row.description}</p>
-              {/if}
-            </li>
-          {/each}
-        </ul>
       {:else}
-        <ul class="ser-page__tree">
-          {#each treeRoots as node (node.series.id)}
-            {@render TreeBranch(node, 0)}
-          {/each}
-        </ul>
+        <SeriesTreeCanvas
+          items={canvasItems}
+          {activeSeriesId}
+          selectedSeriesId={seriesState.snapshot.selectedSeriesId}
+          onSelect={(id) => seriesState.selectSeries(id)}
+        />
       {/if}
     </section>
 
@@ -673,45 +519,6 @@
   {/key}
 {/if}
 
-{#snippet TreeBranch(node: TreeNode, depth: number)}
-  {@const isSelected = seriesState.snapshot.selectedSeriesId === node.series.id}
-  {@const isActive = node.series.id === activeSeriesId}
-  {@const readOnly = !isSelectableWrite(node.series)}
-  <li
-    class="ser-page__tree-node"
-    class:ser-page__tree-node--selected={isSelected}
-    class:ser-page__tree-node--readonly={readOnly}
-    style="--depth: {depth}"
-  >
-    <button
-      type="button"
-      class="ser-page__tree-btn"
-      onclick={() => seriesState.selectSeries(node.series.id)}
-    >
-      <span class="ser-page__tree-glyph" aria-hidden="true">{depth === 0 ? "◆" : "├─"}</span>
-      <span class="ser-page__row-name">{node.series.name}</span>
-      {#if isActive}
-        <span class="ser-page__pill ser-page__pill--active">Active</span>
-      {/if}
-      <span class="ser-page__pill" data-status={node.series.status}>
-        {statusLabel(node.series.status)}
-      </span>
-      <span class="ser-page__row-counts">
-        <span>{node.series.pending_count} pending</span>
-        <span class="ser-page__row-count-sep">·</span>
-        <span>{node.series.applied_count} applied</span>
-      </span>
-    </button>
-    {#if node.children.length > 0}
-      <ul class="ser-page__tree-children">
-        {#each node.children as child (child.series.id)}
-          {@render TreeBranch(child, depth + 1)}
-        {/each}
-      </ul>
-    {/if}
-  </li>
-{/snippet}
-
 <style>
   .ser-page {
     display: grid;
@@ -772,30 +579,6 @@
     margin-right: 0.25rem;
   }
 
-  .ser-page__view-toggle {
-    display: inline-flex;
-    padding: 2px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
-
-  .ser-page__view-btn {
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    padding: 4px 10px;
-    font-size: 0.75rem;
-    cursor: pointer;
-    border-radius: 6px;
-  }
-
-  .ser-page__view-btn--active {
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
-  }
-
   .ser-page__banner {
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-md, 8px);
@@ -832,18 +615,19 @@
     }
   }
 
-  .ser-page__list {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 12px);
-    padding: 0.5rem;
+  .ser-page__canvas {
     min-width: 0;
+    display: grid;
   }
 
   .ser-page__skeleton {
     display: grid;
     gap: 0.375rem;
-    padding: 0.25rem;
+    padding: 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+    min-height: 300px;
   }
 
   .ser-page__skeleton-row {
@@ -868,90 +652,6 @@
     }
   }
 
-  .ser-page__empty {
-    padding: 2rem;
-    text-align: center;
-    color: var(--text-secondary);
-  }
-
-  .ser-page__empty h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1rem;
-    color: var(--text-primary);
-  }
-
-  .ser-page__rows {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 0.25rem;
-  }
-
-  .ser-page__row {
-    display: grid;
-    gap: 0.25rem;
-    padding: 0.375rem 0.5rem;
-    border-radius: 6px;
-    border: 1px solid transparent;
-  }
-
-  .ser-page__row:hover,
-  .ser-page__row--selected {
-    background: var(--surface-subtle);
-    border-color: var(--border);
-  }
-
-  .ser-page__row--readonly .ser-page__row-name {
-    color: var(--text-muted);
-  }
-
-  .ser-page__row-open {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: none;
-    border: none;
-    text-align: left;
-    padding: 0.25rem;
-    cursor: pointer;
-    color: inherit;
-    font: inherit;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .ser-page__row-name {
-    font-weight: 600;
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .ser-page__row-counts {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ser-page__row-count-sep {
-    opacity: 0.5;
-  }
-
-  .ser-page__row-count-failed {
-    color: var(--error);
-  }
-
-  .ser-page__row-desc {
-    margin: 0 0.25rem;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-
   .ser-page__pill {
     display: inline-flex;
     padding: 2px 8px;
@@ -970,65 +670,9 @@
     background: color-mix(in oklab, var(--success) 8%, var(--surface));
   }
 
-  .ser-page__pill--hold {
-    color: var(--warning);
-    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-  }
-
   .ser-page__pill[data-status="archived"],
   .ser-page__pill[data-status="merged"],
   .ser-page__pill[data-status="abandoned"] {
-    color: var(--text-muted);
-  }
-
-  .ser-page__tree {
-    list-style: none;
-    padding: 0.25rem;
-    margin: 0;
-  }
-
-  .ser-page__tree-node {
-    padding-left: calc(var(--depth, 0) * 0.75rem);
-  }
-
-  .ser-page__tree-children {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    border-left: 1px dashed var(--border);
-    margin-left: 0.35rem;
-  }
-
-  .ser-page__tree-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: none;
-    border: 1px solid transparent;
-    text-align: left;
-    padding: 0.25rem 0.5rem;
-    width: 100%;
-    cursor: pointer;
-    color: inherit;
-    font: inherit;
-    border-radius: 6px;
-  }
-
-  .ser-page__tree-btn:hover,
-  .ser-page__tree-node--selected > .ser-page__tree-btn {
-    background: var(--surface-subtle);
-    border-color: var(--border);
-  }
-
-  .ser-page__tree-glyph {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    min-width: 1.25rem;
-    text-align: center;
-  }
-
-  .ser-page__tree-node--readonly .ser-page__row-name {
     color: var(--text-muted);
   }
 
