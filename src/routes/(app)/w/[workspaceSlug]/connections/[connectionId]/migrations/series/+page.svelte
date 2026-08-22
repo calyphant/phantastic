@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import type {
     ConnectionResponse,
@@ -13,6 +14,7 @@
     createMigrationSeriesState,
     createSeriesFetchersFromApi,
   } from "$lib/stores/migrations/series-state.svelte";
+  import { createSeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
   import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
   import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
   import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
@@ -44,9 +46,46 @@
     eventDispatcher: dispatcher,
   });
 
+  // Canvas-only view state (viewport, filters, hover) — kept out of
+  // seriesState because it's per-viewer ephemera the tree state doesn't
+  // need to know about. Persisted per-connection in sessionStorage so
+  // pan/zoom/filter survive route re-mounts within a tab.
+  const canvasState = createSeriesTreeCanvasState({ connectionId: initialConnId });
+
   onDestroy(() => {
+    canvasState.dispose();
     seriesState.dispose();
     dispatcher.dispose();
+  });
+
+  // ── ?series= deep link ────────────────────────────────────────────────
+  // URL is the source of truth: an inbound `?series=<id>` selects that
+  // series; when the user selects another node via the canvas we push the
+  // new value with replaceState (no history entry per pan through the tree).
+  $effect(() => {
+    const wanted = $page.url.searchParams.get("series");
+    untrack(() => {
+      const current = seriesState.snapshot.selectedSeriesId;
+      if (wanted && wanted !== current) {
+        seriesState.selectSeries(wanted);
+      } else if (!wanted && current) {
+        seriesState.selectSeries(null);
+      }
+    });
+  });
+
+  $effect(() => {
+    const selected = seriesState.snapshot.selectedSeriesId;
+    const currentParam = $page.url.searchParams.get("series");
+    if (selected === currentParam) return;
+    untrack(() => {
+      const url = new URL($page.url);
+      if (selected) url.searchParams.set("series", selected);
+      else url.searchParams.delete("series");
+      // `replaceState: true` so back-button walks pages, not selections;
+      // `noScroll` so opening the detail aside doesn't jump to the top.
+      void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+    });
   });
 
   // Tree endpoint is the source of truth for what the canvas draws; the list
@@ -237,6 +276,7 @@
           items={canvasItems}
           {activeSeriesId}
           selectedSeriesId={seriesState.snapshot.selectedSeriesId}
+          {canvasState}
           onSelect={(id) => seriesState.selectSeries(id)}
         />
       {/if}
