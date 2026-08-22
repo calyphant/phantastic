@@ -33,6 +33,7 @@ import type {
   MigrationExplainConflictsRequest,
   MigrationExplainConflictsResponse,
   MigrationFailureType,
+  MigrationNotFoundDomain,
   MigrationForceAuditResponse,
   MigrationGovernancePolicyGetResponse,
   MigrationGovernancePolicyRequest,
@@ -304,11 +305,15 @@ export class MigrationsApi {
     return this.getPostPath<MigrationSuggestRenameResolutionResponse>(`${connectionId}/${migrationId}/suggest-rename-resolution`, token);
   }
 
-  classifyFailure(failure: ApiFailure): MigrationFailureType {
+  classifyFailure(failure: ApiFailure, expectedNotFound?: MigrationNotFoundDomain): MigrationFailureType {
     const code = domainCode(failure)?.toLowerCase();
     if (failure.meta.status === 422) return "validation";
     if (code && MIGRATION_ERROR_CODES.has(code as MigrationFailureType)) return code as MigrationFailureType;
-    if (failure.meta.status === 404) return code === "connection_not_found" ? "connection_not_found" : "not_found";
+    if (failure.meta.status === 404) {
+      if (code === "connection_not_found") return "connection_not_found";
+      if (expectedNotFound) return `${expectedNotFound}_not_found` as MigrationFailureType;
+      return "not_found";
+    }
     return "unknown";
   }
 

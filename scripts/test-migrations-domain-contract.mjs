@@ -145,17 +145,22 @@ for (const name of otherSeriesMethods) {
 }
 
 // 8. classifyFailure is correctly typed, checks validation (422) first,
-// consults MIGRATION_ERROR_CODES before falling back, and disambiguates a
-// generic 404 into connection_not_found vs not_found using the domain code.
+// consults MIGRATION_ERROR_CODES before falling back, disambiguates a
+// generic 404 into connection_not_found vs a per-route hint vs bare
+// not_found, and honors an optional per-route MigrationNotFoundDomain hint
+// so a bare 404 (no domain code in the body) still maps to the correct
+// *_not_found instead of collapsing to the generic bucket.
 const classifier = matchMethodBlock(migrationsApi, /\n {2}classifyFailure\(/);
-assert.match(classifier, /classifyFailure\(failure: ApiFailure\): MigrationFailureType/, "classifyFailure is typed to return MigrationFailureType");
+assert.match(classifier, /classifyFailure\(failure: ApiFailure, expectedNotFound\?: MigrationNotFoundDomain\): MigrationFailureType/, "classifyFailure is typed to return MigrationFailureType and accept an optional MigrationNotFoundDomain hint");
 const status422Index = classifier.search(/failure\.meta\.status === 422/);
 const codeSetIndex = classifier.search(/MIGRATION_ERROR_CODES\.has/);
 const status404Index = classifier.search(/failure\.meta\.status === 404/);
 assert.ok(status422Index !== -1 && codeSetIndex !== -1 && status404Index !== -1, "classifyFailure has all three branch checks");
 assert.ok(status422Index < codeSetIndex && codeSetIndex < status404Index, "classifyFailure checks 422 validation, then the domain code set, then the generic 404 fallback, in that order");
 assert.match(classifier, /return "validation";/, "classifyFailure returns \"validation\" for 422");
-assert.match(classifier, /code === "connection_not_found" \? "connection_not_found" : "not_found"/, "classifyFailure disambiguates 404s via the domain code");
+assert.match(classifier, /if \(code === "connection_not_found"\) return "connection_not_found";/, "classifyFailure returns connection_not_found first inside the 404 branch");
+assert.match(classifier, /if \(expectedNotFound\) return `\$\{expectedNotFound\}_not_found`/, "classifyFailure falls back to the caller's per-route hint when the 404 body has no domain code");
+assert.match(classifier, /return "not_found";/, "classifyFailure falls back to the generic not_found bucket when no hint is provided");
 assert.match(classifier, /return "unknown";\s*\n\s*\}$/, "classifyFailure ends with an explicit unknown fallback");
 
 // 9. Every string literal MIGRATION_ERROR_CODES can contain is actually

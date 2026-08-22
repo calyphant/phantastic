@@ -178,17 +178,37 @@ lines 78-84), everything but `connection_not_found` collapses to `not_found`
 and the UI loses the ability to distinguish "migration not found" from
 "apply window not found" etc.
 
-**Fix.** Low priority — only relevant if we see 404s without codes in
-production.
+**Fix.** Optional 2nd argument on `classifyFailure`, non-breaking.
 
-1. If we choose to fix: add a per-route hint to `classifyFailure` so the
-   caller can pass the "expected 404 domain" (`migration | approval_request
-   | apply_window | force_audit | migration_event | notification |
-   promotion_environment | promotion_bundle`). Fall back to `"not_found"`
-   only when the caller didn't hint.
-2. Alternative (preferred): leave as-is until we see a real bare-404 case;
-   file a small tracking note in `plan/migrations/todo.md` § Verification.
-   Skipping is a valid outcome for this cleanup.
+1. Add `MigrationNotFoundDomain` type in `src/lib/api/types.ts` as a string
+   union of `"migration" | "approval_request" | "apply_window" |
+   "force_audit" | "migration_event" | "notification" |
+   "promotion_environment" | "promotion_bundle"`. Comment it so future
+   readers know the values map 1:1 to the `*_not_found`
+   `MigrationFailureType` codes.
+2. Change `classifyFailure(failure: ApiFailure)` to
+   `classifyFailure(failure: ApiFailure, expectedNotFound?:
+   MigrationNotFoundDomain)`. Inside the 404 branch: return
+   `connection_not_found` first (unchanged); if a hint is passed, return
+   `` `${expectedNotFound}_not_found` `` (cast to `MigrationFailureType`);
+   else fall back to `"not_found"`. The explicit-code branch above already
+   handles domain-specific codes when present, and continues to take
+   precedence over the hint.
+3. Update `scripts/test-migrations-domain-contract.mjs` — the current
+   assertion pins the old ternary. Split it into three assertions: the
+   `connection_not_found` branch, the hint branch, and the bare
+   `not_found` fallback.
+4. Add `src/lib/api/engine/migrations.test.ts` with cases: 422 →
+   validation; 404 with explicit code (both `connection_not_found` and a
+   domain-specific `*_NOT_FOUND` in `detail.code`) beats the hint; every
+   `MigrationNotFoundDomain` value maps a bare 404 to its `*_not_found`;
+   bare 404 with no hint → `not_found`; 500/200 → `unknown`. Mock
+   `$env/dynamic/public` at the top of the file — `ApiClient` reads it and
+   the SvelteKit env pipeline isn't loaded under vitest.
+5. Existing callers (~90 across stores, pages, components) keep working
+   unchanged — the hint is opt-in. Adopt it incrementally where the
+   store/page knows exactly which route it just hit and would otherwise
+   surface a generic "not found" for a bare 404.
 
 ## Cleanup 7 — `dispatchNotifications` must be workspace-admin-gated in the UI
 

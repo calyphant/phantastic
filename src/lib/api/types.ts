@@ -1610,6 +1610,22 @@ export type MigrationFailureType =
   | "series_limit_reached"
   | "unknown";
 
+// Optional hint for MigrationsApi.classifyFailure: when a 404 arrives without
+// a domain code in `detail.code` (doc allows the bare `{"detail": "..."}`
+// envelope, § Domain-Wide Error Envelope), the classifier collapses to
+// `"not_found"`. A caller that knows the route it hit passes one of these
+// values so the classifier can return the specific `*_not_found` failure
+// type instead. Never overrides an explicit `detail.code`.
+export type MigrationNotFoundDomain =
+  | "migration"
+  | "approval_request"
+  | "apply_window"
+  | "force_audit"
+  | "migration_event"
+  | "notification"
+  | "promotion_environment"
+  | "promotion_bundle";
+
 // ─── AI ─────────────────────────────────────────────────────────────────
 
 export interface AiStatusResponse {
