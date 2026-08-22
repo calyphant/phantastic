@@ -33,6 +33,7 @@ import type {
   MigrationExplainConflictsRequest,
   MigrationExplainConflictsResponse,
   MigrationFailureType,
+  MigrationNotFoundDomain,
   MigrationForceAuditResponse,
   MigrationGovernancePolicyGetResponse,
   MigrationGovernancePolicyRequest,
@@ -66,7 +67,6 @@ import type {
   MigrationSeriesSimulationResponse,
   MigrationSplitRequest,
   MigrationSplitResponse,
-  MigrationSuggestRenameResolutionRequest,
   MigrationSuggestRenameResolutionResponse,
   ResolveMigrationRequest,
   ResolveMigrationResponse,
@@ -242,7 +242,7 @@ export class MigrationsApi {
     return this.postObject<MigrationPromotionRunResponse>(`promotion-runs/${promotionRunId}/apply`, body, token);
   }
   cancelPromotionRun(promotionRunId: string, token?: string | null) {
-    return this.postObject<MigrationPromotionRunResponse>(`promotion-runs/${promotionRunId}/cancel`, {}, token);
+    return this.getPostPath<MigrationPromotionRunResponse>(`promotion-runs/${promotionRunId}/cancel`, token);
   }
   getPromotionBundle(promotionRunId: string, token?: string | null) {
     return this.getObject<MigrationPromotionBundleResponse>(`promotion-runs/${promotionRunId}/bundle`, token);
@@ -301,15 +301,19 @@ export class MigrationsApi {
   split(connectionId: string, migrationId: string, body: MigrationSplitRequest, token?: string | null) {
     return this.postObject<MigrationSplitResponse>(`${connectionId}/${migrationId}/split`, body, token);
   }
-  suggestRenameResolution(connectionId: string, migrationId: string, body: MigrationSuggestRenameResolutionRequest = {}, token?: string | null) {
-    return this.postObject<MigrationSuggestRenameResolutionResponse>(`${connectionId}/${migrationId}/suggest-rename-resolution`, body, token);
+  suggestRenameResolution(connectionId: string, migrationId: string, token?: string | null) {
+    return this.getPostPath<MigrationSuggestRenameResolutionResponse>(`${connectionId}/${migrationId}/suggest-rename-resolution`, token);
   }
 
-  classifyFailure(failure: ApiFailure): MigrationFailureType {
+  classifyFailure(failure: ApiFailure, expectedNotFound?: MigrationNotFoundDomain): MigrationFailureType {
     const code = domainCode(failure)?.toLowerCase();
     if (failure.meta.status === 422) return "validation";
     if (code && MIGRATION_ERROR_CODES.has(code as MigrationFailureType)) return code as MigrationFailureType;
-    if (failure.meta.status === 404) return code === "connection_not_found" ? "connection_not_found" : "not_found";
+    if (failure.meta.status === 404) {
+      if (code === "connection_not_found") return "connection_not_found";
+      if (expectedNotFound) return `${expectedNotFound}_not_found` as MigrationFailureType;
+      return "not_found";
+    }
     return "unknown";
   }
 

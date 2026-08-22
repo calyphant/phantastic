@@ -908,14 +908,10 @@ export interface ResolveMigrationRequest {
   strategy: MigrationConflictStrategy;
   target_migration_id?: string | null;
   comment?: string | null;
-  split_groups?: number[][] | null;
+  split_groups?: MigrationSplitGroup[] | null;
   rename_suggestion_index?: number;
 }
-export interface SplitMigrationResponse {
-  contract: "migration_split.v1";
-  migrations: MigrationResponse[];
-}
-export type ResolveMigrationResponse = MigrationResponse | SplitMigrationResponse;
+export type ResolveMigrationResponse = MigrationResponse | MigrationSplitDetail;
 export type ApplyAllMigrationsRequest = ApplyMigrationRequest;
 export interface ExportMigrationResponse {
   filename: string;
@@ -1458,13 +1454,15 @@ export interface MigrationSimulationRequest {
 export interface MigrationExplainConflictsRequest {
   use_thinking_model?: boolean;
 }
+export interface MigrationSplitGroup {
+  label: string;
+  statement_indexes: number[];
+}
 export interface MigrationSplitRequest {
-  groups: Array<{ label: string; statement_indexes: number[] }>;
+  groups: MigrationSplitGroup[];
   idempotency_key?: string;
   comment?: string;
 }
-export type MigrationSuggestRenameResolutionRequest = Record<string, never>;
-
 export type MigrationSeriesSimulationResponse = MigrationSeriesSimulationDetail;
 export type MigrationDiagnosticsResponse = MigrationDiagnosticsDetail;
 export type MigrationConflictDiffResponse = MigrationConflictDiffDetail;
@@ -1611,6 +1609,22 @@ export type MigrationFailureType =
   // 409 on POST /{connection_id}/series — MAX_SERIES_PER_CONNECTION reached (added 2026-07-17).
   | "series_limit_reached"
   | "unknown";
+
+// Optional hint for MigrationsApi.classifyFailure: when a 404 arrives without
+// a domain code in `detail.code` (doc allows the bare `{"detail": "..."}`
+// envelope, § Domain-Wide Error Envelope), the classifier collapses to
+// `"not_found"`. A caller that knows the route it hit passes one of these
+// values so the classifier can return the specific `*_not_found` failure
+// type instead. Never overrides an explicit `detail.code`.
+export type MigrationNotFoundDomain =
+  | "migration"
+  | "approval_request"
+  | "apply_window"
+  | "force_audit"
+  | "migration_event"
+  | "notification"
+  | "promotion_environment"
+  | "promotion_bundle";
 
 // ─── AI ─────────────────────────────────────────────────────────────────
 

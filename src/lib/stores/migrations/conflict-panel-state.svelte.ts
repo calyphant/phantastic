@@ -6,12 +6,12 @@ import type {
   MigrationConflictStrategy,
   MigrationExplainConflictsResponse,
   MigrationResponse,
+  MigrationSplitDetail,
   MigrationSplitRequest,
   MigrationSplitResponse,
   MigrationSuggestRenameResolutionResponse,
   ResolveMigrationRequest,
   ResolveMigrationResponse,
-  SplitMigrationResponse,
 } from "$lib/api/types";
 import type { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
 import { createMigrationIdempotentSubmitGuard } from "./idempotency.svelte";
@@ -699,8 +699,8 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
   };
 }
 
-function isSplitResponse(r: ResolveMigrationResponse): r is SplitMigrationResponse {
-  return "contract" in r && (r as SplitMigrationResponse).contract === "migration_split.v1";
+function isSplitResponse(r: ResolveMigrationResponse): r is MigrationSplitDetail {
+  return "contract" in r && (r as MigrationSplitDetail).contract === "migration_split.v1";
 }
 
 function extractErrorMessage(failure: ApiFailure): string {

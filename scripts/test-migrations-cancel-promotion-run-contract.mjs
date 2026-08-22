@@ -14,12 +14,11 @@ assert.equal(occurrences.length, 1, "MigrationsApi#cancelPromotionRun is defined
 
 const method = matchMethodBlock(migrationsApi, /\n {2}cancelPromotionRun\(/);
 
-assert.match(method, /this\.postObject</, "cancelPromotionRun routes through the private postObject helper");
+assert.match(method, /this\.getPostPath</, "cancelPromotionRun routes through the private getPostPath helper (bodyless POST — the documented route takes no request body)");
 assert.ok(method.includes("`promotion-runs/${promotionRunId}/cancel`"), "cancelPromotionRun builds its path exactly as `promotion-runs/${promotionRunId}/cancel`");
-// cancelPromotionRun issues POST because it routes through the postObject helper, which is pinned to POST by the domain-level contract test.
-assert.doesNotMatch(method, /\[\d+\]\s*\)\s*;\s*\n\s*\}/, "cancelPromotionRun calls postObject without a trailing status-override argument, so it defaults to [200]");
-assert.match(method, /,\s*\{\}\s*,/, "cancelPromotionRun sends an empty body object (the documented route takes no request body)");
-assert.match(method, /,\s*token\)|,\s*token,/, "cancelPromotionRun passes its token argument through to postObject");
+// cancelPromotionRun issues POST because it routes through the getPostPath helper, which is pinned to POST by the domain-level contract test.
+assert.doesNotMatch(method, /\bbody\b/, "cancelPromotionRun sends no request body");
+assert.match(method, /,\s*token\)|,\s*token,/, "cancelPromotionRun passes its token argument through to getPostPath");
 
 assert.ok(packageJson.scripts["test:migrations-cancel-promotion-run"], "package.json registers test:migrations-cancel-promotion-run");
 assert.ok(
