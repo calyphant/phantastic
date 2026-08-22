@@ -13,10 +13,6 @@ const checks = [
     file: "src/routes/(app)/w/[workspaceSlug]/settings/+page.server.ts",
     required: ['redirect(308, `/w/${params.workspaceSlug}/settings/general${url.search}`)'],
   },
-  {
-    file: "src/routes/billing/+page.server.ts",
-    required: ['redirect(308, `/workspaces${url.search}`)'],
-  },
 ];
 
 const failures = [];

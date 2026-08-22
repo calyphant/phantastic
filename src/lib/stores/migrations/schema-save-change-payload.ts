@@ -82,7 +82,7 @@ export function joinPreviewSql(sql: readonly string[]): string {
  * type so neither side has to know about the other.
  */
 export function mapAffectedObjects(
-  objects: readonly SchemaAffectedObject[],
+  objects: readonly SchemaAffectedObject[]
 ): MigrationAffectedObject[] {
   return objects.map((o) => ({
     kind: o.type,
@@ -99,7 +99,7 @@ export function mapAffectedObjects(
  */
 export function buildSchemaSaveChangePayload(
   preview: SchemaSqlPreviewResponse,
-  context: SchemaSaveChangeContext,
+  context: SchemaSaveChangeContext
 ): MigrationSaveChangePayload {
   return {
     source: context.source,

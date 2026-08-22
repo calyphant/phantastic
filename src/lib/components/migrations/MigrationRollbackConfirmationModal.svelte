@@ -145,8 +145,8 @@
         <section class="rollback-modal__notice rollback-modal__notice--success" role="status">
           <h3>Rollback complete</h3>
           <p>
-            <code>{state.snapshot.phase.migration.label}</code> has been rolled back. Timeline and
-            schema state have been refreshed.
+            <code>{state.snapshot.phase.migration.label}</code> has been rolled back. Timeline and schema
+            state have been refreshed.
           </p>
         </section>
       {:else if state.snapshot.phase.kind === "error"}

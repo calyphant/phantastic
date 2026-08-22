@@ -126,7 +126,12 @@
         disabled={state.snapshot.phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -141,8 +146,8 @@
         <section class="req-modal__notice req-modal__notice--info" role="status">
           <h3>Approval not required</h3>
           <p>
-            Workspace policy does not require approval for this migration. You can apply it
-            directly from the timeline.
+            Workspace policy does not require approval for this migration. You can apply it directly
+            from the timeline.
           </p>
         </section>
       {:else if state.snapshot.phase.kind === "error"}
@@ -163,8 +168,8 @@
             <h3>No eligible reviewers</h3>
             <p>{state.snapshot.eligibilityBlocker}</p>
             <p class="req-modal__aside">
-              Ask a workspace admin to add an eligible reviewer, or update the governance
-              policy for this connection.
+              Ask a workspace admin to add an eligible reviewer, or update the governance policy for
+              this connection.
             </p>
           </section>
         {/if}
@@ -271,8 +276,14 @@
   }
 
   @keyframes req-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .req-modal__header {
@@ -460,7 +471,9 @@
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .req-modal__notice--success h3 { color: var(--success); }
+  .req-modal__notice--success h3 {
+    color: var(--success);
+  }
 
   .req-modal__notice--info {
     background: color-mix(in oklab, var(--info, var(--brand)) 6%, var(--surface));
@@ -471,13 +484,17 @@
     background: color-mix(in oklab, var(--warning) 8%, var(--surface));
     border-color: color-mix(in oklab, var(--warning) 45%, transparent);
   }
-  .req-modal__notice--warning h3 { color: var(--warning); }
+  .req-modal__notice--warning h3 {
+    color: var(--warning);
+  }
 
   .req-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .req-modal__notice--error h3 { color: var(--error); }
+  .req-modal__notice--error h3 {
+    color: var(--error);
+  }
 
   .req-modal__footer {
     padding: 0.75rem 1.125rem;

@@ -12,10 +12,7 @@ import type {
   MigrationPromotionRunRequest,
   MigrationPromotionRunResponse,
 } from "$lib/api/types";
-import {
-  createMigrationPromotionState,
-  type PromotionFetchers,
-} from "./promotion-state.svelte";
+import { createMigrationPromotionState, type PromotionFetchers } from "./promotion-state.svelte";
 import type {
   MigrationEventRefreshDispatcher,
   MigrationRefreshEvent,
@@ -185,14 +182,12 @@ function createStubs(): { stubs: Stubs; fetchers: PromotionFetchers } {
         return r;
       });
     },
-    runDriftCheck: (promotionRunId, body) =>
-      stubs.runDriftCheck.fetch({ promotionRunId, body }),
+    runDriftCheck: (promotionRunId, body) => stubs.runDriftCheck.fetch({ promotionRunId, body }),
     importPromotionRun: (promotionRunId, body) =>
       stubs.importPromotionRun.fetch({ promotionRunId, body }),
     applyPromotionRun: (promotionRunId, body) =>
       stubs.applyPromotionRun.fetch({ promotionRunId, body }),
-    cancelPromotionRun: (promotionRunId) =>
-      stubs.cancelPromotionRun.fetch({ promotionRunId }),
+    cancelPromotionRun: (promotionRunId) => stubs.cancelPromotionRun.fetch({ promotionRunId }),
     getPromotionBundle: (promotionRunId, signal) => {
       void promotionRunId;
       return stubs.getPromotionBundle.fetch(signal);

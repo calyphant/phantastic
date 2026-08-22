@@ -5,9 +5,7 @@
   import type { ConnectionResponse, MigrationResponse } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
-  import {
-    createMigrationApplyStatusPoller,
-  } from "$lib/stores/migrations/apply-status-poller.svelte";
+  import { createMigrationApplyStatusPoller } from "$lib/stores/migrations/apply-status-poller.svelte";
   import {
     createMigrationTimelineState,
     createTimelineFetchersFromApi,
@@ -38,9 +36,7 @@
   // Deep-link for admins on `outside_apply_window` blockers — hosted here so
   // the two apply modals reuse the same URL and don't drift (§ 4.7.8 → apply
   // blocker panel deep-link).
-  const governanceSettingsHref = $derived(
-    `/w/${slug}/connections/${connId}/settings/migrations`
-  );
+  const governanceSettingsHref = $derived(`/w/${slug}/connections/${connId}/settings/migrations`);
 
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
@@ -138,7 +134,9 @@
   });
 
   const migrations = $derived(
-    timelineState.snapshot.migrations.status === "loaded" ? timelineState.snapshot.migrations.data : []
+    timelineState.snapshot.migrations.status === "loaded"
+      ? timelineState.snapshot.migrations.data
+      : []
   );
 
   const ACTION_LABELS: Readonly<Record<TimelineRowAction, string>> = {
@@ -283,8 +281,8 @@
 
     {#if timelineState.snapshot.gates.applying}
       <div class="mig-page__banner mig-page__banner--warning" role="status">
-        Another migration is applying on this connection. Apply and rollback are paused
-        until it settles.
+        Another migration is applying on this connection. Apply and rollback are paused until it
+        settles.
       </div>
     {/if}
 
@@ -372,9 +370,7 @@
                   class:mig-page__action--error={exportStatus === "error"}
                   disabled={descriptor.disabled || exportStatus === "loading"}
                   title={descriptor.disabledReason ??
-                    (exportStatus === "error"
-                      ? "Export failed. Click to retry."
-                      : undefined)}
+                    (exportStatus === "error" ? "Export failed. Click to retry." : undefined)}
                   onclick={() => handleRowActionClick(row, descriptor.action)}
                 >
                   {#if exportStatus === "loading"}

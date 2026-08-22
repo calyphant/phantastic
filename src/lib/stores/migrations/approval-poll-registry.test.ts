@@ -185,9 +185,11 @@ describe("createApprovalPollRegistry", () => {
 
   it("stops polling on final state: rejected", async () => {
     const { scheduler } = createFakeScheduler();
-    const fetchFn = vi.fn().mockResolvedValue(
-      makeApprovalStatus({ status: "rejected", rejection_reason: "looks wrong" })
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(
+        makeApprovalStatus({ status: "rejected", rejection_reason: "looks wrong" })
+      );
     const onUpdate = vi.fn();
 
     const registry = createApprovalPollRegistry({
@@ -246,9 +248,9 @@ describe("createApprovalPollRegistry", () => {
 
   it("stops polling on final state: not_required", async () => {
     const { scheduler } = createFakeScheduler();
-    const fetchFn = vi.fn().mockResolvedValue(
-      makeApprovalStatus({ status: "not_required", approval_required: false })
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(makeApprovalStatus({ status: "not_required", approval_required: false }));
 
     const registry = createApprovalPollRegistry({
       connectionId: "conn-1",
@@ -318,13 +320,13 @@ describe("createApprovalPollRegistry", () => {
 
   it("stop cancels the pending timer and aborts the in-flight request", async () => {
     const { scheduler, advance, pending } = createFakeScheduler();
-    let capturedSignal: AbortSignal | null = null;
-    const fetchFn = vi.fn().mockImplementation(
-      async (_cid: string, _mid: string, signal: AbortSignal) => {
+    let capturedSignal = null as AbortSignal | null;
+    const fetchFn = vi
+      .fn()
+      .mockImplementation(async (_cid: string, _mid: string, signal: AbortSignal) => {
         capturedSignal = signal;
         return new Promise<MigrationApprovalStatusResponse>(() => {});
-      }
-    );
+      });
 
     const registry = createApprovalPollRegistry({
       connectionId: "conn-1",
@@ -353,7 +355,10 @@ describe("createApprovalPollRegistry", () => {
     const { scheduler } = createFakeScheduler();
     let resolveFirst!: (value: MigrationApprovalStatusResponse) => void;
     const fetchFn = vi.fn().mockImplementationOnce(
-      () => new Promise<MigrationApprovalStatusResponse>((r) => { resolveFirst = r; })
+      () =>
+        new Promise<MigrationApprovalStatusResponse>((r) => {
+          resolveFirst = r;
+        })
     );
     const onUpdate = vi.fn();
 

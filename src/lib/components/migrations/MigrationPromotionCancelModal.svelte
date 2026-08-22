@@ -1,9 +1,5 @@
 <script lang="ts">
-  import type {
-    ApiFailure,
-    ApiResult,
-    MigrationPromotionRunResponse,
-  } from "$lib/api/types";
+  import type { ApiFailure, ApiResult, MigrationPromotionRunResponse } from "$lib/api/types";
   import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
 
   interface Props {
@@ -47,7 +43,7 @@
     const message =
       typeof result.error.detail === "string"
         ? result.error.detail
-        : (result.error.detail as { message?: string })?.message ?? result.error.error;
+        : ((result.error.detail as { message?: string })?.message ?? result.error.error);
     phase = { kind: "error", failureType, message };
   }
 </script>
@@ -71,8 +67,8 @@
     <header class="cancel-modal__header">
       <h2 id="prom-cancel-title" class="cancel-modal__title">Cancel promotion run?</h2>
       <p class="cancel-modal__subtitle">
-        Current status: <code>{run.status}</code>. Cancellation is blocked for runs that
-        already applied.
+        Current status: <code>{run.status}</code>. Cancellation is blocked for runs that already
+        applied.
       </p>
     </header>
 
@@ -87,8 +83,8 @@
         </p>
       {:else}
         <p>
-          The target database was not modified by this run. Cancelling stops any pending
-          steps and marks the run as <strong>cancelled</strong>.
+          The target database was not modified by this run. Cancelling stops any pending steps and
+          marks the run as <strong>cancelled</strong>.
         </p>
       {/if}
     </div>

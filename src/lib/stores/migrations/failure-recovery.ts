@@ -108,8 +108,7 @@ export const MIGRATION_FAILURE_RECOVERY: Readonly<
     hint: "Open the cross-domain backup picker and resubmit with `backup_id`.",
   },
   projected_chain_validation_failed: {
-    surface:
-      "Apply confirmation modal; apply-all modal; series simulate/rebase/merge modals",
+    surface: "Apply confirmation modal; apply-all modal; series simulate/rebase/merge modals",
     uiElement: "Projection report",
     hint: "Show the projection report inside the conflict or series panel; force stays disabled unless the backend allows it.",
   },

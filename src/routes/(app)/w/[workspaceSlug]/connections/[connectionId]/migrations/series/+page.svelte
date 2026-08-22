@@ -109,25 +109,29 @@
   }
 
   function buildTree(rows: MigrationSeriesResponse[]): TreeNode[] {
+    // Local lookup for pure tree assembly — no reactive consumers.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const bySeries = new Map<string, MigrationSeriesResponse>();
     for (const row of rows) bySeries.set(row.id, row);
 
     // migration_id → owning series_id. Head + tail cover the common cases;
     // anything else falls into the "roots" bucket which is the desired
     // conservative behavior (show under root rather than hide it).
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const migrationOwner = new Map<string, string>();
     for (const row of rows) {
       if (row.head_migration) migrationOwner.set(row.head_migration.id, row.id);
       if (row.tail_migration) migrationOwner.set(row.tail_migration.id, row.id);
     }
 
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const nodes = new Map<string, TreeNode>();
     for (const row of rows) nodes.set(row.id, { series: row, children: [] });
 
     const roots: TreeNode[] = [];
     for (const row of rows) {
       const parentSeriesId = row.base_migration_id
-        ? migrationOwner.get(row.base_migration_id) ?? null
+        ? (migrationOwner.get(row.base_migration_id) ?? null)
         : null;
       const node = nodes.get(row.id);
       if (!node) continue;
@@ -301,8 +305,8 @@
     {#if lock.locked}
       <div class="ser-page__banner ser-page__banner--warning" role="status">
         A series operation is in progress
-        {lock.seriesId ? `on series ${lock.seriesId}` : ""}. Rebase, merge, and
-        activate are paused until it settles.
+        {lock.seriesId ? `on series ${lock.seriesId}` : ""}. Rebase, merge, and activate are paused
+        until it settles.
         {#if lock.message}<span class="ser-page__banner-detail"> — {lock.message}</span>{/if}
       </div>
     {/if}
@@ -453,7 +457,10 @@
               <button
                 type="button"
                 class="ser-page__action"
-                disabled={readOnly || isReadOnlyConnection || lock.locked || selectedDetail.is_active}
+                disabled={readOnly ||
+                  isReadOnlyConnection ||
+                  lock.locked ||
+                  selectedDetail.is_active}
                 title={selectedDetail.is_active ? "Series is already active." : undefined}
                 onclick={() => (activateModalTarget = selectedDetail)}
               >
@@ -1132,15 +1139,5 @@
   .ser-page__action:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .ser-page__detail-note {
-    margin: 0.25rem 0 0;
-    padding: 6px 8px;
-    background: var(--surface-subtle);
-    border: 1px dashed var(--border);
-    border-radius: 6px;
-    color: var(--text-muted);
-    font-size: 0.75rem;
   }
 </style>

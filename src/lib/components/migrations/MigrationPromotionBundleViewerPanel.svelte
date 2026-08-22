@@ -15,8 +15,12 @@
   let { promotionRunId, bundle, onClose }: Props = $props();
 
   const expiresAt = $derived(bundle.expires_at ? new Date(bundle.expires_at) : null);
-  const isExpired = $derived(!!(expiresAt && Number.isFinite(expiresAt.getTime()) && expiresAt.getTime() < Date.now()));
-  const signaturePresent = $derived(bundle.signature !== null && bundle.signature.trim().length > 0);
+  const isExpired = $derived(
+    !!(expiresAt && Number.isFinite(expiresAt.getTime()) && expiresAt.getTime() < Date.now())
+  );
+  const signaturePresent = $derived(
+    bundle.signature !== null && bundle.signature.trim().length > 0
+  );
 
   const redactionSummary = $derived(bundle.redaction_summary ?? {});
   const redactionEntries = $derived(Object.entries(redactionSummary));
@@ -99,8 +103,8 @@
       <h3 class="bundle-panel__title">Signed migration bundle</h3>
       {#if isExpired}
         <span class="bundle-panel__banner bundle-panel__banner--warn" role="alert">
-          This bundle expired {formatExpires(expiresAt)}. Re-create the promotion run
-          to get a fresh bundle before applying.
+          This bundle expired {formatExpires(expiresAt)}. Re-create the promotion run to get a fresh
+          bundle before applying.
         </span>
       {/if}
     </div>
@@ -151,9 +155,7 @@
             onclick={() => void handleCopy("signature")}
             aria-label="Copy signature"
           >
-            {copyStatus.target === "signature"
-              ? (copyStatus.ok ? "Copied" : "Failed")
-              : "Copy"}
+            {copyStatus.target === "signature" ? (copyStatus.ok ? "Copied" : "Failed") : "Copy"}
           </button>
         {:else}
           <span

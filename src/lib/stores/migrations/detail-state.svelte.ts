@@ -99,12 +99,9 @@ export function createDetailFetchersFromApi(api: MigrationsApi): DetailFetchers 
     get: (connectionId, migrationId) => api.get(connectionId, migrationId),
     approvalStatus: (connectionId, migrationId) => api.approvalStatus(connectionId, migrationId),
     conflictDiff: (connectionId, migrationId, schemaName) =>
-      api.conflictDiff(
-        connectionId,
-        migrationId,
-        schemaName ? { schema_name: schemaName } : {}
-      ),
-    explainConflicts: (connectionId, migrationId) => api.explainConflicts(connectionId, migrationId),
+      api.conflictDiff(connectionId, migrationId, schemaName ? { schema_name: schemaName } : {}),
+    explainConflicts: (connectionId, migrationId) =>
+      api.explainConflicts(connectionId, migrationId),
     suggestRenameResolution: (connectionId, migrationId) =>
       api.suggestRenameResolution(connectionId, migrationId),
     export: (connectionId, migrationId) => api.export(connectionId, migrationId),
@@ -270,7 +267,7 @@ export function createMigrationDetailState(
         const message =
           typeof result.error.detail === "string"
             ? result.error.detail
-            : (result.error.detail as { message?: string } | null)?.message ?? result.error.error;
+            : ((result.error.detail as { message?: string } | null)?.message ?? result.error.error);
         const custom = onFailure?.(failureType, message);
         setSlot(
           key,
@@ -442,9 +439,4 @@ export function createMigrationDetailState(
 }
 
 type SubLoadKey =
-  | "migration"
-  | "approval"
-  | "conflictDiff"
-  | "aiExplanation"
-  | "renameSuggestions"
-  | "events";
+  "migration" | "approval" | "conflictDiff" | "aiExplanation" | "renameSuggestions" | "events";

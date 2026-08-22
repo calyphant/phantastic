@@ -100,9 +100,8 @@
         const active = result.data.find((s) => s.is_active);
         if (active) seriesId = active.id;
       } else {
-        seriesError = typeof result.error.detail === "string"
-          ? result.error.detail
-          : result.error.error;
+        seriesError =
+          typeof result.error.detail === "string" ? result.error.detail : result.error.error;
         seriesList = [];
       }
     });
@@ -154,7 +153,7 @@
     const message =
       typeof result.error.detail === "string"
         ? result.error.detail
-        : (result.error.detail as { message?: string })?.message ?? result.error.error;
+        : ((result.error.detail as { message?: string })?.message ?? result.error.error);
     phase = { kind: "error", failureType, message };
   }
 
@@ -182,8 +181,8 @@
         <span class="prom-modal__eyebrow">Start promotion</span>
         <h2 id="prom-create-title" class="prom-modal__title">New promotion run</h2>
         <p class="prom-modal__subtitle">
-          Package migrations from a source series and prepare them for promotion. No SQL
-          is executed on the target until the apply step.
+          Package migrations from a source series and prepare them for promotion. No SQL is executed
+          on the target until the apply step.
         </p>
       </div>
       <button
@@ -209,8 +208,8 @@
         <section class="prom-modal__notice prom-modal__notice--success" role="status">
           <h3>Promotion run created</h3>
           <p>
-            Bundle checksum: <code>{phase.run.bundle_checksum}</code>. Continue with the
-            drift check on the promotion hub.
+            Bundle checksum: <code>{phase.run.bundle_checksum}</code>. Continue with the drift check
+            on the promotion hub.
           </p>
         </section>
       {:else}
@@ -235,8 +234,7 @@
             <select
               class="prom-modal__input"
               value={sourceConnectionId}
-              onchange={(e) =>
-                (sourceConnectionId = (e.currentTarget as HTMLSelectElement).value)}
+              onchange={(e) => (sourceConnectionId = (e.currentTarget as HTMLSelectElement).value)}
               disabled={phase.kind === "submitting"}
             >
               <option value="">Select a source…</option>
@@ -250,8 +248,7 @@
             <select
               class="prom-modal__input"
               value={targetConnectionId}
-              onchange={(e) =>
-                (targetConnectionId = (e.currentTarget as HTMLSelectElement).value)}
+              onchange={(e) => (targetConnectionId = (e.currentTarget as HTMLSelectElement).value)}
               disabled={phase.kind === "submitting" || !sourceConnectionId}
             >
               <option value="">Select a target…</option>

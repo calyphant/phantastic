@@ -139,7 +139,8 @@ describe("createSeriesOpState — series_operation_lock_contention", () => {
       op: "archive",
       connectionId: "conn-1",
       series: makeSeries({ id: "s1" }),
-      fetch: async () => domainFailure(423, "series_operation_lock_contention", "rebase in progress"),
+      fetch: async () =>
+        domainFailure(423, "series_operation_lock_contention", "rebase in progress"),
       classifyFailure: makeClassifier(),
       onOperationLock,
     });

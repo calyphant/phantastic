@@ -55,18 +55,16 @@ export interface ManualCreateSnapshot {
 export type ValidateFetcher = (
   connectionId: string,
   body: ValidateMigrationRequest,
-  signal: AbortSignal,
+  signal: AbortSignal
 ) => Promise<ApiResult<ValidateMigrationResponse>>;
 
 export type CreateFetcher = (
   connectionId: string,
   body: CreateMigrationRequest,
-  signal: AbortSignal,
+  signal: AbortSignal
 ) => Promise<ApiResult<MigrationResponse>>;
 
-export type ClassifyCreateFailure = (
-  failure: ApiFailure,
-) => MigrationRecoveryKey | "not_found";
+export type ClassifyCreateFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
 
 export interface ManualCreateFetchers {
   validate: ValidateFetcher;
@@ -102,9 +100,7 @@ export interface ManualCreateState {
   dispose(): void;
 }
 
-export function createManualCreateState(
-  options: ManualCreateStateOptions,
-): ManualCreateState {
+export function createManualCreateState(options: ManualCreateStateOptions): ManualCreateState {
   const guard = options.guard ?? createMigrationIdempotentSubmitGuard();
 
   let snapshot = $state<ManualCreateSnapshot>({
@@ -158,7 +154,7 @@ export function createManualCreateState(
       const result = await options.fetchers.validate(
         options.connectionId,
         { up_sql: snapshot.upSql },
-        ctrl.signal,
+        ctrl.signal
       );
       if (disposed || ctrl.signal.aborted) return;
       if (result.ok) {
@@ -215,11 +211,7 @@ export function createManualCreateState(
     snapshot = { ...snapshot, submission: { kind: "submitting" } };
 
     try {
-      const result = await options.fetchers.create(
-        options.connectionId,
-        body,
-        ctrl.signal,
-      );
+      const result = await options.fetchers.create(options.connectionId, body, ctrl.signal);
       if (disposed || ctrl.signal.aborted) return;
       if (result.ok) {
         guard.clear();
@@ -283,7 +275,8 @@ export function createManualCreateState(
     },
     get canSubmit() {
       if (disposed) return false;
-      if (snapshot.submission.kind === "submitting" || snapshot.submission.kind === "success") return false;
+      if (snapshot.submission.kind === "submitting" || snapshot.submission.kind === "success")
+        return false;
       if (snapshot.validation.kind !== "valid") return false;
       if (!snapshot.label.trim()) return false;
       if (!snapshot.upSql.trim()) return false;

@@ -76,7 +76,7 @@
   const mode: SeriesSelectorMode = $derived(resolveSelectorMode(allowSeriesSelection, series));
 
   const effectiveSelected = $derived(
-    mode === "read-only" ? activeSeriesId : (selectedSeriesId ?? activeSeriesId),
+    mode === "read-only" ? activeSeriesId : (selectedSeriesId ?? activeSeriesId)
   );
 
   const rows = $derived(toDisplayRows(series, activeSeriesId, effectiveSelected));
@@ -106,7 +106,10 @@
   <div class="series-selector__head">
     <span class="series-selector__label">Series</span>
     {#if mode === "read-only"}
-      <span class="series-selector__mode-tag" title="This create route does not accept a series id.">
+      <span
+        class="series-selector__mode-tag"
+        title="This create route does not accept a series id."
+      >
         Read-only · active series
       </span>
     {:else}
@@ -120,7 +123,9 @@
     <div class="series-selector__error" role="alert">
       <span>{loadError}</span>
       {#if onRetry}
-        <button type="button" class="series-selector__link" onclick={() => onRetry?.()}>Retry</button>
+        <button type="button" class="series-selector__link" onclick={() => onRetry?.()}
+          >Retry</button
+        >
       {/if}
     </div>
   {:else if isLoading && rows.length === 0}
@@ -190,8 +195,8 @@
   {#if activeSeriesStale}
     <div class="series-selector__stale" role="alert">
       <p>
-        The active series changed while this dialog was open. Close and reopen the
-        dialog to pick up the new default before saving.
+        The active series changed while this dialog was open. Close and reopen the dialog to pick up
+        the new default before saving.
       </p>
       {#if onRefreshActive}
         <button type="button" class="series-selector__link" onclick={() => onRefreshActive?.()}>

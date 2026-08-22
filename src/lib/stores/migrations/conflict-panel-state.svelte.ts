@@ -5,7 +5,6 @@ import type {
   MigrationConflictDiffResponse,
   MigrationConflictStrategy,
   MigrationExplainConflictsResponse,
-  MigrationRenameSuggestion,
   MigrationResponse,
   MigrationSplitRequest,
   MigrationSplitResponse,
@@ -177,6 +176,9 @@ const MAX_STATEMENTS_PER_GROUP = 500;
 export function extractSchemaOptions(
   objects: readonly MigrationAffectedObject[]
 ): readonly string[] {
+  // Local dedupe in a pure function — never consumed reactively, so SvelteSet
+  // would add tracking overhead for no gain.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const schemas = new Set<string>();
   for (const obj of objects) {
     if (obj.schema && obj.schema.length > 0) schemas.add(obj.schema);
@@ -198,6 +200,8 @@ export function validateSplitGroups(
   const tooFewGroups = groups.length < MIN_SPLIT_GROUPS;
   const tooManyGroups = groups.length > MAX_SPLIT_GROUPS;
 
+  // Pure-function accumulator — not observed reactively.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const assigned = new Set<number>();
   const emptyGroups: number[] = [];
   for (let i = 0; i < groups.length; i++) {
@@ -258,12 +262,9 @@ function emptySnapshot(): ConflictPanelSnapshot {
   };
 }
 
-export function createConflictPanelState(
-  options: ConflictPanelOptions
-): ConflictPanelState {
+export function createConflictPanelState(options: ConflictPanelOptions): ConflictPanelState {
   const guard = options.guard ?? createMigrationIdempotentSubmitGuard();
-  const strategies: readonly MigrationConflictStrategy[] =
-    options.resolutionOptions ?? [];
+  const strategies: readonly MigrationConflictStrategy[] = options.resolutionOptions ?? [];
   const schemaOptions = extractSchemaOptions(options.affectedObjects ?? []);
   const statementCount = options.statementCount ?? 0;
 
@@ -446,9 +447,7 @@ export function createConflictPanelState(
       );
       if (disposed || controller.signal.aborted || idAtStart !== idGeneration) return;
       if (result.ok) {
-        const migration = isSplitResponse(result.data)
-          ? result.data.migrations[0]
-          : result.data;
+        const migration = isSplitResponse(result.data) ? result.data.migrations[0] : result.data;
         guard.clear();
         snapshot = { ...snapshot, renameApply: { kind: "success", result: migration } };
         options.onRenameApplySuccess?.(migration);
@@ -517,6 +516,9 @@ export function createConflictPanelState(
     if (groupIndex < 0 || groupIndex >= groups.length) return;
 
     const target = groups[groupIndex];
+    // Transient mutable copy — the frozen ReadonlySet on the snapshot is what
+    // gets observed reactively via `toReadonlySet` below.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const targetSet = new Set(target.statementIndexes);
 
     if (targetSet.has(statementIndex)) {
@@ -528,6 +530,7 @@ export function createConflictPanelState(
       groups[groupIndex] = { ...target, statementIndexes: toReadonlySet([...targetSet]) };
       for (let i = 0; i < groups.length; i++) {
         if (i === groupIndex) continue;
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
         const otherSet = new Set(groups[i].statementIndexes);
         if (otherSet.has(statementIndex)) {
           otherSet.delete(statementIndex);
@@ -613,7 +616,8 @@ export function createConflictPanelState(
 
   async function submitResolve(): Promise<void> {
     const migrationId = snapshot.migrationId;
-    if (disposed || resolveInFlight || !migrationId || !snapshot.resolveStrategy) return;
+    const strategy = snapshot.resolveStrategy;
+    if (disposed || resolveInFlight || !migrationId || !strategy) return;
 
     resolveInFlight = true;
     resolveController?.abort();
@@ -622,9 +626,7 @@ export function createConflictPanelState(
     const idAtStart = idGeneration;
     snapshot = { ...snapshot, resolveSubmit: { kind: "submitting" } };
 
-    const body: ResolveMigrationRequest = {
-      strategy: snapshot.resolveStrategy,
-    };
+    const body: ResolveMigrationRequest = { strategy };
     if (snapshot.resolveComment.trim()) body.comment = snapshot.resolveComment.trim();
 
     try {
@@ -706,7 +708,7 @@ function extractErrorMessage(failure: ApiFailure): string {
   if (
     failure.error.detail &&
     typeof failure.error.detail === "object" &&
-    "message" in (failure.error.detail as Record<string, unknown>)
+    "message" in (failure.error.detail as unknown as Record<string, unknown>)
   ) {
     return (failure.error.detail as { message: string }).message;
   }

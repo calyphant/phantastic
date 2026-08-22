@@ -197,6 +197,11 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
     selectedSeriesId: null,
     selected: IDLE,
     compareTargetId: null,
+    // Plain Map here (and in the replacement builders below): the snapshot
+    // is reactive as a whole (`{ ...snapshot, compareCache: next }`), so the
+    // Map is treated as immutable data — SvelteMap's per-key tracking would
+    // add overhead the immutable-snapshot pattern doesn't need.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     compareCache: new Map(),
     operationLock: { locked: false, seriesId: null, observedAt: null, message: null },
     loading: false,
@@ -207,6 +212,8 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
   let listController: AbortController | null = null;
   let treeController: AbortController | null = null;
   let selectedController: AbortController | null = null;
+  // Internal controller registry — not part of the reactive snapshot.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const compareControllers = new Map<string, AbortController>();
   let disposed = false;
 
@@ -323,11 +330,7 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
     selectedController = controller;
     const genAtStart = generation;
     try {
-      const result = await options.fetchers.get(
-        snapshot.connectionId,
-        seriesId,
-        controller.signal
-      );
+      const result = await options.fetchers.get(snapshot.connectionId, seriesId, controller.signal);
       if (disposed || genAtStart !== generation) return;
       if (snapshot.selectedSeriesId !== seriesId) return;
       if (result.ok) {
@@ -419,6 +422,7 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
   }
 
   function setCompareEntry(key: string, entry: SeriesCompareCacheEntry): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Map(snapshot.compareCache);
     next.set(key, entry);
     snapshot = { ...snapshot, compareCache: next };
@@ -426,11 +430,13 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
 
   function invalidateComparesForSource(sourceSeriesId: string | null): void {
     if (sourceSeriesId === null) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
       snapshot = { ...snapshot, compareCache: new Map() };
       for (const controller of compareControllers.values()) controller.abort();
       compareControllers.clear();
       return;
     }
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Map<string, SeriesCompareCacheEntry>();
     for (const [key, entry] of snapshot.compareCache) {
       if (entry.sourceSeriesId !== sourceSeriesId) next.set(key, entry);
@@ -497,10 +503,7 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
     if (seriesId) void loadSelected(seriesId);
   }
 
-  function setCompareTarget(
-    targetSeriesId: string | null,
-    opts: { force?: boolean } = {}
-  ): void {
+  function setCompareTarget(targetSeriesId: string | null, opts: { force?: boolean } = {}): void {
     if (disposed) return;
     if (targetSeriesId === null) {
       snapshot = { ...snapshot, compareTargetId: null };
@@ -545,6 +548,7 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
     // The graph shape changed, so every cached compare against this series
     // (as source OR target) is now stale — the row moved, its head shifted,
     // or its status flipped in a way that changes the compare projection.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Map<string, SeriesCompareCacheEntry>();
     for (const [key, entry] of snapshot.compareCache) {
       if (entry.sourceSeriesId !== row.id && entry.targetSeriesId !== row.id) next.set(key, entry);

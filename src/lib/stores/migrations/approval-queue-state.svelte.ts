@@ -10,10 +10,7 @@ import type {
 } from "$lib/api/types";
 import type { MigrationsApi } from "$lib/api/engine/migrations";
 import { SvelteMap } from "svelte/reactivity";
-import type {
-  ApprovalPollRegistry,
-  ApprovalStatusFetcher,
-} from "./approval-poll-registry.svelte";
+import type { ApprovalPollRegistry, ApprovalStatusFetcher } from "./approval-poll-registry.svelte";
 import type {
   MigrationEventRefreshDispatcher,
   MigrationRefreshEvent,
@@ -108,9 +105,7 @@ export interface ApprovalQueueState {
  * Adapt a `MigrationsApi` instance to the fetcher shape the state module
  * consumes. Thin passthrough so tests bypass it entirely.
  */
-export function createApprovalQueueFetchersFromApi(
-  api: MigrationsApi
-): ApprovalQueueFetchers {
+export function createApprovalQueueFetchersFromApi(api: MigrationsApi): ApprovalQueueFetchers {
   return {
     listConnectionApprovalRequests: (connectionId, params) =>
       api.listConnectionApprovalRequests(connectionId, params),
@@ -174,9 +169,7 @@ function emptyRow(request: MigrationApprovalRequestResponse): ApprovalQueueRowSn
  * their own controller keyed by request id so a rapid expand/collapse pair
  * cancels the in-flight fetch instead of resolving into a hidden row.
  */
-export function createApprovalQueueState(
-  options: ApprovalQueueStateOptions
-): ApprovalQueueState {
+export function createApprovalQueueState(options: ApprovalQueueStateOptions): ApprovalQueueState {
   const initialFilters: ApprovalQueueFilters = { limit: 50, offset: 0, ...(options.filters ?? {}) };
 
   let snapshot = $state<ApprovalQueueSnapshot>({
@@ -374,10 +367,7 @@ export function createApprovalQueueState(
     snapshot = { ...snapshot, expandedRequestId: null };
   }
 
-  function applyStatusUpdate(
-    migrationId: string,
-    status: MigrationApprovalStatusResponse
-  ): void {
+  function applyStatusUpdate(migrationId: string, status: MigrationApprovalStatusResponse): void {
     for (const row of Object.values(snapshot.rows)) {
       if (row.migrationId === migrationId) {
         updateRow(row.requestId, (r) => ({

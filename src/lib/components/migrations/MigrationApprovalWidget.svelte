@@ -74,7 +74,7 @@
   // svelte-ignore state_referenced_locally
   const initialOnError = onError;
 
-  const state = createApprovalWidgetState({
+  const widgetState = createApprovalWidgetState({
     connectionId: initialConnectionId,
     migrationId: initialMigrationId,
     currentUserId: initialCurrentUserId,
@@ -86,10 +86,10 @@
     onError: initialOnError,
   });
 
-  state.loadStatus();
-  state.loadComments();
+  widgetState.loadStatus();
+  widgetState.loadComments();
 
-  onDestroy(() => state.dispose());
+  onDestroy(() => widgetState.dispose());
 
   let reviewComment = $state("");
   let reviewDecision = $state<"approved" | "rejected">("approved");
@@ -98,23 +98,23 @@
   let requestModalOpen = $state(false);
 
   async function handleSubmitReview() {
-    await state.submitReview(reviewDecision, reviewComment || undefined);
-    if (state.snapshot.reviewSubmit.kind === "success") {
+    await widgetState.submitReview(reviewDecision, reviewComment || undefined);
+    if (widgetState.snapshot.reviewSubmit.kind === "success") {
       reviewComment = "";
     }
   }
 
   async function handleSubmitCancel() {
-    await state.submitCancel(cancelReason);
-    if (state.snapshot.cancelSubmit.kind === "success") {
+    await widgetState.submitCancel(cancelReason);
+    if (widgetState.snapshot.cancelSubmit.kind === "success") {
       cancelReason = "";
     }
   }
 
   async function handleSubmitComment() {
     if (!newComment.trim()) return;
-    await state.submitComment(newComment);
-    if (state.snapshot.commentSubmit.kind === "success") {
+    await widgetState.submitComment(newComment);
+    if (widgetState.snapshot.commentSubmit.kind === "success") {
       newComment = "";
     }
   }
@@ -131,7 +131,7 @@
     // Refresh status so the widget rerenders from "missing" to "pending" with
     // the reviewer decisions the request created. The modal shows its own
     // success confirmation; closing is user-driven from that view.
-    state.loadStatus();
+    widgetState.loadStatus();
   }
 
   // Modal fetcher adapts the widget's fetcher signature (no signal) to the
@@ -150,21 +150,16 @@
 </script>
 
 <section class="approval-widget" aria-label="Approval">
-  {#if state.snapshot.approvalStatus.status === "loading"}
+  {#if widgetState.snapshot.approvalStatus.status === "loading"}
     <p class="approval-widget__hint">Loading approval status…</p>
-
-  {:else if state.snapshot.approvalStatus.status === "error"}
-    <p class="approval-widget__error">{state.snapshot.approvalStatus.message}</p>
-
-  {:else if state.snapshot.approvalStatus.status === "loaded"}
-    {@const data = state.snapshot.approvalStatus.data}
+  {:else if widgetState.snapshot.approvalStatus.status === "error"}
+    <p class="approval-widget__error">{widgetState.snapshot.approvalStatus.message}</p>
+  {:else if widgetState.snapshot.approvalStatus.status === "loaded"}
+    {@const data = widgetState.snapshot.approvalStatus.data}
     {@const terminal = isTerminalStatus(data.status)}
 
     <div class="approval-widget__status-bar">
-      <span
-        class="approval-widget__badge approval-widget__badge--{data.status}"
-        role="status"
-      >
+      <span class="approval-widget__badge approval-widget__badge--{data.status}" role="status">
         {statusLabel(data.status)}
       </span>
       {#if data.approval_required}
@@ -176,7 +171,8 @@
 
     {#if data.rejection_reason}
       <p class="approval-widget__rejection">
-        <strong>Rejection reason:</strong> {data.rejection_reason}
+        <strong>Rejection reason:</strong>
+        {data.rejection_reason}
       </p>
     {/if}
 
@@ -190,7 +186,9 @@
       <ul class="approval-widget__reviewer-list" aria-label="Reviewer decisions">
         {#each data.reviewers as reviewer (reviewer.id)}
           <li class="approval-widget__reviewer-decision">
-            <span class="approval-widget__reviewer-badge approval-widget__reviewer-badge--{reviewer.decision}">
+            <span
+              class="approval-widget__reviewer-badge approval-widget__reviewer-badge--{reviewer.decision}"
+            >
               {reviewer.decision === "approved" ? "Approved" : "Rejected"}
             </span>
             <span class="approval-widget__reviewer-id">{reviewer.reviewer_id}</span>
@@ -203,13 +201,13 @@
     {/if}
 
     <!-- Blockers -->
-    {#if state.blockers.selfApproval}
+    {#if widgetState.blockers.selfApproval}
       <p class="approval-widget__blocker" role="alert">
         Self-approval is not allowed. Another reviewer must approve this migration.
       </p>
     {/if}
 
-    {#if state.blockers.duplicateReview}
+    {#if widgetState.blockers.duplicateReview}
       <p class="approval-widget__blocker" role="alert">
         You have already submitted a review for this request.
       </p>
@@ -220,9 +218,9 @@
       <div class="approval-widget__section">
         <h4 class="approval-widget__heading">Request Approval</h4>
 
-        {#if state.blockers.emptyEligibleList}
+        {#if widgetState.blockers.emptyEligibleList}
           <p class="approval-widget__blocker" role="alert">
-            {state.snapshot.eligibilityBlocker}
+            {widgetState.snapshot.eligibilityBlocker}
           </p>
         {:else if !classifyFailure}
           <p class="approval-widget__hint">
@@ -241,7 +239,7 @@
     {/if}
 
     <!-- Review controls — only for "pending" when user can review -->
-    {#if data.status === "pending" && !state.blockers.selfApproval && !state.blockers.duplicateReview}
+    {#if data.status === "pending" && !widgetState.blockers.selfApproval && !widgetState.blockers.duplicateReview}
       <div class="approval-widget__section">
         <h4 class="approval-widget__heading">Submit Review</h4>
 
@@ -261,27 +259,29 @@
           <textarea
             class="approval-widget__textarea"
             bind:value={reviewComment}
-            placeholder={reviewDecision === "rejected" ? "Reason for rejection…" : "Optional comment…"}
-            rows="2"
-          ></textarea>
+            placeholder={reviewDecision === "rejected"
+              ? "Reason for rejection…"
+              : "Optional comment…"}
+            rows="2"></textarea>
         </label>
 
         <button
           type="button"
           class="approval-widget__btn approval-widget__btn--primary"
-          disabled={state.snapshot.reviewSubmit.kind === "submitting" || (reviewDecision === "rejected" && !reviewComment.trim())}
+          disabled={widgetState.snapshot.reviewSubmit.kind === "submitting" ||
+            (reviewDecision === "rejected" && !reviewComment.trim())}
           onclick={handleSubmitReview}
         >
-          {#if state.snapshot.reviewSubmit.kind === "submitting"}
+          {#if widgetState.snapshot.reviewSubmit.kind === "submitting"}
             Submitting…
           {:else}
             Submit {reviewDecision === "approved" ? "approval" : "rejection"}
           {/if}
         </button>
 
-        {#if state.snapshot.reviewSubmit.kind === "error"}
+        {#if widgetState.snapshot.reviewSubmit.kind === "error"}
           <p class="approval-widget__error">
-            {state.snapshot.reviewSubmit.message}
+            {widgetState.snapshot.reviewSubmit.message}
           </p>
         {/if}
       </div>
@@ -298,25 +298,24 @@
             class="approval-widget__textarea"
             bind:value={cancelReason}
             placeholder="Reason for cancellation…"
-            rows="2"
-          ></textarea>
+            rows="2"></textarea>
         </label>
 
         <button
           type="button"
           class="approval-widget__btn approval-widget__btn--danger"
-          disabled={state.snapshot.cancelSubmit.kind === "submitting" || !cancelReason.trim()}
+          disabled={widgetState.snapshot.cancelSubmit.kind === "submitting" || !cancelReason.trim()}
           onclick={handleSubmitCancel}
         >
-          {#if state.snapshot.cancelSubmit.kind === "submitting"}
+          {#if widgetState.snapshot.cancelSubmit.kind === "submitting"}
             Cancelling…
           {:else}
             Cancel request
           {/if}
         </button>
 
-        {#if state.snapshot.cancelSubmit.kind === "error"}
-          <p class="approval-widget__error">{state.snapshot.cancelSubmit.message}</p>
+        {#if widgetState.snapshot.cancelSubmit.kind === "error"}
+          <p class="approval-widget__error">{widgetState.snapshot.cancelSubmit.message}</p>
         {/if}
       </div>
     {/if}
@@ -326,18 +325,20 @@
       <div class="approval-widget__section">
         <h4 class="approval-widget__heading">Comments</h4>
 
-        {#if state.snapshot.comments.status === "loading"}
+        {#if widgetState.snapshot.comments.status === "loading"}
           <p class="approval-widget__hint">Loading comments…</p>
-        {:else if state.snapshot.comments.status === "error"}
-          <p class="approval-widget__error">{state.snapshot.comments.message}</p>
-        {:else if state.snapshot.comments.status === "loaded"}
-          {#if state.snapshot.comments.data.length === 0}
+        {:else if widgetState.snapshot.comments.status === "error"}
+          <p class="approval-widget__error">{widgetState.snapshot.comments.message}</p>
+        {:else if widgetState.snapshot.comments.status === "loaded"}
+          {#if widgetState.snapshot.comments.data.length === 0}
             <p class="approval-widget__hint">No comments yet.</p>
           {:else}
             <ul class="approval-widget__comment-list">
-              {#each state.snapshot.comments.data as comment (comment.id)}
+              {#each widgetState.snapshot.comments.data as comment (comment.id)}
                 <li class="approval-widget__comment">
-                  <span class="approval-widget__comment-author">{comment.author_id ?? "System"}</span>
+                  <span class="approval-widget__comment-author"
+                    >{comment.author_id ?? "System"}</span
+                  >
                   <span class="approval-widget__comment-time">
                     {new Date(comment.created_at).toLocaleString()}
                   </span>
@@ -353,29 +354,28 @@
                 class="approval-widget__textarea"
                 bind:value={newComment}
                 placeholder="Add a comment…"
-                rows="2"
-              ></textarea>
+                rows="2"></textarea>
               <button
                 type="button"
                 class="approval-widget__btn"
-                disabled={state.snapshot.commentSubmit.kind === "submitting" || !newComment.trim()}
+                disabled={widgetState.snapshot.commentSubmit.kind === "submitting" ||
+                  !newComment.trim()}
                 onclick={handleSubmitComment}
               >
-                {#if state.snapshot.commentSubmit.kind === "submitting"}
+                {#if widgetState.snapshot.commentSubmit.kind === "submitting"}
                   Posting…
                 {:else}
                   Post comment
                 {/if}
               </button>
-              {#if state.snapshot.commentSubmit.kind === "error"}
-                <p class="approval-widget__error">{state.snapshot.commentSubmit.message}</p>
+              {#if widgetState.snapshot.commentSubmit.kind === "error"}
+                <p class="approval-widget__error">{widgetState.snapshot.commentSubmit.message}</p>
               {/if}
             </div>
           {/if}
         {/if}
       </div>
     {/if}
-
   {:else}
     <!-- idle — auto-loads on mount, this branch is transient -->
     <p class="approval-widget__hint">Approval status not loaded.</p>
@@ -384,17 +384,17 @@
 
 {#if requestModalOpen && classifyFailure}
   <MigrationApprovalRequestModal
-    connectionId={connectionId}
-    migrationId={migrationId}
+    {connectionId}
+    {migrationId}
     migrationLabel={migrationLabel ?? migrationId}
     migrationVersion={migrationVersion ?? ""}
     migrationRiskLevel={riskLevel}
-    currentUserId={currentUserId}
-    riskLevel={riskLevel}
-    members={members}
-    selfApprovalAllowed={selfApprovalAllowed}
+    {currentUserId}
+    {riskLevel}
+    {members}
+    {selfApprovalAllowed}
     fetch={requestModalFetch}
-    classifyFailure={classifyFailure}
+    {classifyFailure}
     onSuccess={handleRequestSuccess}
     onClose={closeRequestModal}
   />
@@ -423,13 +423,34 @@
     letter-spacing: 0.025em;
   }
 
-  .approval-widget__badge--pending { background: var(--color-warning-subtle, #fef3c7); color: var(--color-warning-text, #92400e); }
-  .approval-widget__badge--approved { background: var(--color-success-subtle, #d1fae5); color: var(--color-success-text, #065f46); }
-  .approval-widget__badge--rejected { background: var(--color-danger-subtle, #fee2e2); color: var(--color-danger-text, #991b1b); }
-  .approval-widget__badge--cancelled { background: var(--color-muted-subtle, #f3f4f6); color: var(--color-muted-text, #6b7280); }
-  .approval-widget__badge--expired { background: var(--color-muted-subtle, #f3f4f6); color: var(--color-muted-text, #6b7280); }
-  .approval-widget__badge--not_required { background: var(--color-info-subtle, #dbeafe); color: var(--color-info-text, #1e40af); }
-  .approval-widget__badge--missing { background: var(--color-muted-subtle, #f3f4f6); color: var(--color-muted-text, #6b7280); }
+  .approval-widget__badge--pending {
+    background: var(--color-warning-subtle, #fef3c7);
+    color: var(--color-warning-text, #92400e);
+  }
+  .approval-widget__badge--approved {
+    background: var(--color-success-subtle, #d1fae5);
+    color: var(--color-success-text, #065f46);
+  }
+  .approval-widget__badge--rejected {
+    background: var(--color-danger-subtle, #fee2e2);
+    color: var(--color-danger-text, #991b1b);
+  }
+  .approval-widget__badge--cancelled {
+    background: var(--color-muted-subtle, #f3f4f6);
+    color: var(--color-muted-text, #6b7280);
+  }
+  .approval-widget__badge--expired {
+    background: var(--color-muted-subtle, #f3f4f6);
+    color: var(--color-muted-text, #6b7280);
+  }
+  .approval-widget__badge--not_required {
+    background: var(--color-info-subtle, #dbeafe);
+    color: var(--color-info-text, #1e40af);
+  }
+  .approval-widget__badge--missing {
+    background: var(--color-muted-subtle, #f3f4f6);
+    color: var(--color-muted-text, #6b7280);
+  }
 
   .approval-widget__count {
     font-size: 0.8125rem;
@@ -472,8 +493,14 @@
     text-transform: uppercase;
   }
 
-  .approval-widget__reviewer-badge--approved { background: var(--color-success-subtle, #d1fae5); color: var(--color-success-text, #065f46); }
-  .approval-widget__reviewer-badge--rejected { background: var(--color-danger-subtle, #fee2e2); color: var(--color-danger-text, #991b1b); }
+  .approval-widget__reviewer-badge--approved {
+    background: var(--color-success-subtle, #d1fae5);
+    color: var(--color-success-text, #065f46);
+  }
+  .approval-widget__reviewer-badge--rejected {
+    background: var(--color-danger-subtle, #fee2e2);
+    color: var(--color-danger-text, #991b1b);
+  }
 
   .approval-widget__reviewer-id {
     font-weight: 500;

@@ -1,8 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type {
-  PubSubWebSocketServerMessage,
-  PubSubWorkspaceEventEnvelope,
-} from "$lib/api/types";
+import type { PubSubWebSocketServerMessage, PubSubWorkspaceEventEnvelope } from "$lib/api/types";
 import {
   createMigrationEventRefreshDispatcher,
   type MigrationRefreshEvent,
@@ -20,8 +17,7 @@ function createFakeEvents() {
         };
       },
     },
-    emit(envelope: Omit<PubSubWorkspaceEventEnvelope, "workspace_id" | "entity_id" | "role"> &
-      Partial<Pick<PubSubWorkspaceEventEnvelope, "workspace_id" | "entity_id" | "role">>) {
+    emit(envelope: { event: string } & Record<string, unknown>) {
       const message: PubSubWorkspaceEventEnvelope = {
         workspace_id: "ws-1",
         entity_id: null,
@@ -36,7 +32,11 @@ function createFakeEvents() {
 
 // Same fake scheduler shape used by apply-status-poller tests.
 function createFakeScheduler() {
-  interface Entry { id: number; dueAt: number; fn: () => void; }
+  interface Entry {
+    id: number;
+    dueAt: number;
+    fn: () => void;
+  }
   let now = 0;
   let nextId = 1;
   let queue: Entry[] = [];
@@ -85,8 +85,16 @@ describe("createMigrationEventRefreshDispatcher", () => {
     const schemaEpoch = record();
 
     dispatcher.register({ target: "timeline", connectionId: "conn-1", handler: timeline.handler });
-    dispatcher.register({ target: "apply_status", connectionId: "conn-1", handler: applyStatus.handler });
-    dispatcher.register({ target: "schema_epoch", connectionId: "conn-1", handler: schemaEpoch.handler });
+    dispatcher.register({
+      target: "apply_status",
+      connectionId: "conn-1",
+      handler: applyStatus.handler,
+    });
+    dispatcher.register({
+      target: "schema_epoch",
+      connectionId: "conn-1",
+      handler: schemaEpoch.handler,
+    });
 
     emit({ event: "migration_applied", connection_id: "conn-1", migration_id: "m-1" });
 
@@ -268,7 +276,11 @@ describe("createMigrationEventRefreshDispatcher", () => {
     const timeline = record();
     const applyStatus = record();
     dispatcher.register({ target: "timeline", connectionId: "conn-1", handler: timeline.handler });
-    dispatcher.register({ target: "apply_status", connectionId: "conn-1", handler: applyStatus.handler });
+    dispatcher.register({
+      target: "apply_status",
+      connectionId: "conn-1",
+      handler: applyStatus.handler,
+    });
 
     emit({ event: "migration_applied", connection_id: "conn-1", migration_id: "m-1" });
     advance(250);

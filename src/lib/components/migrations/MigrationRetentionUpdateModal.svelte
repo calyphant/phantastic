@@ -132,7 +132,7 @@
     const message =
       typeof result.error.detail === "string"
         ? result.error.detail
-        : (result.error.detail as { message?: string })?.message ?? result.error.error;
+        : ((result.error.detail as { message?: string })?.message ?? result.error.error);
     phase = { kind: "error", failureType, message };
   }
 </script>
@@ -160,8 +160,8 @@
         </span>
         <h2 id="ret-title" class="ret-modal__title">Update retention</h2>
         <p class="ret-modal__subtitle">
-          Record <code>{recordId.slice(0, 12)}…</code>. A hold blocks automatic cleanup;
-          set a retained-until date to prolong retention past the default.
+          Record <code>{recordId.slice(0, 12)}…</code>. A hold blocks automatic cleanup; set a
+          retained-until date to prolong retention past the default.
         </p>
       </div>
       <button
@@ -205,8 +205,7 @@
           <input
             type="checkbox"
             checked={retentionHold}
-            onchange={(e) =>
-              (retentionHold = (e.currentTarget as HTMLInputElement).checked)}
+            onchange={(e) => (retentionHold = (e.currentTarget as HTMLInputElement).checked)}
             disabled={phase.kind === "submitting"}
           />
           Place retention hold (blocks automatic cleanup).
@@ -234,8 +233,7 @@
             maxlength="1000"
             value={reason}
             oninput={(e) => (reason = (e.currentTarget as HTMLTextAreaElement).value)}
-            disabled={phase.kind === "submitting"}
-          ></textarea>
+            disabled={phase.kind === "submitting"}></textarea>
           {#if reasonError}<span class="ret-modal__field-error">{reasonError}</span>{/if}
         </label>
       {/if}

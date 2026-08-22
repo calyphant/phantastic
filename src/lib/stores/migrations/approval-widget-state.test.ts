@@ -56,18 +56,24 @@ function makeMember(overrides: Partial<TeamsWorkspaceMember> = {}): TeamsWorkspa
   };
 }
 
-function makeCommentList(items: MigrationApprovalCommentResponse[] = []): MigrationPaginatedList<MigrationApprovalCommentResponse> {
+function makeCommentList(
+  items: MigrationApprovalCommentResponse[] = []
+): MigrationPaginatedList<MigrationApprovalCommentResponse> {
   return { items, total: items.length, limit: 50, offset: 0 };
 }
 
 function makeFetchers(overrides: Partial<ApprovalWidgetFetchers> = {}): ApprovalWidgetFetchers {
   return {
     approvalStatus: vi.fn().mockResolvedValue(makeOkResult(makeStatus())),
-    createApprovalRequest: vi.fn().mockResolvedValue(makeOkResult({} as MigrationApprovalRequestResponse)),
+    createApprovalRequest: vi
+      .fn()
+      .mockResolvedValue(makeOkResult({} as MigrationApprovalRequestResponse)),
     reviewApproval: vi.fn().mockResolvedValue(makeOkResult(makeStatus({ status: "approved" }))),
     cancelApproval: vi.fn().mockResolvedValue(makeOkResult(makeStatus({ status: "cancelled" }))),
     listApprovalComments: vi.fn().mockResolvedValue(makeOkResult(makeCommentList())),
-    addApprovalComment: vi.fn().mockResolvedValue(makeOkResult({} as MigrationApprovalCommentResponse)),
+    addApprovalComment: vi
+      .fn()
+      .mockResolvedValue(makeOkResult({} as MigrationApprovalCommentResponse)),
     ...overrides,
   };
 }
@@ -210,7 +216,9 @@ describe("createApprovalWidgetState", () => {
 
   it("loadStatus shows error on failure", async () => {
     const fetchers = makeFetchers({
-      approvalStatus: vi.fn().mockResolvedValue(makeErrorResult("approval_request_not_found", "Not found")),
+      approvalStatus: vi
+        .fn()
+        .mockResolvedValue(makeErrorResult("approval_request_not_found", "Not found")),
     });
 
     const state = createApprovalWidgetState({
@@ -254,7 +262,7 @@ describe("createApprovalWidgetState", () => {
   });
 
   it("loadStatus aborts previous in-flight request", async () => {
-    let capturedSignals: AbortSignal[] = [];
+    const capturedSignals: AbortSignal[] = [];
     const fetchers = makeFetchers({
       approvalStatus: vi.fn().mockImplementation((_c: string, _m: string, signal: AbortSignal) => {
         capturedSignals.push(signal);
@@ -284,7 +292,13 @@ describe("createApprovalWidgetState", () => {
   // ─── Status rendering for all 7 states ─────────────────────────────────
 
   const allStatuses = [
-    "pending", "approved", "rejected", "cancelled", "expired", "not_required", "missing",
+    "pending",
+    "approved",
+    "rejected",
+    "cancelled",
+    "expired",
+    "not_required",
+    "missing",
   ] as const;
 
   for (const statusValue of allStatuses) {
@@ -335,7 +349,7 @@ describe("createApprovalWidgetState", () => {
       expect.objectContaining({
         reason: "need review",
         requested_reviewer_ids: ["alice"],
-      }),
+      })
     );
     expect(state.snapshot.requestSubmit.kind).toBe("success");
 
@@ -344,9 +358,9 @@ describe("createApprovalWidgetState", () => {
 
   it("submitRequest shows error on API failure", async () => {
     const fetchers = makeFetchers({
-      createApprovalRequest: vi.fn().mockResolvedValue(
-        makeErrorResult("reviewer_required", "At least one reviewer required")
-      ),
+      createApprovalRequest: vi
+        .fn()
+        .mockResolvedValue(makeErrorResult("reviewer_required", "At least one reviewer required")),
     });
     const onError = vi.fn();
 
@@ -412,7 +426,7 @@ describe("createApprovalWidgetState", () => {
     expect(fetchers.reviewApproval).toHaveBeenCalledWith(
       "conn-1",
       "mig-1",
-      expect.objectContaining({ decision: "rejected", comment: "needs work" }),
+      expect.objectContaining({ decision: "rejected", comment: "needs work" })
     );
 
     state.dispose();
@@ -420,9 +434,11 @@ describe("createApprovalWidgetState", () => {
 
   it("submitReview surfaces self_approval_forbidden error", async () => {
     const fetchers = makeFetchers({
-      reviewApproval: vi.fn().mockResolvedValue(
-        makeErrorResult("self_approval_forbidden", "Cannot review your own request")
-      ),
+      reviewApproval: vi
+        .fn()
+        .mockResolvedValue(
+          makeErrorResult("self_approval_forbidden", "Cannot review your own request")
+        ),
     });
 
     const state = createApprovalWidgetState({
@@ -444,9 +460,9 @@ describe("createApprovalWidgetState", () => {
 
   it("submitReview surfaces duplicate_reviewer_decision error", async () => {
     const fetchers = makeFetchers({
-      reviewApproval: vi.fn().mockResolvedValue(
-        makeErrorResult("duplicate_reviewer_decision", "Already reviewed")
-      ),
+      reviewApproval: vi
+        .fn()
+        .mockResolvedValue(makeErrorResult("duplicate_reviewer_decision", "Already reviewed")),
     });
 
     const state = createApprovalWidgetState({
@@ -468,9 +484,11 @@ describe("createApprovalWidgetState", () => {
 
   it("submitReview surfaces rejection_comment_required error", async () => {
     const fetchers = makeFetchers({
-      reviewApproval: vi.fn().mockResolvedValue(
-        makeErrorResult("rejection_comment_required", "Rejection requires a comment")
-      ),
+      reviewApproval: vi
+        .fn()
+        .mockResolvedValue(
+          makeErrorResult("rejection_comment_required", "Rejection requires a comment")
+        ),
     });
 
     const state = createApprovalWidgetState({
@@ -532,7 +550,7 @@ describe("createApprovalWidgetState", () => {
     expect(fetchers.addApprovalComment).toHaveBeenCalledWith(
       "conn-1",
       "mig-1",
-      expect.objectContaining({ comment: "looks good" }),
+      expect.objectContaining({ comment: "looks good" })
     );
     expect(state.snapshot.commentSubmit.kind).toBe("success");
 
@@ -628,7 +646,13 @@ describe("createApprovalWidgetState", () => {
     const status = makeStatus({
       status: "pending",
       reviewers: [
-        { id: "d-1", reviewer_id: "me", decision: "approved", comment: null, created_at: "2024-01-01T00:00:00Z" },
+        {
+          id: "d-1",
+          reviewer_id: "me",
+          decision: "approved",
+          comment: null,
+          created_at: "2024-01-01T00:00:00Z",
+        },
       ],
     });
     const fetchers = makeFetchers({
@@ -713,7 +737,7 @@ describe("createApprovalWidgetState", () => {
   // ─── Dispose ───────────────────────────────────────────────────────────
 
   it("dispose aborts in-flight status load", async () => {
-    let capturedSignal: AbortSignal | null = null;
+    let capturedSignal = null as AbortSignal | null;
     const fetchers = makeFetchers({
       approvalStatus: vi.fn().mockImplementation((_c: string, _m: string, signal: AbortSignal) => {
         capturedSignal = signal;

@@ -1,10 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type {
-  ApiFailure,
-  ApiResult,
-  ApiSuccess,
-  ExportMigrationResponse,
-} from "$lib/api/types";
+import type { ApiFailure, ApiResult, ApiSuccess, ExportMigrationResponse } from "$lib/api/types";
 import {
   createMigrationExportAction,
   downloadMigrationExport,
@@ -57,7 +52,9 @@ function createStubAdapters() {
   return { adapters, blobs, downloads, revoked };
 }
 
-function okResponse(overrides: Partial<ExportMigrationResponse> = {}): ApiSuccess<ExportMigrationResponse> {
+function okResponse(
+  overrides: Partial<ExportMigrationResponse> = {}
+): ApiSuccess<ExportMigrationResponse> {
   return {
     ok: true,
     data: {
@@ -183,14 +180,12 @@ describe("createMigrationExportAction", () => {
 
   it("dedupes rapid clicks on the same migration id", async () => {
     let resolveFirst: (v: ApiResult<ExportMigrationResponse>) => void = () => {};
-    const fetch = vi
-      .fn<MigrationExportFetcher>()
-      .mockImplementationOnce(
-        () =>
-          new Promise<ApiResult<ExportMigrationResponse>>((res) => {
-            resolveFirst = res;
-          })
-      );
+    const fetch = vi.fn<MigrationExportFetcher>().mockImplementationOnce(
+      () =>
+        new Promise<ApiResult<ExportMigrationResponse>>((res) => {
+          resolveFirst = res;
+        })
+    );
 
     const { action, downloads } = build(fetch);
     void action.run("conn-1", "mig-1");

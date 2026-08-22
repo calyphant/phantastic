@@ -274,9 +274,11 @@ describe("createApplyConfirmationState", () => {
 
   it("cancel() aborts an in-flight submit, clears the guard, and re-derives the initial blocker", async () => {
     let resolve!: (r: ApiResult<MigrationResponse>) => void;
-    const fetch = vi.fn().mockImplementation(
-      () => new Promise<ApiResult<MigrationResponse>>((res) => (resolve = res))
-    );
+    const fetch = vi
+      .fn()
+      .mockImplementation(
+        () => new Promise<ApiResult<MigrationResponse>>((res) => (resolve = res))
+      );
     const guard = createMigrationIdempotentSubmitGuard(counterGenerator());
     const state = createApplyConfirmationState({
       connectionId: "conn-1",
@@ -345,9 +347,11 @@ describe("createApplyConfirmationState", () => {
 
   it("dispose aborts an in-flight submit and stops further transitions", async () => {
     let resolve!: (r: ApiResult<MigrationResponse>) => void;
-    const fetch = vi.fn().mockImplementation(
-      () => new Promise<ApiResult<MigrationResponse>>((res) => (resolve = res))
-    );
+    const fetch = vi
+      .fn()
+      .mockImplementation(
+        () => new Promise<ApiResult<MigrationResponse>>((res) => (resolve = res))
+      );
     const state = createApplyConfirmationState({
       connectionId: "conn-1",
       migration: makeMigration(),

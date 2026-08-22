@@ -130,13 +130,6 @@ function parseNotSurfacedRoutes(sections) {
   }));
 }
 
-function parseErrorRecoveryRows(sections) {
-  // § 3 table: first column is a code in backticks.
-  const key = [...sections.keys()].find((k) => k.startsWith("3. ") || /Error-code recovery/i.test(k));
-  // The header uses `## 3.` — that's H2 not H3, so it won't land in `sections`. Look for the § 3 body directly instead.
-  return null;
-}
-
 function parseErrorRecoveryFromSource(source) {
   // Find the ## 3. section and parse its markdown table.
   const start = source.indexOf("\n## 3. Error-code recovery map");
@@ -231,7 +224,8 @@ function parseMigrationsTsMethods(source) {
   const methods = [];
   // Public methods look like:  `  methodName(args) {`  ... `}`
   // We treat all non-`private` non-`constructor` non-`classifyFailure` methods as routes.
-  const methodRe = /^\s{2}(?!private )(?!constructor\b)(?!classifyFailure\b)([a-zA-Z_$][\w$]*)\s*\([^)]*\)\s*\{([\s\S]*?)^\s{2}\}/gm;
+  const methodRe =
+    /^\s{2}(?!private )(?!constructor\b)(?!classifyFailure\b)([a-zA-Z_$][\w$]*)\s*\([^)]*\)\s*\{([\s\S]*?)^\s{2}\}/gm;
   let match;
   while ((match = methodRe.exec(classBody)) !== null) {
     const [, name, body] = match;
@@ -305,10 +299,16 @@ function main() {
   for (const { route, method } of surfacedRoutes) {
     const key = `${method} ${route}`;
     if (!docRoutes.has(key)) {
-      push(assertion1, `Surface map row ${key} has no matching heading in src/docs/api/migrations.md.`);
+      push(
+        assertion1,
+        `Surface map row ${key} has no matching heading in src/docs/api/migrations.md.`
+      );
     }
     if (!apiKeys.has(key)) {
-      push(assertion1, `Surface map row ${key} has no matching method in src/lib/api/engine/migrations.ts.`);
+      push(
+        assertion1,
+        `Surface map row ${key} has no matching method in src/lib/api/engine/migrations.ts.`
+      );
     }
   }
   for (const { name, method, path } of apiMethods) {
@@ -331,7 +331,10 @@ function main() {
   const allowed = new Set([...requiredCodes]);
   for (const code of recoverySet) {
     if (!allowed.has(code)) {
-      push(assertion2, `Surface map § 3 has a row for \`${code}\` that is not in MIGRATION_ERROR_CODES or the fixed extras.`);
+      push(
+        assertion2,
+        `Surface map § 3 has a row for \`${code}\` that is not in MIGRATION_ERROR_CODES or the fixed extras.`
+      );
     }
   }
 
@@ -355,7 +358,10 @@ function main() {
     // absence of [connectionId] there is expected.
     const isConnectionScoped = filePath.includes("/connections/");
     if (isConnectionScoped && !filePath.includes("[connectionId]")) {
-      push(assertion3, `${subsection}: connection-scoped path is missing [connectionId] — ${filePath}`);
+      push(
+        assertion3,
+        `${subsection}: connection-scoped path is missing [connectionId] — ${filePath}`
+      );
     }
   }
 
@@ -375,7 +381,10 @@ function main() {
         `Surface map has ${key} listed twice with different primary owners: "${prior}" and "${primaryOwner}".`
       );
     } else if (prior === primaryOwner) {
-      push(assertion4, `Surface map has ${key} listed twice with the same primary owner "${primaryOwner}".`);
+      push(
+        assertion4,
+        `Surface map has ${key} listed twice with the same primary owner "${primaryOwner}".`
+      );
     } else {
       seenOwner.set(key, primaryOwner);
     }
@@ -407,7 +416,9 @@ function main() {
     for (const msg of messages) console.log(`  - ${msg}`);
     console.log();
   }
-  console.log(`${failures.length} total failures across ${grouped.size} assertion${grouped.size === 1 ? "" : "s"}.`);
+  console.log(
+    `${failures.length} total failures across ${grouped.size} assertion${grouped.size === 1 ? "" : "s"}.`
+  );
   return 1;
 }
 

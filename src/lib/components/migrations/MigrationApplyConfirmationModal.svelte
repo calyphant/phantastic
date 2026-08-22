@@ -182,8 +182,8 @@
         <div class="apply-modal__success" role="status">
           <h3>Migration applied</h3>
           <p>
-            <code>{state.snapshot.phase.migration.label}</code> is applied. Timeline and schema
-            state have been refreshed.
+            <code>{state.snapshot.phase.migration.label}</code> is applied. Timeline and schema state
+            have been refreshed.
           </p>
         </div>
       {:else if state.snapshot.phase.kind === "error"}
@@ -237,32 +237,27 @@
             approvalStatus={migration.approval_status ?? null}
             requiresConfirmation={migration.requires_confirmation === true}
             forceApplyAllowed={migration.force_apply_allowed === true}
-            viewerIsAdmin={viewerIsAdmin}
+            {viewerIsAdmin}
             {governanceSettingsHref}
             {parentMigrationHref}
-            onOpenConflicts={onOpenConflicts}
-            onOpenApprovals={onOpenApprovals}
-            onReconnect={onReconnect}
-            onAuthRefresh={onAuthRefresh}
+            {onOpenConflicts}
+            {onOpenApprovals}
+            {onReconnect}
+            {onAuthRefresh}
             onRemediate={({ resubmitFields }) => {
               // Bring the first required field into focus. Panel emits the
               // list; modal owns the DOM so it decides where the cursor goes.
               const first = resubmitFields[0];
               if (first === "backup_id") onPickBackup?.();
               queueMicrotask(() => {
-                const el = document.querySelector<HTMLElement>(
-                  `[data-apply-field="${first}"]`
-                );
+                const el = document.querySelector<HTMLElement>(`[data-apply-field="${first}"]`);
                 el?.focus();
               });
             }}
           />
         {/if}
 
-        <fieldset
-          class="apply-modal__fields"
-          disabled={state.snapshot.phase.kind === "submitting"}
-        >
+        <fieldset class="apply-modal__fields" disabled={state.snapshot.phase.kind === "submitting"}>
           {#if isRequired("confirmed") || isRequired("confirm_token")}
             <div class="apply-modal__field">
               <label class="apply-modal__checkbox">
@@ -276,7 +271,9 @@
                 <span>I confirm this apply</span>
               </label>
               {#if isRequired("confirm_token")}
-                <label class="apply-modal__label" for="apply-confirm-token">Confirmation token</label>
+                <label class="apply-modal__label" for="apply-confirm-token"
+                  >Confirmation token</label
+                >
                 <input
                   id="apply-confirm-token"
                   type="text"
@@ -342,8 +339,7 @@
                   value={state.snapshot.input.forceReason}
                   oninput={(e) =>
                     state.setInput({ forceReason: (e.target as HTMLTextAreaElement).value })}
-                  placeholder="Why is a force apply necessary?"
-                ></textarea>
+                  placeholder="Why is a force apply necessary?"></textarea>
               {/if}
             </div>
           {/if}

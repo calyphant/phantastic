@@ -1,9 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type {
-    MigrationSeriesActivateResponse,
-    MigrationSeriesResponse,
-  } from "$lib/api/types";
+  import type { MigrationSeriesActivateResponse, MigrationSeriesResponse } from "$lib/api/types";
   import {
     createSeriesOpState,
     type ClassifyFailure,
@@ -21,15 +18,8 @@
     onClose: () => void;
   }
 
-  let {
-    connectionId,
-    series,
-    fetch,
-    classifyFailure,
-    onOperationLock,
-    onSuccess,
-    onClose,
-  }: Props = $props();
+  let { connectionId, series, fetch, classifyFailure, onOperationLock, onSuccess, onClose }: Props =
+    $props();
 
   // svelte-ignore state_referenced_locally
   const initialConnectionId = connectionId;
@@ -98,7 +88,12 @@
         disabled={phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -110,12 +105,15 @@
           <p>
             <code>{phase.data.new_series.name}</code> is now the active series.
             {#if phase.data.pending_count > 0}
-              It has <strong>{phase.data.pending_count}</strong> pending migration{phase.data.pending_count === 1 ? "" : "s"}.
+              It has <strong>{phase.data.pending_count}</strong> pending migration{phase.data
+                .pending_count === 1
+                ? ""
+                : "s"}.
             {/if}
           </p>
           {#if phase.data.warnings.length > 0}
             <ul class="ser-modal__warn-list">
-              {#each phase.data.warnings as w}<li>{w}</li>{/each}
+              {#each phase.data.warnings as w, i (i)}<li>{w}</li>{/each}
             </ul>
           {/if}
         </section>
@@ -199,8 +197,14 @@
     transform-origin: bottom right;
   }
   @keyframes ser-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
   .ser-modal__header {
     display: flex;
@@ -219,8 +223,18 @@
     color: var(--success, var(--text-muted));
     margin-bottom: 0.125rem;
   }
-  .ser-modal__title { margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
-  .ser-modal__subtitle { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--text-secondary); }
+  .ser-modal__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .ser-modal__subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
   .ser-modal__close {
     display: inline-flex;
     align-items: center;
@@ -233,9 +247,20 @@
     color: var(--text-muted);
     cursor: pointer;
   }
-  .ser-modal__close:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
-  .ser-modal__close:disabled { opacity: 0.4; cursor: not-allowed; }
-  .ser-modal__body { padding: 1rem 1.125rem; overflow-y: auto; display: grid; gap: 0.75rem; }
+  .ser-modal__close:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+  .ser-modal__close:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ser-modal__body {
+    padding: 1rem 1.125rem;
+    overflow-y: auto;
+    display: grid;
+    gap: 0.75rem;
+  }
   .ser-modal__warning,
   .ser-modal__notice {
     padding: 0.75rem 0.875rem;
@@ -244,21 +269,40 @@
     background: var(--surface-subtle);
   }
   .ser-modal__warning h3,
-  .ser-modal__notice h3 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
+  .ser-modal__notice h3 {
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
   .ser-modal__warning p,
-  .ser-modal__notice p { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
-  .ser-modal__aside { color: var(--text-muted); font-size: 0.75rem !important; }
+  .ser-modal__notice p {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .ser-modal__aside {
+    color: var(--text-muted);
+    font-size: 0.75rem !important;
+  }
   .ser-modal__notice--success {
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .ser-modal__notice--success h3 { color: var(--success); }
+  .ser-modal__notice--success h3 {
+    color: var(--success);
+  }
   .ser-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .ser-modal__notice--error h3 { color: var(--error); }
-  .ser-modal__notice code { font-family: var(--font-mono); font-size: 0.75rem; }
+  .ser-modal__notice--error h3 {
+    color: var(--error);
+  }
+  .ser-modal__notice code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
   .ser-modal__warn-list {
     margin: 0.375rem 0 0;
     padding-left: 1rem;

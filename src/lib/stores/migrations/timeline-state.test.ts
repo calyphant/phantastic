@@ -56,10 +56,7 @@ function defer<T>(): Deferred<T> {
 }
 
 interface FetcherStub<T, Extra extends unknown[] = []> {
-  fetch: (
-    connectionId: string,
-    ...args: [...Extra, AbortSignal]
-  ) => Promise<ApiResult<T>>;
+  fetch: (connectionId: string, ...args: [...Extra, AbortSignal]) => Promise<ApiResult<T>>;
   calls: Array<{ connectionId: string; extra: Extra; aborted: boolean }>;
   resolve: (result: ApiResult<T>) => void;
 }
@@ -203,9 +200,7 @@ function defaultGates(overrides: Partial<TimelineActionGates> = {}): TimelineAct
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function findAction(
-  actions: ReturnType<
-    ReturnType<typeof createMigrationTimelineState>["actionsForRow"]
-  >,
+  actions: ReturnType<ReturnType<typeof createMigrationTimelineState>["actionsForRow"]>,
   key: TimelineRowAction
 ) {
   return actions.find((a) => a.action === key)!;
@@ -525,7 +520,13 @@ describe("createMigrationTimelineState — event refresh dispatcher", () => {
     await flush();
 
     const targets = new Set(dispatcher.registered.map((r) => r.target));
-    for (const kind of ["timeline", "timeline_row", "schema_epoch", "conflicts", "apply_status"] as const) {
+    for (const kind of [
+      "timeline",
+      "timeline_row",
+      "schema_epoch",
+      "conflicts",
+      "apply_status",
+    ] as const) {
       expect(targets.has(kind)).toBe(true);
     }
 
@@ -714,10 +715,7 @@ describe("createMigrationTimelineState — filter changes", () => {
       gates: defaultGates(),
     });
     stubs.list.resolve(
-      ok([
-        migration({ id: "a", series_id: "s1" }),
-        migration({ id: "b", series_id: "s2" }),
-      ])
+      ok([migration({ id: "a", series_id: "s1" }), migration({ id: "b", series_id: "s2" })])
     );
     stubs.conflicts.resolve(ok(conflictsResponse()));
     stubs.applyStatus.resolve(ok(applyStatusResponse()));
@@ -814,9 +812,7 @@ describe("createMigrationTimelineState — active-series propagation (§ 4.7.1)"
     // Fire directly at the series_active_filter subscribers only, bypassing
     // the `timeline` fall-through — this simulates the seam and asserts that
     // the active-series handler alone does NOT re-hit the list endpoint.
-    const activeFilterReg = dispatcher.registered.find(
-      (r) => r.target === "series_active_filter"
-    )!;
+    const activeFilterReg = dispatcher.registered.find((r) => r.target === "series_active_filter")!;
     activeFilterReg.handler({
       target: "series_active_filter",
       connectionId: "conn-1",

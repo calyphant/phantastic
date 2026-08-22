@@ -100,13 +100,20 @@
 
   function strategyLabel(s: MigrationConflictStrategy): string {
     switch (s) {
-      case "accept": return "Accept";
-      case "rebase": return "Rebase";
-      case "skip": return "Skip";
-      case "squash": return "Squash";
-      case "split": return "Split";
-      case "convert_to_rename": return "Convert to rename";
-      default: return s;
+      case "accept":
+        return "Accept";
+      case "rebase":
+        return "Rebase";
+      case "skip":
+        return "Skip";
+      case "squash":
+        return "Squash";
+      case "split":
+        return "Split";
+      case "convert_to_rename":
+        return "Convert to rename";
+      default:
+        return s;
     }
   }
 </script>
@@ -161,7 +168,9 @@
           {@const diff = state.snapshot.diff.data}
 
           {#if !diff.projection_complete}
-            <p class="conflict-panel__warning" role="alert">Projection incomplete — diff may be partial.</p>
+            <p class="conflict-panel__warning" role="alert">
+              Projection incomplete — diff may be partial.
+            </p>
           {/if}
           {#if diff.unsupported_sql_fragments.length > 0}
             <p class="conflict-panel__warning" role="alert">
@@ -183,12 +192,15 @@
         {:else}
           <p class="conflict-panel__hint">Select a migration with conflicts.</p>
         {/if}
-
       {:else if state.snapshot.tab === "explain"}
         {#if state.snapshot.explain.status === "idle"}
           <div class="conflict-panel__prompt">
             <p class="conflict-panel__hint">Request an AI explanation of the conflict.</p>
-            <button type="button" class="conflict-panel__btn" onclick={() => state.requestExplain()}>
+            <button
+              type="button"
+              class="conflict-panel__btn"
+              onclick={() => state.requestExplain()}
+            >
               Explain with AI
             </button>
           </div>
@@ -199,7 +211,11 @@
             <p class="conflict-panel__error">
               Explanation unavailable: {state.snapshot.explain.message}
             </p>
-            <button type="button" class="conflict-panel__btn conflict-panel__btn--subtle" onclick={() => state.requestExplain()}>
+            <button
+              type="button"
+              class="conflict-panel__btn conflict-panel__btn--subtle"
+              onclick={() => state.requestExplain()}
+            >
               Retry
             </button>
           </div>
@@ -210,7 +226,8 @@
             <h4 class="conflict-panel__explain-heading">{adv.summary}</h4>
             <p class="conflict-panel__explain-text">{adv.explanation}</p>
             <p class="conflict-panel__explain-rec">
-              <strong>Recommendation:</strong> {adv.recommended_resolution}
+              <strong>Recommendation:</strong>
+              {adv.recommended_resolution}
             </p>
             {#if safety.concerns.length > 0}
               <p class="conflict-panel__warning" role="alert">
@@ -219,12 +236,15 @@
             {/if}
           </div>
         {/if}
-
       {:else if state.snapshot.tab === "rename"}
         {#if state.snapshot.renameSuggestions.status === "idle"}
           <div class="conflict-panel__prompt">
             <p class="conflict-panel__hint">Load rename suggestions for this conflict.</p>
-            <button type="button" class="conflict-panel__btn" onclick={() => state.requestRenameSuggestions()}>
+            <button
+              type="button"
+              class="conflict-panel__btn"
+              onclick={() => state.requestRenameSuggestions()}
+            >
               Suggest renames
             </button>
           </div>
@@ -246,7 +266,9 @@
             <p class="conflict-panel__notice">This resolution requires approval before apply.</p>
           {/if}
           {#if data.required_confirmation}
-            <p class="conflict-panel__notice">This resolution requires confirmation before apply.</p>
+            <p class="conflict-panel__notice">
+              This resolution requires confirmation before apply.
+            </p>
           {/if}
 
           {#if data.suggestions.length === 0}
@@ -280,16 +302,13 @@
           {/if}
 
           {#if state.snapshot.renameApply.kind === "success"}
-            <p class="conflict-panel__success" role="status">
-              Rename applied. Migration replaced.
-            </p>
+            <p class="conflict-panel__success" role="status">Rename applied. Migration replaced.</p>
           {:else if state.snapshot.renameApply.kind === "error"}
             <p class="conflict-panel__error" role="alert">
               Rename failed: {state.snapshot.renameApply.message}
             </p>
           {/if}
         {/if}
-
       {:else if state.snapshot.tab === "split"}
         <!-- § 4.7.3: numbered read-only statement list with group assignment -->
         {#if state.snapshot.splitStatementCount === 0}
@@ -302,7 +321,12 @@
               <h4 class="conflict-panel__split-heading">Statements</h4>
               <ol class="conflict-panel__statement-list" start={0}>
                 {#each { length: state.snapshot.splitStatementCount } as _, idx (idx)}
-                  <li class="conflict-panel__statement-item" class:conflict-panel__statement-item--unassigned={validation.unassignedStatements.includes(idx)}>
+                  <li
+                    class="conflict-panel__statement-item"
+                    class:conflict-panel__statement-item--unassigned={validation.unassignedStatements.includes(
+                      idx
+                    )}
+                  >
                     <span class="conflict-panel__statement-index">{idx}</span>
                     {#if statements[idx]}
                       <code class="conflict-panel__statement-preview">{statements[idx]}</code>
@@ -314,7 +338,9 @@
 
             <div class="conflict-panel__split-groups">
               <div class="conflict-panel__split-groups-header">
-                <h4 class="conflict-panel__split-heading">Groups ({state.snapshot.splitGroups.length})</h4>
+                <h4 class="conflict-panel__split-heading">
+                  Groups ({state.snapshot.splitGroups.length})
+                </h4>
                 <button
                   type="button"
                   class="conflict-panel__btn conflict-panel__btn--small"
@@ -326,13 +352,19 @@
               </div>
 
               {#each state.snapshot.splitGroups as group, gIdx (gIdx)}
-                <fieldset class="conflict-panel__group-fieldset" class:conflict-panel__group-fieldset--empty={validation.emptyGroups.includes(gIdx)}>
+                <fieldset
+                  class="conflict-panel__group-fieldset"
+                  class:conflict-panel__group-fieldset--empty={validation.emptyGroups.includes(
+                    gIdx
+                  )}
+                >
                   <legend class="conflict-panel__group-legend">
                     <input
                       type="text"
                       class="conflict-panel__group-label-input"
                       value={group.label}
-                      oninput={(e) => state.setSplitGroupLabel(gIdx, (e.target as HTMLInputElement).value)}
+                      oninput={(e) =>
+                        state.setSplitGroupLabel(gIdx, (e.target as HTMLInputElement).value)}
                     />
                     {#if state.snapshot.splitGroups.length > 2}
                       <button
@@ -366,7 +398,9 @@
               {/if}
               {#if validation.emptyGroups.length > 0}
                 <p class="conflict-panel__warning" role="alert">
-                  Empty groups: {validation.emptyGroups.map(i => state.snapshot.splitGroups[i]?.label ?? i).join(", ")}
+                  Empty groups: {validation.emptyGroups
+                    .map((i) => state.snapshot.splitGroups[i]?.label ?? i)
+                    .join(", ")}
                 </p>
               {/if}
               {#if validation.tooFewGroups}
@@ -380,8 +414,7 @@
                     class="conflict-panel__split-comment"
                     value={state.snapshot.splitComment}
                     oninput={(e) => state.setSplitComment((e.target as HTMLTextAreaElement).value)}
-                    rows={2}
-                  ></textarea>
+                    rows={2}></textarea>
                 </label>
                 <button
                   type="button"
@@ -409,7 +442,6 @@
             </div>
           </div>
         {/if}
-
       {:else if state.snapshot.tab === "resolve"}
         <div class="conflict-panel__resolve">
           {#if state.snapshot.availableStrategies.length === 0}
@@ -439,14 +471,14 @@
                 class="conflict-panel__resolve-comment"
                 value={state.snapshot.resolveComment}
                 oninput={(e) => state.setResolveComment((e.target as HTMLTextAreaElement).value)}
-                rows={2}
-              ></textarea>
+                rows={2}></textarea>
             </label>
 
             <button
               type="button"
               class="conflict-panel__btn conflict-panel__btn--primary"
-              disabled={!state.snapshot.resolveStrategy || state.snapshot.resolveSubmit.kind === "submitting"}
+              disabled={!state.snapshot.resolveStrategy ||
+                state.snapshot.resolveSubmit.kind === "submitting"}
               onclick={() => state.submitResolve()}
             >
               {#if state.snapshot.resolveSubmit.kind === "submitting"}

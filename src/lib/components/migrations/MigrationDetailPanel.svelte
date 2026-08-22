@@ -110,8 +110,7 @@
   const initialExportClassify = classifyExportFailure;
   const exportClassify: MigrationExportClassify =
     initialExportClassify ??
-    ((failure) =>
-      initialFetchers.classifyFailure(failure) as ReturnType<MigrationExportClassify>);
+    ((failure) => initialFetchers.classifyFailure(failure) as ReturnType<MigrationExportClassify>);
   const exportAction = createMigrationExportAction({
     fetch: exportFetcher,
     classifyFailure: exportClassify,
@@ -249,11 +248,7 @@
           {:else if exportAction.snapshot.phase.kind === "error"}
             <span class="detail-panel__error-inline" role="alert">
               Export failed ({exportAction.snapshot.phase.failureType}).
-              <button
-                type="button"
-                class="detail-panel__link-action"
-                onclick={triggerExport}
-              >
+              <button type="button" class="detail-panel__link-action" onclick={triggerExport}>
                 Retry
               </button>
             </span>
@@ -319,8 +314,8 @@
       {#if approvalWidget && migrationId}
         {#key migrationId}
           <MigrationApprovalWidget
-            connectionId={connectionId}
-            migrationId={migrationId}
+            {connectionId}
+            {migrationId}
             currentUserId={approvalWidget.currentUserId}
             riskLevel={approvalWidget.riskLevel}
             fetchers={approvalWidget.fetchers}

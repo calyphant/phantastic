@@ -1,8 +1,5 @@
 <script lang="ts">
-  import type {
-    MigrationPromotionRunItem,
-    MigrationPromotionRunResponse,
-  } from "$lib/api/types";
+  import type { MigrationPromotionRunItem, MigrationPromotionRunResponse } from "$lib/api/types";
 
   interface Props {
     run: MigrationPromotionRunResponse;
@@ -15,14 +12,8 @@
     onRefresh?: () => void;
   }
 
-  let {
-    run,
-    polling,
-    sourceConnectionName,
-    targetConnectionName,
-    onOpenBundle,
-    onRefresh,
-  }: Props = $props();
+  let { run, polling, sourceConnectionName, targetConnectionName, onOpenBundle, onRefresh }: Props =
+    $props();
 
   function formatTimestamp(iso: string | null): string {
     if (!iso) return "—";

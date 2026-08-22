@@ -18,14 +18,8 @@
     onClose: () => void;
   }
 
-  let {
-    connections,
-    fetch,
-    classifyFailure,
-    initialConnectionId,
-    onSuccess,
-    onClose,
-  }: Props = $props();
+  let { connections, fetch, classifyFailure, initialConnectionId, onSuccess, onClose }: Props =
+    $props();
 
   // svelte-ignore state_referenced_locally
   const modalState: EnvironmentCreateState = createEnvironmentCreateState({
@@ -76,8 +70,8 @@
         <span class="env-modal__eyebrow">New environment</span>
         <h2 id="env-create-title" class="env-modal__title">Add promotion environment</h2>
         <p class="env-modal__subtitle">
-          Bind a target connection to a named environment. Governance policies use these
-          bindings to decide approval and backup requirements per promotion.
+          Bind a target connection to a named environment. Governance policies use these bindings to
+          decide approval and backup requirements per promotion.
         </p>
       </div>
       <button
@@ -200,8 +194,7 @@
         </div>
 
         <p class="env-modal__hint">
-          Lower promotion orders run earlier in the pipeline (staging is usually 1,
-          production 100).
+          Lower promotion orders run earlier in the pipeline (staging is usually 1, production 100).
         </p>
 
         <label class="env-modal__toggle">

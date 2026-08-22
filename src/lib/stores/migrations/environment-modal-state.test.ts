@@ -107,8 +107,12 @@ describe("createEnvironmentCreateState", () => {
   });
 
   it("records classifier failure without clearing the input", async () => {
-    const fetch = vi.fn(async () =>
-      domainFailure(409, "promotion_environment_conflict") as unknown as ApiResult<MigrationEnvironmentResponse>
+    const fetch = vi.fn(
+      async () =>
+        domainFailure(
+          409,
+          "promotion_environment_conflict"
+        ) as unknown as ApiResult<MigrationEnvironmentResponse>
     );
     const state = createEnvironmentCreateState({ fetch, classifyFailure: classifier });
     state.setInput({ name: "prod", connectionId: "conn-1", kind: "production" });
@@ -177,8 +181,12 @@ describe("createEnvironmentEditState", () => {
   });
 
   it("records not_found so the caller can drop the row on 404", async () => {
-    const fetch = vi.fn(async () =>
-      domainFailure(404, "promotion_environment_not_found") as unknown as ApiResult<MigrationEnvironmentResponse>
+    const fetch = vi.fn(
+      async () =>
+        domainFailure(
+          404,
+          "promotion_environment_not_found"
+        ) as unknown as ApiResult<MigrationEnvironmentResponse>
     );
     const state = createEnvironmentEditState({
       environment: makeEnv({ id: "env-1", name: "prod" }),

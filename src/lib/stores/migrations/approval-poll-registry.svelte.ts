@@ -37,7 +37,10 @@ export interface ApprovalPollRegistry {
    * Get or create a poller for a migration. Returns the existing poller if one
    * is already registered — never creates a duplicate.
    */
-  register(migrationId: string, onUpdate: (status: MigrationApprovalStatusResponse) => void): ApprovalPoller;
+  register(
+    migrationId: string,
+    onUpdate: (status: MigrationApprovalStatusResponse) => void
+  ): ApprovalPoller;
   /** Get an existing poller without creating one. */
   get(migrationId: string): ApprovalPoller | undefined;
   /** Deregister a single migration's poller, disposing it. */
@@ -66,7 +69,7 @@ function createApprovalPoller(
   fetchFn: ApprovalStatusFetcher,
   onUpdate: (status: MigrationApprovalStatusResponse) => void,
   intervalMs: number,
-  scheduler: ApprovalPollerScheduler,
+  scheduler: ApprovalPollerScheduler
 ): ApprovalPoller {
   let running = $state(false);
   let disposed = $state(false);
@@ -109,7 +112,7 @@ function createApprovalPoller(
         stop();
         return;
       }
-    } catch (err) {
+    } catch {
       if (myController.signal.aborted) return;
       if (myGeneration !== generation || disposed) return;
     } finally {
@@ -170,6 +173,9 @@ function createApprovalPoller(
 export function createApprovalPollRegistry(
   options: ApprovalPollRegistryOptions
 ): ApprovalPollRegistry {
+  // Poller registry — accessed by callers via `register`/`stop`/`dispose`,
+  // never observed reactively (each poller's `lastStatus` is its own state).
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const pollers = new Map<string, ApprovalPoller>();
   const intervalMs = options.intervalMs ?? 5_000;
   const scheduler = options.scheduler ?? defaultScheduler;
@@ -177,7 +183,7 @@ export function createApprovalPollRegistry(
 
   function register(
     migrationId: string,
-    onUpdate: (status: MigrationApprovalStatusResponse) => void,
+    onUpdate: (status: MigrationApprovalStatusResponse) => void
   ): ApprovalPoller {
     if (disposed) {
       throw new Error("ApprovalPollRegistry is disposed");
@@ -191,7 +197,7 @@ export function createApprovalPollRegistry(
       options.fetch,
       onUpdate,
       intervalMs,
-      scheduler,
+      scheduler
     );
     pollers.set(migrationId, poller);
     return poller;

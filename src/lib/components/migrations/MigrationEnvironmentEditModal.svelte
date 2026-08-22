@@ -19,15 +19,8 @@
     onClose: () => void;
   }
 
-  let {
-    environment,
-    connections,
-    fetch,
-    classifyFailure,
-    onSuccess,
-    onNotFound,
-    onClose,
-  }: Props = $props();
+  let { environment, connections, fetch, classifyFailure, onSuccess, onNotFound, onClose }: Props =
+    $props();
 
   // svelte-ignore state_referenced_locally
   const modalState: EnvironmentEditState = createEnvironmentEditState({
@@ -91,8 +84,8 @@
         <span class="env-modal__eyebrow">Edit environment</span>
         <h2 id="env-edit-title" class="env-modal__title">{environment.name}</h2>
         <p class="env-modal__subtitle">
-          Bound to <code>{boundConnection?.name ?? environment.connection_id}</code>. Only
-          fields you change are sent, so a peer's parallel edit isn't clobbered.
+          Bound to <code>{boundConnection?.name ?? environment.connection_id}</code>. Only fields
+          you change are sent, so a peer's parallel edit isn't clobbered.
         </p>
       </div>
       <button

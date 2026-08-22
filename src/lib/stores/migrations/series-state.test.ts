@@ -8,10 +8,7 @@ import type {
   MigrationSeriesResponse,
   MigrationSeriesTreeResponse,
 } from "$lib/api/types";
-import {
-  createMigrationSeriesState,
-  type SeriesFetchers,
-} from "./series-state.svelte";
+import { createMigrationSeriesState, type SeriesFetchers } from "./series-state.svelte";
 import type {
   MigrationEventRefreshDispatcher,
   MigrationRefreshEvent,
@@ -95,7 +92,10 @@ function makeStub<T, Extra extends unknown[] = []>(): Stub<T, Extra> {
 }
 
 interface Stubs {
-  list: Stub<{ items: MigrationSeriesResponse[]; total: number; limit: number; offset: number }, [ListMigrationSeriesParams]>;
+  list: Stub<
+    { items: MigrationSeriesResponse[]; total: number; limit: number; offset: number },
+    [ListMigrationSeriesParams]
+  >;
   tree: Stub<MigrationSeriesTreeResponse, [ListMigrationSeriesParams]>;
   get: Stub<MigrationSeriesResponse, [string]>;
   compare: Stub<MigrationSeriesCompareResponse, [string, string]>;
@@ -165,7 +165,10 @@ function makeSeries(overrides: Partial<MigrationSeriesResponse> = {}): Migration
   };
 }
 
-function makeTree(items: MigrationSeriesResponse[], activeId: string | null = null): MigrationSeriesTreeResponse {
+function makeTree(
+  items: MigrationSeriesResponse[],
+  activeId: string | null = null
+): MigrationSeriesTreeResponse {
   return {
     items,
     total: items.length,
@@ -176,7 +179,9 @@ function makeTree(items: MigrationSeriesResponse[], activeId: string | null = nu
   };
 }
 
-function makeCompare(overrides: Partial<MigrationSeriesCompareResponse> = {}): MigrationSeriesCompareResponse {
+function makeCompare(
+  overrides: Partial<MigrationSeriesCompareResponse> = {}
+): MigrationSeriesCompareResponse {
   return {
     source_series_id: "series-1",
     target_series_id: "series-2",
@@ -281,7 +286,14 @@ describe("createMigrationSeriesState — initial load", () => {
     const state = createMigrationSeriesState({ connectionId: "conn-1", fetchers });
 
     const active = makeSeries();
-    stubs.list.resolve(ok([active] as unknown as { items: MigrationSeriesResponse[]; total: number; limit: number; offset: number }));
+    stubs.list.resolve(
+      ok([active] as unknown as {
+        items: MigrationSeriesResponse[];
+        total: number;
+        limit: number;
+        offset: number;
+      })
+    );
     stubs.tree.resolve(ok(makeTree([active])));
     await flush();
     await flush();
@@ -296,7 +308,14 @@ describe("selectSeries", () => {
   it("loads detail for the newly selected series and clears the compare cache", async () => {
     const { stubs, fetchers } = createStubs();
     const state = createMigrationSeriesState({ connectionId: "conn-1", fetchers });
-    stubs.list.resolve(ok({ items: [makeSeries({ id: "s1" }), makeSeries({ id: "s2" })], total: 2, limit: 50, offset: 0 }));
+    stubs.list.resolve(
+      ok({
+        items: [makeSeries({ id: "s1" }), makeSeries({ id: "s2" })],
+        total: 2,
+        limit: 50,
+        offset: 0,
+      })
+    );
     stubs.tree.resolve(ok(makeTree([makeSeries({ id: "s1" }), makeSeries({ id: "s2" })])));
     await flush();
     await flush();

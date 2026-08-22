@@ -58,9 +58,10 @@ function makeRequestResp(overrides: Partial<MigrationApprovalRequestResponse> = 
 }
 
 const classify = (f: ApiFailure): MigrationRecoveryKey | "not_found" => {
-  const code = (f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail)
-    ? ((f.error.detail as { code?: string }).code ?? f.error.error)
-    : f.error.error;
+  const code =
+    f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail
+      ? ((f.error.detail as { code?: string }).code ?? f.error.error)
+      : f.error.error;
   return code as MigrationRecoveryKey | "not_found";
 };
 
@@ -157,9 +158,7 @@ describe("createApprovalRequestModalState — submit", () => {
   });
 
   it("routes reviewer_required into an error phase", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(400, "reviewer_required", "Need a reviewer"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(400, "reviewer_required", "Need a reviewer"));
     const state = createApprovalRequestModalState({
       connectionId: "c",
       migrationId: "m",
@@ -181,9 +180,7 @@ describe("createApprovalRequestModalState — submit", () => {
   });
 
   it("routes approval_not_required into the not_required phase", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(409, "approval_not_required", "Not needed"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(409, "approval_not_required", "Not needed"));
     const state = createApprovalRequestModalState({
       connectionId: "c",
       migrationId: "m",
@@ -202,9 +199,7 @@ describe("createApprovalRequestModalState — submit", () => {
   });
 
   it("cancel from an error phase returns to idle", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(500, "unknown", "Boom"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(500, "unknown", "Boom"));
     const state = createApprovalRequestModalState({
       connectionId: "c",
       migrationId: "m",

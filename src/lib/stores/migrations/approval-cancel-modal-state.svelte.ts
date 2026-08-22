@@ -36,9 +36,7 @@ export type ApprovalCancelFetcher = (
   signal: AbortSignal
 ) => Promise<ApiResult<MigrationApprovalStatusResponse>>;
 
-export type ClassifyApprovalFailure = (
-  failure: ApiFailure
-) => MigrationRecoveryKey | "not_found";
+export type ClassifyApprovalFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
 
 export interface ApprovalCancelModalOptions {
   connectionId: string;

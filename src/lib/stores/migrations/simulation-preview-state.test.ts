@@ -73,7 +73,11 @@ describe("createSimulationPreviewState", () => {
     });
     state.setFilters({ schema_name: "public", target_kind: "table", table_name: "users" });
     await state.run();
-    expect(capturedBody).toEqual({ schema_name: "public", target_kind: "table", table_name: "users" });
+    expect(capturedBody).toEqual({
+      schema_name: "public",
+      target_kind: "table",
+      table_name: "users",
+    });
     expect(state.snapshot.phase.kind).toBe("ready");
     if (state.snapshot.phase.kind === "ready") {
       expect(state.snapshot.phase.data.projection_confidence).toBe("partial");

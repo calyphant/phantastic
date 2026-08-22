@@ -1,10 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type {
-  ApiFailure,
-  ApiResult,
-  ApiSuccess,
-  MigrationResponse,
-} from "$lib/api/types";
+import type { ApiFailure, ApiResult, ApiSuccess, MigrationResponse } from "$lib/api/types";
 import {
   createDeleteConfirmationState,
   type DeleteFetcher,
@@ -154,9 +149,7 @@ describe("createDeleteConfirmationState", () => {
   it("cancel() aborts an in-flight submit and returns to idle", async () => {
     let resolve!: (r: ApiResult<void>) => void;
     const fetch = vi.fn<DeleteFetcher>();
-    fetch.mockImplementation(
-      () => new Promise<ApiResult<void>>((res) => (resolve = res))
-    );
+    fetch.mockImplementation(() => new Promise<ApiResult<void>>((res) => (resolve = res)));
     const guard = createMigrationIdempotentSubmitGuard(counterGenerator());
     const state = createDeleteConfirmationState({
       connectionId: "conn-1",
@@ -201,9 +194,7 @@ describe("createDeleteConfirmationState", () => {
   it("dispose blocks further transitions from late fetch resolutions", async () => {
     let resolve!: (r: ApiResult<void>) => void;
     const fetch = vi.fn<DeleteFetcher>();
-    fetch.mockImplementation(
-      () => new Promise<ApiResult<void>>((res) => (resolve = res))
-    );
+    fetch.mockImplementation(() => new Promise<ApiResult<void>>((res) => (resolve = res)));
     const state = createDeleteConfirmationState({
       connectionId: "conn-1",
       migration: makeMigration(),

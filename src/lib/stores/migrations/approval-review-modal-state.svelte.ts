@@ -53,9 +53,7 @@ export type ApprovalReviewFetcher = (
   signal: AbortSignal
 ) => Promise<ApiResult<MigrationApprovalStatusResponse>>;
 
-export type ClassifyApprovalFailure = (
-  failure: ApiFailure
-) => MigrationRecoveryKey | "not_found";
+export type ClassifyApprovalFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
 
 export interface ApprovalReviewModalOptions {
   connectionId: string;
@@ -204,10 +202,7 @@ export function createApprovalReviewModalState(
     guard.clear();
     // Preserve success and pre-emptive phases so re-opening the modal still
     // reflects the underlying block; only clear a transient error/submitting.
-    if (
-      snapshot.phase.kind === "submitting" ||
-      snapshot.phase.kind === "error"
-    ) {
+    if (snapshot.phase.kind === "submitting" || snapshot.phase.kind === "error") {
       snapshot = {
         ...snapshot,
         phase: initialPhase(options.request, options.currentUserId, selfApprovalAllowed),

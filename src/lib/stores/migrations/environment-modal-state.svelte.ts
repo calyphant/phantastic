@@ -102,8 +102,7 @@ function validateInput(
       ? "Promotion order must be a number."
       : !Number.isInteger(input.promotionOrder)
         ? "Promotion order must be a whole number."
-        : input.promotionOrder < PROMOTION_ORDER_MIN ||
-            input.promotionOrder > PROMOTION_ORDER_MAX
+        : input.promotionOrder < PROMOTION_ORDER_MIN || input.promotionOrder > PROMOTION_ORDER_MAX
           ? `Promotion order must be between ${PROMOTION_ORDER_MIN} and ${PROMOTION_ORDER_MAX}.`
           : null,
   };
