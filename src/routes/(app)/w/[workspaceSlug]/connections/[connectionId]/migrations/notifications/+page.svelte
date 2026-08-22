@@ -8,6 +8,7 @@
     MigrationNotificationResponse,
     MigrationNotificationStatus,
     MigrationPaginatedList,
+    TeamsWorkspace,
   } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
@@ -21,6 +22,14 @@
   const connId = $derived($page.data?.connectionId as string);
   const slug = $derived($page.data?.workspaceSlug as string);
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
+
+  // Workspace-admin gate for the dispatch action, per doc § POST
+  // /notifications/dispatch: "Requires admin workspace role or above."
+  // Share-link guests never reach this route tree (the /w/[workspaceSlug]
+  // layout requires an account access token), so "admin" here is workspace
+  // membership role, not a platform-admin flag.
+  const workspace = $derived($page.data?.workspace as TeamsWorkspace | undefined);
+  const canDispatch = $derived(workspace?.role === "owner" || workspace?.role === "admin");
 
   // Page-local $state per surface map § 6 ("notificationOutboxState … page-local
   // $state + MigrationsApi is enough"). Anything larger would live in a store.
@@ -245,14 +254,16 @@
       </p>
     </div>
     <div class="ob-page__header-actions">
-      <button
-        type="button"
-        class="btn btn-primary"
-        disabled={dispatching || !connId}
-        onclick={() => void runDispatch()}
-      >
-        {dispatching ? "Dispatching…" : "Dispatch pending"}
-      </button>
+      {#if canDispatch}
+        <button
+          type="button"
+          class="btn btn-primary"
+          disabled={dispatching || !connId}
+          onclick={() => void runDispatch()}
+        >
+          {dispatching ? "Dispatching…" : "Dispatch pending"}
+        </button>
+      {/if}
     </div>
   </header>
 
