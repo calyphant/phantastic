@@ -713,7 +713,7 @@ describe("createApprovalWidgetState", () => {
   // ─── Dispose ───────────────────────────────────────────────────────────
 
   it("dispose aborts in-flight status load", async () => {
-    let capturedSignal: AbortSignal | null = null;
+    let capturedSignal = null as AbortSignal | null;
     const fetchers = makeFetchers({
       approvalStatus: vi.fn().mockImplementation((_c: string, _m: string, signal: AbortSignal) => {
         capturedSignal = signal;

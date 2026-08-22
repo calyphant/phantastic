@@ -318,7 +318,7 @@ describe("createApprovalPollRegistry", () => {
 
   it("stop cancels the pending timer and aborts the in-flight request", async () => {
     const { scheduler, advance, pending } = createFakeScheduler();
-    let capturedSignal: AbortSignal | null = null;
+    let capturedSignal = null as AbortSignal | null;
     const fetchFn = vi.fn().mockImplementation(
       async (_cid: string, _mid: string, signal: AbortSignal) => {
         capturedSignal = signal;

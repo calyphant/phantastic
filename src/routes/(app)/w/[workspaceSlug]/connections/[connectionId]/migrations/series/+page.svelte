@@ -1134,13 +1134,4 @@
     cursor: not-allowed;
   }
 
-  .ser-page__detail-note {
-    margin: 0.25rem 0 0;
-    padding: 6px 8px;
-    background: var(--surface-subtle);
-    border: 1px dashed var(--border);
-    border-radius: 6px;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-  }
 </style>

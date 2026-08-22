@@ -20,8 +20,7 @@ function createFakeEvents() {
         };
       },
     },
-    emit(envelope: Omit<PubSubWorkspaceEventEnvelope, "workspace_id" | "entity_id" | "role"> &
-      Partial<Pick<PubSubWorkspaceEventEnvelope, "workspace_id" | "entity_id" | "role">>) {
+    emit(envelope: { event: string } & Record<string, unknown>) {
       const message: PubSubWorkspaceEventEnvelope = {
         workspace_id: "ws-1",
         entity_id: null,

@@ -613,7 +613,8 @@ export function createConflictPanelState(
 
   async function submitResolve(): Promise<void> {
     const migrationId = snapshot.migrationId;
-    if (disposed || resolveInFlight || !migrationId || !snapshot.resolveStrategy) return;
+    const strategy = snapshot.resolveStrategy;
+    if (disposed || resolveInFlight || !migrationId || !strategy) return;
 
     resolveInFlight = true;
     resolveController?.abort();
@@ -622,9 +623,7 @@ export function createConflictPanelState(
     const idAtStart = idGeneration;
     snapshot = { ...snapshot, resolveSubmit: { kind: "submitting" } };
 
-    const body: ResolveMigrationRequest = {
-      strategy: snapshot.resolveStrategy,
-    };
+    const body: ResolveMigrationRequest = { strategy };
     if (snapshot.resolveComment.trim()) body.comment = snapshot.resolveComment.trim();
 
     try {
@@ -706,7 +705,7 @@ function extractErrorMessage(failure: ApiFailure): string {
   if (
     failure.error.detail &&
     typeof failure.error.detail === "object" &&
-    "message" in (failure.error.detail as Record<string, unknown>)
+    "message" in (failure.error.detail as unknown as Record<string, unknown>)
   ) {
     return (failure.error.detail as { message: string }).message;
   }

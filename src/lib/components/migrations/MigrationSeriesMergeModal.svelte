@@ -347,7 +347,7 @@
     padding: 0.75rem 0.875rem; border-radius: 8px;
     border: 1px solid var(--border); background: var(--surface-subtle);
   }
-  .ser-modal__warning h3, .ser-modal__notice h3 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
+  .ser-modal__notice h3 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
   .ser-modal__warning p, .ser-modal__notice p { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
   .ser-modal__aside { color: var(--text-muted); font-size: 0.75rem !important; }
   .ser-modal__notice--success {
