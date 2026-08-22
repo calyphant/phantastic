@@ -244,7 +244,7 @@ describe("seriesMatchesFilter", () => {
 // ── Persistence ──────────────────────────────────────────────────────────────
 
 describe("serialize/deserialize", () => {
-  it("round-trips through JSON without dropping filters", () => {
+  it("round-trips v2 without dropping filters or orientation", () => {
     const snapshot = {
       viewport: { scale: 1.5, tx: 10, ty: -20 },
       size: { width: 800, height: 600 },
@@ -255,14 +255,36 @@ describe("serialize/deserialize", () => {
         search: "auth",
       },
       hover: { seriesId: null, x: 0, y: 0 },
+      orientation: "LR" as const,
+      helpOpen: false,
     };
     const encoded = JSON.parse(JSON.stringify(serializeSnapshot(snapshot)));
+    expect(encoded.v).toBe(2);
     const decoded = deserializeSnapshot(encoded)!;
     expect(decoded.viewport).toEqual(snapshot.viewport);
     expect(decoded.filters?.hasPending).toBe(true);
     expect(decoded.filters?.hasFailed).toBe(false);
     expect(decoded.filters?.search).toBe("auth");
     expect([...(decoded.filters?.statuses ?? [])].sort()).toEqual(["active", "archived"]);
+    expect(decoded.orientation).toBe("LR");
+  });
+
+  it("reads legacy v1 payloads (missing orientation) without losing viewport + filters", () => {
+    const decoded = deserializeSnapshot({
+      v: 1,
+      viewport: { scale: 1.25, tx: 5, ty: 5 },
+      filters: {
+        statuses: ["merged"],
+        hasPending: false,
+        hasFailed: true,
+        search: "",
+      },
+    })!;
+    expect(decoded.viewport).toEqual({ scale: 1.25, tx: 5, ty: 5 });
+    expect(decoded.filters?.hasFailed).toBe(true);
+    expect([...(decoded.filters?.statuses ?? [])]).toEqual(["merged"]);
+    // v1 payloads carry no orientation — the caller falls back to its default.
+    expect(decoded.orientation).toBeUndefined();
   });
 
   it("rejects payloads from an unknown version", () => {
@@ -276,6 +298,16 @@ describe("serialize/deserialize", () => {
       filters: { statuses: ["active", "bogus"], hasPending: false, hasFailed: false, search: "" },
     })!;
     expect([...(decoded.filters?.statuses ?? [])]).toEqual(["active"]);
+  });
+
+  it("rejects unknown orientation strings", () => {
+    const decoded = deserializeSnapshot({
+      v: 2,
+      viewport: { scale: 1, tx: 0, ty: 0 },
+      filters: { statuses: [], hasPending: false, hasFailed: false, search: "" },
+      orientation: "sideways",
+    })!;
+    expect(decoded.orientation).toBeUndefined();
   });
 });
 
@@ -399,6 +431,63 @@ describe("createSeriesTreeCanvasState", () => {
     const before = state.snapshot.viewport;
     state.fitToView();
     expect(state.snapshot.viewport).toBe(before);
+    state.dispose();
+  });
+
+  it("defaults orientation to TB, cycles TB → LR → BT → RL → TB, and persists", () => {
+    const storage = makeMemoryStorage();
+    const state = createSeriesTreeCanvasState({
+      connectionId: "conn",
+      storage,
+      persistDebounceMs: 0,
+    });
+    expect(state.snapshot.orientation).toBe("TB");
+    state.cycleOrientation();
+    expect(state.snapshot.orientation).toBe("LR");
+    state.cycleOrientation();
+    expect(state.snapshot.orientation).toBe("BT");
+    state.cycleOrientation();
+    expect(state.snapshot.orientation).toBe("RL");
+    state.cycleOrientation();
+    expect(state.snapshot.orientation).toBe("TB");
+    // Last persisted snapshot carries the current orientation.
+    const last = storage.snapshots[storage.snapshots.length - 1] as { orientation: string };
+    expect(last.orientation).toBe("TB");
+    state.dispose();
+  });
+
+  it("restores orientation from a v2 payload", () => {
+    const storage = makeMemoryStorage();
+    storage.write({
+      v: 2,
+      viewport: { scale: 1, tx: 0, ty: 0 },
+      filters: { statuses: [], hasPending: false, hasFailed: false, search: "" },
+      orientation: "RL",
+    });
+    const state = createSeriesTreeCanvasState({
+      connectionId: "conn",
+      storage,
+      persistDebounceMs: 0,
+    });
+    expect(state.snapshot.orientation).toBe("RL");
+    state.dispose();
+  });
+
+  it("keeps helpOpen ephemeral (never persisted)", () => {
+    const storage = makeMemoryStorage();
+    const state = createSeriesTreeCanvasState({
+      connectionId: "conn",
+      storage,
+      persistDebounceMs: 0,
+    });
+    storage.snapshots.length = 0;
+    state.toggleHelp();
+    expect(state.snapshot.helpOpen).toBe(true);
+    // Nothing was persisted for the help toggle.
+    expect(storage.snapshots.length).toBe(0);
+    state.setHelpOpen(false);
+    expect(state.snapshot.helpOpen).toBe(false);
+    expect(storage.snapshots.length).toBe(0);
     state.dispose();
   });
 

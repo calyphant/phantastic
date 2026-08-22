@@ -1,16 +1,23 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
   import type { SeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
-  import { layoutSeriesTree, type PositionedEdge, type PositionedNode } from "./layout";
+  import {
+    layoutSeriesTree,
+    type Orientation,
+    type PositionedEdge,
+    type PositionedNode,
+  } from "./layout";
   import SeriesTreeLegend from "./SeriesTreeLegend.svelte";
   import SeriesTreeFilters from "./SeriesTreeFilters.svelte";
+  import SeriesTreeShortcutsHelp from "./SeriesTreeShortcutsHelp.svelte";
+  import { indexTree, resolveArrowKey, stepFrom, firstFocusable } from "./navigation";
 
   /**
-   * Phase 2 canvas — SVG viewport with pan / wheel-zoom / fit-to-view, hover
-   * tooltip, and topology-preserving filter dim. Selection is still delegated
-   * to the injected `onSelect` callback (page routes it to `seriesState`);
-   * Phase 3 adds keyboard nav, orientation swap, and a popover.
+   * Phase 3 canvas — SVG viewport with pan / wheel-zoom / fit-to-view / hover
+   * tooltip / topology-preserving filter dim, plus orientation swap, full
+   * keyboard navigation, and a slot for a node popover the page positions
+   * with the exported `popover` snippet-slot (see `nodeAnchorFor` below).
    *
    * The viewport is a single `<g class="viewport" transform="matrix(...)">`
    * so pan/zoom composites cheaply and no per-node re-layout runs on view
@@ -24,13 +31,38 @@
     selectedSeriesId: string | null;
     canvasState: SeriesTreeCanvasState;
     onSelect: (id: string | null) => void;
+    /**
+     * Called when the user requests the actions menu (`.` shortcut or the
+     * Actions button in the popover). The page hosts the actual menu inside
+     * the popover slot; this callback lets a keyboard invocation surface it
+     * without an on-screen click.
+     */
+    onOpenActions?: () => void;
+    /**
+     * Popover slot — receives the selected node's screen anchor and the
+     * container size so the page can position a popover consistently with
+     * pan/zoom. Only rendered when a real node is selected.
+     */
+    popover?: Snippet<
+      [{ anchor: { x: number; y: number }; containerSize: { width: number; height: number } }]
+    >;
   }
 
-  let { items, activeSeriesId, selectedSeriesId, canvasState, onSelect }: Props = $props();
+  let {
+    items,
+    activeSeriesId,
+    selectedSeriesId,
+    canvasState,
+    onSelect,
+    onOpenActions,
+    popover,
+  }: Props = $props();
 
   const ZOOM_STEP = 1.1;
 
-  const layout = $derived(layoutSeriesTree(items, { orientation: "TB" }));
+  const orientation = $derived(canvasState.snapshot.orientation);
+  const layout = $derived(layoutSeriesTree(items, { orientation }));
+  const treeIndex = $derived(indexTree(layout));
 
   // Feed layout bounds into the canvas state so fitToView + viewport clamping
   // have something to constrain against. Untracked write inside $effect
@@ -231,6 +263,199 @@
   const viewportTransform = $derived(
     `matrix(${viewport.scale} 0 0 ${viewport.scale} ${viewport.tx} ${viewport.ty})`
   );
+
+  // ── Node anchor (selected → popover position, `a` jump-to-active) ───────
+
+  /** Screen coordinates for a node id, relative to the canvas container. */
+  function nodeAnchorFor(id: string | null): { x: number; y: number } | null {
+    if (!id) return null;
+    const node = treeIndex.byId.get(id);
+    if (!node || node.isExternalBase) return null;
+    // Anchor on the right edge (in TB) so the popover doesn't cover the node.
+    // Screen = content * scale + translation; done in container-relative px.
+    const cx = node.x + node.w / 2;
+    const cy = node.y;
+    return {
+      x: cx * viewport.scale + viewport.tx,
+      y: cy * viewport.scale + viewport.ty,
+    };
+  }
+
+  const selectedAnchor = $derived(nodeAnchorFor(selectedSeriesId));
+
+  const containerSize = $derived(canvasState.snapshot.size);
+
+  // Scroll the selected node into view via a pan that centers it, whenever the
+  // selection changes to a node whose current screen position is off-viewport.
+  // (Zoom is preserved.) Skipped when the pan would be tiny to avoid a
+  // constant nudge as the user pans manually.
+  $effect(() => {
+    if (!selectedSeriesId) return;
+    const anchor = nodeAnchorFor(selectedSeriesId);
+    if (!anchor) return;
+    const size = containerSize;
+    if (size.width <= 0) return;
+    const margin = 80;
+    const outLeft = anchor.x < margin;
+    const outRight = anchor.x > size.width - margin;
+    const outTop = anchor.y < margin;
+    const outBottom = anchor.y > size.height - margin;
+    if (!(outLeft || outRight || outTop || outBottom)) return;
+    const dx = size.width / 2 - anchor.x;
+    const dy = size.height / 2 - anchor.y;
+    untrack(() => canvasState.pan(dx, dy));
+  });
+
+  // ── Keyboard shortcuts ──────────────────────────────────────────────────
+
+  // A single window-scoped handler because canvas nodes don't reliably keep
+  // focus after selection (selecting via the popover, or from the URL,
+  // doesn't route through the DOM focus system). Text-input targets are
+  // skipped so typing in the search box doesn't trigger tree nav.
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    const listener = (e: KeyboardEvent): void => handleKey(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  });
+
+  function handleKey(e: KeyboardEvent): void {
+    if (isEditableTarget(e.target)) return;
+    if (canvasState.snapshot.helpOpen) {
+      // Only Esc and ? are meaningful while the help overlay is up.
+      if (e.key === "Escape" || e.key === "?") {
+        e.preventDefault();
+        canvasState.setHelpOpen(false);
+      }
+      return;
+    }
+
+    if (e.key === "?") {
+      e.preventDefault();
+      canvasState.toggleHelp();
+      return;
+    }
+    if (e.key === "Escape") {
+      // Esc unwinds one step at a time: popover open → close it (via clearing
+      // selection); nothing selected → do nothing.
+      if (selectedSeriesId) {
+        e.preventDefault();
+        onSelect(null);
+      }
+      return;
+    }
+    if (e.key === "f" || e.key === "F") {
+      e.preventDefault();
+      canvasState.fitToView();
+      return;
+    }
+    if (e.key === "0") {
+      e.preventDefault();
+      canvasState.resetZoom();
+      return;
+    }
+    if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      const size = canvasState.snapshot.size;
+      canvasState.zoomAt(ZOOM_STEP, size.width / 2, size.height / 2);
+      return;
+    }
+    if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      const size = canvasState.snapshot.size;
+      canvasState.zoomAt(1 / ZOOM_STEP, size.width / 2, size.height / 2);
+      return;
+    }
+    if (e.key === "o" || e.key === "O") {
+      e.preventDefault();
+      canvasState.cycleOrientation();
+      return;
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      focusSearchInput();
+      return;
+    }
+    if (e.key === "a" || e.key === "A") {
+      e.preventDefault();
+      const jump = activeSeriesId ?? firstFocusable(treeIndex);
+      if (jump) onSelect(jump);
+      return;
+    }
+    if (e.key === ".") {
+      e.preventDefault();
+      if (selectedSeriesId && onOpenActions) onOpenActions();
+      return;
+    }
+    if (e.key === "Enter") {
+      // If a node is selected, treat Enter as "open actions" (Phase 3 popover
+      // is already visible on selection; this hook lets keyboard-first users
+      // surface it explicitly and matches the "Enter again" behavior the plan
+      // calls for). No-op when nothing is selected.
+      if (selectedSeriesId && onOpenActions) {
+        e.preventDefault();
+        onOpenActions();
+      }
+      return;
+    }
+    if (e.key === "[") {
+      e.preventDefault();
+      if (selectedSeriesId) {
+        const next = stepFrom(selectedSeriesId, "prev-sibling", treeIndex);
+        if (next) onSelect(next);
+      }
+      return;
+    }
+    if (e.key === "]") {
+      e.preventDefault();
+      if (selectedSeriesId) {
+        const next = stepFrom(selectedSeriesId, "next-sibling", treeIndex);
+        if (next) onSelect(next);
+      }
+      return;
+    }
+    // Arrows: orientation-aware tree walk.
+    const dir = resolveArrowKey(e.key, orientation);
+    if (!dir) return;
+    e.preventDefault();
+    const fromId = selectedSeriesId ?? firstFocusable(treeIndex);
+    if (!fromId) return;
+    if (!selectedSeriesId) {
+      onSelect(fromId);
+      return;
+    }
+    const next = stepFrom(fromId, dir, treeIndex);
+    if (next) onSelect(next);
+  }
+
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (target.isContentEditable) return true;
+    return false;
+  }
+
+  function focusSearchInput(): void {
+    if (!containerEl) return;
+    // The filter component lives above the container; walk out to the
+    // canvas root (parent element of container) and query from there.
+    const canvasRoot = containerEl.closest(".ser-tree");
+    const input = canvasRoot?.querySelector<HTMLInputElement>('input[type="search"]');
+    input?.focus();
+    input?.select();
+  }
+
+  function handleOrientationClick(): void {
+    canvasState.cycleOrientation();
+  }
+
+  const orientationLabels: Readonly<Record<Orientation, string>> = {
+    TB: "↓",
+    BT: "↑",
+    LR: "→",
+    RL: "←",
+  };
 </script>
 
 <div class="ser-tree">
@@ -249,7 +474,17 @@
       <button
         type="button"
         class="ser-tree__vp-btn"
-        title="Fit to view"
+        title="Cycle orientation (o) — TB → LR → BT → RL"
+        aria-label="Cycle tree orientation"
+        onclick={handleOrientationClick}
+      >
+        <span class="ser-tree__vp-orient" aria-hidden="true">{orientationLabels[orientation]}</span>
+        {orientation}
+      </button>
+      <button
+        type="button"
+        class="ser-tree__vp-btn"
+        title="Fit to view (f)"
         aria-label="Fit tree to view"
         onclick={() => canvasState.fitToView()}
       >
@@ -258,11 +493,20 @@
       <button
         type="button"
         class="ser-tree__vp-btn"
-        title="Reset zoom to 100%"
+        title="Reset zoom to 100% (0)"
         aria-label="Reset zoom"
         onclick={() => canvasState.resetZoom()}
       >
         1:1
+      </button>
+      <button
+        type="button"
+        class="ser-tree__vp-btn"
+        title="Keyboard shortcuts (?)"
+        aria-label="Show keyboard shortcuts"
+        onclick={() => canvasState.toggleHelp()}
+      >
+        ?
       </button>
       <span class="ser-tree__vp-scale" aria-label="Zoom level">
         {Math.round(viewport.scale * 100)}%
@@ -405,6 +649,10 @@
       </div>
     {/if}
 
+    {#if popover && selectedAnchor && containerSize.width > 0}
+      {@render popover({ anchor: selectedAnchor, containerSize })}
+    {/if}
+
     {#if layout.nodes.length === 0}
       <div class="ser-tree__empty">
         {#if items.length === 0}
@@ -436,6 +684,11 @@
     {/if}
   </div>
 </div>
+
+<SeriesTreeShortcutsHelp
+  open={canvasState.snapshot.helpOpen}
+  onClose={() => canvasState.setHelpOpen(false)}
+/>
 
 <style>
   .ser-tree {
@@ -479,6 +732,13 @@
   .ser-tree__vp-btn:hover {
     color: var(--text-primary);
     border-color: var(--border-strong);
+  }
+
+  .ser-tree__vp-orient {
+    display: inline-block;
+    margin-right: 0.25rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    color: var(--text-primary);
   }
 
   .ser-tree__vp-scale {

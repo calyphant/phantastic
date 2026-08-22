@@ -1,5 +1,5 @@
 import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
-import type { LayoutBounds } from "$lib/components/migrations/series-tree/layout";
+import type { LayoutBounds, Orientation } from "$lib/components/migrations/series-tree/layout";
 
 /**
  * View-layer state for the series tree canvas. Owns pan / zoom / fit-to-view,
@@ -44,6 +44,9 @@ export interface CanvasSnapshot {
   size: CanvasSize;
   filters: SeriesTreeFilters;
   hover: HoverState;
+  orientation: Orientation;
+  /** True while the ? shortcuts help overlay is open. */
+  helpOpen: boolean;
 }
 
 export interface CanvasStorage {
@@ -82,6 +85,11 @@ export interface SeriesTreeCanvasState {
   clearFilters(): void;
   setHover(next: HoverState): void;
   clearHover(): void;
+  setOrientation(orientation: Orientation): void;
+  /** Advance orientation TB → LR → BT → RL → TB. Bound to the `o` shortcut. */
+  cycleOrientation(): void;
+  setHelpOpen(open: boolean): void;
+  toggleHelp(): void;
   /** Pure filter predicate — exposed so the canvas can class:opacity=dim without duplicating logic. */
   matchesFilter(series: MigrationSeriesResponse): boolean;
   dispose(): void;
@@ -220,7 +228,7 @@ function clamp(value: number, min: number, max: number): number {
 // ── Persistence shape (versioned so a shape change doesn't crash old sessions) ─
 
 interface PersistedShape {
-  v: 1;
+  v: 2;
   viewport: Viewport;
   filters: {
     statuses: MigrationSeriesStatus[];
@@ -228,6 +236,7 @@ interface PersistedShape {
     hasFailed: boolean;
     search: string;
   };
+  orientation: Orientation;
 }
 
 const VALID_STATUSES: ReadonlySet<MigrationSeriesStatus> = new Set([
@@ -237,9 +246,11 @@ const VALID_STATUSES: ReadonlySet<MigrationSeriesStatus> = new Set([
   "abandoned",
 ]);
 
+const VALID_ORIENTATIONS: ReadonlySet<Orientation> = new Set(["TB", "BT", "LR", "RL"]);
+
 export function serializeSnapshot(snapshot: CanvasSnapshot): PersistedShape {
   return {
-    v: 1,
+    v: 2,
     viewport: snapshot.viewport,
     filters: {
       statuses: [...snapshot.filters.statuses],
@@ -247,23 +258,34 @@ export function serializeSnapshot(snapshot: CanvasSnapshot): PersistedShape {
       hasFailed: snapshot.filters.hasFailed,
       search: snapshot.filters.search,
     },
+    orientation: snapshot.orientation,
   };
 }
 
 export function deserializeSnapshot(
   raw: unknown
-): Partial<Pick<CanvasSnapshot, "viewport" | "filters">> | null {
+): Partial<Pick<CanvasSnapshot, "viewport" | "filters" | "orientation">> | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  if (r.v !== 1) return null;
+  // v1 payloads pre-date orientation; keep reading them so an in-flight
+  // session upgrade doesn't blow away viewport + filters.
+  if (r.v !== 1 && r.v !== 2) return null;
 
   const viewport = readViewport(r.viewport);
   const filters = readFilters(r.filters);
-  if (!viewport && !filters) return null;
-  const out: Partial<Pick<CanvasSnapshot, "viewport" | "filters">> = {};
+  const orientation = r.v === 2 ? readOrientation(r.orientation) : null;
+  if (!viewport && !filters && !orientation) return null;
+  const out: Partial<Pick<CanvasSnapshot, "viewport" | "filters" | "orientation">> = {};
   if (viewport) out.viewport = viewport;
   if (filters) out.filters = filters;
+  if (orientation) out.orientation = orientation;
   return out;
+}
+
+function readOrientation(raw: unknown): Orientation | null {
+  if (typeof raw !== "string") return null;
+  if (VALID_ORIENTATIONS.has(raw as Orientation)) return raw as Orientation;
+  return null;
 }
 
 function readViewport(raw: unknown): Viewport | null {
@@ -319,6 +341,8 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     size: { width: 0, height: 0 },
     filters: restored?.filters ?? defaultFilters(),
     hover: DEFAULT_HOVER,
+    orientation: restored?.orientation ?? "TB",
+    helpOpen: false,
   });
 
   // Bounds live outside the reactive snapshot: they're a layout output the
@@ -468,6 +492,33 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     snapshot = { ...snapshot, hover: DEFAULT_HOVER };
   }
 
+  function setOrientation(orientation: Orientation): void {
+    if (disposed) return;
+    if (snapshot.orientation === orientation) return;
+    snapshot = { ...snapshot, orientation };
+    schedulePersist();
+  }
+
+  function cycleOrientation(): void {
+    // TB → LR → BT → RL → TB — walks the four states in a consistent circle
+    // (rotating 90° each press) so the `o` key feels predictable.
+    const order: Orientation[] = ["TB", "LR", "BT", "RL"];
+    const idx = order.indexOf(snapshot.orientation);
+    setOrientation(order[(idx + 1) % order.length]);
+  }
+
+  function setHelpOpen(open: boolean): void {
+    if (disposed) return;
+    if (snapshot.helpOpen === open) return;
+    // helpOpen is ephemeral UI, not persisted — the overlay should not
+    // reappear on a fresh mount just because the user closed it mid-session.
+    snapshot = { ...snapshot, helpOpen: open };
+  }
+
+  function toggleHelp(): void {
+    setHelpOpen(!snapshot.helpOpen);
+  }
+
   function matchesFilter(series: MigrationSeriesResponse): boolean {
     return seriesMatchesFilter(series, snapshot.filters);
   }
@@ -502,6 +553,10 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     clearFilters,
     setHover,
     clearHover,
+    setOrientation,
+    cycleOrientation,
+    setHelpOpen,
+    toggleHelp,
     matchesFilter,
     dispose,
   };

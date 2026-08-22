@@ -3,11 +3,7 @@
   import { onDestroy, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
-  import type {
-    ConnectionResponse,
-    MigrationSeriesResponse,
-    MigrationSeriesStatus,
-  } from "$lib/api/types";
+  import type { ConnectionResponse, MigrationSeriesResponse } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
   import {
@@ -25,6 +21,11 @@
   import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
   import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
   import SeriesTreeCanvas from "$lib/components/migrations/series-tree/SeriesTreeCanvas.svelte";
+  import SeriesNodePopover from "$lib/components/migrations/series-tree/SeriesNodePopover.svelte";
+  import type {
+    SeriesActionDescriptor,
+    SeriesActionId,
+  } from "$lib/components/migrations/series-tree/series-actions";
   import type { MigrationSeriesCompareResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -112,10 +113,6 @@
 
   const canvasItems = $derived(treeData?.items ?? listData);
 
-  function statusLabel(status: MigrationSeriesStatus): string {
-    return status.charAt(0).toUpperCase() + status.slice(1);
-  }
-
   function isSelectableWrite(row: MigrationSeriesResponse): boolean {
     // Archived / merged / abandoned block downstream writes per § 4.1.4
     // "archived branches read-only".
@@ -199,6 +196,134 @@
     // the user could reasonably compare against.
     listData.filter((s) => s.id !== seriesState.snapshot.selectedSeriesId)
   );
+
+  // ── Node popover action descriptors + dispatcher ─────────────────────
+  // Gating lives here (not in the popover) so the same rules the timeline
+  // row menu uses can be reused for the popover, and so the popover stays
+  // a pure paint component. `visible: false` hides an action outright;
+  // `disabled + reason` keeps it in the row with a tooltip.
+
+  function buildPopoverActions(series: MigrationSeriesResponse): SeriesActionDescriptor[] {
+    const readOnly = !isSelectableWrite(series);
+    const genericGate = isReadOnlyConnection
+      ? "Read-only connection."
+      : lock.locked
+        ? "A series operation is in progress."
+        : null;
+    const seriesReadOnly = readOnly ? `Series is ${series.status}.` : null;
+    return [
+      {
+        id: "compare",
+        label: comparePanelOpen ? "Hide compare" : "Compare",
+        visible: true,
+        disabled: false,
+        disabledReason: null,
+        primary: !comparePanelOpen,
+      },
+      {
+        id: "activate",
+        label: "Activate",
+        visible: !series.is_active,
+        disabled: Boolean(genericGate || seriesReadOnly),
+        disabledReason: genericGate ?? seriesReadOnly,
+      },
+      {
+        id: "edit",
+        label: "Edit",
+        visible: true,
+        disabled: Boolean(genericGate),
+        disabledReason: genericGate,
+      },
+      {
+        id: "archive",
+        label: "Archive",
+        visible: series.status !== "archived" && !series.is_active,
+        disabled: Boolean(genericGate || seriesReadOnly),
+        disabledReason: genericGate ?? seriesReadOnly,
+      },
+      {
+        id: "restore",
+        label: "Restore",
+        visible: series.status === "archived",
+        disabled: Boolean(genericGate),
+        disabledReason: genericGate,
+      },
+      {
+        id: "rebase",
+        label: "Rebase…",
+        // Rebase/merge are entered through the compare panel per surface map
+        // § 4.2.5; opening compare surfaces them naturally, so hiding them
+        // here keeps the popover from duplicating the compare panel's own
+        // "Rebase" / "Merge" buttons.
+        visible: false,
+        disabled: true,
+        disabledReason: "Open Compare, pick a target, then use its Rebase button.",
+      },
+      {
+        id: "merge",
+        label: "Merge…",
+        visible: false,
+        disabled: true,
+        disabledReason: "Open Compare, pick a target, then use its Merge button.",
+      },
+      {
+        id: "open_timeline",
+        label: "Open timeline",
+        visible: true,
+        disabled: false,
+        disabledReason: null,
+      },
+      {
+        id: "copy_id",
+        label: "Copy series id",
+        visible: true,
+        disabled: false,
+        disabledReason: null,
+      },
+    ];
+  }
+
+  const popoverActions = $derived(selectedDetail ? buildPopoverActions(selectedDetail) : []);
+
+  function dispatchAction(id: SeriesActionId): void {
+    if (!selectedDetail) return;
+    switch (id) {
+      case "edit":
+        editModalTarget = selectedDetail;
+        return;
+      case "activate":
+        activateModalTarget = selectedDetail;
+        return;
+      case "archive":
+        archiveModalTarget = selectedDetail;
+        return;
+      case "restore":
+        restoreModalTarget = selectedDetail;
+        return;
+      case "compare":
+        comparePanelOpen = !comparePanelOpen;
+        return;
+      case "open_timeline":
+        // Navigate to the timeline pre-filtered to this series. The timeline
+        // page's client-side series filter reads `?series=<id>` today, so
+        // the same param name deep-links across surfaces.
+        void goto(`${timelineHref}?series=${selectedDetail.id}`);
+        return;
+      case "copy_id":
+        void navigator.clipboard.writeText(selectedDetail.id).catch(() => {
+          // Clipboard failures are silent — nothing the user can act on
+          // that a browser-level permission prompt wouldn't already surface.
+        });
+        return;
+      case "rebase":
+      case "merge":
+        // Currently hidden in popoverActions; kept in the switch so future
+        // popover-driven entry (once the compare-panel flow is optional)
+        // has a wire path.
+        comparePanelOpen = true;
+        return;
+    }
+  }
 </script>
 
 <svelte:head>
@@ -278,137 +403,93 @@
           selectedSeriesId={seriesState.snapshot.selectedSeriesId}
           {canvasState}
           onSelect={(id) => seriesState.selectSeries(id)}
-        />
+          onOpenActions={() => {
+            // `.` / Enter shortcut: if compare is closed, open it so the
+            // popover's primary action pulses to the affordance the user
+            // is likeliest to want next. Otherwise no-op — the popover is
+            // already showing every action.
+            if (selectedDetail && !comparePanelOpen) comparePanelOpen = true;
+          }}
+        >
+          {#snippet popover({ anchor, containerSize })}
+            {#if selectedDetail}
+              <SeriesNodePopover
+                {anchor}
+                {containerSize}
+                series={selectedDetail}
+                isActive={selectedDetail.id === activeSeriesId}
+                actions={popoverActions}
+                onAction={dispatchAction}
+                onClose={() => seriesState.selectSeries(null)}
+              />
+            {:else if seriesState.snapshot.selected.status === "loading"}
+              <SeriesNodePopover
+                {anchor}
+                {containerSize}
+                series={{
+                  ...(canvasItems.find(
+                    (s) => s.id === seriesState.snapshot.selectedSeriesId
+                  ) as MigrationSeriesResponse),
+                }}
+                isActive={seriesState.snapshot.selectedSeriesId === activeSeriesId}
+                loading
+                actions={[]}
+                onAction={() => {}}
+                onClose={() => seriesState.selectSeries(null)}
+              />
+            {:else if seriesState.snapshot.selected.status === "error"}
+              {@const stub = canvasItems.find(
+                (s) => s.id === seriesState.snapshot.selectedSeriesId
+              )}
+              {#if stub}
+                <SeriesNodePopover
+                  {anchor}
+                  {containerSize}
+                  series={stub}
+                  isActive={stub.id === activeSeriesId}
+                  errorMessage={seriesState.snapshot.selected.message}
+                  actions={[]}
+                  onAction={() => {}}
+                  onClose={() => seriesState.selectSeries(null)}
+                />
+              {/if}
+            {/if}
+          {/snippet}
+        </SeriesTreeCanvas>
       {/if}
     </section>
 
-    {#if seriesState.snapshot.selectedSeriesId}
-      <aside class="ser-page__detail" aria-label="Series detail">
-        <button
-          type="button"
-          class="ser-page__detail-close"
-          onclick={() => seriesState.selectSeries(null)}
-          aria-label="Close series detail"
-        >
-          Close
-        </button>
-        {#if seriesState.snapshot.selected.status === "loading"}
-          <p class="ser-page__detail-status">Loading series…</p>
-        {:else if seriesState.snapshot.selected.status === "error"}
-          <p class="ser-page__detail-status ser-page__detail-status--error">
-            {seriesState.snapshot.selected.message}
-          </p>
-        {:else if selectedDetail}
-          {@const readOnly = !isSelectableWrite(selectedDetail)}
-          <div class="ser-page__detail-body">
-            <div class="ser-page__detail-head">
-              <h2>{selectedDetail.name}</h2>
-              <span class="ser-page__pill" data-status={selectedDetail.status}>
-                {statusLabel(selectedDetail.status)}
-              </span>
-              {#if selectedDetail.id === activeSeriesId}
-                <span class="ser-page__pill ser-page__pill--active">Active</span>
-              {/if}
-            </div>
-            {#if selectedDetail.description}
-              <p class="ser-page__detail-desc">{selectedDetail.description}</p>
-            {/if}
-            <dl class="ser-page__detail-stats">
-              <div>
-                <dt>Pending</dt>
-                <dd>{selectedDetail.pending_count}</dd>
-              </div>
-              <div>
-                <dt>Applied</dt>
-                <dd>{selectedDetail.applied_count}</dd>
-              </div>
-              <div>
-                <dt>Failed</dt>
-                <dd>{selectedDetail.failed_count}</dd>
-              </div>
-              <div>
-                <dt>Migrations</dt>
-                <dd>{selectedDetail.migrations.length}</dd>
-              </div>
-            </dl>
-            <div class="ser-page__detail-actions" role="group" aria-label="Series actions">
-              <button
-                type="button"
-                class="ser-page__action"
-                disabled={isReadOnlyConnection || lock.locked}
-                onclick={() => (editModalTarget = selectedDetail)}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                class="ser-page__action"
-                disabled={readOnly ||
-                  isReadOnlyConnection ||
-                  lock.locked ||
-                  selectedDetail.is_active}
-                title={selectedDetail.is_active ? "Series is already active." : undefined}
-                onclick={() => (activateModalTarget = selectedDetail)}
-              >
-                Activate
-              </button>
-              <button
-                type="button"
-                class="ser-page__action"
-                onclick={() => (comparePanelOpen = !comparePanelOpen)}
-              >
-                {comparePanelOpen ? "Hide compare" : "Compare"}
-              </button>
-              {#if selectedDetail.status === "archived"}
-                <button
-                  type="button"
-                  class="ser-page__action"
-                  disabled={isReadOnlyConnection || lock.locked}
-                  onclick={() => (restoreModalTarget = selectedDetail)}
-                >
-                  Restore
-                </button>
-              {:else if !selectedDetail.is_active}
-                <button
-                  type="button"
-                  class="ser-page__action"
-                  disabled={readOnly || isReadOnlyConnection || lock.locked}
-                  onclick={() => (archiveModalTarget = selectedDetail)}
-                >
-                  Archive
-                </button>
-              {/if}
-            </div>
-            {#if comparePanelOpen}
-              <MigrationSeriesComparePanel
-                sourceSeries={selectedDetail}
-                availableTargets={compareTargets}
-                entry={compareEntry}
-                targetSeriesId={seriesState.snapshot.compareTargetId}
-                operationLocked={lock.locked}
-                readOnly={readOnly || isReadOnlyConnection}
-                onSelectTarget={(id) => seriesState.setCompareTarget(id)}
-                onRefresh={() =>
-                  seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, {
-                    force: true,
-                  })}
-                onRebase={(target, compare) => (rebaseModalTarget = { target, compare })}
-                onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
-                onClose={() => (comparePanelOpen = false)}
-              />
-            {/if}
-
-            <MigrationSimulationPreviewPanel
-              connectionId={connId}
-              series={selectedDetail}
-              fetch={async (id, seriesId, body, signal) => {
-                const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
-                if (signal.aborted) throw new DOMException("aborted", "AbortError");
-                return result;
-              }}
-            />
-          </div>
+    {#if seriesState.snapshot.selectedSeriesId && selectedDetail && (comparePanelOpen || seriesState.snapshot.selected.status === "loaded")}
+      {@const readOnly = !isSelectableWrite(selectedDetail)}
+      <aside class="ser-page__detail" aria-label="Series panels">
+        {#if comparePanelOpen}
+          <MigrationSeriesComparePanel
+            sourceSeries={selectedDetail}
+            availableTargets={compareTargets}
+            entry={compareEntry}
+            targetSeriesId={seriesState.snapshot.compareTargetId}
+            operationLocked={lock.locked}
+            readOnly={readOnly || isReadOnlyConnection}
+            onSelectTarget={(id) => seriesState.setCompareTarget(id)}
+            onRefresh={() =>
+              seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, {
+                force: true,
+              })}
+            onRebase={(target, compare) => (rebaseModalTarget = { target, compare })}
+            onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
+            onClose={() => (comparePanelOpen = false)}
+          />
         {/if}
+
+        <MigrationSimulationPreviewPanel
+          connectionId={connId}
+          series={selectedDetail}
+          fetch={async (id, seriesId, body, signal) => {
+            const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
+            if (signal.aborted) throw new DOMException("aborted", "AbortError");
+            return result;
+          }}
+        />
       </aside>
     {/if}
   </div>
@@ -692,30 +773,6 @@
     }
   }
 
-  .ser-page__pill {
-    display: inline-flex;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    font-size: 0.6875rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .ser-page__pill--active {
-    color: var(--success);
-    border-color: color-mix(in oklab, var(--success) 40%, transparent);
-    background: color-mix(in oklab, var(--success) 8%, var(--surface));
-  }
-
-  .ser-page__pill[data-status="archived"],
-  .ser-page__pill[data-status="merged"],
-  .ser-page__pill[data-status="abandoned"] {
-    color: var(--text-muted);
-  }
-
   .ser-page__detail {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -724,104 +781,5 @@
     display: grid;
     gap: 0.5rem;
     align-self: flex-start;
-  }
-
-  .ser-page__detail-close {
-    justify-self: end;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    font-size: 0.75rem;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-
-  .ser-page__detail-status {
-    padding: 1rem;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    text-align: center;
-  }
-
-  .ser-page__detail-status--error {
-    color: var(--error);
-  }
-
-  .ser-page__detail-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .ser-page__detail-head h2 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  .ser-page__detail-desc {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-
-  .ser-page__detail-stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 0.25rem;
-    margin: 0.25rem 0;
-  }
-
-  .ser-page__detail-stats > div {
-    display: grid;
-    gap: 2px;
-    padding: 6px 8px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-
-  .ser-page__detail-stats dt {
-    margin: 0;
-    font-size: 0.625rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .ser-page__detail-stats dd {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ser-page__detail-actions {
-    display: flex;
-    gap: 0.25rem;
-    flex-wrap: wrap;
-  }
-
-  .ser-page__action {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .ser-page__action:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-
-  .ser-page__action:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 </style>
