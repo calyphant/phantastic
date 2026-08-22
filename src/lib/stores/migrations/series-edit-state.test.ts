@@ -6,10 +6,7 @@ import type {
   MigrationSeriesPatchRequest,
   MigrationSeriesResponse,
 } from "$lib/api/types";
-import {
-  createSeriesEditState,
-  type ClassifyFailure,
-} from "./series-edit-state.svelte";
+import { createSeriesEditState, type ClassifyFailure } from "./series-edit-state.svelte";
 
 function ok<T>(data: T): ApiSuccess<T> {
   return {

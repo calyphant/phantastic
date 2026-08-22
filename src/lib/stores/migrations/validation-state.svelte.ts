@@ -23,12 +23,7 @@ const defaultScheduler: ValidationScheduler = {
 };
 
 export type ValidationStatus =
-  | "idle"
-  | "pending"
-  | "valid"
-  | "invalid"
-  | "network"
-  | "connection_lost";
+  "idle" | "pending" | "valid" | "invalid" | "network" | "connection_lost";
 
 export interface ValidationSnapshot {
   status: ValidationStatus;

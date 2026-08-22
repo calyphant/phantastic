@@ -99,7 +99,7 @@
         message:
           typeof detail === "string"
             ? detail
-            : (detail as { message?: string })?.message ?? result.error.error,
+            : ((detail as { message?: string })?.message ?? result.error.error),
       };
     }
   }
@@ -129,7 +129,7 @@
         message:
           typeof detail === "string"
             ? detail
-            : (detail as { message?: string })?.message ?? result.error.error,
+            : ((detail as { message?: string })?.message ?? result.error.error),
       };
     }
   }
@@ -162,12 +162,18 @@
     return `${timelineHref}/${migrationId}`;
   }
 
-  function retentionFor(id: string, defaults: { retention_hold: boolean; retained_until: string | null }) {
+  function retentionFor(
+    id: string,
+    defaults: { retention_hold: boolean; retained_until: string | null }
+  ) {
     return retentionOverlay.get(id) ?? defaults;
   }
 
   function openAuditRetention(audit: MigrationForceAuditResponse): void {
-    const current = retentionOverlay.get(audit.id) ?? { retention_hold: false, retained_until: null };
+    const current = retentionOverlay.get(audit.id) ?? {
+      retention_hold: false,
+      retained_until: null,
+    };
     retentionTarget = {
       kind: "audit",
       id: audit.id,
@@ -177,7 +183,10 @@
   }
 
   function openEventRetention(event: MigrationEventResponse): void {
-    const current = retentionOverlay.get(event.id) ?? { retention_hold: false, retained_until: null };
+    const current = retentionOverlay.get(event.id) ?? {
+      retention_hold: false,
+      retained_until: null,
+    };
     retentionTarget = {
       kind: "event",
       id: event.id,
@@ -186,7 +195,11 @@
     };
   }
 
-  function handleRetentionSaved(response: { id: string; retention_hold: boolean; retained_until: string | null }): void {
+  function handleRetentionSaved(response: {
+    id: string;
+    retention_hold: boolean;
+    retained_until: string | null;
+  }): void {
     retentionOverlay.set(response.id, {
       retention_hold: response.retention_hold,
       retained_until: response.retained_until,
@@ -274,8 +287,7 @@
           <input
             type="text"
             value={auditFilters.forcedBy}
-            oninput={(e) =>
-              (auditFilters.forcedBy = (e.currentTarget as HTMLInputElement).value)}
+            oninput={(e) => (auditFilters.forcedBy = (e.currentTarget as HTMLInputElement).value)}
           />
         </label>
         <button type="button" class="btn btn-secondary" onclick={() => void loadAudits()}>
@@ -303,7 +315,10 @@
       {:else}
         <ol class="aud-page__rows">
           {#each audits as audit (audit.id)}
-            {@const retention = retentionFor(audit.id, { retention_hold: false, retained_until: null })}
+            {@const retention = retentionFor(audit.id, {
+              retention_hold: false,
+              retained_until: null,
+            })}
             {@const href = migrationHref(audit.migration_id)}
             <li class="aud-page__row">
               <div class="aud-page__row-head">
@@ -362,8 +377,7 @@
             type="text"
             placeholder="e.g. approval_request_created"
             value={eventFilters.eventType}
-            oninput={(e) =>
-              (eventFilters.eventType = (e.currentTarget as HTMLInputElement).value)}
+            oninput={(e) => (eventFilters.eventType = (e.currentTarget as HTMLInputElement).value)}
           />
         </label>
         <label>
@@ -371,8 +385,7 @@
           <input
             type="text"
             value={eventFilters.actorId}
-            oninput={(e) =>
-              (eventFilters.actorId = (e.currentTarget as HTMLInputElement).value)}
+            oninput={(e) => (eventFilters.actorId = (e.currentTarget as HTMLInputElement).value)}
           />
         </label>
         <button type="button" class="btn btn-secondary" onclick={() => void loadEvents()}>
@@ -400,7 +413,10 @@
       {:else}
         <ol class="aud-page__rows">
           {#each events as event (event.id)}
-            {@const retention = retentionFor(event.id, { retention_hold: false, retained_until: null })}
+            {@const retention = retentionFor(event.id, {
+              retention_hold: false,
+              retained_until: null,
+            })}
             {@const href = migrationHref(event.migration_id)}
             <li class="aud-page__row">
               <div class="aud-page__row-head">
@@ -429,7 +445,8 @@
                   {/if}
                   —
                 {/if}
-                Payload hash <code class="aud-page__row-hash">{event.payload_hash.slice(0, 16)}…</code>
+                Payload hash
+                <code class="aud-page__row-hash">{event.payload_hash.slice(0, 16)}…</code>
               </p>
               <div class="aud-page__row-actions">
                 <span class="aud-page__row-actor">

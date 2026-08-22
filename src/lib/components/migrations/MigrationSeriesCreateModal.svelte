@@ -88,7 +88,12 @@
         disabled={phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -146,9 +151,9 @@
             rows="2"
             placeholder="What is this branch for?"
             value={state.snapshot.input.description}
-            oninput={(e) => state.setInput({ description: (e.currentTarget as HTMLTextAreaElement).value })}
-            disabled={phase.kind === "submitting"}
-          ></textarea>
+            oninput={(e) =>
+              state.setInput({ description: (e.currentTarget as HTMLTextAreaElement).value })}
+            disabled={phase.kind === "submitting"}></textarea>
         </label>
 
         {#if baseMigrations.length > 0}
@@ -180,7 +185,9 @@
               type="checkbox"
               checked={state.snapshot.input.copyPendingChanges}
               onchange={(e) =>
-                state.setInput({ copyPendingChanges: (e.currentTarget as HTMLInputElement).checked })}
+                state.setInput({
+                  copyPendingChanges: (e.currentTarget as HTMLInputElement).checked,
+                })}
               disabled={phase.kind === "submitting"}
             />
             <span>Copy pending changes from the current series</span>
@@ -249,8 +256,14 @@
     transform-origin: bottom right;
   }
   @keyframes ser-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
   .ser-modal__header {
     display: flex;
@@ -293,15 +306,24 @@
     color: var(--text-muted);
     cursor: pointer;
   }
-  .ser-modal__close:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
-  .ser-modal__close:disabled { opacity: 0.4; cursor: not-allowed; }
+  .ser-modal__close:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+  .ser-modal__close:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
   .ser-modal__body {
     padding: 1rem 1.125rem;
     overflow-y: auto;
     display: grid;
     gap: 0.75rem;
   }
-  .ser-modal__field { display: grid; gap: 0.375rem; }
+  .ser-modal__field {
+    display: grid;
+    gap: 0.375rem;
+  }
   .ser-modal__legend {
     font-size: 0.75rem;
     font-weight: 600;
@@ -321,11 +343,19 @@
     color: var(--text-primary);
     border-radius: 6px;
   }
-  .ser-modal__textarea { resize: vertical; }
+  .ser-modal__textarea {
+    resize: vertical;
+  }
   .ser-modal__input:focus,
-  .ser-modal__textarea:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  .ser-modal__textarea:focus {
+    outline: 2px solid var(--brand);
+    outline-offset: -1px;
+  }
   .ser-modal__input:disabled,
-  .ser-modal__textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+  .ser-modal__textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
   .ser-modal__hint {
     font-size: 0.7rem;
     color: var(--text-muted);
@@ -370,12 +400,16 @@
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .ser-modal__notice--success h3 { color: var(--success); }
+  .ser-modal__notice--success h3 {
+    color: var(--success);
+  }
   .ser-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .ser-modal__notice--error h3 { color: var(--error); }
+  .ser-modal__notice--error h3 {
+    color: var(--error);
+  }
   .ser-modal__notice code {
     font-family: var(--font-mono);
     font-size: 0.75rem;

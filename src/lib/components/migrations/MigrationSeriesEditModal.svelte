@@ -71,9 +71,7 @@
       <div>
         <span class="ser-modal__eyebrow">Edit series</span>
         <h2 id="ser-edit-title" class="ser-modal__title">{series.name}</h2>
-        <p class="ser-modal__subtitle">
-          Rename, describe, or hold retention on this series.
-        </p>
+        <p class="ser-modal__subtitle">Rename, describe, or hold retention on this series.</p>
       </div>
       <button
         type="button"
@@ -83,7 +81,12 @@
         disabled={phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -128,9 +131,9 @@
             class="ser-modal__textarea"
             rows="2"
             value={state.snapshot.input.description}
-            oninput={(e) => state.setInput({ description: (e.currentTarget as HTMLTextAreaElement).value })}
-            disabled={phase.kind === "submitting"}
-          ></textarea>
+            oninput={(e) =>
+              state.setInput({ description: (e.currentTarget as HTMLTextAreaElement).value })}
+            disabled={phase.kind === "submitting"}></textarea>
         </label>
 
         <div class="ser-modal__toggles">
@@ -198,8 +201,14 @@
     transform-origin: bottom right;
   }
   @keyframes ser-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
   .ser-modal__header {
     display: flex;
@@ -242,12 +251,34 @@
     color: var(--text-muted);
     cursor: pointer;
   }
-  .ser-modal__close:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
-  .ser-modal__close:disabled { opacity: 0.4; cursor: not-allowed; }
-  .ser-modal__body { padding: 1rem 1.125rem; overflow-y: auto; display: grid; gap: 0.75rem; }
-  .ser-modal__field { display: grid; gap: 0.375rem; }
-  .ser-modal__legend { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
-  .ser-modal__legend em { font-style: normal; font-weight: 500; color: var(--text-muted); }
+  .ser-modal__close:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+  .ser-modal__close:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ser-modal__body {
+    padding: 1rem 1.125rem;
+    overflow-y: auto;
+    display: grid;
+    gap: 0.75rem;
+  }
+  .ser-modal__field {
+    display: grid;
+    gap: 0.375rem;
+  }
+  .ser-modal__legend {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .ser-modal__legend em {
+    font-style: normal;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
   .ser-modal__input,
   .ser-modal__textarea {
     font: inherit;
@@ -257,13 +288,27 @@
     color: var(--text-primary);
     border-radius: 6px;
   }
-  .ser-modal__textarea { resize: vertical; }
+  .ser-modal__textarea {
+    resize: vertical;
+  }
   .ser-modal__input:focus,
-  .ser-modal__textarea:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  .ser-modal__textarea:focus {
+    outline: 2px solid var(--brand);
+    outline-offset: -1px;
+  }
   .ser-modal__input:disabled,
-  .ser-modal__textarea:disabled { opacity: 0.6; cursor: not-allowed; }
-  .ser-modal__field-error { font-size: 0.7rem; color: var(--error); }
-  .ser-modal__toggles { display: grid; gap: 0.375rem; }
+  .ser-modal__textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .ser-modal__field-error {
+    font-size: 0.7rem;
+    color: var(--error);
+  }
+  .ser-modal__toggles {
+    display: grid;
+    gap: 0.375rem;
+  }
   .ser-modal__toggle {
     display: flex;
     align-items: center;
@@ -277,19 +322,35 @@
     border: 1px solid var(--border);
     background: var(--surface-subtle);
   }
-  .ser-modal__notice h3 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
-  .ser-modal__notice p { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
+  .ser-modal__notice h3 {
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+  .ser-modal__notice p {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
   .ser-modal__notice--success {
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .ser-modal__notice--success h3 { color: var(--success); }
+  .ser-modal__notice--success h3 {
+    color: var(--success);
+  }
   .ser-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .ser-modal__notice--error h3 { color: var(--error); }
-  .ser-modal__notice code { font-family: var(--font-mono); font-size: 0.75rem; }
+  .ser-modal__notice--error h3 {
+    color: var(--error);
+  }
+  .ser-modal__notice code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
   .ser-modal__footer {
     padding: 0.75rem 1.125rem;
     border-top: 1px solid var(--border);

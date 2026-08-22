@@ -5,10 +5,7 @@ import type {
   MigrationResponse,
   ValidateMigrationResponse,
 } from "$lib/api/types";
-import {
-  createManualCreateState,
-  type ManualCreateFetchers,
-} from "./manual-create-state.svelte";
+import { createManualCreateState, type ManualCreateFetchers } from "./manual-create-state.svelte";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -47,7 +44,7 @@ function makeValidationBad(errorMsg: string): ValidateMigrationResponse {
   } as unknown as ValidateMigrationResponse;
 }
 
-function makeMigration(overrides: Partial<MigrationResponse> = {}): MigrationResponse {
+function makeMigration(_overrides: Partial<MigrationResponse> = {}): MigrationResponse {
   return {
     id: "mig-1",
     version: "v1",

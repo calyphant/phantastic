@@ -84,7 +84,10 @@
             </div>
             <span class="entity-tag">{displayStatus(m)}</span>
             <span class="activity-row__meta">{fmtDate(m.applied_at)}</span>
-            <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations/{m.id}">Details</a>
+            <a
+              class="btn btn--ghost btn--sm"
+              href="/w/{ctx.slug}/connections/{ctx.connId}/migrations/{m.id}">Details</a
+            >
           </div>
         {/each}
       </div>
@@ -93,8 +96,13 @@
     {/if}
 
     <div class="activity-links">
-      <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations">Open migrations</a>
-      <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/schema/history-diff">Schema history diff</a>
+      <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations"
+        >Open migrations</a
+      >
+      <a
+        class="btn btn--ghost btn--sm"
+        href="/w/{ctx.slug}/connections/{ctx.connId}/schema/history-diff">Schema history diff</a
+      >
     </div>
 
     <div class="locks-section">

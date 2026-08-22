@@ -87,8 +87,7 @@
     if (filters.status) params.status = filters.status;
     if (filters.channel.trim()) params.channel = filters.channel.trim();
     if (filters.migrationId.trim()) params.migration_id = filters.migrationId.trim();
-    if (filters.recipientUserId.trim())
-      params.recipient_user_id = filters.recipientUserId.trim();
+    if (filters.recipientUserId.trim()) params.recipient_user_id = filters.recipientUserId.trim();
     const result = await api.engine.migrations.listNotifications(connId, params);
     if (controller.signal.aborted) return;
     loading = false;
@@ -103,7 +102,7 @@
         message:
           typeof detail === "string"
             ? detail
-            : (detail as { message?: string })?.message ?? result.error.error,
+            : ((detail as { message?: string })?.message ?? result.error.error),
       };
     }
   }
@@ -136,7 +135,7 @@
         message:
           typeof detail === "string"
             ? detail
-            : (detail as { message?: string })?.message ?? result.error.error,
+            : ((detail as { message?: string })?.message ?? result.error.error),
       };
     }
   }
@@ -240,8 +239,8 @@
     <div>
       <h1>Notifications outbox</h1>
       <p class="ob-page__hint">
-        Admin ops for migration notifications on <code>{conn?.name ?? connId}</code>. Distinct
-        from the user-facing notifications inbox.
+        Admin ops for migration notifications on <code>{conn?.name ?? connId}</code>. Distinct from
+        the user-facing notifications inbox.
         <a class="ob-page__crumb" href={timelineHref}>← Timeline</a>
       </p>
     </div>
@@ -268,8 +267,8 @@
           type="button"
           class="ob-page__banner-close"
           aria-label="Dismiss"
-          onclick={() => (dispatchState = null)}
-        >×</button>
+          onclick={() => (dispatchState = null)}>×</button
+        >
       </div>
     {:else}
       <div class="ob-page__banner ob-page__banner--error" role="alert">
@@ -281,8 +280,8 @@
           type="button"
           class="ob-page__banner-close"
           aria-label="Dismiss"
-          onclick={() => (dispatchState = null)}
-        >×</button>
+          onclick={() => (dispatchState = null)}>×</button
+        >
       </div>
     {/if}
   {/if}
@@ -294,8 +293,7 @@
         <select
           value={filters.status}
           onchange={(e) =>
-            (filters.status = (e.currentTarget as HTMLSelectElement)
-              .value as Filters["status"])}
+            (filters.status = (e.currentTarget as HTMLSelectElement).value as Filters["status"])}
         >
           <option value="">Any</option>
           <option value="pending">Pending</option>
@@ -319,8 +317,7 @@
         <input
           type="text"
           value={filters.migrationId}
-          oninput={(e) =>
-            (filters.migrationId = (e.currentTarget as HTMLInputElement).value)}
+          oninput={(e) => (filters.migrationId = (e.currentTarget as HTMLInputElement).value)}
         />
       </label>
       <label>
@@ -328,8 +325,7 @@
         <input
           type="text"
           value={filters.recipientUserId}
-          oninput={(e) =>
-            (filters.recipientUserId = (e.currentTarget as HTMLInputElement).value)}
+          oninput={(e) => (filters.recipientUserId = (e.currentTarget as HTMLInputElement).value)}
         />
       </label>
       <button type="button" class="btn btn-secondary" onclick={() => void loadList()}>
@@ -352,7 +348,9 @@
     {:else if notifications.length === 0}
       <div class="ob-page__empty">
         <h3>No notifications</h3>
-        <p>Nothing matches these filters. Migration events queue notifications here for dispatch.</p>
+        <p>
+          Nothing matches these filters. Migration events queue notifications here for dispatch.
+        </p>
       </div>
     {:else}
       <ol class="ob-page__rows">

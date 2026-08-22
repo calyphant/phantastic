@@ -1,8 +1,4 @@
-import type {
-  ApiFailure,
-  MigrationApplyLeaseState,
-  MigrationConflict,
-} from "$lib/api/types";
+import type { ApiFailure, MigrationApplyLeaseState, MigrationConflict } from "$lib/api/types";
 import {
   migrationRecoveryFor,
   type MigrationRecoveryDescriptor,
@@ -107,11 +103,7 @@ export interface ApplyBlockerContext {
  * remediation input to the right property on its next `ApplyMigrationRequest`.
  */
 export type ApplyResubmitField =
-  | "confirmed"
-  | "confirm_token"
-  | "backup_id"
-  | "force_apply"
-  | "force_reason";
+  "confirmed" | "confirm_token" | "backup_id" | "force_apply" | "force_reason";
 
 export interface ApplyBlockerBranch {
   id: ApplyBlockerBranchId;
@@ -171,9 +163,7 @@ const EMPTY_DETAIL: ApplyBlockerBranchDetail = {
  * failure through the same panel still get a named branch. Anything the panel
  * does not know about ends on `generic` — never hidden, per § 4.2.4.
  */
-export function selectApplyBlockerBranch(
-  context: ApplyBlockerContext
-): ApplyBlockerBranch {
+export function selectApplyBlockerBranch(context: ApplyBlockerContext): ApplyBlockerBranch {
   const detail = extractDetail(context.failure ?? null);
   const descriptor = migrationRecoveryFor(context.failureType);
 
@@ -185,8 +175,7 @@ export function selectApplyBlockerBranch(
     submitBlocked: branchId !== "generic" || isTransportGeneric(context.failureType),
     resubmitFields: resubmitFieldsFor(branchId),
     pollsApplyStatus: branchId === "apply_lock_contention",
-    offersGovernanceDeepLink:
-      branchId === "outside_apply_window" && context.viewerIsAdmin === true,
+    offersGovernanceDeepLink: branchId === "outside_apply_window" && context.viewerIsAdmin === true,
     detail,
   };
 }

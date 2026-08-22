@@ -30,7 +30,7 @@ export function isSeriesSelectable(status: MigrationSeriesStatus): boolean {
  */
 export function resolveSelectorMode(
   allowSeriesSelection: boolean,
-  series: readonly MigrationSeriesResponse[],
+  series: readonly MigrationSeriesResponse[]
 ): SeriesSelectorMode {
   if (!allowSeriesSelection) return "read-only";
   const selectableCount = series.filter((s) => isSeriesSelectable(s.status)).length;
@@ -44,7 +44,7 @@ export function resolveSelectorMode(
  */
 export function orderSeriesForSelector(
   series: readonly MigrationSeriesResponse[],
-  activeSeriesId: string | null,
+  activeSeriesId: string | null
 ): MigrationSeriesResponse[] {
   const copy = [...series];
   copy.sort((a, b) => {
@@ -76,7 +76,7 @@ export interface SeriesSelectorDisplayRow {
 export function toDisplayRows(
   series: readonly MigrationSeriesResponse[],
   activeSeriesId: string | null,
-  selectedSeriesId: string | null,
+  selectedSeriesId: string | null
 ): SeriesSelectorDisplayRow[] {
   return orderSeriesForSelector(series, activeSeriesId).map((s) => ({
     id: s.id,

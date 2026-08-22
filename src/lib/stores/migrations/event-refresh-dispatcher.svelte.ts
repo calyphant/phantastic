@@ -1,7 +1,4 @@
-import type {
-  PubSubWebSocketServerMessage,
-  PubSubWorkspaceEventEnvelope,
-} from "$lib/api/types";
+import type { PubSubWebSocketServerMessage, PubSubWorkspaceEventEnvelope } from "$lib/api/types";
 import { workspaceEvents } from "$lib/stores/workspace-events.svelte";
 
 /**
@@ -135,6 +132,9 @@ export function createMigrationEventRefreshDispatcher(
     pendingEvent: MigrationRefreshEvent | null;
   }
 
+  // Internal registry — subscribers get notified through their registered
+  // handler; the map itself is never observed reactively.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const entries = new Map<number, Entry>();
   let nextId = 1;
   let disposed = false;
@@ -178,6 +178,8 @@ export function createMigrationEventRefreshDispatcher(
     cause: MigrationRefreshCause,
     eventKind: string
   ): void {
+    // Local membership check — no reactive consumers.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const targetSet = new Set(targets);
     for (const entry of entries.values()) {
       if (!targetSet.has(entry.registration.target)) continue;
@@ -205,6 +207,8 @@ export function createMigrationEventRefreshDispatcher(
     // Baseline: any event with a matching connection_id triggers timeline refresh
     // for the connection-scoped subscribers (§ 4.7.1). We include `timeline` in the
     // set whenever connection_id is present, on top of any named-kind targets.
+    // Local aggregate of targets for this event — never surfaced reactively.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const targets = new Set<MigrationRefreshTarget>();
     if (connectionId !== null) targets.add("timeline");
     if (namedTargets) for (const t of namedTargets) targets.add(t);

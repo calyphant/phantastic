@@ -1,9 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type {
-    MigrationSeriesResponse,
-    MigrationSimulationRequest,
-  } from "$lib/api/types";
+  import type { MigrationSeriesResponse, MigrationSimulationRequest } from "$lib/api/types";
   import {
     createSimulationPreviewState,
     type SimulationFetcher,
@@ -65,9 +62,12 @@
   const confidenceClass = $derived.by(() => {
     if (!data) return "";
     switch (data.projection_confidence) {
-      case "full": return "sim-panel__badge sim-panel__badge--success";
-      case "partial": return "sim-panel__badge sim-panel__badge--warning";
-      case "low": return "sim-panel__badge sim-panel__badge--danger";
+      case "full":
+        return "sim-panel__badge sim-panel__badge--success";
+      case "partial":
+        return "sim-panel__badge sim-panel__badge--warning";
+      case "low":
+        return "sim-panel__badge sim-panel__badge--danger";
     }
   });
 
@@ -84,8 +84,8 @@
     <div>
       <h3 id="sim-panel-title" class="sim-panel__title">Simulation preview</h3>
       <p class="sim-panel__subtitle">
-        Projects how the pending migrations would land against the current schema.
-        Preview only — apply still runs full validation.
+        Projects how the pending migrations would land against the current schema. Preview only —
+        apply still runs full validation.
       </p>
     </div>
     <button
@@ -110,7 +110,8 @@
             class="sim-panel__input"
             placeholder="all schemas"
             value={state.snapshot.filters.schema_name ?? ""}
-            oninput={(e) => updateFilter("schema_name", (e.currentTarget as HTMLInputElement).value)}
+            oninput={(e) =>
+              updateFilter("schema_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
         </label>
@@ -122,7 +123,8 @@
             onchange={(e) =>
               updateFilter(
                 "target_kind",
-                (e.currentTarget as HTMLSelectElement).value as MigrationSimulationRequest["target_kind"] | ""
+                (e.currentTarget as HTMLSelectElement).value as
+                  MigrationSimulationRequest["target_kind"] | ""
               )}
             disabled={phase.kind === "running"}
           >
@@ -153,7 +155,8 @@
             class="sim-panel__input"
             placeholder="all objects"
             value={state.snapshot.filters.object_name ?? ""}
-            oninput={(e) => updateFilter("object_name", (e.currentTarget as HTMLInputElement).value)}
+            oninput={(e) =>
+              updateFilter("object_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
         </label>
@@ -173,8 +176,8 @@
         <h4>Simulation failed</h4>
         <p>{phase.message}</p>
         <p class="sim-panel__aside">
-          This is a preview — the failure doesn't block apply. Retry, or apply after resolving
-          the underlying issue.
+          This is a preview — the failure doesn't block apply. Retry, or apply after resolving the
+          underlying issue.
         </p>
       </div>
     {:else if data}
@@ -259,8 +262,8 @@
         {/if}
 
         <p class="sim-panel__foot">
-          This projection is a preview and never replaces validate. Apply re-runs the full
-          check against live schema.
+          This projection is a preview and never replaces validate. Apply re-runs the full check
+          against live schema.
         </p>
       </div>
     {/if}
@@ -300,7 +303,10 @@
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     gap: 0.5rem;
   }
-  .sim-panel__filter { display: grid; gap: 0.25rem; }
+  .sim-panel__filter {
+    display: grid;
+    gap: 0.25rem;
+  }
   .sim-panel__legend {
     font-size: 0.6875rem;
     font-weight: 600;
@@ -317,8 +323,14 @@
     color: var(--text-primary);
     border-radius: 6px;
   }
-  .sim-panel__input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
-  .sim-panel__input:disabled { opacity: 0.5; cursor: not-allowed; }
+  .sim-panel__input:focus {
+    outline: 2px solid var(--brand);
+    outline-offset: -1px;
+  }
+  .sim-panel__input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   .sim-panel__empty {
     margin: 0;
     padding: 1rem;
@@ -334,15 +346,32 @@
     border: 1px solid var(--border);
     background: var(--surface-subtle);
   }
-  .sim-panel__notice h4 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
-  .sim-panel__notice p { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
-  .sim-panel__aside { color: var(--text-muted); font-size: 0.75rem !important; }
+  .sim-panel__notice h4 {
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+  .sim-panel__notice p {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .sim-panel__aside {
+    color: var(--text-muted);
+    font-size: 0.75rem !important;
+  }
   .sim-panel__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .sim-panel__notice--error h4 { color: var(--error); }
-  .sim-panel__result { display: grid; gap: 0.6rem; }
+  .sim-panel__notice--error h4 {
+    color: var(--error);
+  }
+  .sim-panel__result {
+    display: grid;
+    gap: 0.6rem;
+  }
   .sim-panel__stale {
     margin: 0;
     padding: 0.5rem 0.625rem;

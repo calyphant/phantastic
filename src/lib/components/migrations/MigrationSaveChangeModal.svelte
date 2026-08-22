@@ -42,7 +42,10 @@
      * Fired after a 201. Callers execute every target in `payload.callerRefresh`
      * from here; the modal itself never refreshes caller state.
      */
-    onSuccess?: (migration: MigrationResponse, refresh: readonly MigrationSaveRefreshTarget[]) => void;
+    onSuccess?: (
+      migration: MigrationResponse,
+      refresh: readonly MigrationSaveRefreshTarget[]
+    ) => void;
     onClose: () => void;
   }
 
@@ -129,7 +132,9 @@
   >
     <header class="save-modal__header">
       <div>
-        <span class="save-modal__eyebrow">Save as migration · {payload.source.replace("_", " ")}</span>
+        <span class="save-modal__eyebrow"
+          >Save as migration · {payload.source.replace("_", " ")}</span
+        >
         <h2 id="save-modal-title" class="save-modal__title">{payload.title}</h2>
         <p class="save-modal__subtitle">{payload.changeSummary}</p>
       </div>
@@ -141,7 +146,12 @@
         disabled={state.snapshot.submission.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -152,8 +162,8 @@
           <h3>Migration saved</h3>
           <p>
             Created <code>{state.snapshot.submission.migration.version}</code>
-            (<code>{state.snapshot.submission.migration.id}</code>). Timeline and related
-            surfaces have been refreshed.
+            (<code>{state.snapshot.submission.migration.id}</code>). Timeline and related surfaces
+            have been refreshed.
           </p>
         </section>
       {:else}
@@ -245,7 +255,10 @@
                 <span class="save-modal__badge save-modal__badge--pending">Projecting…</span>
               {:else if state.snapshot.simulation.kind === "simulated"}
                 <span
-                  class="save-modal__badge save-modal__badge--{state.snapshot.simulation.data.projection_confidence === 'full' ? 'success' : 'warning'}"
+                  class="save-modal__badge save-modal__badge--{state.snapshot.simulation.data
+                    .projection_confidence === 'full'
+                    ? 'success'
+                    : 'warning'}"
                 >
                   Confidence: {state.snapshot.simulation.data.projection_confidence}
                 </span>
@@ -266,8 +279,8 @@
             {#if state.snapshot.simulation.kind === "simulated"}
               <p class="save-modal__panel-body">
                 Projected {state.snapshot.simulation.data.warnings.length} warning(s),
-                {state.snapshot.simulation.data.simulation_errors.length} projection error(s).
-                Simulation is a preview — it does not gate save.
+                {state.snapshot.simulation.data.simulation_errors.length} projection error(s). Simulation
+                is a preview — it does not gate save.
               </p>
             {:else if state.snapshot.simulation.kind === "error"}
               <p class="save-modal__panel-body">
@@ -350,8 +363,14 @@
   }
 
   @keyframes save-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .save-modal__header {

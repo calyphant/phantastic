@@ -27,7 +27,9 @@ function failure(status: number, code: string, message = `mock ${code}`): ApiFai
   };
 }
 
-function makeReviewer(overrides: Partial<MigrationReviewerDecision> = {}): MigrationReviewerDecision {
+function makeReviewer(
+  overrides: Partial<MigrationReviewerDecision> = {}
+): MigrationReviewerDecision {
   return {
     id: "d-1",
     reviewer_id: "u-1",
@@ -79,9 +81,10 @@ function makeStatus(
 }
 
 const classify = (f: ApiFailure): MigrationRecoveryKey | "not_found" => {
-  const code = (f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail)
-    ? ((f.error.detail as { code?: string }).code ?? f.error.error)
-    : f.error.error;
+  const code =
+    f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail
+      ? ((f.error.detail as { code?: string }).code ?? f.error.error)
+      : f.error.error;
   return code as MigrationRecoveryKey | "not_found";
 };
 
@@ -190,9 +193,7 @@ describe("createApprovalReviewModalState — submit", () => {
   });
 
   it("maps self_approval_forbidden into the pre-emptive phase", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(403, "self_approval_forbidden", "Forbidden"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(403, "self_approval_forbidden", "Forbidden"));
     const state = createApprovalReviewModalState({
       connectionId: "c",
       migrationId: "m",
@@ -208,9 +209,7 @@ describe("createApprovalReviewModalState — submit", () => {
   });
 
   it("maps duplicate_reviewer_decision into the pre-emptive phase", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(409, "duplicate_reviewer_decision", "Dup"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(409, "duplicate_reviewer_decision", "Dup"));
     const state = createApprovalReviewModalState({
       connectionId: "c",
       migrationId: "m",
@@ -226,9 +225,7 @@ describe("createApprovalReviewModalState — submit", () => {
   });
 
   it("maps approval_already_resolved into already_resolved", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(409, "approval_already_resolved", "Done"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(409, "approval_already_resolved", "Done"));
     const state = createApprovalReviewModalState({
       connectionId: "c",
       migrationId: "m",

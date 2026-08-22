@@ -119,7 +119,12 @@
         disabled={state.snapshot.submission.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -130,16 +135,12 @@
           <h3>Migration created</h3>
           <p>
             Created <code>{state.snapshot.submission.migration.version}</code>
-            (<code>{state.snapshot.submission.migration.id}</code>). The timeline has
-            been refreshed.
+            (<code>{state.snapshot.submission.migration.id}</code>). The timeline has been
+            refreshed.
           </p>
         </section>
       {:else}
-        <MigrationSeriesSelector
-          {series}
-          {activeSeriesId}
-          allowSeriesSelection={false}
-        />
+        <MigrationSeriesSelector {series} {activeSeriesId} allowSeriesSelection={false} />
 
         <label class="mc-modal__field">
           <span class="mc-modal__label">Migration label</span>
@@ -160,8 +161,7 @@
             spellcheck="false"
             placeholder="-- SQL to apply"
             value={state.snapshot.upSql}
-            oninput={handleUpSqlInput}
-          ></textarea>
+            oninput={handleUpSqlInput}></textarea>
         </label>
 
         <details class="mc-modal__collapsible" open={state.snapshot.downSql.length > 0}>
@@ -172,8 +172,7 @@
             spellcheck="false"
             placeholder="-- SQL to run on rollback"
             value={state.snapshot.downSql}
-            oninput={handleDownSqlInput}
-          ></textarea>
+            oninput={handleDownSqlInput}></textarea>
         </details>
 
         <div class="mc-modal__panel" role="status">
@@ -278,8 +277,14 @@
   }
 
   @keyframes mc-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .mc-modal__header {

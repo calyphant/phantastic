@@ -55,10 +55,7 @@ export interface AiSqlSaveChangeContext {
   callerMetadata?: Record<string, unknown>;
 }
 
-const DEFAULT_AI_SQL_REFRESH: readonly MigrationSaveRefreshTarget[] = [
-  "timeline",
-  "ai_task",
-];
+const DEFAULT_AI_SQL_REFRESH: readonly MigrationSaveRefreshTarget[] = ["timeline", "ai_task"];
 
 /**
  * Trim `sql` down to a one-line preview for the modal header. Picks the first
@@ -95,7 +92,7 @@ export function suggestLabelFromPrompt(prompt: string | null | undefined): strin
 
 export function buildAiSqlSaveChangePayload(
   sql: string,
-  context: AiSqlSaveChangeContext,
+  context: AiSqlSaveChangeContext
 ): MigrationSaveChangePayload {
   return {
     source: "ai_sql",

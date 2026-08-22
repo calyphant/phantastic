@@ -36,15 +36,8 @@
     onClose: () => void;
   }
 
-  let {
-    mode,
-    notification,
-    fetch,
-    classifyFailure,
-    onSuccess,
-    onNotFound,
-    onClose,
-  }: Props = $props();
+  let { mode, notification, fetch, classifyFailure, onSuccess, onNotFound, onClose }: Props =
+    $props();
 
   const guard: MigrationIdempotentSubmitGuard = createMigrationIdempotentSubmitGuard();
 
@@ -72,8 +65,7 @@
   // Retry seeds from the notification's own next_attempt_at so the admin
   // can nudge it forward without retyping the current schedule.
   // svelte-ignore state_referenced_locally
-  const seedNextAttempt =
-    mode === "retry" ? toDateTimeLocal(notification.next_attempt_at) : "";
+  const seedNextAttempt = mode === "retry" ? toDateTimeLocal(notification.next_attempt_at) : "";
   let nextAttemptLocal = $state(seedNextAttempt);
 
   const reasonError = $derived(
@@ -112,7 +104,11 @@
   );
 
   const submitLabel = $derived(
-    mode === "retry" ? "Retry" : mode === "dead_letter" ? "Move to dead-letter" : "Cancel notification"
+    mode === "retry"
+      ? "Retry"
+      : mode === "dead_letter"
+        ? "Move to dead-letter"
+        : "Cancel notification"
   );
 
   const tone = $derived(mode === "cancel" || mode === "dead_letter" ? "danger" : "primary");
@@ -153,14 +149,11 @@
     const message =
       typeof result.error.detail === "string"
         ? result.error.detail
-        : (result.error.detail as { message?: string })?.message ?? result.error.error;
+        : ((result.error.detail as { message?: string })?.message ?? result.error.error);
     phase = { kind: "error", failureType, message };
   }
 
-  function errorMessage(
-    failureType: MigrationRecoveryKey | "not_found",
-    fallback: string
-  ): string {
+  function errorMessage(failureType: MigrationRecoveryKey | "not_found", fallback: string): string {
     if (failureType === "notification_not_found") {
       return "This notification no longer exists. The outbox will refresh.";
     }
@@ -246,8 +239,7 @@
               class="na-modal__input"
               type="datetime-local"
               value={nextAttemptLocal}
-              oninput={(e) =>
-                (nextAttemptLocal = (e.currentTarget as HTMLInputElement).value)}
+              oninput={(e) => (nextAttemptLocal = (e.currentTarget as HTMLInputElement).value)}
               disabled={phase.kind === "submitting"}
             />
             {#if nextAttemptError}
@@ -270,8 +262,7 @@
               maxlength="1000"
               value={reason}
               oninput={(e) => (reason = (e.currentTarget as HTMLTextAreaElement).value)}
-              disabled={phase.kind === "submitting"}
-            ></textarea>
+              disabled={phase.kind === "submitting"}></textarea>
             {#if reasonError}
               <span class="na-modal__field-error">{reasonError}</span>
             {/if}
@@ -284,8 +275,8 @@
           </p>
           {#if phase.failureType === "notification_dispatch_permanently_failed" && mode === "retry"}
             <p class="na-modal__hint">
-              Close this modal and choose "Dead-letter" on the row to record the terminal
-              failure with a reason.
+              Close this modal and choose "Dead-letter" on the row to record the terminal failure
+              with a reason.
             </p>
           {/if}
         {/if}

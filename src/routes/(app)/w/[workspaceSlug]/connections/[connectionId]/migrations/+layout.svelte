@@ -3,10 +3,7 @@
   import { onDestroy } from "svelte";
   import type { Snippet } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import type {
-    ConnectionResponse,
-    MigrationApplyStatusResponse,
-  } from "$lib/api/types";
+  import type { ConnectionResponse, MigrationApplyStatusResponse } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationApplyStatusPoller } from "$lib/stores/migrations/apply-status-poller.svelte";
 
@@ -151,8 +148,21 @@
          disabled) is what the user cares about here. -->
     <div class="mig-banner mig-banner--muted" role="status">
       <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-        <rect x="1.5" y="6" width="11" height="6.5" rx="1" stroke="currentColor" stroke-width="1.1" />
-        <path d="M3.5 6V4.5a3.5 3.5 0 0 1 7 0V6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" />
+        <rect
+          x="1.5"
+          y="6"
+          width="11"
+          height="6.5"
+          rx="1"
+          stroke="currentColor"
+          stroke-width="1.1"
+        />
+        <path
+          d="M3.5 6V4.5a3.5 3.5 0 0 1 7 0V6"
+          stroke="currentColor"
+          stroke-width="1.1"
+          stroke-linecap="round"
+        />
       </svg>
       <span>
         Connection is read-only. Apply, rollback, resolve, and save-as-migration are disabled.
@@ -168,10 +178,9 @@
         {#if applyStatus.migration_version || applyStatus.migration_id}
           Migration
           {#if applyStatus.migration_id}
-            <a
-              class="mig-banner__link"
-              href={`${base}/${applyStatus.migration_id}`}
-            >{applyStatus.migration_version ?? shortId(applyStatus.migration_id)}</a>
+            <a class="mig-banner__link" href={`${base}/${applyStatus.migration_id}`}
+              >{applyStatus.migration_version ?? shortId(applyStatus.migration_id)}</a
+            >
           {:else}
             <code>{applyStatus.migration_version}</code>
           {/if}
@@ -224,7 +233,9 @@
     text-decoration: none;
     border-radius: 6px;
     white-space: nowrap;
-    transition: color 0.15s, background 0.15s;
+    transition:
+      color 0.15s,
+      background 0.15s;
   }
   .mig-subnav__link:hover {
     color: var(--text-primary);

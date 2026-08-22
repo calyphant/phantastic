@@ -34,12 +34,7 @@ export type MutationStatus =
  * failed both land at `terminal` — the wizard is over regardless of which
  * side of the fence the run stopped on.
  */
-export type PromotionWizardStep =
-  | "create"
-  | "drift_check"
-  | "import"
-  | "apply"
-  | "terminal";
+export type PromotionWizardStep = "create" | "drift_check" | "import" | "apply" | "terminal";
 
 /**
  * Server-observed statuses seen on `PromotionRunResponse.status`. The API
@@ -67,11 +62,7 @@ const TRANSIENT_PHASES: ReadonlySet<PromotionRunPhase> = new Set([
   "applying",
 ]);
 
-const FINAL_PHASES: ReadonlySet<PromotionRunPhase> = new Set([
-  "applied",
-  "cancelled",
-  "failed",
-]);
+const FINAL_PHASES: ReadonlySet<PromotionRunPhase> = new Set(["applied", "cancelled", "failed"]);
 
 export interface PromotionFetchers {
   listEnvironments: (signal: AbortSignal) => Promise<ApiResult<MigrationEnvironmentListResponse>>;
@@ -96,9 +87,7 @@ export interface PromotionFetchers {
     promotionRunId: string,
     body: MigrationPromotionApplyRequest
   ) => Promise<ApiResult<MigrationPromotionRunResponse>>;
-  cancelPromotionRun: (
-    promotionRunId: string
-  ) => Promise<ApiResult<MigrationPromotionRunResponse>>;
+  cancelPromotionRun: (promotionRunId: string) => Promise<ApiResult<MigrationPromotionRunResponse>>;
   getPromotionBundle: (
     promotionRunId: string,
     signal: AbortSignal

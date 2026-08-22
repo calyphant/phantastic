@@ -154,13 +154,7 @@ export function compareFingerprint(compare: MigrationSeriesCompareResponse): str
     .sort()
     .join(",");
   const ancestor = compare.common_ancestor?.id ?? "";
-  return [
-    compare.merge_status,
-    ancestor,
-    src,
-    tgt,
-    String(compare.warnings.length),
-  ].join("|");
+  return [compare.merge_status, ancestor, src, tgt, String(compare.warnings.length)].join("|");
 }
 
 function transportFailure(err: unknown): ApiFailure {
@@ -324,7 +318,7 @@ export function createSeriesRebaseMergeState(
             ? detail
             : detail && typeof detail === "object" && !Array.isArray(detail) && "message" in detail
               ? typeof (detail as { message?: unknown }).message === "string"
-                ? ((detail as { message: string }).message)
+                ? (detail as { message: string }).message
                 : null
               : null;
         options.onOperationLock?.(options.sourceSeriesId, message);

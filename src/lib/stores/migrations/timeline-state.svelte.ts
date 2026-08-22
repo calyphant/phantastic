@@ -20,12 +20,7 @@ import type {
  * action table maps 1:1 to what the doc surfaces on the wire.
  */
 export type TimelineRowStatus =
-  | "pending"
-  | "applied"
-  | "failed"
-  | "rolled_back"
-  | "superseded"
-  | "skipped";
+  "pending" | "applied" | "failed" | "rolled_back" | "superseded" | "skipped";
 
 export type TimelineRowAction =
   | "open_detail"

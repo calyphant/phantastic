@@ -5,12 +5,10 @@ import type {
   ApiSuccess,
   MigrationAffectedObject,
   MigrationConflictDiffResponse,
-  MigrationConflictStrategy,
   MigrationExplainConflictsResponse,
   MigrationResponse,
   MigrationSplitResponse,
   MigrationSuggestRenameResolutionResponse,
-  ResolveMigrationResponse,
 } from "$lib/api/types";
 import {
   createConflictPanelState,
@@ -123,7 +121,10 @@ function makeFetchers(overrides: Partial<ConflictPanelFetchers> = {}): ConflictP
         contract: "migration_split.v1",
         original_migration_id: "mig-1",
         superseded_by_migration_ids: ["mig-2", "mig-3"],
-        migrations: [makeMigrationResponse({ id: "mig-2" }), makeMigrationResponse({ id: "mig-3" })],
+        migrations: [
+          makeMigrationResponse({ id: "mig-2" }),
+          makeMigrationResponse({ id: "mig-3" }),
+        ],
         idempotent_replay: false,
       } satisfies MigrationSplitResponse)
     ),
@@ -178,9 +179,7 @@ describe("validateSplitGroups", () => {
   });
 
   it("invalid when fewer than 2 groups", () => {
-    const groups: SplitGroup[] = [
-      { label: "A", statementIndexes: toReadonlySet([0, 1]) },
-    ];
+    const groups: SplitGroup[] = [{ label: "A", statementIndexes: toReadonlySet([0, 1]) }];
     const result = validateSplitGroups(groups, 2);
     expect(result.valid).toBe(false);
     expect(result.tooFewGroups).toBe(true);
@@ -538,12 +537,12 @@ describe("createConflictPanelState", () => {
 
   it("selectMigration aborts in-flight loads and resets state", async () => {
     const signals: AbortSignal[] = [];
-    const conflictDiff = vi.fn<ConflictPanelFetchers["conflictDiff"]>().mockImplementation(
-      (_c, _m, _s, signal) => {
+    const conflictDiff = vi
+      .fn<ConflictPanelFetchers["conflictDiff"]>()
+      .mockImplementation((_c, _m, _s, signal) => {
         signals.push(signal);
         return new Promise<ApiResult<MigrationConflictDiffResponse>>(() => {});
-      }
-    );
+      });
     const state = createConflictPanelState({
       connectionId: "conn-1",
       fetchers: makeFetchers({ conflictDiff }),
@@ -559,12 +558,12 @@ describe("createConflictPanelState", () => {
 
   it("dispose aborts in-flight loads", async () => {
     let signal: AbortSignal | null = null;
-    const conflictDiff = vi.fn<ConflictPanelFetchers["conflictDiff"]>().mockImplementation(
-      (_c, _m, _s, s) => {
+    const conflictDiff = vi
+      .fn<ConflictPanelFetchers["conflictDiff"]>()
+      .mockImplementation((_c, _m, _s, s) => {
         signal = s;
         return new Promise<ApiResult<MigrationConflictDiffResponse>>(() => {});
-      }
-    );
+      });
     const state = createConflictPanelState({
       connectionId: "conn-1",
       fetchers: makeFetchers({ conflictDiff }),

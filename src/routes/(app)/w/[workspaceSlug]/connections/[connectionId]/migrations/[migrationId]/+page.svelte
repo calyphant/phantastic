@@ -50,7 +50,7 @@
       : isNotFound
         ? "Migration not found"
         : "Migration"}
-     — {conn?.name ?? "Connection"}
+    — {conn?.name ?? "Connection"}
   </title>
 </svelte:head>
 
@@ -63,8 +63,8 @@
     <section class="mig-detail-page__not-found" role="alert">
       <h1>Migration not found</h1>
       <p>
-        The migration you tried to open no longer exists on this connection. It may have
-        been deleted, superseded by a split or squash, or the link is stale.
+        The migration you tried to open no longer exists on this connection. It may have been
+        deleted, superseded by a split or squash, or the link is stale.
       </p>
       <a href={timelineHref} class="mig-detail-page__cta">Return to migrations timeline</a>
     </section>

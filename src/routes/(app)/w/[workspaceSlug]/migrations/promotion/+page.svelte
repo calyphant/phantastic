@@ -113,9 +113,7 @@
     terminal: "Done",
   };
 
-  function stepStatus(
-    step: PromotionWizardStep
-  ): "pending" | "current" | "complete" {
+  function stepStatus(step: PromotionWizardStep): "pending" | "current" | "complete" {
     if (currentStep === "terminal") return "complete";
     const currentIdx = WIZARD_STEPS.indexOf(currentStep);
     const stepIdx = WIZARD_STEPS.indexOf(step);
@@ -142,9 +140,7 @@
   }
 
   function isTerminalRun(run: MigrationPromotionRunResponse | null): boolean {
-    return (
-      run?.status === "applied" || run?.status === "cancelled" || run?.status === "failed"
-    );
+    return run?.status === "applied" || run?.status === "cancelled" || run?.status === "failed";
   }
 
   // Wizard action buttons — thin wrappers around the state module. Tasks 39
@@ -168,9 +164,7 @@
     promotionState.clearBundle();
   }
 
-  const envMutationDisabled = $derived(
-    promotionState.snapshot.environments.status === "loading"
-  );
+  const envMutationDisabled = $derived(promotionState.snapshot.environments.status === "loading");
 
   // ─── Modal state ────────────────────────────────────────────────────────
   let envCreateModalOpen = $state(false);
@@ -233,16 +227,13 @@
 
   const currentTargetEnvironment = $derived(
     activeRun
-      ? environmentsList.find((e) => e.connection_id === activeRun.target_connection_id) ?? null
+      ? (environmentsList.find((e) => e.connection_id === activeRun.target_connection_id) ?? null)
       : null
   );
 
   // Cross-domain reader: the wizard's series selector needs the source's
   // series list. Wrap the API in the shape the modal expects.
-  const listSeriesForModal = async (
-    sourceConnectionId: string,
-    signal: AbortSignal
-  ) => {
+  const listSeriesForModal = async (sourceConnectionId: string, signal: AbortSignal) => {
     const result = await api.engine.migrations.listSeries(sourceConnectionId);
     if (signal.aborted) throw new DOMException("aborted", "AbortError");
     if (result.ok) {
@@ -344,9 +335,9 @@
         <div class="prom-page__empty">
           <h3>No environments yet</h3>
           <p>
-            Add a promotion environment for each of your target databases (staging,
-            production, and so on). Environments control approval and backup requirements
-            for migrations promoted into them.
+            Add a promotion environment for each of your target databases (staging, production, and
+            so on). Environments control approval and backup requirements for migrations promoted
+            into them.
           </p>
           <button
             type="button"
@@ -433,8 +424,8 @@
         <div class="prom-page__empty prom-page__empty--wizard">
           <h3>No active promotion run</h3>
           <p>
-            Start a new promotion run to package migrations from a source series and
-            promote them to a target connection.
+            Start a new promotion run to package migrations from a source series and promote them to
+            a target connection.
           </p>
           <button
             type="button"
@@ -475,10 +466,7 @@
               Loading bundle…
             </div>
           {:else if promotionState.snapshot.bundle.status === "error"}
-            <div
-              class="prom-page__banner prom-page__banner--error"
-              role="alert"
-            >
+            <div class="prom-page__banner prom-page__banner--error" role="alert">
               Could not load the bundle: {promotionState.snapshot.bundle.message}
               {#if promotionState.snapshot.bundle.failureType === "promotion_bundle_not_found"}
                 — the bundle export is missing. Re-create the promotion run.
@@ -496,16 +484,13 @@
         {#if currentStep === "drift_check"}
           <div class="prom-page__step-body">
             <p>
-              Run a drift check to compare the source bundle against the target's live
-              schema. If drift is detected, the report will show what changed.
+              Run a drift check to compare the source bundle against the target's live schema. If
+              drift is detected, the report will show what changed.
             </p>
             {#if activeRun.status === "blocked"}
-              <div
-                class="prom-page__banner prom-page__banner--warning"
-                role="status"
-              >
-                Drift detected. Resolve the differences on the target and re-run
-                the check before proceeding.
+              <div class="prom-page__banner prom-page__banner--warning" role="status">
+                Drift detected. Resolve the differences on the target and re-run the check before
+                proceeding.
               </div>
             {/if}
             <div class="prom-page__step-actions">
@@ -538,8 +523,8 @@
         {:else if currentStep === "import"}
           <div class="prom-page__step-body">
             <p>
-              Drift check passed. Import the bundle to create the migration records on
-              the target connection. No SQL runs on the target until you apply.
+              Drift check passed. Import the bundle to create the migration records on the target
+              connection. No SQL runs on the target until you apply.
             </p>
             <div class="prom-page__step-actions">
               <button
@@ -569,8 +554,8 @@
         {:else if currentStep === "apply"}
           <div class="prom-page__step-body">
             <p>
-              Apply the imported migrations to the target database. This is the only
-              step that writes SQL to the target.
+              Apply the imported migrations to the target database. This is the only step that
+              writes SQL to the target.
             </p>
             <div class="prom-page__step-actions">
               <button
@@ -599,11 +584,7 @@
                 <div class="prom-page__banner prom-page__banner--warning" role="status">
                   <strong>Drift detected since last check.</strong>
                   {applyBlockerContext.message}
-                  <button
-                    type="button"
-                    class="prom-page__link-btn"
-                    onclick={handleDriftCheck}
-                  >
+                  <button type="button" class="prom-page__link-btn" onclick={handleDriftCheck}>
                     Re-run drift check
                   </button>
                 </div>
@@ -685,8 +666,7 @@
   <MigrationPromotionCreateModal
     {connections}
     listSeries={listSeriesForModal}
-    createRun={(sourceId, seriesId, body) =>
-      promotionState.createRun(sourceId, seriesId, body)}
+    createRun={(sourceId, seriesId, body) => promotionState.createRun(sourceId, seriesId, body)}
     classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
     onSuccess={handleRunCreated}
     onClose={() => (createRunModalOpen = false)}

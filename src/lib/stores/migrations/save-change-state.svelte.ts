@@ -37,12 +37,7 @@ import { createMigrationIdempotentSubmitGuard } from "./idempotency.svelte";
  *   `submit` until the caller refreshes and re-opens the modal.
  */
 export type MigrationSaveChangeSource =
-  | "schema_editor"
-  | "table_designer"
-  | "table_settings"
-  | "ai_sql"
-  | "manual"
-  | "history_diff";
+  "schema_editor" | "table_designer" | "table_settings" | "ai_sql" | "manual" | "history_diff";
 
 export type MigrationSaveRefreshTarget =
   | "schema"
@@ -129,9 +124,7 @@ export type CreateFetcher = (
   signal: AbortSignal
 ) => Promise<ApiResult<MigrationResponse>>;
 
-export type ClassifyCreateFailure = (
-  failure: ApiFailure
-) => MigrationRecoveryKey | "not_found";
+export type ClassifyCreateFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
 
 export interface SaveChangeFetchers {
   validate: ValidateFetcher;
@@ -165,9 +158,7 @@ export interface SaveChangeState {
   dispose(): void;
 }
 
-export function createSaveChangeState(
-  options: SaveChangeStateOptions
-): SaveChangeState {
+export function createSaveChangeState(options: SaveChangeStateOptions): SaveChangeState {
   const guard = options.guard ?? createMigrationIdempotentSubmitGuard();
 
   let snapshot = $state<SaveChangeSnapshot>({
@@ -310,11 +301,7 @@ export function createSaveChangeState(
     snapshot = { ...snapshot, submission: { kind: "submitting" } };
 
     try {
-      const result = await options.fetchers.create(
-        options.payload.connectionId,
-        body,
-        ctrl.signal
-      );
+      const result = await options.fetchers.create(options.payload.connectionId, body, ctrl.signal);
       if (disposed || ctrl.signal.aborted) return;
       if (result.ok) {
         guard.clear();
@@ -384,7 +371,8 @@ export function createSaveChangeState(
     },
     get canSubmit() {
       if (disposed) return false;
-      if (snapshot.submission.kind === "submitting" || snapshot.submission.kind === "success") return false;
+      if (snapshot.submission.kind === "submitting" || snapshot.submission.kind === "success")
+        return false;
       if (snapshot.activeSeriesStale) return false;
       if (snapshot.validation.kind !== "valid") return false;
       if (!snapshot.label.trim()) return false;

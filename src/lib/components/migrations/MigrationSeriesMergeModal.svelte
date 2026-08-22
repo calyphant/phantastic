@@ -125,7 +125,12 @@
         disabled={busy}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -141,13 +146,16 @@
             </p>
           {:else}
             <p>
-              {phase.data.moved_migration_ids.length} migration{phase.data.moved_migration_ids.length === 1 ? "" : "s"}
+              {phase.data.moved_migration_ids.length} migration{phase.data.moved_migration_ids
+                .length === 1
+                ? ""
+                : "s"}
               moved onto <code>{targetSeries.name}</code>.
             </p>
           {/if}
           {#if phase.data.warnings.length > 0}
             <ul class="ser-modal__warn-list">
-              {#each phase.data.warnings as w}<li>{w}</li>{/each}
+              {#each phase.data.warnings as w, i (i)}<li>{w}</li>{/each}
             </ul>
           {/if}
         </section>
@@ -217,7 +225,8 @@
               spellcheck="false"
               placeholder="e.g. Merge {sourceSeries.name}"
               value={input.squashLabel}
-              oninput={(e) => state.setInput({ squashLabel: (e.currentTarget as HTMLInputElement).value })}
+              oninput={(e) =>
+                state.setInput({ squashLabel: (e.currentTarget as HTMLInputElement).value })}
               disabled={busy}
             />
             {#if state.snapshot.inputError}
@@ -237,7 +246,7 @@
           </p>
           {#if referenceCompare.warnings.length > 0}
             <ul class="ser-modal__warn-list">
-              {#each referenceCompare.warnings as w}<li>{w}</li>{/each}
+              {#each referenceCompare.warnings as w, i (i)}<li>{w}</li>{/each}
             </ul>
           {/if}
         </section>
@@ -249,11 +258,7 @@
         <button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
       {:else if phase.kind === "stale_compare"}
         <button type="button" class="btn btn-ghost" onclick={handleCancel}>Cancel</button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          onclick={() => state.acceptFreshCompare()}
-        >
+        <button type="button" class="btn btn-primary" onclick={() => state.acceptFreshCompare()}>
           Use latest compare
         </button>
       {:else}
@@ -299,25 +304,71 @@
     animation: ser-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
     transform-origin: bottom right;
   }
-  @keyframes ser-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes ser-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
   .ser-modal__header {
-    display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 0.75rem; padding: 1rem 1.125rem 0.75rem; border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.125rem 0.75rem;
+    border-bottom: 1px solid var(--border);
   }
   .ser-modal__eyebrow {
-    display: inline-block; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.1em;
-    text-transform: uppercase; color: var(--brand, var(--text-muted)); margin-bottom: 0.125rem;
+    display: inline-block;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--brand, var(--text-muted));
+    margin-bottom: 0.125rem;
   }
-  .ser-modal__title { margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
-  .ser-modal__subtitle { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--text-secondary); }
+  .ser-modal__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .ser-modal__subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
   .ser-modal__close {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 26px; height: 26px; border-radius: 6px; border: none; background: transparent;
-    color: var(--text-muted); cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
   }
-  .ser-modal__close:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
-  .ser-modal__close:disabled { opacity: 0.4; cursor: not-allowed; }
-  .ser-modal__body { padding: 1rem 1.125rem; overflow-y: auto; display: grid; gap: 0.75rem; }
+  .ser-modal__close:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+  .ser-modal__close:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ser-modal__body {
+    padding: 1rem 1.125rem;
+    overflow-y: auto;
+    display: grid;
+    gap: 0.75rem;
+  }
   .ser-modal__group {
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -326,51 +377,108 @@
     gap: 0.5rem;
     background: var(--surface);
   }
-  .ser-modal__group .ser-modal__legend { padding: 0 0.25rem; }
+  .ser-modal__group .ser-modal__legend {
+    padding: 0 0.25rem;
+  }
   .ser-modal__radio {
-    display: flex; gap: 0.5rem; font-size: 0.8125rem; color: var(--text-secondary);
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
     align-items: flex-start;
     line-height: 1.4;
   }
-  .ser-modal__radio input { margin-top: 0.2rem; }
-  .ser-modal__field { display: grid; gap: 0.375rem; }
-  .ser-modal__legend { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
+  .ser-modal__radio input {
+    margin-top: 0.2rem;
+  }
+  .ser-modal__field {
+    display: grid;
+    gap: 0.375rem;
+  }
+  .ser-modal__legend {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
   .ser-modal__input {
-    font: inherit; padding: 0.5rem 0.625rem;
-    border: 1px solid var(--border); background: var(--surface);
-    color: var(--text-primary); border-radius: 6px;
+    font: inherit;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    border-radius: 6px;
   }
-  .ser-modal__input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
-  .ser-modal__input:disabled { opacity: 0.6; cursor: not-allowed; }
-  .ser-modal__field-error { font-size: 0.7rem; color: var(--error); }
-  .ser-modal__warning, .ser-modal__notice {
-    padding: 0.75rem 0.875rem; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--surface-subtle);
+  .ser-modal__input:focus {
+    outline: 2px solid var(--brand);
+    outline-offset: -1px;
   }
-  .ser-modal__notice h3 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
-  .ser-modal__warning p, .ser-modal__notice p { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
-  .ser-modal__aside { color: var(--text-muted); font-size: 0.75rem !important; }
+  .ser-modal__input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .ser-modal__field-error {
+    font-size: 0.7rem;
+    color: var(--error);
+  }
+  .ser-modal__warning,
+  .ser-modal__notice {
+    padding: 0.75rem 0.875rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+  .ser-modal__notice h3 {
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+  .ser-modal__warning p,
+  .ser-modal__notice p {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .ser-modal__aside {
+    color: var(--text-muted);
+    font-size: 0.75rem !important;
+  }
   .ser-modal__notice--success {
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .ser-modal__notice--success h3 { color: var(--success); }
+  .ser-modal__notice--success h3 {
+    color: var(--success);
+  }
   .ser-modal__notice--warn {
     background: color-mix(in oklab, var(--warning) 8%, var(--surface));
     border-color: color-mix(in oklab, var(--warning) 40%, transparent);
   }
-  .ser-modal__notice--warn h3 { color: var(--warning); }
+  .ser-modal__notice--warn h3 {
+    color: var(--warning);
+  }
   .ser-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .ser-modal__notice--error h3 { color: var(--error); }
-  .ser-modal__notice code { font-family: var(--font-mono); font-size: 0.75rem; }
+  .ser-modal__notice--error h3 {
+    color: var(--error);
+  }
+  .ser-modal__notice code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
   .ser-modal__warn-list {
-    margin: 0.375rem 0 0; padding-left: 1rem; font-size: 0.75rem; color: var(--text-muted);
+    margin: 0.375rem 0 0;
+    padding-left: 1rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
   }
   .ser-modal__footer {
-    padding: 0.75rem 1.125rem; border-top: 1px solid var(--border);
-    display: flex; justify-content: flex-end; gap: 0.5rem;
+    padding: 0.75rem 1.125rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
   }
 </style>

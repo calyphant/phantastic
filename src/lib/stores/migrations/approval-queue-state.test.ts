@@ -14,10 +14,7 @@ import {
   reviewerDisplayName,
   type ApprovalQueueFetchers,
 } from "./approval-queue-state.svelte";
-import type {
-  ApprovalPollRegistry,
-  ApprovalPoller,
-} from "./approval-poll-registry.svelte";
+import type { ApprovalPollRegistry, ApprovalPoller } from "./approval-poll-registry.svelte";
 import type {
   MigrationEventRefreshDispatcher,
   MigrationRefreshHandler,
@@ -84,9 +81,7 @@ function makeCommentList(
   return { items, total: items.length, limit: 50, offset: 0 };
 }
 
-function makeFetchers(
-  overrides: Partial<ApprovalQueueFetchers> = {}
-): ApprovalQueueFetchers {
+function makeFetchers(overrides: Partial<ApprovalQueueFetchers> = {}): ApprovalQueueFetchers {
   return {
     listConnectionApprovalRequests: vi.fn().mockResolvedValue(ok(makeList([makeRequest()]))),
     listApprovalComments: vi.fn().mockResolvedValue(ok(makeCommentList())),
@@ -230,9 +225,9 @@ describe("createApprovalQueueState — list load", () => {
   it("initial load populates the paginated list", async () => {
     const request = makeRequest({ id: "req-1", migration_id: "mig-1" });
     const fetchers = makeFetchers({
-      listConnectionApprovalRequests: vi.fn().mockResolvedValue(
-        ok(makeList([request], { total: 42, limit: 25, offset: 0 }))
-      ),
+      listConnectionApprovalRequests: vi
+        .fn()
+        .mockResolvedValue(ok(makeList([request], { total: 42, limit: 25, offset: 0 }))),
     });
 
     const state = createApprovalQueueState({
@@ -261,8 +256,9 @@ describe("createApprovalQueueState — list load", () => {
     });
     await flush();
 
-    const call = (fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } })
-      .mock.calls[0];
+    const call = (
+      fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls[0];
     expect(call[1]).toEqual({
       status: "pending",
       reviewer_id: "u-1",
@@ -302,15 +298,18 @@ describe("createApprovalQueueState — list load", () => {
     expect(state.snapshot.loading).toBe(true);
     await flush();
 
-    const calls = (fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } })
-      .mock.calls;
+    const calls = (
+      fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls;
     expect(calls[calls.length - 1][1]).toMatchObject({ status: "approved" });
 
     state.dispose();
   });
 
   it("refresh() drops a stale response on a new generation", async () => {
-    let resolveFirst!: (v: ApiResult<MigrationPaginatedList<MigrationApprovalRequestResponse>>) => void;
+    let resolveFirst!: (
+      v: ApiResult<MigrationPaginatedList<MigrationApprovalRequestResponse>>
+    ) => void;
     const first = new Promise<ApiResult<MigrationPaginatedList<MigrationApprovalRequestResponse>>>(
       (resolve) => {
         resolveFirst = resolve;
@@ -318,7 +317,8 @@ describe("createApprovalQueueState — list load", () => {
     );
     const secondPayload = ok(makeList([makeRequest({ id: "req-second" })]));
     const fetchers = makeFetchers({
-      listConnectionApprovalRequests: vi.fn()
+      listConnectionApprovalRequests: vi
+        .fn()
         .mockReturnValueOnce(first)
         .mockResolvedValueOnce(secondPayload),
     });
@@ -344,9 +344,7 @@ describe("createApprovalQueueState — list load", () => {
     const request = makeRequest({ id: "req-1", migration_id: "mig-1" });
     const fetchers = makeFetchers({
       listConnectionApprovalRequests: vi.fn().mockResolvedValue(ok(makeList([request]))),
-      listApprovalComments: vi
-        .fn()
-        .mockResolvedValue(ok(makeCommentList())),
+      listApprovalComments: vi.fn().mockResolvedValue(ok(makeCommentList())),
     });
 
     const state = createApprovalQueueState({ connectionId: "conn-1", fetchers });
@@ -397,16 +395,22 @@ describe("createApprovalQueueState — expand / collapse", () => {
     const request = makeRequest({ id: "req-1", migration_id: "mig-1" });
     const fetchers = makeFetchers({
       listConnectionApprovalRequests: vi.fn().mockResolvedValue(ok(makeList([request]))),
-      listApprovalComments: vi.fn().mockResolvedValue(ok(makeCommentList([{
-        id: "c-1",
-        workspace_id: "ws-1",
-        connection_id: "conn-1",
-        approval_request_id: "req-1",
-        migration_id: "mig-1",
-        author_id: "user-a",
-        comment: "LGTM",
-        created_at: "2024-01-01T00:00:00Z",
-      }]))),
+      listApprovalComments: vi.fn().mockResolvedValue(
+        ok(
+          makeCommentList([
+            {
+              id: "c-1",
+              workspace_id: "ws-1",
+              connection_id: "conn-1",
+              approval_request_id: "req-1",
+              migration_id: "mig-1",
+              author_id: "user-a",
+              comment: "LGTM",
+              created_at: "2024-01-01T00:00:00Z",
+            },
+          ])
+        )
+      ),
     });
     const { registry, calls } = makeFakeRegistry();
 
@@ -434,9 +438,7 @@ describe("createApprovalQueueState — expand / collapse", () => {
     const req1 = makeRequest({ id: "req-1", migration_id: "mig-1" });
     const req2 = makeRequest({ id: "req-2", migration_id: "mig-2" });
     const fetchers = makeFetchers({
-      listConnectionApprovalRequests: vi
-        .fn()
-        .mockResolvedValue(ok(makeList([req1, req2]))),
+      listConnectionApprovalRequests: vi.fn().mockResolvedValue(ok(makeList([req1, req2]))),
     });
     const { registry, calls } = makeFakeRegistry();
 
@@ -537,16 +539,18 @@ describe("createApprovalQueueState — event dispatch", () => {
       eventDispatcher: dispatcher,
     });
     await flush();
-    const before = (fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } })
-      .mock.calls.length;
+    const before = (
+      fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls.length;
 
     expect(registrations).toHaveLength(1);
     expect(registrations[0].target).toBe("approval_queue");
     fire(registrations[0].handler);
     await flush();
 
-    const after = (fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } })
-      .mock.calls.length;
+    const after = (
+      fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls.length;
     expect(after).toBeGreaterThan(before);
 
     state.dispose();

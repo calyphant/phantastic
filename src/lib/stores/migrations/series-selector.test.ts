@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { MigrationResponse, MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
+import type {
+  MigrationResponse,
+  MigrationSeriesResponse,
+  MigrationSeriesStatus,
+} from "$lib/api/types";
 import {
   isSeriesSelectable,
   orderSeriesForSelector,
@@ -111,8 +115,24 @@ describe("toDisplayRows", () => {
     ];
     const rows = toDisplayRows(series, "a", "a");
     expect(rows).toEqual([
-      { id: "a", name: "a", status: "active", isActive: true, isSelectable: true, isSelected: true, pendingCount: 0 },
-      { id: "b", name: "b", status: "archived", isActive: false, isSelectable: false, isSelected: false, pendingCount: 0 },
+      {
+        id: "a",
+        name: "a",
+        status: "active",
+        isActive: true,
+        isSelectable: true,
+        isSelected: true,
+        pendingCount: 0,
+      },
+      {
+        id: "b",
+        name: "b",
+        status: "archived",
+        isActive: false,
+        isSelectable: false,
+        isSelected: false,
+        pendingCount: 0,
+      },
     ]);
   });
 
@@ -141,7 +161,7 @@ describe("resolveEffectiveSeriesId", () => {
         activeSeriesId: "act",
         requestedSeriesId: "oth",
         series: [active, other],
-      }),
+      })
     ).toBe("act");
   });
 
@@ -152,7 +172,7 @@ describe("resolveEffectiveSeriesId", () => {
         activeSeriesId: "act",
         requestedSeriesId: null,
         series: [active, other],
-      }),
+      })
     ).toBe("act");
   });
 
@@ -163,7 +183,7 @@ describe("resolveEffectiveSeriesId", () => {
         activeSeriesId: "act",
         requestedSeriesId: "oth",
         series: [active, other],
-      }),
+      })
     ).toBe("oth");
   });
 
@@ -174,7 +194,7 @@ describe("resolveEffectiveSeriesId", () => {
         activeSeriesId: "act",
         requestedSeriesId: "arch",
         series: [active, archived],
-      }),
+      })
     ).toBe("act");
   });
 
@@ -185,7 +205,7 @@ describe("resolveEffectiveSeriesId", () => {
         activeSeriesId: "act",
         requestedSeriesId: "ghost",
         series: [active],
-      }),
+      })
     ).toBe("act");
   });
 });

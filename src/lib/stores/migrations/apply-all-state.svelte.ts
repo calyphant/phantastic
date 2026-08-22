@@ -6,10 +6,7 @@ import type {
   MigrationApprovalPolicyRiskLevel,
   MigrationResponse,
 } from "$lib/api/types";
-import type {
-  ApplyBlockerBranch,
-  ApplyResubmitField,
-} from "./apply-blocker-panel-branches";
+import type { ApplyBlockerBranch, ApplyResubmitField } from "./apply-blocker-panel-branches";
 import { selectApplyBlockerBranch } from "./apply-blocker-panel-branches";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 import type { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
@@ -191,10 +188,7 @@ function toReadonlySet<T>(items: readonly T[]): ReadonlySet<T> {
   return set;
 }
 
-function inputSatisfies(
-  required: ReadonlySet<ApplyResubmitField>,
-  input: ApplyAllInput
-): boolean {
+function inputSatisfies(required: ReadonlySet<ApplyResubmitField>, input: ApplyAllInput): boolean {
   for (const field of required) {
     switch (field) {
       case "confirmed":

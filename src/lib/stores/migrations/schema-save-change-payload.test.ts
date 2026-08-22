@@ -65,7 +65,9 @@ describe("joinPreviewSql", () => {
 
 describe("mapAffectedObjects", () => {
   it("renames the schema field and pulls kind from type", () => {
-    const result = mapAffectedObjects([makeObj({ type: "index", schema_name: "app", name: "ix_email" })]);
+    const result = mapAffectedObjects([
+      makeObj({ type: "index", schema_name: "app", name: "ix_email" }),
+    ]);
     expect(result).toEqual([{ kind: "index", name: "ix_email", schema: "app" }]);
   });
 
@@ -88,7 +90,7 @@ describe("buildSchemaSaveChangePayload", () => {
   it("passes backend-authored SQL from preview.sql[] as generatedSql", () => {
     const payload = buildSchemaSaveChangePayload(
       makePreview({ sql: ["ALTER TABLE users ADD COLUMN email text"] }),
-      ctx,
+      ctx
     );
     expect(payload.generatedSql).toBe("ALTER TABLE users ADD COLUMN email text;");
   });
@@ -98,7 +100,7 @@ describe("buildSchemaSaveChangePayload", () => {
       makePreview({
         affected_objects: [makeObj({ type: "column", schema_name: "public", name: "users.email" })],
       }),
-      ctx,
+      ctx
     );
     expect(payload.affectedObjects).toEqual([
       { kind: "column", name: "users.email", schema: "public" },
@@ -106,10 +108,7 @@ describe("buildSchemaSaveChangePayload", () => {
   });
 
   it("passes the schema epoch through as-is", () => {
-    const payload = buildSchemaSaveChangePayload(
-      makePreview({ current_schema_epoch: 314 }),
-      ctx,
-    );
+    const payload = buildSchemaSaveChangePayload(makePreview({ current_schema_epoch: 314 }), ctx);
     expect(payload.schemaEpoch).toBe(314);
   });
 
@@ -127,7 +126,7 @@ describe("buildSchemaSaveChangePayload", () => {
   it("prefers the caller's suggestedLabel over preview.migration_label", () => {
     const payload = buildSchemaSaveChangePayload(
       makePreview({ migration_label: "backend_default" }),
-      { ...ctx, suggestedLabel: "user_typed" },
+      { ...ctx, suggestedLabel: "user_typed" }
     );
     expect(payload.suggestedLabel).toBe("user_typed");
   });
@@ -135,7 +134,7 @@ describe("buildSchemaSaveChangePayload", () => {
   it("falls back to preview.migration_label when the caller has no suggestion", () => {
     const payload = buildSchemaSaveChangePayload(
       makePreview({ migration_label: "backend_default" }),
-      ctx,
+      ctx
     );
     expect(payload.suggestedLabel).toBe("backend_default");
   });

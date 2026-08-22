@@ -104,7 +104,12 @@
         disabled={state.snapshot.phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -115,7 +120,8 @@
           <h3>Review submitted</h3>
           <p>
             The request is now <strong>{state.snapshot.phase.status.status}</strong>
-            ({state.snapshot.phase.status.received_approvals}/{state.snapshot.phase.status.required_approvals}
+            ({state.snapshot.phase.status.received_approvals}/{state.snapshot.phase.status
+              .required_approvals}
             approvals).
           </p>
         </section>
@@ -123,24 +129,23 @@
         <section class="rev-modal__notice rev-modal__notice--warning" role="alert">
           <h3>You can't review your own request</h3>
           <p>
-            Workspace policy does not allow self-approval. Ask another reviewer with the
-            required role to approve or reject this request.
+            Workspace policy does not allow self-approval. Ask another reviewer with the required
+            role to approve or reject this request.
           </p>
         </section>
       {:else if state.snapshot.phase.kind === "duplicate_review"}
         <section class="rev-modal__notice rev-modal__notice--warning" role="status">
           <h3>You've already reviewed this request</h3>
           <p>
-            Only one decision per reviewer. Your existing decision stays in effect; changes
-            require a new approval request.
+            Only one decision per reviewer. Your existing decision stays in effect; changes require
+            a new approval request.
           </p>
         </section>
       {:else if state.snapshot.phase.kind === "already_resolved"}
         <section class="rev-modal__notice rev-modal__notice--info" role="status">
           <h3>This request is closed</h3>
           <p>
-            The request is <strong>{state.snapshot.phase.status}</strong> — it can no longer
-            accept reviews.
+            The request is <strong>{state.snapshot.phase.status}</strong> — it can no longer accept reviews.
           </p>
         </section>
       {:else if state.snapshot.phase.kind === "error"}
@@ -266,8 +271,14 @@
   }
 
   @keyframes rev-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .rev-modal__header {
@@ -411,7 +422,9 @@
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .rev-modal__notice--success h3 { color: var(--success); }
+  .rev-modal__notice--success h3 {
+    color: var(--success);
+  }
 
   .rev-modal__notice--info {
     background: color-mix(in oklab, var(--info, var(--brand)) 6%, var(--surface));
@@ -422,13 +435,17 @@
     background: color-mix(in oklab, var(--warning) 8%, var(--surface));
     border-color: color-mix(in oklab, var(--warning) 45%, transparent);
   }
-  .rev-modal__notice--warning h3 { color: var(--warning); }
+  .rev-modal__notice--warning h3 {
+    color: var(--warning);
+  }
 
   .rev-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .rev-modal__notice--error h3 { color: var(--error); }
+  .rev-modal__notice--error h3 {
+    color: var(--error);
+  }
 
   .rev-modal__footer {
     padding: 0.75rem 1.125rem;

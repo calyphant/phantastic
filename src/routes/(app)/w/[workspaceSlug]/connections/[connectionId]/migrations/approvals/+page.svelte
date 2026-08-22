@@ -61,15 +61,28 @@
   // modal is reachable inside the approvals tab too.
   const approvalWidgetFetchers = {
     approvalStatus: (id: string, migId: string) => api.engine.migrations.approvalStatus(id, migId),
-    createApprovalRequest: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.createApprovalRequest>[2]) =>
-      api.engine.migrations.createApprovalRequest(id, migId, body),
-    reviewApproval: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.reviewApproval>[2]) =>
-      api.engine.migrations.reviewApproval(id, migId, body),
-    cancelApproval: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.cancelApproval>[2]) =>
-      api.engine.migrations.cancelApproval(id, migId, body),
-    listApprovalComments: (id: string, migId: string) => api.engine.migrations.listApprovalComments(id, migId),
-    addApprovalComment: (id: string, migId: string, body: Parameters<typeof api.engine.migrations.addApprovalComment>[2]) =>
-      api.engine.migrations.addApprovalComment(id, migId, body),
+    createApprovalRequest: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.createApprovalRequest>[2]
+    ) => api.engine.migrations.createApprovalRequest(id, migId, body),
+    reviewApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.reviewApproval>[2]
+    ) => api.engine.migrations.reviewApproval(id, migId, body),
+    cancelApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.cancelApproval>[2]
+    ) => api.engine.migrations.cancelApproval(id, migId, body),
+    listApprovalComments: (id: string, migId: string) =>
+      api.engine.migrations.listApprovalComments(id, migId),
+    addApprovalComment: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.addApprovalComment>[2]
+    ) => api.engine.migrations.addApprovalComment(id, migId, body),
   };
 
   // Workspace members feed § 4.7.6 reviewer display resolution: current names for
@@ -94,9 +107,7 @@
   });
 
   const listStatus = $derived(queue.snapshot.list);
-  const rows = $derived(
-    listStatus.status === "loaded" ? listStatus.data.items : []
-  );
+  const rows = $derived(listStatus.status === "loaded" ? listStatus.data.items : []);
   const total = $derived(listStatus.status === "loaded" ? listStatus.data.total : 0);
   const limit = $derived(queue.snapshot.filters.limit ?? 25);
   const offset = $derived(queue.snapshot.filters.offset ?? 0);
@@ -223,8 +234,8 @@
       {/if}
     </div>
     <p class="queue-page__hint">
-      Requests awaiting review on <code>{conn?.name ?? connId}</code>. Open a request
-      to see the migration behind it and its review thread.
+      Requests awaiting review on <code>{conn?.name ?? connId}</code>. Open a request to see the
+      migration behind it and its review thread.
     </p>
     {#if membersError}
       <p class="queue-page__notice" role="status">{membersError}</p>
@@ -322,7 +333,8 @@
               {request.risk_level}
             </span>
             <span class="queue-row__approvals">
-              {(live?.received_approvals ?? request.received_approvals)}/{live?.required_approvals ?? request.required_approvals}
+              {live?.received_approvals ?? request.received_approvals}/{live?.required_approvals ??
+                request.required_approvals}
             </span>
           </button>
 
@@ -344,8 +356,8 @@
             <div class="queue-row__body" id={`queue-row-body-${request.id}`}>
               {#if isResolved(request)}
                 <p class="queue-row__resolved-notice" role="status">
-                  This request is <strong>{effectiveStatus}</strong>. It's shown here for
-                  history — no further review actions apply.
+                  This request is <strong>{effectiveStatus}</strong>. It's shown here for history —
+                  no further review actions apply.
                 </p>
               {/if}
 
@@ -373,8 +385,8 @@
                 {:else if rowState?.comments.status === "error"}
                   {#if rowState.comments.failureType === "approval_request_not_found"}
                     <p class="queue-row__muted">
-                      This approval request no longer exists — it may have been cancelled or the migration
-                      deleted. Refresh the queue to reconcile.
+                      This approval request no longer exists — it may have been cancelled or the
+                      migration deleted. Refresh the queue to reconcile.
                     </p>
                   {:else}
                     <p class="queue-row__error">
@@ -454,7 +466,7 @@
       <MigrationApprovalReviewModal
         connectionId={connId}
         migrationId={target.migration_id}
-        currentUserId={currentUserId}
+        {currentUserId}
         request={target}
         fetch={async (id, migId, body, signal) => {
           const result = await api.engine.migrations.reviewApproval(id, migId, body);

@@ -18,15 +18,8 @@
     onClose: () => void;
   }
 
-  let {
-    connectionId,
-    series,
-    fetch,
-    classifyFailure,
-    onOperationLock,
-    onSuccess,
-    onClose,
-  }: Props = $props();
+  let { connectionId, series, fetch, classifyFailure, onOperationLock, onSuccess, onClose }: Props =
+    $props();
 
   // svelte-ignore state_referenced_locally
   const initialConnectionId = connectionId;
@@ -94,7 +87,12 @@
         disabled={phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-          ><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+          ><path
+            d="M3 3l10 10M13 3L3 13"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
         >
       </button>
     </header>
@@ -123,8 +121,8 @@
         <section class="ser-modal__warning" role="status">
           <h3>Downstream writes stop for this branch</h3>
           <p>
-            Save-as-migration, apply, rollback, and delete are disabled on archived series.
-            Timeline still shows the history; migrations are not removed.
+            Save-as-migration, apply, rollback, and delete are disabled on archived series. Timeline
+            still shows the history; migrations are not removed.
           </p>
           {#if series.is_active}
             <p class="ser-modal__aside">
@@ -133,7 +131,8 @@
           {/if}
           {#if series.pending_count > 0}
             <p class="ser-modal__aside">
-              {series.pending_count} pending migration{series.pending_count === 1 ? "" : "s"} will be frozen in place.
+              {series.pending_count} pending migration{series.pending_count === 1 ? "" : "s"} will be
+              frozen in place.
             </p>
           {/if}
         </section>
@@ -189,7 +188,16 @@
     animation: ser-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
     transform-origin: bottom right;
   }
-  @keyframes ser-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes ser-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
   .ser-modal__header {
     display: flex;
     align-items: flex-start;
@@ -207,8 +215,18 @@
     color: var(--warning, var(--text-muted));
     margin-bottom: 0.125rem;
   }
-  .ser-modal__title { margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
-  .ser-modal__subtitle { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--text-secondary); }
+  .ser-modal__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .ser-modal__subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
   .ser-modal__close {
     display: inline-flex;
     align-items: center;
@@ -221,9 +239,20 @@
     color: var(--text-muted);
     cursor: pointer;
   }
-  .ser-modal__close:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
-  .ser-modal__close:disabled { opacity: 0.4; cursor: not-allowed; }
-  .ser-modal__body { padding: 1rem 1.125rem; overflow-y: auto; display: grid; gap: 0.75rem; }
+  .ser-modal__close:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+  .ser-modal__close:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ser-modal__body {
+    padding: 1rem 1.125rem;
+    overflow-y: auto;
+    display: grid;
+    gap: 0.75rem;
+  }
   .ser-modal__warning,
   .ser-modal__notice {
     padding: 0.75rem 0.875rem;
@@ -232,21 +261,40 @@
     background: var(--surface-subtle);
   }
   .ser-modal__warning h3,
-  .ser-modal__notice h3 { margin: 0 0 0.375rem; font-size: 0.875rem; color: var(--text-primary); }
+  .ser-modal__notice h3 {
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
   .ser-modal__warning p,
-  .ser-modal__notice p { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
-  .ser-modal__aside { color: var(--text-muted); font-size: 0.75rem !important; }
+  .ser-modal__notice p {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .ser-modal__aside {
+    color: var(--text-muted);
+    font-size: 0.75rem !important;
+  }
   .ser-modal__notice--success {
     background: color-mix(in oklab, var(--success) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
   }
-  .ser-modal__notice--success h3 { color: var(--success); }
+  .ser-modal__notice--success h3 {
+    color: var(--success);
+  }
   .ser-modal__notice--error {
     background: color-mix(in oklab, var(--error) 6%, var(--surface));
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
-  .ser-modal__notice--error h3 { color: var(--error); }
-  .ser-modal__notice code { font-family: var(--font-mono); font-size: 0.75rem; }
+  .ser-modal__notice--error h3 {
+    color: var(--error);
+  }
+  .ser-modal__notice code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
   .ser-modal__footer {
     padding: 0.75rem 1.125rem;
     border-top: 1px solid var(--border);

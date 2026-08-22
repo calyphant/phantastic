@@ -128,7 +128,8 @@
         {:else}
           <p>The connected database role is missing privileges required to apply this migration.</p>
         {/if}
-        <button type="button" onclick={() => onReconnect?.()}>Reconnect with a stronger role</button>
+        <button type="button" onclick={() => onReconnect?.()}>Reconnect with a stronger role</button
+        >
       </div>
     {:else if branch.id === "unresolved_conflicts"}
       <div class="apply-blocker__conflicts">
@@ -240,8 +241,7 @@
         {#if branch.detail.approvalExpiresAt}
           <p>
             Approval request expired
-            <time datetime={branch.detail.approvalExpiresAt}
-              >{branch.detail.approvalExpiresAt}</time
+            <time datetime={branch.detail.approvalExpiresAt}>{branch.detail.approvalExpiresAt}</time
             >.
           </p>
         {:else}

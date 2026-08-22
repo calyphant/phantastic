@@ -32,7 +32,9 @@ function failure(status: number, code: string, message = `mock ${code}`): ApiFai
   };
 }
 
-function makePayload(overrides: Partial<MigrationSaveChangePayload> = {}): MigrationSaveChangePayload {
+function makePayload(
+  overrides: Partial<MigrationSaveChangePayload> = {}
+): MigrationSaveChangePayload {
   return {
     source: "schema_editor",
     workspaceSlug: "acme",
@@ -44,7 +46,9 @@ function makePayload(overrides: Partial<MigrationSaveChangePayload> = {}): Migra
     generatedDownSql: "DROP TABLE users;",
     suggestedLabel: "add-users-table",
     generatedBy: "diff",
-    affectedObjects: [{ kind: "table", name: "users", schema: "public" }] as MigrationAffectedObject[],
+    affectedObjects: [
+      { kind: "table", name: "users", schema: "public" },
+    ] as MigrationAffectedObject[],
     schemaEpoch: 42,
     schemaChecksum: "abc",
     activeSeriesId: "series-1",
@@ -73,7 +77,9 @@ function makeMigrationResponse(overrides: Partial<MigrationResponse> = {}): Migr
   };
 }
 
-function makeValidationOk(overrides: Partial<ValidateMigrationResponse> = {}): ValidateMigrationResponse {
+function makeValidationOk(
+  overrides: Partial<ValidateMigrationResponse> = {}
+): ValidateMigrationResponse {
   return { syntax_valid: true, validation_error: null, ...overrides };
 }
 
@@ -100,9 +106,10 @@ function makeSimulationResp(): MigrationSeriesSimulationResponse {
 }
 
 const classify = (f: ApiFailure): MigrationRecoveryKey | "not_found" => {
-  const code = (f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail)
-    ? ((f.error.detail as { code?: string }).code ?? f.error.error)
-    : f.error.error;
+  const code =
+    f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail
+      ? ((f.error.detail as { code?: string }).code ?? f.error.error)
+      : f.error.error;
   return code as MigrationRecoveryKey | "not_found";
 };
 
@@ -152,9 +159,11 @@ describe("createSaveChangeState — validation", () => {
     const state = createSaveChangeState({
       payload: makePayload(),
       fetchers: makeFetchers({
-        validate: vi.fn().mockResolvedValue(
-          ok(makeValidationOk({ syntax_valid: false, validation_error: "missing semicolon" }))
-        ),
+        validate: vi
+          .fn()
+          .mockResolvedValue(
+            ok(makeValidationOk({ syntax_valid: false, validation_error: "missing semicolon" }))
+          ),
       }),
     });
     await state.validate();

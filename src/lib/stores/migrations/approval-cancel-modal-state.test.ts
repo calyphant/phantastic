@@ -64,9 +64,10 @@ function makeStatus(): MigrationApprovalStatusResponse {
 }
 
 const classify = (f: ApiFailure): MigrationRecoveryKey | "not_found" => {
-  const code = (f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail)
-    ? ((f.error.detail as { code?: string }).code ?? f.error.error)
-    : f.error.error;
+  const code =
+    f.error.detail && typeof f.error.detail === "object" && "code" in f.error.detail
+      ? ((f.error.detail as { code?: string }).code ?? f.error.error)
+      : f.error.error;
   return code as MigrationRecoveryKey | "not_found";
 };
 
@@ -120,9 +121,7 @@ describe("createApprovalCancelModalState", () => {
   });
 
   it("maps approval_already_resolved into already_resolved", async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(failure(409, "approval_already_resolved", "Done"));
+    const fetchFn = vi.fn().mockResolvedValue(failure(409, "approval_already_resolved", "Done"));
     const state = createApprovalCancelModalState({
       connectionId: "c",
       migrationId: "m",

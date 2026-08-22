@@ -14,10 +14,7 @@ import {
 // unchanged and still fails the build if a code is added without a recovery row.
 function readMigrationErrorCodesFromSource(): string[] {
   const here = dirname(fileURLToPath(import.meta.url));
-  const source = readFileSync(
-    resolve(here, "../../api/engine/migrations.ts"),
-    "utf8"
-  );
+  const source = readFileSync(resolve(here, "../../api/engine/migrations.ts"), "utf8");
   const start = source.indexOf("const MIGRATION_ERROR_CODES");
   if (start === -1) throw new Error("MIGRATION_ERROR_CODES not found in migrations.ts");
   const end = source.indexOf("]);", start);
@@ -30,9 +27,7 @@ const MIGRATION_ERROR_CODES = readMigrationErrorCodesFromSource();
 
 describe("MIGRATION_FAILURE_RECOVERY", () => {
   it("covers every value in MIGRATION_ERROR_CODES", () => {
-    const missing = MIGRATION_ERROR_CODES.filter(
-      (code) => !(code in MIGRATION_FAILURE_RECOVERY)
-    );
+    const missing = MIGRATION_ERROR_CODES.filter((code) => !(code in MIGRATION_FAILURE_RECOVERY));
     expect(missing).toEqual([]);
   });
 
@@ -49,9 +44,7 @@ describe("MIGRATION_FAILURE_RECOVERY", () => {
       "validation",
       "unknown",
     ]);
-    const extras = Object.keys(MIGRATION_FAILURE_RECOVERY).filter(
-      (key) => !allowed.has(key)
-    );
+    const extras = Object.keys(MIGRATION_FAILURE_RECOVERY).filter((key) => !allowed.has(key));
     expect(extras).toEqual([]);
   });
 

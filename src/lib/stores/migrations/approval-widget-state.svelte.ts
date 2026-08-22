@@ -10,7 +10,6 @@ import type {
   MigrationApprovalStatus,
   MigrationApprovalStatusResponse,
   MigrationPaginatedList,
-  MigrationReviewerDecision,
   TeamsWorkspaceMember,
   TeamsWorkspaceRole,
 } from "$lib/api/types";
@@ -92,7 +91,12 @@ export interface ApprovalWidgetState {
   readonly snapshot: ApprovalWidgetSnapshot;
   loadStatus(): void;
   loadComments(): void;
-  submitRequest(reason: string, reviewerIds: string[], expiresAt?: string | null, backupId?: string | null): Promise<void>;
+  submitRequest(
+    reason: string,
+    reviewerIds: string[],
+    expiresAt?: string | null,
+    backupId?: string | null
+  ): Promise<void>;
   submitReview(decision: "approved" | "rejected", comment?: string): Promise<void>;
   submitCancel(reason: string): Promise<void>;
   submitComment(comment: string): Promise<void>;
@@ -125,7 +129,7 @@ export function filterEligibleReviewers(
   members: readonly TeamsWorkspaceMember[],
   currentUserId: string,
   selfApprovalAllowed: boolean,
-  riskLevel: MigrationApprovalPolicyRiskLevel | null,
+  riskLevel: MigrationApprovalPolicyRiskLevel | null
 ): { eligible: TeamsWorkspaceMember[]; blocker: string | null } {
   const minRole = requiredRoleForRisk(riskLevel);
   const eligible = members.filter((m) => {
@@ -157,7 +161,10 @@ function requiredRoleForRisk(
   }
 }
 
-function extractErrorMessage(result: { ok: false; error: { error: string; detail: unknown; code?: string } }): { message: string; code?: string } {
+function extractErrorMessage(result: {
+  ok: false;
+  error: { error: string; detail: unknown; code?: string };
+}): { message: string; code?: string } {
   const code = result.error.code;
   const detail = result.error.detail;
   if (typeof detail === "string") return { message: detail, code };
@@ -168,9 +175,7 @@ function extractErrorMessage(result: { ok: false; error: { error: string; detail
   return { message: result.error.error, code };
 }
 
-export function createApprovalWidgetState(
-  options: ApprovalWidgetOptions
-): ApprovalWidgetState {
+export function createApprovalWidgetState(options: ApprovalWidgetOptions): ApprovalWidgetState {
   const guard = options.guard ?? createMigrationIdempotentSubmitGuard();
   const selfApprovalAllowed = options.selfApprovalAllowed ?? false;
   const members = options.members ?? [];
@@ -180,7 +185,7 @@ export function createApprovalWidgetState(
     members,
     options.currentUserId,
     selfApprovalAllowed,
-    riskLevel,
+    riskLevel
   );
 
   let snapshot = $state<ApprovalWidgetSnapshot>({
@@ -210,7 +215,7 @@ export function createApprovalWidgetState(
       const result = await options.fetchers.approvalStatus(
         options.connectionId,
         options.migrationId,
-        ctrl.signal,
+        ctrl.signal
       );
       if (ctrl.signal.aborted || disposed) return;
       if (result.ok) {
@@ -230,7 +235,7 @@ export function createApprovalWidgetState(
     void (async () => {
       const result = await options.fetchers.listApprovalComments(
         options.connectionId,
-        options.migrationId,
+        options.migrationId
       );
       if (disposed) return;
       if (result.ok) {
@@ -246,7 +251,7 @@ export function createApprovalWidgetState(
     reason: string,
     reviewerIds: string[],
     expiresAt?: string | null,
-    backupId?: string | null,
+    backupId?: string | null
   ): Promise<void> {
     if (disposed) return;
     snapshot = { ...snapshot, requestSubmit: { kind: "submitting" } };
@@ -262,7 +267,7 @@ export function createApprovalWidgetState(
     const result = await options.fetchers.createApprovalRequest(
       options.connectionId,
       options.migrationId,
-      body,
+      body
     );
 
     if (disposed) return;
@@ -278,10 +283,7 @@ export function createApprovalWidgetState(
     }
   }
 
-  async function submitReview(
-    decision: "approved" | "rejected",
-    comment?: string,
-  ): Promise<void> {
+  async function submitReview(decision: "approved" | "rejected", comment?: string): Promise<void> {
     if (disposed) return;
 
     snapshot = { ...snapshot, reviewSubmit: { kind: "submitting" } };
@@ -295,7 +297,7 @@ export function createApprovalWidgetState(
     const result = await options.fetchers.reviewApproval(
       options.connectionId,
       options.migrationId,
-      body,
+      body
     );
 
     if (disposed) return;
@@ -328,7 +330,7 @@ export function createApprovalWidgetState(
     const result = await options.fetchers.cancelApproval(
       options.connectionId,
       options.migrationId,
-      body,
+      body
     );
 
     if (disposed) return;
@@ -361,7 +363,7 @@ export function createApprovalWidgetState(
     const result = await options.fetchers.addApprovalComment(
       options.connectionId,
       options.migrationId,
-      body,
+      body
     );
 
     if (disposed) return;
@@ -426,17 +428,31 @@ export function createApprovalWidgetState(
 
 export function statusLabel(status: MigrationApprovalStatus): string {
   switch (status) {
-    case "pending": return "Pending";
-    case "approved": return "Approved";
-    case "rejected": return "Rejected";
-    case "cancelled": return "Cancelled";
-    case "expired": return "Expired";
-    case "not_required": return "Not required";
-    case "missing": return "No request";
-    default: return status;
+    case "pending":
+      return "Pending";
+    case "approved":
+      return "Approved";
+    case "rejected":
+      return "Rejected";
+    case "cancelled":
+      return "Cancelled";
+    case "expired":
+      return "Expired";
+    case "not_required":
+      return "Not required";
+    case "missing":
+      return "No request";
+    default:
+      return status;
   }
 }
 
 export function isTerminalStatus(status: MigrationApprovalStatus): boolean {
-  return status === "approved" || status === "rejected" || status === "cancelled" || status === "expired" || status === "not_required";
+  return (
+    status === "approved" ||
+    status === "rejected" ||
+    status === "cancelled" ||
+    status === "expired" ||
+    status === "not_required"
+  );
 }

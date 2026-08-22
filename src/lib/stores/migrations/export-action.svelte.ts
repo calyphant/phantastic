@@ -1,8 +1,4 @@
-import type {
-  ApiFailure,
-  ApiResult,
-  ExportMigrationResponse,
-} from "$lib/api/types";
+import type { ApiFailure, ApiResult, ExportMigrationResponse } from "$lib/api/types";
 import type { MigrationsApi } from "$lib/api/engine/migrations";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 
@@ -37,9 +33,7 @@ export type MigrationExportFetcher = (
   signal: AbortSignal
 ) => Promise<ApiResult<ExportMigrationResponse>>;
 
-export type MigrationExportClassify = (
-  failure: ApiFailure
-) => MigrationRecoveryKey | "not_found";
+export type MigrationExportClassify = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
 
 /**
  * DOM seam kept behind an interface so the tests, which run under Node without

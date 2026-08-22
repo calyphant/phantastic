@@ -41,20 +41,26 @@ describe("formatDiffObjectName", () => {
 
   it("returns bare object_name for table objects (table_name would be self-referential)", () => {
     expect(
-      formatDiffObjectName(makeChange({ object_type: "table", object_name: "users", table_name: "users" })),
+      formatDiffObjectName(
+        makeChange({ object_type: "table", object_name: "users", table_name: "users" })
+      )
     ).toBe("users");
   });
 
   it("returns bare object_name when table_name is null", () => {
     expect(
-      formatDiffObjectName(makeChange({ object_type: "extension", object_name: "citext", table_name: null })),
+      formatDiffObjectName(
+        makeChange({ object_type: "extension", object_name: "citext", table_name: null })
+      )
     ).toBe("citext");
   });
 });
 
 describe("mapHistoryDiffAffectedObjects", () => {
   it("maps kind from object_type, name via formatDiffObjectName, schema null", () => {
-    const changes = [makeChange({ object_type: "index", table_name: "users", object_name: "ix_email" })];
+    const changes = [
+      makeChange({ object_type: "index", table_name: "users", object_name: "ix_email" }),
+    ];
     expect(mapHistoryDiffAffectedObjects(changes)).toEqual([
       { kind: "index", name: "users.ix_email", schema: null },
     ]);
@@ -68,20 +74,20 @@ describe("mapHistoryDiffAffectedObjects", () => {
 describe("historyDiffChangeSummary", () => {
   it("prefers the backend's summary when non-empty", () => {
     expect(historyDiffChangeSummary(makeDiff({ summary: "7 migrations applied" }))).toBe(
-      "7 migrations applied",
+      "7 migrations applied"
     );
   });
 
   it("composes a fallback when summary is empty", () => {
     const summary = historyDiffChangeSummary(
-      makeDiff({ summary: "", changes: [makeChange(), makeChange()] }),
+      makeDiff({ summary: "", changes: [makeChange(), makeChange()] })
     );
     expect(summary).toBe("2 changes · 20240101_000000 → 20240115_000000");
   });
 
   it("handles null versions gracefully", () => {
     const summary = historyDiffChangeSummary(
-      makeDiff({ summary: "", from_version: null, to_version: null, changes: [makeChange()] }),
+      makeDiff({ summary: "", from_version: null, to_version: null, changes: [makeChange()] })
     );
     expect(summary).toBe("1 change · start → head");
   });
@@ -93,7 +99,7 @@ describe("buildHistoryDiffSaveChangePayload", () => {
   it("passes backend up_sql/down_sql through unchanged", () => {
     const payload = buildHistoryDiffSaveChangePayload(
       makeDiff({ up_sql: "SELECT 1;", down_sql: "SELECT 2;" }),
-      ctx,
+      ctx
     );
     expect(payload.generatedSql).toBe("SELECT 1;");
     expect(payload.generatedDownSql).toBe("SELECT 2;");
@@ -128,7 +134,7 @@ describe("buildHistoryDiffSaveChangePayload", () => {
           makeChange({ object_type: "table", table_name: "orders", object_name: "orders" }),
         ],
       }),
-      ctx,
+      ctx
     );
     expect(payload.affectedObjects).toEqual([
       { kind: "column", name: "users.email", schema: null },

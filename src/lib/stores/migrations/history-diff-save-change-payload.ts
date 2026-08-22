@@ -37,9 +37,7 @@ export interface HistoryDiffSaveChangeContext {
   callerMetadata?: Record<string, unknown>;
 }
 
-const DEFAULT_HISTORY_DIFF_REFRESH: readonly MigrationSaveRefreshTarget[] = [
-  "timeline",
-];
+const DEFAULT_HISTORY_DIFF_REFRESH: readonly MigrationSaveRefreshTarget[] = ["timeline"];
 
 /**
  * Build the modal-friendly name for one diff change. Non-table objects
@@ -62,7 +60,7 @@ export function formatDiffObjectName(change: SchemaDiffChange): string {
  * response first, and pretending we know it here would misrepresent the source.
  */
 export function mapHistoryDiffAffectedObjects(
-  changes: readonly SchemaDiffChange[],
+  changes: readonly SchemaDiffChange[]
 ): MigrationAffectedObject[] {
   return changes.map((c) => ({
     kind: c.object_type,
@@ -90,7 +88,7 @@ export function historyDiffChangeSummary(diff: SchemaHistoryDiffResponse): strin
  */
 export function buildHistoryDiffSaveChangePayload(
   diff: SchemaHistoryDiffResponse,
-  context: HistoryDiffSaveChangeContext,
+  context: HistoryDiffSaveChangeContext
 ): MigrationSaveChangePayload {
   return {
     source: "history_diff",

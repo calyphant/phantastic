@@ -1,10 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type {
-  ApiFailure,
-  ApiResult,
-  ApiSuccess,
-  MigrationResponse,
-} from "$lib/api/types";
+import type { ApiFailure, ApiResult, ApiSuccess, MigrationResponse } from "$lib/api/types";
 import {
   buildApplyAllRequest,
   createApplyAllState,

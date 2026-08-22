@@ -149,8 +149,8 @@
           {migrations.length} migration{migrations.length === 1 ? "" : "s"} in order
         </h2>
         <p class="apply-all__subtitle">
-          The batch is applied in one call. Batch inputs below apply to every
-          migration — never per row.
+          The batch is applied in one call. Batch inputs below apply to every migration — never per
+          row.
         </p>
       </div>
       <button
@@ -220,8 +220,9 @@
                     >
                   {/if}
                   {#if row.requires_confirmation}
-                    <span class="apply-all__badge apply-all__badge--confirm" title="Requires confirmation"
-                      >Confirm</span
+                    <span
+                      class="apply-all__badge apply-all__badge--confirm"
+                      title="Requires confirmation">Confirm</span
                     >
                   {/if}
                   {#if approvalLabel(row)}
@@ -245,27 +246,22 @@
             applyLeaseState={state.snapshot.applyLeaseState}
             {viewerIsAdmin}
             {governanceSettingsHref}
-            onOpenConflicts={onOpenConflicts}
-            onOpenApprovals={onOpenApprovals}
-            onReconnect={onReconnect}
-            onAuthRefresh={onAuthRefresh}
+            {onOpenConflicts}
+            {onOpenApprovals}
+            {onReconnect}
+            {onAuthRefresh}
             onRemediate={({ resubmitFields }) => {
               const first = resubmitFields[0];
               if (first === "backup_id") onPickBackup?.();
               queueMicrotask(() => {
-                const el = document.querySelector<HTMLElement>(
-                  `[data-apply-all-field="${first}"]`
-                );
+                const el = document.querySelector<HTMLElement>(`[data-apply-all-field="${first}"]`);
                 el?.focus();
               });
             }}
           />
         {/if}
 
-        <fieldset
-          class="apply-all__fields"
-          disabled={state.snapshot.phase.kind === "submitting"}
-        >
+        <fieldset class="apply-all__fields" disabled={state.snapshot.phase.kind === "submitting"}>
           {#if isRevealed("confirmation")}
             <div class="apply-all__field">
               <header class="apply-all__field-header">
@@ -359,8 +355,7 @@
                   value={state.snapshot.input.forceReason}
                   oninput={(e) =>
                     state.setInput({ forceReason: (e.target as HTMLTextAreaElement).value })}
-                  placeholder="Why is a force apply necessary for the batch?"
-                ></textarea>
+                  placeholder="Why is a force apply necessary for the batch?"></textarea>
               {/if}
             </div>
           {/if}

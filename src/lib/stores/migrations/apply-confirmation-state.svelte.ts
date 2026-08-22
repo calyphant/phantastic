@@ -5,10 +5,7 @@ import type {
   MigrationApplyLeaseState,
   MigrationResponse,
 } from "$lib/api/types";
-import type {
-  ApplyBlockerBranch,
-  ApplyResubmitField,
-} from "./apply-blocker-panel-branches";
+import type { ApplyBlockerBranch, ApplyResubmitField } from "./apply-blocker-panel-branches";
 import { selectApplyBlockerBranch } from "./apply-blocker-panel-branches";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 import type { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
@@ -114,10 +111,7 @@ function requiredFieldsFor(branch: ApplyBlockerBranch | null): ApplyResubmitFiel
   return new Set(branch.resubmitFields);
 }
 
-function inputSatisfies(
-  required: ApplyResubmitFieldSet,
-  input: ApplyConfirmationInput
-): boolean {
+function inputSatisfies(required: ApplyResubmitFieldSet, input: ApplyConfirmationInput): boolean {
   for (const field of required) {
     switch (field) {
       case "confirmed":
@@ -190,7 +184,9 @@ export function createApplyConfirmationState(
   const initialBranch = deriveInitialBranch(options.migration, viewerIsAdmin, initialLease);
 
   let snapshot = $state<ApplyConfirmationSnapshot>({
-    phase: initialBranch ? { kind: "blocked", branch: initialBranch, failure: SYNTHETIC_FAILURE } : { kind: "idle" },
+    phase: initialBranch
+      ? { kind: "blocked", branch: initialBranch, failure: SYNTHETIC_FAILURE }
+      : { kind: "idle" },
     input: { ...EMPTY_APPLY_INPUT },
     requiredFields: requiredFieldsFor(initialBranch),
     applyLeaseState: initialLease,

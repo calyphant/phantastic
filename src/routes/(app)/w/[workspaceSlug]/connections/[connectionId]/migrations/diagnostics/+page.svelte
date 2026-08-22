@@ -2,10 +2,7 @@
   import { page } from "$app/stores";
   import { onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import type {
-    ConnectionResponse,
-    MigrationDiagnosticsResponse,
-  } from "$lib/api/types";
+  import type { ConnectionResponse, MigrationDiagnosticsResponse } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
@@ -65,7 +62,7 @@
         message:
           typeof detail === "string"
             ? detail
-            : (detail as { message?: string })?.message ?? result.error.error,
+            : ((detail as { message?: string })?.message ?? result.error.error),
       };
     }
   }
@@ -103,9 +100,7 @@
   }
 
   function humanizeKey(key: string): string {
-    return key
-      .replace(/[_-]+/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase());
+    return key.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -219,8 +214,8 @@
   {:else if loadState.kind === "unknown_contract"}
     <div class="dg-page__banner dg-page__banner--warn" role="alert">
       <p>
-        Report format is newer than this UI supports
-        (<code>{loadState.rawContract}</code>, expected <code>{EXPECTED_CONTRACT}</code>).
+        Report format is newer than this UI supports (<code>{loadState.rawContract}</code>, expected
+        <code>{EXPECTED_CONTRACT}</code>).
       </p>
       <a class="btn btn-secondary" href={rawJsonUrl(loadState.raw)} target="_blank" rel="noopener">
         Open raw JSON
@@ -260,21 +255,37 @@
         <div class="dg-page__cards">
           {#each Object.entries(report.checks) as [key, value] (key)}
             {@const isWarn =
-              isPlainObject(value) &&
-              (value as { status?: unknown }).status === "warning"}
+              isPlainObject(value) && (value as { status?: unknown }).status === "warning"}
             <details class="dg-card" open={isWarn}>
               <summary class="dg-card__summary">
                 <span class="dg-card__title">{humanizeKey(key)}</span>
                 {#if isPlainObject(value) && typeof value.status === "string"}
                   <span
                     class="dg-card__pill"
-                    data-tone={value.status === "warning" ? "warn" : value.status === "pass" ? "ok" : "muted"}
+                    data-tone={value.status === "warning"
+                      ? "warn"
+                      : value.status === "pass"
+                        ? "ok"
+                        : "muted"}
                   >
                     {value.status}
                   </span>
                 {/if}
-                <svg class="dg-card__chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                  <path d="M2 3l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                <svg
+                  class="dg-card__chev"
+                  width="10"
+                  height="10"
+                  viewBox="0 0 10 10"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 3l3 3 3-3"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </summary>
               <div class="dg-card__body">
@@ -308,21 +319,37 @@
         <div class="dg-page__cards">
           {#each Object.entries(report.backfill_safety) as [key, value] (key)}
             {@const isWarn =
-              isPlainObject(value) &&
-              (value as { status?: unknown }).status === "warning"}
+              isPlainObject(value) && (value as { status?: unknown }).status === "warning"}
             <details class="dg-card dg-card--backfill" open={isWarn}>
               <summary class="dg-card__summary">
                 <span class="dg-card__title">{humanizeKey(key)}</span>
                 {#if isPlainObject(value) && typeof value.status === "string"}
                   <span
                     class="dg-card__pill"
-                    data-tone={value.status === "warning" ? "warn" : value.status === "pass" ? "ok" : "muted"}
+                    data-tone={value.status === "warning"
+                      ? "warn"
+                      : value.status === "pass"
+                        ? "ok"
+                        : "muted"}
                   >
                     {value.status}
                   </span>
                 {/if}
-                <svg class="dg-card__chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-                  <path d="M2 3l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                <svg
+                  class="dg-card__chev"
+                  width="10"
+                  height="10"
+                  viewBox="0 0 10 10"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 3l3 3 3-3"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </summary>
               <div class="dg-card__body">

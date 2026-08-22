@@ -64,7 +64,9 @@ function createFakeVisibility(initialHidden = false) {
   return { source, set, listenerCount: () => listeners.size };
 }
 
-function makeStatus(overrides: Partial<MigrationApplyStatusResponse> = {}): MigrationApplyStatusResponse {
+function makeStatus(
+  overrides: Partial<MigrationApplyStatusResponse> = {}
+): MigrationApplyStatusResponse {
   return {
     applying: false,
     migration_id: null,
@@ -201,7 +203,10 @@ describe("createMigrationApplyStatusPoller", () => {
     const { source } = createFakeVisibility();
     let resolveFirst!: (value: MigrationApplyStatusResponse) => void;
     const fetch = vi.fn().mockImplementationOnce(
-      () => new Promise<MigrationApplyStatusResponse>((r) => { resolveFirst = r; })
+      () =>
+        new Promise<MigrationApplyStatusResponse>((r) => {
+          resolveFirst = r;
+        })
     );
     const onUpdate = vi.fn();
 
