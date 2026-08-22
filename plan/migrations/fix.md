@@ -190,6 +190,47 @@ production.
    file a small tracking note in `plan/migrations/todo.md` § Verification.
    Skipping is a valid outcome for this cleanup.
 
+## Cleanup 7 — `dispatchNotifications` must be workspace-admin-gated in the UI
+
+**Symptom.** `MigrationsApi.dispatchNotifications` is exposed on the browser
+client (`migrations.ts:205-207`). The doc (§ POST
+/{connection_id}/notifications/dispatch, lines 2583-2584) gates the route on
+**workspace admin role or above, share-link guests rejected with 403** —
+same rung as apply, apply-all, rollback, series activate/archive/restore,
+apply-windows, force-audits, notifications, diagnostics, environments, and
+promotion runs (Authorization Matrix, doc line 31). This is a **workspace
+membership role**, not a platform-admin flag. The code comment at
+`migrations.ts:194-200` already notes "no user has asked for one" — so the
+call exists without a UI, and any future caller could invoke it from any
+context.
+
+**Fix.**
+
+1. Confirm the sole consumer is the notifications outbox page at
+   `src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/notifications/+page.svelte`
+   (todo #42). Run `rg -n "dispatchNotifications" src` — anything outside
+   that page is unexpected and needs to move behind the same gate or be
+   removed.
+2. In the notifications page and any store it uses (search under
+   `src/lib/stores/migrations/`), read the current workspace membership from
+   the workspace members / current-user store and gate the "Dispatch" button
+   on:
+   - workspace role ∈ {`admin`, `owner`} (or whatever set the shared
+     role-gate helper treats as "admin or above" — reuse it, don't re-derive
+     the ordering here), AND
+   - session is not a share-link guest (share-link guests fail the admin
+     rung on every governance route per the matrix; the same helper other
+     admin-tier pages use should apply).
+3. Hide the button entirely when either gate fails — don't render disabled.
+   A tooltip on hover of the nearby row explaining "requires workspace
+   admin" is enough for discoverability if a viewer stumbles onto the page.
+4. Do NOT lock the API method itself (no runtime role check inside
+   `MigrationsApi`). The backend is the source of truth for authorization;
+   the client just avoids surfacing an action that will 403.
+5. Add a small svelte test on the page store: with a viewer/editor role,
+   the dispatch action is absent; with admin/owner, it is present; with
+   share-link guest, it is absent.
+
 ## Verification
 
 Run these after every fix, from repo root:
@@ -203,7 +244,16 @@ pnpm test:migrations-surface   # exists per todo.md #5
 
 Do NOT push a fix unless the four above are clean. `pnpm check` catches the
 consumer fallout for Bugs 1, 2, and 4. Bug 3 is behavior-only, so lean on the
-existing client test to catch a signature regression.
+existing client test to catch a signature regression. For Cleanup 7, add the
+notifications page tests to the same run.
+
+## Terminology note
+
+Throughout this plan, "admin" means **workspace admin** — the workspace
+membership role — not a platform-admin flag. Every route in this doc's
+Authorization Matrix (line 31) is workspace-role-scoped. Do NOT wire fixes
+against a global admin flag; use the existing workspace-membership store /
+role-gate helper the rest of `src/routes/(app)/w/[workspaceSlug]/` uses.
 
 ## Out of scope
 
@@ -212,5 +262,3 @@ existing client test to catch a signature regression.
 - Type signatures for successful responses (`MigrationResponse`,
   `MigrationSeriesResponse`, etc.) — no observed drift from the doc; leave
   alone.
-- `dispatchNotifications` browser-client exposure — real, but its removal /
-  gating is a UI-shape decision, not a doc-conformance fix. Track separately.
