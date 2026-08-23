@@ -216,6 +216,10 @@
 
   function refreshAfterSchemaMutation(updated: MigrationResponse) {
     timelineState.replaceMigration(updated);
+    // Apply/rollback docs both require "refetch timeline" on 200 alongside
+    // the local splice — the returned row alone can't reflect predecessor
+    // counts or derived statuses that shifted for other rows.
+    timelineState.refresh();
     // Bump per-connection schema-epoch so /tables, /extensions, and other
     // read-once loaders know to refetch. Apply/rollback are the two events
     // documented as changing the live schema.
@@ -240,6 +244,10 @@
 
   function handleApplyAllSuccess(applied: MigrationResponse[]) {
     for (const row of applied) timelineState.replaceMigration(row);
+    // Doc: "On 200, update all returned migrations and refetch." The batch
+    // splices reflect only the applied rows; the refetch picks up derived
+    // status shifts on any pending rows the batch touched indirectly.
+    timelineState.refresh();
     schemaEpoch.bump(connId);
     applyAllModalOpen = false;
   }

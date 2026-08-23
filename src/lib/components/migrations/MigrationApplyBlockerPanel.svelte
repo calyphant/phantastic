@@ -72,12 +72,26 @@
 
   const branch = $derived(selectApplyBlockerBranch(context));
 
+  // Surface `detail.next_actions` from the domain error envelope. The doc
+  // requires this for apply-all's 409 blockers ("show the blocking reason
+  // and resolution actions from `detail.next_actions`"); the single-apply
+  // route ships the same shape so we render it uniformly.
+  const nextActions = $derived(extractNextActions(failure));
+
   function emitRemediate(): void {
     onRemediate?.({ branch: branch.id, resubmitFields: branch.resubmitFields });
   }
 
   function conflictKey(conflict: MigrationConflict): string {
     return `${conflict.migration_id}:${conflict.code}`;
+  }
+
+  function extractNextActions(f: ApiFailure | null): string[] {
+    const detail = f?.error.detail;
+    if (!detail || typeof detail !== "object" || Array.isArray(detail)) return [];
+    const raw = (detail as { next_actions?: unknown }).next_actions;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
   }
 </script>
 
@@ -274,6 +288,17 @@
       </div>
     {/if}
   </div>
+
+  {#if nextActions.length > 0}
+    <div class="apply-blocker__next-actions" data-testid="apply-blocker-next-actions">
+      <span class="apply-blocker__next-actions-label">Suggested next actions</span>
+      <ul>
+        {#each nextActions as action, index (`${index}-${action}`)}
+          <li>{action}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -323,11 +348,29 @@
     color: var(--text-muted);
   }
 
-  .apply-blocker__body ul {
+  .apply-blocker__body ul,
+  .apply-blocker__next-actions ul {
     margin: 0.25rem 0;
     padding-left: 1.25rem;
     display: grid;
     gap: 0.25rem;
+  }
+
+  .apply-blocker__next-actions {
+    display: grid;
+    gap: 0.25rem;
+    padding-top: 0.5rem;
+    border-top: 1px dashed color-mix(in oklab, var(--border) 60%, transparent);
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .apply-blocker__next-actions-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
   }
 
   .apply-blocker__body button {
