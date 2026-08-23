@@ -103,6 +103,27 @@ interface InternalNode {
 }
 
 /**
+ * Single-slot memo (plan § 5): a repeat call with the same `items` array
+ * reference AND the same option values returns the cached PositionedTree.
+ * Guards against multiple call sites re-running R–T when nothing changed.
+ * Fine as a module singleton because `layoutSeriesTree` is a pure function
+ * of its inputs.
+ */
+let memoItems: readonly MigrationSeriesResponse[] | null = null;
+let memoOptionsKey: string | null = null;
+let memoResult: PositionedTree | null = null;
+
+function optionsSignature(
+  orientation: Orientation,
+  nodeWidth: number,
+  nodeHeight: number,
+  siblingGap: number,
+  levelGap: number
+): string {
+  return `${orientation}|${nodeWidth}|${nodeHeight}|${siblingGap}|${levelGap}`;
+}
+
+/**
  * Compute layout for a series tree.
  *
  * @param items Series rows as returned by `GET /series/tree`.
@@ -118,13 +139,22 @@ export function layoutSeriesTree(
   const siblingGap = options.siblingGap ?? DEFAULTS.siblingGap;
   const levelGap = options.levelGap ?? DEFAULTS.levelGap;
 
+  const optionsKey = optionsSignature(orientation, nodeWidth, nodeHeight, siblingGap, levelGap);
+  if (items === memoItems && optionsKey === memoOptionsKey && memoResult) {
+    return memoResult;
+  }
+
   if (items.length === 0) {
-    return {
+    const empty: PositionedTree = {
       nodes: [],
       edges: [],
       bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
       droppedCycleEdges: [],
     };
+    memoItems = items;
+    memoOptionsKey = optionsKey;
+    memoResult = empty;
+    return empty;
   }
 
   const { forest, droppedCycleEdges } = buildForest(items);
@@ -167,12 +197,27 @@ export function layoutSeriesTree(
 
   const bounds = computeBounds(positioned);
 
-  return {
+  const result: PositionedTree = {
     nodes: positioned,
     edges,
     bounds,
     droppedCycleEdges,
   };
+  memoItems = items;
+  memoOptionsKey = optionsKey;
+  memoResult = result;
+  return result;
+}
+
+/**
+ * Clear the layout memo. Test-only: consecutive `layoutSeriesTree` calls
+ * with distinct-but-identity-different inputs already miss the cache, so
+ * production code has no reason to invalidate.
+ */
+export function __resetLayoutMemoForTests(): void {
+  memoItems = null;
+  memoOptionsKey = null;
+  memoResult = null;
 }
 
 /**

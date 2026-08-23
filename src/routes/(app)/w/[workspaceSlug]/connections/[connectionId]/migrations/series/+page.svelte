@@ -420,6 +420,9 @@
           selectedSeriesId={seriesState.snapshot.selectedSeriesId}
           {canvasState}
           error={treeError}
+          onCreateSeries={isReadOnlyConnection || lock.locked
+            ? null
+            : () => (createModalOpen = true)}
           onSelect={(id) => seriesState.selectSeries(id)}
           onOpenActions={() => {
             // `.` / Enter shortcut: if compare is closed, open it so the

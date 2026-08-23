@@ -61,6 +61,11 @@
   --series-archived: #8a93a3;
   --series-merged: #14b8a6;
   --series-abandoned: #8a93a3;
+  /* Aliases so series-tree components can style retention-hold + failed_count
+     from a stable token surface without pulling the base state tokens
+     directly (plan § 4.3). */
+  --series-warning: var(--warning);
+  --series-error: var(--error);
 
   /* ── AI / Smart Feature Accent ── */
   --pulse: #a855f7;

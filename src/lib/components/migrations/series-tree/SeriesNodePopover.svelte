@@ -65,6 +65,41 @@
   }
 
   const visibleActions = $derived(actions.filter((a) => a.visible));
+
+  /**
+   * Relative time formatter for `last_activity_at`. Intl.RelativeTimeFormat
+   * picks the coarsest sensible unit (seconds → years) so the popover reads
+   * like "3 minutes ago" without a helper library.
+   */
+  const RELATIVE_TIME = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const RELATIVE_UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 60 * 60 * 24 * 365],
+    ["month", 60 * 60 * 24 * 30],
+    ["week", 60 * 60 * 24 * 7],
+    ["day", 60 * 60 * 24],
+    ["hour", 60 * 60],
+    ["minute", 60],
+    ["second", 1],
+  ];
+
+  function formatLastActivity(iso: string | null): string | null {
+    if (!iso) return null;
+    const then = Date.parse(iso);
+    if (Number.isNaN(then)) return null;
+    const deltaSec = Math.round((then - Date.now()) / 1000);
+    const absSec = Math.abs(deltaSec);
+    for (const [unit, unitSec] of RELATIVE_UNITS) {
+      if (absSec >= unitSec || unit === "second") {
+        return RELATIVE_TIME.format(Math.round(deltaSec / unitSec), unit);
+      }
+    }
+    return null;
+  }
+
+  const lastActivityLabel = $derived(formatLastActivity(series.last_activity_at));
+  const lastActivityTitle = $derived(
+    series.last_activity_at ? new Date(series.last_activity_at).toLocaleString() : ""
+  );
 </script>
 
 <div
@@ -101,6 +136,12 @@
 
   {#if series.description}
     <p class="ser-tree-popover__desc">{series.description}</p>
+  {/if}
+
+  {#if lastActivityLabel}
+    <p class="ser-tree-popover__meta" title={lastActivityTitle}>
+      Last activity {lastActivityLabel}
+    </p>
   {/if}
 
   {#if loading}
@@ -201,7 +242,7 @@
   }
 
   .ser-tree-popover__pill--hold {
-    color: var(--warning);
+    color: var(--series-warning);
     border-color: var(--warning-border);
   }
 
@@ -234,6 +275,13 @@
     line-height: 1.35;
   }
 
+  .ser-tree-popover__meta {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
   .ser-tree-popover__stats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -252,7 +300,7 @@
 
   .ser-tree-popover__stat--danger {
     border-color: var(--error-border);
-    color: var(--error);
+    color: var(--series-error);
   }
 
   .ser-tree-popover__stats dt {
@@ -272,7 +320,7 @@
   }
 
   .ser-tree-popover__stat--danger dd {
-    color: var(--error);
+    color: var(--series-error);
   }
 
   .ser-tree-popover__status {
@@ -287,7 +335,7 @@
   }
 
   .ser-tree-popover__status--error {
-    color: var(--error);
+    color: var(--series-error);
     border-color: var(--error-border);
   }
 

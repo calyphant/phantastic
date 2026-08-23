@@ -2,15 +2,12 @@
   import { untrack, type Snippet } from "svelte";
   import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
   import type { SeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
-  import {
-    layoutSeriesTree,
-    type Orientation,
-    type PositionedEdge,
-    type PositionedNode,
-  } from "./layout";
+  import { layoutSeriesTree, type PositionedNode } from "./layout";
   import SeriesTreeLegend from "./SeriesTreeLegend.svelte";
-  import SeriesTreeFilters from "./SeriesTreeFilters.svelte";
+  import SeriesTreeToolbar from "./SeriesTreeToolbar.svelte";
   import SeriesTreeShortcutsHelp from "./SeriesTreeShortcutsHelp.svelte";
+  import SeriesNode from "./SeriesNode.svelte";
+  import SeriesEdge from "./SeriesEdge.svelte";
   import { indexTree, resolveArrowKey, stepFrom, firstFocusable } from "./navigation";
 
   /**
@@ -46,6 +43,13 @@
      */
     error?: { message: string; onRetry: () => void } | null;
     /**
+     * Empty-state CTA click. When set, the "No series yet" empty state
+     * renders a "Create your first series" button; the page opens the
+     * MigrationSeriesCreateModal in response so modal state stays owned
+     * by one caller. When null, the empty state renders text-only.
+     */
+    onCreateSeries?: (() => void) | null;
+    /**
      * Popover slot — receives the selected node's screen anchor and the
      * container size so the page can position a popover consistently with
      * pan/zoom. Only rendered when a real node is selected.
@@ -63,6 +67,7 @@
     onSelect,
     onOpenActions,
     error = null,
+    onCreateSeries = null,
     popover,
   }: Props = $props();
 
@@ -259,12 +264,6 @@
 
   // ── Paint helpers ────────────────────────────────────────────────────────
 
-  function nodeStatusClass(node: PositionedNode): string {
-    if (node.isExternalBase) return "ser-tree__node--external";
-    const status = node.series?.status ?? "active";
-    return `ser-tree__node--${status}`;
-  }
-
   function isActive(node: PositionedNode): boolean {
     return !node.isExternalBase && node.id === activeSeriesId;
   }
@@ -276,10 +275,6 @@
   function isDim(node: PositionedNode): boolean {
     if (node.isExternalBase) return false;
     return matchedIds.size !== items.length && !matchedIds.has(node.id);
-  }
-
-  function edgePath(edge: PositionedEdge): string {
-    return edge.points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${p.y}`).join(" ");
   }
 
   function handleNodeClick(node: PositionedNode): void {
@@ -493,70 +488,25 @@
   function handleOrientationClick(): void {
     canvasState.cycleOrientation();
   }
-
-  const orientationLabels: Readonly<Record<Orientation, string>> = {
-    TB: "↓",
-    BT: "↑",
-    LR: "→",
-    RL: "←",
-  };
 </script>
 
 <div class="ser-tree">
-  <div class="ser-tree__toolbar">
-    <SeriesTreeFilters
-      {filters}
-      {matchedCount}
-      {totalCount}
-      onToggleStatus={statusFilterHandler}
-      onSetHasPending={(v) => canvasState.setHasPending(v)}
-      onSetHasFailed={(v) => canvasState.setHasFailed(v)}
-      onSetSearch={(t) => canvasState.setSearch(t)}
-      onClear={() => canvasState.clearFilters()}
-    />
-    <div class="ser-tree__viewport-actions">
-      <button
-        type="button"
-        class="ser-tree__vp-btn"
-        title="Cycle orientation (o) — TB → LR → BT → RL"
-        aria-label="Cycle tree orientation"
-        onclick={handleOrientationClick}
-      >
-        <span class="ser-tree__vp-orient" aria-hidden="true">{orientationLabels[orientation]}</span>
-        {orientation}
-      </button>
-      <button
-        type="button"
-        class="ser-tree__vp-btn"
-        title="Fit to view (f)"
-        aria-label="Fit tree to view"
-        onclick={() => canvasState.fitToView()}
-      >
-        Fit
-      </button>
-      <button
-        type="button"
-        class="ser-tree__vp-btn"
-        title="Reset zoom to 100% (0)"
-        aria-label="Reset zoom"
-        onclick={() => canvasState.resetZoom()}
-      >
-        1:1
-      </button>
-      <button
-        type="button"
-        class="ser-tree__vp-btn"
-        title="Keyboard shortcuts (?)"
-        aria-label="Show keyboard shortcuts"
-        onclick={() => canvasState.toggleHelp()}
-      >
-        ?
-      </button>
-      <span class="ser-tree__vp-scale" aria-label="Zoom level">
-        {Math.round(viewport.scale * 100)}%
-      </span>
-    </div>
-  </div>
+  <SeriesTreeToolbar
+    {filters}
+    {matchedCount}
+    {totalCount}
+    {orientation}
+    scalePercent={Math.round(viewport.scale * 100)}
+    onToggleStatus={statusFilterHandler}
+    onSetHasPending={(v) => canvasState.setHasPending(v)}
+    onSetHasFailed={(v) => canvasState.setHasFailed(v)}
+    onSetSearch={(t) => canvasState.setSearch(t)}
+    onClearFilters={() => canvasState.clearFilters()}
+    onCycleOrientation={handleOrientationClick}
+    onFitToView={() => canvasState.fitToView()}
+    onResetZoom={() => canvasState.resetZoom()}
+    onToggleHelp={() => canvasState.toggleHelp()}
+  />
 
   <div class="ser-tree__hud">
     <SeriesTreeLegend />
@@ -592,87 +542,24 @@
       >
         <g class="ser-tree__edges" aria-hidden="true">
           {#each layout.edges as edge (`${edge.sourceId}->${edge.targetId}`)}
-            <path
-              class="ser-tree__edge"
-              class:ser-tree__edge--external={edge.isExternal}
-              d={edgePath(edge)}
-              fill="none"
-            />
+            <SeriesEdge {edge} />
           {/each}
         </g>
 
         <g class="ser-tree__nodes">
           {#each layout.nodes as node (node.id)}
-            {@const label = nodeLabel(node)}
-            {@const counts = pendingLabel(node)}
-            {@const selected = isSelected(node)}
-            {@const active = isActive(node)}
-            {@const dim = isDim(node)}
-            <g
-              class="ser-tree__node {nodeStatusClass(node)}"
-              class:ser-tree__node--selected={selected}
-              class:ser-tree__node--active={active}
-              class:ser-tree__node--dim={dim}
-              data-node="true"
-              transform="translate({node.x} {node.y})"
-              role="treeitem"
-              aria-label={label}
-              aria-selected={selected}
-              tabindex={node.isExternalBase || dim ? -1 : 0}
-              onclick={() => handleNodeClick(node)}
-              onpointerenter={(e) => handleNodeEnter(e, node)}
-              onpointermove={(e) => handleNodeMove(e, node)}
-              onpointerleave={() => handleNodeLeave(node)}
-              onkeydown={(e) => {
-                if (node.isExternalBase) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleNodeClick(node);
-                }
-              }}
-            >
-              <rect
-                class="ser-tree__node-rect"
-                x={-node.w / 2}
-                y={-node.h / 2}
-                width={node.w}
-                height={node.h}
-                rx="10"
-                ry="10"
-              />
-              {#if active}
-                <rect
-                  class="ser-tree__node-ring"
-                  x={-node.w / 2 - 4}
-                  y={-node.h / 2 - 4}
-                  width={node.w + 8}
-                  height={node.h + 8}
-                  rx="12"
-                  ry="12"
-                  fill="none"
-                />
-              {/if}
-              <text
-                class="ser-tree__node-title"
-                x="0"
-                y={-4}
-                text-anchor="middle"
-                dominant-baseline="middle"
-              >
-                {label}
-              </text>
-              {#if counts}
-                <text
-                  class="ser-tree__node-counts"
-                  x="0"
-                  y={16}
-                  text-anchor="middle"
-                  dominant-baseline="middle"
-                >
-                  {counts}
-                </text>
-              {/if}
-            </g>
+            <SeriesNode
+              {node}
+              label={nodeLabel(node)}
+              counts={pendingLabel(node)}
+              selected={isSelected(node)}
+              active={isActive(node)}
+              dim={isDim(node)}
+              onClick={() => handleNodeClick(node)}
+              onEnter={(e) => handleNodeEnter(e, node)}
+              onMove={(e) => handleNodeMove(e, node)}
+              onLeave={() => handleNodeLeave(node)}
+            />
           {/each}
         </g>
       </g>
@@ -712,6 +599,11 @@
         {#if items.length === 0}
           <h2>No series yet</h2>
           <p>Every connection starts with an implicit main branch. Create a series to fan out.</p>
+          {#if onCreateSeries}
+            <button type="button" class="ser-tree__empty-cta" onclick={onCreateSeries}>
+              Create your first series
+            </button>
+          {/if}
         {:else}
           <h2>No series match filters</h2>
           <p>
@@ -756,52 +648,8 @@
     min-height: 480px;
   }
 
-  .ser-tree__toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    padding: 0 0.25rem;
-  }
-
-  .ser-tree__viewport-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .ser-tree__vp-btn {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    font-size: 0.6875rem;
-    border-radius: 6px;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .ser-tree__vp-btn:hover {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-
-  .ser-tree__vp-orient {
-    display: inline-block;
-    margin-right: 0.25rem;
-    font-family: var(--font-mono, ui-monospace, monospace);
-    color: var(--text-primary);
-  }
-
-  .ser-tree__vp-scale {
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-    min-width: 3rem;
-    text-align: right;
-  }
+  /* Toolbar, viewport-action buttons, orientation glyph, and zoom-scale
+     readout are scoped inside SeriesTreeToolbar.svelte. */
 
   .ser-tree__hud {
     display: flex;
@@ -813,10 +661,10 @@
 
   .ser-tree__warning {
     font-size: 0.6875rem;
-    color: var(--warning);
+    color: var(--series-warning);
     padding: 2px 8px;
     border: 1px solid var(--warning-border);
-    background: color-mix(in oklab, var(--warning) 6%, var(--surface));
+    background: color-mix(in oklab, var(--series-warning) 6%, var(--surface));
     border-radius: 999px;
   }
 
@@ -857,112 +705,8 @@
     transition: transform 200ms ease-in-out;
   }
 
-  .ser-tree__edge {
-    stroke: var(--border-strong);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .ser-tree__edge--external {
-    stroke-dasharray: 4 4;
-    stroke: var(--text-muted);
-    opacity: 0.6;
-  }
-
-  .ser-tree__node {
-    cursor: pointer;
-    outline: none;
-    transition: opacity 120ms ease;
-  }
-
-  .ser-tree__node--dim {
-    opacity: 0.25;
-    pointer-events: none;
-  }
-
-  .ser-tree__node-rect {
-    fill: var(--surface);
-    stroke: var(--border);
-    stroke-width: 1;
-    transition:
-      fill 120ms ease,
-      stroke 120ms ease;
-  }
-
-  .ser-tree__node:hover .ser-tree__node-rect {
-    stroke: var(--border-strong);
-  }
-
-  .ser-tree__node:focus-visible .ser-tree__node-rect {
-    stroke: var(--brand);
-    stroke-width: 2;
-  }
-
-  .ser-tree__node-title {
-    fill: var(--text-primary);
-    font-size: 12px;
-    font-weight: 600;
-    pointer-events: none;
-  }
-
-  .ser-tree__node-counts {
-    fill: var(--text-muted);
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-
-  .ser-tree__node-ring {
-    stroke: var(--series-active);
-    stroke-width: 2;
-    opacity: 0.6;
-  }
-
-  .ser-tree__node--active .ser-tree__node-rect {
-    stroke: var(--series-active);
-    stroke-width: 1.5;
-  }
-
-  .ser-tree__node--archived .ser-tree__node-rect {
-    stroke: var(--series-archived);
-    fill: color-mix(in oklab, var(--series-archived) 6%, var(--surface));
-  }
-
-  .ser-tree__node--archived .ser-tree__node-title,
-  .ser-tree__node--merged .ser-tree__node-title,
-  .ser-tree__node--abandoned .ser-tree__node-title {
-    fill: var(--text-secondary);
-  }
-
-  .ser-tree__node--merged .ser-tree__node-rect {
-    stroke: var(--series-merged);
-    fill: color-mix(in oklab, var(--series-merged) 6%, var(--surface));
-  }
-
-  .ser-tree__node--abandoned .ser-tree__node-rect {
-    stroke: var(--series-abandoned);
-    stroke-dasharray: 4 4;
-    fill: transparent;
-  }
-
-  .ser-tree__node--external .ser-tree__node-rect {
-    fill: transparent;
-    stroke: var(--text-muted);
-    stroke-dasharray: 2 3;
-  }
-
-  .ser-tree__node--external .ser-tree__node-title {
-    fill: var(--text-muted);
-    font-style: italic;
-    font-weight: 500;
-  }
-
-  .ser-tree__node--selected .ser-tree__node-rect {
-    stroke: var(--brand);
-    stroke-width: 2;
-    filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--brand) 25%, transparent));
-  }
+  /* Edge and node styling are scoped inside SeriesEdge.svelte and
+     SeriesNode.svelte so component boundaries carry their own paint. */
 
   .ser-tree__tooltip {
     position: absolute;
@@ -1024,12 +768,12 @@
   }
 
   .ser-tree__empty--error {
-    background: color-mix(in oklab, var(--error) 6%, var(--surface));
+    background: color-mix(in oklab, var(--series-error) 6%, var(--surface));
     pointer-events: auto;
   }
 
   .ser-tree__empty--error h2 {
-    color: var(--error);
+    color: var(--series-error);
   }
 
   .ser-tree__empty-message {
@@ -1054,13 +798,30 @@
     pointer-events: auto;
   }
 
+  .ser-tree__empty-cta {
+    margin-top: 0.75rem;
+    background: var(--brand);
+    color: var(--btn-primary-text, #fff);
+    border: 1px solid var(--brand);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .ser-tree__empty-cta:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
+  }
+
   /* Respect the OS-level motion preference: keep the paint identical but
-     land it instantly instead of easing. Applies to the reflow transition,
-     node hover fades, and node dim/select transitions. */
+     land it instantly instead of easing. Applies to the reflow transition
+     here; node hover / dim transitions live inside SeriesNode.svelte with
+     their own reduced-motion guard. */
   @media (prefers-reduced-motion: reduce) {
-    .ser-tree__viewport-g--reflowing,
-    .ser-tree__node,
-    .ser-tree__node-rect {
+    .ser-tree__viewport-g--reflowing {
       transition: none !important;
     }
   }
