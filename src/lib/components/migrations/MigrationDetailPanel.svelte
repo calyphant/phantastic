@@ -216,19 +216,30 @@
   {:else if state.snapshot.tab === "overview"}
     <div class="detail-panel__body">
       {#if state.snapshot.migration.status === "loaded"}
+        {@const detail = state.snapshot.migration.data}
         <dl class="detail-panel__meta">
           <div>
             <dt>Status</dt>
-            <dd>{state.snapshot.migration.data.status}</dd>
+            <dd>{detail.status}</dd>
           </div>
           <div>
             <dt>Version</dt>
-            <dd><code>{state.snapshot.migration.data.version}</code></dd>
+            <dd><code>{detail.version}</code></dd>
           </div>
           <div>
             <dt>Series</dt>
-            <dd><code>{state.snapshot.migration.data.series_id ?? "—"}</code></dd>
+            <dd><code>{detail.series_id ?? "—"}</code></dd>
           </div>
+          {#if (detail.pending_predecessor_count ?? 0) > 0}
+            {@const n = detail.pending_predecessor_count ?? 0}
+            <div data-testid="detail-pending-predecessors">
+              <dt>Predecessors</dt>
+              <dd>
+                Waiting on {n}
+                {n === 1 ? "predecessor" : "predecessors"}
+              </dd>
+            </div>
+          {/if}
         </dl>
         <div class="detail-panel__actions">
           <button

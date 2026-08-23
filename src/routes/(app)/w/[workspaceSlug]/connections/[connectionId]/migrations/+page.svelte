@@ -234,6 +234,7 @@
 
   function handleDeleteSuccess(deletedId: string) {
     timelineState.removeMigration(deletedId);
+    timelineState.refresh();
     deleteModalMigration = null;
   }
 
@@ -332,7 +333,7 @@
             >
               <span class="mig-page__row-version"><code>{row.version}</code></span>
               <span class="mig-page__row-label">{row.label}</span>
-              <span class="mig-page__row-status" data-status={timelineRowStatus(row)}>
+              <span class="mig-page__row-status" data-status={statusPillLabel(row)}>
                 {statusPillLabel(row)}
               </span>
               {#if row.has_conflict}
