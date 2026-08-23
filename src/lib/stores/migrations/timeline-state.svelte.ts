@@ -671,11 +671,20 @@ export function createMigrationTimelineState(options: TimelineStateOptions): Tim
 
   function setApplyStatus(status: MigrationApplyStatusResponse): void {
     if (disposed) return;
+    const wasApplying = snapshot.gates.applying;
     snapshot = {
       ...snapshot,
       applyStatus: { status: "loaded", data: status },
       gates: { ...snapshot.gates, applying: status.applying },
     };
+    // GET /apply-status doc: "When `applying` transitions to false, refetch
+    // the migration list." Catches poller-observed flips (typically the tail
+    // of a cross-session apply) that the WS event dispatcher may miss or
+    // deliver out of order. A false→false idle poll or the initial load
+    // (wasApplying starts false) never fires this.
+    if (wasApplying === true && status.applying === false) {
+      triggerLoad(false);
+    }
   }
 
   function setFilters(next: Partial<TimelineListFilters>): void {

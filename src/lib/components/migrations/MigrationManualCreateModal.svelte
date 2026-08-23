@@ -131,14 +131,54 @@
 
     <div class="mc-modal__body">
       {#if state.snapshot.submission.kind === "success"}
+        {@const created = state.snapshot.submission.migration}
         <section class="mc-modal__notice mc-modal__notice--success" role="status">
           <h3>Migration created</h3>
           <p>
-            Created <code>{state.snapshot.submission.migration.version}</code>
-            (<code>{state.snapshot.submission.migration.id}</code>). The timeline has been
-            refreshed.
+            Created <code>{created.version}</code> (<code>{created.id}</code>). The timeline has
+            been refreshed.
           </p>
         </section>
+        {#if created.has_conflict}
+          <section
+            class="mc-modal__notice mc-modal__notice--conflict"
+            role="alert"
+            data-testid="create-conflict-notice"
+          >
+            <h3>Conflicts detected</h3>
+            <p>
+              This migration was created but cannot be applied until its conflicts are resolved.
+              Open the conflict resolution panel from the timeline.
+            </p>
+          </section>
+        {/if}
+        {#if created.risk_level && created.risk_level !== "normal"}
+          <section
+            class="mc-modal__notice mc-modal__notice--risk"
+            role="alert"
+            data-risk={created.risk_level}
+            data-testid="create-risk-notice"
+          >
+            <h3>Risk level: {created.risk_level}</h3>
+            <p>
+              Review the diff before applying. Higher-risk migrations may lock tables or drop
+              data.
+            </p>
+          </section>
+        {/if}
+        {#if created.requires_confirmation}
+          <section
+            class="mc-modal__notice mc-modal__notice--confirm"
+            role="alert"
+            data-testid="create-confirm-notice"
+          >
+            <h3>Confirmation required before apply</h3>
+            <p>
+              The apply flow will require an explicit confirmation for this migration under the
+              current governance policy.
+            </p>
+          </section>
+        {/if}
       {:else}
         <MigrationSeriesSelector {series} {activeSeriesId} allowSeriesSelection={false} />
 
@@ -493,6 +533,29 @@
 
   .mc-modal__notice--success h3 {
     color: var(--success);
+  }
+
+  .mc-modal__notice--conflict {
+    background: color-mix(in oklab, var(--error) 6%, var(--surface));
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
+  }
+
+  .mc-modal__notice--conflict h3 {
+    color: var(--error);
+  }
+
+  .mc-modal__notice--risk {
+    background: color-mix(in oklab, var(--warning) 6%, var(--surface));
+    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+  }
+
+  .mc-modal__notice--risk h3 {
+    color: var(--warning);
+  }
+
+  .mc-modal__notice--confirm {
+    background: color-mix(in oklab, var(--warning) 4%, var(--surface));
+    border-color: color-mix(in oklab, var(--warning) 30%, transparent);
   }
 
   .mc-modal__notice--error {

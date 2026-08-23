@@ -82,7 +82,8 @@ function initialPhase(
   if (isMigrationRollbackForbidden(migration)) {
     return {
       kind: "baseline_forbidden",
-      reason: "Baseline migrations have no rollback SQL. This row can never be rolled back.",
+      reason:
+        "Baseline migrations cannot be rolled back — they have no rollback SQL. Use the operator recovery flow to reset the database from a backup.",
     };
   }
   if (isLeaseHeld(lease)) {
@@ -184,7 +185,7 @@ export function createRollbackConfirmationState(
         phase: {
           kind: "baseline_forbidden",
           reason:
-            "Backend refused rollback for this migration — it is treated as a baseline record.",
+            "Baseline migrations cannot be rolled back — the backend refused this rollback. Use the operator recovery flow to reset the database from a backup.",
         },
       };
       return;

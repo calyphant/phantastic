@@ -23,8 +23,11 @@
     type MigrationExportFetcher,
   } from "$lib/stores/migrations/export-action.svelte";
   import type { ApprovalWidgetFetchers } from "$lib/stores/migrations/approval-widget-state.svelte";
+  import type { ConflictPanelFetchers } from "$lib/stores/migrations/conflict-panel-state.svelte";
+  import type { MigrationSplitResponse, ResolveMigrationResponse } from "$lib/api/types";
   import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
   import MigrationApprovalWidget from "./MigrationApprovalWidget.svelte";
+  import MigrationConflictPanel from "./MigrationConflictPanel.svelte";
 
   /**
    * Bundle of dependencies the embedded approval widget needs — kept as one
@@ -72,6 +75,28 @@
      * when absent it falls back to the status headline.
      */
     approvalWidget?: DetailApprovalWidgetContext;
+    /**
+     * Optional fetcher bundle that turns the "conflicts" tab into the full
+     * MigrationConflictPanel (diff/explain/rename/split/resolve). Absent when
+     * the caller isn't ready to plumb the panel yet — the tab then falls back
+     * to a minimal diff summary. Wire via `createConflictPanelFetchersFromApi`.
+     */
+    conflictPanelFetchers?: ConflictPanelFetchers;
+    /**
+     * Strategies the effective conflict analysis says are available. Sourced
+     * from `/conflicts` on the timeline page; on standalone routes callers
+     * either pass their own snapshot or omit (the panel then falls back to the
+     * full strategy set).
+     */
+    conflictResolutionOptions?: readonly import("$lib/api/types").MigrationConflictStrategy[];
+    /**
+     * Fires when a resolve / split / rename-apply lands 200. Callers wire this
+     * to a timeline refresh (and, when a split renames a migration id out from
+     * under the panel, an outer navigation).
+     */
+    onConflictResolved?: (result: ResolveMigrationResponse) => void;
+    onConflictSplit?: (result: MigrationSplitResponse) => void;
+    onConflictRenameApplied?: (migration: MigrationResponse) => void;
   }
 
   let {
@@ -83,7 +108,21 @@
     exportAdapters,
     classifyExportFailure,
     approvalWidget,
+    conflictPanelFetchers,
+    conflictResolutionOptions,
+    onConflictResolved,
+    onConflictSplit,
+    onConflictRenameApplied,
   }: Props = $props();
+
+  const DEFAULT_CONFLICT_STRATEGIES = [
+    "accept",
+    "rebase",
+    "skip",
+    "squash",
+    "split",
+    "convert_to_rename",
+  ] as const;
 
   // Panel is mounted per connection; caller remounts via {#key connectionId}
   // if the connection identity ever changes.
@@ -155,6 +194,18 @@
     }
   }
 
+  function splitStatements(upSql: string | null | undefined): string[] {
+    if (!upSql) return [];
+    return upSql
+      .split(";")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+
+  function splitStatementCount(upSql: string | null | undefined): number {
+    return splitStatements(upSql).length;
+  }
+
   function conflictDiffWarnings(diff: MigrationConflictDiffResponse): string[] {
     const warnings: string[] = [];
     if (!diff.projection_complete) warnings.push("Projection incomplete");
@@ -216,19 +267,30 @@
   {:else if state.snapshot.tab === "overview"}
     <div class="detail-panel__body">
       {#if state.snapshot.migration.status === "loaded"}
+        {@const detail = state.snapshot.migration.data}
         <dl class="detail-panel__meta">
           <div>
             <dt>Status</dt>
-            <dd>{state.snapshot.migration.data.status}</dd>
+            <dd>{detail.status}</dd>
           </div>
           <div>
             <dt>Version</dt>
-            <dd><code>{state.snapshot.migration.data.version}</code></dd>
+            <dd><code>{detail.version}</code></dd>
           </div>
           <div>
             <dt>Series</dt>
-            <dd><code>{state.snapshot.migration.data.series_id ?? "—"}</code></dd>
+            <dd><code>{detail.series_id ?? "—"}</code></dd>
           </div>
+          {#if (detail.pending_predecessor_count ?? 0) > 0}
+            {@const n = detail.pending_predecessor_count ?? 0}
+            <div data-testid="detail-pending-predecessors">
+              <dt>Predecessors</dt>
+              <dd>
+                Waiting on {n}
+                {n === 1 ? "predecessor" : "predecessors"}
+              </dd>
+            </div>
+          {/if}
         </dl>
         <div class="detail-panel__actions">
           <button
@@ -273,7 +335,23 @@
     </div>
   {:else if state.snapshot.tab === "conflicts"}
     <div class="detail-panel__body">
-      {#if state.snapshot.conflictDiff.status === "loaded"}
+      {#if conflictPanelFetchers && migrationId && state.snapshot.migration.status === "loaded"}
+        {@const mig = state.snapshot.migration.data}
+        <MigrationConflictPanel
+          {connectionId}
+          {migrationId}
+          fetchers={conflictPanelFetchers}
+          resolutionOptions={conflictResolutionOptions ?? DEFAULT_CONFLICT_STRATEGIES}
+          statementCount={splitStatementCount(mig.up_sql)}
+          affectedObjects={mig.affected_objects ?? []}
+          statements={splitStatements(mig.up_sql)}
+          onResolveSuccess={onConflictResolved}
+          onSplitSuccess={onConflictSplit}
+          onRenameApplySuccess={onConflictRenameApplied}
+        />
+      {:else if state.snapshot.conflictDiff.status === "loaded"}
+        <!-- Fallback: caller has not plumbed the conflict panel yet. Show the
+             minimal diff summary the panel used to render standalone. -->
         {@const warnings = conflictDiffWarnings(state.snapshot.conflictDiff.data)}
         {#if warnings.length > 0}
           <ul class="detail-panel__warnings">
@@ -285,24 +363,6 @@
         <p class="detail-panel__hint">
           {state.snapshot.conflictDiff.data.conflicts_by_object.length} conflict object(s).
         </p>
-        <div class="detail-panel__actions">
-          <button type="button" onclick={() => state.requestAiExplanation()}>Explain with AI</button
-          >
-          <button type="button" onclick={() => state.requestRenameSuggestions()}
-            >Suggest renames</button
-          >
-        </div>
-        {#if state.snapshot.aiExplanation.status === "loading"}
-          <p class="detail-panel__hint">Generating explanation…</p>
-        {:else if state.snapshot.aiExplanation.status === "error"}
-          <p class="detail-panel__error-inline">
-            Explanation unavailable: {state.snapshot.aiExplanation.message}
-          </p>
-        {:else if state.snapshot.aiExplanation.status === "loaded"}
-          <p class="detail-panel__hint">
-            {state.snapshot.aiExplanation.data.advisory.summary}
-          </p>
-        {/if}
       {:else if state.snapshot.conflictDiff.status === "loading"}
         <p class="detail-panel__hint">Computing conflict diff…</p>
       {:else if state.snapshot.conflictDiff.status === "error"}
