@@ -104,10 +104,10 @@ describe("createMigrationApplyStatusPoller", () => {
     expect(onUpdate).toHaveBeenCalledWith(makeStatus({ applying: true }));
   });
 
-  it("keeps polling at the active interval after start", async () => {
+  it("keeps polling at the active interval while applying is true", async () => {
     const { scheduler, advance, pending } = createFakeScheduler();
     const { source } = createFakeVisibility();
-    const fetch = vi.fn().mockResolvedValue(makeStatus());
+    const fetch = vi.fn().mockResolvedValue(makeStatus({ applying: true }));
     const onUpdate = vi.fn();
 
     const poller = createMigrationApplyStatusPoller({
@@ -135,10 +135,111 @@ describe("createMigrationApplyStatusPoller", () => {
     poller.dispose();
   });
 
+  it("goes idle on applying=false — no timer scheduled after the first fetch", async () => {
+    const { scheduler, advance, pending } = createFakeScheduler();
+    const { source } = createFakeVisibility();
+    const fetch = vi.fn().mockResolvedValue(makeStatus({ applying: false }));
+
+    const poller = createMigrationApplyStatusPoller({
+      connectionId: "conn-1",
+      fetch,
+      onUpdate: () => {},
+      activeIntervalMs: 500,
+      scheduler,
+      visibility: source,
+    });
+
+    poller.start();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // No follow-up timer while idle.
+    expect(pending()).toBe(0);
+
+    advance(60_000);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    poller.dispose();
+  });
+
+  it("stops looping when applying flips from true to false, resumes on refresh() that flips it back", async () => {
+    const { scheduler, advance, pending } = createFakeScheduler();
+    const { source } = createFakeVisibility();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(makeStatus({ applying: true }))
+      .mockResolvedValueOnce(makeStatus({ applying: true }))
+      .mockResolvedValueOnce(makeStatus({ applying: false }))
+      .mockResolvedValue(makeStatus({ applying: true }));
+
+    const poller = createMigrationApplyStatusPoller({
+      connectionId: "conn-1",
+      fetch,
+      onUpdate: () => {},
+      activeIntervalMs: 500,
+      scheduler,
+      visibility: source,
+    });
+
+    poller.start();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    advance(500);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    advance(500);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(3); // returns applying=false → idle
+    expect(pending()).toBe(0);
+
+    advance(60_000);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(3);
+
+    // External kick — e.g. WS migration_applied event on another connection's apply,
+    // or the user just clicked Apply in this tab.
+    poller.refresh();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    // Latest response says applying=true → the loop is armed again.
+    expect(pending()).toBe(1);
+
+    poller.dispose();
+  });
+
+  it("refresh() is a no-op when disposed or not running", async () => {
+    const { scheduler } = createFakeScheduler();
+    const { source } = createFakeVisibility();
+    const fetch = vi.fn().mockResolvedValue(makeStatus({ applying: false }));
+
+    const poller = createMigrationApplyStatusPoller({
+      connectionId: "conn-1",
+      fetch,
+      onUpdate: () => {},
+      scheduler,
+      visibility: source,
+    });
+
+    poller.refresh();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(0);
+
+    poller.start();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    poller.dispose();
+    poller.refresh();
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("start() is idempotent — a second call does not launch a second timer chain", async () => {
     const { scheduler, advance, pending } = createFakeScheduler();
     const { source } = createFakeVisibility();
-    const fetch = vi.fn().mockResolvedValue(makeStatus());
+    const fetch = vi.fn().mockResolvedValue(makeStatus({ applying: true }));
 
     const poller = createMigrationApplyStatusPoller({
       connectionId: "conn-1",
@@ -232,7 +333,7 @@ describe("createMigrationApplyStatusPoller", () => {
   it("throttles to hiddenIntervalMs while the tab is hidden", async () => {
     const { scheduler, advance } = createFakeScheduler();
     const { source, set } = createFakeVisibility();
-    const fetch = vi.fn().mockResolvedValue(makeStatus());
+    const fetch = vi.fn().mockResolvedValue(makeStatus({ applying: true }));
 
     const poller = createMigrationApplyStatusPoller({
       connectionId: "conn-1",
@@ -271,7 +372,7 @@ describe("createMigrationApplyStatusPoller", () => {
   it("fires an immediate poll when the tab becomes visible again", async () => {
     const { scheduler, advance } = createFakeScheduler();
     const { source, set } = createFakeVisibility(true);
-    const fetch = vi.fn().mockResolvedValue(makeStatus());
+    const fetch = vi.fn().mockResolvedValue(makeStatus({ applying: true }));
 
     const poller = createMigrationApplyStatusPoller({
       connectionId: "conn-1",

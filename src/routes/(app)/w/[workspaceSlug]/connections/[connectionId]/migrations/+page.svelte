@@ -102,6 +102,9 @@
   // Foreground poller — feeds apply-status into the timeline gates and, once
   // apply/rollback modals exist, into their live-lock UI. Poller is bound to
   // the connection id; the state module reconciles the flag via setApplyStatus.
+  // Per src/docs/api/migrations.md the endpoint is polled only "during active
+  // operations", so the poller idles when `applying === false` and re-arms on
+  // the dispatcher's apply_status refreshes below.
   const poller = createMigrationApplyStatusPoller({
     connectionId: initialConnId,
     fetch: async (id, signal) => {
@@ -114,7 +117,14 @@
   });
   poller.start();
 
+  const unregisterApplyStatus = dispatcher.register({
+    target: "apply_status",
+    connectionId: initialConnId,
+    handler: () => poller.refresh(),
+  });
+
   onDestroy(() => {
+    unregisterApplyStatus();
     poller.dispose();
     timelineState.dispose();
     dispatcher.dispose();

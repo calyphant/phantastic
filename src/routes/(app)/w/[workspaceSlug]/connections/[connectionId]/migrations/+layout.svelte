@@ -6,6 +6,7 @@
   import type { ConnectionResponse, MigrationApplyStatusResponse } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationApplyStatusPoller } from "$lib/stores/migrations/apply-status-poller.svelte";
+  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
 
   let { children }: { children: Snippet } = $props();
 
@@ -46,7 +47,22 @@
   });
   poller.start();
 
-  onDestroy(() => poller.dispose());
+  // Per src/docs/api/migrations.md, /apply-status is polled only during active
+  // operations. Idle transitions in — someone else starting an apply — reach us
+  // via workspace events; the dispatcher fires an apply_status refresh on
+  // migration_applied / migration_apply_failed and we re-hit the endpoint once.
+  const dispatcher = createMigrationEventRefreshDispatcher();
+  const unregisterApplyStatus = dispatcher.register({
+    target: "apply_status",
+    connectionId: initialConnId,
+    handler: () => poller.refresh(),
+  });
+
+  onDestroy(() => {
+    unregisterApplyStatus();
+    dispatcher.dispose();
+    poller.dispose();
+  });
 
   // Sub-nav entries — matches the migration surfaces from § 4.1. Governance
   // settings lives under `/settings/migrations` (parent connection layout) but

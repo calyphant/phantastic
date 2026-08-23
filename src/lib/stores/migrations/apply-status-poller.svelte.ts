@@ -43,6 +43,13 @@ export interface MigrationApplyStatusPoller {
   start(): void;
   /** Idempotent. Aborts any in-flight request and clears the pending timer. */
   stop(): void;
+  /**
+   * Fire an immediate one-off fetch, aborting any in-flight request and any pending timer.
+   * Used by callers that just kicked off a mutation, and by WS-event subscribers that need
+   * to learn about an apply that just started or finished on another session. No-op when
+   * disposed or stopped.
+   */
+  refresh(): void;
   /** Terminal cleanup: stops, drops visibility listener, and rejects any further start(). */
   dispose(): void;
 }
@@ -63,7 +70,19 @@ const domVisibilitySource: VisibilitySource = {
 };
 
 /**
- * Foreground/background poller for `/{connection_id}/apply-status` (surface map § 4.6).
+ * Poller for `/{connection_id}/apply-status`, obeying the API contract in
+ * `src/docs/api/migrations.md`: "Poll every 2–5 seconds during active operations."
+ * That means we poll on a timer only while `applying === true`; when idle we sit
+ * silent and rely on external kicks (via `refresh()`) to re-check.
+ *
+ * Kicks the frontend uses today:
+ *   - `start()` — the initial one-shot fetch on page mount.
+ *   - `refresh()` — called by mutation callers right after a POST that could flip
+ *     `applying` (apply / apply-all / rollback), and by WS-event subscribers on
+ *     `migration_applied` / `migration_apply_failed` so cross-session transitions
+ *     are picked up without a heartbeat.
+ *   - Visibility change to visible — one catch-up fetch after a hidden→visible
+ *     transition. If the response says idle, the loop stops again.
  *
  * Connection-scope guard: the poller is bound to one `connectionId` for its whole
  * lifetime. Callers dispose and recreate on connection change; late responses from
@@ -73,9 +92,12 @@ const domVisibilitySource: VisibilitySource = {
  * construction and torn down only in `dispose()`. `start()` guards against a
  * second timer chain being launched over an already-running one.
  *
- * Hidden-tab throttling: while `document.hidden` (or the injected source reports
- * hidden), the next tick uses `hiddenIntervalMs`. On tab reveal the poller fires
- * an immediate refresh without waiting for the throttled timer.
+ * Hidden-tab throttling: while the poller is actively looping (`applying === true`)
+ * and the tab is hidden, the next tick uses `hiddenIntervalMs`.
+ *
+ * Error handling: when a fetch throws (non-abort), we can't tell whether an apply
+ * is running, so we schedule another tick at the active interval rather than
+ * silently going idle. Once a successful response arrives, the idle-gate decides.
  */
 export function createMigrationApplyStatusPoller(
   options: MigrationApplyStatusPollerOptions
@@ -89,9 +111,13 @@ export function createMigrationApplyStatusPoller(
   let disposed = $state(false);
   let timerHandle: unknown = null;
   let controller: AbortController | null = null;
+  // Last known applying flag. Drives the idle-gate: only schedule a follow-up
+  // tick when the most recent response said an apply is in progress. Null before
+  // the first successful response.
+  let lastApplying: boolean | null = null;
 
-  // Bumped on start/stop/dispose so an in-flight fetch's late response knows it
-  // no longer speaks for the current poller state and drops itself.
+  // Bumped on start/stop/dispose/refresh so an in-flight fetch's late response knows
+  // it no longer speaks for the current poller state and drops itself.
   let generation = 0;
 
   const unsubscribeVisibility = visibility.onChange(handleVisibilityChange);
@@ -112,6 +138,9 @@ export function createMigrationApplyStatusPoller(
 
   function scheduleNext(): void {
     if (!running || disposed) return;
+    // Idle-gate: no timer while we know the connection is not applying. External
+    // kicks (refresh(), visibility reveal) are the only way out of idle.
+    if (lastApplying === false) return;
     const delay = visibility.isHidden() ? hiddenIntervalMs : activeIntervalMs;
     timerHandle = scheduler.setTimeout(tick, delay);
   }
@@ -125,10 +154,14 @@ export function createMigrationApplyStatusPoller(
     try {
       const status = await options.fetch(options.connectionId, myController.signal);
       if (myGeneration !== generation || disposed || !running) return;
+      lastApplying = status.applying === true;
       options.onUpdate(status);
     } catch (err) {
       if (myController.signal.aborted) return;
       if (myGeneration !== generation || disposed) return;
+      // Unknown state on error — keep the loop alive so we don't get stuck idle
+      // on a transient failure. A subsequent success will decide via lastApplying.
+      lastApplying = null;
       options.onError?.(err);
     } finally {
       if (controller === myController) controller = null;
@@ -138,9 +171,8 @@ export function createMigrationApplyStatusPoller(
 
   function handleVisibilityChange(): void {
     if (!running || disposed) return;
-    // On reveal: abort any pending throttled wait and fire immediately.
-    // On hide: let the current in-flight request finish, but the *next* tick
-    // will use hiddenIntervalMs (scheduleNext reads visibility fresh).
+    // Reveal → one catch-up fetch regardless of the idle gate; the response
+    // decides whether we resume looping.
     if (!visibility.isHidden()) {
       clearTimer();
       generation++;
@@ -154,6 +186,7 @@ export function createMigrationApplyStatusPoller(
     if (running) return;
     running = true;
     generation++;
+    lastApplying = null;
     void tick();
   }
 
@@ -161,8 +194,17 @@ export function createMigrationApplyStatusPoller(
     if (!running) return;
     running = false;
     generation++;
+    lastApplying = null;
     clearTimer();
     abortInFlight();
+  }
+
+  function refresh(): void {
+    if (disposed || !running) return;
+    clearTimer();
+    generation++;
+    abortInFlight();
+    void tick();
   }
 
   function dispose(): void {
@@ -184,6 +226,7 @@ export function createMigrationApplyStatusPoller(
     },
     start,
     stop,
+    refresh,
     dispose,
   };
 }
