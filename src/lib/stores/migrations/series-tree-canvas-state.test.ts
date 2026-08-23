@@ -257,6 +257,7 @@ describe("serialize/deserialize", () => {
       hover: { seriesId: null, x: 0, y: 0 },
       orientation: "LR" as const,
       helpOpen: false,
+      focusSubtreeId: null,
     };
     const encoded = JSON.parse(JSON.stringify(serializeSnapshot(snapshot)));
     expect(encoded.v).toBe(2);

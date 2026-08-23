@@ -153,3 +153,35 @@ export function firstFocusable(index: Indexed): string | null {
   }
   return null;
 }
+
+/**
+ * Ancestor + descendant closure of a series id, used by the right-click
+ * "focus subtree" scope (plan § 6.1). Includes the node itself. External-base
+ * stubs skip themselves — they aren't part of the focused topology — but
+ * their descendants remain reachable via child links.
+ */
+export function subtreeClosure(fromId: string, index: Indexed): Set<string> {
+  // Plain Set: pure function of an index snapshot; the caller wraps the
+  // result in a $derived, so per-key reactivity isn't needed.
+  const out = new Set<string>();
+  const start = index.byId.get(fromId);
+  if (!start || start.isExternalBase) return out;
+
+  // Ancestors: walk up parents until root.
+  let current: PositionedNode | undefined = start;
+  while (current) {
+    if (!current.isExternalBase) out.add(current.id);
+    current = current.parentId ? index.byId.get(current.parentId) : undefined;
+  }
+
+  // Descendants: BFS down children from the start node.
+  const queue: PositionedNode[] = [start];
+  while (queue.length > 0) {
+    const n = queue.shift()!;
+    if (!n.isExternalBase) out.add(n.id);
+    const kids = index.childrenOf.get(n.id) ?? [];
+    for (const k of kids) queue.push(k);
+  }
+
+  return out;
+}

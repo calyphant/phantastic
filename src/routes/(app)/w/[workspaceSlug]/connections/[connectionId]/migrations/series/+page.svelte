@@ -11,6 +11,7 @@
     createSeriesFetchersFromApi,
   } from "$lib/stores/migrations/series-state.svelte";
   import { createSeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
+  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
   import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
   import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
   import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
@@ -22,9 +23,11 @@
   import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
   import SeriesTreeCanvas from "$lib/components/migrations/series-tree/SeriesTreeCanvas.svelte";
   import SeriesNodePopover from "$lib/components/migrations/series-tree/SeriesNodePopover.svelte";
-  import type {
-    SeriesActionDescriptor,
-    SeriesActionId,
+  import {
+    hasSeriesActionRole,
+    type SeriesActionDescriptor,
+    type SeriesActionId,
+    type SeriesViewerRole,
   } from "$lib/components/migrations/series-tree/series-actions";
   import type { MigrationSeriesCompareResponse } from "$lib/api/types";
 
@@ -89,6 +92,21 @@
     });
   });
 
+  // Schema-epoch invalidation of the canvas viewport (plan § 6.3). An
+  // apply/rollback bumps schemaEpoch for the connection; the tree shape
+  // has likely shifted, so the saved viewport isn't meaningful any more.
+  // Reset it and let the auto-fit path re-fit on the next stable bounds.
+  // The first reading of `dirtyFor` happens after mount, so we compare
+  // against the initial value to skip the mount fire.
+  const initialSchemaEpoch = schemaEpoch.dirtyFor(initialConnId);
+  let seenSchemaEpoch = initialSchemaEpoch;
+  $effect(() => {
+    const current = schemaEpoch.dirtyFor(connId);
+    if (current === seenSchemaEpoch) return;
+    seenSchemaEpoch = current;
+    untrack(() => canvasState.resetViewportForSchemaChange());
+  });
+
   // Tree endpoint is the source of truth for what the canvas draws; the list
   // endpoint stays subscribed so the compare-targets selector, active-id
   // fallback, and modal-success splices all keep working while the tree is
@@ -135,6 +153,13 @@
 
   const isReadOnlyConnection = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const lock = $derived(seriesState.snapshot.operationLock);
+
+  // Mirrors the timeline row's hardcoded "admin" default with the same
+  // comment (see timeline +page.svelte:49) — the connection layout doesn't
+  // yet expose a per-connection viewer role for this workspace (queued for
+  // the layout & navigation task, todo #44). Modals + server enforcement
+  // still re-check, so this only decides visibility in the popover.
+  const viewerRole: SeriesViewerRole = "admin";
 
   // Modal state — each modal target holds the series it operates on (or true
   // for create). Kept off the state module because it belongs to the page's
@@ -225,7 +250,7 @@
         ? "A series operation is in progress."
         : null;
     const seriesReadOnly = readOnly ? `Series is ${series.status}.` : null;
-    return [
+    const raw: SeriesActionDescriptor[] = [
       {
         id: "compare",
         label: comparePanelOpen ? "Hide compare" : "Compare",
@@ -295,6 +320,11 @@
         disabledReason: null,
       },
     ];
+    // Role gate (plan § 6.4): hide actions the viewer's role can't invoke —
+    // mirrors the timeline-row rule that "insufficient role hides actions
+    // the role cannot invoke". Only surface visibility is affected here;
+    // the modals + server re-check role on submit.
+    return raw.map((a) => (hasSeriesActionRole(a.id, viewerRole) ? a : { ...a, visible: false }));
   }
 
   const popoverActions = $derived(selectedDetail ? buildPopoverActions(selectedDetail) : []);
@@ -424,6 +454,7 @@
             ? null
             : () => (createModalOpen = true)}
           onSelect={(id) => seriesState.selectSeries(id)}
+          onNavigateToTimeline={(id) => void goto(`${timelineHref}?series=${id}`)}
           onOpenActions={() => {
             // `.` / Enter shortcut: if compare is closed, open it so the
             // popover's primary action pulses to the affordance the user

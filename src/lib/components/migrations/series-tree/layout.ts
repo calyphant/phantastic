@@ -1,4 +1,4 @@
-import type { MigrationSeriesResponse } from "$lib/api/types";
+import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
 
 /**
  * Series tree layout — pure, deterministic Reingold–Tilford tidy tree with a
@@ -46,6 +46,13 @@ export interface PositionedEdge {
   points: ReadonlyArray<{ x: number; y: number }>;
   /** True when the source is a synthetic external-base stub. */
   isExternal: boolean;
+  /**
+   * The child series's status, forwarded to the paint layer so edges inherit
+   * color from the branch they lead into (plan § 4.4). Null on edges into a
+   * missing child (should not occur in practice) and never null on external
+   * edges since the child is always a real series.
+   */
+  childStatus: MigrationSeriesStatus | null;
 }
 
 export interface LayoutBounds {
@@ -192,6 +199,7 @@ export function layoutSeriesTree(
       targetId: node.id,
       points: elbowPoints(parent, node, orientation),
       isExternal: parent.isExternalBase,
+      childStatus: node.series?.status ?? null,
     });
   }
 

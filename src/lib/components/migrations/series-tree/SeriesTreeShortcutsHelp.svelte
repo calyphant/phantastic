@@ -19,12 +19,13 @@
         { keys: ["["], label: "Previous sibling" },
         { keys: ["]"], label: "Next sibling" },
         { keys: ["a"], label: "Jump to active series" },
+        { keys: ["Right-click"], label: "Focus a subtree (dim everything else)" },
       ],
     },
     {
       title: "Selection",
       shortcuts: [
-        { keys: ["Enter"], label: "Open / focus popover" },
+        { keys: ["Enter"], label: "Open selected series in the timeline" },
         { keys: ["."], label: "Open actions menu for selected node" },
         { keys: ["Esc"], label: "Close popover, then clear selection" },
       ],

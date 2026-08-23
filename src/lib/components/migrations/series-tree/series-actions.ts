@@ -27,3 +27,40 @@ export interface SeriesActionDescriptor {
   /** Primary (accent) button styling — reserved for the marquee action per open. */
   primary?: boolean;
 }
+
+/**
+ * Viewer role for series-canvas action gating. Mirrors `TimelineUserRole`
+ * in timeline-state.svelte.ts so the two surfaces speak the same role
+ * language and can share downstream helpers.
+ */
+export type SeriesViewerRole = "viewer" | "editor" | "admin" | "owner";
+
+const ROLE_RANK: Readonly<Record<SeriesViewerRole, number>> = {
+  viewer: 0,
+  editor: 1,
+  admin: 2,
+  owner: 3,
+};
+
+/**
+ * Minimum role required to invoke each action, per plan § 6.4:
+ * activate / archive / restore / rebase / merge are admin+; edit is admin+
+ * (plan groups it there); compare / copy_id / open_timeline are viewer-safe.
+ * Non-mutating actions default to viewer so the popover renders them even
+ * for read-only sessions.
+ */
+export const SERIES_ACTION_MIN_ROLE: Readonly<Record<SeriesActionId, SeriesViewerRole>> = {
+  activate: "admin",
+  archive: "admin",
+  restore: "admin",
+  rebase: "admin",
+  merge: "admin",
+  edit: "admin",
+  compare: "viewer",
+  copy_id: "viewer",
+  open_timeline: "viewer",
+};
+
+export function hasSeriesActionRole(action: SeriesActionId, role: SeriesViewerRole): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[SERIES_ACTION_MIN_ROLE[action]];
+}

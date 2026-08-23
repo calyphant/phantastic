@@ -8,6 +8,7 @@ import {
   prevSibling,
   resolveArrowKey,
   stepFrom,
+  subtreeClosure,
 } from "./navigation";
 
 function migration(id: string): MigrationResponse {
@@ -156,6 +157,35 @@ describe("prev/nextSibling shortcuts", () => {
   it("mirrors stepFrom for sibling nav", () => {
     expect(nextSibling("a", index)).toBe("b");
     expect(prevSibling("c", index)).toBe("b");
+  });
+});
+
+// ── subtree closure ────────────────────────────────────────────────────────
+
+describe("subtreeClosure", () => {
+  it("includes the node itself, its ancestors, and its descendants", () => {
+    // Tree: root → {a, b, c}; a → {a1, a2}. Closure(a) = {root, a, a1, a2}.
+    const closure = subtreeClosure("a", index);
+    expect([...closure].sort()).toEqual(["a", "a1", "a2", "root"]);
+  });
+
+  it("returns just the node when it's a childless root", () => {
+    const solo = layoutSeriesTree([series("solo")]);
+    const soloIndex = indexTree(solo);
+    const closure = subtreeClosure("solo", soloIndex);
+    expect([...closure]).toEqual(["solo"]);
+  });
+
+  it("returns an empty set for an unknown id", () => {
+    expect(subtreeClosure("nope", index).size).toBe(0);
+  });
+
+  it("returns an empty set when the starting id is an external-base stub", () => {
+    const orphan = series("orphan", { base_migration_id: "gone-head" });
+    const orphanTree = layoutSeriesTree([orphan]);
+    const orphanIndex = indexTree(orphanTree);
+    const stubs = orphanIndex.roots.filter((n) => n.isExternalBase);
+    expect(subtreeClosure(stubs[0].id, orphanIndex).size).toBe(0);
   });
 });
 

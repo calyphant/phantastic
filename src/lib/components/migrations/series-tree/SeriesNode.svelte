@@ -19,13 +19,37 @@
     active: boolean;
     dim: boolean;
     onClick: () => void;
+    /**
+     * Native double-click. Plan § 6.2 uses this to navigate to the timeline
+     * scoped to this series. External-base stubs never dispatch it.
+     */
+    onDoubleClick?: () => void;
+    /**
+     * Right-click (contextmenu). Plan § 6.1 uses this for "focus subtree" —
+     * dim everything outside this node's ancestor+descendant closure.
+     * Handler is expected to `preventDefault` if it wants to suppress the
+     * browser menu. External-base stubs never dispatch it.
+     */
+    onContextMenu?: (e: MouseEvent) => void;
     onEnter: (e: PointerEvent) => void;
     onMove: (e: PointerEvent) => void;
     onLeave: () => void;
   }
 
-  let { node, label, counts, selected, active, dim, onClick, onEnter, onMove, onLeave }: Props =
-    $props();
+  let {
+    node,
+    label,
+    counts,
+    selected,
+    active,
+    dim,
+    onClick,
+    onDoubleClick,
+    onContextMenu,
+    onEnter,
+    onMove,
+    onLeave,
+  }: Props = $props();
 
   function statusClass(): string {
     if (node.isExternalBase) return "ser-tree__node--external";
@@ -55,6 +79,14 @@
   aria-hidden={dim ? "true" : undefined}
   tabindex={node.isExternalBase || dim ? -1 : 0}
   onclick={onClick}
+  ondblclick={() => {
+    if (node.isExternalBase) return;
+    onDoubleClick?.();
+  }}
+  oncontextmenu={(e) => {
+    if (node.isExternalBase) return;
+    onContextMenu?.(e);
+  }}
   onpointerenter={onEnter}
   onpointermove={onMove}
   onpointerleave={onLeave}

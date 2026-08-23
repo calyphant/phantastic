@@ -47,6 +47,13 @@ export interface CanvasSnapshot {
   orientation: Orientation;
   /** True while the ? shortcuts help overlay is open. */
   helpOpen: boolean;
+  /**
+   * When set, everything OUTSIDE this series's ancestor+descendant closure
+   * gets dimmed (plan § 6.1 optional "focus subtree"). Ephemeral — not
+   * persisted; right-clicking a node sets it, right-clicking the background
+   * or pressing Esc clears it.
+   */
+  focusSubtreeId: string | null;
 }
 
 export interface CanvasStorage {
@@ -90,6 +97,16 @@ export interface SeriesTreeCanvasState {
   cycleOrientation(): void;
   setHelpOpen(open: boolean): void;
   toggleHelp(): void;
+  setFocusSubtree(seriesId: string | null): void;
+  clearFocusSubtree(): void;
+  /**
+   * Reset the viewport to defaults (scale 1, tx 0, ty 0) and flush the
+   * persisted snapshot so a following mount doesn't restore the stale
+   * viewport. Filter / orientation state is left intact — they aren't
+   * tied to schema shape. The auto-fit effect will re-fit on the next
+   * `setSize` since the viewport is back at defaults.
+   */
+  resetViewportForSchemaChange(): void;
   /** Pure filter predicate — exposed so the canvas can class:opacity=dim without duplicating logic. */
   matchesFilter(series: MigrationSeriesResponse): boolean;
   dispose(): void;
@@ -343,6 +360,7 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     hover: DEFAULT_HOVER,
     orientation: restored?.orientation ?? "TB",
     helpOpen: false,
+    focusSubtreeId: null,
   });
 
   // Bounds live outside the reactive snapshot: they're a layout output the
@@ -519,6 +537,32 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     setHelpOpen(!snapshot.helpOpen);
   }
 
+  function setFocusSubtree(seriesId: string | null): void {
+    if (disposed) return;
+    if (snapshot.focusSubtreeId === seriesId) return;
+    // Not persisted — focus scope is a per-interaction hint the user
+    // sets fresh each time they want to trim the visible topology.
+    snapshot = { ...snapshot, focusSubtreeId: seriesId };
+  }
+
+  function clearFocusSubtree(): void {
+    setFocusSubtree(null);
+  }
+
+  function resetViewportForSchemaChange(): void {
+    if (disposed) return;
+    // Reset in-memory viewport back to defaults so the next `setSize` /
+    // layout arrival triggers the auto-fit path.
+    snapshot = { ...snapshot, viewport: DEFAULT_VIEWPORT };
+    // Also flush the persisted snapshot now so a route re-mount doesn't
+    // restore the pre-change viewport from sessionStorage.
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    storage.write(serializeSnapshot(snapshot));
+  }
+
   function matchesFilter(series: MigrationSeriesResponse): boolean {
     return seriesMatchesFilter(series, snapshot.filters);
   }
@@ -557,6 +601,9 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     cycleOrientation,
     setHelpOpen,
     toggleHelp,
+    setFocusSubtree,
+    clearFocusSubtree,
+    resetViewportForSchemaChange,
     matchesFilter,
     dispose,
   };

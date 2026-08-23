@@ -8,7 +8,13 @@
   import SeriesTreeShortcutsHelp from "./SeriesTreeShortcutsHelp.svelte";
   import SeriesNode from "./SeriesNode.svelte";
   import SeriesEdge from "./SeriesEdge.svelte";
-  import { indexTree, resolveArrowKey, stepFrom, firstFocusable } from "./navigation";
+  import {
+    indexTree,
+    resolveArrowKey,
+    stepFrom,
+    firstFocusable,
+    subtreeClosure,
+  } from "./navigation";
 
   /**
    * Phase 3 canvas — SVG viewport with pan / wheel-zoom / fit-to-view / hover
@@ -35,6 +41,12 @@
      * without an on-screen click.
      */
     onOpenActions?: () => void;
+    /**
+     * Plan § 6.2: dblclick or Enter-on-selected navigates to the timeline
+     * pre-scoped to the given series. Wired by the page (goto to the
+     * timeline route with `?series=<id>`). No-op when null.
+     */
+    onNavigateToTimeline?: (id: string) => void;
     /**
      * When the tree fetch failed, message + retry live here. The canvas
      * shows an inline overlay so the empty surface doesn't look "loaded".
@@ -66,6 +78,7 @@
     canvasState,
     onSelect,
     onOpenActions,
+    onNavigateToTimeline,
     error = null,
     onCreateSeries = null,
     popover,
@@ -154,14 +167,21 @@
 
   // Auto-fit on first render once size + bounds are both known and the user
   // hasn't panned or zoomed yet (viewport still at defaults). Subsequent
-  // renders leave the viewport alone so restore-from-storage sticks.
+  // renders leave the viewport alone so restore-from-storage sticks — with
+  // one exception: if the page calls `resetViewportForSchemaChange()` (or
+  // anything else that returns the viewport to defaults after we already
+  // fit), we re-arm so the next stable size+bounds pair triggers a fit.
   let didInitialFit = false;
   $effect(() => {
+    const vp = canvasState.snapshot.viewport;
+    const isDefault = vp.scale === 1 && vp.tx === 0 && vp.ty === 0;
+    if (didInitialFit && isDefault) {
+      // Viewport was reset externally (schema epoch, force reset). Re-arm.
+      didInitialFit = false;
+    }
     if (didInitialFit) return;
     if (canvasState.snapshot.size.width <= 0) return;
     if (layout.nodes.length === 0) return;
-    const vp = canvasState.snapshot.viewport;
-    const isDefault = vp.scale === 1 && vp.tx === 0 && vp.ty === 0;
     if (!isDefault) {
       didInitialFit = true;
       return;
@@ -172,34 +192,90 @@
     });
   });
 
-  // ── Pan (pointer drag on background) ──────────────────────────────────────
+  // ── Pan + pinch (pointer gestures on background) ──────────────────────────
+  //
+  // Pointer bookkeeping supports both single-pointer pan and two-pointer
+  // pinch. The rules:
+  // - 1 active pointer → pan by delta (mouse, single-finger touch, pen).
+  // - 2 active pointers → pinch: derive zoom factor from distance ratio,
+  //   anchor at the midpoint; midpoint delta also contributes translation
+  //   so a two-finger drag pans while pinching.
+  // - 3+ pointers → ignore extras; keep tracking the two we started with.
+  // - When we drop from 2 → 1, reset the pan baseline so the surviving
+  //   finger's next move doesn't jump.
+  //
+  // `activePointers` holds live pointer id → last (clientX, clientY).
+  // `panPointerId` is `$state` so the template's grabbing-cursor class
+  // reacts; the rest is plain closure state to keep the Map off the
+  // reactive snapshot.
 
-  // $state so the class:panning binding in the template reacts to drag start/end.
   let panPointerId: number | null = $state(null);
   let lastPan = { x: 0, y: 0 };
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let pinchStartDistance = 0;
+  let pinchLastCenter: { x: number; y: number } | null = null;
+
+  function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    return Math.hypot(dx, dy);
+  }
 
   function handleBackgroundPointerDown(e: PointerEvent): void {
-    // Only initiate pan for primary button and when the target is the
-    // background — clicks on nodes/buttons must not steal the drag.
-    if (e.button !== 0) return;
     if ((e.target as SVGElement).closest("[data-node]")) return;
-    panPointerId = e.pointerId;
-    lastPan = { x: e.clientX, y: e.clientY };
+    // Mouse: only primary button. Touch/pen: `button === 0` too.
+    if (e.button !== 0) return;
+
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
-    // A pan starting mid-reflow would fight the ease; kill the transition
-    // immediately so the grab feels tight.
-    if (reflowing) {
-      if (reflowTimer) {
-        clearTimeout(reflowTimer);
-        reflowTimer = null;
+
+    if (activePointers.size === 1) {
+      panPointerId = e.pointerId;
+      lastPan = { x: e.clientX, y: e.clientY };
+      // A pan starting mid-reflow would fight the ease; kill the transition
+      // immediately so the grab feels tight.
+      if (reflowing) {
+        if (reflowTimer) {
+          clearTimeout(reflowTimer);
+          reflowTimer = null;
+        }
+        reflowing = false;
       }
-      reflowing = false;
+    } else if (activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      pinchStartDistance = distance(a, b);
+      pinchLastCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // While pinching, don't also single-pan; pan resumes when we drop
+      // back to one pointer.
+      panPointerId = null;
     }
-    // Prevent text-selection while dragging.
     e.preventDefault();
   }
 
   function handlePointerMove(e: PointerEvent): void {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      const currentDistance = distance(a, b);
+      if (pinchStartDistance <= 0 || !pinchLastCenter) return;
+      const factor = currentDistance / pinchStartDistance;
+      const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+      const anchorX = center.x - rect.left;
+      const anchorY = center.y - rect.top;
+      // Zoom by delta ratio (not cumulative) so incremental moves compose
+      // smoothly; reset the baseline so the next move measures fresh.
+      canvasState.zoomAt(factor, anchorX, anchorY);
+      // Add the midpoint drift as pan so a two-finger drag also translates.
+      canvasState.pan(center.x - pinchLastCenter.x, center.y - pinchLastCenter.y);
+      pinchStartDistance = currentDistance;
+      pinchLastCenter = center;
+      return;
+    }
+
     if (panPointerId !== e.pointerId) return;
     const dx = e.clientX - lastPan.x;
     const dy = e.clientY - lastPan.y;
@@ -208,9 +284,23 @@
   }
 
   function handlePointerUp(e: PointerEvent): void {
-    if (panPointerId !== e.pointerId) return;
+    if (!activePointers.has(e.pointerId)) return;
     (e.currentTarget as SVGSVGElement).releasePointerCapture(e.pointerId);
-    panPointerId = null;
+    activePointers.delete(e.pointerId);
+
+    if (activePointers.size === 1) {
+      // Dropped from pinch back to pan: promote the surviving pointer and
+      // reset the pan baseline so its next move measures from here.
+      const [[id, pos]] = [...activePointers.entries()];
+      panPointerId = id;
+      lastPan = { x: pos.x, y: pos.y };
+      pinchStartDistance = 0;
+      pinchLastCenter = null;
+    } else if (activePointers.size === 0) {
+      panPointerId = null;
+      pinchStartDistance = 0;
+      pinchLastCenter = null;
+    }
   }
 
   // ── Wheel-zoom, cursor-anchored ───────────────────────────────────────────
@@ -272,14 +362,54 @@
     return !node.isExternalBase && node.id === selectedSeriesId;
   }
 
+  const focusScope = $derived.by(() => {
+    const id = canvasState.snapshot.focusSubtreeId;
+    if (!id) return null;
+    return subtreeClosure(id, treeIndex);
+  });
+
   function isDim(node: PositionedNode): boolean {
     if (node.isExternalBase) return false;
-    return matchedIds.size !== items.length && !matchedIds.has(node.id);
+    // Filter dim: only if the filter set actually excludes anything.
+    if (matchedIds.size !== items.length && !matchedIds.has(node.id)) return true;
+    // Focus dim: right-click scope trims to a single subtree.
+    if (focusScope && !focusScope.has(node.id)) return true;
+    return false;
   }
 
   function handleNodeClick(node: PositionedNode): void {
     if (node.isExternalBase) return;
     onSelect(node.id);
+  }
+
+  function handleNodeDoubleClick(node: PositionedNode): void {
+    if (node.isExternalBase) return;
+    // Plan § 6.2: dblclick navigates to the timeline scoped to this series.
+    // Also select so the resulting page's ?series= deep-link sync stays
+    // consistent if the target page uses the same seriesState.
+    if (selectedSeriesId !== node.id) onSelect(node.id);
+    onNavigateToTimeline?.(node.id);
+  }
+
+  function handleNodeContextMenu(e: MouseEvent, node: PositionedNode): void {
+    if (node.isExternalBase) return;
+    // Right-click on a node scopes the visible dim to that node's
+    // ancestor+descendant closure (plan § 6.1 optional focus subtree).
+    // Right-clicking the same node again clears it (toggle).
+    e.preventDefault();
+    if (canvasState.snapshot.focusSubtreeId === node.id) {
+      canvasState.clearFocusSubtree();
+    } else {
+      canvasState.setFocusSubtree(node.id);
+    }
+  }
+
+  function handleBackgroundContextMenu(e: MouseEvent): void {
+    // Right-click on empty canvas clears the focus scope, if any.
+    if ((e.target as SVGElement).closest("[data-node]")) return;
+    if (canvasState.snapshot.focusSubtreeId === null) return;
+    e.preventDefault();
+    canvasState.clearFocusSubtree();
   }
 
   function nodeLabel(node: PositionedNode): string {
@@ -375,8 +505,13 @@
       return;
     }
     if (e.key === "Escape") {
-      // Esc unwinds one step at a time: popover open → close it (via clearing
-      // selection); nothing selected → do nothing.
+      // Esc unwinds one step at a time: focus scope → clear it; else
+      // selection → clear it; else no-op.
+      if (canvasState.snapshot.focusSubtreeId) {
+        e.preventDefault();
+        canvasState.clearFocusSubtree();
+        return;
+      }
       if (selectedSeriesId) {
         e.preventDefault();
         onSelect(null);
@@ -427,13 +562,13 @@
       return;
     }
     if (e.key === "Enter") {
-      // If a node is selected, treat Enter as "open actions" (Phase 3 popover
-      // is already visible on selection; this hook lets keyboard-first users
-      // surface it explicitly and matches the "Enter again" behavior the plan
-      // calls for). No-op when nothing is selected.
-      if (selectedSeriesId && onOpenActions) {
+      // Plan § 6.2: Enter on selected navigates to the timeline scoped to
+      // this series (the popover is already visible on selection, so Enter
+      // is the "click through" affordance). `.` remains the actions-menu
+      // opener. No-op when nothing is selected.
+      if (selectedSeriesId && onNavigateToTimeline) {
         e.preventDefault();
-        onOpenActions();
+        onNavigateToTimeline(selectedSeriesId);
       }
       return;
     }
@@ -510,6 +645,18 @@
 
   <div class="ser-tree__hud">
     <SeriesTreeLegend />
+    {#if canvasState.snapshot.focusSubtreeId}
+      {@const focusedName = items.find((s) => s.id === canvasState.snapshot.focusSubtreeId)?.name}
+      <span class="ser-tree__focus-chip" role="status">
+        Focused: <strong>{focusedName ?? "series"}</strong>
+        <button
+          type="button"
+          class="ser-tree__focus-chip-clear"
+          onclick={() => canvasState.clearFocusSubtree()}
+          aria-label="Clear focus scope">×</button
+        >
+      </span>
+    {/if}
     {#if layout.droppedCycleEdges.length > 0}
       <span class="ser-tree__warning" role="status">
         {layout.droppedCycleEdges.length} series edge(s) dropped as cyclic.
@@ -534,6 +681,7 @@
       onpointerup={handlePointerUp}
       onpointercancel={handlePointerUp}
       onwheel={handleWheel}
+      oncontextmenu={handleBackgroundContextMenu}
     >
       <g
         class="ser-tree__viewport-g"
@@ -556,6 +704,8 @@
               active={isActive(node)}
               dim={isDim(node)}
               onClick={() => handleNodeClick(node)}
+              onDoubleClick={() => handleNodeDoubleClick(node)}
+              onContextMenu={(e) => handleNodeContextMenu(e, node)}
               onEnter={(e) => handleNodeEnter(e, node)}
               onMove={(e) => handleNodeMove(e, node)}
               onLeave={() => handleNodeLeave(node)}
@@ -666,6 +816,43 @@
     border: 1px solid var(--warning-border);
     background: color-mix(in oklab, var(--series-warning) 6%, var(--surface));
     border-radius: 999px;
+  }
+
+  .ser-tree__focus-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.6875rem;
+    color: var(--brand);
+    padding: 2px 4px 2px 8px;
+    border: 1px solid var(--brand-border);
+    background: color-mix(in oklab, var(--brand) 6%, var(--surface));
+    border-radius: 999px;
+  }
+
+  .ser-tree__focus-chip strong {
+    color: var(--text-primary);
+    font-weight: 600;
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ser-tree__focus-chip-clear {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.875rem;
+    line-height: 1;
+    padding: 0 4px;
+    border-radius: 4px;
+  }
+
+  .ser-tree__focus-chip-clear:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
   }
 
   .ser-tree__viewport {

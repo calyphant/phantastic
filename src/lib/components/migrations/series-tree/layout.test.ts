@@ -258,6 +258,33 @@ describe("layoutSeriesTree", () => {
     expect(nodeA.y).toBe(nodeB.y);
   });
 
+  it("populates childStatus on each edge from the target series", () => {
+    const root = series("root", "root");
+    const merged = series("m", "m", {
+      base_migration_id: "root-head",
+      status: "merged",
+    });
+    const archived = series("a", "a", {
+      base_migration_id: "root-head",
+      status: "archived",
+    });
+    const out = layoutSeriesTree([root, merged, archived]);
+    const byTarget = new Map(out.edges.map((e) => [e.targetId, e]));
+    expect(byTarget.get("m")?.childStatus).toBe("merged");
+    expect(byTarget.get("a")?.childStatus).toBe("archived");
+  });
+
+  it("populates childStatus on external-base edges (from the orphan child)", () => {
+    const orphan = series("orphan", "orphan", {
+      base_migration_id: "gone-head",
+      status: "archived",
+    });
+    const out = layoutSeriesTree([orphan]);
+    expect(out.edges).toHaveLength(1);
+    expect(out.edges[0].isExternal).toBe(true);
+    expect(out.edges[0].childStatus).toBe("archived");
+  });
+
   it("emits four-point orthogonal elbows for TB edges", () => {
     const root = series("root", "root");
     const child = series("child", "child", { base_migration_id: "root-head" });
