@@ -4,8 +4,7 @@
   import { createCalyphantApi } from "$lib/api";
   import type { ConnectionResponse, MigrationResponse } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
-  import { createMigrationApplyStatusPoller } from "$lib/stores/migrations/apply-status-poller.svelte";
+  import { getMigrationApplyStatusContext } from "$lib/stores/migrations/apply-status-context";
   import {
     createMigrationTimelineState,
     createTimelineFetchersFromApi,
@@ -50,7 +49,12 @@
 
   // svelte-ignore state_referenced_locally
   const initialConnId = connId;
-  const dispatcher = createMigrationEventRefreshDispatcher();
+
+  // Shared with the migrations sub-layout — the layout owns the single
+  // apply-status poller and the workspace-event dispatcher; we read the same
+  // signal instead of standing up parallel workers.
+  const applyStatusCtx = getMigrationApplyStatusContext();
+  const dispatcher = applyStatusCtx.dispatcher;
 
   // Initial gate values reflect the derived state at construction time; the
   // $effect below keeps them live as the layout signals change.
@@ -99,35 +103,15 @@
     classifyFailure: (failure) => api.engine.migrations.classifyFailure(failure),
   });
 
-  // Foreground poller — feeds apply-status into the timeline gates and, once
-  // apply/rollback modals exist, into their live-lock UI. Poller is bound to
-  // the connection id; the state module reconciles the flag via setApplyStatus.
-  // Per src/docs/api/migrations.md the endpoint is polled only "during active
-  // operations", so the poller idles when `applying === false` and re-arms on
-  // the dispatcher's apply_status refreshes below.
-  const poller = createMigrationApplyStatusPoller({
-    connectionId: initialConnId,
-    fetch: async (id, signal) => {
-      const result = await api.engine.migrations.applyStatus(id, undefined);
-      if (signal.aborted) throw new DOMException("aborted", "AbortError");
-      if (!result.ok) throw new Error(result.error.error);
-      return result.data;
-    },
-    onUpdate: (status) => timelineState.setApplyStatus(status),
-  });
-  poller.start();
-
-  const unregisterApplyStatus = dispatcher.register({
-    target: "apply_status",
-    connectionId: initialConnId,
-    handler: () => poller.refresh(),
+  // Forward the shared poller's status into the timeline gates. The context
+  // getter is reactive — this effect re-runs on every apply-status update.
+  $effect(() => {
+    const status = applyStatusCtx.status;
+    if (status) untrack(() => timelineState.setApplyStatus(status));
   });
 
   onDestroy(() => {
-    unregisterApplyStatus();
-    poller.dispose();
     timelineState.dispose();
-    dispatcher.dispose();
     rowExportAction.dispose();
   });
 
