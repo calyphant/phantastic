@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import type {
     MigrationAffectedObject,
+    MigrationConflictDiffResponse,
     MigrationConflictStrategy,
     MigrationResponse,
     MigrationSplitResponse,
@@ -116,6 +117,87 @@
         return s;
     }
   }
+
+  // Doc: `target_migration_id` is required for rebase and squash.
+  function strategyRequiresTarget(s: MigrationConflictStrategy | null): boolean {
+    return s === "rebase" || s === "squash";
+  }
+
+  // Wire recommended_action codes to the tab / strategy they map to. Codes
+  // that name a strategy we can handle inline (accept/skip/rebase/squash) flip
+  // the resolve tab open and preselect it; split and convert_to_rename jump
+  // to their dedicated tabs.
+  function handleRecommendedAction(code: string): void {
+    const normalized = code.toLowerCase();
+    if (normalized === "split") {
+      state.setTab("split");
+      return;
+    }
+    if (normalized === "convert_to_rename" || normalized === "rename") {
+      state.setTab("rename");
+      return;
+    }
+    if (
+      normalized === "accept" ||
+      normalized === "skip" ||
+      normalized === "rebase" ||
+      normalized === "squash"
+    ) {
+      state.setTab("resolve");
+      state.setResolveStrategy(normalized as MigrationConflictStrategy);
+    }
+  }
+
+  function recommendedActionSupported(code: string): boolean {
+    const normalized = code.toLowerCase();
+    return (
+      normalized === "accept" ||
+      normalized === "skip" ||
+      normalized === "rebase" ||
+      normalized === "squash" ||
+      normalized === "split" ||
+      normalized === "convert_to_rename" ||
+      normalized === "rename"
+    );
+  }
+
+  function formatObjectHeading(obj: unknown): string {
+    const parts: string[] = [];
+    if (obj && typeof obj === "object") {
+      const key = (obj as { key?: unknown }).key;
+      const kind = (obj as { kind?: unknown }).kind;
+      if (typeof kind === "string") parts.push(kind);
+      if (typeof key === "string") parts.push(key);
+    }
+    return parts.length > 0 ? parts.join(" · ") : "Object";
+  }
+
+  // Best-effort extraction of the per-object slice from the diff's summary
+  // maps. Backend delivers these as free-shape objects keyed by the same
+  // identifier the conflict entries expose — we look under a few plausible
+  // keys and fall back to the whole summary if none match.
+  function pickLiveSummary(diff: MigrationConflictDiffResponse, obj: unknown): unknown {
+    return pickByObjectKey(diff.before_live_object_summary, obj);
+  }
+  function pickIncomingSummary(diff: MigrationConflictDiffResponse, obj: unknown): unknown {
+    return pickByObjectKey(diff.incoming_projected_object_summary, obj);
+  }
+  function pickByObjectKey(summary: unknown, obj: unknown): unknown {
+    if (!summary || typeof summary !== "object" || Array.isArray(summary)) return summary;
+    const bag = summary as Record<string, unknown>;
+    const key = obj && typeof obj === "object" ? (obj as { key?: unknown }).key : null;
+    if (typeof key === "string" && key in bag) return bag[key];
+    return summary;
+  }
+  function formatJsonSummary(value: unknown): string {
+    if (value === undefined || value === null) return "—";
+    if (typeof value === "string") return value;
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return String(value);
+    }
+  }
 </script>
 
 <section class="conflict-panel" aria-label="Conflict resolution">
@@ -182,17 +264,70 @@
             {diff.conflicts_by_object.length} conflict object(s)
           </p>
 
-          {#if diff.recommended_actions.length > 0}
-            <ul class="conflict-panel__actions-list">
-              {#each diff.recommended_actions as action (action.code)}
-                <li><strong>{action.code}</strong>: {action.label}</li>
+          {#if diff.conflicts_by_object.length > 0}
+            <ul class="conflict-panel__object-cards">
+              {#each diff.conflicts_by_object as obj, oIdx (oIdx)}
+                <li class="conflict-panel__object-card">
+                  <header class="conflict-panel__object-card-header">
+                    <span class="conflict-panel__object-name">
+                      {formatObjectHeading(obj)}
+                    </span>
+                  </header>
+                  <div class="conflict-panel__before-after">
+                    <div class="conflict-panel__before-after-col">
+                      <span class="conflict-panel__before-after-label">Live (before)</span>
+                      <pre class="conflict-panel__json-preview"><code
+                          >{formatJsonSummary(pickLiveSummary(diff, obj))}</code
+                        ></pre>
+                    </div>
+                    <div class="conflict-panel__before-after-col">
+                      <span class="conflict-panel__before-after-label">Incoming (this migration)</span>
+                      <pre class="conflict-panel__json-preview"><code
+                          >{formatJsonSummary(
+                            pickIncomingSummary(diff, obj)
+                          )}</code
+                        ></pre>
+                    </div>
+                  </div>
+                </li>
               {/each}
             </ul>
+          {/if}
+
+          {#if diff.recommended_actions.length > 0}
+            <div class="conflict-panel__recommended">
+              <span class="conflict-panel__recommended-label">Recommended actions</span>
+              <div class="conflict-panel__recommended-buttons">
+                {#each diff.recommended_actions as action (action.code)}
+                  <button
+                    type="button"
+                    class="conflict-panel__btn conflict-panel__btn--small"
+                    onclick={() => handleRecommendedAction(action.code)}
+                    disabled={!recommendedActionSupported(action.code)}
+                    title={recommendedActionSupported(action.code)
+                      ? action.label
+                      : `${action.label} (open the corresponding tab)`}
+                  >
+                    {action.label}
+                  </button>
+                {/each}
+              </div>
+            </div>
           {/if}
         {:else}
           <p class="conflict-panel__hint">Select a migration with conflicts.</p>
         {/if}
       {:else if state.snapshot.tab === "explain"}
+        <label class="conflict-panel__thinking-toggle">
+          <input
+            type="checkbox"
+            checked={state.snapshot.explainUseThinkingModel}
+            disabled={state.snapshot.explain.status === "loading"}
+            onchange={(e) =>
+              state.setExplainUseThinkingModel((e.target as HTMLInputElement).checked)}
+          />
+          <span>Use extended-thinking model (deeper analysis)</span>
+        </label>
         {#if state.snapshot.explain.status === "idle"}
           <div class="conflict-panel__prompt">
             <p class="conflict-panel__hint">Request an AI explanation of the conflict.</p>
@@ -205,12 +340,23 @@
             </button>
           </div>
         {:else if state.snapshot.explain.status === "loading"}
-          <p class="conflict-panel__hint">Generating explanation…</p>
+          <p class="conflict-panel__hint" aria-live="polite">Generating explanation…</p>
         {:else if state.snapshot.explain.status === "error"}
+          {@const err = state.snapshot.explain}
           <div class="conflict-panel__prompt">
-            <p class="conflict-panel__error">
-              Explanation unavailable: {state.snapshot.explain.message}
-            </p>
+            {#if err.kind === "quota_exhausted"}
+              <p class="conflict-panel__error">
+                AI quota exceeded. Try again later or contact your workspace admin.
+              </p>
+            {:else if err.kind === "ai_unavailable"}
+              <p class="conflict-panel__error">
+                AI temporarily unavailable. Please try again shortly.
+              </p>
+            {:else}
+              <p class="conflict-panel__error">
+                Explanation unavailable: {err.message}
+              </p>
+            {/if}
             <button
               type="button"
               class="conflict-panel__btn conflict-panel__btn--subtle"
@@ -224,15 +370,29 @@
           {@const safety = state.snapshot.explain.data.safety}
           <div class="conflict-panel__explain">
             <h4 class="conflict-panel__explain-heading">{adv.summary}</h4>
-            <p class="conflict-panel__explain-text">{adv.explanation}</p>
+            <details class="conflict-panel__explain-details">
+              <summary>Full explanation</summary>
+              <p class="conflict-panel__explain-text">{adv.explanation}</p>
+            </details>
             <p class="conflict-panel__explain-rec">
               <strong>Recommendation:</strong>
               {adv.recommended_resolution}
             </p>
-            {#if safety.concerns.length > 0}
-              <p class="conflict-panel__warning" role="alert">
-                Risk: {safety.risk_level} — {safety.concerns.length} concern(s)
+            {#if safety.risk_level}
+              <p
+                class="conflict-panel__risk-badge"
+                data-risk={safety.risk_level}
+                aria-label="Risk level"
+              >
+                Risk: <strong>{safety.risk_level}</strong>
               </p>
+            {/if}
+            {#if safety.concerns.length > 0}
+              <ul class="conflict-panel__safety-concerns" role="alert">
+                {#each safety.concerns as concern, index (`${index}-${concern}`)}
+                  <li>{concern}</li>
+                {/each}
+              </ul>
             {/if}
           </div>
         {/if}
@@ -431,9 +591,15 @@
               </div>
 
               {#if state.snapshot.splitSubmit.kind === "success"}
+                {@const splitResult = state.snapshot.splitSubmit.result}
                 <p class="conflict-panel__success" role="status">
-                  Split into {state.snapshot.splitSubmit.result.migrations.length} migrations.
+                  Split into {splitResult.superseded_by_migration_ids.length} migrations.
                 </p>
+                {#if splitResult.idempotent_replay}
+                  <p class="conflict-panel__notice" role="status">
+                    Replayed previous split — no new migrations were created.
+                  </p>
+                {/if}
               {:else if state.snapshot.splitSubmit.kind === "error"}
                 <p class="conflict-panel__error" role="alert">
                   Split failed: {state.snapshot.splitSubmit.message}
@@ -465,6 +631,26 @@
               {/each}
             </fieldset>
 
+            {#if strategyRequiresTarget(state.snapshot.resolveStrategy)}
+              <label class="conflict-panel__resolve-target-label">
+                Target migration ID
+                <input
+                  type="text"
+                  class="conflict-panel__resolve-target-input"
+                  placeholder="uuid of the migration to {state.snapshot.resolveStrategy === 'rebase'
+                    ? 'rebase after'
+                    : 'squash into'}"
+                  value={state.snapshot.resolveTargetMigrationId}
+                  oninput={(e) =>
+                    state.setResolveTargetMigrationId((e.target as HTMLInputElement).value)}
+                />
+                <span class="conflict-panel__hint">
+                  Required for {state.snapshot.resolveStrategy}. Copy the target migration's ID from
+                  the timeline.
+                </span>
+              </label>
+            {/if}
+
             <label class="conflict-panel__resolve-comment-label">
               Comment (optional)
               <textarea
@@ -478,7 +664,9 @@
               type="button"
               class="conflict-panel__btn conflict-panel__btn--primary"
               disabled={!state.snapshot.resolveStrategy ||
-                state.snapshot.resolveSubmit.kind === "submitting"}
+                state.snapshot.resolveSubmit.kind === "submitting" ||
+                (strategyRequiresTarget(state.snapshot.resolveStrategy) &&
+                  !state.snapshot.resolveTargetMigrationId.trim())}
               onclick={() => state.submitResolve()}
             >
               {#if state.snapshot.resolveSubmit.kind === "submitting"}
@@ -547,6 +735,152 @@
     gap: 0.5rem;
   }
 
+  .conflict-panel__thinking-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+
+  .conflict-panel__explain-details {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .conflict-panel__explain-details summary {
+    cursor: pointer;
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .conflict-panel__risk-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 0;
+    background: color-mix(in oklab, var(--text-muted) 15%, transparent);
+    color: var(--text-secondary);
+  }
+
+  .conflict-panel__risk-badge[data-risk="high"],
+  .conflict-panel__risk-badge[data-risk="critical"] {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+    color: var(--error);
+  }
+
+  .conflict-panel__risk-badge[data-risk="elevated"],
+  .conflict-panel__risk-badge[data-risk="moderate"] {
+    background: color-mix(in oklab, var(--warning) 20%, transparent);
+    color: var(--warning);
+  }
+
+  .conflict-panel__safety-concerns {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: var(--warning, #b45309);
+    font-size: 0.75rem;
+  }
+
+  .conflict-panel__object-cards {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .conflict-panel__object-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem 0.625rem;
+    background: var(--surface-subtle);
+  }
+
+  .conflict-panel__object-card-header {
+    margin-bottom: 0.375rem;
+  }
+
+  .conflict-panel__object-name {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .conflict-panel__before-after {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  .conflict-panel__before-after-col {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .conflict-panel__before-after-label {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .conflict-panel__json-preview {
+    margin: 0;
+    max-height: 12rem;
+    overflow: auto;
+    font-size: 0.6875rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.375rem 0.5rem;
+    white-space: pre;
+  }
+
+  .conflict-panel__recommended {
+    display: grid;
+    gap: 0.375rem;
+    padding-top: 0.25rem;
+  }
+
+  .conflict-panel__recommended-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+
+  .conflict-panel__recommended-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .conflict-panel__resolve-target-label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+
+  .conflict-panel__resolve-target-input {
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.75rem;
+  }
+
   .conflict-panel__hint {
     margin: 0;
     color: var(--text-muted);
@@ -581,12 +915,6 @@
     color: var(--success, #16a34a);
     font-size: 0.75rem;
     margin: 0;
-  }
-
-  .conflict-panel__actions-list {
-    margin: 0;
-    padding-left: 1.25rem;
-    font-size: 0.75rem;
   }
 
   .conflict-panel__prompt {

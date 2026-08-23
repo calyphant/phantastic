@@ -4,6 +4,7 @@ import type {
   MigrationAffectedObject,
   MigrationConflictDiffResponse,
   MigrationConflictStrategy,
+  MigrationExplainConflictsRequest,
   MigrationExplainConflictsResponse,
   MigrationResponse,
   MigrationSplitDetail,
@@ -13,6 +14,7 @@ import type {
   ResolveMigrationRequest,
   ResolveMigrationResponse,
 } from "$lib/api/types";
+import type { MigrationsApi } from "$lib/api/engine/migrations";
 import type { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
 import { createMigrationIdempotentSubmitGuard } from "./idempotency.svelte";
 
@@ -35,6 +37,12 @@ export type ConflictLoadStatus<T> =
   | { status: "loaded"; data: T }
   | { status: "error"; message: string };
 
+export type ExplainLoadStatus =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "loaded"; data: MigrationExplainConflictsResponse }
+  | { status: "error"; message: string; kind: ExplainFailureKind };
+
 export type ConflictSubmitPhase =
   | { kind: "idle" }
   | { kind: "submitting" }
@@ -53,6 +61,13 @@ export type RenameApplyPhase =
   | { kind: "success"; result: MigrationResponse }
   | { kind: "error"; message: string; suggestionIndex: number };
 
+/**
+ * Doc-mandated messaging for the explain-conflicts AI route: 429 is quota
+ * exhaustion, 503 is AI-feature/quota-service unavailable. Every other
+ * failure falls through to the raw domain message.
+ */
+export type ExplainFailureKind = "quota_exhausted" | "ai_unavailable" | "generic";
+
 export interface SplitGroup {
   label: string;
   statementIndexes: ReadonlySet<number>;
@@ -68,7 +83,9 @@ export interface ConflictPanelSnapshot {
   diffSchemaName: string | null;
   /** Distinct schemas from affected_objects when >1. */
   diffSchemaOptions: readonly string[];
-  explain: ConflictLoadStatus<MigrationExplainConflictsResponse>;
+  explain: ExplainLoadStatus;
+  /** Doc: `use_thinking_model` toggles the extended-thinking AI path. */
+  explainUseThinkingModel: boolean;
   renameSuggestions: ConflictLoadStatus<MigrationSuggestRenameResolutionResponse>;
   renameApply: RenameApplyPhase;
   /** § 4.7.3: split partitioner state. */
@@ -79,6 +96,12 @@ export interface ConflictPanelSnapshot {
   /** Selected strategy for the resolve tab. */
   resolveStrategy: MigrationConflictStrategy | null;
   resolveComment: string;
+  /**
+   * Doc: `target_migration_id` is required for `rebase` and `squash`. The
+   * modal captures a raw UUID string here — trimmed and sent verbatim; empty
+   * blocks submit when the strategy needs it.
+   */
+  resolveTargetMigrationId: string;
   resolveSubmit: ConflictSubmitPhase;
 }
 
@@ -92,6 +115,7 @@ export interface ConflictPanelFetchers {
   explainConflicts: (
     connectionId: string,
     migrationId: string,
+    body: MigrationExplainConflictsRequest,
     signal: AbortSignal
   ) => Promise<ApiResult<MigrationExplainConflictsResponse>>;
   suggestRenameResolution: (
@@ -149,6 +173,8 @@ export interface ConflictPanelState {
   /** Resolve tab: pick strategy and submit. */
   setResolveStrategy(strategy: MigrationConflictStrategy): void;
   setResolveComment(comment: string): void;
+  setResolveTargetMigrationId(id: string): void;
+  setExplainUseThinkingModel(enabled: boolean): void;
   submitResolve(): Promise<void>;
   readonly canSubmitSplit: boolean;
   readonly splitValidation: SplitValidation;
@@ -164,6 +190,7 @@ export interface SplitValidation {
 }
 
 const IDLE_LOAD: ConflictLoadStatus<never> = { status: "idle" };
+const IDLE_EXPLAIN: ExplainLoadStatus = { status: "idle" };
 
 const MIN_SPLIT_GROUPS = 2;
 const MAX_SPLIT_GROUPS = 100;
@@ -249,7 +276,7 @@ function emptySnapshot(): ConflictPanelSnapshot {
     diff: IDLE_LOAD,
     diffSchemaName: null,
     diffSchemaOptions: [],
-    explain: IDLE_LOAD,
+    explain: IDLE_EXPLAIN,
     renameSuggestions: IDLE_LOAD,
     renameApply: { kind: "idle" },
     splitGroups: initialSplitGroups(),
@@ -258,7 +285,28 @@ function emptySnapshot(): ConflictPanelSnapshot {
     splitSubmit: { kind: "idle" },
     resolveStrategy: null,
     resolveComment: "",
+    resolveTargetMigrationId: "",
     resolveSubmit: { kind: "idle" },
+    explainUseThinkingModel: false,
+  };
+}
+
+/**
+ * Adapt a `MigrationsApi` instance to the injected-fetcher shape the state
+ * module consumes. Matches the pattern used by `createDetailFetchersFromApi`
+ * and `createTimelineFetchersFromApi` so callers can wire the panel with one
+ * line. `explainConflicts` propagates `use_thinking_model` from the body arg.
+ */
+export function createConflictPanelFetchersFromApi(api: MigrationsApi): ConflictPanelFetchers {
+  return {
+    conflictDiff: (connectionId, migrationId, schemaName) =>
+      api.conflictDiff(connectionId, migrationId, schemaName ? { schema_name: schemaName } : {}),
+    explainConflicts: (connectionId, migrationId, body) =>
+      api.explainConflicts(connectionId, migrationId, body),
+    suggestRenameResolution: (connectionId, migrationId) =>
+      api.suggestRenameResolution(connectionId, migrationId),
+    resolve: (connectionId, migrationId, body) => api.resolve(connectionId, migrationId, body),
+    split: (connectionId, migrationId, body) => api.split(connectionId, migrationId, body),
   };
 }
 
@@ -317,7 +365,8 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
     migrationId: string,
     idAtStart: number,
     run: (signal: AbortSignal) => Promise<ApiResult<T>>,
-    snapshotKey: "diff" | "explain" | "renameSuggestions"
+    snapshotKey: "diff" | "explain" | "renameSuggestions",
+    buildError?: (failure: ApiFailure) => Record<string, unknown>
   ): Promise<void> {
     slotGeneration[key]++;
     const slotGenAtStart = slotGeneration[key];
@@ -334,19 +383,28 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
         snapshot = { ...snapshot, [snapshotKey]: { status: "loaded", data: result.data } };
       } else {
         const message = extractErrorMessage(result);
-        snapshot = { ...snapshot, [snapshotKey]: { status: "error", message } };
+        const extra = buildError ? buildError(result) : {};
+        snapshot = { ...snapshot, [snapshotKey]: { status: "error", message, ...extra } };
       }
     } catch (err) {
       if (controller.signal.aborted || disposed) return;
       if (idAtStart !== idGeneration || slotGenAtStart !== slotGeneration[key]) return;
+      const extra = key === "explain" ? { kind: "generic" as ExplainFailureKind } : {};
       snapshot = {
         ...snapshot,
-        [snapshotKey]: { status: "error", message: extractThrowMessage(err) },
+        [snapshotKey]: { status: "error", message: extractThrowMessage(err), ...extra },
       };
       options.onError?.(err);
     } finally {
       if (slotController[key] === controller) slotController[key] = null;
     }
+  }
+
+  function classifyExplainFailure(failure: ApiFailure): { kind: ExplainFailureKind } {
+    const status = failure.meta.status;
+    if (status === 429) return { kind: "quota_exhausted" };
+    if (status === 503) return { kind: "ai_unavailable" };
+    return { kind: "generic" };
   }
 
   function loadDiff(): void {
@@ -372,12 +430,17 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
     const migrationId = snapshot.migrationId;
     if (!migrationId) return;
     const idAtStart = idGeneration;
+    const body: MigrationExplainConflictsRequest = snapshot.explainUseThinkingModel
+      ? { use_thinking_model: true }
+      : {};
     void runSlotLoad(
       "explain",
       migrationId,
       idAtStart,
-      (signal) => options.fetchers.explainConflicts(options.connectionId, migrationId, signal),
-      "explain"
+      (signal) =>
+        options.fetchers.explainConflicts(options.connectionId, migrationId, body, signal),
+      "explain",
+      classifyExplainFailure
     );
   }
 
@@ -614,10 +677,34 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
     snapshot = { ...snapshot, resolveComment: comment };
   }
 
+  function setResolveTargetMigrationId(id: string): void {
+    if (disposed) return;
+    snapshot = { ...snapshot, resolveTargetMigrationId: id };
+  }
+
+  function setExplainUseThinkingModel(enabled: boolean): void {
+    if (disposed) return;
+    snapshot = { ...snapshot, explainUseThinkingModel: enabled };
+  }
+
+  /**
+   * Doc: `target_migration_id` is required when the resolve strategy is
+   * `rebase` or `squash`. Kept as a pure predicate so the UI can pre-emptively
+   * disable submit before a round-trip.
+   */
+  function strategyNeedsTarget(strategy: MigrationConflictStrategy | null): boolean {
+    return strategy === "rebase" || strategy === "squash";
+  }
+
   async function submitResolve(): Promise<void> {
     const migrationId = snapshot.migrationId;
     const strategy = snapshot.resolveStrategy;
     if (disposed || resolveInFlight || !migrationId || !strategy) return;
+    // Client-side gate mirroring the doc's "required for rebase and squash"
+    // rule — the backend would 400, but preempting keeps the audit trail clean
+    // and lets the disabled-submit tooltip explain the missing field.
+    const target = snapshot.resolveTargetMigrationId.trim();
+    if (strategyNeedsTarget(strategy) && !target) return;
 
     resolveInFlight = true;
     resolveController?.abort();
@@ -628,6 +715,7 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
 
     const body: ResolveMigrationRequest = { strategy };
     if (snapshot.resolveComment.trim()) body.comment = snapshot.resolveComment.trim();
+    if (strategyNeedsTarget(strategy)) body.target_migration_id = target;
 
     try {
       const result = await options.fetchers.resolve(
@@ -684,6 +772,8 @@ export function createConflictPanelState(options: ConflictPanelOptions): Conflic
     submitSplit,
     setResolveStrategy,
     setResolveComment,
+    setResolveTargetMigrationId,
+    setExplainUseThinkingModel,
     submitResolve,
     get canSubmitSplit() {
       if (splitInFlight || !snapshot.migrationId) return false;

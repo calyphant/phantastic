@@ -14,6 +14,7 @@
     type TimelineUserRole,
   } from "$lib/stores/migrations/timeline-state.svelte";
   import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
+  import { createConflictPanelFetchersFromApi } from "$lib/stores/migrations/conflict-panel-state.svelte";
   import {
     createMigrationExportAction,
     createExportFetcherFromApi,
@@ -93,6 +94,33 @@
   });
 
   const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
+  const conflictPanelFetchers = createConflictPanelFetchersFromApi(api.engine.migrations);
+
+  // `/conflicts` returns the union of resolution strategies the backend will
+  // accept for this connection. Feed it into the detail panel's mounted
+  // conflict UI so the resolve tab shows only the strategies that will land.
+  const conflictResolutionOptions = $derived(
+    timelineState.snapshot.conflicts.status === "loaded"
+      ? timelineState.snapshot.conflicts.data.resolution_options
+      : undefined
+  );
+
+  function handleConflictResolved() {
+    // Doc: "Refetch migration list and conflict report after resolution."
+    timelineState.refresh();
+    schemaEpoch.bump(connId);
+  }
+  function handleConflictSplit() {
+    // Doc: "On success, remove the original migration from the list and add
+    // the new migrations." A full refresh reconciles both sides.
+    timelineState.refresh();
+    schemaEpoch.bump(connId);
+  }
+  function handleConflictRenameApplied(updated: MigrationResponse) {
+    timelineState.replaceMigration(updated);
+    timelineState.refresh();
+    schemaEpoch.bump(connId);
+  }
 
   // Row-level "Export as Alembic" reuses the shared action so the timeline row
   // and the detail panel share one download side-effect and one classifier.
@@ -287,6 +315,41 @@
         Another migration is applying on this connection. Apply and rollback are paused until it
         settles.
       </div>
+    {/if}
+
+    {#if timelineState.snapshot.conflicts.status === "loaded"}
+      {@const cs = timelineState.snapshot.conflicts.data}
+      {#if cs.conflicted_count > 0 || cs.has_divergent_heads}
+        <!-- Doc: GET /conflicts populates a "conflict overview panel"; the
+             conflicted_count drives the badge and resolution_options feeds
+             the strategy dropdown further down (via the mounted conflict
+             panel). Rendered inline on the timeline so users see the state
+             of the connection before opening any single row. -->
+        <div
+          class="mig-page__banner mig-page__banner--conflict"
+          role="alert"
+          data-testid="conflicts-overview"
+        >
+          <span class="mig-page__banner-badge">{cs.conflicted_count}</span>
+          <div class="mig-page__banner-body">
+            <p class="mig-page__banner-title">
+              {cs.summary || `${cs.conflicted_count} of ${cs.pending_count} pending have conflicts.`}
+            </p>
+            {#if cs.has_divergent_heads}
+              <p class="mig-page__banner-sub">
+                Divergent heads detected{cs.divergent_head_versions.length > 0
+                  ? `: ${cs.divergent_head_versions.join(", ")}`
+                  : ""}.
+              </p>
+            {/if}
+            {#if cs.resolution_options.length > 0}
+              <p class="mig-page__banner-sub">
+                Available strategies: {cs.resolution_options.join(", ")}.
+              </p>
+            {/if}
+          </div>
+        </div>
+      {/if}
     {/if}
 
     {#if timelineState.snapshot.migrations.status === "error" && timelineState.snapshot.migrations.failureType === "insufficient_role"}
@@ -485,6 +548,11 @@
         connectionId={connId}
         migrationId={timelineState.snapshot.selectedMigrationId}
         fetchers={detailFetchers}
+        {conflictPanelFetchers}
+        {conflictResolutionOptions}
+        onConflictResolved={handleConflictResolved}
+        onConflictSplit={handleConflictSplit}
+        onConflictRenameApplied={handleConflictRenameApplied}
       />
     </aside>
   {/if}
@@ -552,6 +620,48 @@
     background: color-mix(in oklab, var(--error) 8%, var(--surface));
     border-color: var(--error);
     color: var(--error);
+  }
+
+  .mig-page__banner--conflict {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    background: color-mix(in oklab, var(--warning) 6%, var(--surface));
+    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+    color: var(--text-primary);
+  }
+
+  .mig-page__banner-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    background: var(--warning);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.8125rem;
+    flex-shrink: 0;
+  }
+
+  .mig-page__banner-body {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .mig-page__banner-title {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .mig-page__banner-sub {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
   }
 
   .mig-page__timeline {

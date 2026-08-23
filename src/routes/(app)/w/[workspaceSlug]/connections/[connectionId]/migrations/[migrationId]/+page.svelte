@@ -4,11 +4,14 @@
   import { createCalyphantApi } from "$lib/api";
   import type { ConnectionResponse } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { goto, invalidateAll } from "$app/navigation";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
   import {
     createDetailFetchersFromApi,
     type MigrationDetailSnapshot,
   } from "$lib/stores/migrations/detail-state.svelte";
+  import { createConflictPanelFetchersFromApi } from "$lib/stores/migrations/conflict-panel-state.svelte";
+  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -21,6 +24,30 @@
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
   const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
+  const conflictPanelFetchers = createConflictPanelFetchersFromApi(api.engine.migrations);
+
+  // Doc: resolve / rename → "clear conflict indicators, enable Apply. Refetch
+  // migration list and conflict report after resolution." On this standalone
+  // route the migration list lives on the timeline page — we bump the schema
+  // epoch and invalidate SvelteKit load functions so the timeline is fresh
+  // when the user navigates back.
+  function refreshAfterConflictMutation() {
+    schemaEpoch.bump(connId);
+    void invalidateAll();
+  }
+  function handleConflictResolved() {
+    refreshAfterConflictMutation();
+  }
+  function handleConflictRenameApplied() {
+    refreshAfterConflictMutation();
+  }
+  function handleConflictSplit() {
+    // Doc: "On success, remove the original migration from the list and add
+    // the new migrations." The original migration id is now superseded — this
+    // detail page becomes stale, so redirect to the timeline.
+    refreshAfterConflictMutation();
+    void goto(timelineHref);
+  }
 
   // Route-level not-found: the detail panel already tracks the not_found
   // state; this page mirrors it into a full-page treatment (per § 4.1.2
@@ -73,7 +100,11 @@
       connectionId={connId}
       {migrationId}
       fetchers={detailFetchers}
+      {conflictPanelFetchers}
       {onSnapshot}
+      onConflictResolved={handleConflictResolved}
+      onConflictSplit={handleConflictSplit}
+      onConflictRenameApplied={handleConflictRenameApplied}
     />
     {#if isLoading}
       <p class="mig-detail-page__hint" aria-live="polite">Loading migration…</p>
