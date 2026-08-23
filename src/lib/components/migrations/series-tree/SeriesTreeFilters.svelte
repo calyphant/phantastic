@@ -233,4 +233,10 @@
     clip: rect(0, 0, 0, 0);
     border: 0;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ser-tree-filters__chip {
+      transition: none !important;
+    }
+  }
 </style>

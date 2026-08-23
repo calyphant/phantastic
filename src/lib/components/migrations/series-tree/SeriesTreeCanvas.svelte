@@ -39,6 +39,13 @@
      */
     onOpenActions?: () => void;
     /**
+     * When the tree fetch failed, message + retry live here. The canvas
+     * shows an inline overlay so the empty surface doesn't look "loaded".
+     * Null when the tree loaded (or is still loading — the page handles
+     * the loading skeleton before mounting the canvas).
+     */
+    error?: { message: string; onRetry: () => void } | null;
+    /**
      * Popover slot — receives the selected node's screen anchor and the
      * container size so the page can position a popover consistently with
      * pan/zoom. Only rendered when a real node is selected.
@@ -55,6 +62,7 @@
     canvasState,
     onSelect,
     onOpenActions,
+    error = null,
     popover,
   }: Props = $props();
 
@@ -67,9 +75,32 @@
   // Feed layout bounds into the canvas state so fitToView + viewport clamping
   // have something to constrain against. Untracked write inside $effect
   // prevents feedback (the state doesn't drive layout, only reads from it).
+  //
+  // Also flags `reflowing` for 200ms when bounds shift on a live event
+  // (add / archive / merge) so the viewport transform animates instead of
+  // teleporting. Skipped on the initial arrival (previousBoundsKey === null)
+  // and while the user is holding a pan drag — a mid-drag transition would
+  // fight the cursor.
+  let reflowing = $state(false);
+  let previousBoundsKey: string | null = null;
+  let reflowTimer: ReturnType<typeof setTimeout> | null = null;
+
   $effect(() => {
     const bounds = layout.nodes.length === 0 ? null : layout.bounds;
-    untrack(() => canvasState.setBounds(bounds));
+    const key = bounds ? `${bounds.minX}|${bounds.minY}|${bounds.maxX}|${bounds.maxY}` : null;
+    untrack(() => {
+      canvasState.setBounds(bounds);
+      const changed = previousBoundsKey !== null && previousBoundsKey !== key;
+      previousBoundsKey = key;
+      if (!changed) return;
+      if (panPointerId !== null) return;
+      reflowing = true;
+      if (reflowTimer) clearTimeout(reflowTimer);
+      reflowTimer = setTimeout(() => {
+        reflowTimer = null;
+        reflowing = false;
+      }, 220);
+    });
   });
 
   const filters = $derived(canvasState.snapshot.filters);
@@ -109,6 +140,10 @@
     return () => {
       resizeObserver?.disconnect();
       resizeObserver = null;
+      if (reflowTimer) {
+        clearTimeout(reflowTimer);
+        reflowTimer = null;
+      }
     };
   });
 
@@ -146,6 +181,15 @@
     panPointerId = e.pointerId;
     lastPan = { x: e.clientX, y: e.clientY };
     (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+    // A pan starting mid-reflow would fight the ease; kill the transition
+    // immediately so the grab feels tight.
+    if (reflowing) {
+      if (reflowTimer) {
+        clearTimeout(reflowTimer);
+        reflowTimer = null;
+      }
+      reflowing = false;
+    }
     // Prevent text-selection while dragging.
     e.preventDefault();
   }
@@ -541,7 +585,11 @@
       onpointercancel={handlePointerUp}
       onwheel={handleWheel}
     >
-      <g class="ser-tree__viewport-g" transform={viewportTransform}>
+      <g
+        class="ser-tree__viewport-g"
+        class:ser-tree__viewport-g--reflowing={reflowing}
+        transform={viewportTransform}
+      >
         <g class="ser-tree__edges" aria-hidden="true">
           {#each layout.edges as edge (`${edge.sourceId}->${edge.targetId}`)}
             <path
@@ -653,7 +701,13 @@
       {@render popover({ anchor: selectedAnchor, containerSize })}
     {/if}
 
-    {#if layout.nodes.length === 0}
+    {#if error}
+      <div class="ser-tree__empty ser-tree__empty--error" role="alert">
+        <h2>Couldn't load the series tree</h2>
+        <p class="ser-tree__empty-message">{error.message}</p>
+        <button type="button" class="ser-tree__empty-link" onclick={error.onRetry}>Retry</button>
+      </div>
+    {:else if layout.nodes.length === 0}
       <div class="ser-tree__empty">
         {#if items.length === 0}
           <h2>No series yet</h2>
@@ -793,6 +847,14 @@
 
   .ser-tree__viewport--panning .ser-tree__svg {
     cursor: grabbing;
+  }
+
+  /* Live-refresh: when bounds shift because of an inbound event (add /
+     archive / merge), let the viewport transform ease into the new shape
+     for one frame-burst instead of teleporting. Only active while the
+     `reflowing` flag is up — pan/zoom paths never see the transition. */
+  .ser-tree__viewport-g--reflowing {
+    transition: transform 200ms ease-in-out;
   }
 
   .ser-tree__edge {
@@ -961,6 +1023,20 @@
     backdrop-filter: blur(2px);
   }
 
+  .ser-tree__empty--error {
+    background: color-mix(in oklab, var(--error) 6%, var(--surface));
+    pointer-events: auto;
+  }
+
+  .ser-tree__empty--error h2 {
+    color: var(--error);
+  }
+
+  .ser-tree__empty-message {
+    max-width: 28rem;
+    color: var(--text-secondary);
+  }
+
   .ser-tree__empty h2 {
     margin: 0 0 0.25rem;
     font-size: 1rem;
@@ -976,5 +1052,16 @@
     font: inherit;
     padding: 0 0 0 0.25rem;
     pointer-events: auto;
+  }
+
+  /* Respect the OS-level motion preference: keep the paint identical but
+     land it instantly instead of easing. Applies to the reflow transition,
+     node hover fades, and node dim/select transitions. */
+  @media (prefers-reduced-motion: reduce) {
+    .ser-tree__viewport-g--reflowing,
+    .ser-tree__node,
+    .ser-tree__node-rect {
+      transition: none !important;
+    }
   }
 </style>

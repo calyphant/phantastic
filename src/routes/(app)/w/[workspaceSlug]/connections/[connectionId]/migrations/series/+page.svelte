@@ -113,6 +113,20 @@
 
   const canvasItems = $derived(treeData?.items ?? listData);
 
+  // Only surface the tree error inline when there's nothing to draw — with
+  // stale items still around, the header banner path is quieter and the
+  // canvas keeps showing what we have. When the tree failed AND the list
+  // failed too, the inline overlay is the right thing to see.
+  const treeError = $derived.by(() => {
+    const treeStatus = seriesState.snapshot.tree;
+    if (treeStatus.status !== "error") return null;
+    if (canvasItems.length > 0) return null;
+    return {
+      message: treeStatus.message,
+      onRetry: () => seriesState.refresh(),
+    };
+  });
+
   function isSelectableWrite(row: MigrationSeriesResponse): boolean {
     // Archived / merged / abandoned block downstream writes per § 4.1.4
     // "archived branches read-only".
@@ -391,10 +405,13 @@
   <div class="ser-page__body">
     <section class="ser-page__canvas" aria-label="Series tree">
       {#if seriesState.snapshot.loading}
-        <div class="ser-page__skeleton" aria-hidden="true">
-          {#each Array(4) as _, i (i)}
-            <div class="ser-page__skeleton-row"></div>
-          {/each}
+        <div class="ser-page__skeleton" role="status" aria-label="Loading series tree">
+          <div class="ser-page__skeleton-canvas" aria-hidden="true">
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--root"></div>
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--l1a"></div>
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--l1b"></div>
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--l2"></div>
+          </div>
         </div>
       {:else}
         <SeriesTreeCanvas
@@ -402,6 +419,7 @@
           {activeSeriesId}
           selectedSeriesId={seriesState.snapshot.selectedSeriesId}
           {canvasState}
+          error={treeError}
           onSelect={(id) => seriesState.selectSeries(id)}
           onOpenActions={() => {
             // `.` / Enter shortcut: if compare is closed, open it so the
@@ -741,19 +759,37 @@
     display: grid;
   }
 
+  /* Skeleton mirrors the canvas frame + dot grid so the swap to real
+     content doesn't shift the surface. Placeholder rects sit in canonical
+     "root + two branches + one grandchild" positions — the layout the tidy
+     tree usually resolves to — so the reveal feels continuous. */
   .ser-page__skeleton {
-    display: grid;
-    gap: 0.375rem;
-    padding: 0.5rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg, 12px);
-    min-height: 300px;
+    padding: 0.5rem;
+    min-height: 480px;
+    display: grid;
   }
 
-  .ser-page__skeleton-row {
-    height: 44px;
-    border-radius: 6px;
+  .ser-page__skeleton-canvas {
+    position: relative;
+    border-radius: 8px;
+    background: var(--bg);
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--text-muted) 12%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 24px 24px;
+    min-height: 400px;
+    overflow: hidden;
+  }
+
+  .ser-page__skeleton-node {
+    position: absolute;
+    width: 160px;
+    height: 64px;
+    border-radius: 10px;
     background: linear-gradient(
       90deg,
       var(--surface-subtle) 0%,
@@ -762,6 +798,26 @@
     );
     background-size: 200% 100%;
     animation: skeleton-shimmer 1.4s infinite;
+  }
+
+  .ser-page__skeleton-node--root {
+    top: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .ser-page__skeleton-node--l1a {
+    top: 160px;
+    left: calc(50% - 220px);
+    transform: translateX(-50%);
+  }
+  .ser-page__skeleton-node--l1b {
+    top: 160px;
+    left: calc(50% + 60px);
+  }
+  .ser-page__skeleton-node--l2 {
+    top: 280px;
+    left: calc(50% - 220px);
+    transform: translateX(-50%);
   }
 
   @keyframes skeleton-shimmer {
@@ -781,5 +837,11 @@
     display: grid;
     gap: 0.5rem;
     align-self: flex-start;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ser-page__skeleton-node {
+      animation: none;
+    }
   }
 </style>
