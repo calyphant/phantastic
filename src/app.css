@@ -56,6 +56,17 @@
   --dv-index: #a855f7;
   --dv-relation: #14b8a6;
 
+  /* ── Migration Series Status ── */
+  --series-active: #4f7cff;
+  --series-archived: #8a93a3;
+  --series-merged: #14b8a6;
+  --series-abandoned: #8a93a3;
+  /* Aliases so series-tree components can style retention-hold + failed_count
+     from a stable token surface without pulling the base state tokens
+     directly (plan § 4.3). */
+  --series-warning: var(--warning);
+  --series-error: var(--error);
+
   /* ── AI / Smart Feature Accent ── */
   --pulse: #a855f7;
   --pulse-subtle: #a855f71a;
@@ -75,14 +86,10 @@
 
   /* ── Elevation / Shadows ── */
   --shadow-xs: 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-sm:
-    0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-md:
-    0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
-  --shadow-lg:
-    0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
-  --shadow-xl:
-    0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
+  --shadow-sm: 0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
+  --shadow-md: 0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
+  --shadow-lg: 0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
+  --shadow-xl: 0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
 
   /* ── Typography ── */
   --font-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
@@ -225,6 +232,12 @@
   --dv-column: #38bdf8;
   --dv-index: #c084fc;
   --dv-relation: #2dd4bf;
+
+  /* ── Migration Series Status (dark) ── */
+  --series-active: #5b8cff;
+  --series-archived: #6b7280;
+  --series-merged: #2dd4bf;
+  --series-abandoned: #4b5563;
   --brand-border: #5b8cff4d;
   --error-border: #f8717140;
   --warning-border: #fbbf2440;
@@ -1583,7 +1596,6 @@ strong {
     @apply font-sans;
   }
 }
-
 
 /* ============================================================
    MARKETING LANDING SURFACE

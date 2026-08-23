@@ -1,18 +1,17 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
-  import type {
-    ConnectionResponse,
-    MigrationSeriesResponse,
-    MigrationSeriesStatus,
-  } from "$lib/api/types";
+  import type { ConnectionResponse, MigrationSeriesResponse } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
   import {
     createMigrationSeriesState,
     createSeriesFetchersFromApi,
   } from "$lib/stores/migrations/series-state.svelte";
+  import { createSeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
+  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
   import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
   import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
   import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
@@ -22,6 +21,14 @@
   import MigrationSeriesRebaseModal from "$lib/components/migrations/MigrationSeriesRebaseModal.svelte";
   import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
   import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
+  import SeriesTreeCanvas from "$lib/components/migrations/series-tree/SeriesTreeCanvas.svelte";
+  import SeriesNodePopover from "$lib/components/migrations/series-tree/SeriesNodePopover.svelte";
+  import {
+    hasSeriesActionRole,
+    type SeriesActionDescriptor,
+    type SeriesActionId,
+    type SeriesViewerRole,
+  } from "$lib/components/migrations/series-tree/series-actions";
   import type { MigrationSeriesCompareResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -43,17 +50,67 @@
     eventDispatcher: dispatcher,
   });
 
+  // Canvas-only view state (viewport, filters, hover) — kept out of
+  // seriesState because it's per-viewer ephemera the tree state doesn't
+  // need to know about. Persisted per-connection in sessionStorage so
+  // pan/zoom/filter survive route re-mounts within a tab.
+  const canvasState = createSeriesTreeCanvasState({ connectionId: initialConnId });
+
   onDestroy(() => {
+    canvasState.dispose();
     seriesState.dispose();
     dispatcher.dispose();
   });
 
-  // View mode toggle — the surface map calls for "branch tree + list toggle"
-  // (§ 4.1.4). Both views read from the same state module; only the projection
-  // differs, so a mode flip is instant.
-  type ViewMode = "tree" | "list";
-  let viewMode: ViewMode = $state("tree");
+  // ── ?series= deep link ────────────────────────────────────────────────
+  // URL is the source of truth: an inbound `?series=<id>` selects that
+  // series; when the user selects another node via the canvas we push the
+  // new value with replaceState (no history entry per pan through the tree).
+  $effect(() => {
+    const wanted = $page.url.searchParams.get("series");
+    untrack(() => {
+      const current = seriesState.snapshot.selectedSeriesId;
+      if (wanted && wanted !== current) {
+        seriesState.selectSeries(wanted);
+      } else if (!wanted && current) {
+        seriesState.selectSeries(null);
+      }
+    });
+  });
 
+  $effect(() => {
+    const selected = seriesState.snapshot.selectedSeriesId;
+    const currentParam = $page.url.searchParams.get("series");
+    if (selected === currentParam) return;
+    untrack(() => {
+      const url = new URL($page.url);
+      if (selected) url.searchParams.set("series", selected);
+      else url.searchParams.delete("series");
+      // `replaceState: true` so back-button walks pages, not selections;
+      // `noScroll` so opening the detail aside doesn't jump to the top.
+      void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+    });
+  });
+
+  // Schema-epoch invalidation of the canvas viewport (plan § 6.3). An
+  // apply/rollback bumps schemaEpoch for the connection; the tree shape
+  // has likely shifted, so the saved viewport isn't meaningful any more.
+  // Reset it and let the auto-fit path re-fit on the next stable bounds.
+  // The first reading of `dirtyFor` happens after mount, so we compare
+  // against the initial value to skip the mount fire.
+  const initialSchemaEpoch = schemaEpoch.dirtyFor(initialConnId);
+  let seenSchemaEpoch = initialSchemaEpoch;
+  $effect(() => {
+    const current = schemaEpoch.dirtyFor(connId);
+    if (current === seenSchemaEpoch) return;
+    seenSchemaEpoch = current;
+    untrack(() => canvasState.resetViewportForSchemaChange());
+  });
+
+  // Tree endpoint is the source of truth for what the canvas draws; the list
+  // endpoint stays subscribed so the compare-targets selector, active-id
+  // fallback, and modal-success splices all keep working while the tree is
+  // reloading. Both live in seriesState — no separate fetch here.
   const listData = $derived(
     seriesState.snapshot.list.status === "loaded" ? seriesState.snapshot.list.data : []
   );
@@ -63,7 +120,7 @@
 
   // Prefer the tree endpoint's authoritative active id; fall back to the list
   // rows' `is_active` flag when the tree is still loading, so the "Active"
-  // pill doesn't flicker off during a background refresh.
+  // pill on the detail aside doesn't flicker off during a background refresh.
   const activeSeriesId = $derived(
     treeData?.active_series_id ?? listData.find((s) => s.is_active)?.id ?? null
   );
@@ -72,94 +129,21 @@
     seriesState.snapshot.selected.status === "loaded" ? seriesState.snapshot.selected.data : null
   );
 
-  // Sort: active first, then other active-status series alphabetically, then
-  // archived/merged/abandoned at the bottom — matches the selector ordering
-  // so the two surfaces read the same way.
-  function sortedForList(rows: MigrationSeriesResponse[]): MigrationSeriesResponse[] {
-    const copy = [...rows];
-    copy.sort((a, b) => {
-      const aActive = a.id === activeSeriesId ? 0 : 1;
-      const bActive = b.id === activeSeriesId ? 0 : 1;
-      if (aActive !== bActive) return aActive - bActive;
-      const aRank = statusRank(a.status);
-      const bRank = statusRank(b.status);
-      if (aRank !== bRank) return aRank - bRank;
-      return a.name.localeCompare(b.name);
-    });
-    return copy;
-  }
+  const canvasItems = $derived(treeData?.items ?? listData);
 
-  function statusRank(status: MigrationSeriesStatus): number {
-    if (status === "active") return 0;
-    if (status === "merged") return 1;
-    if (status === "archived") return 2;
-    return 3;
-  }
-
-  const sortedList = $derived(sortedForList(listData));
-
-  // Tree grouping: parent series (base_migration_id null) render at the top;
-  // children nest under the parent whose head_migration matches their base.
-  // The backend doesn't expose an explicit parent-series id today, so we
-  // derive it from the base_migration linkage — every migration knows its
-  // series, so a child's base_migration_id maps back to a series id.
-  interface TreeNode {
-    series: MigrationSeriesResponse;
-    children: TreeNode[];
-  }
-
-  function buildTree(rows: MigrationSeriesResponse[]): TreeNode[] {
-    // Local lookup for pure tree assembly — no reactive consumers.
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const bySeries = new Map<string, MigrationSeriesResponse>();
-    for (const row of rows) bySeries.set(row.id, row);
-
-    // migration_id → owning series_id. Head + tail cover the common cases;
-    // anything else falls into the "roots" bucket which is the desired
-    // conservative behavior (show under root rather than hide it).
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const migrationOwner = new Map<string, string>();
-    for (const row of rows) {
-      if (row.head_migration) migrationOwner.set(row.head_migration.id, row.id);
-      if (row.tail_migration) migrationOwner.set(row.tail_migration.id, row.id);
-    }
-
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const nodes = new Map<string, TreeNode>();
-    for (const row of rows) nodes.set(row.id, { series: row, children: [] });
-
-    const roots: TreeNode[] = [];
-    for (const row of rows) {
-      const parentSeriesId = row.base_migration_id
-        ? (migrationOwner.get(row.base_migration_id) ?? null)
-        : null;
-      const node = nodes.get(row.id);
-      if (!node) continue;
-      if (parentSeriesId && parentSeriesId !== row.id) {
-        nodes.get(parentSeriesId)?.children.push(node);
-      } else {
-        roots.push(node);
-      }
-    }
-
-    const sortNode = (n: TreeNode) => {
-      n.children = sortedForList(n.children.map((c) => c.series))
-        .map((s) => nodes.get(s.id))
-        .filter((x): x is TreeNode => Boolean(x));
-      for (const c of n.children) sortNode(c);
+  // Only surface the tree error inline when there's nothing to draw — with
+  // stale items still around, the header banner path is quieter and the
+  // canvas keeps showing what we have. When the tree failed AND the list
+  // failed too, the inline overlay is the right thing to see.
+  const treeError = $derived.by(() => {
+    const treeStatus = seriesState.snapshot.tree;
+    if (treeStatus.status !== "error") return null;
+    if (canvasItems.length > 0) return null;
+    return {
+      message: treeStatus.message,
+      onRetry: () => seriesState.refresh(),
     };
-    const rootsSorted = sortedForList(roots.map((r) => r.series))
-      .map((s) => nodes.get(s.id))
-      .filter((x): x is TreeNode => Boolean(x));
-    for (const r of rootsSorted) sortNode(r);
-    return rootsSorted;
-  }
-
-  const treeRoots = $derived(buildTree(listData));
-
-  function statusLabel(status: MigrationSeriesStatus): string {
-    return status.charAt(0).toUpperCase() + status.slice(1);
-  }
+  });
 
   function isSelectableWrite(row: MigrationSeriesResponse): boolean {
     // Archived / merged / abandoned block downstream writes per § 4.1.4
@@ -169,6 +153,13 @@
 
   const isReadOnlyConnection = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const lock = $derived(seriesState.snapshot.operationLock);
+
+  // Mirrors the timeline row's hardcoded "admin" default with the same
+  // comment (see timeline +page.svelte:49) — the connection layout doesn't
+  // yet expose a per-connection viewer role for this workspace (queued for
+  // the layout & navigation task, todo #44). Modals + server enforcement
+  // still re-check, so this only decides visibility in the popover.
+  const viewerRole: SeriesViewerRole = "admin";
 
   // Modal state — each modal target holds the series it operates on (or true
   // for create). Kept off the state module because it belongs to the page's
@@ -229,7 +220,7 @@
     source_series: MigrationSeriesResponse;
     target_series: MigrationSeriesResponse;
   }): void {
-    // Both sides moved; splice the authoritative rows in so the tree/list
+    // Both sides moved; splice the authoritative rows in so the tree
     // reprojects without waiting for the event fan-out.
     seriesState.replaceSeries(data.source_series);
     seriesState.replaceSeries(data.target_series);
@@ -241,9 +232,142 @@
   const compareEntry = $derived(seriesState.currentCompare());
   const compareTargets = $derived(
     // Compare source is the selected series; targets are every other series
-    // the user could reasonably compare against — active branches first.
+    // the user could reasonably compare against.
     listData.filter((s) => s.id !== seriesState.snapshot.selectedSeriesId)
   );
+
+  // ── Node popover action descriptors + dispatcher ─────────────────────
+  // Gating lives here (not in the popover) so the same rules the timeline
+  // row menu uses can be reused for the popover, and so the popover stays
+  // a pure paint component. `visible: false` hides an action outright;
+  // `disabled + reason` keeps it in the row with a tooltip.
+
+  function buildPopoverActions(series: MigrationSeriesResponse): SeriesActionDescriptor[] {
+    const readOnly = !isSelectableWrite(series);
+    const genericGate = isReadOnlyConnection
+      ? "Read-only connection."
+      : lock.locked
+        ? "A series operation is in progress."
+        : null;
+    const seriesReadOnly = readOnly ? `Series is ${series.status}.` : null;
+    const raw: SeriesActionDescriptor[] = [
+      {
+        id: "compare",
+        label: comparePanelOpen ? "Hide compare" : "Compare",
+        visible: true,
+        disabled: false,
+        disabledReason: null,
+        primary: !comparePanelOpen,
+      },
+      {
+        id: "activate",
+        label: "Activate",
+        visible: !series.is_active,
+        disabled: Boolean(genericGate || seriesReadOnly),
+        disabledReason: genericGate ?? seriesReadOnly,
+      },
+      {
+        id: "edit",
+        label: "Edit",
+        visible: true,
+        disabled: Boolean(genericGate),
+        disabledReason: genericGate,
+      },
+      {
+        id: "archive",
+        label: "Archive",
+        visible: series.status !== "archived" && !series.is_active,
+        disabled: Boolean(genericGate || seriesReadOnly),
+        disabledReason: genericGate ?? seriesReadOnly,
+      },
+      {
+        id: "restore",
+        label: "Restore",
+        visible: series.status === "archived",
+        disabled: Boolean(genericGate),
+        disabledReason: genericGate,
+      },
+      {
+        id: "rebase",
+        label: "Rebase…",
+        // Rebase/merge are entered through the compare panel per surface map
+        // § 4.2.5; opening compare surfaces them naturally, so hiding them
+        // here keeps the popover from duplicating the compare panel's own
+        // "Rebase" / "Merge" buttons.
+        visible: false,
+        disabled: true,
+        disabledReason: "Open Compare, pick a target, then use its Rebase button.",
+      },
+      {
+        id: "merge",
+        label: "Merge…",
+        visible: false,
+        disabled: true,
+        disabledReason: "Open Compare, pick a target, then use its Merge button.",
+      },
+      {
+        id: "open_timeline",
+        label: "Open timeline",
+        visible: true,
+        disabled: false,
+        disabledReason: null,
+      },
+      {
+        id: "copy_id",
+        label: "Copy series id",
+        visible: true,
+        disabled: false,
+        disabledReason: null,
+      },
+    ];
+    // Role gate (plan § 6.4): hide actions the viewer's role can't invoke —
+    // mirrors the timeline-row rule that "insufficient role hides actions
+    // the role cannot invoke". Only surface visibility is affected here;
+    // the modals + server re-check role on submit.
+    return raw.map((a) => (hasSeriesActionRole(a.id, viewerRole) ? a : { ...a, visible: false }));
+  }
+
+  const popoverActions = $derived(selectedDetail ? buildPopoverActions(selectedDetail) : []);
+
+  function dispatchAction(id: SeriesActionId): void {
+    if (!selectedDetail) return;
+    switch (id) {
+      case "edit":
+        editModalTarget = selectedDetail;
+        return;
+      case "activate":
+        activateModalTarget = selectedDetail;
+        return;
+      case "archive":
+        archiveModalTarget = selectedDetail;
+        return;
+      case "restore":
+        restoreModalTarget = selectedDetail;
+        return;
+      case "compare":
+        comparePanelOpen = !comparePanelOpen;
+        return;
+      case "open_timeline":
+        // Navigate to the timeline pre-filtered to this series. The timeline
+        // page's client-side series filter reads `?series=<id>` today, so
+        // the same param name deep-links across surfaces.
+        void goto(`${timelineHref}?series=${selectedDetail.id}`);
+        return;
+      case "copy_id":
+        void navigator.clipboard.writeText(selectedDetail.id).catch(() => {
+          // Clipboard failures are silent — nothing the user can act on
+          // that a browser-level permission prompt wouldn't already surface.
+        });
+        return;
+      case "rebase":
+      case "merge":
+        // Currently hidden in popoverActions; kept in the switch so future
+        // popover-driven entry (once the compare-panel flow is optional)
+        // has a wire path.
+        comparePanelOpen = true;
+        return;
+    }
+  }
 </script>
 
 <svelte:head>
@@ -264,28 +388,6 @@
         {#if seriesState.snapshot.refreshing}
           <span class="ser-page__refreshing" aria-live="polite">Refreshing…</span>
         {/if}
-        <div class="ser-page__view-toggle" role="tablist" aria-label="View mode">
-          <button
-            type="button"
-            role="tab"
-            class="ser-page__view-btn"
-            class:ser-page__view-btn--active={viewMode === "tree"}
-            aria-selected={viewMode === "tree"}
-            onclick={() => (viewMode = "tree")}
-          >
-            Tree
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="ser-page__view-btn"
-            class:ser-page__view-btn--active={viewMode === "list"}
-            aria-selected={viewMode === "list"}
-            onclick={() => (viewMode = "list")}
-          >
-            List
-          </button>
-        </div>
         <button
           type="button"
           class="btn btn-primary"
@@ -331,198 +433,115 @@
   </header>
 
   <div class="ser-page__body">
-    <section class="ser-page__list" aria-label="Series {viewMode}">
+    <section class="ser-page__canvas" aria-label="Series tree">
       {#if seriesState.snapshot.loading}
-        <div class="ser-page__skeleton" aria-hidden="true">
-          {#each Array(4) as _, i (i)}
-            <div class="ser-page__skeleton-row"></div>
-          {/each}
+        <div class="ser-page__skeleton" role="status" aria-label="Loading series tree">
+          <div class="ser-page__skeleton-canvas" aria-hidden="true">
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--root"></div>
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--l1a"></div>
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--l1b"></div>
+            <div class="ser-page__skeleton-node ser-page__skeleton-node--l2"></div>
+          </div>
         </div>
-      {:else if listData.length === 0}
-        <div class="ser-page__empty">
-          <h2>No series yet</h2>
-          <p>Every connection starts with an implicit main branch. Create a series to fan out.</p>
-        </div>
-      {:else if viewMode === "list"}
-        <ul class="ser-page__rows">
-          {#each sortedList as row (row.id)}
-            {@const isSelected = seriesState.snapshot.selectedSeriesId === row.id}
-            {@const isActive = row.id === activeSeriesId}
-            {@const readOnly = !isSelectableWrite(row)}
-            <li
-              class="ser-page__row"
-              class:ser-page__row--selected={isSelected}
-              class:ser-page__row--readonly={readOnly}
-            >
-              <button
-                type="button"
-                class="ser-page__row-open"
-                onclick={() => seriesState.selectSeries(row.id)}
-              >
-                <span class="ser-page__row-name">{row.name}</span>
-                {#if isActive}
-                  <span class="ser-page__pill ser-page__pill--active">Active</span>
-                {/if}
-                <span class="ser-page__pill" data-status={row.status}>
-                  {statusLabel(row.status)}
-                </span>
-                {#if row.retention_hold}
-                  <span class="ser-page__pill ser-page__pill--hold">Retention hold</span>
-                {/if}
-                <span class="ser-page__row-counts">
-                  <span title="Pending migrations">{row.pending_count} pending</span>
-                  <span class="ser-page__row-count-sep">·</span>
-                  <span title="Applied migrations">{row.applied_count} applied</span>
-                  {#if row.failed_count > 0}
-                    <span class="ser-page__row-count-sep">·</span>
-                    <span class="ser-page__row-count-failed" title="Failed migrations">
-                      {row.failed_count} failed
-                    </span>
-                  {/if}
-                </span>
-              </button>
-              {#if row.description}
-                <p class="ser-page__row-desc">{row.description}</p>
-              {/if}
-            </li>
-          {/each}
-        </ul>
       {:else}
-        <ul class="ser-page__tree">
-          {#each treeRoots as node (node.series.id)}
-            {@render TreeBranch(node, 0)}
-          {/each}
-        </ul>
+        <SeriesTreeCanvas
+          items={canvasItems}
+          {activeSeriesId}
+          selectedSeriesId={seriesState.snapshot.selectedSeriesId}
+          {canvasState}
+          error={treeError}
+          onCreateSeries={isReadOnlyConnection || lock.locked
+            ? null
+            : () => (createModalOpen = true)}
+          onSelect={(id) => seriesState.selectSeries(id)}
+          onNavigateToTimeline={(id) => void goto(`${timelineHref}?series=${id}`)}
+          onOpenActions={() => {
+            // `.` / Enter shortcut: if compare is closed, open it so the
+            // popover's primary action pulses to the affordance the user
+            // is likeliest to want next. Otherwise no-op — the popover is
+            // already showing every action.
+            if (selectedDetail && !comparePanelOpen) comparePanelOpen = true;
+          }}
+        >
+          {#snippet popover({ anchor, containerSize })}
+            {#if selectedDetail}
+              <SeriesNodePopover
+                {anchor}
+                {containerSize}
+                series={selectedDetail}
+                isActive={selectedDetail.id === activeSeriesId}
+                actions={popoverActions}
+                onAction={dispatchAction}
+                onClose={() => seriesState.selectSeries(null)}
+              />
+            {:else if seriesState.snapshot.selected.status === "loading"}
+              <SeriesNodePopover
+                {anchor}
+                {containerSize}
+                series={{
+                  ...(canvasItems.find(
+                    (s) => s.id === seriesState.snapshot.selectedSeriesId
+                  ) as MigrationSeriesResponse),
+                }}
+                isActive={seriesState.snapshot.selectedSeriesId === activeSeriesId}
+                loading
+                actions={[]}
+                onAction={() => {}}
+                onClose={() => seriesState.selectSeries(null)}
+              />
+            {:else if seriesState.snapshot.selected.status === "error"}
+              {@const stub = canvasItems.find(
+                (s) => s.id === seriesState.snapshot.selectedSeriesId
+              )}
+              {#if stub}
+                <SeriesNodePopover
+                  {anchor}
+                  {containerSize}
+                  series={stub}
+                  isActive={stub.id === activeSeriesId}
+                  errorMessage={seriesState.snapshot.selected.message}
+                  actions={[]}
+                  onAction={() => {}}
+                  onClose={() => seriesState.selectSeries(null)}
+                />
+              {/if}
+            {/if}
+          {/snippet}
+        </SeriesTreeCanvas>
       {/if}
     </section>
 
-    {#if seriesState.snapshot.selectedSeriesId}
-      <aside class="ser-page__detail" aria-label="Series detail">
-        <button
-          type="button"
-          class="ser-page__detail-close"
-          onclick={() => seriesState.selectSeries(null)}
-          aria-label="Close series detail"
-        >
-          Close
-        </button>
-        {#if seriesState.snapshot.selected.status === "loading"}
-          <p class="ser-page__detail-status">Loading series…</p>
-        {:else if seriesState.snapshot.selected.status === "error"}
-          <p class="ser-page__detail-status ser-page__detail-status--error">
-            {seriesState.snapshot.selected.message}
-          </p>
-        {:else if selectedDetail}
-          {@const readOnly = !isSelectableWrite(selectedDetail)}
-          <div class="ser-page__detail-body">
-            <div class="ser-page__detail-head">
-              <h2>{selectedDetail.name}</h2>
-              <span class="ser-page__pill" data-status={selectedDetail.status}>
-                {statusLabel(selectedDetail.status)}
-              </span>
-              {#if selectedDetail.id === activeSeriesId}
-                <span class="ser-page__pill ser-page__pill--active">Active</span>
-              {/if}
-            </div>
-            {#if selectedDetail.description}
-              <p class="ser-page__detail-desc">{selectedDetail.description}</p>
-            {/if}
-            <dl class="ser-page__detail-stats">
-              <div>
-                <dt>Pending</dt>
-                <dd>{selectedDetail.pending_count}</dd>
-              </div>
-              <div>
-                <dt>Applied</dt>
-                <dd>{selectedDetail.applied_count}</dd>
-              </div>
-              <div>
-                <dt>Failed</dt>
-                <dd>{selectedDetail.failed_count}</dd>
-              </div>
-              <div>
-                <dt>Migrations</dt>
-                <dd>{selectedDetail.migrations.length}</dd>
-              </div>
-            </dl>
-            <div class="ser-page__detail-actions" role="group" aria-label="Series actions">
-              <button
-                type="button"
-                class="ser-page__action"
-                disabled={isReadOnlyConnection || lock.locked}
-                onclick={() => (editModalTarget = selectedDetail)}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                class="ser-page__action"
-                disabled={readOnly ||
-                  isReadOnlyConnection ||
-                  lock.locked ||
-                  selectedDetail.is_active}
-                title={selectedDetail.is_active ? "Series is already active." : undefined}
-                onclick={() => (activateModalTarget = selectedDetail)}
-              >
-                Activate
-              </button>
-              <button
-                type="button"
-                class="ser-page__action"
-                onclick={() => (comparePanelOpen = !comparePanelOpen)}
-              >
-                {comparePanelOpen ? "Hide compare" : "Compare"}
-              </button>
-              {#if selectedDetail.status === "archived"}
-                <button
-                  type="button"
-                  class="ser-page__action"
-                  disabled={isReadOnlyConnection || lock.locked}
-                  onclick={() => (restoreModalTarget = selectedDetail)}
-                >
-                  Restore
-                </button>
-              {:else if !selectedDetail.is_active}
-                <button
-                  type="button"
-                  class="ser-page__action"
-                  disabled={readOnly || isReadOnlyConnection || lock.locked}
-                  onclick={() => (archiveModalTarget = selectedDetail)}
-                >
-                  Archive
-                </button>
-              {/if}
-            </div>
-            {#if comparePanelOpen}
-              <MigrationSeriesComparePanel
-                sourceSeries={selectedDetail}
-                availableTargets={compareTargets}
-                entry={compareEntry}
-                targetSeriesId={seriesState.snapshot.compareTargetId}
-                operationLocked={lock.locked}
-                readOnly={readOnly || isReadOnlyConnection}
-                onSelectTarget={(id) => seriesState.setCompareTarget(id)}
-                onRefresh={() =>
-                  seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, {
-                    force: true,
-                  })}
-                onRebase={(target, compare) => (rebaseModalTarget = { target, compare })}
-                onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
-                onClose={() => (comparePanelOpen = false)}
-              />
-            {/if}
-
-            <MigrationSimulationPreviewPanel
-              connectionId={connId}
-              series={selectedDetail}
-              fetch={async (id, seriesId, body, signal) => {
-                const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
-                if (signal.aborted) throw new DOMException("aborted", "AbortError");
-                return result;
-              }}
-            />
-          </div>
+    {#if seriesState.snapshot.selectedSeriesId && selectedDetail && (comparePanelOpen || seriesState.snapshot.selected.status === "loaded")}
+      {@const readOnly = !isSelectableWrite(selectedDetail)}
+      <aside class="ser-page__detail" aria-label="Series panels">
+        {#if comparePanelOpen}
+          <MigrationSeriesComparePanel
+            sourceSeries={selectedDetail}
+            availableTargets={compareTargets}
+            entry={compareEntry}
+            targetSeriesId={seriesState.snapshot.compareTargetId}
+            operationLocked={lock.locked}
+            readOnly={readOnly || isReadOnlyConnection}
+            onSelectTarget={(id) => seriesState.setCompareTarget(id)}
+            onRefresh={() =>
+              seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, {
+                force: true,
+              })}
+            onRebase={(target, compare) => (rebaseModalTarget = { target, compare })}
+            onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
+            onClose={() => (comparePanelOpen = false)}
+          />
         {/if}
+
+        <MigrationSimulationPreviewPanel
+          connectionId={connId}
+          series={selectedDetail}
+          fetch={async (id, seriesId, body, signal) => {
+            const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
+            if (signal.aborted) throw new DOMException("aborted", "AbortError");
+            return result;
+          }}
+        />
       </aside>
     {/if}
   </div>
@@ -673,45 +692,6 @@
   {/key}
 {/if}
 
-{#snippet TreeBranch(node: TreeNode, depth: number)}
-  {@const isSelected = seriesState.snapshot.selectedSeriesId === node.series.id}
-  {@const isActive = node.series.id === activeSeriesId}
-  {@const readOnly = !isSelectableWrite(node.series)}
-  <li
-    class="ser-page__tree-node"
-    class:ser-page__tree-node--selected={isSelected}
-    class:ser-page__tree-node--readonly={readOnly}
-    style="--depth: {depth}"
-  >
-    <button
-      type="button"
-      class="ser-page__tree-btn"
-      onclick={() => seriesState.selectSeries(node.series.id)}
-    >
-      <span class="ser-page__tree-glyph" aria-hidden="true">{depth === 0 ? "◆" : "├─"}</span>
-      <span class="ser-page__row-name">{node.series.name}</span>
-      {#if isActive}
-        <span class="ser-page__pill ser-page__pill--active">Active</span>
-      {/if}
-      <span class="ser-page__pill" data-status={node.series.status}>
-        {statusLabel(node.series.status)}
-      </span>
-      <span class="ser-page__row-counts">
-        <span>{node.series.pending_count} pending</span>
-        <span class="ser-page__row-count-sep">·</span>
-        <span>{node.series.applied_count} applied</span>
-      </span>
-    </button>
-    {#if node.children.length > 0}
-      <ul class="ser-page__tree-children">
-        {#each node.children as child (child.series.id)}
-          {@render TreeBranch(child, depth + 1)}
-        {/each}
-      </ul>
-    {/if}
-  </li>
-{/snippet}
-
 <style>
   .ser-page {
     display: grid;
@@ -772,30 +752,6 @@
     margin-right: 0.25rem;
   }
 
-  .ser-page__view-toggle {
-    display: inline-flex;
-    padding: 2px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
-
-  .ser-page__view-btn {
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    padding: 4px 10px;
-    font-size: 0.75rem;
-    cursor: pointer;
-    border-radius: 6px;
-  }
-
-  .ser-page__view-btn--active {
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
-  }
-
   .ser-page__banner {
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-md, 8px);
@@ -832,23 +788,42 @@
     }
   }
 
-  .ser-page__list {
+  .ser-page__canvas {
+    min-width: 0;
+    display: grid;
+  }
+
+  /* Skeleton mirrors the canvas frame + dot grid so the swap to real
+     content doesn't shift the surface. Placeholder rects sit in canonical
+     "root + two branches + one grandchild" positions — the layout the tidy
+     tree usually resolves to — so the reveal feels continuous. */
+  .ser-page__skeleton {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg, 12px);
     padding: 0.5rem;
-    min-width: 0;
-  }
-
-  .ser-page__skeleton {
+    min-height: 480px;
     display: grid;
-    gap: 0.375rem;
-    padding: 0.25rem;
   }
 
-  .ser-page__skeleton-row {
-    height: 44px;
-    border-radius: 6px;
+  .ser-page__skeleton-canvas {
+    position: relative;
+    border-radius: 8px;
+    background: var(--bg);
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--text-muted) 12%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 24px 24px;
+    min-height: 400px;
+    overflow: hidden;
+  }
+
+  .ser-page__skeleton-node {
+    position: absolute;
+    width: 160px;
+    height: 64px;
+    border-radius: 10px;
     background: linear-gradient(
       90deg,
       var(--surface-subtle) 0%,
@@ -859,6 +834,26 @@
     animation: skeleton-shimmer 1.4s infinite;
   }
 
+  .ser-page__skeleton-node--root {
+    top: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .ser-page__skeleton-node--l1a {
+    top: 160px;
+    left: calc(50% - 220px);
+    transform: translateX(-50%);
+  }
+  .ser-page__skeleton-node--l1b {
+    top: 160px;
+    left: calc(50% + 60px);
+  }
+  .ser-page__skeleton-node--l2 {
+    top: 280px;
+    left: calc(50% - 220px);
+    transform: translateX(-50%);
+  }
+
   @keyframes skeleton-shimmer {
     0% {
       background-position: 200% 0;
@@ -866,170 +861,6 @@
     100% {
       background-position: -200% 0;
     }
-  }
-
-  .ser-page__empty {
-    padding: 2rem;
-    text-align: center;
-    color: var(--text-secondary);
-  }
-
-  .ser-page__empty h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1rem;
-    color: var(--text-primary);
-  }
-
-  .ser-page__rows {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 0.25rem;
-  }
-
-  .ser-page__row {
-    display: grid;
-    gap: 0.25rem;
-    padding: 0.375rem 0.5rem;
-    border-radius: 6px;
-    border: 1px solid transparent;
-  }
-
-  .ser-page__row:hover,
-  .ser-page__row--selected {
-    background: var(--surface-subtle);
-    border-color: var(--border);
-  }
-
-  .ser-page__row--readonly .ser-page__row-name {
-    color: var(--text-muted);
-  }
-
-  .ser-page__row-open {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: none;
-    border: none;
-    text-align: left;
-    padding: 0.25rem;
-    cursor: pointer;
-    color: inherit;
-    font: inherit;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .ser-page__row-name {
-    font-weight: 600;
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .ser-page__row-counts {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ser-page__row-count-sep {
-    opacity: 0.5;
-  }
-
-  .ser-page__row-count-failed {
-    color: var(--error);
-  }
-
-  .ser-page__row-desc {
-    margin: 0 0.25rem;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-
-  .ser-page__pill {
-    display: inline-flex;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    font-size: 0.6875rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .ser-page__pill--active {
-    color: var(--success);
-    border-color: color-mix(in oklab, var(--success) 40%, transparent);
-    background: color-mix(in oklab, var(--success) 8%, var(--surface));
-  }
-
-  .ser-page__pill--hold {
-    color: var(--warning);
-    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-  }
-
-  .ser-page__pill[data-status="archived"],
-  .ser-page__pill[data-status="merged"],
-  .ser-page__pill[data-status="abandoned"] {
-    color: var(--text-muted);
-  }
-
-  .ser-page__tree {
-    list-style: none;
-    padding: 0.25rem;
-    margin: 0;
-  }
-
-  .ser-page__tree-node {
-    padding-left: calc(var(--depth, 0) * 0.75rem);
-  }
-
-  .ser-page__tree-children {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    border-left: 1px dashed var(--border);
-    margin-left: 0.35rem;
-  }
-
-  .ser-page__tree-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background: none;
-    border: 1px solid transparent;
-    text-align: left;
-    padding: 0.25rem 0.5rem;
-    width: 100%;
-    cursor: pointer;
-    color: inherit;
-    font: inherit;
-    border-radius: 6px;
-  }
-
-  .ser-page__tree-btn:hover,
-  .ser-page__tree-node--selected > .ser-page__tree-btn {
-    background: var(--surface-subtle);
-    border-color: var(--border);
-  }
-
-  .ser-page__tree-glyph {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    min-width: 1.25rem;
-    text-align: center;
-  }
-
-  .ser-page__tree-node--readonly .ser-page__row-name {
-    color: var(--text-muted);
   }
 
   .ser-page__detail {
@@ -1042,102 +873,9 @@
     align-self: flex-start;
   }
 
-  .ser-page__detail-close {
-    justify-self: end;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    font-size: 0.75rem;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-
-  .ser-page__detail-status {
-    padding: 1rem;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    text-align: center;
-  }
-
-  .ser-page__detail-status--error {
-    color: var(--error);
-  }
-
-  .ser-page__detail-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .ser-page__detail-head h2 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  .ser-page__detail-desc {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-  }
-
-  .ser-page__detail-stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 0.25rem;
-    margin: 0.25rem 0;
-  }
-
-  .ser-page__detail-stats > div {
-    display: grid;
-    gap: 2px;
-    padding: 6px 8px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-
-  .ser-page__detail-stats dt {
-    margin: 0;
-    font-size: 0.625rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .ser-page__detail-stats dd {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ser-page__detail-actions {
-    display: flex;
-    gap: 0.25rem;
-    flex-wrap: wrap;
-  }
-
-  .ser-page__action {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .ser-page__action:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-
-  .ser-page__action:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  @media (prefers-reduced-motion: reduce) {
+    .ser-page__skeleton-node {
+      animation: none;
+    }
   }
 </style>
