@@ -145,7 +145,8 @@ export function createApprovalRequestModalState(
     if (disposed || inFlight) return;
     if (snapshot.phase.kind !== "idle" && snapshot.phase.kind !== "error") return;
     if (!snapshot.reason.trim()) return;
-    if (snapshot.reviewerIds.length === 0) return;
+    // `requested_reviewer_ids` is optional per the API doc: an empty list
+    // means "notify all eligible reviewers" rather than blocking submission.
 
     inFlight = true;
     controller?.abort();
@@ -229,7 +230,6 @@ export function createApprovalRequestModalState(
       if (snapshot.phase.kind === "submitting" || snapshot.phase.kind === "success") return false;
       if (snapshot.eligibilityBlocker) return false;
       if (!snapshot.reason.trim()) return false;
-      if (snapshot.reviewerIds.length === 0) return false;
       return true;
     },
     setReason,

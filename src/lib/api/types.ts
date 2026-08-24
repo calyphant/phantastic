@@ -1012,6 +1012,28 @@ export type MigrationApprovalCommentListResponse =
 export type MigrationApprovalRequestListResponse =
   MigrationPaginatedList<MigrationApprovalRequestResponse>;
 
+export interface ListApprovalRequestsParams {
+  status?: MigrationApprovalRequestStatus;
+  risk_level?: MigrationApprovalPolicyRiskLevel;
+  migration_id?: string;
+  created_by?: string;
+  expires_before?: string;
+  expires_after?: string;
+  sort_by?: "created_at" | "updated_at" | "expires_at" | "status" | "risk_level";
+  sort_direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
+
+export interface ListApprovalCommentsParams {
+  approval_request_id?: string;
+  author_id?: string;
+  sort_by?: "created_at";
+  sort_direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
+
 // ─── Migration: apply windows ──────────────────────────────────────────────
 
 export interface MigrationApplyWindowRequest {

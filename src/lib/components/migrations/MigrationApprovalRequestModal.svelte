@@ -159,7 +159,7 @@
               : state.snapshot.phase.failure.error.error}
           </p>
           {#if state.snapshot.phase.failureType === "reviewer_required"}
-            <p class="req-modal__aside">Select at least one eligible reviewer above.</p>
+            <p class="req-modal__aside">This connection requires selecting a reviewer above.</p>
           {/if}
         </section>
       {:else}
@@ -175,7 +175,9 @@
         {/if}
 
         <fieldset class="req-modal__field">
-          <legend class="req-modal__legend">Reviewers</legend>
+          <legend class="req-modal__legend">
+            Reviewers <span class="req-modal__legend--optional">(optional — leave empty to notify all eligible reviewers)</span>
+          </legend>
           {#if state.snapshot.eligibleReviewers.length === 0}
             <p class="req-modal__muted">No eligible reviewers.</p>
           {:else}

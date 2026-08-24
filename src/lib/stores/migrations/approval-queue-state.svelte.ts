@@ -1,7 +1,10 @@
 import type {
   ApiFailure,
   ApiResult,
+  ListApprovalCommentsParams,
+  ListApprovalRequestsParams,
   MigrationApprovalCommentResponse,
+  MigrationApprovalPolicyRiskLevel,
   MigrationApprovalRequestResponse,
   MigrationApprovalRequestStatus,
   MigrationApprovalStatusResponse,
@@ -29,8 +32,13 @@ export type QueueLoadStatus<T> =
 
 export interface ApprovalQueueFilters {
   status?: MigrationApprovalRequestStatus | null;
-  reviewerId?: string | null;
+  riskLevel?: MigrationApprovalPolicyRiskLevel | null;
+  migrationId?: string | null;
   createdBy?: string | null;
+  expiresBefore?: string | null;
+  expiresAfter?: string | null;
+  sortBy?: ListApprovalRequestsParams["sort_by"] | null;
+  sortDirection?: "asc" | "desc" | null;
   limit?: number;
   offset?: number;
 }
@@ -48,7 +56,13 @@ export interface ApprovalQueueRowSnapshot {
   expanded: boolean;
   status: QueueLoadStatus<MigrationApprovalStatusResponse>;
   comments: QueueLoadStatus<MigrationApprovalCommentResponse[]>;
+  /** Total comment count from the last page fetched. Null until a page loads. */
+  commentsTotal: number | null;
+  /** True while a "load more" page fetch is in flight for this row. */
+  commentsLoadingMore: boolean;
 }
+
+const COMMENTS_PAGE_SIZE = 50;
 
 export interface ApprovalQueueSnapshot {
   connectionId: string;
@@ -64,12 +78,13 @@ export interface ApprovalQueueSnapshot {
 export interface ApprovalQueueFetchers {
   listConnectionApprovalRequests: (
     connectionId: string,
-    params: Record<string, unknown>,
+    params: ListApprovalRequestsParams,
     signal: AbortSignal
   ) => Promise<ApiResult<MigrationPaginatedList<MigrationApprovalRequestResponse>>>;
   listApprovalComments: (
     connectionId: string,
     migrationId: string,
+    params: ListApprovalCommentsParams,
     signal: AbortSignal
   ) => Promise<ApiResult<MigrationPaginatedList<MigrationApprovalCommentResponse>>>;
   classifyFailure: (failure: ApiFailure) => string;
@@ -96,6 +111,8 @@ export interface ApprovalQueueState {
   /** Expand a row: open the detail panel and start status poll + comment load. */
   expandRequest(requestId: string): void;
   collapseRequest(): void;
+  /** Fetch the next page of comments for an expanded row and append them. */
+  loadMoreComments(requestId: string): void;
   /** Replace a single row (e.g. after review/cancel returns fresh status). */
   applyStatusUpdate(migrationId: string, status: MigrationApprovalStatusResponse): void;
   dispose(): void;
@@ -109,20 +126,25 @@ export function createApprovalQueueFetchersFromApi(api: MigrationsApi): Approval
   return {
     listConnectionApprovalRequests: (connectionId, params) =>
       api.listConnectionApprovalRequests(connectionId, params),
-    listApprovalComments: (connectionId, migrationId) =>
-      api.listApprovalComments(connectionId, migrationId),
+    listApprovalComments: (connectionId, migrationId, params) =>
+      api.listApprovalComments(connectionId, migrationId, params),
     classifyFailure: (failure) => api.classifyFailure(failure),
   };
 }
 
 const IDLE: QueueLoadStatus<never> = { status: "idle" };
 
-function toParams(filters: ApprovalQueueFilters): Record<string, unknown> {
-  const params: Record<string, unknown> = {};
+function toParams(filters: ApprovalQueueFilters): ListApprovalRequestsParams {
+  const params: ListApprovalRequestsParams = {};
   if (filters.status) params.status = filters.status;
-  if (filters.reviewerId) params.reviewer_id = filters.reviewerId;
+  if (filters.riskLevel) params.risk_level = filters.riskLevel;
+  if (filters.migrationId) params.migration_id = filters.migrationId;
   if (filters.createdBy) params.created_by = filters.createdBy;
-  if (filters.limit !== undefined) params.limit = clamp(filters.limit, 1, 200);
+  if (filters.expiresBefore) params.expires_before = filters.expiresBefore;
+  if (filters.expiresAfter) params.expires_after = filters.expiresAfter;
+  if (filters.sortBy) params.sort_by = filters.sortBy;
+  if (filters.sortDirection) params.sort_direction = filters.sortDirection;
+  if (filters.limit !== undefined) params.limit = clamp(filters.limit, 1, 100);
   if (filters.offset !== undefined) params.offset = Math.max(0, filters.offset);
   return params;
 }
@@ -153,6 +175,8 @@ function emptyRow(request: MigrationApprovalRequestResponse): ApprovalQueueRowSn
     expanded: false,
     status: { status: "idle" },
     comments: { status: "idle" },
+    commentsTotal: null,
+    commentsLoadingMore: false,
   };
 }
 
@@ -288,12 +312,18 @@ export function createApprovalQueueState(options: ApprovalQueueStateOptions): Ap
     const ctrl = new AbortController();
     commentControllers.set(row.requestId, ctrl);
 
-    updateRow(row.requestId, (r) => ({ ...r, comments: { status: "loading" } }));
+    updateRow(row.requestId, (r) => ({
+      ...r,
+      comments: { status: "loading" },
+      commentsTotal: null,
+      commentsLoadingMore: false,
+    }));
 
     void (async () => {
       const result = await options.fetchers.listApprovalComments(
         options.connectionId,
         row.migrationId,
+        { limit: COMMENTS_PAGE_SIZE, offset: 0 },
         ctrl.signal
       );
       if (disposed) return;
@@ -305,6 +335,7 @@ export function createApprovalQueueState(options: ApprovalQueueStateOptions): Ap
         updateRow(row.requestId, (r) => ({
           ...r,
           comments: { status: "loaded", data: result.data.items },
+          commentsTotal: result.data.total,
         }));
       } else {
         const { message, failureType } = extractFailure(result, options.fetchers.classifyFailure);
@@ -312,6 +343,48 @@ export function createApprovalQueueState(options: ApprovalQueueStateOptions): Ap
           ...r,
           comments: { status: "error", message, failureType },
         }));
+      }
+    })();
+  }
+
+  function loadMoreComments(requestId: string): void {
+    if (disposed) return;
+    const row = snapshot.rows[requestId];
+    if (!row) return;
+    if (row.comments.status !== "loaded") return;
+    if (row.commentsLoadingMore) return;
+    if (row.commentsTotal === null || row.comments.data.length >= row.commentsTotal) return;
+
+    const offset = row.comments.data.length;
+    const ctrl = new AbortController();
+    commentControllers.get(requestId)?.abort();
+    commentControllers.set(requestId, ctrl);
+
+    updateRow(requestId, (r) => ({ ...r, commentsLoadingMore: true }));
+
+    void (async () => {
+      const result = await options.fetchers.listApprovalComments(
+        options.connectionId,
+        row.migrationId,
+        { limit: COMMENTS_PAGE_SIZE, offset },
+        ctrl.signal
+      );
+      if (disposed) return;
+      if (commentControllers.get(requestId) !== ctrl) return;
+      commentControllers.delete(requestId);
+      if (result.ok) {
+        updateRow(requestId, (r) => ({
+          ...r,
+          comments:
+            r.comments.status === "loaded"
+              ? { status: "loaded", data: [...r.comments.data, ...result.data.items] }
+              : r.comments,
+          commentsTotal: result.data.total,
+          commentsLoadingMore: false,
+        }));
+      } else {
+        updateRow(requestId, (r) => ({ ...r, commentsLoadingMore: false }));
+        options.onError?.(result.error);
       }
     })();
   }
@@ -399,6 +472,7 @@ export function createApprovalQueueState(options: ApprovalQueueStateOptions): Ap
     setFilters,
     expandRequest,
     collapseRequest,
+    loadMoreComments,
     applyStatusUpdate,
     dispose,
   };

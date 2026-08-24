@@ -7,6 +7,8 @@ import type {
   CreateMigrationRequest,
   ExportMigrationResponse,
   GetGovernancePolicyParams,
+  ListApprovalCommentsParams,
+  ListApprovalRequestsParams,
   ListMigrationSeriesParams,
   ListMigrationsParams,
   MigrationApprovalCancelRequest,
@@ -145,10 +147,10 @@ export class MigrationsApi {
   addApprovalComment(connectionId: string, migrationId: string, body: MigrationApprovalCommentRequest, token?: string | null) {
     return this.postObject<MigrationApprovalCommentResponse>(`${connectionId}/${migrationId}/approval-comments`, body, token, [201]);
   }
-  listApprovalComments(connectionId: string, migrationId: string, params: Record<string, unknown> = {}, token?: string | null) {
+  listApprovalComments(connectionId: string, migrationId: string, params: ListApprovalCommentsParams = {}, token?: string | null) {
     return this.getPaginatedList<MigrationApprovalCommentResponse>(`${connectionId}/${migrationId}/approval-comments${query(params)}`, token);
   }
-  listConnectionApprovalRequests(connectionId: string, params: Record<string, unknown> = {}, token?: string | null) {
+  listConnectionApprovalRequests(connectionId: string, params: ListApprovalRequestsParams = {}, token?: string | null) {
     return this.getPaginatedList<MigrationApprovalRequestResponse>(`${connectionId}/approval-requests${query(params)}`, token);
   }
 

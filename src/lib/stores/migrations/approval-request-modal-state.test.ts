@@ -139,7 +139,7 @@ describe("createApprovalRequestModalState — submit", () => {
     state.dispose();
   });
 
-  it("disables submit when required fields are missing", () => {
+  it("disables submit until a reason is set, but never requires a reviewer", () => {
     const state = createApprovalRequestModalState({
       connectionId: "c",
       migrationId: "m",
@@ -151,9 +151,42 @@ describe("createApprovalRequestModalState — submit", () => {
     });
     expect(state.canSubmit).toBe(false);
     state.setReason("hi");
-    expect(state.canSubmit).toBe(false);
+    // `requested_reviewer_ids` is optional per the API doc — an empty
+    // selection means "notify all eligible reviewers", not a blocker.
+    expect(state.canSubmit).toBe(true);
     state.toggleReviewer("alice");
     expect(state.canSubmit).toBe(true);
+    state.dispose();
+  });
+
+  it("submits with a reason and no reviewers selected (broadcast to all eligible)", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(ok(makeRequestResp()));
+    const state = createApprovalRequestModalState({
+      connectionId: "c",
+      migrationId: "m",
+      currentUserId: "me",
+      riskLevel: null,
+      members: [makeMember({ user_id: "alice", role: "admin" })],
+      fetch: fetchFn,
+      classifyFailure: classify,
+    });
+
+    state.setReason("please review");
+    expect(state.canSubmit).toBe(true);
+
+    await state.submit();
+    await flush();
+
+    expect(fetchFn).toHaveBeenCalledWith(
+      "c",
+      "m",
+      expect.objectContaining({
+        reason: "please review",
+        requested_reviewer_ids: [],
+      }),
+      expect.anything()
+    );
+    expect(state.snapshot.phase.kind).toBe("success");
     state.dispose();
   });
 

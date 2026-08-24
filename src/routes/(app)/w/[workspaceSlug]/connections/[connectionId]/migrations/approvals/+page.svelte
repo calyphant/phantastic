@@ -4,6 +4,8 @@
   import { createCalyphantApi } from "$lib/api";
   import type {
     ConnectionResponse,
+    ListApprovalRequestsParams,
+    MigrationApprovalPolicyRiskLevel,
     MigrationApprovalRequestResponse,
     MigrationApprovalRequestStatus,
     MigrationApprovalStatusResponse,
@@ -76,8 +78,11 @@
       migId: string,
       body: Parameters<typeof api.engine.migrations.cancelApproval>[2]
     ) => api.engine.migrations.cancelApproval(id, migId, body),
-    listApprovalComments: (id: string, migId: string) =>
-      api.engine.migrations.listApprovalComments(id, migId),
+    listApprovalComments: (
+      id: string,
+      migId: string,
+      params: Parameters<typeof api.engine.migrations.listApprovalComments>[2]
+    ) => api.engine.migrations.listApprovalComments(id, migId, params),
     addApprovalComment: (
       id: string,
       migId: string,
@@ -118,23 +123,63 @@
   // so filter changes trigger a fresh fetch. Kept in local state so the visible
   // select values survive a background refresh.
   let statusFilter = $state<MigrationApprovalRequestStatus | "">("");
-  let reviewerFilter = $state("");
+  let riskLevelFilter = $state<MigrationApprovalPolicyRiskLevel | "">("");
+  let migrationIdFilter = $state("");
   let requesterFilter = $state("");
+  let expiresBeforeFilter = $state("");
+  let expiresAfterFilter = $state("");
+  let sortByFilter = $state<NonNullable<ListApprovalRequestsParams["sort_by"]> | "">("");
+  let sortDirectionFilter = $state<"asc" | "desc" | "">("");
+
+  const RISK_LEVEL_FILTERS: readonly MigrationApprovalPolicyRiskLevel[] = [
+    "safe",
+    "normal",
+    "risky",
+    "destructive",
+    "security_sensitive",
+  ];
+  const SORT_BY_FILTERS: readonly NonNullable<ListApprovalRequestsParams["sort_by"]>[] = [
+    "created_at",
+    "updated_at",
+    "expires_at",
+    "status",
+    "risk_level",
+  ];
 
   function applyFilters() {
     queue.setFilters({
       status: statusFilter === "" ? null : statusFilter,
-      reviewerId: reviewerFilter === "" ? null : reviewerFilter,
+      riskLevel: riskLevelFilter === "" ? null : riskLevelFilter,
+      migrationId: migrationIdFilter.trim() === "" ? null : migrationIdFilter.trim(),
       createdBy: requesterFilter === "" ? null : requesterFilter,
+      expiresBefore: expiresBeforeFilter === "" ? null : new Date(expiresBeforeFilter).toISOString(),
+      expiresAfter: expiresAfterFilter === "" ? null : new Date(expiresAfterFilter).toISOString(),
+      sortBy: sortByFilter === "" ? null : sortByFilter,
+      sortDirection: sortDirectionFilter === "" ? null : sortDirectionFilter,
       offset: 0,
     });
   }
 
   function clearFilters() {
     statusFilter = "";
-    reviewerFilter = "";
+    riskLevelFilter = "";
+    migrationIdFilter = "";
     requesterFilter = "";
-    queue.setFilters({ status: null, reviewerId: null, createdBy: null, offset: 0 });
+    expiresBeforeFilter = "";
+    expiresAfterFilter = "";
+    sortByFilter = "";
+    sortDirectionFilter = "";
+    queue.setFilters({
+      status: null,
+      riskLevel: null,
+      migrationId: null,
+      createdBy: null,
+      expiresBefore: null,
+      expiresAfter: null,
+      sortBy: null,
+      sortDirection: null,
+      offset: 0,
+    });
   }
 
   function gotoPage(nextPageIndex: number) {
@@ -254,11 +299,11 @@
     </label>
 
     <label class="filter">
-      <span class="filter__label">Reviewer</span>
-      <select class="filter__control" bind:value={reviewerFilter} onchange={applyFilters}>
-        <option value="">Any reviewer</option>
-        {#each members as member (member.user_id)}
-          <option value={member.user_id}>{member.name}</option>
+      <span class="filter__label">Risk level</span>
+      <select class="filter__control" bind:value={riskLevelFilter} onchange={applyFilters}>
+        <option value="">Any risk level</option>
+        {#each RISK_LEVEL_FILTERS as risk (risk)}
+          <option value={risk}>{risk}</option>
         {/each}
       </select>
     </label>
@@ -270,6 +315,56 @@
         {#each members as member (member.user_id)}
           <option value={member.user_id}>{member.name}</option>
         {/each}
+      </select>
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Migration ID</span>
+      <input
+        class="filter__control"
+        type="text"
+        placeholder="UUID"
+        bind:value={migrationIdFilter}
+        onchange={applyFilters}
+      />
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Expires after</span>
+      <input
+        class="filter__control"
+        type="datetime-local"
+        bind:value={expiresAfterFilter}
+        onchange={applyFilters}
+      />
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Expires before</span>
+      <input
+        class="filter__control"
+        type="datetime-local"
+        bind:value={expiresBeforeFilter}
+        onchange={applyFilters}
+      />
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Sort by</span>
+      <select class="filter__control" bind:value={sortByFilter} onchange={applyFilters}>
+        <option value="">Created (default)</option>
+        {#each SORT_BY_FILTERS as field (field)}
+          <option value={field}>{field}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Sort direction</span>
+      <select class="filter__control" bind:value={sortDirectionFilter} onchange={applyFilters}>
+        <option value="">Descending (default)</option>
+        <option value="asc">Ascending</option>
+        <option value="desc">Descending</option>
       </select>
     </label>
 
@@ -294,7 +389,7 @@
     <div class="queue-page__empty">
       <h2>No approval requests</h2>
       <p>
-        {#if statusFilter || reviewerFilter || requesterFilter}
+        {#if statusFilter || riskLevelFilter || migrationIdFilter || requesterFilter || expiresBeforeFilter || expiresAfterFilter}
           No requests match the current filters. Clear a filter to widen the results.
         {:else}
           Nothing is waiting on review right now.
@@ -410,6 +505,16 @@
                         </li>
                       {/each}
                     </ul>
+                    {#if rowState.commentsTotal !== null && rowState.comments.data.length < rowState.commentsTotal}
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        disabled={rowState.commentsLoadingMore}
+                        onclick={() => queue.loadMoreComments(request.id)}
+                      >
+                        {rowState.commentsLoadingMore ? "Loading…" : "Load more comments"}
+                      </button>
+                    {/if}
                   {/if}
                 {/if}
                 {#if request.status === "pending"}

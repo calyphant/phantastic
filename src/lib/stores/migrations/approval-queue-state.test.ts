@@ -252,7 +252,18 @@ describe("createApprovalQueueState — list load", () => {
     const state = createApprovalQueueState({
       connectionId: "conn-1",
       fetchers,
-      filters: { status: "pending", reviewerId: "u-1", createdBy: "u-2", limit: 10, offset: 20 },
+      filters: {
+        status: "pending",
+        riskLevel: "risky",
+        migrationId: "mig-9",
+        createdBy: "u-2",
+        expiresBefore: "2026-07-01T00:00:00.000Z",
+        expiresAfter: "2026-06-01T00:00:00.000Z",
+        sortBy: "risk_level",
+        sortDirection: "asc",
+        limit: 10,
+        offset: 20,
+      },
     });
     await flush();
 
@@ -261,11 +272,33 @@ describe("createApprovalQueueState — list load", () => {
     ).mock.calls[0];
     expect(call[1]).toEqual({
       status: "pending",
-      reviewer_id: "u-1",
+      risk_level: "risky",
+      migration_id: "mig-9",
       created_by: "u-2",
+      expires_before: "2026-07-01T00:00:00.000Z",
+      expires_after: "2026-06-01T00:00:00.000Z",
+      sort_by: "risk_level",
+      sort_direction: "asc",
       limit: 10,
       offset: 20,
     });
+
+    state.dispose();
+  });
+
+  it("clamps limit to the documented 1-100 range", async () => {
+    const fetchers = makeFetchers();
+    const state = createApprovalQueueState({
+      connectionId: "conn-1",
+      fetchers,
+      filters: { limit: 500 },
+    });
+    await flush();
+
+    const call = (
+      fetchers.listConnectionApprovalRequests as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls[0];
+    expect((call[1] as { limit: number }).limit).toBe(100);
 
     state.dispose();
   });
@@ -430,6 +463,72 @@ describe("createApprovalQueueState — expand / collapse", () => {
     if (state.snapshot.rows["req-1"].comments.status === "loaded") {
       expect(state.snapshot.rows["req-1"].comments.data[0].comment).toBe("LGTM");
     }
+
+    state.dispose();
+  });
+
+  it("loadMoreComments appends the next page and stops once total is reached", async () => {
+    const request = makeRequest({ id: "req-1", migration_id: "mig-1" });
+    const firstPage = makeCommentList([
+      {
+        id: "c-1",
+        workspace_id: "ws-1",
+        connection_id: "conn-1",
+        approval_request_id: "req-1",
+        migration_id: "mig-1",
+        author_id: "user-a",
+        comment: "first",
+        created_at: "2024-01-01T00:00:00Z",
+      },
+    ]);
+    firstPage.total = 2;
+    const secondPage = makeCommentList([
+      {
+        id: "c-2",
+        workspace_id: "ws-1",
+        connection_id: "conn-1",
+        approval_request_id: "req-1",
+        migration_id: "mig-1",
+        author_id: "user-b",
+        comment: "second",
+        created_at: "2024-01-02T00:00:00Z",
+      },
+    ]);
+    secondPage.total = 2;
+    secondPage.offset = 1;
+
+    const listApprovalComments = vi
+      .fn()
+      .mockResolvedValueOnce(ok(firstPage))
+      .mockResolvedValueOnce(ok(secondPage));
+    const fetchers = makeFetchers({
+      listConnectionApprovalRequests: vi.fn().mockResolvedValue(ok(makeList([request]))),
+      listApprovalComments,
+    });
+
+    const state = createApprovalQueueState({ connectionId: "conn-1", fetchers });
+    await flush();
+    state.expandRequest("req-1");
+    await flush();
+
+    expect(state.snapshot.rows["req-1"].commentsTotal).toBe(2);
+    expect(
+      state.snapshot.rows["req-1"].comments.status === "loaded" &&
+        state.snapshot.rows["req-1"].comments.data
+    ).toHaveLength(1);
+
+    state.loadMoreComments("req-1");
+    await flush();
+
+    const row = state.snapshot.rows["req-1"];
+    expect(row.comments.status).toBe("loaded");
+    if (row.comments.status === "loaded") {
+      expect(row.comments.data.map((c) => c.id)).toEqual(["c-1", "c-2"]);
+    }
+    expect(row.commentsLoadingMore).toBe(false);
+
+    const secondCall = listApprovalComments.mock.calls[1];
+    expect(secondCall[2]).toMatchObject({ offset: 1 });
 
     state.dispose();
   });

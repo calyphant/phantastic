@@ -346,6 +346,16 @@
                 </li>
               {/each}
             </ul>
+            {#if widgetState.snapshot.commentsTotal !== null && widgetState.snapshot.comments.data.length < widgetState.snapshot.commentsTotal}
+              <button
+                type="button"
+                class="approval-widget__btn"
+                disabled={widgetState.snapshot.commentsLoadingMore}
+                onclick={() => widgetState.loadMoreComments()}
+              >
+                {widgetState.snapshot.commentsLoadingMore ? "Loading…" : "Load more comments"}
+              </button>
+            {/if}
           {/if}
 
           {#if !terminal}

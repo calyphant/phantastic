@@ -1,5 +1,6 @@
 import type {
   ApiResult,
+  ListApprovalCommentsParams,
   MigrationApprovalCancelRequest,
   MigrationApprovalCommentRequest,
   MigrationApprovalCommentResponse,
@@ -51,7 +52,8 @@ export interface ApprovalWidgetFetchers {
   ) => Promise<ApiResult<MigrationApprovalStatusResponse>>;
   listApprovalComments: (
     connectionId: string,
-    migrationId: string
+    migrationId: string,
+    params: ListApprovalCommentsParams
   ) => Promise<ApiResult<MigrationPaginatedList<MigrationApprovalCommentResponse>>>;
   addApprovalComment: (
     connectionId: string,
@@ -78,6 +80,10 @@ export interface ApprovalWidgetSnapshot {
   migrationId: string;
   approvalStatus: ApprovalLoadStatus<MigrationApprovalStatusResponse>;
   comments: ApprovalLoadStatus<MigrationApprovalCommentResponse[]>;
+  /** Total comment count from the last page fetched. Null until a page loads. */
+  commentsTotal: number | null;
+  /** True while a "load more" page fetch is in flight. */
+  commentsLoadingMore: boolean;
   requestSubmit: ApprovalSubmitPhase;
   reviewSubmit: ApprovalSubmitPhase;
   cancelSubmit: ApprovalSubmitPhase;
@@ -91,6 +97,8 @@ export interface ApprovalWidgetState {
   readonly snapshot: ApprovalWidgetSnapshot;
   loadStatus(): void;
   loadComments(): void;
+  /** Fetch the next page of comments and append them. */
+  loadMoreComments(): void;
   submitRequest(
     reason: string,
     reviewerIds: string[],
@@ -175,6 +183,8 @@ function extractErrorMessage(result: {
   return { message: result.error.error, code };
 }
 
+const COMMENTS_PAGE_SIZE = 50;
+
 export function createApprovalWidgetState(options: ApprovalWidgetOptions): ApprovalWidgetState {
   const guard = options.guard ?? createMigrationIdempotentSubmitGuard();
   const selfApprovalAllowed = options.selfApprovalAllowed ?? false;
@@ -192,6 +202,8 @@ export function createApprovalWidgetState(options: ApprovalWidgetOptions): Appro
     migrationId: options.migrationId,
     approvalStatus: { status: "idle" },
     comments: { status: "idle" },
+    commentsTotal: null,
+    commentsLoadingMore: false,
     requestSubmit: { kind: "idle" },
     reviewSubmit: { kind: "idle" },
     cancelSubmit: { kind: "idle" },
@@ -230,19 +242,64 @@ export function createApprovalWidgetState(options: ApprovalWidgetOptions): Appro
 
   function loadComments(): void {
     if (disposed) return;
-    snapshot = { ...snapshot, comments: { status: "loading" } };
+    snapshot = {
+      ...snapshot,
+      comments: { status: "loading" },
+      commentsTotal: null,
+      commentsLoadingMore: false,
+    };
 
     void (async () => {
       const result = await options.fetchers.listApprovalComments(
         options.connectionId,
-        options.migrationId
+        options.migrationId,
+        { limit: COMMENTS_PAGE_SIZE, offset: 0 }
       );
       if (disposed) return;
       if (result.ok) {
-        snapshot = { ...snapshot, comments: { status: "loaded", data: result.data.items } };
+        snapshot = {
+          ...snapshot,
+          comments: { status: "loaded", data: result.data.items },
+          commentsTotal: result.data.total,
+        };
       } else {
         const err = extractErrorMessage(result);
         snapshot = { ...snapshot, comments: { status: "error", ...err } };
+      }
+    })();
+  }
+
+  function loadMoreComments(): void {
+    if (disposed) return;
+    if (snapshot.comments.status !== "loaded") return;
+    if (snapshot.commentsLoadingMore) return;
+    if (snapshot.commentsTotal === null || snapshot.comments.data.length >= snapshot.commentsTotal) {
+      return;
+    }
+
+    const offset = snapshot.comments.data.length;
+    snapshot = { ...snapshot, commentsLoadingMore: true };
+
+    void (async () => {
+      const result = await options.fetchers.listApprovalComments(
+        options.connectionId,
+        options.migrationId,
+        { limit: COMMENTS_PAGE_SIZE, offset }
+      );
+      if (disposed) return;
+      if (result.ok) {
+        snapshot = {
+          ...snapshot,
+          comments:
+            snapshot.comments.status === "loaded"
+              ? { status: "loaded", data: [...snapshot.comments.data, ...result.data.items] }
+              : snapshot.comments,
+          commentsTotal: result.data.total,
+          commentsLoadingMore: false,
+        };
+      } else {
+        snapshot = { ...snapshot, commentsLoadingMore: false };
+        options.onError?.(result.error);
       }
     })();
   }
@@ -415,6 +472,7 @@ export function createApprovalWidgetState(options: ApprovalWidgetOptions): Appro
     },
     loadStatus,
     loadComments,
+    loadMoreComments,
     submitRequest,
     submitReview,
     submitCancel,
