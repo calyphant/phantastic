@@ -136,14 +136,14 @@ describe("createGovernancePolicyState — initial load", () => {
     state.dispose();
   });
 
-  it("loads with expectedVersion=0 when no explicit policy at this scope", async () => {
+  it("loads with expectedVersion=1 when no explicit policy at this scope (backend creates at version 1)", async () => {
     const fetchers = makeFetchers({
       getPolicy: vi.fn(async () => ok(makeGetResponse(null))),
     });
     const state = createGovernancePolicyState({ connectionId: "conn-1", fetchers });
     await flush();
     await flush();
-    expect(state.snapshot.expectedVersion).toBe(0);
+    expect(state.snapshot.expectedVersion).toBe(1);
     state.dispose();
   });
 

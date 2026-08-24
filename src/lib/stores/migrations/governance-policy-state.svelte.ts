@@ -176,8 +176,9 @@ export interface GovernancePolicyStateSnapshot {
   submit: GovernancePolicySubmitPhase;
   /**
    * The version the current in-flight submit will send as `expected_version`.
-   * Null before first load; 0 when no explicit policy exists yet at this scope
-   * (creating one from inherited defaults counts as a version-0 upsert).
+   * Null before first load; 1 when no explicit policy exists yet at this
+   * scope — the backend creates new policies at version 1 and requires
+   * `expected_version: 1` to assert "no prior version" on that first write.
    */
   expectedVersion: number | null;
   /** True while the initial policy+windows load is running. */
@@ -358,7 +359,10 @@ export function createGovernancePolicyState(
         snapshot = {
           ...snapshot,
           policy: { status: "loaded", data: result.data },
-          expectedVersion: result.data.policy?.version ?? 0,
+          // No explicit policy at this scope yet: the backend creates new
+          // policies at version 1 and requires expected_version: 1 on that
+          // first write (see PUT /{connection_id}/governance-policy).
+          expectedVersion: result.data.policy?.version ?? 1,
         };
       } else {
         const failureType = options.fetchers.classifyFailure(result);
