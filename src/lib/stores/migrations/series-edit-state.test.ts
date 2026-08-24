@@ -158,4 +158,32 @@ describe("createSeriesEditState — submit", () => {
     expect(state.snapshot.nameError).not.toBeNull();
     state.dispose();
   });
+
+  it("rejects a name over 120 characters (doc max)", () => {
+    const state = createSeriesEditState({
+      connectionId: "conn-1",
+      series: makeSeries(),
+      fetch: async () => ok(makeSeries()),
+      classifyFailure: makeClassifier(),
+    });
+    state.setInput({ name: "a".repeat(121) });
+    expect(state.snapshot.nameError).not.toBeNull();
+    expect(state.canSubmit).toBe(false);
+    state.dispose();
+  });
+
+  it("rejects submit when the description is over 4000 characters (doc max)", async () => {
+    const fetchMock = vi.fn(async () => ok(makeSeries()));
+    const state = createSeriesEditState({
+      connectionId: "conn-1",
+      series: makeSeries(),
+      fetch: fetchMock,
+      classifyFailure: makeClassifier(),
+    });
+    state.setInput({ description: "a".repeat(4001) });
+    expect(state.snapshot.descriptionError).not.toBeNull();
+    await state.submit();
+    expect(fetchMock).not.toHaveBeenCalled();
+    state.dispose();
+  });
 });

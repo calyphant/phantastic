@@ -169,12 +169,18 @@ function transportFailure(err: unknown): ApiFailure {
   };
 }
 
+// squash_label bound mirrors POST /{connection_id}/series/{source_series_id}/merge
+// in src/docs/api/migrations.md: "1-255 characters, trimmed."
+const MAX_SQUASH_LABEL_LENGTH = 255;
+
 function validateInput(input: SeriesRebaseMergeInput): string | null {
   if (!input.targetSeriesId) return "Pick a target series.";
   if (input.op === "merge" && input.mode === "squash") {
     const label = input.squashLabel.trim();
     if (label.length === 0) return "Squash label is required.";
-    if (label.length > 200) return "Squash label must be ≤ 200 characters.";
+    if (label.length > MAX_SQUASH_LABEL_LENGTH) {
+      return `Squash label must be ≤ ${MAX_SQUASH_LABEL_LENGTH} characters.`;
+    }
   }
   return null;
 }
@@ -227,6 +233,7 @@ export function createSeriesRebaseMergeState(
   async function submit(): Promise<void> {
     if (disposed || inFlight) return;
     if (snapshot.inputError !== null) return;
+    if (currentReference.merge_status !== "clean") return;
     if (snapshot.phase.kind !== "idle" && snapshot.phase.kind !== "error") return;
 
     inFlight = true;
@@ -390,6 +397,11 @@ export function createSeriesRebaseMergeState(
       if (inFlight) return false;
       if (snapshot.inputError !== null) return false;
       if (snapshot.phase.kind === "stale_compare") return false;
+      // Per the compare endpoint's documented frontend contract: "If
+      // merge_status is clean, enable the merge/rebase buttons." A non-clean
+      // reference blocks submit rather than relying solely on the backend's
+      // governance block.
+      if (currentReference.merge_status !== "clean") return false;
       return snapshot.phase.kind === "idle" || snapshot.phase.kind === "error";
     },
     setInput,

@@ -134,6 +134,7 @@
             type="text"
             autocomplete="off"
             spellcheck="false"
+            maxlength="120"
             placeholder="e.g. feature-payments"
             value={state.snapshot.input.name}
             oninput={(e) => state.setInput({ name: (e.currentTarget as HTMLInputElement).value })}
@@ -149,11 +150,15 @@
           <textarea
             class="ser-modal__textarea"
             rows="2"
+            maxlength="4000"
             placeholder="What is this branch for?"
             value={state.snapshot.input.description}
             oninput={(e) =>
               state.setInput({ description: (e.currentTarget as HTMLTextAreaElement).value })}
             disabled={phase.kind === "submitting"}></textarea>
+          {#if state.snapshot.descriptionError}
+            <span class="ser-modal__field-error">{state.snapshot.descriptionError}</span>
+          {/if}
         </label>
 
         {#if baseMigrations.length > 0}
