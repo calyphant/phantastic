@@ -675,7 +675,7 @@
               <div class="gov-page__window-meta">
                 <span>{w.timezone}</span>
                 <span>{w.start_time}–{w.end_time}</span>
-                <span>{w.days_of_week.map((d) => "SMTWTFS"[d] ?? String(d)).join("")}</span>
+                <span>{w.days_of_week.map((d) => "MTWTFSS"[d] ?? String(d)).join("")}</span>
                 {#if w.applies_to_risk_levels.length > 0}
                   <span>{w.applies_to_risk_levels.join(", ")}</span>
                 {/if}

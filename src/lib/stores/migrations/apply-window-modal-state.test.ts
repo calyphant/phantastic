@@ -96,6 +96,29 @@ describe("validateApplyWindowInput", () => {
     expect(normalizeApplyWindowTime("14:30:00")).toBe("14:30");
     expect(serializeApplyWindowTime("14:30")).toBe("14:30:00");
   });
+
+  it("rejects an overnight window (end_time <= start_time)", () => {
+    const equal = validateApplyWindowInput({
+      ...defaultApplyWindowInput(),
+      startTime: "09:00",
+      endTime: "09:00",
+    });
+    expect(equal.endTime).not.toBeNull();
+
+    const overnight = validateApplyWindowInput({
+      ...defaultApplyWindowInput(),
+      startTime: "22:00",
+      endTime: "06:00",
+    });
+    expect(overnight.endTime).not.toBeNull();
+
+    const valid = validateApplyWindowInput({
+      ...defaultApplyWindowInput(),
+      startTime: "09:00",
+      endTime: "17:00",
+    });
+    expect(valid.endTime).toBeNull();
+  });
 });
 
 // ─── Create modal ────────────────────────────────────────────────────────
@@ -131,9 +154,9 @@ describe("createApplyWindowCreateState — form", () => {
       classifyFailure: classifier,
     });
     const before = state.snapshot.input.daysOfWeek.length;
-    state.toggleDay(0); // add Sunday
-    expect(state.snapshot.input.daysOfWeek).toContain(0);
-    state.toggleDay(0); // remove Sunday
+    state.toggleDay(6); // add Sunday (API convention: 0=Mon..6=Sun)
+    expect(state.snapshot.input.daysOfWeek).toContain(6);
+    state.toggleDay(6); // remove Sunday
     expect(state.snapshot.input.daysOfWeek.length).toBe(before);
     state.dispose();
   });
