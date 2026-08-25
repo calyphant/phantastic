@@ -38,6 +38,7 @@ export interface SeriesEditSnapshot {
   original: SeriesEditInput;
   phase: SeriesEditPhase;
   nameError: string | null;
+  descriptionError: string | null;
   /** True when at least one field differs from the row that opened the modal. */
   dirty: boolean;
 }
@@ -70,15 +71,24 @@ export interface SeriesEditState {
   dispose(): void;
 }
 
-const MAX_NAME_LENGTH = 128;
-const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _./-]*$/;
+// Bounds mirror PATCH /{connection_id}/series/{series_id} in
+// src/docs/api/migrations.md: name is "1-120 characters, trimmed" with no
+// documented character-class restriction; description is "Max 4000
+// characters, trimmed".
+const MAX_NAME_LENGTH = 120;
+const MAX_DESCRIPTION_LENGTH = 4000;
 
 function validateName(name: string): string | null {
   const trimmed = name.trim();
   if (trimmed.length === 0) return "Name is required.";
   if (trimmed.length > MAX_NAME_LENGTH) return `Name must be ≤ ${MAX_NAME_LENGTH} characters.`;
-  if (!NAME_PATTERN.test(trimmed)) {
-    return "Name may contain letters, digits, spaces, and _ . / -; must start with a letter or digit.";
+  return null;
+}
+
+function validateDescription(description: string): string | null {
+  const trimmed = description.trim();
+  if (trimmed.length > MAX_DESCRIPTION_LENGTH) {
+    return `Description must be ≤ ${MAX_DESCRIPTION_LENGTH} characters.`;
   }
   return null;
 }
@@ -120,6 +130,7 @@ export function createSeriesEditState(options: SeriesEditOptions): SeriesEditSta
     original,
     phase: { kind: "idle" },
     nameError: null,
+    descriptionError: null,
     dirty: false,
   });
 
@@ -134,6 +145,7 @@ export function createSeriesEditState(options: SeriesEditOptions): SeriesEditSta
       ...snapshot,
       input: nextInput,
       nameError: validateName(nextInput.name),
+      descriptionError: validateDescription(nextInput.description),
       dirty: isDirty(nextInput, snapshot.original),
       phase: snapshot.phase.kind === "error" ? { kind: "idle" } : snapshot.phase,
     };
@@ -142,7 +154,7 @@ export function createSeriesEditState(options: SeriesEditOptions): SeriesEditSta
   async function submit(): Promise<void> {
     if (disposed || inFlight) return;
     if (!snapshot.dirty) return;
-    if (snapshot.nameError !== null) return;
+    if (snapshot.nameError !== null || snapshot.descriptionError !== null) return;
     if (snapshot.phase.kind !== "idle" && snapshot.phase.kind !== "error") return;
 
     inFlight = true;
@@ -225,7 +237,7 @@ export function createSeriesEditState(options: SeriesEditOptions): SeriesEditSta
     get canSubmit() {
       if (inFlight) return false;
       if (!snapshot.dirty) return false;
-      if (snapshot.nameError !== null) return false;
+      if (snapshot.nameError !== null || snapshot.descriptionError !== null) return false;
       return snapshot.phase.kind === "idle" || snapshot.phase.kind === "error";
     },
     setInput,

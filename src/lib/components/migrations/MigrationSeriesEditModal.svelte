@@ -116,6 +116,7 @@
             type="text"
             autocomplete="off"
             spellcheck="false"
+            maxlength="120"
             value={state.snapshot.input.name}
             oninput={(e) => state.setInput({ name: (e.currentTarget as HTMLInputElement).value })}
             disabled={phase.kind === "submitting"}
@@ -130,10 +131,14 @@
           <textarea
             class="ser-modal__textarea"
             rows="2"
+            maxlength="4000"
             value={state.snapshot.input.description}
             oninput={(e) =>
               state.setInput({ description: (e.currentTarget as HTMLTextAreaElement).value })}
             disabled={phase.kind === "submitting"}></textarea>
+          {#if state.snapshot.descriptionError}
+            <span class="ser-modal__field-error">{state.snapshot.descriptionError}</span>
+          {/if}
         </label>
 
         <div class="ser-modal__toggles">

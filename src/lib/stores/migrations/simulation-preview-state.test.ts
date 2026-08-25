@@ -6,7 +6,7 @@ import type {
   MigrationSeriesSimulationDetail,
   MigrationSimulationRequest,
 } from "$lib/api/types";
-import { createSimulationPreviewState } from "./simulation-preview-state.svelte";
+import { createSimulationPreviewState, validateSimulationFilters } from "./simulation-preview-state.svelte";
 
 function makeDetail(
   overrides: Partial<MigrationSeriesSimulationDetail> = {}
@@ -164,5 +164,54 @@ describe("createSimulationPreviewState", () => {
     await state.run();
     expect(fetcher).toHaveBeenCalledTimes(1);
     state.dispose();
+  });
+
+  it("blocks canRun and run() when a filter exceeds its documented length", async () => {
+    const fetcher = vi.fn(async () => ok(makeDetail()));
+    const state = createSimulationPreviewState({
+      connectionId: "conn-1",
+      seriesId: "series-1",
+      fetch: fetcher,
+    });
+    state.setFilters({ schema_name: "a".repeat(64) });
+    expect(state.snapshot.filterErrors.schema_name).not.toBeUndefined();
+    expect(state.canRun).toBe(false);
+    await state.run();
+    expect(fetcher).not.toHaveBeenCalled();
+    state.dispose();
+  });
+
+  it("clears the filter error once the value is back within bounds", () => {
+    const state = createSimulationPreviewState({
+      connectionId: "conn-1",
+      seriesId: "series-1",
+      fetch: async () => ok(makeDetail()),
+    });
+    state.setFilters({ table_name: "a".repeat(256) });
+    expect(state.snapshot.filterErrors.table_name).not.toBeUndefined();
+    state.setFilters({ table_name: "a".repeat(255) });
+    expect(state.snapshot.filterErrors.table_name).toBeUndefined();
+    expect(state.canRun).toBe(true);
+    state.dispose();
+  });
+});
+
+describe("validateSimulationFilters", () => {
+  it("accepts values at the documented max (schema 63, table/object 255)", () => {
+    expect(
+      validateSimulationFilters({ schema_name: "a".repeat(63) }).schema_name
+    ).toBeUndefined();
+    expect(
+      validateSimulationFilters({ table_name: "a".repeat(255) }).table_name
+    ).toBeUndefined();
+    expect(
+      validateSimulationFilters({ object_name: "a".repeat(255) }).object_name
+    ).toBeUndefined();
+  });
+
+  it("rejects values one over the documented max", () => {
+    expect(validateSimulationFilters({ schema_name: "a".repeat(64) }).schema_name).not.toBeUndefined();
+    expect(validateSimulationFilters({ table_name: "a".repeat(256) }).table_name).not.toBeUndefined();
+    expect(validateSimulationFilters({ object_name: "a".repeat(256) }).object_name).not.toBeUndefined();
   });
 });

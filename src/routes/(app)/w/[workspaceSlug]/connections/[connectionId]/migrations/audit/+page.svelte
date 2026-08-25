@@ -277,6 +277,7 @@
           >
             <option value="">Any</option>
             <option value="safe">Safe</option>
+            <option value="normal">Normal</option>
             <option value="risky">Risky</option>
             <option value="destructive">Destructive</option>
             <option value="security_sensitive">Security-sensitive</option>

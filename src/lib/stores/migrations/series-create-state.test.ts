@@ -83,16 +83,44 @@ describe("createSeriesCreateState — validation", () => {
     state.dispose();
   });
 
-  it("rejects names that do not match the pattern", () => {
+  it("accepts any non-empty name within the documented character limit", () => {
+    // The API doc's only constraint on `name` is "1-120 characters, trimmed,
+    // must be non-empty after trim" — no character-class restriction.
     const state = createSeriesCreateState({
       connectionId: "conn-1",
       fetch: async () => ok(makeSeries()),
       classifyFailure: makeClassifier(),
     });
-    state.setInput({ name: "-leading-dash" });
-    expect(state.snapshot.nameError).not.toBeNull();
-    state.setInput({ name: "valid-name" });
+    state.setInput({ name: "Payments (v2): auth/rollout" });
     expect(state.snapshot.nameError).toBeNull();
+    state.dispose();
+  });
+
+  it("rejects a name over 120 characters (doc max)", () => {
+    const state = createSeriesCreateState({
+      connectionId: "conn-1",
+      fetch: async () => ok(makeSeries()),
+      classifyFailure: makeClassifier(),
+    });
+    state.setInput({ name: "a".repeat(121) });
+    expect(state.snapshot.nameError).not.toBeNull();
+    state.setInput({ name: "a".repeat(120) });
+    expect(state.snapshot.nameError).toBeNull();
+    state.dispose();
+  });
+
+  it("rejects a description over 4000 characters (doc max)", () => {
+    const state = createSeriesCreateState({
+      connectionId: "conn-1",
+      fetch: async () => ok(makeSeries()),
+      classifyFailure: makeClassifier(),
+    });
+    state.setInput({ name: "valid-name", description: "a".repeat(4001) });
+    expect(state.snapshot.descriptionError).not.toBeNull();
+    expect(state.canSubmit).toBe(false);
+    state.setInput({ description: "a".repeat(4000) });
+    expect(state.snapshot.descriptionError).toBeNull();
+    expect(state.canSubmit).toBe(true);
     state.dispose();
   });
 });

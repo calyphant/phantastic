@@ -63,6 +63,9 @@
     label: string;
     hint: string;
     kind: "risk-level-set" | "role-set" | "boolean" | "number-nullable" | "min-approvals" | "json";
+    /** HTML input bounds mirroring the PUT request table constraints. */
+    min?: number;
+    max?: number;
   }
   const FIELD_META: readonly FieldDescriptor[] = [
     {
@@ -124,24 +127,32 @@
       label: "Backup freshness (minutes)",
       hint: "Maximum age of a backup accepted for the backup-required check.",
       kind: "number-nullable",
+      min: 1,
+      max: 525_600,
     },
     {
       key: "event_retention_days",
       label: "Event retention (days)",
       hint: "Days migration events are retained before compaction.",
       kind: "number-nullable",
+      min: 1,
+      max: 3650,
     },
     {
       key: "bundle_retention_days",
       label: "Promotion bundle retention (days)",
       hint: "Days promotion bundles remain downloadable.",
       kind: "number-nullable",
+      min: 1,
+      max: 3650,
     },
     {
       key: "ai_advisory_retention_days",
       label: "AI advisory retention (days)",
       hint: "Days AI conflict/explanation advisories are retained.",
       kind: "number-nullable",
+      min: 1,
+      max: 3650,
     },
     {
       key: "sql_preview_redaction_policy",
@@ -469,6 +480,10 @@
                     </button>
                   {/each}
                 </div>
+                {#if snap.fieldErrors[field.key]}
+                  <span class="gov-page__field-error" role="alert">{snap.fieldErrors[field.key]}</span
+                  >
+                {/if}
               {:else if field.kind === "boolean"}
                 <label class="gov-page__toggle">
                   <input
@@ -486,13 +501,18 @@
                   id={`gov-field-${field.key}`}
                   class="gov-page__input"
                   type="number"
-                  min="0"
+                  min={field.min ?? 0}
+                  max={field.max}
                   step="1"
                   value={value ?? ""}
                   disabled={isReadOnlyConnection}
                   oninput={(e) =>
                     setNumberNullable(field.key, (e.currentTarget as HTMLInputElement).value)}
                 />
+                {#if snap.fieldErrors[field.key]}
+                  <span class="gov-page__field-error" role="alert">{snap.fieldErrors[field.key]}</span
+                  >
+                {/if}
               {:else if field.kind === "min-approvals"}
                 <div class="gov-page__min-approvals">
                   {#each GOVERNANCE_POLICY_RISK_LEVELS as risk (risk)}
@@ -502,6 +522,7 @@
                         class="gov-page__input gov-page__input--narrow"
                         type="number"
                         min="0"
+                        max="10"
                         step="1"
                         value={readMinApprovalsForRisk(risk) ?? ""}
                         placeholder="—"
@@ -512,6 +533,11 @@
                     </label>
                   {/each}
                 </div>
+                {#if snap.fieldErrors.min_approvals_by_risk}
+                  <span class="gov-page__field-error" role="alert"
+                    >{snap.fieldErrors.min_approvals_by_risk}</span
+                  >
+                {/if}
               {:else if field.kind === "json"}
                 <textarea
                   id={`gov-field-${field.key}`}
@@ -675,7 +701,7 @@
               <div class="gov-page__window-meta">
                 <span>{w.timezone}</span>
                 <span>{w.start_time}–{w.end_time}</span>
-                <span>{w.days_of_week.map((d) => "SMTWTFS"[d] ?? String(d)).join("")}</span>
+                <span>{w.days_of_week.map((d) => "MTWTFSS"[d] ?? String(d)).join("")}</span>
                 {#if w.applies_to_risk_levels.length > 0}
                   <span>{w.applies_to_risk_levels.join(", ")}</span>
                 {/if}

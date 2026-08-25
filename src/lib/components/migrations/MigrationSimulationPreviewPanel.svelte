@@ -109,11 +109,15 @@
             type="text"
             class="sim-panel__input"
             placeholder="all schemas"
+            maxlength="63"
             value={state.snapshot.filters.schema_name ?? ""}
             oninput={(e) =>
               updateFilter("schema_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
+          {#if state.snapshot.filterErrors.schema_name}
+            <span class="sim-panel__filter-error">{state.snapshot.filterErrors.schema_name}</span>
+          {/if}
         </label>
         <label class="sim-panel__filter">
           <span class="sim-panel__legend">Kind</span>
@@ -143,10 +147,14 @@
             type="text"
             class="sim-panel__input"
             placeholder="all tables"
+            maxlength="255"
             value={state.snapshot.filters.table_name ?? ""}
             oninput={(e) => updateFilter("table_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
+          {#if state.snapshot.filterErrors.table_name}
+            <span class="sim-panel__filter-error">{state.snapshot.filterErrors.table_name}</span>
+          {/if}
         </label>
         <label class="sim-panel__filter">
           <span class="sim-panel__legend">Object</span>
@@ -154,11 +162,15 @@
             type="text"
             class="sim-panel__input"
             placeholder="all objects"
+            maxlength="255"
             value={state.snapshot.filters.object_name ?? ""}
             oninput={(e) =>
               updateFilter("object_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
+          {#if state.snapshot.filterErrors.object_name}
+            <span class="sim-panel__filter-error">{state.snapshot.filterErrors.object_name}</span>
+          {/if}
         </label>
       </div>
     {/if}
@@ -306,6 +318,10 @@
   .sim-panel__filter {
     display: grid;
     gap: 0.25rem;
+  }
+  .sim-panel__filter-error {
+    font-size: 0.7rem;
+    color: var(--error);
   }
   .sim-panel__legend {
     font-size: 0.6875rem;
