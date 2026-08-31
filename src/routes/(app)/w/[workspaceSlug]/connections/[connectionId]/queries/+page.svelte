@@ -1633,9 +1633,9 @@
                   </button>
                 {/if}
               </div>
-              <p class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
-                {explainAiResult.explanation}
-              </p>
+              <div class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
+                <MarkdownRenderer source={explainAiResult.explanation} />
+              </div>
               {#if showAiPayload && explainAiResult.payload}
                 <pre class="json-block">{JSON.stringify(explainAiResult.payload, null, 2)}</pre>
               {/if}
