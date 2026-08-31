@@ -194,12 +194,12 @@ export class MigrationsApi {
   }
 
   // ─── Notifications outbox ─────────────────────────────────────────────
-  // Admin ops plane only (list/retry/dead-letter/cancel/dispatch) — kept for a future admin
-  // delivery dashboard, not yet built (no user has asked for one; see plan/migrations/
-  // remediation-tasks.md #12). `claim`/`sent`/`failed` are worker-internal state transitions the
-  // doc itself says aren't frontend-called ("used by external notification workers") — removed
-  // from this browser client. End-user migration notifications are read via the platform
-  // notifications system (src/lib/api/platform/notifications.ts, /notifications page), not here.
+  // Admin ops plane only (list/retry/dead-letter/cancel/dispatch) — backs the admin delivery
+  // dashboard at migrations/notifications/+page.svelte. `claim`/`sent`/`failed` are worker-internal
+  // state transitions the doc itself says aren't frontend-called ("used by external notification
+  // workers") — removed from this browser client. End-user migration notifications are read via
+  // the platform notifications system (src/lib/api/platform/notifications.ts, /notifications page),
+  // not here.
 
   listNotifications(connectionId: string, params: Record<string, unknown> = {}, token?: string | null) {
     return this.getPaginatedList<MigrationNotificationResponse>(`${connectionId}/notifications${query(params)}`, token);

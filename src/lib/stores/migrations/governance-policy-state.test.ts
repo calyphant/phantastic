@@ -14,6 +14,7 @@ import {
   GOVERNANCE_POLICY_FIELD_KEYS,
   isGovernancePolicyFieldExplicit,
   readGovernancePolicyField,
+  validateGovernancePolicyOverrides,
   type GovernancePolicyFetchers,
 } from "./governance-policy-state.svelte";
 
@@ -135,14 +136,14 @@ describe("createGovernancePolicyState — initial load", () => {
     state.dispose();
   });
 
-  it("loads with expectedVersion=0 when no explicit policy at this scope", async () => {
+  it("loads with expectedVersion=1 when no explicit policy at this scope (backend creates at version 1)", async () => {
     const fetchers = makeFetchers({
       getPolicy: vi.fn(async () => ok(makeGetResponse(null))),
     });
     const state = createGovernancePolicyState({ connectionId: "conn-1", fetchers });
     await flush();
     await flush();
-    expect(state.snapshot.expectedVersion).toBe(0);
+    expect(state.snapshot.expectedVersion).toBe(1);
     state.dispose();
   });
 
@@ -156,6 +157,55 @@ describe("createGovernancePolicyState — initial load", () => {
     if (state.snapshot.policy.status !== "error") throw new Error("expected error");
     expect(state.snapshot.policy.failureType).toBe("insufficient_role");
     state.dispose();
+  });
+});
+
+describe("validateGovernancePolicyOverrides", () => {
+  it("rejects an empty role set (doc requires 1-20 entries)", () => {
+    const errors = validateGovernancePolicyOverrides({ force_apply_allowed_roles: [] });
+    expect(errors.force_apply_allowed_roles).not.toBeUndefined();
+  });
+
+  it("accepts a non-empty role set", () => {
+    const errors = validateGovernancePolicyOverrides({ force_apply_allowed_roles: ["admin"] });
+    expect(errors.force_apply_allowed_roles).toBeUndefined();
+  });
+
+  it("rejects backup_freshness_minutes below 1 or above 525600", () => {
+    expect(
+      validateGovernancePolicyOverrides({ backup_freshness_minutes: 0 }).backup_freshness_minutes
+    ).not.toBeUndefined();
+    expect(
+      validateGovernancePolicyOverrides({ backup_freshness_minutes: 525_601 })
+        .backup_freshness_minutes
+    ).not.toBeUndefined();
+    expect(
+      validateGovernancePolicyOverrides({ backup_freshness_minutes: 60 }).backup_freshness_minutes
+    ).toBeUndefined();
+  });
+
+  it("rejects retention-day fields below 1 or above 3650", () => {
+    expect(
+      validateGovernancePolicyOverrides({ event_retention_days: 0 }).event_retention_days
+    ).not.toBeUndefined();
+    expect(
+      validateGovernancePolicyOverrides({ bundle_retention_days: 3651 }).bundle_retention_days
+    ).not.toBeUndefined();
+    expect(
+      validateGovernancePolicyOverrides({ ai_advisory_retention_days: 30 })
+        .ai_advisory_retention_days
+    ).toBeUndefined();
+  });
+
+  it("rejects min_approvals_by_risk values outside 0-10", () => {
+    expect(
+      validateGovernancePolicyOverrides({ min_approvals_by_risk: { destructive: 11 } })
+        .min_approvals_by_risk
+    ).not.toBeUndefined();
+    expect(
+      validateGovernancePolicyOverrides({ min_approvals_by_risk: { destructive: 2 } })
+        .min_approvals_by_risk
+    ).toBeUndefined();
   });
 });
 
@@ -186,6 +236,39 @@ describe("createGovernancePolicyState — overrides", () => {
     state.setOverride("event_retention_days", 90);
     state.discardOverrides();
     expect(Object.keys(state.snapshot.overrides).length).toBe(0);
+    state.dispose();
+  });
+
+  it("blocks canSubmit and populates fieldErrors for an out-of-range override", async () => {
+    const state = createGovernancePolicyState({ connectionId: "conn-1", fetchers: makeFetchers() });
+    await flush();
+    state.setOverride("force_apply_allowed_roles", []);
+    expect(state.snapshot.fieldErrors.force_apply_allowed_roles).not.toBeUndefined();
+    expect(state.canSubmit).toBe(false);
+    state.dispose();
+  });
+
+  it("does not call updatePolicy when fieldErrors are present", async () => {
+    const updateMock = vi.fn();
+    const state = createGovernancePolicyState({
+      connectionId: "conn-1",
+      fetchers: makeFetchers({ updatePolicy: updateMock }),
+    });
+    await flush();
+    state.setOverride("event_retention_days", 0);
+    await state.submit();
+    expect(updateMock).not.toHaveBeenCalled();
+    state.dispose();
+  });
+
+  it("re-validates and clears fieldErrors once the override is fixed", async () => {
+    const state = createGovernancePolicyState({ connectionId: "conn-1", fetchers: makeFetchers() });
+    await flush();
+    state.setOverride("backup_freshness_minutes", 0);
+    expect(state.canSubmit).toBe(false);
+    state.setOverride("backup_freshness_minutes", 60);
+    expect(state.snapshot.fieldErrors.backup_freshness_minutes).toBeUndefined();
+    expect(state.canSubmit).toBe(true);
     state.dispose();
   });
 });

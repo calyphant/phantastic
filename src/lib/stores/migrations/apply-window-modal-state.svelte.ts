@@ -24,16 +24,14 @@ import {
  * Fields kept in the state:
  * - `name` — 1..128 chars, trimmed.
  * - `timezone` — IANA name (default "UTC"); required non-empty.
- * - `daysOfWeek` — Set of 0..6 (0=Monday..6=Sunday, matching `days_of_week`
- *   in src/docs/api/migrations.md). At least one.
+ * - `daysOfWeek` — Set of 0..6 (Mon..Sun, matching the API's convention). At least one.
  * - `startTime` / `endTime` — "HH:MM" strings; serialize as "HH:MM:00".
  * - `appliesToRiskLevels` — subset of MigrationApprovalPolicyRiskLevel.
  * - `isActive` — boolean.
  * - `connectionScope` — "connection" | "workspace"; create-only.
  *
- * The backend rejects overnight windows (`end_time <= start_time`) with
- * `GOVERNANCE_POLICY_MALFORMED`; the client rejects the same case up front
- * so the error surfaces inline instead of round-tripping to the server.
+ * The backend rejects overnight windows (end_time <= start_time), so the
+ * client validates end_time is strictly after start_time up front.
  */
 
 const HHMM_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -123,8 +121,8 @@ function serializeTime(raw: string): string {
 function validateApplyWindowInput(input: ApplyWindowInput): ApplyWindowValidationErrors {
   const nameTrimmed = input.name.trim();
   const timezoneTrimmed = input.timezone.trim();
-  const normalizedStart = normalizeTime(input.startTime);
-  const normalizedEnd = normalizeTime(input.endTime);
+  const startNormalized = normalizeTime(input.startTime);
+  const endNormalized = normalizeTime(input.endTime);
   return {
     name:
       nameTrimmed.length === 0
@@ -134,11 +132,11 @@ function validateApplyWindowInput(input: ApplyWindowInput): ApplyWindowValidatio
           : null,
     timezone: timezoneTrimmed.length === 0 ? "Timezone is required." : null,
     daysOfWeek: input.daysOfWeek.length === 0 ? "Pick at least one day." : null,
-    startTime: normalizedStart === null ? "Use HH:MM (24-hour)." : null,
+    startTime: startNormalized === null ? "Use HH:MM (24-hour)." : null,
     endTime:
-      normalizedEnd === null
+      endNormalized === null
         ? "Use HH:MM (24-hour)."
-        : normalizedStart !== null && normalizedEnd <= normalizedStart
+        : startNormalized !== null && endNormalized <= startNormalized
           ? "End time must be after start time."
           : null,
   };
@@ -170,7 +168,7 @@ function defaultInput(): ApplyWindowInput {
   return {
     name: "",
     timezone: "UTC",
-    daysOfWeek: [0, 1, 2, 3, 4], // Mon–Fri by default: safest for "risky-hour" windows.
+    daysOfWeek: [0, 1, 2, 3, 4], // Mon–Fri by default (API convention: 0=Mon..6=Sun).
     startTime: "09:00",
     endTime: "17:00",
     appliesToRiskLevels: [],
@@ -679,9 +677,7 @@ export const APPLY_WINDOW_RISK_LEVELS: readonly MigrationApprovalPolicyRiskLevel
   "security_sensitive",
 ]);
 
-// Monday-first, matching the API's `days_of_week` convention (0=Monday..6=Sunday):
-// index i is both the wire value and the display position, so no separate
-// UI-only remapping is needed anywhere this constant is consumed.
+// Index matches the API's days_of_week convention: 0=Monday..6=Sunday.
 export const APPLY_WINDOW_DAY_LABELS: readonly [
   string,
   string,

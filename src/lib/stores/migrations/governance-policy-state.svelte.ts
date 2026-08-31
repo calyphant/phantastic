@@ -86,6 +86,70 @@ export type GovernancePolicyOverrides = Partial<
   Pick<MigrationGovernancePolicyRequest, GovernancePolicyFieldKey>
 >;
 
+export type GovernancePolicyFieldErrors = Partial<Record<GovernancePolicyFieldKey, string>>;
+
+// Bounds mirror the PUT /{connection_id}/governance-policy request table in
+// src/docs/api/migrations.md. The backend enforces these with a 422
+// GOVERNANCE_POLICY_MALFORMED; validating them here catches the same problem
+// before a round-trip instead of after one.
+const ROLE_SET_KEYS: readonly GovernancePolicyFieldKey[] = [
+  "force_apply_allowed_roles",
+  "active_series_switch_allowed_roles",
+];
+const RISK_LEVEL_SET_KEYS: readonly GovernancePolicyFieldKey[] = [
+  "review_required_risk_levels",
+  "backup_required_risk_levels",
+  "apply_window_required_risk_levels",
+];
+const RETENTION_DAY_KEYS: readonly GovernancePolicyFieldKey[] = [
+  "event_retention_days",
+  "bundle_retention_days",
+  "ai_advisory_retention_days",
+];
+
+export function validateGovernancePolicyOverrides(
+  overrides: GovernancePolicyOverrides
+): GovernancePolicyFieldErrors {
+  const errors: GovernancePolicyFieldErrors = {};
+
+  for (const key of ROLE_SET_KEYS) {
+    const value = overrides[key] as string[] | undefined;
+    if (value === undefined) continue;
+    if (value.length < 1 || value.length > 20) {
+      errors[key] = "Pick between 1 and 20 roles.";
+    }
+  }
+
+  for (const key of RISK_LEVEL_SET_KEYS) {
+    const value = overrides[key] as string[] | undefined;
+    if (value === undefined) continue;
+    if (value.length > 8) errors[key] = "Pick at most 8 risk levels.";
+  }
+
+  const freshness = overrides.backup_freshness_minutes;
+  if (freshness !== undefined && (freshness < 1 || freshness > 525_600)) {
+    errors.backup_freshness_minutes = "Must be between 1 and 525600 minutes.";
+  }
+
+  for (const key of RETENTION_DAY_KEYS) {
+    const value = overrides[key] as number | undefined;
+    if (value === undefined) continue;
+    if (value < 1 || value > 3650) errors[key] = "Must be between 1 and 3650 days.";
+  }
+
+  const minApprovals = overrides.min_approvals_by_risk;
+  if (minApprovals !== undefined) {
+    for (const count of Object.values(minApprovals)) {
+      if (count < 0 || count > 10) {
+        errors.min_approvals_by_risk = "Each risk level's approval count must be 0-10.";
+        break;
+      }
+    }
+  }
+
+  return errors;
+}
+
 export type GovernancePolicySubmitPhase =
   | { kind: "idle" }
   | { kind: "submitting" }
@@ -108,11 +172,13 @@ export interface GovernancePolicyStateSnapshot {
   policy: GovernancePolicyLoadStatus;
   windows: GovernancePolicyApplyWindowsStatus;
   overrides: GovernancePolicyOverrides;
+  fieldErrors: GovernancePolicyFieldErrors;
   submit: GovernancePolicySubmitPhase;
   /**
    * The version the current in-flight submit will send as `expected_version`.
-   * Null before first load; 0 when no explicit policy exists yet at this scope
-   * (creating one from inherited defaults counts as a version-0 upsert).
+   * Null before first load; 1 when no explicit policy exists yet at this
+   * scope — the backend creates new policies at version 1 and requires
+   * `expected_version: 1` to assert "no prior version" on that first write.
    */
   expectedVersion: number | null;
   /** True while the initial policy+windows load is running. */
@@ -237,6 +303,7 @@ export function createGovernancePolicyState(
     policy: IDLE_LOAD,
     windows: IDLE_WINDOWS,
     overrides: {},
+    fieldErrors: {},
     submit: IDLE_SUBMIT,
     expectedVersion: null,
     loading: false,
@@ -292,7 +359,10 @@ export function createGovernancePolicyState(
         snapshot = {
           ...snapshot,
           policy: { status: "loaded", data: result.data },
-          expectedVersion: result.data.policy?.version ?? 0,
+          // No explicit policy at this scope yet: the backend creates new
+          // policies at version 1 and requires expected_version: 1 on that
+          // first write (see PUT /{connection_id}/governance-policy).
+          expectedVersion: result.data.policy?.version ?? 1,
         };
       } else {
         const failureType = options.fetchers.classifyFailure(result);
@@ -381,6 +451,7 @@ export function createGovernancePolicyState(
       ...snapshot,
       environmentId: next,
       overrides: {},
+      fieldErrors: {},
       submit: IDLE_SUBMIT,
     };
     guard.clear();
@@ -406,18 +477,24 @@ export function createGovernancePolicyState(
       snapshot.submit.kind === "error" || snapshot.submit.kind === "version_mismatch"
         ? IDLE_SUBMIT
         : snapshot.submit;
-    snapshot = { ...snapshot, overrides: nextOverrides, submit: nextSubmit };
+    snapshot = {
+      ...snapshot,
+      overrides: nextOverrides,
+      fieldErrors: validateGovernancePolicyOverrides(nextOverrides),
+      submit: nextSubmit,
+    };
   }
 
   function discardOverrides(): void {
     if (disposed) return;
-    snapshot = { ...snapshot, overrides: {}, submit: IDLE_SUBMIT };
+    snapshot = { ...snapshot, overrides: {}, fieldErrors: {}, submit: IDLE_SUBMIT };
     guard.clear();
   }
 
   async function submit(): Promise<void> {
     if (disposed || inFlightSubmit) return;
     if (Object.keys(snapshot.overrides).length === 0) return;
+    if (Object.keys(snapshot.fieldErrors).length > 0) return;
     if (snapshot.policy.status !== "loaded") return;
     if (snapshot.expectedVersion === null) return;
 
@@ -466,6 +543,7 @@ export function createGovernancePolicyState(
           ...snapshot,
           policy: { status: "loaded", data: nextLoaded },
           overrides: {},
+          fieldErrors: {},
           submit: { kind: "success", policy: result.data },
           expectedVersion: result.data.version,
         };
@@ -534,7 +612,7 @@ export function createGovernancePolicyState(
 
   function discardAfterMismatch(): void {
     if (disposed) return;
-    snapshot = { ...snapshot, overrides: {}, submit: IDLE_SUBMIT };
+    snapshot = { ...snapshot, overrides: {}, fieldErrors: {}, submit: IDLE_SUBMIT };
     guard.clear();
   }
 
@@ -598,6 +676,7 @@ export function createGovernancePolicyState(
       if (inFlightSubmit) return false;
       if (snapshot.policy.status !== "loaded") return false;
       if (Object.keys(snapshot.overrides).length === 0) return false;
+      if (Object.keys(snapshot.fieldErrors).length > 0) return false;
       if (snapshot.submit.kind === "submitting") return false;
       return true;
     },

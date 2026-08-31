@@ -31,10 +31,16 @@ export type SimulationPhase =
   | { kind: "ready"; data: MigrationSeriesSimulationDetail }
   | { kind: "error"; message: string; failure: ApiFailure };
 
+export type SimulationFilterErrors = Partial<
+  Record<"schema_name" | "table_name" | "object_name", string>
+>;
+
 export interface SimulationSnapshot {
   connectionId: string;
   seriesId: string | null;
   filters: MigrationSimulationRequest;
+  /** Client-side validation for `filters`, keyed by field. Empty when all valid. */
+  filterErrors: SimulationFilterErrors;
   phase: SimulationPhase;
   /** Last-run inputs — surfaced so the panel can show "results are for X" when filters have since changed. */
   lastRun: {
@@ -95,13 +101,33 @@ function filtersEqual(a: MigrationSimulationRequest, b: MigrationSimulationReque
   );
 }
 
+// Bounds mirror POST /{connection_id}/series/{series_id}/simulate in
+// src/docs/api/migrations.md: schema_name is "1-63 characters", table_name
+// and object_name are each "1-255 characters". All three are optional —
+// omitted means "no filter" — so only a present value is bounds-checked.
+export function validateSimulationFilters(filters: MigrationSimulationRequest): SimulationFilterErrors {
+  const errors: SimulationFilterErrors = {};
+  if (filters.schema_name !== undefined && filters.schema_name.length > 63) {
+    errors.schema_name = "Schema name must be ≤ 63 characters.";
+  }
+  if (filters.table_name !== undefined && filters.table_name.length > 255) {
+    errors.table_name = "Table name must be ≤ 255 characters.";
+  }
+  if (filters.object_name !== undefined && filters.object_name.length > 255) {
+    errors.object_name = "Object name must be ≤ 255 characters.";
+  }
+  return errors;
+}
+
 export function createSimulationPreviewState(
   options: SimulationPreviewOptions
 ): SimulationPreviewState {
+  const initialFilters: MigrationSimulationRequest = { ...(options.initialFilters ?? {}) };
   let snapshot = $state<SimulationSnapshot>({
     connectionId: options.connectionId,
     seriesId: options.seriesId ?? null,
-    filters: { ...(options.initialFilters ?? {}) },
+    filters: initialFilters,
+    filterErrors: validateSimulationFilters(initialFilters),
     phase: { kind: "idle" },
     lastRun: null,
   });
@@ -140,13 +166,14 @@ export function createSimulationPreviewState(
         (merged as Record<string, unknown>)[k] = value;
       }
     }
-    snapshot = { ...snapshot, filters: merged };
+    snapshot = { ...snapshot, filters: merged, filterErrors: validateSimulationFilters(merged) };
   }
 
   async function run(): Promise<void> {
     if (disposed || inFlight) return;
     const seriesId = snapshot.seriesId;
     if (!seriesId) return;
+    if (Object.keys(snapshot.filterErrors).length > 0) return;
 
     inFlight = true;
     controller?.abort();
@@ -213,7 +240,9 @@ export function createSimulationPreviewState(
       return snapshot;
     },
     get canRun() {
-      return !inFlight && snapshot.seriesId !== null;
+      return (
+        !inFlight && snapshot.seriesId !== null && Object.keys(snapshot.filterErrors).length === 0
+      );
     },
     get stale() {
       const last = snapshot.lastRun;

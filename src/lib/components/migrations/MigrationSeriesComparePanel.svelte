@@ -198,7 +198,7 @@
       <button
         type="button"
         class="btn btn-ghost"
-        disabled={readOnly || operationLocked}
+        disabled={readOnly || operationLocked || mergeStatusBadge !== "clean"}
         onclick={() => onRebase(targetSeries, loadedCompare)}
       >
         Rebase source onto target
@@ -206,12 +206,17 @@
       <button
         type="button"
         class="btn btn-primary"
-        disabled={readOnly || operationLocked}
+        disabled={readOnly || operationLocked || mergeStatusBadge !== "clean"}
         onclick={() => onMerge(targetSeries, loadedCompare)}
       >
         Merge source into target
       </button>
     </footer>
+    {#if mergeStatusBadge !== "clean"}
+      <p class="cmp-panel__actions-hint">
+        Rebase and merge are disabled until merge status is <strong>clean</strong>.
+      </p>
+    {/if}
   {/if}
 </aside>
 
@@ -449,5 +454,11 @@
     justify-content: flex-end;
     padding-top: 0.5rem;
     border-top: 1px solid var(--border);
+  }
+  .cmp-panel__actions-hint {
+    margin: 0;
+    text-align: right;
+    font-size: 0.75rem;
+    color: var(--text-muted);
   }
 </style>

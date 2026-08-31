@@ -223,6 +223,7 @@
               type="text"
               autocomplete="off"
               spellcheck="false"
+              maxlength="255"
               placeholder="e.g. Merge {sourceSeries.name}"
               value={input.squashLabel}
               oninput={(e) =>

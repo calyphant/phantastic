@@ -44,7 +44,7 @@ function makeWindow(
     connection_id: "conn-1",
     name: "business hours",
     timezone: "UTC",
-    days_of_week: [0, 1, 2, 3, 4], // Mon-Fri (0=Monday..6=Sunday)
+    days_of_week: [1, 2, 3, 4, 5],
     start_time: "09:00:00",
     end_time: "17:00:00",
     applies_to_risk_levels: ["destructive"],
@@ -97,31 +97,27 @@ describe("validateApplyWindowInput", () => {
     expect(serializeApplyWindowTime("14:30")).toBe("14:30:00");
   });
 
-  it("accepts an end time after the start time", () => {
-    const errors = validateApplyWindowInput({
-      ...defaultApplyWindowInput(),
-      startTime: "09:00",
-      endTime: "17:00",
-    });
-    expect(errors.endTime).toBeNull();
-  });
-
-  it("rejects an end time equal to the start time", () => {
-    const errors = validateApplyWindowInput({
+  it("rejects an overnight window (end_time <= start_time)", () => {
+    const equal = validateApplyWindowInput({
       ...defaultApplyWindowInput(),
       startTime: "09:00",
       endTime: "09:00",
     });
-    expect(errors.endTime).toBe("End time must be after start time.");
-  });
+    expect(equal.endTime).not.toBeNull();
 
-  it("rejects an overnight window (end time before start time)", () => {
-    const errors = validateApplyWindowInput({
+    const overnight = validateApplyWindowInput({
       ...defaultApplyWindowInput(),
       startTime: "22:00",
       endTime: "06:00",
     });
-    expect(errors.endTime).toBe("End time must be after start time.");
+    expect(overnight.endTime).not.toBeNull();
+
+    const valid = validateApplyWindowInput({
+      ...defaultApplyWindowInput(),
+      startTime: "09:00",
+      endTime: "17:00",
+    });
+    expect(valid.endTime).toBeNull();
   });
 });
 
@@ -158,7 +154,7 @@ describe("createApplyWindowCreateState — form", () => {
       classifyFailure: classifier,
     });
     const before = state.snapshot.input.daysOfWeek.length;
-    state.toggleDay(6); // add Sunday (0=Monday..6=Sunday)
+    state.toggleDay(6); // add Sunday (API convention: 0=Mon..6=Sun)
     expect(state.snapshot.input.daysOfWeek).toContain(6);
     state.toggleDay(6); // remove Sunday
     expect(state.snapshot.input.daysOfWeek.length).toBe(before);

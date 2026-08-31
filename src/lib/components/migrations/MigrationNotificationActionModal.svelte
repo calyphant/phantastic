@@ -73,8 +73,8 @@
       ? null
       : reason.trim().length === 0
         ? "Reason is required."
-        : reason.trim().length > 1000
-          ? "Reason must be ≤ 1000 characters."
+        : reason.trim().length > 4000
+          ? "Reason must be ≤ 4000 characters."
           : null
   );
 
@@ -259,7 +259,7 @@
             <textarea
               class="na-modal__input na-modal__input--textarea"
               rows="3"
-              maxlength="1000"
+              maxlength="4000"
               value={reason}
               oninput={(e) => (reason = (e.currentTarget as HTMLTextAreaElement).value)}
               disabled={phase.kind === "submitting"}></textarea>

@@ -255,6 +255,87 @@ describe("createSeriesRebaseMergeState — merge body shape", () => {
     expect(state.canSubmit).toBe(false);
     state.dispose();
   });
+
+  it("allows a squash label up to 255 characters (doc max) and rejects over", () => {
+    const reference = makeCompare();
+    const tooLong = createSeriesRebaseMergeState({
+      connectionId: "c1",
+      sourceSeriesId: "s1",
+      referenceCompare: reference,
+      input: { op: "merge", targetSeriesId: "t1", mode: "squash", squashLabel: "a".repeat(256) },
+      compareFetcher: async () => ok(reference),
+      mergeFetcher: vi.fn(),
+      classifyFailure: makeClassifier(),
+    });
+    expect(tooLong.snapshot.inputError).not.toBeNull();
+    expect(tooLong.canSubmit).toBe(false);
+    tooLong.dispose();
+
+    const atMax = createSeriesRebaseMergeState({
+      connectionId: "c1",
+      sourceSeriesId: "s1",
+      referenceCompare: reference,
+      input: { op: "merge", targetSeriesId: "t1", mode: "squash", squashLabel: "a".repeat(255) },
+      compareFetcher: async () => ok(reference),
+      mergeFetcher: vi.fn(),
+      classifyFailure: makeClassifier(),
+    });
+    expect(atMax.snapshot.inputError).toBeNull();
+    atMax.dispose();
+  });
+});
+
+describe("createSeriesRebaseMergeState — merge_status gate", () => {
+  it("blocks canSubmit and submit when the reference compare is not clean", async () => {
+    const blocked = makeCompare({ merge_status: "blocked" });
+    const rebaseFetcher = vi.fn();
+    const state = createSeriesRebaseMergeState({
+      connectionId: "c1",
+      sourceSeriesId: "s1",
+      referenceCompare: blocked,
+      input: { op: "rebase", targetSeriesId: "t1", targetMigrationId: null },
+      compareFetcher: async () => ok(blocked),
+      rebaseFetcher,
+      classifyFailure: makeClassifier(),
+    });
+
+    expect(state.canSubmit).toBe(false);
+    await state.submit();
+    expect(rebaseFetcher).not.toHaveBeenCalled();
+    state.dispose();
+  });
+
+  it("stays blocked after acceptFreshCompare if the fresh compare is still not clean", async () => {
+    // Reference starts clean (so the immediate merge_status gate doesn't
+    // short-circuit submit before the stale re-check runs) but the fresh
+    // compare fetched during submit has since flipped to non-clean.
+    const reference = makeCompare({
+      migrations_only_in_source: [makeMigration("a")],
+      merge_status: "clean",
+    });
+    const fresh = makeCompare({
+      migrations_only_in_source: [makeMigration("a"), makeMigration("b")],
+      merge_status: "conflicts",
+    });
+    const rebaseFetcher = vi.fn();
+    const state = createSeriesRebaseMergeState({
+      connectionId: "c1",
+      sourceSeriesId: "s1",
+      referenceCompare: reference,
+      input: { op: "rebase", targetSeriesId: "t1", targetMigrationId: null },
+      compareFetcher: async () => ok(fresh),
+      rebaseFetcher,
+      classifyFailure: makeClassifier(),
+    });
+
+    await state.submit();
+    expect(state.snapshot.phase.kind).toBe("stale_compare");
+    state.acceptFreshCompare();
+    expect(state.canSubmit).toBe(false);
+    await state.submit();
+    expect(rebaseFetcher).not.toHaveBeenCalled();
+    state.dispose();
+  });
 });
 
 describe("createSeriesRebaseMergeState — operation lock", () => {
