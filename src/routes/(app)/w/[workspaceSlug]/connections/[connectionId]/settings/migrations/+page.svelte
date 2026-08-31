@@ -23,6 +23,7 @@
   import MigrationApplyWindowCreateModal from "$lib/components/migrations/MigrationApplyWindowCreateModal.svelte";
   import MigrationApplyWindowEditModal from "$lib/components/migrations/MigrationApplyWindowEditModal.svelte";
   import MigrationApplyWindowDeleteModal from "$lib/components/migrations/MigrationApplyWindowDeleteModal.svelte";
+  import { APPLY_WINDOW_DAY_LABELS } from "$lib/stores/migrations/apply-window-modal-state.svelte";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
@@ -675,7 +676,11 @@
               <div class="gov-page__window-meta">
                 <span>{w.timezone}</span>
                 <span>{w.start_time}–{w.end_time}</span>
-                <span>{w.days_of_week.map((d) => "SMTWTFS"[d] ?? String(d)).join("")}</span>
+                <span
+                  >{w.days_of_week
+                    .map((d) => APPLY_WINDOW_DAY_LABELS[d]?.[0] ?? String(d))
+                    .join("")}</span
+                >
                 {#if w.applies_to_risk_levels.length > 0}
                   <span>{w.applies_to_risk_levels.join(", ")}</span>
                 {/if}

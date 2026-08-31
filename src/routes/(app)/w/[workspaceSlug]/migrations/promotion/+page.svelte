@@ -4,9 +4,12 @@
   import { SvelteMap } from "svelte/reactivity";
   import { createCalyphantApi } from "$lib/api";
   import type {
+    ApiFailure,
+    ApiResult,
     ConnectionResponse,
     MigrationEnvironmentKind,
     MigrationEnvironmentResponse,
+    MigrationPromotionApplyRequest,
     MigrationPromotionRunResponse,
   } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
@@ -16,12 +19,11 @@
     createPromotionFetchersFromApi,
     type PromotionWizardStep,
   } from "$lib/stores/migrations/promotion-state.svelte";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
   import MigrationEnvironmentCreateModal from "$lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
   import MigrationEnvironmentEditModal from "$lib/components/migrations/MigrationEnvironmentEditModal.svelte";
   import MigrationPromotionCreateModal from "$lib/components/migrations/MigrationPromotionCreateModal.svelte";
   import MigrationPromotionCancelModal from "$lib/components/migrations/MigrationPromotionCancelModal.svelte";
-  import MigrationApplyBlockerPanel from "$lib/components/migrations/MigrationApplyBlockerPanel.svelte";
+  import MigrationPromotionApplyConfirmationModal from "$lib/components/migrations/MigrationPromotionApplyConfirmationModal.svelte";
   import MigrationPromotionRunStatusPanel from "$lib/components/migrations/MigrationPromotionRunStatusPanel.svelte";
   import MigrationPromotionBundleViewerPanel from "$lib/components/migrations/MigrationPromotionBundleViewerPanel.svelte";
 
@@ -143,25 +145,34 @@
     return run?.status === "applied" || run?.status === "cancelled" || run?.status === "failed";
   }
 
-  // Wizard action buttons — thin wrappers around the state module. Tasks 39
-  // and 40 will host confirmation modals here (apply blocker panel, backup
-  // picker, bundle viewer); for now the buttons invoke the API directly so
-  // the wizard is functional end-to-end and the state transitions render.
+  // Wizard action buttons — thin wrappers around the state module.
   async function handleDriftCheck(): Promise<void> {
     await promotionState.driftCheck();
   }
   async function handleImport(): Promise<void> {
     await promotionState.importRun();
   }
-  async function handleApply(): Promise<void> {
-    // TODO(task 39/40): route through the promotion apply confirmation modal
-    // + apply blocker panel + backup picker. Direct call keeps the wizard
-    // functional so state transitions can be exercised in the meantime.
-    await promotionState.applyRun({ confirmed: true });
+  function handleApply(): void {
+    applyConfirmModalOpen = true;
   }
   function handleResetWizard(): void {
     promotionState.setActiveRun(null);
     promotionState.clearBundle();
+  }
+
+  // `promotionState.applyRun` returns null when there is no active run —
+  // shouldn't happen while the modal is open (it only renders when `activeRun`
+  // is set) but the guard keeps the fetcher honest against a concurrent reset.
+  const NO_ACTIVE_RUN_FAILURE: ApiFailure = {
+    ok: false,
+    error: { error: "no_active_run", detail: "No active promotion run to apply.", status: 0 },
+    meta: { status: 0, headers: new Headers(), contentType: "" },
+  };
+  async function applyPromotionRunFetcher(
+    body: MigrationPromotionApplyRequest
+  ): Promise<ApiResult<unknown>> {
+    const result = await promotionState.applyRun(body);
+    return result ?? NO_ACTIVE_RUN_FAILURE;
   }
 
   const envMutationDisabled = $derived(promotionState.snapshot.environments.status === "loading");
@@ -172,6 +183,7 @@
   let createRunModalOpen = $state(false);
   let cancelRunModalTarget: MigrationPromotionRunResponse | null = $state(null);
   let bundleViewerOpen = $state(false);
+  let applyConfirmModalOpen = $state(false);
 
   function handleOpenBundle(): void {
     bundleViewerOpen = true;
@@ -211,19 +223,6 @@
     void run;
     cancelRunModalTarget = null;
   }
-
-  // The apply step's blocker panel reads its inputs from the apply mutation
-  // failure. We derive them here so the panel gets typed props even when
-  // the panel isn't currently rendered — cheaper than a re-derive per branch.
-  const applyBlockerContext = $derived.by(() => {
-    const apply = promotionState.snapshot.apply;
-    if (apply.status !== "error") return null;
-    if (!apply.failureType) return null;
-    return {
-      failureType: apply.failureType as MigrationRecoveryKey,
-      message: apply.message,
-    };
-  });
 
   const currentTargetEnvironment = $derived(
     activeRun
@@ -579,30 +578,6 @@
                 Cancel run
               </button>
             </div>
-            {#if applyBlockerContext}
-              {#if applyBlockerContext.failureType === "promotion_drift_stale"}
-                <div class="prom-page__banner prom-page__banner--warning" role="status">
-                  <strong>Drift detected since last check.</strong>
-                  {applyBlockerContext.message}
-                  <button type="button" class="prom-page__link-btn" onclick={handleDriftCheck}>
-                    Re-run drift check
-                  </button>
-                </div>
-              {:else}
-                <MigrationApplyBlockerPanel
-                  failureType={applyBlockerContext.failureType}
-                  environmentRequiresApproval={currentTargetEnvironment?.requires_approval ?? false}
-                  environmentRequiresBackup={currentTargetEnvironment?.requires_backup ?? false}
-                  onRemediate={() => {
-                    // The blocker panel emits the resubmit fields the caller
-                    // should focus. Tasks 40+ will wire the backup picker /
-                    // confirmation into the apply modal; today we clear the
-                    // apply error so the user can amend and retry.
-                    void promotionState.refreshActiveRun();
-                  }}
-                />
-              {/if}
-            {/if}
           </div>
         {:else if currentStep === "terminal"}
           <div class="prom-page__step-body">
@@ -682,6 +657,24 @@
       classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
       onSuccess={handleRunCancelled}
       onClose={() => (cancelRunModalTarget = null)}
+    />
+  {/key}
+{/if}
+
+{#if applyConfirmModalOpen && activeRun}
+  {@const target = activeRun}
+  {#key target.id}
+    <MigrationPromotionApplyConfirmationModal
+      fetch={applyPromotionRunFetcher}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      environmentRequiresApproval={currentTargetEnvironment?.requires_approval ?? false}
+      environmentRequiresBackup={currentTargetEnvironment?.requires_backup ?? false}
+      onSuccess={() => (applyConfirmModalOpen = false)}
+      onDriftStale={() => {
+        applyConfirmModalOpen = false;
+        void handleDriftCheck();
+      }}
+      onClose={() => (applyConfirmModalOpen = false)}
     />
   {/key}
 {/if}

@@ -393,7 +393,7 @@ describe("createGovernancePolicyState — apply-window local splicing", () => {
       connection_id: "conn-1",
       name: "biz",
       timezone: "UTC",
-      days_of_week: [1, 2, 3, 4, 5],
+      days_of_week: [1, 2, 3, 4, 5], // opaque round-trip data — this suite only asserts id/name splicing, not day meaning
       start_time: "09:00:00",
       end_time: "17:00:00",
       applies_to_risk_levels: ["destructive"],
@@ -425,7 +425,7 @@ describe("createGovernancePolicyState — apply-window local splicing", () => {
       connection_id: "conn-1",
       name: "biz",
       timezone: "UTC",
-      days_of_week: [1],
+      days_of_week: [1], // opaque round-trip data — this suite only asserts list removal, not day meaning
       start_time: "09:00:00",
       end_time: "17:00:00",
       applies_to_risk_levels: [],
