@@ -1,5 +1,6 @@
 <!-- src/lib/components/RowDrawer.svelte -->
 <script lang="ts">
+  import type { SvelteSet } from "svelte/reactivity";
   import type { TableRow } from "$lib/api";
 
   interface Props {
@@ -10,13 +11,20 @@
     pkColumn: string | null;
     form: TableRow;
     pk: string | null;
+    // Columns the backend returned masked (`••••••`) on the current row set.
+    // Rendered read-only in edit mode so the user can't blindly overwrite unseen data.
+    maskedColumns?: SvelteSet<string>;
     saving: boolean;
     onclose: () => void;
     onsave: () => void;
     ondelete?: () => void;
   }
 
-  let { open, mode, tableName, columns, pkColumn, form = $bindable(), pk, saving, onclose, onsave, ondelete }: Props = $props();
+  let { open, mode, tableName, columns, pkColumn, form = $bindable(), pk, maskedColumns, saving, onclose, onsave, ondelete }: Props = $props();
+
+  function isMasked(col: string): boolean {
+    return mode === "edit" && !!maskedColumns?.has(col);
+  }
 
   function fieldId(col: string): string {
     return `row-drawer-${col.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
@@ -71,18 +79,27 @@
 
     <div class="drawer-body">
       {#each columns as col (col)}
+        {@const masked = isMasked(col)}
         <div class="col-field">
           <label class="col-field__label" for={fieldId(col)}>
-            {col}{#if col === pkColumn}<span class="pk-tag">PK</span>{/if}
+            {col}
+            {#if col === pkColumn}<span class="pk-tag">PK</span>{/if}
+            {#if masked}<span class="mask-tag" title="Sensitive column — value is hidden and cannot be edited here">SENSITIVE</span>{/if}
           </label>
           <input
             id={fieldId(col)}
-            class="col-input mono"
-            type="text"
+            class="col-input mono {masked ? 'col-input--masked' : ''}"
+            type={masked ? "password" : "text"}
             bind:value={form[col]}
-            placeholder="NULL"
-            readonly={col === pkColumn && mode === "edit"}
+            placeholder={masked ? "hidden" : "NULL"}
+            readonly={masked || (col === pkColumn && mode === "edit")}
+            aria-describedby={masked ? `${fieldId(col)}-mask-hint` : undefined}
           />
+          {#if masked}
+            <p id={`${fieldId(col)}-mask-hint`} class="col-field__hint">
+              Sensitive — this field can only be changed via a direct database write.
+            </p>
+          {/if}
         </div>
       {/each}
     </div>
@@ -288,6 +305,30 @@
     border: 1px solid var(--warning-border);
     padding: 0 3px;
     border-radius: 2px;
+  }
+
+  .mask-tag {
+    font-size: 0.5rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 0 3px;
+    border-radius: 2px;
+  }
+
+  .col-input--masked {
+    letter-spacing: 0.2em;
+    background: repeating-linear-gradient(135deg, var(--surface-subtle) 0 6px, var(--surface) 6px 12px);
+  }
+
+  .col-field__hint {
+    margin: 4px 0 0;
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    line-height: 1.35;
   }
 
   .drawer-footer {

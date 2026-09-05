@@ -45,6 +45,15 @@
   let pkObjectEpochs = $state<TableEpochRef[]>([]);
   let pendingSchemaChanges = $state<TableSchemaChangeSummary[]>([]);
 
+  // Backend masks sensitive columns with a run of the • character
+  // (`••••••` per the doc). Track which columns show up masked so we can
+  // render them as redacted and refuse to overwrite them from the edit drawer.
+  const MASK_CHAR = "•";
+  function isMasked(v: unknown): boolean {
+    return typeof v === "string" && v.length > 0 && v.split("").every((c) => c === MASK_CHAR);
+  }
+  let maskedColumns = $state<SvelteSet<string>>(new SvelteSet<string>());
+
   // ── Pagination ──
   let limit = $state(100);
   let offset = $state(0);
@@ -183,6 +192,15 @@
     } catch { /* silent */ }
   }
 
+  function stripMasked(row: Row): Row {
+    const out: Row = {};
+    for (const [k, v] of Object.entries(row)) {
+      if (maskedColumns.has(k) || isMasked(v)) continue;
+      out[k] = v;
+    }
+    return out;
+  }
+
   function epochGuard() {
     const tableEpoch = pkObjectEpochs.find(
       (o) => o.object_type === "table" && o.schema_name === schemaName && o.table_name === tableName,
@@ -212,6 +230,13 @@
           columnOrder = [...result.data.columns];
         }
         total = result.data.total;
+        // Rebuild the masked-column set every reload: a column can transition
+        // in and out of sensitive as admins update the connection config.
+        const nextMasked = new SvelteSet<string>();
+        for (const row of rows) {
+          for (const col of columns) if (isMasked(row[col])) nextMasked.add(col);
+        }
+        maskedColumns = nextMasked;
       } else {
         showScopedError(result.meta.status, "Couldn't load rows", result.error.error ?? "");
       }
@@ -301,7 +326,12 @@
     if (!editingPk || !pkColumn) return;
     savingRow = true;
     try {
-      const result = await api.engine.tables.updateRow(connId, tableName, editingPk, { data: editForm, row_version: editingRow ?? {}, ...epochGuard() }, { schema_name: schemaName });
+      // The user can't see or edit masked columns, so we must not echo the
+      // mask sentinel back as either the new value or the optimistic-lock
+      // snapshot — that would overwrite the real value / trigger a false stale conflict.
+      const cleanData = stripMasked(editForm);
+      const cleanVersion = stripMasked(editingRow ?? {});
+      const result = await api.engine.tables.updateRow(connId, tableName, editingPk, { data: cleanData, row_version: cleanVersion, ...epochGuard() }, { schema_name: schemaName });
       if (result.ok) {
         toast.success("Row updated");
         lastUndoTarget = { pk: editingPk, label: `Undo edit to row ${editingPk.slice(0, 8)}…` };
@@ -417,11 +447,16 @@
   function toggleSelect(pk: string, e: MouseEvent) { e.stopPropagation(); if (selected.has(pk)) selected.delete(pk); else selected.add(pk); }
 
   function copyCellValue(val: unknown) {
+    if (isMasked(val)) { rowMenu = null; toast.warning("Column is masked", "Sensitive data can't be copied."); return; }
     const text = val == null ? "NULL" : typeof val === "object" ? JSON.stringify(val) : String(val);
     navigator.clipboard?.writeText(text); rowMenu = null; toast.success("Copied");
   }
 
-  function copyRowAsJson(row: Row) { navigator.clipboard?.writeText(JSON.stringify(row, null, 2)); toast.success("Row copied as JSON"); rowMenu = null; }
+  function copyRowAsJson(row: Row) {
+    // Drop masked columns instead of leaking the mask sentinel into whatever the row gets pasted into.
+    navigator.clipboard?.writeText(JSON.stringify(stripMasked(row), null, 2));
+    toast.success("Row copied as JSON"); rowMenu = null;
+  }
 
   function cellDisplay(val: unknown): string {
     if (val === null || val === undefined) return "";
@@ -786,13 +821,17 @@
               </div>
               {#each visibleColumns() as col (col)}
                 {@const w = getColWidth(col)}
-                <div class="ss-cell {isNull(row[col]) ? 'ss-cell--null' : ''} {col === pkColumn ? 'ss-cell--pk' : ''}"
+                {@const cellVal = row[col]}
+                {@const masked = isMasked(cellVal)}
+                <div class="ss-cell {isNull(cellVal) ? 'ss-cell--null' : ''} {col === pkColumn ? 'ss-cell--pk' : ''} {masked ? 'ss-cell--masked' : ''}"
                   class:ss-cell--pinned={pinnedColumns.has(col)}
                   style="width: {w}px; min-width: {w}px;"
                   role="gridcell" tabindex="-1"
-                  oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); openRowMenu(row, e, col, row[col]); }}>
-                  <span class="cell-content" title={isNull(row[col]) ? "NULL" : String(row[col])}>
-                    {#if isNull(row[col])}<span class="null-chip">NULL</span>{:else}{cellDisplay(row[col])}{/if}
+                  oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); openRowMenu(row, e, col, cellVal); }}>
+                  <span class="cell-content" title={masked ? "Sensitive column — value is hidden" : isNull(cellVal) ? "NULL" : String(cellVal)}>
+                    {#if isNull(cellVal)}<span class="null-chip">NULL</span>
+                    {:else if masked}<span class="mask-chip" aria-label="Sensitive value"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x="1.5" y="4.5" width="7" height="4.5" rx="0.8" stroke="currentColor" stroke-width="0.9"/><path d="M3 4.5v-1.3a2 2 0 0 1 4 0v1.3" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/></svg>{cellDisplay(cellVal)}</span>
+                    {:else}{cellDisplay(cellVal)}{/if}
                   </span>
                 </div>
               {/each}
@@ -943,6 +982,7 @@
     {pkColumn}
     bind:form={insertForm}
     pk={null}
+    {maskedColumns}
     saving={insertingRow}
     onclose={closeInsert}
     onsave={insertRow}
@@ -956,6 +996,7 @@
     {pkColumn}
     bind:form={editForm}
     pk={editingPk}
+    {maskedColumns}
     saving={savingRow}
     onclose={() => closeEdit()}
     onsave={saveEdit}
@@ -1153,8 +1194,10 @@
   .ss-cell--null { color: var(--text-muted); }
   .ss-cell--pk { background: color-mix(in oklab, var(--warning) 4%, transparent); }
   .ss-cell--pinned { background: color-mix(in oklab, var(--brand) 4%, transparent); }
+  .ss-cell--masked { background: repeating-linear-gradient(135deg, var(--surface) 0 6px, var(--surface-subtle) 6px 12px); cursor: not-allowed; }
   .cell-content { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
   .null-chip { font-family: var(--font-sans); font-size: 0.5625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); opacity: 0.5; background: var(--surface-subtle); border: 1px solid var(--border); padding: 0 4px; border-radius: 2px; }
+  .mask-chip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); color: var(--text-muted); letter-spacing: 0.15em; }
   .ss-cell--actions { width: 72px; min-width: 72px; max-width: 72px; display: flex; align-items: center; justify-content: center; gap: 2px; background: var(--surface); border-right: none; }
   .row-action-btn { width: 24px; height: 24px; border-radius: 4px; background: none; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-muted); opacity: 0; transition: opacity 0.1s, background 0.1s, color 0.1s; }
   .ss-row:hover .row-action-btn { opacity: 1; }
