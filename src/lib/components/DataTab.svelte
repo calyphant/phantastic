@@ -7,7 +7,15 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { TableFilterOperator, TableRowLockHolder, TableRow, TableCellValue } from "$lib/api";
+  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  import type {
+    TableEpochRef,
+    TableFilterOperator,
+    TableRow,
+    TableRowLockHolder,
+    TableSchemaChangeSummary,
+    TableCellValue,
+  } from "$lib/api";
   import RowDrawer from "$lib/components/RowDrawer.svelte";
 
   interface Props {
@@ -30,6 +38,12 @@
   let total = $state(0);
   let loading = $state(true);
   let pkColumn = $state<string | null>(null);
+
+  // Snapshot of the last /pk response — feeds base_* epoch fields into every
+  // subsequent write so the backend's stale-schema check has something to compare against.
+  let pkSchemaEpoch = $state<number | null>(null);
+  let pkObjectEpochs = $state<TableEpochRef[]>([]);
+  let pendingSchemaChanges = $state<TableSchemaChangeSummary[]>([]);
 
   // ── Pagination ──
   let limit = $state(100);
@@ -145,10 +159,39 @@
   }
 
   async function loadPk() {
+    // Reset up-front so a failed refetch after a schema switch can't leak
+    // the previous table's epoch guard onto a subsequent write.
+    pkSchemaEpoch = null;
+    pkObjectEpochs = [];
+    pendingSchemaChanges = [];
     try {
       const r = await api.engine.tables.getPrimaryKey(connId, tableName, schemaName);
-      if (r.ok) pkColumn = r.data.pk_column;
+      if (!r.ok) return;
+      pkColumn = r.data.pk_column;
+      pkSchemaEpoch = r.data.schema_epoch;
+      pkObjectEpochs = r.data.object_schema_epochs ?? [];
+      pendingSchemaChanges = r.data.pending_schema_changes ?? [];
+      // Seed the shared connection epoch so pages watching it (e.g. tables listing)
+      // don't need to wait for a WS migration_applied event to refetch.
+      schemaEpoch.setEpoch(connId, r.data.schema_epoch);
+      // Render column headers before the first queryRows lands. loadRows() will
+      // still replace them if the row shape ever disagrees with the pk snapshot.
+      if (r.data.columns.length && !columns.length) {
+        columns = r.data.columns;
+        columnOrder = [...r.data.columns];
+      }
     } catch { /* silent */ }
+  }
+
+  function epochGuard() {
+    const tableEpoch = pkObjectEpochs.find(
+      (o) => o.object_type === "table" && o.schema_name === schemaName && o.table_name === tableName,
+    )?.epoch;
+    return {
+      ...(pkSchemaEpoch !== null ? { base_schema_epoch: pkSchemaEpoch } : {}),
+      ...(tableEpoch !== undefined ? { base_table_epoch: tableEpoch } : {}),
+      ...(pkObjectEpochs.length ? { base_object_epochs: pkObjectEpochs } : {}),
+    };
   }
 
   async function loadRows(silent = false) {
@@ -258,7 +301,7 @@
     if (!editingPk || !pkColumn) return;
     savingRow = true;
     try {
-      const result = await api.engine.tables.updateRow(connId, tableName, editingPk, { data: editForm, row_version: editingRow ?? {} }, { schema_name: schemaName });
+      const result = await api.engine.tables.updateRow(connId, tableName, editingPk, { data: editForm, row_version: editingRow ?? {}, ...epochGuard() }, { schema_name: schemaName });
       if (result.ok) {
         toast.success("Row updated");
         lastUndoTarget = { pk: editingPk, label: `Undo edit to row ${editingPk.slice(0, 8)}…` };
@@ -284,7 +327,7 @@
   async function insertRow() {
     insertingRow = true;
     try {
-      const result = await api.engine.tables.insertRow(connId, tableName, { data: insertForm }, schemaName);
+      const result = await api.engine.tables.insertRow(connId, tableName, { data: insertForm, ...epochGuard() }, schemaName);
       if (result.ok) { toast.success("Row added"); showInsert = false; insertForm = {}; drawerMode = null; await loadRows(true); }
       else showScopedError(result.meta.status, "Insert failed", result.error.error ?? "");
     } catch { toast.error("Network error"); }
@@ -509,6 +552,16 @@
         <span class="count-pill">
           <span class="count-val">{pinnedColumns.size}</span>
           <span class="count-label">pinned</span>
+        </span>
+      {/if}
+
+      {#if pendingSchemaChanges.length > 0}
+        <span class="pending-schema" title={pendingSchemaChanges.map((c) => c.label).join(" • ")}>
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1"/>
+            <path d="M5 3v2.5M5 6.5v.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+          </svg>
+          {pendingSchemaChanges.length} pending schema {pendingSchemaChanges.length === 1 ? "change" : "changes"}
         </span>
       {/if}
 
@@ -990,6 +1043,13 @@
     border-radius: 999px; font-size: 0.75rem; color: var(--text-muted); cursor: pointer; transition: all 0.12s;
   }
   .hidden-cols-btn:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-subtle); }
+
+  .pending-schema {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+    background: color-mix(in oklab, var(--warning) 12%, var(--surface));
+    border: 1px solid var(--warning-border); border-radius: 999px;
+    font-size: 0.6875rem; color: var(--warning);
+  }
 
   .search-box { position: relative; display: flex; align-items: center; max-width: 280px; width: 100%; }
   .search-box__icon { position: absolute; left: 9px; color: var(--text-muted); pointer-events: none; }

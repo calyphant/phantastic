@@ -69,9 +69,9 @@
     abortController = abort;
 
     try {
-      // The stream carries no column names, so pre-fetch them from a single row.
+      // The stream carries no column names; /pk returns the column list without a row scan.
       try {
-        const head = await api.engine.tables.queryRows(connId!, tableName!, { limit: 1 }, schemaName);
+        const head = await api.engine.tables.getPrimaryKey(connId!, tableName!, schemaName);
         if (head.ok && head.data.columns.length) columns = head.data.columns;
       } catch {
         /* column header is best-effort; rows still render if missing */

@@ -67,8 +67,8 @@
       if (r.ok) {
         dbColumns = r.data.columns.map((c) => c.name);
       } else {
-        // Fall back to querying a row
-        const r2 = await api.engine.tables.queryRows(connId, tableName, { limit: 1 }, schemaName);
+        // Fall back to /pk, which returns the column list without a row scan.
+        const r2 = await api.engine.tables.getPrimaryKey(connId, tableName, schemaName);
         if (r2.ok) dbColumns = r2.data.columns;
       }
     } catch {
