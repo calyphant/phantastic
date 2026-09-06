@@ -11,6 +11,7 @@
   import type {
     ApiFailure,
     TableColumnDefinition,
+    TablePostImportIndex,
     TableRow,
     TableSchemaChangeSummary,
   } from "$lib/api";
@@ -61,7 +62,16 @@
   let schemaChangesOptional = $state<TableSchemaChangeSummary[]>([]);
   let schemaChangesMessage = $state<string>("");
   let schemaChangesConfirming = $state(false);
+  let schemaChangesError = $state<string>("");
   let confirmToken = $state<string | null>(null);
+
+  // Optional post-import indexes. No UI collects them yet — kept as reactive
+  // state so the /import/schema/add-post-import-indexes shortcut can be
+  // registered at init time and applied after chunks finish without another
+  // API-layer round-trip. Any UI that lets the user configure indexes writes
+  // to this array before startImport() is called.
+  let postImportIndexes = $state<TablePostImportIndex[]>([]);
+  let postIndexError = $state("");
 
   const CHUNK_SIZE = 5000;
   const CHUNK_MAX_RETRIES = 2;
@@ -269,6 +279,7 @@
     chunksDone = 0;
     schemaChangesRequired = [];
     schemaChangesOptional = [];
+    postIndexError = "";
 
     const seedEpoch = schemaEpoch.epochFor(connId);
     const initResult = await api.engine.tables.initImport(connId, {
@@ -277,6 +288,7 @@
       columns: dbCols,
       total_expected_rows: totalRowCount,
       column_definitions: inferColumnDefinitions(),
+      ...(postImportIndexes.length > 0 ? { post_import_indexes: postImportIndexes } : {}),
       ...(seedEpoch !== undefined ? { base_schema_epoch: seedEpoch } : {}),
       ...(opts.confirmed ? { confirmed: true } : {}),
       ...(confirmToken ? { confirm_token: confirmToken } : {}),
@@ -347,6 +359,27 @@
       return;
     }
 
+    // Doc: post-import indexes are the "add indexes after import completes"
+    // shortcut. Fire the /import/schema/add-post-import-indexes route with
+    // apply_mode:"now" + confirmed:true against the populated table. A failure
+    // here doesn't undo the imported rows, so it lands on "done" with a
+    // warning rather than flipping the whole run to "error".
+    if (postImportIndexes.length > 0) {
+      const idxResult = await api.engine.tables.addPostImportIndexes(connId, {
+        table_name: tableName,
+        indexes: postImportIndexes,
+        schema_name: schemaName,
+        apply_mode: "now",
+        confirmed: true,
+      });
+      if (!idxResult.ok) {
+        postIndexError = scopedErrorMessage(
+          idxResult.meta.status,
+          idxResult.error.error ?? "Failed to create post-import indexes."
+        );
+      }
+    }
+
     phase = "done";
     toast.success("Import complete", `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`);
   }
@@ -410,17 +443,77 @@
 
   function sleep(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
 
+  // Applies the blocking schema migrations the backend flagged at init time,
+  // then re-enters startImport(). Each blocking kind maps to a dedicated
+  // shortcut endpoint (per src/docs/api/tables.md § Import Schema Shortcuts):
+  //
+  //   create_table        → POST /{connection_id}/import/schema/create-table
+  //   add_missing_columns → POST /{connection_id}/import/schema/add-missing-columns
+  //
+  // apply_mode:"now" + confirmed:true means the migrations are registered AND
+  // executed in the same request, so the follow-up startImport() call sees a
+  // ready target and returns status:"ready_for_chunks".
+  //
+  // Optional changes (kind === "add_post_import_indexes", non-blocking) run
+  // later, after chunks finish, via addPostImportIndexes.
   async function confirmSchemaChanges() {
+    if (!connId || !tableName) return;
+
     schemaChangesConfirming = true;
+    schemaChangesError = "";
+    const defs = inferColumnDefinitions();
+
     try {
-      // Some servers hand back a confirm_token in the require-changes response;
-      // pass it through when present so the second init is idempotent.
-      await startImport({ confirmed: true });
-    } finally {
-      schemaChangesConfirming = false;
+      for (const change of schemaChangesRequired) {
+        if (!change.blocking) continue;
+
+        if (change.kind === "create_table") {
+          const r = await api.engine.tables.createImportTable(connId, {
+            table_name: tableName,
+            columns: defs,
+            schema_name: schemaName,
+            apply_mode: "now",
+            confirmed: true,
+          });
+          if (!r.ok) {
+            schemaChangesError = scopedErrorMessage(
+              r.meta.status,
+              r.error.error ?? "Failed to create the target table."
+            );
+            schemaChangesConfirming = false;
+            return;
+          }
+        } else if (change.kind === "add_missing_columns") {
+          const r = await api.engine.tables.addImportMissingColumns(connId, {
+            table_name: tableName,
+            columns: defs,
+            schema_name: schemaName,
+            apply_mode: "now",
+            confirmed: true,
+          });
+          if (!r.ok) {
+            schemaChangesError = scopedErrorMessage(
+              r.meta.status,
+              r.error.error ?? "Failed to add missing columns."
+            );
+            schemaChangesConfirming = false;
+            return;
+          }
+        } else {
+          schemaChangesError = `Blocking schema change of kind "${change.kind}" isn't supported by this UI. Ask an admin to apply it via the schema editor.`;
+          schemaChangesConfirming = false;
+          return;
+        }
+      }
+
       schemaChangesRequired = [];
       schemaChangesOptional = [];
       schemaChangesMessage = "";
+      schemaChangesConfirming = false;
+      await startImport();
+    } catch (err) {
+      schemaChangesError = err instanceof Error ? err.message : "Failed to apply schema changes.";
+      schemaChangesConfirming = false;
     }
   }
 
@@ -428,6 +521,7 @@
     schemaChangesRequired = [];
     schemaChangesOptional = [];
     schemaChangesMessage = "";
+    schemaChangesError = "";
     confirmToken = null;
     phase = "mapping";
   }
@@ -844,6 +938,13 @@
               {fmtNum(rowsInserted)} rows successfully imported into
               <span class="mono">{tableName}</span>.
             </p>
+            {#if postIndexError}
+              <div class="done-card__warning">
+                <strong>Rows are in, but the post-import indexes didn't apply.</strong>
+                <span>{postIndexError}</span>
+                <span>Add them from the schema editor when you're ready.</span>
+              </div>
+            {/if}
           </div>
           <div class="done-card__actions">
             <a
@@ -927,9 +1028,14 @@
         {/if}
 
         <p class="schema-modal__hint">
-          Column types were inferred from a sample of your file. Continuing will register
-          these migrations and start the import in the same request.
+          Column types were inferred from a sample of your file. Continuing applies
+          each required migration through its dedicated import-schema shortcut
+          (create-table or add-missing-columns) and then re-enters the import.
         </p>
+
+        {#if schemaChangesError}
+          <p class="schema-modal__error">{schemaChangesError}</p>
+        {/if}
       </div>
       <div class="schema-modal__footer">
         <button class="btn-ghost-sm" type="button" onclick={cancelSchemaChanges} disabled={schemaChangesConfirming}>
@@ -1590,6 +1696,21 @@
     line-height: 1.5;
   }
 
+  .done-card__warning {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 0.75rem;
+    padding: 0.6875rem 0.875rem;
+    border: 1px solid color-mix(in oklab, var(--warning) 30%, var(--border));
+    border-radius: var(--radius-md);
+    background: color-mix(in oklab, var(--warning) 10%, transparent);
+    color: var(--warning);
+    font-size: 0.8125rem;
+    text-align: left;
+    line-height: 1.5;
+  }
+
   .done-card__actions {
     display: flex;
     gap: 0.75rem;
@@ -1722,6 +1843,16 @@
     padding: 1px 5px; border-radius: 3px;
   }
   .schema-modal__hint { margin: 0.875rem 0 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }
+  .schema-modal__error {
+    margin: 0.75rem 0 0;
+    padding: 0.6875rem 0.875rem;
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    background: var(--error-subtle);
+    color: var(--error);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
   .schema-modal__footer {
     display: flex; justify-content: flex-end; gap: 0.5rem;
     padding: 0.875rem 1.25rem; border-top: 1px solid var(--border); background: var(--surface-subtle);
