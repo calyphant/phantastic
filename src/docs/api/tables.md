@@ -1129,28 +1129,224 @@ Tier limits, truncation headers, sensitive column masking, and audit trail are i
 
 ---
 
-## Import Schema Migrations
+## POST /{connection_id}/import/schema/create-table
 
-These endpoints register the schema changes an import needs through the migration registry, with `source_domain: "import"`. All require Bearer token and are rate-limited to 20/minute.
+Register a `CREATE TABLE` migration for the target of an import.
 
-- **POST /{connection_id}/import/schema/create-table** — Create the target table for an import.
-- **POST /{connection_id}/import/schema/add-missing-columns** — Add columns required by an import.
-- **POST /{connection_id}/import/schema/add-post-import-indexes** — Add indexes after import completes.
+### Frontend intent
 
-All three accept a common request shape:
+Call when `POST /{connection_id}/import/init` returned `status: "schema_changes_required"` with a `create_table` offer in `required_schema_changes`. That status means the target table does not exist yet. After this endpoint reports `applied: true`, re-call `/import/init` with the same body to obtain an `import_session_id`. Do not call this endpoint outside the import flow: single-table DDL from the schema editor uses `POST /schema/{connection_id}/tables` in the [Schema Editor](./schema.md) domain.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `table_name` | string | Yes | Must match identifier regex. | Target table. |
+| `schema_name` | string | No | Must match identifier regex. Default `public`. | Target schema. |
+| `columns` | array of `ColumnDefinition` | Yes | Min 1. | Column specs for the new table. See Column Definition. |
+| `if_not_exists` | boolean | No | Default `false`. | Emit `CREATE TABLE IF NOT EXISTS`. |
+| `dry_run` | boolean | No | Default `false`. | Return the SQL without registering a migration. |
+| `apply_mode` | string enum | No | `now`, `pending`, or `manual`. Default `now`. | Registry apply mode. |
+| `base_schema_epoch` | integer | No | >= 0. | Stale schema check. |
+| `confirmed` | boolean | No | Default `false`. | Confirmation for conflict resolution. |
+| `confirm_token` | string | No | n/a | Conflict resolution token. |
+
+**Column Definition**
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `dry_run` | boolean | No | Return SQL without registering. |
-| `apply_mode` | string | No | `now`, `pending`, or `manual`. Default `now`. |
-| `base_schema_epoch` | integer | No | Stale schema check. |
-| `confirmed` | boolean | No | Confirmation for conflict resolution. |
-| `confirm_token` | string | No | Conflict resolution token. |
-| `schema_name` | string | No | Default `public`. |
+| `name` | string | Yes | Min 1 char. Must match identifier regex. |
+| `data_type` | string | Yes | Postgres type name. `VECTOR` requires `vector_dimensions`. |
+| `nullable` | boolean | No | Default `true`. |
+| `default` | string \| null | No | Raw default expression. |
+| `primary_key` | boolean | No | Default `false`. |
+| `unique` | boolean | No | Default `false`. |
+| `check` | object \| null | No | Validated `ColumnCheckConstraint` AST. |
+| `comment` | string \| null | No | n/a |
+| `vector_dimensions` | integer \| null | No | Required when `data_type` is `VECTOR`. Bounded by pgvector limits. |
 
-Plus the object-specific field (`table_name` + `columns` for create-table, `columns` for add-missing-columns, `indexes` for add-post-import-indexes).
+### Response
 
-General visual schema mutations from a table view (add column, add index, add unique constraint, add policy) go through the `/schema/*` domain, not the tables domain.
+Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` (same envelope as every migration-registry route):
+
+```json
+{
+  "status": "applied",
+  "code": null,
+  "message": null,
+  "migration_id": "uuid",
+  "migration_version": "…",
+  "migration_label": "Import create table public.users",
+  "parent_id": "uuid | null",
+  "series_id": "uuid | null",
+  "sql": ["CREATE TABLE public.users (…)"],
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "create"},
+    {"type": "column", "schema_name": "public", "table_name": "users", "name": "id", "operation": "create"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "requires_confirmation": false,
+  "extensions_required": [],
+  "applied": true,
+  "schema_epoch": 42,
+  "object_schema_epochs": [],
+  "current_schema_epoch": 42,
+  "client_schema_epoch": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | Registry lifecycle status. Frontend switches on this. |
+| `code` | string \| null | Machine-readable error code when `status` reports a conflict. |
+| `migration_id` | UUID \| null | Present once a plan is registered. |
+| `sql` | array of string | The rendered SQL. |
+| `affected_objects` | array | Structured description of what changes. |
+| `applied` | boolean | `true` once the plan has been executed against the database. |
+| `requires_confirmation` | boolean | `true` blocks apply until the client resends with `confirmed: true` and `confirm_token`. |
+| `conflicts` | array | Non-empty when the request collides with pending changes. |
+| `extensions_required` | array of string | Extensions the plan needs installed before apply. |
+
+### Backend behavior
+
+- Registers a `SchemaChangePlan` with `source_domain: "import"` and `source_action: "import_create_new_table"`.
+- Records affected objects for the new table and every column defined.
+- Rollback SQL is `DROP TABLE`.
+- Risk level is `normal`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Plan registered (and applied when `apply_mode` allows). |
+| `400` | Workspace ID missing or invalid request. |
+| `409` | Migration conflict. See `conflicts` in the response. |
+| `422` | Field validation failure. |
+| `429` | Rate limit exceeded (20/minute). |
+
+---
+
+## POST /{connection_id}/import/schema/add-missing-columns
+
+Register an `ALTER TABLE ADD COLUMN` migration for columns the import needs.
+
+### Frontend intent
+
+Call when `POST /{connection_id}/import/init` returned `status: "schema_changes_required"` with an `add_missing_columns` offer in `required_schema_changes`. That status means the target table exists but is missing one or more columns named in the import. After this endpoint reports `applied: true`, re-call `/import/init` to obtain an `import_session_id`. Single-column additions from the schema editor use `POST /schema/{connection_id}/columns` in the [Schema Editor](./schema.md) domain.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `table_name` | string | Yes | Must match identifier regex. | Target table. |
+| `schema_name` | string | No | Must match identifier regex. Default `public`. | Target schema. |
+| `columns` | array of `ColumnDefinition` | Yes | Min 1. | Columns to add. See Column Definition under `create-table`. |
+| `dry_run` | boolean | No | Default `false`. | Return the SQL without registering a migration. |
+| `apply_mode` | string enum | No | `now`, `pending`, or `manual`. Default `now`. | Registry apply mode. |
+| `base_schema_epoch` | integer | No | >= 0. | Stale schema check. |
+| `confirmed` | boolean | No | Default `false`. | Confirmation for conflict resolution. |
+| `confirm_token` | string | No | n/a | Conflict resolution token. |
+
+### Response
+
+Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` (see `create-table` for the full envelope).
+
+`sql` contains one `ALTER TABLE … ADD COLUMN` statement per requested column. `affected_objects` contains one `{"type": "column", …, "operation": "add"}` entry per column. `risk_level` is `normal`.
+
+### Backend behavior
+
+- Registers a `SchemaChangePlan` with `source_domain: "import"` and `source_action: "import_add_missing_columns"`.
+- Rollback SQL drops each added column in reverse order.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Plan registered (and applied when `apply_mode` allows). |
+| `400` | Workspace ID missing or invalid request. |
+| `409` | Migration conflict. See `conflicts` in the response. |
+| `422` | Field validation failure. |
+| `429` | Rate limit exceeded (20/minute). |
+
+---
+
+## POST /{connection_id}/import/schema/add-post-import-indexes
+
+Register `CREATE INDEX` migrations to run after chunked import completes.
+
+### Frontend intent
+
+Call after `POST /{connection_id}/import/complete` when the import specified `post_import_indexes` in `POST /import/init`, or when the user opts to add indexes after a large load. `/import/complete` does not create indexes; this endpoint is the intended path. Single-index creation from the schema editor uses `POST /schema/{connection_id}/indexes` in the [Schema Editor](./schema.md) domain.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `table_name` | string | Yes | Must match identifier regex. | Target table. |
+| `schema_name` | string | No | Must match identifier regex. Default `public`. | Target schema. |
+| `indexes` | array of `IndexDefinition` | Yes | Min 1. | Indexes to create. See Index Definition. |
+| `dry_run` | boolean | No | Default `false`. | Return the SQL without registering a migration. |
+| `apply_mode` | string enum | No | `now`, `pending`, or `manual`. Default `now`. | Registry apply mode. |
+| `base_schema_epoch` | integer | No | >= 0. | Stale schema check. |
+| `confirmed` | boolean | No | Default `false`. | Confirmation for conflict resolution. |
+| `confirm_token` | string | No | n/a | Conflict resolution token. |
+
+**Index Definition**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | Yes | Min 1 char. Must match identifier regex. |
+| `columns` | array of string | Yes | Min 1. Each must match identifier regex. |
+| `unique` | boolean | No | Default `false`. |
+| `method` | string | No | Default `btree`. Must be a supported index method. |
+| `predicate` | string \| null | No | Partial-index predicate. Semicolons, `--`, `/*`, and null bytes rejected. |
+| `concurrently` | boolean | No | Default `false`. Ignored by the registry path. |
+| `vector_lists` | integer \| null | No | pgvector IVFFlat parameter. |
+| `vector_m` | integer \| null | No | pgvector HNSW parameter. |
+| `vector_ef_construction` | integer \| null | No | pgvector HNSW parameter. |
+
+### Response
+
+Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` (see `create-table` for the full envelope).
+
+`sql` contains one `CREATE INDEX` statement per requested index. `affected_objects` contains one `{"type": "index", …, "operation": "create"}` entry per index. `risk_level` is `normal`.
+
+### Backend behavior
+
+- Registers a `SchemaChangePlan` with `source_domain: "import"` and `source_action: "import_add_post_import_indexes"`.
+- Rollback SQL drops each created index in reverse order.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Plan registered (and applied when `apply_mode` allows). |
+| `400` | Workspace ID missing or invalid request. |
+| `409` | Migration conflict. See `conflicts` in the response. |
+| `422` | Field validation failure. |
+| `429` | Rate limit exceeded (20/minute). |
 
 ---
 
@@ -1271,6 +1467,6 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Import chunks | import/chunk | 60/minute |
 | Import control | import/init, import/complete | 30/minute |
 | Undo | undo | 30/minute |
-| Schema changes | import schema endpoints | 20/minute |
+| Schema changes | all schema/import schema endpoints | 20/minute |
 | Sensitive columns mgmt | set_sensitive_columns | 20/minute |
 | Exports / Stream | export/csv, export/json, stream | 10/minute |
