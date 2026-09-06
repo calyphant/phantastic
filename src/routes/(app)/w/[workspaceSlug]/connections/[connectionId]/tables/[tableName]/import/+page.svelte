@@ -7,6 +7,13 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  import type {
+    ApiFailure,
+    TableColumnDefinition,
+    TableRow,
+    TableSchemaChangeSummary,
+  } from "$lib/api";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -48,7 +55,16 @@
   let aborted = $state(false);
   let abortController = $state<AbortController | null>(null);
 
+  // Schema-changes handshake (init returns status:"schema_changes_required" when
+  // the target table is missing or missing columns).
+  let schemaChangesRequired = $state<TableSchemaChangeSummary[]>([]);
+  let schemaChangesOptional = $state<TableSchemaChangeSummary[]>([]);
+  let schemaChangesMessage = $state<string>("");
+  let schemaChangesConfirming = $state(false);
+  let confirmToken = $state<string | null>(null);
+
   const CHUNK_SIZE = 5000;
+  const CHUNK_MAX_RETRIES = 2;
 
 
   function scopedErrorMessage(status: number | undefined, fallback: string): string {
@@ -192,8 +208,43 @@
     columnMap = map;
   }
 
+  // ── Column type inference for the schema-changes handshake ──
+  // The backend needs column_definitions when the target table (or a column) is
+  // missing — the doc says: "requires column_definitions to register a create_table /
+  // add_missing_columns migration." Sniff a sample of parsed values to pick a type.
+  function inferType(sample: string[]): string {
+    if (sample.length === 0) return "text";
+    if (sample.every((v) => /^-?\d+$/.test(v))) return "bigint";
+    if (sample.every((v) => /^-?\d+(\.\d+)?$/.test(v))) return "numeric";
+    if (sample.every((v) => /^(true|false|t|f|yes|no|y|n)$/i.test(v))) return "boolean";
+    if (sample.every((v) => !Number.isNaN(Date.parse(v)))) return "timestamptz";
+    return "text";
+  }
+
+  function inferColumnDefinitions(): TableColumnDefinition[] {
+    const defs: TableColumnDefinition[] = [];
+    for (const [inputHeader, dbCol] of Object.entries(columnMap)) {
+      if (!dbCol) continue;
+      const idx = parsedHeaders.indexOf(inputHeader);
+      if (idx < 0) continue;
+      const sample = parsedRows.slice(0, 200).map((r) => r[idx]).filter((v) => v !== "" && v != null);
+      defs.push({ name: dbCol, type: inferType(sample), nullable: true });
+    }
+    return defs;
+  }
+
+  // Always release the concurrent-import slot, whether the run finished, aborted, or errored.
+  async function settleImportSession() {
+    if (!importSessionId) return;
+    const id = importSessionId;
+    importSessionId = null;
+    try {
+      await api.engine.tables.completeImport(connId, { import_session_id: id });
+    } catch { /* best-effort — the 1h TTL will eventually clear it */ }
+  }
+
   // ── Start import ──
-  async function startImport() {
+  async function startImport(opts: { confirmed?: boolean } = {}) {
     if (!connId || !tableName) {
       toast.error("Missing connection or table information.");
       return;
@@ -216,13 +267,19 @@
     importError = "";
     rowsInserted = 0;
     chunksDone = 0;
+    schemaChangesRequired = [];
+    schemaChangesOptional = [];
 
-    // Init session first so we can use server-provided chunk_size_limit
+    const seedEpoch = schemaEpoch.epochFor(connId);
     const initResult = await api.engine.tables.initImport(connId, {
       table_name: tableName,
       schema_name: schemaName,
       columns: dbCols,
       total_expected_rows: totalRowCount,
+      column_definitions: inferColumnDefinitions(),
+      ...(seedEpoch !== undefined ? { base_schema_epoch: seedEpoch } : {}),
+      ...(opts.confirmed ? { confirmed: true } : {}),
+      ...(confirmToken ? { confirm_token: confirmToken } : {}),
     });
 
     if (!initResult.ok) {
@@ -231,16 +288,27 @@
       return;
     }
 
+    // Doc: init can return status:"schema_changes_required" instead of a session id.
+    // Surface the required changes to the user, then re-init with confirmed:true.
+    if (initResult.data.status === "schema_changes_required") {
+      schemaChangesRequired = initResult.data.required_schema_changes ?? [];
+      schemaChangesOptional = initResult.data.optional_schema_changes ?? [];
+      schemaChangesMessage = initResult.data.message ?? "The target table needs schema changes before rows can be imported.";
+      phase = "mapping";
+      return;
+    }
+
     importSessionId = initResult.data.import_session_id;
-    chunkSize = initResult.data.chunk_size_limit;
+    chunkSize = initResult.data.chunk_size_limit ?? CHUNK_SIZE;
+    confirmToken = null;
 
     // Build chunks using the server-provided chunk size
     const effectiveChunkSize = chunkSize ?? CHUNK_SIZE;
-    const chunks: Record<string, unknown>[][] = [];
+    const chunks: TableRow[][] = [];
     for (let i = 0; i < parsedRows.length; i += effectiveChunkSize) {
       const slice = parsedRows.slice(i, i + effectiveChunkSize);
       chunks.push(slice.map((row) => {
-        const obj: Record<string, unknown> = {};
+        const obj: TableRow = {};
         parsedHeaders.forEach((h, hi) => {
           const dbCol = columnMap[h];
           if (dbCol) obj[dbCol] = row[hi] === "" ? null : row[hi];
@@ -250,52 +318,125 @@
     }
     chunksTotal = chunks.length;
 
-    // Stream chunks
+    // Stream chunks with abort wiring and one bounded retry on 429/500.
     for (let i = 0; i < chunks.length; i++) {
       if (aborted || abortController.signal.aborted) break;
-
-      const chunk = chunks[i];
-      const result = await api.engine.tables.importChunk(connId, {
-        import_session_id: importSessionId!,
-        chunk_index: i,
-        rows: chunk,
-      });
-
-      if (!result.ok) {
-        if (result.meta.status === 402) {
-          importError = "Row limit reached on your current plan. Upgrade to import more rows.";
-        } else if (result.meta.status === 429) {
-          importError = "Another import is already running on this database. Try again shortly.";
-        } else {
-          importError = scopedErrorMessage(result.meta.status, result.error.error ?? "Chunk upload failed.");
-        }
+      const failure = await sendChunk(chunks[i], i, abortController.signal);
+      if (failure) {
+        importError = failure;
         phase = "error";
+        await settleImportSession();
         return;
       }
-
       chunksDone = i + 1;
-      rowsInserted += result.data.inserted;
+    }
+
+    if (aborted) {
+      await settleImportSession();
+      return;
     }
 
     // Finalize the server-side import session.
     const done = await api.engine.tables.completeImport(connId, {
       import_session_id: importSessionId!,
     });
+    importSessionId = null;
     if (!done.ok) {
       importError = scopedErrorMessage(done.meta.status, done.error.error ?? "Failed to finalize import.");
       phase = "error";
       return;
     }
 
-    if (!aborted) {
-      phase = "done";
-      toast.success("Import complete", `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`);
+    phase = "done";
+    toast.success("Import complete", `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`);
+  }
+
+  // Sends one chunk. Returns null on success, or an error string on hard failure.
+  // 429 (rate-limited) and 500 (transient DB failure) get one bounded retry with backoff.
+  async function sendChunk(chunk: TableRow[], index: number, signal: AbortSignal): Promise<string | null> {
+    for (let attempt = 0; attempt <= CHUNK_MAX_RETRIES; attempt++) {
+      const result = await api.engine.tables.importChunk(
+        connId,
+        { import_session_id: importSessionId!, chunk_index: index, rows: chunk },
+        signal,
+      );
+      if (result.ok) { rowsInserted += result.data.inserted; return null; }
+      if (signal.aborted) return "Import cancelled.";
+
+      const status = result.meta.status;
+      if (status === 402) {
+        return "Row limit reached on your current plan. Upgrade to import more rows.";
+      }
+      if (status === 403) return "This import session belongs to a different workspace or connection.";
+      if (status === 404) return "This import session expired. Please start the import again.";
+      if (status === 409) {
+        // Doc: 409 = FK violation OR IMPORT_SCHEMA_NOT_READY (schema migrations still pending).
+        const code = extractCode(result);
+        if (code === "IMPORT_SCHEMA_NOT_READY") {
+          return "Schema migrations are still applying. Wait a moment and try again.";
+        }
+        return classifyFkMessage(result, index);
+      }
+      if ((status === 429 || status === 500) && attempt < CHUNK_MAX_RETRIES) {
+        // Chunk 429 is the plain per-endpoint rate limit — back off and retry, don't abort.
+        await sleep(500 * Math.pow(2, attempt));
+        continue;
+      }
+      if (status === 429) {
+        return "This import is being throttled. Try again in a minute.";
+      }
+      return scopedErrorMessage(status, result.error.error ?? "Chunk upload failed.");
+    }
+    return "Chunk upload failed after retries.";
+  }
+
+  function extractCode(failure: ApiFailure): string | null {
+    const detail = failure.error.detail;
+    if (detail && typeof detail === "object" && "code" in detail && typeof detail.code === "string") return detail.code;
+    return failure.error.code ?? null;
+  }
+
+  function classifyFkMessage(failure: ApiFailure, chunkIndex: number): string {
+    const detail = failure.error.detail;
+    if (detail && typeof detail === "object") {
+      const constraint = "constraint" in detail && typeof detail.constraint === "string" ? detail.constraint : null;
+      const column = "column" in detail && typeof detail.column === "string" ? detail.column : null;
+      if (constraint || column) {
+        return `Chunk ${chunkIndex + 1}: foreign key violation${column ? ` on column "${column}"` : ""}${constraint ? ` (${constraint})` : ""}.`;
+      }
+    }
+    return `Chunk ${chunkIndex + 1}: foreign key violation.`;
+  }
+
+  function sleep(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
+
+  async function confirmSchemaChanges() {
+    schemaChangesConfirming = true;
+    try {
+      // Some servers hand back a confirm_token in the require-changes response;
+      // pass it through when present so the second init is idempotent.
+      await startImport({ confirmed: true });
+    } finally {
+      schemaChangesConfirming = false;
+      schemaChangesRequired = [];
+      schemaChangesOptional = [];
+      schemaChangesMessage = "";
     }
   }
 
-  function abort() {
+  function cancelSchemaChanges() {
+    schemaChangesRequired = [];
+    schemaChangesOptional = [];
+    schemaChangesMessage = "";
+    confirmToken = null;
+    phase = "mapping";
+  }
+
+  async function abort() {
     aborted = true;
     abortController?.abort();
+    // Free the concurrent-import slot right away instead of waiting for the 1-hour TTL.
+    await settleImportSession();
     phase = "idle";
     toast.info("Import cancelled");
   }
@@ -331,6 +472,10 @@
 
   onDestroy(() => {
     abortController?.abort();
+    // Fire-and-forget: if the user closes the tab mid-import, release the slot.
+    if (importSessionId) {
+      void api.engine.tables.completeImport(connId, { import_session_id: importSessionId }).catch(() => {});
+    }
   });
 </script>
 
@@ -620,7 +765,7 @@
           </div>
           <button
             class="btn-import"
-            onclick={startImport}
+            onclick={() => startImport()}
             disabled={mappedCount === 0}
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -743,6 +888,60 @@
 
   </div>
 </div>
+
+{#if schemaChangesRequired.length > 0 || schemaChangesOptional.length > 0}
+  <div class="modal-backdrop" role="presentation" tabindex="-1"
+    onclick={() => { if (!schemaChangesConfirming) cancelSchemaChanges(); }}
+    onkeydown={(e) => e.key === "Escape" && !schemaChangesConfirming && cancelSchemaChanges()}>
+    <div class="schema-modal" role="dialog" aria-modal="true" tabindex="-1"
+      onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+      <div class="schema-modal__header">
+        <h2 class="schema-modal__title">Schema changes required</h2>
+      </div>
+      <div class="schema-modal__body">
+        <p class="schema-modal__lead">{schemaChangesMessage}</p>
+
+        {#if schemaChangesRequired.length > 0}
+          <h3 class="schema-modal__group">Required</h3>
+          <ul class="schema-modal__list">
+            {#each schemaChangesRequired as change (change.label + change.kind)}
+              <li class="schema-modal__item schema-modal__item--required">
+                <span class="schema-modal__kind">{change.kind}</span>
+                <span class="schema-modal__label">{change.label}</span>
+                {#if change.blocking}<span class="schema-modal__badge">blocking</span>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+
+        {#if schemaChangesOptional.length > 0}
+          <h3 class="schema-modal__group">Optional</h3>
+          <ul class="schema-modal__list">
+            {#each schemaChangesOptional as change (change.label + change.kind)}
+              <li class="schema-modal__item">
+                <span class="schema-modal__kind">{change.kind}</span>
+                <span class="schema-modal__label">{change.label}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+
+        <p class="schema-modal__hint">
+          Column types were inferred from a sample of your file. Continuing will register
+          these migrations and start the import in the same request.
+        </p>
+      </div>
+      <div class="schema-modal__footer">
+        <button class="btn-ghost-sm" type="button" onclick={cancelSchemaChanges} disabled={schemaChangesConfirming}>
+          Cancel
+        </button>
+        <button class="btn-primary" type="button" onclick={confirmSchemaChanges} disabled={schemaChangesConfirming}>
+          {schemaChangesConfirming ? "Applying…" : "Apply and continue"}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <style>
   .import-page {
@@ -1482,6 +1681,51 @@
 
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes scale-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* ── Schema-changes modal ── */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+    z-index: var(--z-modal); display: flex; align-items: center; justify-content: center;
+    padding: 1.5rem; backdrop-filter: blur(2px);
+  }
+  .schema-modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl);
+    width: 100%; max-width: 520px; max-height: calc(100dvh - 3rem);
+    display: flex; flex-direction: column; box-shadow: var(--shadow-xl);
+    animation: scale-in 0.18s var(--ease-out) both;
+  }
+  .schema-modal__header {
+    padding: 1.125rem 1.25rem; border-bottom: 1px solid var(--border);
+  }
+  .schema-modal__title { font-size: 1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
+  .schema-modal__body { padding: 1.25rem; overflow-y: auto; flex: 1; }
+  .schema-modal__lead { margin: 0 0 1rem; font-size: 0.875rem; color: var(--text-secondary); line-height: 1.55; }
+  .schema-modal__group {
+    margin: 0.75rem 0 0.5rem; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text-muted);
+  }
+  .schema-modal__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .schema-modal__item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
+  }
+  .schema-modal__item--required { border-color: var(--warning-border); background: color-mix(in oklab, var(--warning) 6%, var(--surface)); }
+  .schema-modal__kind {
+    font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted);
+    padding: 1px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px;
+  }
+  .schema-modal__label { flex: 1; color: var(--text-primary); word-break: break-word; }
+  .schema-modal__badge {
+    font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--warning); background: var(--warning-subtle); border: 1px solid var(--warning-border);
+    padding: 1px 5px; border-radius: 3px;
+  }
+  .schema-modal__hint { margin: 0.875rem 0 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }
+  .schema-modal__footer {
+    display: flex; justify-content: flex-end; gap: 0.5rem;
+    padding: 0.875rem 1.25rem; border-top: 1px solid var(--border); background: var(--surface-subtle);
+  }
 
   /* ── Responsive ── */
   @media (max-width: 640px) {

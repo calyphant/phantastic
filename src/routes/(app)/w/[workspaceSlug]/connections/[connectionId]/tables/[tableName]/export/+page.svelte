@@ -21,6 +21,8 @@
   type Format = "csv" | "json";
   type ExportPhase = "idle" | "exporting" | "done" | "error";
 
+  const EXPORT_MAX_ROWS = 500_000; // Backend hard cap per the tables API doc.
+
   let format = $state<Format>("csv");
   let limitEnabled = $state(false);
   let limitRows = $state(10000);
@@ -30,6 +32,11 @@
   let errorMsg = $state("");
   let downloadedBytes = $state(0);
   let rowCount = $state<number | null>(null);
+  // Backend can cap the export below the requested limit based on tier. The response
+  // headers X-Export-Row-Limit / X-Export-Truncated-At tell us so — surface that or
+  // the user will think a partial export is complete.
+  let truncatedAt = $state<number | null>(null);
+  let effectiveLimit = $state<number | null>(null);
 
   // ── Row count estimate (for display) ──
   let estimatedRows = $state<number | null>(null);
@@ -66,38 +73,65 @@
     errorMsg = "";
     downloadedBytes = 0;
     rowCount = null;
+    truncatedAt = null;
+    effectiveLimit = null;
 
     try {
       const query: { schema_name?: string; limit?: number } = { schema_name: schemaName };
-      if (limitEnabled) query.limit = limitRows;
+      if (limitEnabled) query.limit = Math.min(limitRows, EXPORT_MAX_ROWS);
 
-      let result;
+      let response: Response;
       if (format === "csv") {
-        result = await api.engine.tables.exportCsv(connId!, tableName!, query);
+        response = await api.engine.tables.exportCsv(connId!, tableName!, query);
       } else {
-        result = await api.engine.tables.exportJson(connId!, tableName!, query);
+        response = await api.engine.tables.exportJson(connId!, tableName!, query);
       }
 
-      if (!result.ok) {
-        errorMsg = scopedMessage(result.status, (await result.text()) || "Export failed. Try again.");
+      if (!response.ok) {
+        errorMsg = scopedMessage(response.status, (await response.text()) || "Export failed. Try again.");
         phase = "error";
         return;
       }
 
-      const blob = await result.blob();
-      downloadedBytes = blob.size;
+      // Doc: X-Export-Row-Limit is the effective row cap after tier capping;
+      // X-Export-Truncated-At is set only when the requested limit exceeded that cap.
+      const limitHeader = response.headers.get("X-Export-Row-Limit");
+      const truncHeader = response.headers.get("X-Export-Truncated-At");
+      if (limitHeader) effectiveLimit = parseInt(limitHeader, 10) || null;
+      if (truncHeader) truncatedAt = parseInt(truncHeader, 10) || null;
 
-      // Count rows in CSV by newline count, JSON by array length
-      if (format === "csv") {
-        const text = await blob.text();
-        rowCount = Math.max(0, text.split("\n").filter(Boolean).length - 1); // subtract header
+      // Stream the response so we can count rows/bytes as they arrive instead of
+      // buffering-then-re-reading with blob.text() + JSON.parse. Chunks stay as
+      // Uint8Array and get handed to Blob at the end without a second pass.
+      const chunks: Uint8Array[] = [];
+      let bytes = 0;
+      let newlines = 0;
+      const reader = response.body?.getReader();
+      if (reader) {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          bytes += value.byteLength;
+          if (format === "csv") {
+            for (let i = 0; i < value.length; i++) if (value[i] === 0x0A) newlines++;
+          }
+          downloadedBytes = bytes;
+        }
       } else {
-        try {
-          const text = await blob.text();
-          const arr = JSON.parse(text);
-          rowCount = Array.isArray(arr) ? arr.length : null;
-        } catch { rowCount = null; }
+        // Older browser fallback: no ReadableStream. Buffer via blob().
+        const bufBlob = await response.blob();
+        chunks.push(new Uint8Array(await bufBlob.arrayBuffer()));
+        bytes = bufBlob.size;
       }
+
+      const mime = format === "csv" ? "text/csv" : "application/json";
+      const blob = new Blob(chunks as BlobPart[], { type: mime });
+      downloadedBytes = blob.size;
+      // CSV row count = newlines minus header. JSON row count is unknowable without
+      // parsing the whole file, and for large exports that's exactly what streaming
+      // was meant to avoid — leave it null.
+      rowCount = format === "csv" ? Math.max(0, newlines - 1) : null;
 
       // Trigger download
       const url = URL.createObjectURL(blob);
@@ -111,6 +145,12 @@
 
       const rowLabel = rowCount !== null ? ` (${rowCount.toLocaleString()} rows)` : "";
       toast.success(`Export downloaded${rowLabel} — ${fmtBytes(downloadedBytes)}`);
+      if (truncatedAt !== null) {
+        toast.warning(
+          `Export was capped at ${truncatedAt.toLocaleString()} rows`,
+          `Your plan caps CSV/JSON exports at this size. Filter or paginate for the full data set.`,
+        );
+      }
       phase = "done";
     } catch (err) {
       errorMsg = err instanceof Error ? err.message : "Export failed.";
@@ -124,6 +164,8 @@
     errorMsg = "";
     downloadedBytes = 0;
     rowCount = null;
+    truncatedAt = null;
+    effectiveLimit = null;
   }
 
   function fmtBytes(b: number): string {
@@ -285,7 +327,7 @@
               type="number"
               bind:value={limitRows}
               min="1"
-              max="1000000"
+              max={EXPORT_MAX_ROWS}
               disabled={!limitEnabled}
               class="limit-input {!limitEnabled ? 'limit-input--disabled' : ''}"
             />
@@ -381,6 +423,32 @@
             Your file should be in your downloads folder. Check your browser's download bar if it didn't pop up.
           </p>
         </div>
+        {#if truncatedAt !== null}
+          <div class="trunc-banner" role="status">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 1.5L12.5 12h-11L7 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M7 5v3.5M7 10v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <p class="trunc-banner__title">Export truncated at {truncatedAt.toLocaleString()} rows</p>
+              <p class="trunc-banner__body">
+                Your plan caps CSV / JSON exports at this size. Filter the table or paginate through
+                <span class="mono">/rows/query</span> for the full data set.
+              </p>
+            </div>
+          </div>
+        {:else if effectiveLimit !== null && limitEnabled && limitRows > effectiveLimit}
+          <div class="trunc-banner" role="status">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 1.5L12.5 12h-11L7 1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M7 5v3.5M7 10v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <p class="trunc-banner__title">Requested more than your plan allows</p>
+              <p class="trunc-banner__body">Effective row cap for this export was {effectiveLimit.toLocaleString()} rows.</p>
+            </div>
+          </div>
+        {/if}
         <div class="done-stats">
           {#if rowCount !== null}
             <div class="done-stat">
@@ -790,6 +858,20 @@
     color: var(--text-secondary);
     line-height: 1.5;
   }
+
+  .trunc-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 0.75rem 1rem;
+    background: color-mix(in oklab, var(--warning) 10%, var(--surface));
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-md);
+    color: var(--warning);
+    max-width: 420px;
+  }
+  .trunc-banner__title { margin: 0 0 3px; font-size: 0.8125rem; font-weight: 600; color: var(--warning); }
+  .trunc-banner__body { margin: 0; font-size: 0.75rem; color: var(--text-secondary); line-height: 1.5; }
 
   /* ── Schema select ── */
   .schema-select {
