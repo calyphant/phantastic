@@ -14,7 +14,7 @@ assert.equal(occurrences.length, 1, "TablesApi#addImportMissingColumns is define
 const method = matchMethodBlock(tablesApi, /\n {2}addImportMissingColumns\(/);
 
 assert.match(method, /body:\s*TableSchemaColumnRequest/, "addImportMissingColumns requires a TableSchemaColumnRequest body");
-assert.match(method, /this\.request<TableSchemaShortcutResponse>\(/, "addImportMissingColumns routes through the shared request() helper directly, not the tablePath-scoped schemaShortcut() helper");
+assert.match(method, /this\.request<TableSchemaShortcutResponse>\(/, "addImportMissingColumns routes through the shared request() helper directly");
 assert.match(method, /\$\{TABLES_BASE\}\/\$\{encodeURIComponent\(connectionId\)\}\/import\/schema\/add-missing-columns`/, "addImportMissingColumns targets TABLES_BASE plus an encoded connectionId plus /import/schema/add-missing-columns (connection-scoped, not table-scoped -- the table name travels inside the body)");
 assert.match(method, /"POST"/, "addImportMissingColumns issues POST");
 assert.match(method, /\[200\]/, "addImportMissingColumns expects 200");

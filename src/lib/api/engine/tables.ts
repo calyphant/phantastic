@@ -30,9 +30,6 @@ import type {
   TableRowDeleteResponse,
   TableRowOperationParams,
   TableSchemaColumnRequest,
-  TableSchemaConstraintRequest,
-  TableSchemaIndexRequest,
-  TableSchemaPolicyRequest,
   TableSchemaShortcutBaseRequest,
   TableSchemaShortcutResponse,
   TableSensitiveColumnsListResponse,
@@ -350,42 +347,6 @@ export class TablesApi {
     );
   }
 
-  addColumn(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaColumnRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "columns", body, signal);
-  }
-
-  addIndex(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaIndexRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "indexes", body, signal);
-  }
-
-  addUniqueConstraint(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaConstraintRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "constraints/unique", body, signal);
-  }
-
-  addPolicy(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaPolicyRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "policies", body, signal);
-  }
-
   addImportMissingColumns(
     connectionId: string,
     body: TableSchemaColumnRequest,
@@ -450,22 +411,6 @@ export class TablesApi {
       `${TABLES_BASE}/${encodeURIComponent(connectionId)}/sensitive-columns`,
       "GET",
       undefined,
-      [200],
-      signal
-    );
-  }
-
-  private schemaShortcut(
-    connectionId: string,
-    tableName: string,
-    suffix: string,
-    body: unknown,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.request<TableSchemaShortcutResponse>(
-      `${this.tablePath(connectionId, tableName)}/schema/${suffix}`,
-      "POST",
-      body,
       [200],
       signal
     );

@@ -4236,15 +4236,6 @@ export interface TableSchemaShortcutBaseRequest extends Pick<TableEpochGuard, "b
 export interface TableSchemaColumnRequest extends TableSchemaShortcutBaseRequest {
   column: TableColumnDefinition;
 }
-export interface TableSchemaIndexRequest extends TableSchemaShortcutBaseRequest {
-  index: TablePostImportIndex;
-}
-export interface TableSchemaConstraintRequest extends TableSchemaShortcutBaseRequest {
-  constraint: Record<string, unknown>;
-}
-export interface TableSchemaPolicyRequest extends TableSchemaShortcutBaseRequest {
-  policy: Record<string, unknown>;
-}
 export type TableSchemaShortcutResponse = Record<string, unknown>;
 
 export interface TableSensitiveColumnsSetRequest {
