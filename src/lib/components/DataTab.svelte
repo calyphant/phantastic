@@ -8,8 +8,10 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  import { subscribeWorkspaceEvent } from "$lib/stores/workspace-events.svelte";
   import type {
     ApiFailure,
+    PubSubRowPresenceEvent,
     TableBulkUpdatePreviewItem,
     TableEpochRef,
     TableFilterOperator,
@@ -399,17 +401,75 @@
   function openRowMenu(row: Row, e: MouseEvent, col?: string, value?: unknown) { e.preventDefault(); rowMenu = { row, x: e.clientX, y: e.clientY, col, value }; colMenu = null; }
   function closeMenus() { colMenu = null; rowMenu = null; }
 
+  function reportLockHolder(holder: TableRowLockHolder | null | undefined) {
+    const who = holder?.user_email ?? "another user";
+    const since = holder?.claimed_at
+      ? ` since ${new Date(holder.claimed_at).toLocaleTimeString()}`
+      : "";
+    toast.error(`Being edited by ${who}${since}`, "Try again in a moment.");
+  }
+
   async function openEdit(row: Row) {
     if (isReadOnly) return;
     const pk = getPk(row);
     if (!pk || !pkColumn) { toast.warning("No primary key — can't edit this row."); return; }
     const lockResult = await api.engine.tables.claimLock(connId, tableName, pk, { schema_name: schemaName });
-    if (!lockResult.ok) { showScopedError(lockResult.meta.status, "Couldn't claim edit lock.", lockResult.error.error ?? ""); return; }
-    if (lockResult.data.conflict) { toast.error(`Being edited by ${lockResult.data.holder?.user_email ?? "another user"}`, "Try again in a moment."); return; }
+    // Doc: a conflict can surface as either 200 with `conflict:true` or a 409
+    // that carries the same `holder` payload — handle both, don't collapse the 409.
+    if (!lockResult.ok) {
+      if (lockResult.meta.status === 409) {
+        const c = interpret409(lockResult);
+        if (c.kind === "lock") { reportLockHolder(c.holder); return; }
+      }
+      showScopedError(lockResult.meta.status, "Couldn't claim edit lock.", lockResult.error.error ?? "");
+      return;
+    }
+    if (lockResult.data.conflict) { reportLockHolder(lockResult.data.holder); return; }
+    // Redis is the presence layer. If it's down, edits still go through but
+    // nobody sees the lock — warn the user so they don't assume they're protected.
+    if (lockResult.data.redis_available === false) {
+      toast.warning("Presence tracking is offline", "Edits still work, but other users won't see that you're editing this row.");
+    }
     editingRow = { ...row }; editingPk = pk; editForm = { ...row };
     drawerMode = "edit";
     rowMenu = null;
-    lockRenewTimer = setInterval(async () => { if (editingPk) await api.engine.tables.renewLock(connId, tableName, editingPk, { schema_name: schemaName }); }, 15_000);
+    startHeartbeat(pk);
+  }
+
+  function startHeartbeat(pk: string) {
+    stopHeartbeat();
+    // Doc: heartbeat every ~15s while the edit dialog is open. Lock TTL is 30s,
+    // so one missed beat is fine; two in a row is a lost lock.
+    lockRenewTimer = setInterval(async () => {
+      if (editingPk !== pk) return;
+      try {
+        const r = await api.engine.tables.renewLock(connId, tableName, pk, { schema_name: schemaName });
+        if (r.ok && r.data.renewed === false) {
+          // Doc: "renewed: false means the lock expired or belongs to someone else."
+          onHeartbeatLost("Your edit lock expired.");
+        } else if (!r.ok) {
+          // 429 (heartbeat rate limit) or 503 are recoverable — just log and hope the next tick succeeds.
+          // Anything else, treat as lock loss so we don't overwrite fresh data on save.
+          if (r.meta.status !== 429 && r.meta.status !== 503) {
+            onHeartbeatLost("Lost contact with the lock service.");
+          }
+        }
+      } catch {
+        // Network blip — leave the drawer open; the next tick may recover.
+      }
+    }, 15_000);
+  }
+
+  function stopHeartbeat() {
+    if (lockRenewTimer) { clearInterval(lockRenewTimer); lockRenewTimer = null; }
+  }
+
+  function onHeartbeatLost(reason: string) {
+    stopHeartbeat();
+    toast.error(reason, "Your changes weren't saved. Reopen the row to try again.");
+    // Skip the release call — we don't hold the lock any more.
+    closeEdit(true);
+    refreshLocks();
   }
 
   async function saveEdit() {
@@ -481,7 +541,7 @@
 
   async function closeEdit(skipRelease = false) {
     if (!skipRelease && editingPk) await api.engine.tables.releaseLock(connId, tableName, editingPk, { schema_name: schemaName }).catch(() => {});
-    if (lockRenewTimer) { clearInterval(lockRenewTimer); lockRenewTimer = null; }
+    stopHeartbeat();
     editingRow = null; editingPk = null; editForm = {};
     drawerMode = null;
   }
@@ -837,16 +897,54 @@
   export function triggerBulkDelete() { previewBulkDelete(); }
   export function triggerBulkUpdate() { openBulkUpdate(); }
 
+  async function refreshLocks() {
+    try {
+      const r = await api.engine.tables.listLocks(connId, tableName, schemaName);
+      if (!r.ok) return;
+      const next: Record<string, TableRowLockHolder> = {};
+      for (const lock of r.data.locks) {
+        next[lock.pk_value] = { user_id: lock.user_id, user_email: lock.user_email, claimed_at: lock.claimed_at };
+      }
+      activeLocks = next;
+    } catch { /* transient */ }
+  }
+
+  function applyLockEvent(msg: PubSubRowPresenceEvent) {
+    // Ignore events for other connections, schemas, or tables — one WS carries the whole workspace.
+    if (msg.connection_id !== connId || msg.schema !== schemaName || msg.table !== tableName) return;
+    if (msg.event === "row_lock_claimed" && msg.holder) {
+      activeLocks = { ...activeLocks, [msg.pk_value]: {
+        user_id: msg.holder.user_id,
+        user_email: msg.holder.user_email,
+        claimed_at: msg.holder.claimed_at,
+      } };
+    } else if (msg.event === "row_lock_released") {
+      if (!(msg.pk_value in activeLocks)) return;
+      const { [msg.pk_value]: _drop, ...rest } = activeLocks;
+      activeLocks = rest;
+    }
+  }
+
   $effect(() => {
     // Re-run on mount and whenever the selected schema changes (e.g. via the URL's ?schema= param).
     void schemaName;
     offset = 0;
     loadPk();
     loadRows();
+    refreshLocks();
+  });
+
+  // Presence layer: one workspace-wide WS pushes row_lock_claimed / row_lock_released.
+  // Subscribing here keeps the "another user is editing" indicators fresh without
+  // polling listLocks — the effect above only bootstraps on mount / schema switch.
+  $effect(() => {
+    const claim = subscribeWorkspaceEvent("row_lock_claimed", (m) => applyLockEvent(m as PubSubRowPresenceEvent));
+    const release = subscribeWorkspaceEvent("row_lock_released", (m) => applyLockEvent(m as PubSubRowPresenceEvent));
+    return () => { claim(); release(); };
   });
 
   onDestroy(() => {
-    if (lockRenewTimer) clearInterval(lockRenewTimer);
+    stopHeartbeat();
     if (undoTimeout) clearTimeout(undoTimeout);
     if (editingPk) api.engine.tables.releaseLock(connId, tableName, editingPk, { schema_name: schemaName }).catch(() => {});
   });
@@ -1131,7 +1229,7 @@
           {#each processedRows() as row, rowIdx (pkColumn ? getPk(row) ?? rowIdx : rowIdx)}
             {@const pk = getPk(row)}
             {@const isSelected = pk ? selected.has(pk) : false}
-            {@const isLocked = pk ? pk in activeLocks : false}
+            {@const isLocked = !!pk && pk !== editingPk && pk in activeLocks}
             <div class="ss-row {isSelected ? 'ss-row--selected' : ''} {isLocked ? 'ss-row--locked' : ''}"
               role="row" tabindex="-1"
               ondblclick={() => onRowDblClick(row)}
@@ -1162,7 +1260,7 @@
               {/each}
               <div class="ss-cell ss-cell--actions ss-cell--sticky-right">
                 {#if isLocked && pk}
-                  <span class="lock-badge" title="Locked by {activeLocks[pk]?.user_email}">
+                  <span class="lock-badge" title="Locked by {activeLocks[pk]?.user_email}{activeLocks[pk]?.claimed_at ? ` since ${new Date(activeLocks[pk].claimed_at).toLocaleTimeString()}` : ''}">
                     <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
                       <rect x="0.5" y="4.5" width="10" height="6" rx="1" stroke="var(--warning)" stroke-width="0.9"/>
                       <path d="M3 4.5v-1.5a2.5 2.5 0 0 1 5 0v1.5" stroke="var(--warning)" stroke-width="0.9" stroke-linecap="round"/>
