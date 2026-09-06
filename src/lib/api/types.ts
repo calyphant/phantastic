@@ -4233,9 +4233,23 @@ export interface TableSchemaShortcutBaseRequest extends Pick<TableEpochGuard, "b
   confirm_token?: string;
   schema_name?: string;
 }
-export interface TableSchemaColumnRequest extends TableSchemaShortcutBaseRequest {
-  column: TableColumnDefinition;
+// Import schema shortcuts are connection-scoped (not table-scoped) — the
+// target table name travels inside the body. Contract: src/docs/api/tables.md
+// § "Import Schema Shortcuts" (source_domain: "import").
+export interface TableSchemaImportCreateTableRequest extends TableSchemaShortcutBaseRequest {
+  table_name: string;
+  columns: TableColumnDefinition[];
 }
+export interface TableSchemaImportAddMissingColumnsRequest extends TableSchemaShortcutBaseRequest {
+  table_name: string;
+  columns: TableColumnDefinition[];
+}
+export interface TableSchemaImportPostImportIndexesRequest extends TableSchemaShortcutBaseRequest {
+  table_name: string;
+  indexes: TablePostImportIndex[];
+}
+
+
 export type TableSchemaShortcutResponse = Record<string, unknown>;
 
 export interface TableSensitiveColumnsSetRequest {

@@ -12,8 +12,6 @@ import type {
   TableImportCompleteResponse,
   TableImportInitRequest,
   TableImportInitResponse,
-  TableColumnDefinition,
-  TablePostImportIndex,
   TableInsertRowRequest,
   TableListLocksResponse,
   TableListParams,
@@ -29,8 +27,9 @@ import type {
   TableRowDeleteParams,
   TableRowDeleteResponse,
   TableRowOperationParams,
-  TableSchemaColumnRequest,
-  TableSchemaShortcutBaseRequest,
+  TableSchemaImportAddMissingColumnsRequest,
+  TableSchemaImportCreateTableRequest,
+  TableSchemaImportPostImportIndexesRequest,
   TableSchemaShortcutResponse,
   TableSensitiveColumnsListResponse,
   TableSensitiveColumnsSetRequest,
@@ -349,7 +348,7 @@ export class TablesApi {
 
   addImportMissingColumns(
     connectionId: string,
-    body: TableSchemaColumnRequest,
+    body: TableSchemaImportAddMissingColumnsRequest,
     signal?: AbortSignal
   ): Promise<ApiResult<TableSchemaShortcutResponse>> {
     return this.request<TableSchemaShortcutResponse>(
@@ -363,7 +362,7 @@ export class TablesApi {
 
   createImportTable(
     connectionId: string,
-    body: TableSchemaShortcutBaseRequest & { table_name: string; columns: TableColumnDefinition[] },
+    body: TableSchemaImportCreateTableRequest,
     signal?: AbortSignal
   ): Promise<ApiResult<TableSchemaShortcutResponse>> {
     return this.request<TableSchemaShortcutResponse>(
@@ -377,7 +376,7 @@ export class TablesApi {
 
   addPostImportIndexes(
     connectionId: string,
-    body: TableSchemaShortcutBaseRequest & { table_name: string; indexes: TablePostImportIndex[] },
+    body: TableSchemaImportPostImportIndexesRequest,
     signal?: AbortSignal
   ): Promise<ApiResult<TableSchemaShortcutResponse>> {
     return this.request<TableSchemaShortcutResponse>(
