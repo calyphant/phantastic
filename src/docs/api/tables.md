@@ -1129,27 +1129,15 @@ Tier limits, truncation headers, sensitive column masking, and audit trail are i
 
 ---
 
-## Schema Change Shortcuts
+## Import Schema Migrations
 
-These endpoints register visual schema migrations through the migration registry. All require Bearer token and are rate-limited to 20/minute.
+These endpoints register the schema changes an import needs through the migration registry, with `source_domain: "import"`. All require Bearer token and are rate-limited to 20/minute.
 
-### POST /{connection_id}/{table_name}/schema/columns
+- **POST /{connection_id}/import/schema/create-table** — Create the target table for an import.
+- **POST /{connection_id}/import/schema/add-missing-columns** — Add columns required by an import.
+- **POST /{connection_id}/import/schema/add-post-import-indexes** — Add indexes after import completes.
 
-Add a column to a table.
-
-### POST /{connection_id}/{table_name}/schema/indexes
-
-Add an index to a table.
-
-### POST /{connection_id}/{table_name}/schema/constraints/unique
-
-Add a unique constraint to a table.
-
-### POST /{connection_id}/{table_name}/schema/policies
-
-Add a row-level security policy to a table. Risk level: `security_sensitive`.
-
-All schema change endpoints accept a common request shape:
+All three accept a common request shape:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1160,15 +1148,9 @@ All schema change endpoints accept a common request shape:
 | `confirm_token` | string | No | Conflict resolution token. |
 | `schema_name` | string | No | Default `public`. |
 
-Plus the object-specific field (`column`, `index`, `constraint`, or `policy`).
+Plus the object-specific field (`table_name` + `columns` for create-table, `columns` for add-missing-columns, `indexes` for add-post-import-indexes).
 
-### Import Schema Shortcuts
-
-Same contract pattern as above, with `source_domain: "import"`:
-
-- **POST /{connection_id}/import/schema/add-missing-columns** — Add columns required by an import.
-- **POST /{connection_id}/import/schema/create-table** — Create the target table for an import.
-- **POST /{connection_id}/import/schema/add-post-import-indexes** — Add indexes after import completes.
+General visual schema mutations from a table view (add column, add index, add unique constraint, add policy) go through the `/schema/*` domain, not the tables domain.
 
 ---
 
@@ -1289,6 +1271,6 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Import chunks | import/chunk | 60/minute |
 | Import control | import/init, import/complete | 30/minute |
 | Undo | undo | 30/minute |
-| Schema changes | all schema/import schema endpoints | 20/minute |
+| Schema changes | import schema endpoints | 20/minute |
 | Sensitive columns mgmt | set_sensitive_columns | 20/minute |
 | Exports / Stream | export/csv, export/json, stream | 10/minute |

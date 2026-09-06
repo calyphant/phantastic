@@ -51,8 +51,8 @@ separate cleanup pass — the redesign touches all of these surfaces anyway.
 
 `SchemaTab.svelte` calls a nonexistent `addPrimaryKey`. There is no primary-key-specific
 method anywhere in `SchemaApi` or `TablesApi` — no `createPrimaryKey`, no `dropPrimaryKey`,
-no PK shortcut in `TablesApi`'s shortcut set (`addColumn`, `addIndex`,
-`addUniqueConstraint`, `addPolicy` only).
+and `TablesApi`'s remaining shortcut set is import-only (`addImportMissingColumns`,
+`createImportTable`, `addPostImportIndexes`).
 
 **Point to note:** confirm with backend whether primary key is meant to be expressed through
 `createUniqueConstraint` + `alterColumn` (`not null`), through `alterColumnAtomic`, or
@@ -144,14 +144,12 @@ today. No backend work needed to surface these — only frontend work.
 - `streamRows`, `bulkUpdateRows`, `initImport`, `importChunk`, `completeImport`, `exportCsv`,
   `exportJson` — these ARE used, but only from the separate `stream/`, `import/`, `export/`
   sub-pages, not from Data tab proper. Worth deciding if those stay separate pages or fold in.
-- `addColumn` / `addIndex` / `addUniqueConstraint` / `addPolicy` (the `TablesApi`
-  table-scoped "schema shortcut" versions) — currently unused; `SchemaTab.svelte` calls the
-  equivalent `SchemaApi` methods directly instead. **Point to note:** decide whether the
-  `TablesApi` shortcuts are meant to replace the `SchemaApi` calls for the table-workspace
-  context (simpler payload, table-scoped path) or are a legacy/import-specific path that
-  should stay reserved for the import flow only (`addImportMissingColumns`,
-  `createImportTable`, `addPostImportIndexes` strongly suggest these shortcuts exist
-  primarily for the CSV/JSON import feature, not general schema editing).
+- `addImportMissingColumns` / `createImportTable` / `addPostImportIndexes` — the
+  `TablesApi` shortcuts that register the schema changes an import needs through the
+  migration registry. Reserved for the CSV/JSON import flow; general visual schema edits
+  from the table workspace continue to go through `SchemaApi`. (The former table-scoped
+  shortcuts — `addColumn` / `addIndex` / `addUniqueConstraint` / `addPolicy` — were
+  deleted once the backend contract confirmed only the import trio exists.)
 - `setSensitiveColumns` / `getSensitiveColumns` — PII/sensitive-column marking; not
   surfaced anywhere. Could belong in Columns (per-column) or Settings (table-wide list).
 

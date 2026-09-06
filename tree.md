@@ -213,12 +213,10 @@ belongs to the old scope. Same for switching database — the epoch changes.
 
 ### 4.1 One table is one page — and what that leaves `schema/`
 
-A table is **one object with one page**, not two URLs split "structure vs data". The API gives no
-basis for that split: `tables.ts` exposes `addColumn`, `addIndex`, `addUniqueConstraint`,
-`addPolicy` — structure operations in the *data* module. Each delegates to a private helper named
-**`schemaShortcut`**, and `tables.md:5` says why: *"visual schema mutations through the migration
-registry."* Same registry, same governance, same `apply_mode`. They exist so the grid can add a
-column without throwing the user to another page.
+A table is **one object with one page**, not two URLs split "structure vs data". Structure edits
+from the data grid go through `SchemaApi` (the same routes the structure view uses) so the grid
+can add a column without throwing the user to another page. Same registry, same governance, same
+`apply_mode` — one surface with two entry points.
 
 Two pages for one table would also load its primary key, active lock, sensitive columns, and epoch
 **twice**, in two places that then drift.
@@ -458,7 +456,7 @@ src/lib/surfaces/
 │
 ├── schema-mutation/                ── THE cross-domain envelope ──
 │   │   Raised from: ERD, table structure view, table DATA grid
-│   │                (via schemaShortcut — §4.1), AI suggested action,
+│   │                (via SchemaApi — §4.1), AI suggested action,
 │   │                query results, diff view, migration split
 │   │   EVERY schema change lands here. AI is an INPUT, not a bypass.
 │   ├── SqlPreviewDialog.svelte     the SQL the backend generated (never ours)
@@ -492,7 +490,7 @@ src/lib/surfaces/
 page and meaningless elsewhere (e.g. the import column-mapping step) → colocate under that route.
 
 "Add column" is *not* colocated, and it is the clearest case for this rule: it is raised from the
-table's structure view **and** from the data grid via `schemaShortcut` (§4.1), and both go through
+table's structure view **and** from the data grid via `SchemaApi` (§4.1), and both go through
 the migration registry. One surface, two entry points.
 
 ---

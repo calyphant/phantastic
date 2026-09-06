@@ -39,15 +39,11 @@ Grouped by functional relation. For what each route does, see `src/docs/api/tabl
 1. `GET /{connection_id}/{table_name}/export/csv`
 2. `GET /{connection_id}/{table_name}/export/json`
 
-## Schema change shortcuts
+## Import schema migrations
 
-1. `POST /{connection_id}/{table_name}/schema/columns`
-2. `POST /{connection_id}/{table_name}/schema/indexes`
-3. `POST /{connection_id}/{table_name}/schema/constraints/unique`
-4. `POST /{connection_id}/{table_name}/schema/policies`
-5. `POST /{connection_id}/import/schema/add-missing-columns`
-6. `POST /{connection_id}/import/schema/create-table`
-7. `POST /{connection_id}/import/schema/add-post-import-indexes`
+1. `POST /{connection_id}/import/schema/create-table`
+2. `POST /{connection_id}/import/schema/add-missing-columns`
+3. `POST /{connection_id}/import/schema/add-post-import-indexes`
 
 ## Sensitive columns
 
