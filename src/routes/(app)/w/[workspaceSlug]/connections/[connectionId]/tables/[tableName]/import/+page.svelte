@@ -13,8 +13,13 @@
     TableColumnDefinition,
     TablePostImportIndex,
     TableRow,
-    TableSchemaChangeSummary,
   } from "$lib/api";
+  import {
+    dispatchTableImportSchemaChange,
+    toTableImportInitViewModel,
+    type TableImportBlocker,
+    type TableImportInitViewModel,
+  } from "$lib/utils/table-import-init";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -56,13 +61,14 @@
   let aborted = $state(false);
   let abortController = $state<AbortController | null>(null);
 
-  // Schema-changes handshake (init returns status:"schema_changes_required" when
-  // the target table is missing or missing columns).
-  let schemaChangesRequired = $state<TableSchemaChangeSummary[]>([]);
-  let schemaChangesOptional = $state<TableSchemaChangeSummary[]>([]);
-  let schemaChangesMessage = $state<string>("");
+  // Schema-changes handshake (init returns status:"schema_changes_required"
+  // when the target table is missing or missing columns). The whole state
+  // lives on the derived view model -- required/optional lists, blockers,
+  // and the "can we send chunks yet?" capability. Storing the raw response
+  // in the page would duplicate what the domain layer already computes.
+  let initViewModel = $state<TableImportInitViewModel | null>(null);
   let schemaChangesConfirming = $state(false);
-  let schemaChangesError = $state<string>("");
+  let schemaChangesBlockers = $state<TableImportBlocker[]>([]);
   let confirmToken = $state<string | null>(null);
 
   // Optional post-import indexes. No UI collects them yet — kept as reactive
@@ -277,8 +283,8 @@
     importError = "";
     rowsInserted = 0;
     chunksDone = 0;
-    schemaChangesRequired = [];
-    schemaChangesOptional = [];
+    initViewModel = null;
+    schemaChangesBlockers = [];
     postIndexError = "";
 
     const seedEpoch = schemaEpoch.epochFor(connId);
@@ -300,18 +306,36 @@
       return;
     }
 
-    // Doc: init can return status:"schema_changes_required" instead of a session id.
-    // Surface the required changes to the user, then re-init with confirmed:true.
-    if (initResult.data.status === "schema_changes_required") {
-      schemaChangesRequired = initResult.data.required_schema_changes ?? [];
-      schemaChangesOptional = initResult.data.optional_schema_changes ?? [];
-      schemaChangesMessage = initResult.data.message ?? "The target table needs schema changes before rows can be imported.";
+    // Derive the semantic capability view. The page never reads init's raw
+    // fields past this line -- `canSendImportChunks`, `hasSchemaChangesRequired`
+    // and the typed `blockers[]` are the source of truth from here on.
+    const vm = toTableImportInitViewModel(initResult.data);
+    initViewModel = vm;
+
+    if (vm.hasSchemaChangesRequired) {
+      // The schema-changes modal is rendered off the view model; go back to
+      // the mapping phase so it overlays the mapping UI rather than the
+      // in-flight progress card.
       phase = "mapping";
       return;
     }
 
-    importSessionId = initResult.data.import_session_id;
-    chunkSize = initResult.data.chunk_size_limit ?? CHUNK_SIZE;
+    if (!vm.canSendImportChunks) {
+      // Any other reason we can't stream (unknown backend status, missing
+      // session id) -- surface the first structured blocker instead of a
+      // raw HTTP-shaped message.
+      importError =
+        vm.blockers[0]?.message ??
+        vm.message ??
+        "Import init blocked for an unknown reason.";
+      phase = "error";
+      return;
+    }
+
+    // canSendImportChunks guarantees a non-null session id, so no `!` needed
+    // at the boundary -- the domain type carries the invariant.
+    importSessionId = vm.sessionId;
+    chunkSize = vm.chunkSizeLimit || CHUNK_SIZE;
     confirmToken = null;
 
     // Build chunks using the server-provided chunk size
@@ -444,84 +468,91 @@
   function sleep(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
 
   // Applies the blocking schema migrations the backend flagged at init time,
-  // then re-enters startImport(). Each blocking kind maps to a dedicated
-  // shortcut endpoint (per src/docs/api/tables.md § Import Schema Shortcuts):
+  // then re-enters startImport(). The kind→endpoint routing (create_table
+  // vs add_missing_columns vs add_post_import_indexes, plus the typed
+  // blocker for unknown kinds) lives in dispatchTableImportSchemaChange so
+  // this loop stays focused on the sequencing.
   //
-  //   create_table        → POST /{connection_id}/import/schema/create-table
-  //   add_missing_columns → POST /{connection_id}/import/schema/add-missing-columns
-  //
-  // apply_mode:"now" + confirmed:true means the migrations are registered AND
+  // apply_mode:"now" + confirmed:true means each migration is registered AND
   // executed in the same request, so the follow-up startImport() call sees a
   // ready target and returns status:"ready_for_chunks".
-  //
-  // Optional changes (kind === "add_post_import_indexes", non-blocking) run
-  // later, after chunks finish, via addPostImportIndexes.
   async function confirmSchemaChanges() {
     if (!connId || !tableName) return;
+    const vm = initViewModel;
+    if (!vm) return;
 
     schemaChangesConfirming = true;
-    schemaChangesError = "";
-    const defs = inferColumnDefinitions();
+    schemaChangesBlockers = [];
+    const columnDefinitions = inferColumnDefinitions();
+    const target = { tableName, schemaName };
+    const dispatchApi = {
+      createImportTable: (
+        body: Parameters<typeof api.engine.tables.createImportTable>[1]
+      ) => api.engine.tables.createImportTable(connId, body),
+      addImportMissingColumns: (
+        body: Parameters<typeof api.engine.tables.addImportMissingColumns>[1]
+      ) => api.engine.tables.addImportMissingColumns(connId, body),
+      addPostImportIndexes: (
+        body: Parameters<typeof api.engine.tables.addPostImportIndexes>[1]
+      ) => api.engine.tables.addPostImportIndexes(connId, body),
+    };
 
     try {
-      for (const change of schemaChangesRequired) {
+      for (const change of vm.requiredSchemaChanges) {
         if (!change.blocking) continue;
+        const result = await dispatchTableImportSchemaChange(
+          {
+            change,
+            target,
+            columnDefinitions,
+            postImportIndexes,
+            options: { apply_mode: "now", confirmed: true },
+          },
+          dispatchApi
+        );
 
-        if (change.kind === "create_table") {
-          const r = await api.engine.tables.createImportTable(connId, {
-            table_name: tableName,
-            columns: defs,
-            schema_name: schemaName,
-            apply_mode: "now",
-            confirmed: true,
-          });
-          if (!r.ok) {
-            schemaChangesError = scopedErrorMessage(
-              r.meta.status,
-              r.error.error ?? "Failed to create the target table."
-            );
-            schemaChangesConfirming = false;
-            return;
-          }
-        } else if (change.kind === "add_missing_columns") {
-          const r = await api.engine.tables.addImportMissingColumns(connId, {
-            table_name: tableName,
-            columns: defs,
-            schema_name: schemaName,
-            apply_mode: "now",
-            confirmed: true,
-          });
-          if (!r.ok) {
-            schemaChangesError = scopedErrorMessage(
-              r.meta.status,
-              r.error.error ?? "Failed to add missing columns."
-            );
-            schemaChangesConfirming = false;
-            return;
-          }
-        } else {
-          schemaChangesError = `Blocking schema change of kind "${change.kind}" isn't supported by this UI. Ask an admin to apply it via the schema editor.`;
+        if (!result.ok) {
+          schemaChangesBlockers = [...schemaChangesBlockers, result.blocker];
+          schemaChangesConfirming = false;
+          return;
+        }
+        if (!result.response.ok) {
+          schemaChangesBlockers = [
+            ...schemaChangesBlockers,
+            {
+              code: "schema_changes_required",
+              label: `Failed to apply "${change.label}"`,
+              message: scopedErrorMessage(
+                result.response.meta.status,
+                result.response.error.error ??
+                  `HTTP ${result.response.meta.status}`
+              ),
+            },
+          ];
           schemaChangesConfirming = false;
           return;
         }
       }
 
-      schemaChangesRequired = [];
-      schemaChangesOptional = [];
-      schemaChangesMessage = "";
+      initViewModel = null;
       schemaChangesConfirming = false;
       await startImport();
     } catch (err) {
-      schemaChangesError = err instanceof Error ? err.message : "Failed to apply schema changes.";
+      schemaChangesBlockers = [
+        ...schemaChangesBlockers,
+        {
+          code: "schema_changes_required",
+          label: "Failed to apply schema changes",
+          message: err instanceof Error ? err.message : "Unknown error.",
+        },
+      ];
       schemaChangesConfirming = false;
     }
   }
 
   function cancelSchemaChanges() {
-    schemaChangesRequired = [];
-    schemaChangesOptional = [];
-    schemaChangesMessage = "";
-    schemaChangesError = "";
+    initViewModel = null;
+    schemaChangesBlockers = [];
     confirmToken = null;
     phase = "mapping";
   }
@@ -990,7 +1021,7 @@
   </div>
 </div>
 
-{#if schemaChangesRequired.length > 0 || schemaChangesOptional.length > 0}
+{#if initViewModel && initViewModel.hasSchemaChangesRequired}
   <div class="modal-backdrop" role="presentation" tabindex="-1"
     onclick={() => { if (!schemaChangesConfirming) cancelSchemaChanges(); }}
     onkeydown={(e) => e.key === "Escape" && !schemaChangesConfirming && cancelSchemaChanges()}>
@@ -1000,27 +1031,34 @@
         <h2 class="schema-modal__title">Schema changes required</h2>
       </div>
       <div class="schema-modal__body">
-        <p class="schema-modal__lead">{schemaChangesMessage}</p>
+        {#if initViewModel.message}
+          <p class="schema-modal__lead">{initViewModel.message}</p>
+        {:else}
+          <p class="schema-modal__lead">
+            The target table needs schema changes before rows can be imported.
+          </p>
+        {/if}
 
-        {#if schemaChangesRequired.length > 0}
+        {#if initViewModel.requiredSchemaChanges.length > 0}
           <h3 class="schema-modal__group">Required</h3>
           <ul class="schema-modal__list">
-            {#each schemaChangesRequired as change (change.label + change.kind)}
+            {#each initViewModel.requiredSchemaChanges as change (change.rawKind + change.label)}
               <li class="schema-modal__item schema-modal__item--required">
-                <span class="schema-modal__kind">{change.kind}</span>
+                <span class="schema-modal__kind">{change.rawKind}</span>
                 <span class="schema-modal__label">{change.label}</span>
                 {#if change.blocking}<span class="schema-modal__badge">blocking</span>{/if}
+                {#if change.kind === "unknown"}<span class="schema-modal__badge schema-modal__badge--unknown">unknown kind</span>{/if}
               </li>
             {/each}
           </ul>
         {/if}
 
-        {#if schemaChangesOptional.length > 0}
+        {#if initViewModel.optionalSchemaChanges.length > 0}
           <h3 class="schema-modal__group">Optional</h3>
           <ul class="schema-modal__list">
-            {#each schemaChangesOptional as change (change.label + change.kind)}
+            {#each initViewModel.optionalSchemaChanges as change (change.rawKind + change.label)}
               <li class="schema-modal__item">
-                <span class="schema-modal__kind">{change.kind}</span>
+                <span class="schema-modal__kind">{change.rawKind}</span>
                 <span class="schema-modal__label">{change.label}</span>
               </li>
             {/each}
@@ -1033,15 +1071,26 @@
           (create-table or add-missing-columns) and then re-enters the import.
         </p>
 
-        {#if schemaChangesError}
-          <p class="schema-modal__error">{schemaChangesError}</p>
+        {#if schemaChangesBlockers.length > 0}
+          <div class="schema-modal__errors">
+            {#each schemaChangesBlockers as blocker (blocker.code + blocker.label)}
+              <p class="schema-modal__error">
+                <strong>{blocker.label}</strong>{#if blocker.message} — {blocker.message}{/if}
+              </p>
+            {/each}
+          </div>
         {/if}
       </div>
       <div class="schema-modal__footer">
         <button class="btn-ghost-sm" type="button" onclick={cancelSchemaChanges} disabled={schemaChangesConfirming}>
           Cancel
         </button>
-        <button class="btn-primary" type="button" onclick={confirmSchemaChanges} disabled={schemaChangesConfirming}>
+        <button
+          class="btn-primary"
+          type="button"
+          onclick={confirmSchemaChanges}
+          disabled={schemaChangesConfirming || initViewModel.hasUnknownRequiredSchemaChangeKinds}
+        >
           {schemaChangesConfirming ? "Applying…" : "Apply and continue"}
         </button>
       </div>
@@ -1842,9 +1891,15 @@
     color: var(--warning); background: var(--warning-subtle); border: 1px solid var(--warning-border);
     padding: 1px 5px; border-radius: 3px;
   }
+  .schema-modal__badge--unknown {
+    color: var(--error); background: var(--error-subtle); border-color: var(--error-border);
+  }
   .schema-modal__hint { margin: 0.875rem 0 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }
+  .schema-modal__errors {
+    display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem;
+  }
   .schema-modal__error {
-    margin: 0.75rem 0 0;
+    margin: 0;
     padding: 0.6875rem 0.875rem;
     border: 1px solid var(--error-border);
     border-radius: var(--radius-md);
