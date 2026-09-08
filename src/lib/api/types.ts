@@ -4226,12 +4226,19 @@ export interface TableExportParams {
   schema_name?: string;
   limit?: number;
 }
-export interface TableSchemaShortcutBaseRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+// apply_mode is the authoritative SchemaApplyMode from src/docs/api/schema-editor.md
+// (now / pending / review_required / background / null). tables.md still lists the
+// older three-value shape which schema-editor.md supersedes.
+// base_schema_epoch widens to number | null to align with SchemaApplyModeRequest
+// (schema-editor.md's stale-check envelope also accepts null explicitly).
+export interface TableSchemaShortcutBaseRequest {
   dry_run?: boolean;
-  apply_mode?: "now" | "pending" | "manual";
+  apply_mode?: SchemaApplyMode | null;
+  base_schema_epoch?: number | null;
   confirmed?: boolean;
-  confirm_token?: string;
+  confirm_token?: string | null;
   schema_name?: string;
+  migration_label?: string | null;
 }
 // Import schema shortcuts are connection-scoped (not table-scoped) — the
 // target table name travels inside the body. Contract: src/docs/api/tables.md
@@ -4249,8 +4256,12 @@ export interface TableSchemaImportPostImportIndexesRequest extends TableSchemaSh
   indexes: TablePostImportIndex[];
 }
 
-
-export type TableSchemaShortcutResponse = Record<string, unknown>;
+// Import-schema shortcuts return the same SqlPreviewResponse envelope as the
+// /schema/* editor endpoints (per src/docs/api/tables.md § "Import Schema
+// Migrations": "same contract pattern as above"). Typed to
+// SchemaSqlPreviewResponse so preview UIs can read sql[], migration metadata,
+// and the confirmation-flow fields directly.
+export type TableSchemaShortcutResponse = SchemaSqlPreviewResponse;
 
 export interface TableSensitiveColumnsSetRequest {
   schema_name?: string;

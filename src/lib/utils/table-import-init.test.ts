@@ -19,9 +19,7 @@ import {
   type TableImportSchemaChangeDispatchApi,
 } from "./table-import-init";
 
-function initResponse(
-  overrides: Partial<TableImportInitResponse> = {}
-): TableImportInitResponse {
+function initResponse(overrides: Partial<TableImportInitResponse> = {}): TableImportInitResponse {
   return {
     import_session_id: "sess-1",
     chunk_size_limit: 5000,
@@ -33,18 +31,14 @@ function initResponse(
   };
 }
 
-function change(
-  overrides: Partial<TableSchemaChangeSummary> = {}
-): TableSchemaChangeSummary {
+function change(overrides: Partial<TableSchemaChangeSummary> = {}): TableSchemaChangeSummary {
   return { kind: "create_table", label: "Create users", ...overrides };
 }
 
 describe("classifyTableImportSchemaChangeKind", () => {
   it("recognizes the three known import schema kinds", () => {
     expect(classifyTableImportSchemaChangeKind("create_table")).toBe("create_table");
-    expect(classifyTableImportSchemaChangeKind("add_missing_columns")).toBe(
-      "add_missing_columns"
-    );
+    expect(classifyTableImportSchemaChangeKind("add_missing_columns")).toBe("add_missing_columns");
     expect(classifyTableImportSchemaChangeKind("add_post_import_indexes")).toBe(
       "add_post_import_indexes"
     );
@@ -115,9 +109,7 @@ describe("toTableImportInitViewModel", () => {
   });
 
   it("blocks chunk sending when ready_for_chunks but session id is missing", () => {
-    const vm = toTableImportInitViewModel(
-      initResponse({ import_session_id: null })
-    );
+    const vm = toTableImportInitViewModel(initResponse({ import_session_id: null }));
     expect(vm.canSendImportChunks).toBe(false);
     expect(vm.blockers.map((b) => b.code)).toContain("session_missing_after_ready");
   });
@@ -185,10 +177,9 @@ describe("build*Request helpers", () => {
   });
 
   it("keeps schema_name undefined when neither the option nor the target provides one", () => {
-    const body = buildAddPostImportIndexesRequest(
-      { tableName: "users" },
-      [{ columns: ["email"], unique: true }]
-    );
+    const body = buildAddPostImportIndexesRequest({ tableName: "users" }, [
+      { columns: ["email"], unique: true },
+    ]);
     expect(body.schema_name).toBeUndefined();
     expect(body.table_name).toBe("users");
     expect(body.indexes).toEqual([{ columns: ["email"], unique: true }]);
@@ -203,9 +194,35 @@ describe("dispatchTableImportSchemaChange", () => {
       addPostImportIndexes: TableSchemaImportPostImportIndexesRequest[];
     };
   } {
+    // TableSchemaShortcutResponse is SchemaSqlPreviewResponse; provide a
+    // minimal valid envelope so the test isn't tightly coupled to any one
+    // field the dispatcher happens to inspect.
     const success: ApiResult<TableSchemaShortcutResponse> = {
       ok: true,
-      data: {},
+      data: {
+        sql: [],
+        status: "applied",
+        code: null,
+        dry_run: false,
+        error: null,
+        requires_confirmation: false,
+        confirm_token: null,
+        message: null,
+        extensions_required: [],
+        affected_objects: [],
+        risk_level: null,
+        risk_reasons: [],
+        conflicts: [],
+        warnings: [],
+        next_actions: [],
+        current_schema_epoch: null,
+        client_schema_epoch: null,
+        migration_id: null,
+        migration_version: null,
+        migration_label: null,
+        projected_stale_schema_decision: null,
+        projection_banner: null,
+      },
       meta: { status: 200, headers: new Headers(), contentType: "application/json" },
     };
     const calls = {
@@ -267,18 +284,14 @@ describe("dispatchTableImportSchemaChange", () => {
       api
     );
     expect(api.calls.addImportMissingColumns).toHaveLength(1);
-    expect(api.calls.addImportMissingColumns[0].columns).toEqual([
-      { name: "email", type: "text" },
-    ]);
+    expect(api.calls.addImportMissingColumns[0].columns).toEqual([{ name: "email", type: "text" }]);
   });
 
   it("routes add_post_import_indexes to addPostImportIndexes with the indexes payload", async () => {
     const api = fakeApi();
     await dispatchTableImportSchemaChange(
       {
-        change: deriveTableImportSchemaChange(
-          change({ kind: "add_post_import_indexes" })
-        ),
+        change: deriveTableImportSchemaChange(change({ kind: "add_post_import_indexes" })),
         target: { tableName: "users" },
         columnDefinitions: [],
         postImportIndexes: [{ columns: ["email"], unique: true }],

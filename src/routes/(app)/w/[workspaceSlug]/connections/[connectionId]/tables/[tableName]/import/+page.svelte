@@ -13,17 +13,38 @@
     TableColumnDefinition,
     TablePostImportIndex,
     TableRow,
+    SchemaSqlPreviewResponse,
   } from "$lib/api";
   import {
     dispatchTableImportSchemaChange,
     toTableImportInitViewModel,
     type TableImportBlocker,
     type TableImportInitViewModel,
+    type TableImportSchemaChange,
   } from "$lib/utils/table-import-init";
+  import Modal from "$lib/components/ui/Modal.svelte";
+  import {
+    createSchemaMutationFlow,
+    handleSchemaMutationFailure,
+    type SchemaMutationMode,
+  } from "$lib/stores/schema-mutation.svelte";
+  import {
+    addSchemaLifecycleListeners,
+    removeSchemaLifecycleListeners,
+    shouldRefreshSchemaFromLifecycle,
+    lifecycleMatchesConnection,
+    wasSelfInitiatedSchemaChange,
+  } from "$lib/utils/schema-lifecycle";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
+
+  // Reuses the three-way preview / apply-now / save-as-migration flow that
+  // the schema editor uses for every DDL. Migration governance and confirm
+  // tokens travel through the same mutationOptions / showSqlPreview helpers
+  // as the /schema/* pages so users see one consistent flow, not two.
+  const mutation = createSchemaMutationFlow();
 
   const conn = $derived($page.data?.connection);
   const slug = $derived($page.data?.workspaceSlug as string);
@@ -71,17 +92,62 @@
   let schemaChangesBlockers = $state<TableImportBlocker[]>([]);
   let confirmToken = $state<string | null>(null);
 
-  // Optional post-import indexes. No UI collects them yet — kept as reactive
-  // state so the /import/schema/add-post-import-indexes shortcut can be
-  // registered at init time and applied after chunks finish without another
-  // API-layer round-trip. Any UI that lets the user configure indexes writes
-  // to this array before startImport() is called.
+  // Optional post-import indexes queued from the mapping section's picker.
+  // The array is passed as `post_import_indexes` on init so the backend can
+  // register them upfront, then re-sent through the shortcut route after the
+  // rows finish streaming.
   let postImportIndexes = $state<TablePostImportIndex[]>([]);
   let postIndexError = $state("");
 
+  // Picker inputs for adding one new index to the queue.
+  let newIndexColumns = $state<string[]>([]);
+  let newIndexUnique = $state(false);
+  let newIndexName = $state("");
+
+  // Mid-import schema break can rewind to the review flow; when the user
+  // resumes, chunking picks up from this index so nothing is double-sent.
+  let resumeChunkIndex = $state(0);
+
   const CHUNK_SIZE = 5000;
   const CHUNK_MAX_RETRIES = 2;
+  const IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
+  function isIndexNameValid(name: string): boolean {
+    return name === "" || IDENT_RE.test(name);
+  }
+
+  function canAddIndex(): boolean {
+    return newIndexColumns.length > 0 && isIndexNameValid(newIndexName);
+  }
+
+  function addQueuedIndex(): void {
+    if (!canAddIndex()) return;
+    postImportIndexes = [
+      ...postImportIndexes,
+      {
+        columns: [...newIndexColumns],
+        unique: newIndexUnique,
+        ...(newIndexName ? { name: newIndexName } : {}),
+      },
+    ];
+    newIndexColumns = [];
+    newIndexUnique = false;
+    newIndexName = "";
+  }
+
+  function removeQueuedIndex(i: number): void {
+    postImportIndexes = postImportIndexes.filter((_, idx) => idx !== i);
+  }
+
+  function toggleNewIndexColumn(col: string): void {
+    newIndexColumns = newIndexColumns.includes(col)
+      ? newIndexColumns.filter((c) => c !== col)
+      : [...newIndexColumns, col];
+  }
+
+  // Names of columns eligible for a post-import index: the mapped set (either
+  // the DB's existing columns or the ones the user is about to add).
+  const indexableColumns = $derived(Object.values(columnMap).filter((v): v is string => !!v));
 
   function scopedErrorMessage(status: number | undefined, fallback: string): string {
     const scoped = workspaceScopedStatusMessage(status);
@@ -162,10 +228,13 @@
       for (let i = 0; i < line.length; i++) {
         const c = line[i];
         if (c === '"') {
-          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
-          else inQ = !inQ;
+          if (inQ && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else inQ = !inQ;
         } else if (c === delimiter && !inQ) {
-          result.push(cur.trim()); cur = "";
+          result.push(cur.trim());
+          cur = "";
         } else {
           cur += c;
         }
@@ -202,11 +271,16 @@
     if (data.length === 0) throw new Error("Sheet is empty.");
     if (hasHeader) {
       parsedHeaders = (data[0] as unknown[]).map(String);
-      parsedRows = data.slice(1).map((r) => (r as unknown[]).map(String)).filter((r) => r.some((c) => c !== ""));
+      parsedRows = data
+        .slice(1)
+        .map((r) => (r as unknown[]).map(String))
+        .filter((r) => r.some((c) => c !== ""));
     } else {
       // Generate generic column names when there is no header row
       parsedHeaders = (data[0] as unknown[]).map((_, i) => `column_${i + 1}`);
-      parsedRows = data.map((r) => (r as unknown[]).map(String)).filter((r) => r.some((c) => c !== ""));
+      parsedRows = data
+        .map((r) => (r as unknown[]).map(String))
+        .filter((r) => r.some((c) => c !== ""));
     }
     totalRowCount = parsedRows.length;
 
@@ -243,7 +317,10 @@
       if (!dbCol) continue;
       const idx = parsedHeaders.indexOf(inputHeader);
       if (idx < 0) continue;
-      const sample = parsedRows.slice(0, 200).map((r) => r[idx]).filter((v) => v !== "" && v != null);
+      const sample = parsedRows
+        .slice(0, 200)
+        .map((r) => r[idx])
+        .filter((v) => v !== "" && v != null);
       defs.push({ name: dbCol, type: inferType(sample), nullable: true });
     }
     return defs;
@@ -256,7 +333,9 @@
     importSessionId = null;
     try {
       await api.engine.tables.completeImport(connId, { import_session_id: id });
-    } catch { /* best-effort — the 1h TTL will eventually clear it */ }
+    } catch {
+      /* best-effort — the 1h TTL will eventually clear it */
+    }
   }
 
   // ── Start import ──
@@ -301,7 +380,10 @@
     });
 
     if (!initResult.ok) {
-      importError = scopedErrorMessage(initResult.meta.status, initResult.error.error ?? "Failed to start import session.");
+      importError = scopedErrorMessage(
+        initResult.meta.status,
+        initResult.error.error ?? "Failed to start import session."
+      );
       phase = "error";
       return;
     }
@@ -325,9 +407,7 @@
       // session id) -- surface the first structured blocker instead of a
       // raw HTTP-shaped message.
       importError =
-        vm.blockers[0]?.message ??
-        vm.message ??
-        "Import init blocked for an unknown reason.";
+        vm.blockers[0]?.message ?? vm.message ?? "Import init blocked for an unknown reason.";
       phase = "error";
       return;
     }
@@ -343,19 +423,29 @@
     const chunks: TableRow[][] = [];
     for (let i = 0; i < parsedRows.length; i += effectiveChunkSize) {
       const slice = parsedRows.slice(i, i + effectiveChunkSize);
-      chunks.push(slice.map((row) => {
-        const obj: TableRow = {};
-        parsedHeaders.forEach((h, hi) => {
-          const dbCol = columnMap[h];
-          if (dbCol) obj[dbCol] = row[hi] === "" ? null : row[hi];
-        });
-        return obj;
-      }));
+      chunks.push(
+        slice.map((row) => {
+          const obj: TableRow = {};
+          parsedHeaders.forEach((h, hi) => {
+            const dbCol = columnMap[h];
+            if (dbCol) obj[dbCol] = row[hi] === "" ? null : row[hi];
+          });
+          return obj;
+        })
+      );
     }
     chunksTotal = chunks.length;
 
     // Stream chunks with abort wiring and one bounded retry on 429/500.
-    for (let i = 0; i < chunks.length; i++) {
+    // If a prior mid-import IMPORT_SCHEMA_NOT_READY rewind captured
+    // resumeChunkIndex, start there instead of 0 so we don't double-insert
+    // chunks the backend already accepted.
+    const startAt = resumeChunkIndex;
+    if (startAt > 0) {
+      chunksDone = startAt;
+      resumeChunkIndex = 0;
+    }
+    for (let i = startAt; i < chunks.length; i++) {
       if (aborted || abortController.signal.aborted) break;
       const failure = await sendChunk(chunks[i], i, abortController.signal);
       if (failure) {
@@ -378,7 +468,10 @@
     });
     importSessionId = null;
     if (!done.ok) {
-      importError = scopedErrorMessage(done.meta.status, done.error.error ?? "Failed to finalize import.");
+      importError = scopedErrorMessage(
+        done.meta.status,
+        done.error.error ?? "Failed to finalize import."
+      );
       phase = "error";
       return;
     }
@@ -405,32 +498,51 @@
     }
 
     phase = "done";
-    toast.success("Import complete", `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`);
+    toast.success(
+      "Import complete",
+      `${rowsInserted.toLocaleString()} rows imported into ${tableName}.`
+    );
   }
 
   // Sends one chunk. Returns null on success, or an error string on hard failure.
   // 429 (rate-limited) and 500 (transient DB failure) get one bounded retry with backoff.
-  async function sendChunk(chunk: TableRow[], index: number, signal: AbortSignal): Promise<string | null> {
+  async function sendChunk(
+    chunk: TableRow[],
+    index: number,
+    signal: AbortSignal
+  ): Promise<string | null> {
     for (let attempt = 0; attempt <= CHUNK_MAX_RETRIES; attempt++) {
       const result = await api.engine.tables.importChunk(
         connId,
         { import_session_id: importSessionId!, chunk_index: index, rows: chunk },
-        signal,
+        signal
       );
-      if (result.ok) { rowsInserted += result.data.inserted; return null; }
+      if (result.ok) {
+        rowsInserted += result.data.inserted;
+        return null;
+      }
       if (signal.aborted) return "Import cancelled.";
 
       const status = result.meta.status;
       if (status === 402) {
         return "Row limit reached on your current plan. Upgrade to import more rows.";
       }
-      if (status === 403) return "This import session belongs to a different workspace or connection.";
+      if (status === 403)
+        return "This import session belongs to a different workspace or connection.";
       if (status === 404) return "This import session expired. Please start the import again.";
       if (status === 409) {
         // Doc: 409 = FK violation OR IMPORT_SCHEMA_NOT_READY (schema migrations still pending).
         const code = extractCode(result);
         if (code === "IMPORT_SCHEMA_NOT_READY") {
-          return "Schema migrations are still applying. Wait a moment and try again.";
+          // A pending migration surfaced mid-import (a governed connection
+          // where a required change was saved as a migration and hasn't
+          // been applied yet, or a concurrent DDL). Free the current
+          // session, transition back to schema-review, and let the shared
+          // flow resolve the queue before the user retries the import.
+          resumeChunkIndex = index;
+          void settleImportSession();
+          void reenterSchemaReview();
+          return "Schema migrations are still applying. Resolve them and start the import again.";
         }
         return classifyFkMessage(result, index);
       }
@@ -449,14 +561,16 @@
 
   function extractCode(failure: ApiFailure): string | null {
     const detail = failure.error.detail;
-    if (detail && typeof detail === "object" && "code" in detail && typeof detail.code === "string") return detail.code;
+    if (detail && typeof detail === "object" && "code" in detail && typeof detail.code === "string")
+      return detail.code;
     return failure.error.code ?? null;
   }
 
   function classifyFkMessage(failure: ApiFailure, chunkIndex: number): string {
     const detail = failure.error.detail;
     if (detail && typeof detail === "object") {
-      const constraint = "constraint" in detail && typeof detail.constraint === "string" ? detail.constraint : null;
+      const constraint =
+        "constraint" in detail && typeof detail.constraint === "string" ? detail.constraint : null;
       const column = "column" in detail && typeof detail.column === "string" ? detail.column : null;
       if (constraint || column) {
         return `Chunk ${chunkIndex + 1}: foreign key violation${column ? ` on column "${column}"` : ""}${constraint ? ` (${constraint})` : ""}.`;
@@ -465,88 +579,212 @@
     return `Chunk ${chunkIndex + 1}: foreign key violation.`;
   }
 
-  function sleep(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
+  function sleep(ms: number) {
+    return new Promise<void>((r) => setTimeout(r, ms));
+  }
 
-  // Applies the blocking schema migrations the backend flagged at init time,
-  // then re-enters startImport(). The kind→endpoint routing (create_table
-  // vs add_missing_columns vs add_post_import_indexes, plus the typed
-  // blocker for unknown kinds) lives in dispatchTableImportSchemaChange so
-  // this loop stays focused on the sequencing.
+  // Walk the blocking required-schema-changes list one at a time. For each
+  // one, open the shared three-way choice modal (Preview / Apply now / Save
+  // as migration) so users on governed connections aren't forced into
+  // apply-now. The dispatch helper handles kind→endpoint routing; this loop
+  // just sequences the choices, threads apply_mode + confirm token through
+  // mutationOptions, and re-enters init once every blocking change lands.
   //
-  // apply_mode:"now" + confirmed:true means each migration is registered AND
-  // executed in the same request, so the follow-up startImport() call sees a
-  // ready target and returns status:"ready_for_chunks".
+  // "Save as migration" pauses the import: a pending migration means the
+  // table (or the missing columns) still isn't there, so we surface the
+  // migrations link and let the user resume from the mapping phase once the
+  // pending migration is applied elsewhere.
   async function confirmSchemaChanges() {
     if (!connId || !tableName) return;
     const vm = initViewModel;
     if (!vm) return;
 
+    const blocking = vm.requiredSchemaChanges.filter((c) => c.blocking);
+    if (blocking.length === 0) {
+      initViewModel = null;
+      schemaChangesBlockers = [];
+      await startImport();
+      return;
+    }
+
     schemaChangesConfirming = true;
     schemaChangesBlockers = [];
-    const columnDefinitions = inferColumnDefinitions();
+    // Kick off with the first blocking change; each one advances the queue
+    // through the choice modal.
+    openSchemaChangeChoice(blocking, 0);
+  }
+
+  function openSchemaChangeChoice(
+    queue: TableImportSchemaChange[],
+    i: number,
+    confirmTokenValue?: string | null
+  ): void {
+    const change = queue[i];
+    if (!change) {
+      // Every blocking change applied — re-init to pick up the new schema.
+      initViewModel = null;
+      schemaChangesConfirming = false;
+      void startImport();
+      return;
+    }
+    const label = change.label || describeChange(change);
+    mutation.openSchemaOperationChoice({
+      title: `${describeChangeTitle(change)} (${i + 1} of ${queue.length})`,
+      message: `${label} Preview the generated SQL, apply it now, or save it as a migration to apply later.`,
+      preview: () => runSchemaChange(queue, i, "preview", null, confirmTokenValue),
+      apply: () => runSchemaChange(queue, i, "apply", null, confirmTokenValue),
+      saveMigration: (migrationLabel) =>
+        runSchemaChange(queue, i, "migration", migrationLabel, confirmTokenValue),
+    });
+  }
+
+  function describeChange(change: TableImportSchemaChange): string {
+    if (change.kind === "create_table") return "The target table doesn't exist.";
+    if (change.kind === "add_missing_columns")
+      return "Some columns are missing on the target table.";
+    if (change.kind === "add_post_import_indexes") return "Post-import indexes must be created.";
+    return `Backend requested a ${change.rawKind} migration.`;
+  }
+
+  function describeChangeTitle(change: TableImportSchemaChange): string {
+    if (change.kind === "create_table") return "Create table";
+    if (change.kind === "add_missing_columns") return "Add missing columns";
+    if (change.kind === "add_post_import_indexes") return "Add indexes";
+    return change.rawKind;
+  }
+
+  async function runSchemaChange(
+    queue: TableImportSchemaChange[],
+    i: number,
+    mode: SchemaMutationMode,
+    migrationLabel: string | null,
+    confirmTokenValue?: string | null
+  ): Promise<void> {
+    if (!connId || !tableName) return;
+    const change = queue[i];
     const target = { tableName, schemaName };
+    const columnDefinitions = inferColumnDefinitions();
     const dispatchApi = {
-      createImportTable: (
-        body: Parameters<typeof api.engine.tables.createImportTable>[1]
-      ) => api.engine.tables.createImportTable(connId, body),
+      createImportTable: (body: Parameters<typeof api.engine.tables.createImportTable>[1]) =>
+        api.engine.tables.createImportTable(connId, body),
       addImportMissingColumns: (
         body: Parameters<typeof api.engine.tables.addImportMissingColumns>[1]
       ) => api.engine.tables.addImportMissingColumns(connId, body),
-      addPostImportIndexes: (
-        body: Parameters<typeof api.engine.tables.addPostImportIndexes>[1]
-      ) => api.engine.tables.addPostImportIndexes(connId, body),
+      addPostImportIndexes: (body: Parameters<typeof api.engine.tables.addPostImportIndexes>[1]) =>
+        api.engine.tables.addPostImportIndexes(connId, body),
     };
-
-    try {
-      for (const change of vm.requiredSchemaChanges) {
-        if (!change.blocking) continue;
-        const result = await dispatchTableImportSchemaChange(
-          {
-            change,
-            target,
-            columnDefinitions,
-            postImportIndexes,
-            options: { apply_mode: "now", confirmed: true },
-          },
-          dispatchApi
-        );
-
-        if (!result.ok) {
-          schemaChangesBlockers = [...schemaChangesBlockers, result.blocker];
-          schemaChangesConfirming = false;
-          return;
-        }
-        if (!result.response.ok) {
-          schemaChangesBlockers = [
-            ...schemaChangesBlockers,
-            {
-              code: "schema_changes_required",
-              label: `Failed to apply "${change.label}"`,
-              message: scopedErrorMessage(
-                result.response.meta.status,
-                result.response.error.error ??
-                  `HTTP ${result.response.meta.status}`
-              ),
-            },
-          ];
-          schemaChangesConfirming = false;
-          return;
-        }
-      }
-
-      initViewModel = null;
+    const options = {
+      ...mutation.mutationOptions(mode, migrationLabel),
+      ...(confirmTokenValue
+        ? { confirm_token: confirmTokenValue, confirmed: mode === "apply" }
+        : {}),
+    };
+    const result = await dispatchTableImportSchemaChange(
+      { change, target, columnDefinitions, postImportIndexes, options },
+      dispatchApi
+    );
+    if (!result.ok) {
+      schemaChangesBlockers = [...schemaChangesBlockers, result.blocker];
       schemaChangesConfirming = false;
-      await startImport();
-    } catch (err) {
+      return;
+    }
+    if (!result.response.ok) {
+      // Migration-governance connections reject apply-now with
+      // MIGRATION_REGISTRATION_REQUIRED — retry the same change in
+      // migration mode instead of dead-ending the user on an error toast.
+      handleSchemaMutationFailure(api.engine.schema, result.response, () =>
+        runSchemaChange(queue, i, "migration", migrationLabel, confirmTokenValue)
+      );
+      // Ignore-then-continue: if it wasn't MIGRATION_REGISTRATION_REQUIRED,
+      // handleSchemaMutationFailure has surfaced a toast; also record the
+      // blocker so the modal footer shows it once the choice re-opens.
+      if (
+        api.engine.schema.classifyFailure(result.response) !== "MIGRATION_REGISTRATION_REQUIRED"
+      ) {
+        schemaChangesBlockers = [
+          ...schemaChangesBlockers,
+          {
+            code: "schema_changes_required",
+            label: `Failed to ${describeChangeTitle(change).toLowerCase()}`,
+            message: scopedErrorMessage(
+              result.response.meta.status,
+              result.response.error.error ?? `HTTP ${result.response.meta.status}`
+            ),
+          },
+        ];
+        schemaChangesConfirming = false;
+      }
+      return;
+    }
+    const preview = result.response.data as SchemaSqlPreviewResponse;
+    if (mode === "preview" || preview.requires_confirmation) {
+      // Show the SQL in the shared preview modal; on Apply here, resume the
+      // same queue position carrying the backend's confirm_token forward.
+      mutation.showSqlPreview(
+        preview,
+        `${describeChangeTitle(change)}`,
+        () => runSchemaChange(queue, i, "apply", null, preview.confirm_token ?? undefined),
+        (label) => runSchemaChange(queue, i, "migration", label, preview.confirm_token ?? undefined)
+      );
+      return;
+    }
+    mutation.completeMutation(
+      describeChangeTitle(change),
+      describeChangeTitle(change),
+      mode,
+      preview
+    );
+    if (mode === "migration") {
+      // A required blocking change queued as a pending migration blocks the
+      // import until the migration is applied elsewhere. Transition to the
+      // paused state; the user resumes by starting the import again once the
+      // migration lands.
+      schemaChangesConfirming = false;
       schemaChangesBlockers = [
         ...schemaChangesBlockers,
         {
           code: "schema_changes_required",
-          label: "Failed to apply schema changes",
-          message: err instanceof Error ? err.message : "Unknown error.",
+          label: "Migration queued",
+          message:
+            "A required schema change was saved as a pending migration. Apply it, then start the import again.",
         },
       ];
-      schemaChangesConfirming = false;
+      return;
+    }
+    // Apply-now succeeded: advance the queue.
+    openSchemaChangeChoice(queue, i + 1);
+  }
+
+  // Called when the row-import phase hits IMPORT_SCHEMA_NOT_READY mid-flight.
+  // We fetch a fresh init to see what the backend now considers required and
+  // open the review modal again; the chunk loop is already aborted by the
+  // sendChunk failure.
+  async function reenterSchemaReview(): Promise<void> {
+    if (!connId || !tableName) return;
+    phase = "mapping";
+    const seedEpoch = schemaEpoch.epochFor(connId);
+    const initResult = await api.engine.tables.initImport(connId, {
+      table_name: tableName,
+      schema_name: schemaName,
+      columns: Object.values(columnMap).filter((v): v is string => !!v),
+      total_expected_rows: totalRowCount,
+      column_definitions: inferColumnDefinitions(),
+      ...(postImportIndexes.length > 0 ? { post_import_indexes: postImportIndexes } : {}),
+      ...(seedEpoch !== undefined ? { base_schema_epoch: seedEpoch } : {}),
+    });
+    if (!initResult.ok) {
+      importError = scopedErrorMessage(
+        initResult.meta.status,
+        initResult.error.error ?? "Failed to re-check schema state."
+      );
+      phase = "error";
+      return;
+    }
+    const vm = toTableImportInitViewModel(initResult.data);
+    initViewModel = vm;
+    if (!vm.hasSchemaChangesRequired) {
+      // Backend now reports ready — the user can restart the import.
+      toast.info("Schema is ready", "Start the import again to resume.");
     }
   }
 
@@ -554,6 +792,9 @@
     initViewModel = null;
     schemaChangesBlockers = [];
     confirmToken = null;
+    schemaChangesConfirming = false;
+    mutation.closeSchemaOperationChoice();
+    mutation.closeSqlPreview();
     phase = "mapping";
   }
 
@@ -580,6 +821,16 @@
     rowsInserted = 0;
     importError = "";
     aborted = false;
+    postImportIndexes = [];
+    postIndexError = "";
+    newIndexColumns = [];
+    newIndexUnique = false;
+    newIndexName = "";
+    resumeChunkIndex = 0;
+    initViewModel = null;
+    schemaChangesBlockers = [];
+    schemaChangesConfirming = false;
+    confirmToken = null;
   }
 
   const progress = $derived(chunksTotal > 0 ? Math.round((chunksDone / chunksTotal) * 100) : 0);
@@ -593,13 +844,31 @@
     return n.toLocaleString();
   }
 
-  onMount(loadDbColumns);
+  // A concurrent DDL against the target table changes the columns we should
+  // map to; the schema-changed broadcast is the signal to refetch. Local
+  // self-initiated changes (marked in mutation.completeMutation) are filtered
+  // out here so the page doesn't double-refetch after its own apply-now.
+  function handleSchemaLifecycleEvent(event: Event): void {
+    if (!connId) return;
+    if (!lifecycleMatchesConnection(event, connId)) return;
+    if (!shouldRefreshSchemaFromLifecycle(event)) return;
+    if (wasSelfInitiatedSchemaChange(tableName ?? "")) return;
+    void loadDbColumns();
+  }
+
+  onMount(() => {
+    void loadDbColumns();
+    addSchemaLifecycleListeners(handleSchemaLifecycleEvent);
+  });
 
   onDestroy(() => {
+    removeSchemaLifecycleListeners(handleSchemaLifecycleEvent);
     abortController?.abort();
     // Fire-and-forget: if the user closes the tab mid-import, release the slot.
     if (importSessionId) {
-      void api.engine.tables.completeImport(connId, { import_session_id: importSessionId }).catch(() => {});
+      void api.engine.tables
+        .completeImport(connId, { import_session_id: importSessionId })
+        .catch(() => {});
     }
   });
 </script>
@@ -614,11 +883,20 @@
     <div class="page-header__left">
       <button
         class="back-btn"
-        onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
+        onclick={() =>
+          goto(
+            `/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`
+          )}
         aria-label="Back to table"
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path
+            d="M9 2L4 7l5 5"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
       </button>
       <div class="page-header__titles">
@@ -636,7 +914,6 @@
 
   <!-- Content -->
   <div class="import-body">
-
     <!-- PHASE: idle / drop zone -->
     {#if phase === "idle" || phase === "parsing"}
       <div class="section">
@@ -651,8 +928,13 @@
         {#if parseError}
           <div class="alert alert--error">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
-              <path d="M7 4.5v3M7 9.5v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2" />
+              <path
+                d="M7 4.5v3M7 9.5v.5"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              />
             </svg>
             {parseError}
           </div>
@@ -660,8 +942,13 @@
 
         <!-- Drop zone -->
         <div
-          class="dropzone {dragOver ? 'dropzone--active' : ''} {phase === 'parsing' ? 'dropzone--loading' : ''}"
-          ondragover={(e) => { e.preventDefault(); dragOver = true; }}
+          class="dropzone {dragOver ? 'dropzone--active' : ''} {phase === 'parsing'
+            ? 'dropzone--loading'
+            : ''}"
+          ondragover={(e) => {
+            e.preventDefault();
+            dragOver = true;
+          }}
           ondragleave={() => (dragOver = false)}
           ondrop={handleDrop}
           onclick={() => fileInput?.click()}
@@ -673,17 +960,41 @@
           {#if phase === "parsing"}
             <div class="dropzone__spinner">
               <svg width="36" height="36" viewBox="0 0 36 36" fill="none" class="spin">
-                <circle cx="18" cy="18" r="14" stroke="var(--border)" stroke-width="2.5"/>
-                <path d="M18 4a14 14 0 0 1 14 14" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="18" cy="18" r="14" stroke="var(--border)" stroke-width="2.5" />
+                <path
+                  d="M18 4a14 14 0 0 1 14 14"
+                  stroke="var(--brand)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
               </svg>
             </div>
             <p class="dropzone__label">Parsing file…</p>
           {:else}
             <div class="dropzone__icon">
               <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-                <rect x="4" y="2" width="20" height="26" rx="2" stroke="var(--border-strong)" stroke-width="1.5"/>
-                <path d="M20 2v6h6" stroke="var(--border-strong)" stroke-width="1.5" stroke-linejoin="round"/>
-                <path d="M16 14v8M12 18l4-4 4 4" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect
+                  x="4"
+                  y="2"
+                  width="20"
+                  height="26"
+                  rx="2"
+                  stroke="var(--border-strong)"
+                  stroke-width="1.5"
+                />
+                <path
+                  d="M20 2v6h6"
+                  stroke="var(--border-strong)"
+                  stroke-width="1.5"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M16 14v8M12 18l4-4 4 4"
+                  stroke="var(--brand)"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </div>
             <p class="dropzone__label">
@@ -708,11 +1019,7 @@
 
         <!-- Header toggle -->
         <label class="header-toggle">
-          <input
-            type="checkbox"
-            bind:checked={hasHeader}
-            id="has-header-checkbox"
-          />
+          <input type="checkbox" bind:checked={hasHeader} id="has-header-checkbox" />
           <span class="header-toggle__label">First row contains column headers</span>
         </label>
 
@@ -721,42 +1028,70 @@
           <div class="info-box">
             <div class="info-box__icon">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M8 2v8M5 7l3 3 3-3" stroke="var(--brand)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M2 13h12" stroke="var(--brand)" stroke-width="1.3" stroke-linecap="round"/>
+                <path
+                  d="M8 2v8M5 7l3 3 3-3"
+                  stroke="var(--brand)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M2 13h12"
+                  stroke="var(--brand)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
               </svg>
             </div>
             <div>
               <p class="info-box__label">5,000 rows per chunk</p>
-              <p class="info-box__desc">We split your file automatically — no limit on total size</p>
+              <p class="info-box__desc">
+                We split your file automatically — no limit on total size
+              </p>
             </div>
           </div>
           <div class="info-box">
             <div class="info-box__icon">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M2 8h12M9 4l4 4-4 4" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path
+                  d="M2 8h12M9 4l4 4-4 4"
+                  stroke="var(--success)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </div>
             <div>
               <p class="info-box__label">Column mapping</p>
-              <p class="info-box__desc">Map your file columns to table columns — skip anything you don't need</p>
+              <p class="info-box__desc">
+                Map your file columns to table columns — skip anything you don't need
+              </p>
             </div>
           </div>
           <div class="info-box">
             <div class="info-box__icon">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="6" stroke="var(--warning)" stroke-width="1.3"/>
-                <path d="M8 5v3.5M8 10.5v.5" stroke="var(--warning)" stroke-width="1.3" stroke-linecap="round"/>
+                <circle cx="8" cy="8" r="6" stroke="var(--warning)" stroke-width="1.3" />
+                <path
+                  d="M8 5v3.5M8 10.5v.5"
+                  stroke="var(--warning)"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
               </svg>
             </div>
             <div>
               <p class="info-box__label">First row = headers</p>
-              <p class="info-box__desc">Your file should have column names in row 1 — we use them for mapping</p>
+              <p class="info-box__desc">
+                Your file should have column names in row 1 — we use them for mapping
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-    <!-- PHASE: mapping -->
+      <!-- PHASE: mapping -->
     {:else if phase === "mapping"}
       <div class="section">
         <div class="section__head">
@@ -795,8 +1130,16 @@
               <div class="mapping-row__file-col">
                 <div class="col-icon">
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <rect x="0.5" y="0.5" width="11" height="11" rx="1" stroke="var(--dv-column)" stroke-width="0.9"/>
-                    <path d="M0.5 4h11" stroke="var(--dv-column)" stroke-width="0.9"/>
+                    <rect
+                      x="0.5"
+                      y="0.5"
+                      width="11"
+                      height="11"
+                      rx="1"
+                      stroke="var(--dv-column)"
+                      stroke-width="0.9"
+                    />
+                    <path d="M0.5 4h11" stroke="var(--dv-column)" stroke-width="0.9" />
                   </svg>
                 </div>
                 <span class="mono col-name-text">{header}</span>
@@ -804,14 +1147,22 @@
 
               <div class="mapping-row__arrow">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M3 8h10M9 4l4 4-4 4" stroke="var(--text-muted)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path
+                    d="M3 8h10M9 4l4 4-4 4"
+                    stroke="var(--text-muted)"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </div>
 
               <div class="mapping-row__db-col">
                 {#if dbColumns.length > 0}
                   <select
-                    class="col-select {columnMap[header] ? 'col-select--mapped' : 'col-select--skip'}"
+                    class="col-select {columnMap[header]
+                      ? 'col-select--mapped'
+                      : 'col-select--skip'}"
                     bind:value={columnMap[header]}
                   >
                     <option value={null}>— skip this column —</option>
@@ -849,7 +1200,13 @@
           <details class="preview-details">
             <summary class="preview-summary">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                <path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path
+                  d="M3 4.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
               Preview first {previewRows.length} rows
             </summary>
@@ -858,7 +1215,7 @@
                 <thead>
                   <tr>
                     {#each parsedHeaders as h (h)}
-                      <th class="{columnMap[h] ? '' : 'th--skipped'}">{h}</th>
+                      <th class={columnMap[h] ? "" : "th--skipped"}>{h}</th>
                     {/each}
                   </tr>
                 </thead>
@@ -866,7 +1223,7 @@
                   {#each previewRows as row, ri (ri)}
                     <tr>
                       {#each parsedHeaders as h, hi (hi)}
-                        <td class="{columnMap[h] ? '' : 'td--skipped'}">
+                        <td class={columnMap[h] ? "" : "td--skipped"}>
                           {#if row[hi]}
                             {row[hi]}
                           {:else}
@@ -882,34 +1239,136 @@
           </details>
         {/if}
 
+        <!-- Post-import indexes (optional) -->
+        <details class="index-picker">
+          <summary class="index-picker__summary">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M3 4.5l3 3 3-3"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            Post-import indexes ({postImportIndexes.length})
+          </summary>
+          <div class="index-picker__body">
+            <p class="index-picker__hint">
+              Queue indexes to build after the rows are loaded. They are registered up front and
+              applied through the /import/schema/add-post-import-indexes shortcut when the import
+              finishes.
+            </p>
+            {#if postImportIndexes.length > 0}
+              <ul class="index-list">
+                {#each postImportIndexes as idx, i (i)}
+                  <li class="index-item">
+                    <div class="index-item__info">
+                      <span class="mono index-item__name">
+                        {idx.name ?? `${tableName}_${idx.columns.join("_")}_idx`}
+                      </span>
+                      <span class="index-item__cols">on ({idx.columns.join(", ")})</span>
+                      {#if idx.unique}<span class="index-badge">UNIQUE</span>{/if}
+                    </div>
+                    <button
+                      type="button"
+                      class="index-item__remove"
+                      onclick={() => removeQueuedIndex(i)}
+                      aria-label="Remove index"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if indexableColumns.length === 0}
+              <p class="index-form__error">Map at least one column before queueing an index.</p>
+            {:else}
+              <div class="index-form">
+                <div class="index-form__cols">
+                  <span class="index-form__label">Columns:</span>
+                  {#each indexableColumns as col (col)}
+                    <label
+                      class="index-col-chip {newIndexColumns.includes(col)
+                        ? 'index-col-chip--on'
+                        : ''}"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newIndexColumns.includes(col)}
+                        onchange={() => toggleNewIndexColumn(col)}
+                      />
+                      <span class="mono">{col}</span>
+                    </label>
+                  {/each}
+                </div>
+                <div class="index-form__opts">
+                  <label class="index-form__opt">
+                    <input type="checkbox" bind:checked={newIndexUnique} />
+                    <span>Unique</span>
+                  </label>
+                  <input
+                    type="text"
+                    class="index-form__name"
+                    placeholder="index name (optional)"
+                    bind:value={newIndexName}
+                  />
+                  <button
+                    type="button"
+                    class="index-form__add"
+                    onclick={addQueuedIndex}
+                    disabled={!canAddIndex()}
+                  >
+                    Add index
+                  </button>
+                </div>
+                {#if newIndexName && !isIndexNameValid(newIndexName)}
+                  <p class="index-form__error">Name must match /^[a-zA-Z_][a-zA-Z0-9_]*$/</p>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        </details>
+
         <div class="mapping-actions">
           <div class="mapping-stats">
             <span class="stat-pill stat-pill--brand">{mappedCount} mapped</span>
             <span class="stat-pill">{parsedHeaders.length - mappedCount} skipped</span>
             <span class="stat-pill">{fmtNum(totalRowCount)} rows to import</span>
+            {#if postImportIndexes.length > 0}
+              <span class="stat-pill">
+                {postImportIndexes.length}
+                {postImportIndexes.length === 1 ? "index" : "indexes"} queued
+              </span>
+            {/if}
           </div>
-          <button
-            class="btn-import"
-            onclick={() => startImport()}
-            disabled={mappedCount === 0}
-          >
+          <button class="btn-import" onclick={() => startImport()} disabled={mappedCount === 0}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M7 2v8M4 7l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M1 12h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              <path
+                d="M7 2v8M4 7l3 3 3-3"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path d="M1 12h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
             </svg>
             Import {fmtNum(totalRowCount)} rows
           </button>
         </div>
       </div>
 
-    <!-- PHASE: importing -->
+      <!-- PHASE: importing -->
     {:else if phase === "importing"}
       <div class="section">
         <div class="section__head">
           <div class="step-badge">3</div>
           <div>
             <h2 class="section__title">Importing…</h2>
-            <p class="section__sub">Sending data to your database in chunks. Don't close this tab.</p>
+            <p class="section__sub">
+              Sending data to your database in chunks. Don't close this tab.
+            </p>
           </div>
         </div>
 
@@ -918,8 +1377,13 @@
             <div class="progress-card__status">
               <div class="import-spinner">
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" class="spin">
-                  <circle cx="10" cy="10" r="8" stroke="var(--border)" stroke-width="2"/>
-                  <path d="M10 2a8 8 0 0 1 8 8" stroke="var(--brand)" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="10" cy="10" r="8" stroke="var(--border)" stroke-width="2" />
+                  <path
+                    d="M10 2a8 8 0 0 1 8 8"
+                    stroke="var(--brand)"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
                 </svg>
               </div>
               <span class="progress-label">
@@ -953,14 +1417,27 @@
         </div>
       </div>
 
-    <!-- PHASE: done -->
+      <!-- PHASE: done -->
     {:else if phase === "done"}
       <div class="section">
         <div class="done-card">
           <div class="done-card__icon">
             <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-              <circle cx="18" cy="18" r="16" fill="color-mix(in oklab, var(--success) 10%, transparent)" stroke="color-mix(in oklab, var(--success) 30%, transparent)" stroke-width="1.5"/>
-              <path d="M10 18l6 6 10-12" stroke="var(--success)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle
+                cx="18"
+                cy="18"
+                r="16"
+                fill="color-mix(in oklab, var(--success) 10%, transparent)"
+                stroke="color-mix(in oklab, var(--success) 30%, transparent)"
+                stroke-width="1.5"
+              />
+              <path
+                d="M10 18l6 6 10-12"
+                stroke="var(--success)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </div>
           <div class="done-card__text">
@@ -978,10 +1455,7 @@
             {/if}
           </div>
           <div class="done-card__actions">
-            <a
-              href="/w/{slug}/connections/{connId}/tables/{tableName}"
-              class="btn-primary"
-            >
+            <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn-primary">
               View table
             </a>
             <button class="btn-ghost-sm" onclick={reset}>Import another file</button>
@@ -989,14 +1463,26 @@
         </div>
       </div>
 
-    <!-- PHASE: error -->
+      <!-- PHASE: error -->
     {:else if phase === "error"}
       <div class="section">
         <div class="error-card">
           <div class="error-card__icon">
             <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-              <circle cx="18" cy="18" r="16" fill="color-mix(in oklab, var(--error) 10%, transparent)" stroke="color-mix(in oklab, var(--error) 30%, transparent)" stroke-width="1.5"/>
-              <path d="M12 12l12 12M24 12L12 24" stroke="var(--error)" stroke-width="2.5" stroke-linecap="round"/>
+              <circle
+                cx="18"
+                cy="18"
+                r="16"
+                fill="color-mix(in oklab, var(--error) 10%, transparent)"
+                stroke="color-mix(in oklab, var(--error) 30%, transparent)"
+                stroke-width="1.5"
+              />
+              <path
+                d="M12 12l12 12M24 12L12 24"
+                stroke="var(--error)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
             </svg>
           </div>
           <div class="error-card__text">
@@ -1017,16 +1503,27 @@
         </div>
       </div>
     {/if}
-
   </div>
 </div>
 
 {#if initViewModel && initViewModel.hasSchemaChangesRequired}
-  <div class="modal-backdrop" role="presentation" tabindex="-1"
-    onclick={() => { if (!schemaChangesConfirming) cancelSchemaChanges(); }}
-    onkeydown={(e) => e.key === "Escape" && !schemaChangesConfirming && cancelSchemaChanges()}>
-    <div class="schema-modal" role="dialog" aria-modal="true" tabindex="-1"
-      onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    tabindex="-1"
+    onclick={() => {
+      if (!schemaChangesConfirming) cancelSchemaChanges();
+    }}
+    onkeydown={(e) => e.key === "Escape" && !schemaChangesConfirming && cancelSchemaChanges()}
+  >
+    <div
+      class="schema-modal"
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
+    >
       <div class="schema-modal__header">
         <h2 class="schema-modal__title">Schema changes required</h2>
       </div>
@@ -1047,7 +1544,9 @@
                 <span class="schema-modal__kind">{change.rawKind}</span>
                 <span class="schema-modal__label">{change.label}</span>
                 {#if change.blocking}<span class="schema-modal__badge">blocking</span>{/if}
-                {#if change.kind === "unknown"}<span class="schema-modal__badge schema-modal__badge--unknown">unknown kind</span>{/if}
+                {#if change.kind === "unknown"}<span
+                    class="schema-modal__badge schema-modal__badge--unknown">unknown kind</span
+                  >{/if}
               </li>
             {/each}
           </ul>
@@ -1066,23 +1565,29 @@
         {/if}
 
         <p class="schema-modal__hint">
-          Column types were inferred from a sample of your file. Continuing applies
-          each required migration through its dedicated import-schema shortcut
-          (create-table or add-missing-columns) and then re-enters the import.
+          Column types were inferred from a sample of your file. Continuing applies each required
+          migration through its dedicated import-schema shortcut (create-table or
+          add-missing-columns) and then re-enters the import.
         </p>
 
         {#if schemaChangesBlockers.length > 0}
           <div class="schema-modal__errors">
             {#each schemaChangesBlockers as blocker (blocker.code + blocker.label)}
               <p class="schema-modal__error">
-                <strong>{blocker.label}</strong>{#if blocker.message} — {blocker.message}{/if}
+                <strong>{blocker.label}</strong>{#if blocker.message}
+                  — {blocker.message}{/if}
               </p>
             {/each}
           </div>
         {/if}
       </div>
       <div class="schema-modal__footer">
-        <button class="btn-ghost-sm" type="button" onclick={cancelSchemaChanges} disabled={schemaChangesConfirming}>
+        <button
+          class="btn-ghost-sm"
+          type="button"
+          onclick={cancelSchemaChanges}
+          disabled={schemaChangesConfirming}
+        >
           Cancel
         </button>
         <button
@@ -1091,11 +1596,143 @@
           onclick={confirmSchemaChanges}
           disabled={schemaChangesConfirming || initViewModel.hasUnknownRequiredSchemaChangeKinds}
         >
-          {schemaChangesConfirming ? "Applying…" : "Apply and continue"}
+          {schemaChangesConfirming ? "Resolving…" : "Resolve changes"}
         </button>
       </div>
     </div>
   </div>
+{/if}
+
+{#if mutation.schemaOperationChoice}
+  {@const choice = mutation.schemaOperationChoice}
+  <Modal title={choice.title} onclose={mutation.closeSchemaOperationChoice} danger={choice.danger}>
+    {#snippet body()}
+      <div class:schema-operation-warning={choice.danger} class="schema-operation-copy">
+        {choice.message}
+      </div>
+      <div class="editor-field">
+        <label class="editor-label" for="schema-operation-migration-label">Migration label</label>
+        <input
+          id="schema-operation-migration-label"
+          class="editor-input"
+          type="text"
+          bind:value={choice.migrationLabel}
+          placeholder="Optional migration label"
+        />
+      </div>
+    {/snippet}
+    {#snippet footer()}
+      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button
+        class="btn btn--ghost"
+        onclick={() => mutation.runSchemaOperationChoice("preview")}
+        disabled={mutation.schemaOperationChoiceBusy !== null}
+      >
+        {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
+      </button>
+      <button
+        class="btn btn--ghost"
+        onclick={() => mutation.runSchemaOperationChoice("migration")}
+        disabled={mutation.schemaOperationChoiceBusy !== null}
+      >
+        {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
+      </button>
+      <button
+        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        onclick={() => mutation.runSchemaOperationChoice("apply")}
+        disabled={mutation.schemaOperationChoiceBusy !== null}
+      >
+        {mutation.schemaOperationChoiceBusy === "apply" ? "Applying…" : "Apply now"}
+      </button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if mutation.sqlPreview}
+  {@const preview = mutation.sqlPreview}
+  <Modal
+    title={`Operation result — ${mutation.sqlPreviewLabel}`}
+    onclose={mutation.closeSqlPreview}
+  >
+    {#snippet body()}
+      {#if preview.error}
+        <div class="sql-preview-error">{preview.error}</div>
+      {:else}
+        {#each preview.sql as stmt (stmt)}
+          <pre class="sql-preview-block">{stmt}</pre>
+        {/each}
+      {/if}
+      {#if mutation.responseWarnings(preview).length}
+        <div class="sql-preview-warn">
+          <strong>Backend warnings:</strong>
+          <ul class="operation-list">
+            {#each mutation.responseWarnings(preview) as warning (warning)}
+              <li>{warning}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+      {#if preview.extensions_required?.length}
+        <div class="sql-preview-warn">
+          <strong>Extensions required:</strong>
+          {preview.extensions_required.join(", ")}
+        </div>
+      {/if}
+      {#if preview.requires_confirmation}
+        <div class="sql-preview-warn">
+          This operation requires confirmation before applying. The backend confirmation token will
+          be sent with Apply now.
+        </div>
+      {/if}
+      {#if preview.migration_id || preview.migration_version || preview.migration_label}
+        <div class="sql-preview-info">
+          <strong>Migration metadata:</strong>
+          <ul class="operation-list">
+            {#if preview.migration_id}<li>
+                ID: <span class="mono">{preview.migration_id}</span>
+              </li>{/if}
+            {#if preview.migration_version}<li>
+                Version: <span class="mono">{preview.migration_version}</span>
+              </li>{/if}
+            {#if preview.migration_label}<li>Label: {preview.migration_label}</li>{/if}
+          </ul>
+        </div>
+      {/if}
+      {#if mutation.canSaveMigration && !preview.error}
+        <div class="editor-field">
+          <label class="editor-label" for="sql-preview-migration-label">Migration label</label>
+          <input
+            id="sql-preview-migration-label"
+            class="editor-input"
+            type="text"
+            bind:value={mutation.sqlPreviewMigrationLabel}
+            placeholder="Optional migration label"
+          />
+        </div>
+      {/if}
+    {/snippet}
+    {#snippet footer()}
+      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      {#if mutation.canSaveMigration && !preview.error}
+        <button
+          class="btn btn--ghost"
+          onclick={mutation.saveSqlPreviewAsMigration}
+          disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
+        >
+          {mutation.savingSqlMigration ? "Saving…" : "Save as migration"}
+        </button>
+      {/if}
+      {#if mutation.canApplyPreview && !preview.error}
+        <button
+          class="btn btn--primary"
+          onclick={mutation.applySqlPreview}
+          disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
+        >
+          {mutation.applyingSqlPreview ? "Applying…" : "Apply now"}
+        </button>
+      {/if}
+    {/snippet}
+  </Modal>
 {/if}
 
 <style>
@@ -1138,9 +1775,16 @@
     flex-shrink: 0;
     transition: all 0.15s;
   }
-  .back-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  .back-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
 
-  .page-header__titles { display: flex; flex-direction: column; gap: 2px; }
+  .page-header__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
 
   .page-header__breadcrumb {
     font-size: 0.75rem;
@@ -1279,7 +1923,9 @@
   }
 
   .dropzone:hover::before,
-  .dropzone--active::before { opacity: 1; }
+  .dropzone--active::before {
+    opacity: 1;
+  }
 
   .dropzone:hover,
   .dropzone--active {
@@ -1292,10 +1938,17 @@
     pointer-events: none;
   }
 
-  .dropzone__spinner { animation: spin 1s linear infinite; }
+  .dropzone__spinner {
+    animation: spin 1s linear infinite;
+  }
 
-  .dropzone__icon { opacity: 0.5; transition: opacity 0.2s; }
-  .dropzone:hover .dropzone__icon { opacity: 1; }
+  .dropzone__icon {
+    opacity: 0.5;
+    transition: opacity 0.2s;
+  }
+  .dropzone:hover .dropzone__icon {
+    opacity: 1;
+  }
 
   .dropzone__label {
     font-size: 1rem;
@@ -1410,8 +2063,12 @@
     border-bottom: 1px solid var(--border);
     transition: background 0.12s;
   }
-  .mapping-row:last-child { border-bottom: none; }
-  .mapping-row:hover { background: var(--surface-subtle); }
+  .mapping-row:last-child {
+    border-bottom: none;
+  }
+  .mapping-row:hover {
+    background: var(--surface-subtle);
+  }
 
   .mapping-row__file-col {
     display: flex;
@@ -1420,7 +2077,9 @@
     min-width: 0;
   }
 
-  .col-icon { flex-shrink: 0; }
+  .col-icon {
+    flex-shrink: 0;
+  }
 
   .col-name-text {
     font-family: var(--font-mono);
@@ -1431,7 +2090,10 @@
     text-overflow: ellipsis;
   }
 
-  .mapping-row__arrow { flex-shrink: 0; opacity: 0.4; }
+  .mapping-row__arrow {
+    flex-shrink: 0;
+    opacity: 0.4;
+  }
 
   .col-select {
     width: 100%;
@@ -1446,9 +2108,15 @@
     cursor: pointer;
     transition: border-color 0.15s;
   }
-  .col-select:focus { border-color: var(--brand); }
-  .col-select--mapped { border-color: color-mix(in oklab, var(--success) 40%, var(--border)); }
-  .col-select--skip { color: var(--text-muted); }
+  .col-select:focus {
+    border-color: var(--brand);
+  }
+  .col-select--mapped {
+    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+  }
+  .col-select--skip {
+    color: var(--text-muted);
+  }
 
   .col-input {
     width: 100%;
@@ -1462,11 +2130,20 @@
     outline: none;
     transition: border-color 0.15s;
   }
-  .col-input:focus { border-color: var(--brand); }
-  .col-input--mapped { border-color: color-mix(in oklab, var(--success) 40%, var(--border)); }
-  .col-input::placeholder { color: var(--text-muted); font-style: italic; }
+  .col-input:focus {
+    border-color: var(--brand);
+  }
+  .col-input--mapped {
+    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+  }
+  .col-input::placeholder {
+    color: var(--text-muted);
+    font-style: italic;
+  }
 
-  .mapping-row__preview { min-width: 0; }
+  .mapping-row__preview {
+    min-width: 0;
+  }
 
   .preview-val {
     font-family: var(--font-mono);
@@ -1495,8 +2172,12 @@
     list-style: none;
     user-select: none;
   }
-  .preview-summary::-webkit-details-marker { display: none; }
-  .preview-summary:hover { color: var(--brand-hover); }
+  .preview-summary::-webkit-details-marker {
+    display: none;
+  }
+  .preview-summary:hover {
+    color: var(--brand-hover);
+  }
 
   .preview-table-wrap {
     overflow-x: auto;
@@ -1529,12 +2210,22 @@
     white-space: nowrap;
   }
 
-  .preview-table tr:last-child td { border-bottom: none; }
+  .preview-table tr:last-child td {
+    border-bottom: none;
+  }
 
-  .th--skipped { opacity: 0.4; text-decoration: line-through; }
-  .td--skipped { opacity: 0.3; }
+  .th--skipped {
+    opacity: 0.4;
+    text-decoration: line-through;
+  }
+  .td--skipped {
+    opacity: 0.3;
+  }
 
-  .null-val { color: var(--text-muted); font-style: italic; }
+  .null-val {
+    color: var(--text-muted);
+    font-style: italic;
+  }
 
   /* ── Mapping actions ── */
   .mapping-actions {
@@ -1581,14 +2272,20 @@
     border: none;
     border-radius: var(--radius-lg);
     cursor: pointer;
-    transition: background 0.15s, box-shadow 0.15s;
+    transition:
+      background 0.15s,
+      box-shadow 0.15s;
     box-shadow: 0 2px 10px color-mix(in oklab, var(--brand) 30%, transparent);
   }
   .btn-import:hover:not(:disabled) {
     background: var(--brand-hover);
     box-shadow: 0 4px 16px color-mix(in oklab, var(--brand) 40%, transparent);
   }
-  .btn-import:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+  .btn-import:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
 
   /* ── Progress card ── */
   .progress-card {
@@ -1613,7 +2310,9 @@
     gap: 0.75rem;
   }
 
-  .import-spinner { flex-shrink: 0; }
+  .import-spinner {
+    flex-shrink: 0;
+  }
 
   .progress-label {
     font-size: 0.9375rem;
@@ -1633,7 +2332,9 @@
     font-family: var(--font-sans);
     transition: background 0.15s;
   }
-  .btn-cancel-import:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+  .btn-cancel-import:hover {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+  }
 
   .progress-bar-wrap {
     display: flex;
@@ -1652,7 +2353,11 @@
 
   .progress-bar__fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--brand), color-mix(in oklab, var(--brand) 70%, var(--success)));
+    background: linear-gradient(
+      90deg,
+      var(--brand),
+      color-mix(in oklab, var(--brand) 70%, var(--success))
+    );
     border-radius: 999px;
     transition: width 0.4s var(--ease-out);
     position: relative;
@@ -1663,13 +2368,17 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
     animation: shimmer-progress 1.5s ease-in-out infinite;
   }
 
   @keyframes shimmer-progress {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(200%); }
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(200%);
+    }
   }
 
   .progress-pct {
@@ -1699,7 +2408,9 @@
     gap: 3px;
     border-right: 1px solid var(--border);
   }
-  .prog-stat:last-child { border-right: none; }
+  .prog-stat:last-child {
+    border-right: none;
+  }
 
   .prog-stat__val {
     font-family: var(--font-mono);
@@ -1830,7 +2541,9 @@
     font-family: var(--font-sans);
     transition: background 0.15s;
   }
-  .btn-primary:hover { background: var(--brand-hover); }
+  .btn-primary:hover {
+    background: var(--brand-hover);
+  }
 
   .btn-ghost-sm {
     padding: 0.4375rem 0.875rem;
@@ -1843,60 +2556,157 @@
     font-family: var(--font-sans);
     transition: border-color 0.15s;
   }
-  .btn-ghost-sm:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .btn-ghost-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 
   /* ── Utils ── */
-  .mono { font-family: var(--font-mono); }
-  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .mono {
+    font-family: var(--font-mono);
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes scale-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes scale-in {
+    from {
+      transform: scale(0.96);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
 
   /* ── Schema-changes modal ── */
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.4);
-    z-index: var(--z-modal); display: flex; align-items: center; justify-content: center;
-    padding: 1.5rem; backdrop-filter: blur(2px);
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    backdrop-filter: blur(2px);
   }
   .schema-modal {
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl);
-    width: 100%; max-width: 520px; max-height: calc(100dvh - 3rem);
-    display: flex; flex-direction: column; box-shadow: var(--shadow-xl);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    width: 100%;
+    max-width: 520px;
+    max-height: calc(100dvh - 3rem);
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--shadow-xl);
     animation: scale-in 0.18s var(--ease-out) both;
   }
   .schema-modal__header {
-    padding: 1.125rem 1.25rem; border-bottom: 1px solid var(--border);
+    padding: 1.125rem 1.25rem;
+    border-bottom: 1px solid var(--border);
   }
-  .schema-modal__title { font-size: 1rem; font-weight: 700; color: var(--text-primary); margin: 0; }
-  .schema-modal__body { padding: 1.25rem; overflow-y: auto; flex: 1; }
-  .schema-modal__lead { margin: 0 0 1rem; font-size: 0.875rem; color: var(--text-secondary); line-height: 1.55; }
+  .schema-modal__title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  .schema-modal__body {
+    padding: 1.25rem;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .schema-modal__lead {
+    margin: 0 0 1rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
   .schema-modal__group {
-    margin: 0.75rem 0 0.5rem; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.08em; color: var(--text-muted);
+    margin: 0.75rem 0 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
   }
-  .schema-modal__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .schema-modal__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
   .schema-modal__item {
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
-    background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
     font-size: 0.8125rem;
   }
-  .schema-modal__item--required { border-color: var(--warning-border); background: color-mix(in oklab, var(--warning) 6%, var(--surface)); }
-  .schema-modal__kind {
-    font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted);
-    padding: 1px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px;
+  .schema-modal__item--required {
+    border-color: var(--warning-border);
+    background: color-mix(in oklab, var(--warning) 6%, var(--surface));
   }
-  .schema-modal__label { flex: 1; color: var(--text-primary); word-break: break-word; }
+  .schema-modal__kind {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    padding: 1px 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+  }
+  .schema-modal__label {
+    flex: 1;
+    color: var(--text-primary);
+    word-break: break-word;
+  }
   .schema-modal__badge {
-    font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
-    color: var(--warning); background: var(--warning-subtle); border: 1px solid var(--warning-border);
-    padding: 1px 5px; border-radius: 3px;
+    font-size: 0.5625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--warning);
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    padding: 1px 5px;
+    border-radius: 3px;
   }
   .schema-modal__badge--unknown {
-    color: var(--error); background: var(--error-subtle); border-color: var(--error-border);
+    color: var(--error);
+    background: var(--error-subtle);
+    border-color: var(--error-border);
   }
-  .schema-modal__hint { margin: 0.875rem 0 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }
+  .schema-modal__hint {
+    margin: 0.875rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
   .schema-modal__errors {
-    display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
   }
   .schema-modal__error {
     margin: 0;
@@ -1909,19 +2719,287 @@
     line-height: 1.5;
   }
   .schema-modal__footer {
-    display: flex; justify-content: flex-end; gap: 0.5rem;
-    padding: 0.875rem 1.25rem; border-top: 1px solid var(--border); background: var(--surface-subtle);
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.875rem 1.25rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+
+  /* ── Post-import index picker ── */
+  .index-picker {
+    margin-bottom: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .index-picker__summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0.625rem 1rem;
+    list-style: none;
+    user-select: none;
+  }
+  .index-picker__summary::-webkit-details-marker {
+    display: none;
+  }
+  .index-picker__body {
+    padding: 0 1rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .index-picker__hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.4;
+  }
+  .index-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .index-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 6px 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .index-item__info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+  }
+  .index-item__name {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .index-item__cols {
+    color: var(--text-muted);
+  }
+  .index-badge {
+    padding: 1px 6px;
+    background: var(--brand-subtle);
+    border: 1px solid var(--brand-border);
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--brand);
+  }
+  .index-item__remove {
+    padding: 3px 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .index-item__remove:hover {
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+  .index-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    background: var(--surface-subtle);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .index-form__cols {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .index-form__label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+  .index-col-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+  .index-col-chip input {
+    display: none;
+  }
+  .index-col-chip--on {
+    background: var(--brand-subtle);
+    border-color: var(--brand-border);
+    color: var(--brand);
+  }
+  .index-form__opts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .index-form__opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .index-form__name {
+    padding: 4px 8px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    flex: 1;
+    min-width: 140px;
+  }
+  .index-form__add {
+    padding: 4px 12px;
+    background: var(--brand);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .index-form__add:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .index-form__error {
+    font-size: 0.6875rem;
+    color: var(--error);
+    margin: 0;
+  }
+
+  /* ── Shared schema-mutation modal helpers (mirror the schema editor idiom) ── */
+  .schema-operation-copy {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 1rem;
+  }
+  .schema-operation-warning {
+    color: var(--error);
+  }
+  .editor-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 0.5rem;
+  }
+  .editor-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .editor-input {
+    padding: 6px 10px;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .sql-preview-block {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    margin: 4px 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .sql-preview-error {
+    color: var(--error);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 8px 10px;
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-sm);
+  }
+  .sql-preview-warn {
+    font-size: 0.8125rem;
+    color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 10%, transparent);
+    border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    margin-top: 0.5rem;
+  }
+  .sql-preview-info {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    margin-top: 0.5rem;
+  }
+  .operation-list {
+    margin: 4px 0 0;
+    padding-left: 1.25rem;
+    font-size: 0.75rem;
   }
 
   /* ── Responsive ── */
   @media (max-width: 640px) {
-    .import-page { padding: 1rem 1rem 3rem; }
-    .info-grid { grid-template-columns: 1fr; }
-    .mapping-table__head { grid-template-columns: 1fr 1fr; }
-    .mapping-row { grid-template-columns: 1fr 1fr; }
-    .mapping-row__arrow, .mapping-row__preview { display: none; }
-    .progress-stats { grid-template-columns: 1fr; }
-    .prog-stat { border-right: none; border-bottom: 1px solid var(--border); }
-    .prog-stat:last-child { border-bottom: none; }
+    .import-page {
+      padding: 1rem 1rem 3rem;
+    }
+    .info-grid {
+      grid-template-columns: 1fr;
+    }
+    .mapping-table__head {
+      grid-template-columns: 1fr 1fr;
+    }
+    .mapping-row {
+      grid-template-columns: 1fr 1fr;
+    }
+    .mapping-row__arrow,
+    .mapping-row__preview {
+      display: none;
+    }
+    .progress-stats {
+      grid-template-columns: 1fr;
+    }
+    .prog-stat {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .prog-stat:last-child {
+      border-bottom: none;
+    }
   }
 </style>
