@@ -196,13 +196,15 @@ export interface TableImportSchemaTarget {
 export function buildCreateImportTableRequest(
   target: TableImportSchemaTarget,
   columns: TableColumnDefinition[],
-  options: TableSchemaShortcutBaseRequest = {}
+  options: TableSchemaShortcutBaseRequest = {},
+  extras: { ifNotExists?: boolean } = {}
 ): TableSchemaImportCreateTableRequest {
   return {
     ...options,
     schema_name: options.schema_name ?? target.schemaName,
     table_name: target.tableName,
     columns,
+    ...(extras.ifNotExists ? { if_not_exists: true } : {}),
   };
 }
 
@@ -257,6 +259,8 @@ export interface TableImportSchemaChangeDispatchInput {
   columnDefinitions: TableColumnDefinition[];
   postImportIndexes: TablePostImportIndex[];
   options?: TableSchemaShortcutBaseRequest;
+  // create-table-only. Emits `CREATE TABLE IF NOT EXISTS` when true.
+  ifNotExists?: boolean;
 }
 
 /**
@@ -286,7 +290,8 @@ export function dispatchTableImportSchemaChange(
           buildCreateImportTableRequest(
             input.target,
             input.columnDefinitions,
-            input.options
+            input.options,
+            { ifNotExists: input.ifNotExists }
           )
         )
         .then((response) => ({ ok: true, response }));

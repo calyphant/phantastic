@@ -147,6 +147,10 @@
   let newIndexVectorM = $state<number | null>(null);
   let newIndexVectorEfConstruction = $state<number | null>(null);
 
+  // Applied to a `create_table` shortcut when the queue reaches one. Emits
+  // `CREATE TABLE IF NOT EXISTS` for idempotent re-imports.
+  let createTableIfNotExists = $state(false);
+
   // Mid-import schema break can rewind to the review flow; when the user
   // resumes, chunking picks up from this index so nothing is double-sent.
   let resumeChunkIndex = $state(0);
@@ -548,12 +552,14 @@
     // here doesn't undo the imported rows, so it lands on "done" with a
     // warning rather than flipping the whole run to "error".
     if (postImportIndexes.length > 0) {
+      const idxEpoch = schemaEpoch.epochFor(connId);
       const idxResult = await api.engine.tables.addPostImportIndexes(connId, {
         table_name: tableName,
         indexes: postImportIndexes,
         schema_name: schemaName,
         apply_mode: "now",
         confirmed: true,
+        ...(idxEpoch !== undefined ? { base_schema_epoch: idxEpoch } : {}),
       });
       if (!idxResult.ok) {
         postIndexError = scopedErrorMessage(
@@ -743,15 +749,24 @@
     // on these three shortcuts, so drop the field the shared schema-editor
     // helper adds for the /schema/* routes.
     const { dry_run, apply_mode } = mutation.mutationOptions(mode, migrationLabel);
+    const seedEpoch = schemaEpoch.epochFor(connId);
     const options: TableSchemaShortcutBaseRequest = {
       ...(dry_run !== undefined ? { dry_run } : {}),
       ...(apply_mode === "now" || apply_mode === "pending" ? { apply_mode } : {}),
+      ...(seedEpoch !== undefined ? { base_schema_epoch: seedEpoch } : {}),
       ...(confirmTokenValue
         ? { confirm_token: confirmTokenValue, confirmed: mode === "apply" }
         : {}),
     };
     const result = await dispatchTableImportSchemaChange(
-      { change, target, columnDefinitions, postImportIndexes, options },
+      {
+        change,
+        target,
+        columnDefinitions,
+        postImportIndexes,
+        options,
+        ifNotExists: createTableIfNotExists,
+      },
       dispatchApi
     );
     if (!result.ok) {
@@ -1339,6 +1354,10 @@
                 Applies when the target table is missing or is missing columns. Overrides ride on
                 the /import/schema/create-table or /import/schema/add-missing-columns shortcut.
               </p>
+              <label class="col-props__toggle">
+                <input type="checkbox" bind:checked={createTableIfNotExists} />
+                <span>Use <code>IF NOT EXISTS</code> when creating the table</span>
+              </label>
               {#each indexableColumns as dbCol (dbCol)}
                 {@const ov = overrideFor(dbCol)}
                 <div class="col-prop-row">
@@ -3232,6 +3251,19 @@
     font-size: 0.6875rem;
     color: var(--text-muted);
     margin: 0 0 0.25rem;
+  }
+  .col-props__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin: 0.25rem 0 0.5rem;
+  }
+  .col-props__toggle code {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    padding: 0 2px;
   }
   .col-prop-row {
     display: flex;
