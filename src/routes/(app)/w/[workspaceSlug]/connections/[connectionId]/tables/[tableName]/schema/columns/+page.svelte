@@ -202,6 +202,58 @@
   let addColumnDrawerOpen = $state(false);
   let addingColumnFromDrawer = $state(false);
 
+  // GET returns the whole per-connection map; PUT replaces this table's full
+  // list. Role check is server-side — 403 for viewer/editor.
+  let sensitiveSet = $state<Set<string>>(new Set());
+  let sensitiveLoaded = $state(false);
+  let sensitiveSaving = $state<string | null>(null);
+
+  async function loadSensitiveColumns() {
+    const res = await api.engine.tables.getSensitiveColumns(ctx.connId);
+    if (res.ok) {
+      const key = `${ctx.schemaName}.${ctx.tableName}`;
+      sensitiveSet = new Set(res.data.sensitive_columns[key] ?? []);
+    }
+    sensitiveLoaded = true;
+  }
+
+  async function toggleSensitive(colName: string) {
+    if (ctx.isReadOnly || sensitiveSaving) return;
+    const previous = sensitiveSet;
+    const next = new Set(previous);
+    if (next.has(colName)) next.delete(colName);
+    else next.add(colName);
+    sensitiveSet = next;
+    sensitiveSaving = colName;
+    try {
+      const res = await api.engine.tables.setSensitiveColumns(ctx.connId, {
+        schema_name: ctx.schemaName,
+        table_name: ctx.tableName,
+        columns: [...next],
+      });
+      if (!res.ok) {
+        sensitiveSet = previous;
+        if (res.error.status === 403) {
+          toast.error("Admin access required", "Only workspace admins or owners can mark sensitive columns.");
+        } else {
+          toast.error("Failed to update sensitive columns", res.error.error);
+        }
+        return;
+      }
+      sensitiveSet = new Set(res.data.sensitive_columns);
+    } finally {
+      sensitiveSaving = null;
+    }
+  }
+
+  $effect(() => {
+    if (!ctx.connId || !ctx.tableName) return;
+    void `${ctx.connId}::${ctx.schemaName}::${ctx.tableName}`;
+    sensitiveLoaded = false;
+    sensitiveSet = new Set();
+    loadSensitiveColumns();
+  });
+
   interface ColForm {
     name: string;
     data_type: string;
@@ -907,6 +959,35 @@
           </div>
         </div>
 
+        {#if original}
+          {@const isSensitive = sensitiveSet.has(original.name)}
+          {@const busy = sensitiveSaving === original.name}
+          <div class="col-form__divider"></div>
+          <div class="col-form__group">
+            <span class="col-form__group-label">Data privacy</span>
+            <div class="toggle-row">
+              <div class="toggle-row__info">
+                <p class="toggle-row__label">Sensitive column {#if busy}<span class="sensitive-saving">saving…</span>{/if}</p>
+                <p class="toggle-row__desc">
+                  Masks values in reads, streams, and exports. Applies immediately and doesn't need a migration.
+                  Only workspace admins and owners can change this.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="toggle {isSensitive ? 'toggle--on' : ''}"
+                role="switch"
+                aria-checked={isSensitive}
+                aria-label="Sensitive column"
+                disabled={ctx.isReadOnly || !sensitiveLoaded || busy}
+                onclick={() => toggleSensitive(original.name)}
+              >
+                <span class="toggle-thumb"></span>
+              </button>
+            </div>
+          </div>
+        {/if}
+
         {#if original && (columnDeps(original.name).length || colForm.name !== original.name || colForm.data_type !== original.data_type)}
           <div class="col-form__divider"></div>
           <div class="col-form__group">
@@ -950,6 +1031,7 @@
             {#if !col.nullable}<span class="entity-tag entity-tag--nn">NOT NULL</span>{/if}
             {#if col.default}<span class="entity-tag entity-tag--default">DEFAULT</span>{/if}
             {#if col.comment}<span class="entity-tag entity-tag--comment" title={col.comment}>note</span>{/if}
+            {#if sensitiveSet.has(col.name)}<span class="entity-tag entity-tag--sensitive" title="Values are masked in reads, streams, and exports">SENSITIVE</span>{/if}
             <span class="entity-row__chevron" class:rotated={isExpanded}>
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none"
                 ><path
@@ -1356,6 +1438,20 @@
     background: var(--pulse-subtle);
     color: var(--pulse);
     border-color: var(--pulse-border);
+  }
+  .entity-tag--sensitive {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .sensitive-saving {
+    margin-left: 0.375rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-transform: none;
+    letter-spacing: 0;
   }
 
   .entity-editor {
