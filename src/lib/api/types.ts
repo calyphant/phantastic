@@ -4171,19 +4171,31 @@ export interface TableListLocksResponse {
   locks: TableActiveLock[];
 }
 
+// Doc does not detail the AST shape; kept as an opaque object per the
+// "Validated ColumnCheckConstraint AST" note in tables.md § create-table.
+export type TableColumnCheckConstraint = Record<string, unknown>;
+
 export interface TableColumnDefinition {
   name: string;
-  type: string;
+  data_type: string;
   nullable?: boolean;
-  default?: TableCellValue;
-  enum_values?: string[];
-  array_element_type?: string;
+  default?: string | null;
+  primary_key?: boolean;
+  unique?: boolean;
+  check?: TableColumnCheckConstraint | null;
+  comment?: string | null;
+  vector_dimensions?: number | null;
 }
 export interface TablePostImportIndex {
-  name?: string;
+  name: string;
   columns: string[];
   unique?: boolean;
   method?: string;
+  predicate?: string | null;
+  concurrently?: boolean;
+  vector_lists?: number | null;
+  vector_m?: number | null;
+  vector_ef_construction?: number | null;
 }
 export interface TableImportInitRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
   table_name: string;
@@ -4226,26 +4238,26 @@ export interface TableExportParams {
   schema_name?: string;
   limit?: number;
 }
-// apply_mode is the authoritative SchemaApplyMode from src/docs/api/schema-editor.md
-// (now / pending / review_required / background / null). tables.md still lists the
-// older three-value shape which schema-editor.md supersedes.
-// base_schema_epoch widens to number | null to align with SchemaApplyModeRequest
-// (schema-editor.md's stale-check envelope also accepts null explicitly).
+// Contract: src/docs/api/tables.md § "Import schema migrations". The three
+// import shortcut endpoints share this envelope; the tables.md apply_mode
+// enum is narrower than schema-editor.md's SchemaApplyMode and is the
+// authoritative shape for these routes.
+export type TableImportSchemaApplyMode = "now" | "pending" | "manual";
+
 export interface TableSchemaShortcutBaseRequest {
-  dry_run?: boolean;
-  apply_mode?: SchemaApplyMode | null;
-  base_schema_epoch?: number | null;
-  confirmed?: boolean;
-  confirm_token?: string | null;
   schema_name?: string;
-  migration_label?: string | null;
+  dry_run?: boolean;
+  apply_mode?: TableImportSchemaApplyMode;
+  base_schema_epoch?: number;
+  confirmed?: boolean;
+  confirm_token?: string;
 }
 // Import schema shortcuts are connection-scoped (not table-scoped) — the
-// target table name travels inside the body. Contract: src/docs/api/tables.md
-// § "Import Schema Shortcuts" (source_domain: "import").
+// target table name travels inside the body.
 export interface TableSchemaImportCreateTableRequest extends TableSchemaShortcutBaseRequest {
   table_name: string;
   columns: TableColumnDefinition[];
+  if_not_exists?: boolean;
 }
 export interface TableSchemaImportAddMissingColumnsRequest extends TableSchemaShortcutBaseRequest {
   table_name: string;

@@ -154,7 +154,7 @@ describe("build*Request helpers", () => {
   it("threads table + schema into the create-table body without stripping override options", () => {
     const body = buildCreateImportTableRequest(
       { tableName: "users", schemaName: "public" },
-      [{ name: "id", type: "integer" }],
+      [{ name: "id", data_type: "integer" }],
       { apply_mode: "now", confirmed: true, base_schema_epoch: 5 }
     );
     expect(body).toEqual({
@@ -163,14 +163,14 @@ describe("build*Request helpers", () => {
       base_schema_epoch: 5,
       schema_name: "public",
       table_name: "users",
-      columns: [{ name: "id", type: "integer" }],
+      columns: [{ name: "id", data_type: "integer" }],
     });
   });
 
   it("prefers an explicit schema_name option over the target's schemaName", () => {
     const body = buildAddMissingColumnsRequest(
       { tableName: "users", schemaName: "public" },
-      [{ name: "email", type: "text" }],
+      [{ name: "email", data_type: "text" }],
       { schema_name: "app" }
     );
     expect(body.schema_name).toBe("app");
@@ -178,11 +178,11 @@ describe("build*Request helpers", () => {
 
   it("keeps schema_name undefined when neither the option nor the target provides one", () => {
     const body = buildAddPostImportIndexesRequest({ tableName: "users" }, [
-      { columns: ["email"], unique: true },
+      { name: "users_email_idx", columns: ["email"], unique: true },
     ]);
     expect(body.schema_name).toBeUndefined();
     expect(body.table_name).toBe("users");
-    expect(body.indexes).toEqual([{ columns: ["email"], unique: true }]);
+    expect(body.indexes).toEqual([{ name: "users_email_idx", columns: ["email"], unique: true }]);
   });
 });
 
@@ -253,7 +253,7 @@ describe("dispatchTableImportSchemaChange", () => {
       {
         change: deriveTableImportSchemaChange(change({ kind: "create_table" })),
         target: { tableName: "users", schemaName: "public" },
-        columnDefinitions: [{ name: "id", type: "integer" }],
+        columnDefinitions: [{ name: "id", data_type: "integer" }],
         postImportIndexes: [],
         options: { apply_mode: "now", confirmed: true },
       },
@@ -264,7 +264,7 @@ describe("dispatchTableImportSchemaChange", () => {
     expect(api.calls.createImportTable[0]).toMatchObject({
       table_name: "users",
       schema_name: "public",
-      columns: [{ name: "id", type: "integer" }],
+      columns: [{ name: "id", data_type: "integer" }],
       apply_mode: "now",
       confirmed: true,
     });
@@ -278,13 +278,15 @@ describe("dispatchTableImportSchemaChange", () => {
       {
         change: deriveTableImportSchemaChange(change({ kind: "add_missing_columns" })),
         target: { tableName: "users" },
-        columnDefinitions: [{ name: "email", type: "text" }],
+        columnDefinitions: [{ name: "email", data_type: "text" }],
         postImportIndexes: [],
       },
       api
     );
     expect(api.calls.addImportMissingColumns).toHaveLength(1);
-    expect(api.calls.addImportMissingColumns[0].columns).toEqual([{ name: "email", type: "text" }]);
+    expect(api.calls.addImportMissingColumns[0].columns).toEqual([
+      { name: "email", data_type: "text" },
+    ]);
   });
 
   it("routes add_post_import_indexes to addPostImportIndexes with the indexes payload", async () => {
@@ -294,13 +296,13 @@ describe("dispatchTableImportSchemaChange", () => {
         change: deriveTableImportSchemaChange(change({ kind: "add_post_import_indexes" })),
         target: { tableName: "users" },
         columnDefinitions: [],
-        postImportIndexes: [{ columns: ["email"], unique: true }],
+        postImportIndexes: [{ name: "users_email_idx", columns: ["email"], unique: true }],
       },
       api
     );
     expect(api.calls.addPostImportIndexes).toHaveLength(1);
     expect(api.calls.addPostImportIndexes[0].indexes).toEqual([
-      { columns: ["email"], unique: true },
+      { name: "users_email_idx", columns: ["email"], unique: true },
     ]);
   });
 

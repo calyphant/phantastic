@@ -13,6 +13,7 @@
     TableColumnDefinition,
     TablePostImportIndex,
     TableRow,
+    TableSchemaShortcutBaseRequest,
     SchemaSqlPreviewResponse,
   } from "$lib/api";
   import {
@@ -113,7 +114,7 @@
   const IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
   function isIndexNameValid(name: string): boolean {
-    return name === "" || IDENT_RE.test(name);
+    return IDENT_RE.test(name);
   }
 
   function canAddIndex(): boolean {
@@ -125,9 +126,9 @@
     postImportIndexes = [
       ...postImportIndexes,
       {
+        name: newIndexName,
         columns: [...newIndexColumns],
         unique: newIndexUnique,
-        ...(newIndexName ? { name: newIndexName } : {}),
       },
     ];
     newIndexColumns = [];
@@ -321,7 +322,7 @@
         .slice(0, 200)
         .map((r) => r[idx])
         .filter((v) => v !== "" && v != null);
-      defs.push({ name: dbCol, type: inferType(sample), nullable: true });
+      defs.push({ name: dbCol, data_type: inferType(sample), nullable: true });
     }
     return defs;
   }
@@ -673,8 +674,13 @@
       addPostImportIndexes: (body: Parameters<typeof api.engine.tables.addPostImportIndexes>[1]) =>
         api.engine.tables.addPostImportIndexes(connId, body),
     };
-    const options = {
-      ...mutation.mutationOptions(mode, migrationLabel),
+    // tables.md § "Import schema migrations" does not accept migration_label
+    // on these three shortcuts, so drop the field the shared schema-editor
+    // helper adds for the /schema/* routes.
+    const { dry_run, apply_mode } = mutation.mutationOptions(mode, migrationLabel);
+    const options: TableSchemaShortcutBaseRequest = {
+      ...(dry_run !== undefined ? { dry_run } : {}),
+      ...(apply_mode === "now" || apply_mode === "pending" ? { apply_mode } : {}),
       ...(confirmTokenValue
         ? { confirm_token: confirmTokenValue, confirmed: mode === "apply" }
         : {}),
@@ -1265,7 +1271,7 @@
                   <li class="index-item">
                     <div class="index-item__info">
                       <span class="mono index-item__name">
-                        {idx.name ?? `${tableName}_${idx.columns.join("_")}_idx`}
+                        {idx.name}
                       </span>
                       <span class="index-item__cols">on ({idx.columns.join(", ")})</span>
                       {#if idx.unique}<span class="index-badge">UNIQUE</span>{/if}
@@ -1311,8 +1317,9 @@
                   <input
                     type="text"
                     class="index-form__name"
-                    placeholder="index name (optional)"
+                    placeholder="index name"
                     bind:value={newIndexName}
+                    required
                   />
                   <button
                     type="button"
