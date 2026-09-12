@@ -1,6 +1,7 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/columns/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
+  import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
@@ -203,10 +204,19 @@
   let addingColumnFromDrawer = $state(false);
 
   // GET returns the whole per-connection map; PUT replaces this table's full
-  // list. Role check is server-side — 403 for viewer/editor.
+  // list. Role check is server-side — 403 for viewer/editor — but we also
+  // gate the config affordance client-side so viewers/editors never see it.
+  const workspaceRole = $derived($page.data?.workspace?.role as string | undefined);
+  const canManageSensitive = $derived(
+    !ctx.isReadOnly && (workspaceRole === "owner" || workspaceRole === "admin"),
+  );
+
   let sensitiveSet = $state<Set<string>>(new Set());
   let sensitiveLoaded = $state(false);
-  let sensitiveSaving = $state<string | null>(null);
+
+  let sensitiveModalOpen = $state(false);
+  let sensitiveModalDraft = $state<Set<string>>(new Set());
+  let sensitiveModalSaving = $state(false);
 
   async function loadSensitiveColumns() {
     const res = await api.engine.tables.getSensitiveColumns(ctx.connId);
@@ -217,22 +227,34 @@
     sensitiveLoaded = true;
   }
 
-  async function toggleSensitive(colName: string) {
-    if (ctx.isReadOnly || sensitiveSaving) return;
-    const previous = sensitiveSet;
-    const next = new Set(previous);
+  function openSensitiveModal() {
+    if (!canManageSensitive) return;
+    sensitiveModalDraft = new Set(sensitiveSet);
+    sensitiveModalOpen = true;
+  }
+
+  function closeSensitiveModal() {
+    if (sensitiveModalSaving) return;
+    sensitiveModalOpen = false;
+  }
+
+  function toggleSensitiveDraft(colName: string) {
+    const next = new Set(sensitiveModalDraft);
     if (next.has(colName)) next.delete(colName);
     else next.add(colName);
-    sensitiveSet = next;
-    sensitiveSaving = colName;
+    sensitiveModalDraft = next;
+  }
+
+  async function saveSensitiveColumns() {
+    if (!canManageSensitive || sensitiveModalSaving) return;
+    sensitiveModalSaving = true;
     try {
       const res = await api.engine.tables.setSensitiveColumns(ctx.connId, {
         schema_name: ctx.schemaName,
         table_name: ctx.tableName,
-        columns: [...next],
+        columns: [...sensitiveModalDraft],
       });
       if (!res.ok) {
-        sensitiveSet = previous;
         if (res.error.status === 403) {
           toast.error("Admin access required", "Only workspace admins or owners can mark sensitive columns.");
         } else {
@@ -241,8 +263,10 @@
         return;
       }
       sensitiveSet = new Set(res.data.sensitive_columns);
+      sensitiveModalOpen = false;
+      toast.success("Sensitive columns updated");
     } finally {
-      sensitiveSaving = null;
+      sensitiveModalSaving = false;
     }
   }
 
@@ -657,6 +681,28 @@
       </div>
       {#if !ctx.isReadOnly}
         <div class="section-head__actions">
+          {#if canManageSensitive}
+            <button
+              class="section-head__manage"
+              type="button"
+              onclick={openSensitiveModal}
+              disabled={!sensitiveLoaded}
+              title="Manage sensitive columns"
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"
+                ><rect x="2" y="5" width="8" height="5" rx="0.9" stroke="currentColor" stroke-width="1.1" /><path
+                  d="M3.7 5V3.5a2.3 2.3 0 0 1 4.6 0V5"
+                  stroke="currentColor"
+                  stroke-width="1.1"
+                  stroke-linecap="round"
+                /></svg
+              >
+              Sensitive columns
+              {#if sensitiveLoaded && sensitiveSet.size > 0}
+                <span class="section-head__manage-count">{sensitiveSet.size}</span>
+              {/if}
+            </button>
+          {/if}
           <button class="section-head__add" type="button" onclick={openAddColumn} title="Add column">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
               ><path
@@ -959,35 +1005,6 @@
           </div>
         </div>
 
-        {#if original}
-          {@const isSensitive = sensitiveSet.has(original.name)}
-          {@const busy = sensitiveSaving === original.name}
-          <div class="col-form__divider"></div>
-          <div class="col-form__group">
-            <span class="col-form__group-label">Data privacy</span>
-            <div class="toggle-row">
-              <div class="toggle-row__info">
-                <p class="toggle-row__label">Sensitive column {#if busy}<span class="sensitive-saving">saving…</span>{/if}</p>
-                <p class="toggle-row__desc">
-                  Masks values in reads, streams, and exports. Applies immediately and doesn't need a migration.
-                  Only workspace admins and owners can change this.
-                </p>
-              </div>
-              <button
-                type="button"
-                class="toggle {isSensitive ? 'toggle--on' : ''}"
-                role="switch"
-                aria-checked={isSensitive}
-                aria-label="Sensitive column"
-                disabled={ctx.isReadOnly || !sensitiveLoaded || busy}
-                onclick={() => toggleSensitive(original.name)}
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-          </div>
-        {/if}
-
         {#if original && (columnDeps(original.name).length || colForm.name !== original.name || colForm.data_type !== original.data_type)}
           <div class="col-form__divider"></div>
           <div class="col-form__group">
@@ -1102,6 +1119,53 @@
   onApply={(form) => addColumnFromDrawer(form, "apply")}
   saving={addingColumnFromDrawer}
 />
+
+{#if sensitiveModalOpen && details}
+  <Modal title="Sensitive columns" onclose={closeSensitiveModal} size="md">
+    {#snippet body()}
+      <p class="sensitive-modal__intro">
+        Masked columns hide their values in fetch, stream, and export responses for
+        every viewer. The change applies immediately and doesn't require a migration.
+      </p>
+      <p class="sensitive-modal__scope mono">
+        {ctx.schemaName}.{ctx.tableName}
+      </p>
+      {#if details.columns.length === 0}
+        <p class="sensitive-modal__empty">This table has no columns.</p>
+      {:else}
+        <ul class="sensitive-modal__list">
+          {#each details.columns as col (col.name)}
+            {@const checked = sensitiveModalDraft.has(col.name)}
+            <li class="sensitive-modal__item">
+              <label class="sensitive-modal__row">
+                <input
+                  type="checkbox"
+                  class="sensitive-modal__checkbox"
+                  {checked}
+                  disabled={sensitiveModalSaving}
+                  onchange={() => toggleSensitiveDraft(col.name)}
+                />
+                <span class="sensitive-modal__name mono">{col.name}</span>
+                <span class="sensitive-modal__type">{col.data_type}</span>
+                {#if col.primary_key}<span class="entity-tag entity-tag--pk">PK</span>{/if}
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/snippet}
+    {#snippet footer()}
+      <button class="btn btn--ghost" onclick={closeSensitiveModal} disabled={sensitiveModalSaving}>Cancel</button>
+      <button
+        class="btn btn--primary"
+        onclick={saveSensitiveColumns}
+        disabled={sensitiveModalSaving}
+      >
+        {sensitiveModalSaving ? "Saving…" : "Save"}
+      </button>
+    {/snippet}
+  </Modal>
+{/if}
 
 {#if mutation.saveChangeRequest}
   {@const request = mutation.saveChangeRequest}
@@ -1445,13 +1509,107 @@
     border-color: var(--error-border);
   }
 
-  .sensitive-saving {
-    margin-left: 0.375rem;
-    font-size: 0.6875rem;
+  .section-head__manage {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
     font-weight: 500;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all 0.12s;
+  }
+  .section-head__manage:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+  .section-head__manage:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .section-head__manage-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    padding: 0 4px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--error-subtle);
+    color: var(--error);
+    font-size: 0.625rem;
+    font-weight: 700;
+  }
+
+  .sensitive-modal__intro {
+    margin: 0 0 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .sensitive-modal__scope {
+    margin: 0 0 0.75rem;
+    padding: 0.375rem 0.5rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
-    text-transform: none;
-    letter-spacing: 0;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .sensitive-modal__empty {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .sensitive-modal__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 360px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .sensitive-modal__item + .sensitive-modal__item {
+    border-top: 1px solid var(--border);
+  }
+  .sensitive-modal__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+  }
+  .sensitive-modal__row:hover {
+    background: var(--surface-subtle);
+  }
+  .sensitive-modal__checkbox {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    accent-color: var(--brand);
+    cursor: pointer;
+  }
+  .sensitive-modal__name {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .sensitive-modal__type {
+    flex: 1;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .entity-editor {

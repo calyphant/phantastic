@@ -151,11 +151,14 @@ today. No backend work needed to surface these — only frontend work.
   shortcuts — `addColumn` / `addIndex` / `addUniqueConstraint` / `addPolicy` — were
   deleted once the backend contract confirmed only the import trio exists.)
 - `setSensitiveColumns` / `getSensitiveColumns` — PII/sensitive-column marking.
-  Surfaced per-column on the Columns tab: each expanded column editor has a
-  "Data privacy · Sensitive column" toggle that PUTs immediately; row headers
-  show a SENSITIVE chip for currently-masked columns. GET is called once per
-  (connection, table); a table-wide list view remains an option if we ever want
-  it on Settings.
+  Surfaced on the Columns schema tab. GET is called once per (connection,
+  table) to render a SENSITIVE chip in each row header for every viewer. The
+  configuration entry point is a "Sensitive columns" button in the section
+  header, rendered only for workspace owners/admins (viewers and editors don't
+  see it); clicking opens a modal listing every column of the table with a
+  checkbox each. Save PUTs the full new column list. The 403 the server
+  returns for viewer/editor calls is still handled defensively as a fallback
+  toast.
 
 ### 3.3 MigrationsApi — largely unused from a table context (expected, but worth listing)
 
