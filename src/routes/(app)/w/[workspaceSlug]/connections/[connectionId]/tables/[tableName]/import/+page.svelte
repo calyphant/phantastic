@@ -73,6 +73,40 @@
   let dbColumns = $state<string[]>([]);
   let loadingColumns = $state(false);
 
+  // Per-column overrides layered on top of the inferred defaults. Keyed by
+  // the target DB column name (columnMap value). Anything set here wins over
+  // the inferred data_type / nullable. Unset fields keep the inferrer's guess
+  // or stay absent from the request, matching tables.md ColumnDefinition
+  // where every field except name/data_type is optional.
+  type TableColumnOverride = {
+    data_type?: string;
+    nullable?: boolean;
+    default?: string | null;
+    primary_key?: boolean;
+    unique?: boolean;
+    comment?: string | null;
+    vector_dimensions?: number | null;
+  };
+  let columnOverrides = $state<Record<string, TableColumnOverride>>({});
+
+  function overrideFor(dbCol: string): TableColumnOverride {
+    return columnOverrides[dbCol] ?? {};
+  }
+
+  function setOverride<K extends keyof TableColumnOverride>(
+    dbCol: string,
+    key: K,
+    value: TableColumnOverride[K] | undefined
+  ): void {
+    const next = { ...(columnOverrides[dbCol] ?? {}) } as TableColumnOverride;
+    if (value === undefined || value === "" || value === null) {
+      delete next[key];
+    } else {
+      next[key] = value;
+    }
+    columnOverrides = { ...columnOverrides, [dbCol]: next };
+  }
+
   // Import progress
   let importSessionId = $state<string | null>(null);
   let chunkSize = $state(5000);
@@ -101,9 +135,17 @@
   let postIndexError = $state("");
 
   // Picker inputs for adding one new index to the queue.
+  const INDEX_METHODS = ["btree", "hash", "gin", "gist", "brin", "ivfflat", "hnsw"] as const;
+  type IndexMethod = (typeof INDEX_METHODS)[number];
   let newIndexColumns = $state<string[]>([]);
   let newIndexUnique = $state(false);
   let newIndexName = $state("");
+  let newIndexMethod = $state<IndexMethod>("btree");
+  let newIndexPredicate = $state("");
+  let newIndexConcurrently = $state(false);
+  let newIndexVectorLists = $state<number | null>(null);
+  let newIndexVectorM = $state<number | null>(null);
+  let newIndexVectorEfConstruction = $state<number | null>(null);
 
   // Mid-import schema break can rewind to the review flow; when the user
   // resumes, chunking picks up from this index so nothing is double-sent.
@@ -123,17 +165,34 @@
 
   function addQueuedIndex(): void {
     if (!canAddIndex()) return;
-    postImportIndexes = [
-      ...postImportIndexes,
-      {
-        name: newIndexName,
-        columns: [...newIndexColumns],
-        unique: newIndexUnique,
-      },
-    ];
+    const trimmedPredicate = newIndexPredicate.trim();
+    const next: TablePostImportIndex = {
+      name: newIndexName,
+      columns: [...newIndexColumns],
+      unique: newIndexUnique,
+      method: newIndexMethod,
+    };
+    if (trimmedPredicate) next.predicate = trimmedPredicate;
+    if (newIndexConcurrently) next.concurrently = true;
+    if (newIndexMethod === "ivfflat" && newIndexVectorLists != null) {
+      next.vector_lists = newIndexVectorLists;
+    }
+    if (newIndexMethod === "hnsw") {
+      if (newIndexVectorM != null) next.vector_m = newIndexVectorM;
+      if (newIndexVectorEfConstruction != null) {
+        next.vector_ef_construction = newIndexVectorEfConstruction;
+      }
+    }
+    postImportIndexes = [...postImportIndexes, next];
     newIndexColumns = [];
     newIndexUnique = false;
     newIndexName = "";
+    newIndexMethod = "btree";
+    newIndexPredicate = "";
+    newIndexConcurrently = false;
+    newIndexVectorLists = null;
+    newIndexVectorM = null;
+    newIndexVectorEfConstruction = null;
   }
 
   function removeQueuedIndex(i: number): void {
@@ -322,7 +381,13 @@
         .slice(0, 200)
         .map((r) => r[idx])
         .filter((v) => v !== "" && v != null);
-      defs.push({ name: dbCol, data_type: inferType(sample), nullable: true });
+      const inferred: TableColumnDefinition = {
+        name: dbCol,
+        data_type: inferType(sample),
+        nullable: true,
+      };
+      const override = columnOverrides[dbCol];
+      defs.push(override ? { ...inferred, ...override } : inferred);
     }
     return defs;
   }
@@ -722,12 +787,18 @@
       }
       return;
     }
-    const preview = result.response.data as SchemaSqlPreviewResponse;
+    const preview = result.response.data;
+    // The mutation store operates on SchemaSqlPreviewResponse (schema-editor
+    // envelope). tables.md's SchemaChangeResult carries every field the store
+    // actually reads (sql, requires_confirmation, migration_*, warnings,
+    // extensions_required, affected_objects) but omits the schema-editor
+    // extras — pass through as the shared shape via a widening cast.
+    const shared = preview as unknown as SchemaSqlPreviewResponse;
     if (mode === "preview" || preview.requires_confirmation) {
       // Show the SQL in the shared preview modal; on Apply here, resume the
       // same queue position carrying the backend's confirm_token forward.
       mutation.showSqlPreview(
-        preview,
+        shared,
         `${describeChangeTitle(change)}`,
         () => runSchemaChange(queue, i, "apply", null, preview.confirm_token ?? undefined),
         (label) => runSchemaChange(queue, i, "migration", label, preview.confirm_token ?? undefined)
@@ -738,7 +809,7 @@
       describeChangeTitle(change),
       describeChangeTitle(change),
       mode,
-      preview
+      shared
     );
     if (mode === "migration") {
       // A required blocking change queued as a pending migration blocks the
@@ -1245,6 +1316,127 @@
           </details>
         {/if}
 
+        <!-- Column properties (advanced) — only relevant when the target
+             table is missing columns; the fields ride on the shortcut
+             ColumnDefinition (create-table / add-missing-columns). Unset
+             fields fall back to the auto-inferred data_type + nullable. -->
+        {#if indexableColumns.length > 0}
+          <details class="col-props">
+            <summary class="col-props__summary">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path
+                  d="M3 4.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              Column properties ({indexableColumns.length})
+            </summary>
+            <div class="col-props__body">
+              <p class="col-props__hint">
+                Applies when the target table is missing or is missing columns. Overrides ride on
+                the /import/schema/create-table or /import/schema/add-missing-columns shortcut.
+              </p>
+              {#each indexableColumns as dbCol (dbCol)}
+                {@const ov = overrideFor(dbCol)}
+                <div class="col-prop-row">
+                  <span class="mono col-prop-row__name">{dbCol}</span>
+                  <label class="col-prop-row__field">
+                    <span>Type</span>
+                    <input
+                      type="text"
+                      class="mono"
+                      value={ov.data_type ?? ""}
+                      placeholder="inferred"
+                      oninput={(e) =>
+                        setOverride(dbCol, "data_type", (e.currentTarget as HTMLInputElement).value)}
+                    />
+                  </label>
+                  <label class="col-prop-row__opt">
+                    <input
+                      type="checkbox"
+                      checked={ov.nullable ?? true}
+                      onchange={(e) =>
+                        setOverride(
+                          dbCol,
+                          "nullable",
+                          (e.currentTarget as HTMLInputElement).checked
+                        )}
+                    />
+                    <span>Nullable</span>
+                  </label>
+                  <label class="col-prop-row__opt">
+                    <input
+                      type="checkbox"
+                      checked={ov.primary_key ?? false}
+                      onchange={(e) =>
+                        setOverride(
+                          dbCol,
+                          "primary_key",
+                          (e.currentTarget as HTMLInputElement).checked || undefined
+                        )}
+                    />
+                    <span>PK</span>
+                  </label>
+                  <label class="col-prop-row__opt">
+                    <input
+                      type="checkbox"
+                      checked={ov.unique ?? false}
+                      onchange={(e) =>
+                        setOverride(
+                          dbCol,
+                          "unique",
+                          (e.currentTarget as HTMLInputElement).checked || undefined
+                        )}
+                    />
+                    <span>Unique</span>
+                  </label>
+                  <label class="col-prop-row__field">
+                    <span>Default</span>
+                    <input
+                      type="text"
+                      class="mono"
+                      value={ov.default ?? ""}
+                      placeholder="raw expression"
+                      oninput={(e) =>
+                        setOverride(dbCol, "default", (e.currentTarget as HTMLInputElement).value)}
+                    />
+                  </label>
+                  <label class="col-prop-row__field">
+                    <span>Comment</span>
+                    <input
+                      type="text"
+                      value={ov.comment ?? ""}
+                      oninput={(e) =>
+                        setOverride(dbCol, "comment", (e.currentTarget as HTMLInputElement).value)}
+                    />
+                  </label>
+                  {#if (ov.data_type ?? "").toUpperCase() === "VECTOR"}
+                    <label class="col-prop-row__field">
+                      <span>Dimensions</span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={ov.vector_dimensions ?? ""}
+                        oninput={(e) => {
+                          const raw = (e.currentTarget as HTMLInputElement).value;
+                          setOverride(
+                            dbCol,
+                            "vector_dimensions",
+                            raw === "" ? undefined : Number(raw)
+                          );
+                        }}
+                      />
+                    </label>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </details>
+        {/if}
+
         <!-- Post-import indexes (optional) -->
         <details class="index-picker">
           <summary class="index-picker__summary">
@@ -1270,11 +1462,16 @@
                 {#each postImportIndexes as idx, i (i)}
                   <li class="index-item">
                     <div class="index-item__info">
-                      <span class="mono index-item__name">
-                        {idx.name}
-                      </span>
+                      <span class="mono index-item__name">{idx.name}</span>
                       <span class="index-item__cols">on ({idx.columns.join(", ")})</span>
                       {#if idx.unique}<span class="index-badge">UNIQUE</span>{/if}
+                      {#if idx.method && idx.method !== "btree"}
+                        <span class="index-badge">{idx.method}</span>
+                      {/if}
+                      {#if idx.concurrently}<span class="index-badge">CONCURRENT</span>{/if}
+                      {#if idx.predicate}
+                        <span class="index-item__predicate mono">WHERE {idx.predicate}</span>
+                      {/if}
                     </div>
                     <button
                       type="button"
@@ -1314,6 +1511,14 @@
                     <input type="checkbox" bind:checked={newIndexUnique} />
                     <span>Unique</span>
                   </label>
+                  <label class="index-form__opt">
+                    <span>Method</span>
+                    <select class="index-form__method" bind:value={newIndexMethod}>
+                      {#each INDEX_METHODS as m (m)}
+                        <option value={m}>{m}</option>
+                      {/each}
+                    </select>
+                  </label>
                   <input
                     type="text"
                     class="index-form__name"
@@ -1330,6 +1535,55 @@
                     Add index
                   </button>
                 </div>
+                <details class="index-form__advanced">
+                  <summary>Advanced (predicate, concurrent, pgvector params)</summary>
+                  <div class="index-form__advanced-body">
+                    <label class="index-form__field">
+                      <span>Partial predicate</span>
+                      <input
+                        type="text"
+                        class="index-form__predicate mono"
+                        placeholder="e.g. status = 'active'"
+                        bind:value={newIndexPredicate}
+                      />
+                    </label>
+                    <label class="index-form__opt">
+                      <input type="checkbox" bind:checked={newIndexConcurrently} />
+                      <span>Concurrently</span>
+                    </label>
+                    {#if newIndexMethod === "ivfflat"}
+                      <label class="index-form__field">
+                        <span>Lists</span>
+                        <input
+                          type="number"
+                          min="1"
+                          bind:value={newIndexVectorLists}
+                          placeholder="ivfflat lists"
+                        />
+                      </label>
+                    {/if}
+                    {#if newIndexMethod === "hnsw"}
+                      <label class="index-form__field">
+                        <span>M</span>
+                        <input
+                          type="number"
+                          min="2"
+                          bind:value={newIndexVectorM}
+                          placeholder="hnsw m"
+                        />
+                      </label>
+                      <label class="index-form__field">
+                        <span>ef_construction</span>
+                        <input
+                          type="number"
+                          min="1"
+                          bind:value={newIndexVectorEfConstruction}
+                          placeholder="hnsw ef_construction"
+                        />
+                      </label>
+                    {/if}
+                  </div>
+                </details>
                 {#if newIndexName && !isIndexNameValid(newIndexName)}
                   <p class="index-form__error">Name must match /^[a-zA-Z_][a-zA-Z0-9_]*$/</p>
                 {/if}
@@ -2903,6 +3157,122 @@
     font-size: 0.6875rem;
     color: var(--error);
     margin: 0;
+  }
+  .index-form__method {
+    padding: 4px 8px;
+    font-size: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .index-form__advanced {
+    margin-top: 0.5rem;
+    border-top: 1px dashed var(--border);
+    padding-top: 0.5rem;
+  }
+  .index-form__advanced summary {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .index-form__advanced-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-top: 0.5rem;
+  }
+  .index-form__field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .index-form__field input {
+    padding: 4px 8px;
+    font-size: 0.8125rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .index-form__predicate {
+    min-width: 220px;
+  }
+  .index-item__predicate {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+  }
+
+  /* ── Column properties (advanced) ── */
+  .col-props {
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .col-props__summary {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    cursor: pointer;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .col-props__body {
+    margin-top: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .col-props__hint {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    margin: 0 0 0.25rem;
+  }
+  .col-prop-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: end;
+    padding: 0.375rem 0;
+    border-top: 1px dashed var(--border);
+  }
+  .col-prop-row:first-child {
+    border-top: none;
+  }
+  .col-prop-row__name {
+    font-size: 0.8125rem;
+    min-width: 8ch;
+  }
+  .col-prop-row__field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .col-prop-row__field input {
+    padding: 4px 8px;
+    font-size: 0.8125rem;
+    text-transform: none;
+    letter-spacing: normal;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-primary);
+  }
+  .col-prop-row__opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
   }
 
   /* ── Shared schema-mutation modal helpers (mirror the schema editor idiom) ── */

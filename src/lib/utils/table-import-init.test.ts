@@ -194,34 +194,34 @@ describe("dispatchTableImportSchemaChange", () => {
       addPostImportIndexes: TableSchemaImportPostImportIndexesRequest[];
     };
   } {
-    // TableSchemaShortcutResponse is SchemaSqlPreviewResponse; provide a
-    // minimal valid envelope so the test isn't tightly coupled to any one
-    // field the dispatcher happens to inspect.
+    // TableSchemaShortcutResponse is the tables.md SchemaChangeResult; the
+    // envelope only carries fields that section of the doc lists.
     const success: ApiResult<TableSchemaShortcutResponse> = {
       ok: true,
       data: {
-        sql: [],
         status: "applied",
         code: null,
-        dry_run: false,
-        error: null,
-        requires_confirmation: false,
-        confirm_token: null,
         message: null,
-        extensions_required: [],
+        migration_id: null,
+        migration_version: null,
+        migration_label: null,
+        parent_id: null,
+        series_id: null,
+        sql: [],
         affected_objects: [],
         risk_level: null,
         risk_reasons: [],
         conflicts: [],
         warnings: [],
         next_actions: [],
+        requires_confirmation: false,
+        confirm_token: null,
+        extensions_required: [],
+        applied: true,
+        schema_epoch: null,
+        object_schema_epochs: [],
         current_schema_epoch: null,
         client_schema_epoch: null,
-        migration_id: null,
-        migration_version: null,
-        migration_label: null,
-        projected_stale_schema_decision: null,
-        projection_banner: null,
       },
       meta: { status: 200, headers: new Headers(), contentType: "application/json" },
     };

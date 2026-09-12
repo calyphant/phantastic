@@ -4268,12 +4268,45 @@ export interface TableSchemaImportPostImportIndexesRequest extends TableSchemaSh
   indexes: TablePostImportIndex[];
 }
 
-// Import-schema shortcuts return the same SqlPreviewResponse envelope as the
-// /schema/* editor endpoints (per src/docs/api/tables.md § "Import Schema
-// Migrations": "same contract pattern as above"). Typed to
-// SchemaSqlPreviewResponse so preview UIs can read sql[], migration metadata,
-// and the confirmation-flow fields directly.
-export type TableSchemaShortcutResponse = SchemaSqlPreviewResponse;
+// Per-object schema-epoch row inside SchemaChangeResult.object_schema_epochs.
+// tables.md does not detail the shape; kept as an opaque record until the
+// doc names concrete fields.
+export type TableSchemaObjectEpoch = Record<string, unknown>;
+
+// Response envelope for the three POST /{connection_id}/import/schema/*
+// shortcuts. Matches src/docs/api/tables.md § "Import schema migrations"
+// (SchemaChangeResult) exactly — one field per doc row, nothing extra.
+export interface TableSchemaChangeResult {
+  status: SchemaPreviewStatus | null;
+  code: string | null;
+  message: string | null;
+  migration_id: string | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  parent_id: string | null;
+  series_id: string | null;
+  sql: string[];
+  affected_objects: SchemaAffectedObject[];
+  risk_level: SchemaRiskLevel | null;
+  risk_reasons: string[];
+  conflicts: SchemaDiagnostic[];
+  warnings: SchemaDiagnostic[];
+  next_actions: SchemaDiagnostic[];
+  requires_confirmation: boolean;
+  // The doc enumerates confirm_token only on the request side (Fields table)
+  // and references it under requires_confirmation's description on the
+  // response side — "blocks apply until the client resends with confirmed:
+  // true and confirm_token". Kept here so the confirm-flow round-trip can
+  // read the server-issued token.
+  confirm_token: string | null;
+  extensions_required: string[];
+  applied: boolean;
+  schema_epoch: number | null;
+  object_schema_epochs: TableSchemaObjectEpoch[];
+  current_schema_epoch: number | null;
+  client_schema_epoch: number | null;
+}
+export type TableSchemaShortcutResponse = TableSchemaChangeResult;
 
 export interface TableSensitiveColumnsSetRequest {
   schema_name?: string;
