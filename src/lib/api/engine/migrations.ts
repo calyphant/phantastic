@@ -106,24 +106,24 @@ export class MigrationsApi {
     return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`, { token, auth: true });
   }
 
-  delete(connectionId: string, migrationId: string, token?: string | null) {
-    return this.client.request<void>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204] });
+  delete(connectionId: string, migrationId: string, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<void>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204], signal });
   }
 
-  apply(connectionId: string, migrationId: string, body: ApplyMigrationRequest = {}, token?: string | null) {
-    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/apply`, { method: "POST", body, token, auth: true });
+  apply(connectionId: string, migrationId: string, body: ApplyMigrationRequest = {}, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/apply`, { method: "POST", body, token, auth: true, signal });
   }
 
-  rollback(connectionId: string, migrationId: string, token?: string | null) {
-    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/rollback`, { method: "POST", token, auth: true });
+  rollback(connectionId: string, migrationId: string, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/rollback`, { method: "POST", token, auth: true, signal });
   }
 
   resolve(connectionId: string, migrationId: string, body: ResolveMigrationRequest, token?: string | null) {
     return this.client.request<ResolveMigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/resolve`, { method: "POST", body, token, auth: true });
   }
 
-  applyAll(connectionId: string, body: ApplyAllMigrationsRequest = {}, token?: string | null) {
-    return this.client.request<MigrationResponse[]>(`${MIGRATIONS_BASE}/${connectionId}/apply-all`, { method: "POST", body, token, auth: true });
+  applyAll(connectionId: string, body: ApplyAllMigrationsRequest = {}, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse[]>(`${MIGRATIONS_BASE}/${connectionId}/apply-all`, { method: "POST", body, token, auth: true, signal });
   }
 
   export(connectionId: string, migrationId: string, token?: string | null) {

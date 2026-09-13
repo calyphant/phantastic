@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import type { MigrationApplyLeaseState, MigrationResponse } from "$lib/api/types";
   import MigrationApplyBlockerPanel from "./MigrationApplyBlockerPanel.svelte";
   import {
@@ -80,18 +80,18 @@
   });
 
   // Pipe live lease updates into the state module so the lock banner refreshes
-  // as the timeline poller ticks. Effect is one-way; snapshot reads never
-  // re-fire this branch.
+  // as the timeline poller ticks. setApplyLeaseState reads and reassigns the
+  // module's own snapshot internally, so the call is untracked — otherwise
+  // those internal reads become this effect's dependencies and its own write
+  // re-fires it indefinitely.
   $effect(() => {
     const next = applyLeaseState;
-    // Guarded by a shallow-equals check inside the state module.
-    state.setApplyLeaseState(next);
+    untrack(() => state.setApplyLeaseState(next));
   });
 
   onDestroy(() => state.dispose());
 
   function handleBackdrop(): void {
-    if (state.snapshot.phase.kind === "submitting") return;
     handleCancel();
   }
 
@@ -164,7 +164,6 @@
         class="apply-modal__close"
         onclick={handleCancel}
         aria-label="Close"
-        disabled={state.snapshot.phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
           ><path
@@ -351,12 +350,7 @@
       {#if state.snapshot.phase.kind === "success"}
         <button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
       {:else}
-        <button
-          type="button"
-          class="btn btn-ghost"
-          onclick={handleCancel}
-          disabled={state.snapshot.phase.kind === "submitting"}
-        >
+        <button type="button" class="btn btn-ghost" onclick={handleCancel}>
           Cancel
         </button>
         <button

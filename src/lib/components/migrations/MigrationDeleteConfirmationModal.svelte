@@ -39,7 +39,6 @@
   onDestroy(() => state.dispose());
 
   function handleBackdrop(): void {
-    if (state.snapshot.phase.kind === "submitting") return;
     handleCancel();
   }
 
@@ -78,7 +77,6 @@
         class="delete-modal__close"
         onclick={handleCancel}
         aria-label="Close"
-        disabled={state.snapshot.phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
           ><path
@@ -144,12 +142,7 @@
       {#if state.snapshot.phase.kind === "success"}
         <button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
       {:else}
-        <button
-          type="button"
-          class="btn btn-ghost"
-          onclick={handleCancel}
-          disabled={state.snapshot.phase.kind === "submitting"}
-        >
+        <button type="button" class="btn btn-ghost" onclick={handleCancel}>
           Cancel
         </button>
         <button

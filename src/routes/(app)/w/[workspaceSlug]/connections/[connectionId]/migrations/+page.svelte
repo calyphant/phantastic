@@ -82,14 +82,11 @@
 
   // Keep the gate values live — read-only / baseline flip during a session
   // (e.g. after baseline completes), and the row action set must reflect that
-  // without a page reload.
+  // without a page reload. `applying` is excluded: timelineState owns that
+  // field itself via setApplyStatus (below), so reading it back out here just
+  // to write it back in made this effect depend on its own output.
   $effect(() => {
-    const gates = {
-      role: viewerRole,
-      isReadOnly,
-      baselineRequired,
-      applying: timelineState.snapshot.gates.applying,
-    };
+    const gates = { role: viewerRole, isReadOnly, baselineRequired };
     untrack(() => timelineState.setGates(gates));
   });
 
@@ -461,11 +458,7 @@
       <MigrationApplyConfirmationModal
         connectionId={connId}
         migration={target}
-        fetch={async (id, migId, body, signal) => {
-          const result = await api.engine.migrations.apply(id, migId, body);
-          if (signal.aborted) throw new DOMException("aborted", "AbortError");
-          return result;
-        }}
+        fetch={(id, migId, body, signal) => api.engine.migrations.apply(id, migId, body, undefined, signal)}
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
         applyLeaseState={target.apply_lease_state ?? null}
@@ -483,11 +476,7 @@
       <MigrationRollbackConfirmationModal
         connectionId={connId}
         migration={target}
-        fetch={async (id, migId, signal) => {
-          const result = await api.engine.migrations.rollback(id, migId);
-          if (signal.aborted) throw new DOMException("aborted", "AbortError");
-          return result;
-        }}
+        fetch={(id, migId, signal) => api.engine.migrations.rollback(id, migId, undefined, signal)}
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         applyLeaseState={target.apply_lease_state ?? null}
         onSuccess={handleRollbackSuccess}
@@ -501,11 +490,7 @@
       <MigrationApplyAllReviewModal
         connectionId={connId}
         migrations={pendingBatch}
-        fetch={async (id, body, signal) => {
-          const result = await api.engine.migrations.applyAll(id, body);
-          if (signal.aborted) throw new DOMException("aborted", "AbortError");
-          return result;
-        }}
+        fetch={(id, body, signal) => api.engine.migrations.applyAll(id, body, undefined, signal)}
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
         applyLeaseState={null}
@@ -522,11 +507,7 @@
       <MigrationDeleteConfirmationModal
         connectionId={connId}
         migration={target}
-        fetch={async (id, migId, signal) => {
-          const result = await api.engine.migrations.delete(id, migId);
-          if (signal.aborted) throw new DOMException("aborted", "AbortError");
-          return result;
-        }}
+        fetch={(id, migId, signal) => api.engine.migrations.delete(id, migId, undefined, signal)}
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         onSuccess={handleDeleteSuccess}
         onClose={() => (deleteModalMigration = null)}

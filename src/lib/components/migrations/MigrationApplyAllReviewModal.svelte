@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import type {
     MigrationApplyLeaseState,
     MigrationApprovalPolicyRiskLevel,
@@ -86,16 +86,17 @@
   });
 
   // Live lease pushed from the timeline poller so the lock branch reflects
-  // reality. One-way effect; snapshot reads never re-fire it.
+  // reality. setApplyLeaseState reads and reassigns the module's own snapshot
+  // internally, so the call is untracked — otherwise those internal reads
+  // become this effect's dependencies and its own write re-fires it forever.
   $effect(() => {
     const next = applyLeaseState;
-    state.setApplyLeaseState(next);
+    untrack(() => state.setApplyLeaseState(next));
   });
 
   onDestroy(() => state.dispose());
 
   function handleBackdrop(): void {
-    if (state.snapshot.phase.kind === "submitting") return;
     handleCancel();
   }
 
@@ -158,7 +159,6 @@
         class="apply-all__close"
         onclick={handleCancel}
         aria-label="Close"
-        disabled={state.snapshot.phase.kind === "submitting"}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
           ><path
@@ -367,12 +367,7 @@
       {#if state.snapshot.phase.kind === "success"}
         <button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
       {:else}
-        <button
-          type="button"
-          class="btn btn-ghost"
-          onclick={handleCancel}
-          disabled={state.snapshot.phase.kind === "submitting"}
-        >
+        <button type="button" class="btn btn-ghost" onclick={handleCancel}>
           Cancel
         </button>
         <button
