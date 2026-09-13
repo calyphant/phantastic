@@ -67,3 +67,11 @@ When tightening API/domain contracts, do not keep legacy aliases, overloads, or 
 ## Skills Directory
 
 Before starting work, inspect and use relevant skills in `.agents/` and `.agents/skills/`. If a `.agent/` directory exists, inspect it too. Follow any applicable skill instructions for the current task.
+
+## Known Problem/Solution Patterns
+
+`.agents/resources/solution/` is the **solution archive** — catalogued problem → root-cause → fix patterns. Any reference to "the solution archive" means this directory.
+
+Before debugging a non-trivial frontend bug, grep the solution archive for the symptom, error text, or mechanism you suspect (e.g. `grep -ril "effect" .agents/resources/solution/`). Recurring root causes — reactive loops, cancellation plumbing, lifecycle gaps — are catalogued there with the actual fix, not just the symptom; apply the documented fix instead of re-deriving the diagnosis from scratch.
+
+After resolving a bug whose root cause was non-obvious from reading the code once, or that recurred more than once in the same session, add a new entry following the format in `.agents/resources/solution/AGENTS.md`. Do not let the same class of bug get rediscovered from zero next time.
