@@ -48,6 +48,8 @@ export interface DomainErrorDetail {
   missing_privileges?: string[];
   field?: string | null;
   meta?: Record<string, unknown>;
+  /** POST /connections SSL_MODE_UNSPECIFIED — the sslmode the backend recommends re-submitting with. */
+  recommended_sslmode?: string;
 }
 
 export interface StructuredApiErrorDetail {
@@ -360,6 +362,62 @@ export type TeamsUpdateWorkspaceSubdomainFailureType =
   | "workspace_not_found"
   | "subdomain_unavailable"
   | "validation"
+  | "unknown";
+
+export interface TeamsWorkspaceSecurityPolicyResponse {
+  workspace_id: string;
+  require_verify_full_on_connections: boolean;
+  require_ca_bundle_pinned: boolean;
+  ca_bundle_fingerprint: string | null;
+}
+
+export interface TeamsUpdateWorkspaceSecurityPolicyRequest {
+  require_verify_full_on_connections?: boolean | null;
+  require_ca_bundle_pinned?: boolean | null;
+}
+
+export interface TeamsUpdateWorkspaceSecurityPolicyResponse
+  extends TeamsWorkspaceSecurityPolicyResponse {
+  changed_fields: string[];
+}
+
+export interface TeamsWorkspaceCaBundleUploadRequest {
+  pem: string;
+}
+
+export interface TeamsWorkspaceCaBundleResponse {
+  workspace_id: string;
+  ca_bundle_fingerprint: string | null;
+}
+
+export type TeamsGetWorkspaceSecurityPolicyFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "owner_role_required"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsUpdateWorkspaceSecurityPolicyFailureType =
+  | TeamsGetWorkspaceSecurityPolicyFailureType
+  | "commit_conflict";
+
+export type TeamsWorkspaceCaBundleUploadFailureType =
+  | TeamsAccountAuthFailureType
+  | "share_guest_workspace_forbidden"
+  | "owner_role_required"
+  | "workspace_not_found"
+  | "ca_bundle_invalid_pem"
+  | "ca_bundle_too_large"
+  | "unknown";
+
+export type TeamsWorkspaceCaBundleDeleteFailureType =
+  | TeamsAccountAuthFailureType
+  | "share_guest_workspace_forbidden"
+  | "owner_role_required"
+  | "workspace_not_found"
   | "unknown";
 
 export type TeamsDeleteWorkspaceFailureType =
@@ -2130,6 +2188,20 @@ export interface ConnectionPrivilegeReport {
   privilege_warnings: string[];
 }
 
+export type ConnectionSslAdvisoryCode =
+  | "SSL_REQUIRE_NO_CA_VERIFY"
+  | "SSL_VERIFY_CA_NO_HOSTNAME_CHECK";
+
+export interface ConnectionSslAdvisory {
+  code: ConnectionSslAdvisoryCode;
+  severity: "warning" | "info" | "critical";
+  sslmode: string;
+  // Display only — not a stable string, do not parse.
+  message: string;
+  // Display only — not a stable string, do not parse.
+  recommended_action: string;
+}
+
 export interface ConnectionCapabilities {
   has_pgvector?: boolean;
   has_postgis?: boolean;
@@ -2138,6 +2210,7 @@ export interface ConnectionCapabilities {
   has_pg_stat_statements?: boolean;
   extensions?: ConnectionExtensionCapability[];
   privileges?: ConnectionPrivilegeReport;
+  ssl_advisory?: ConnectionSslAdvisory;
   [key: string]: unknown;
 }
 
@@ -2177,8 +2250,10 @@ export interface ConnectionResponse {
   last_connected_at: string | null;
   keep_alive_enabled: boolean;
   keep_alive_interval_seconds: number;
+  default_schema: string;
   capabilities: ConnectionCapabilities;
   baseline_state: ConnectionBaselineState;
+  ca_bundle_fingerprint: string | null;
   created_at: string;
 }
 
@@ -2187,6 +2262,19 @@ export interface ConnectionTestRequest {
 }
 
 export type ConnectionTestResult = ConnectionTestResponse;
+
+// Values reachable via POST /{connection_id}/ssl-mode. disable/allow/prefer exist in the
+// backend SSLMode enum but are only reachable by recreating the connection with an explicit URL.
+export type ConnectionSwitchableSslMode = "verify-full" | "verify-ca" | "require";
+
+// Full backend SSLMode enum — used for acknowledged_sslmode on POST /connections.
+export type ConnectionSslMode =
+  | "disable"
+  | "allow"
+  | "prefer"
+  | "require"
+  | "verify-ca"
+  | "verify-full";
 
 export interface ConnectionTestResponse {
   success: boolean;
@@ -2199,6 +2287,10 @@ export interface ConnectionTestResponse {
   capabilities: ConnectionCapabilities | null;
   was_sleeping: boolean;
   error: string | null;
+  effective_sslmode: string | null;
+  error_code: "SSL_VERIFY_FULL_FAILED" | null;
+  available_fallbacks: ConnectionSwitchableSslMode[] | null;
+  ca_bundle_upload_supported: boolean | null;
 }
 
 export interface ConnectionCreateRequest {
@@ -2206,6 +2298,8 @@ export interface ConnectionCreateRequest {
   name: string;
   keep_alive_enabled?: boolean;
   keep_alive_interval_seconds?: number;
+  acknowledged_sslmode?: ConnectionSslMode | null;
+  default_schema?: string | null;
 }
 
 export interface ConnectionListParams {
@@ -2224,6 +2318,8 @@ export interface ConnectionUpdateRequest {
   name?: string;
   keep_alive_enabled?: boolean;
   keep_alive_interval_seconds?: number;
+  // Never null — omit the field to leave it unchanged; the backend rejects an explicit null.
+  default_schema?: string;
 }
 
 export interface ConnectionPingResponse {
@@ -2239,6 +2335,19 @@ export interface ConnectionReonboardBaselineRequest {
   reason: string;
 }
 
+export interface ConnectionSslModeUpdateRequest {
+  sslmode: ConnectionSwitchableSslMode;
+}
+
+export interface ConnectionCaBundleUploadRequest {
+  pem: string;
+}
+
+export interface ConnectionCaBundleResponse {
+  connection_id: string;
+  ca_bundle_fingerprint: string | null;
+}
+
 export type ConnectionAuthFailureType =
   "auth_missing" | "token_expired" | "auth_invalid" | "share_guest_forbidden";
 
@@ -2248,6 +2357,9 @@ export type ConnectionCreateFailureType =
   | "keep_alive_tier_required"
   | "duplicate_connection"
   | "connection_test_failed"
+  | "ssl_mode_unspecified"
+  | "ssl_mode_invalid_acknowledgment"
+  | "workspace_policy_verify_full_required"
   | "validation"
   | "unknown";
 export type ConnectionListFailureType =
@@ -2274,6 +2386,29 @@ export type ConnectionHeartbeatFailureType =
 export type ConnectionRefreshFailureType = ConnectionPingFailureType;
 export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
 export type ConnectionReonboardBaselineFailureType = ConnectionDeleteFailureType | "validation";
+export type ConnectionSslModeFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "workspace_policy_verify_full_required"
+  | "workspace_policy_ca_bundle_pinning_required"
+  | "connection_test_failed"
+  | "invariant_violation"
+  | "unknown";
+export type ConnectionCaBundleUploadFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "ca_bundle_too_large"
+  | "ca_bundle_invalid_pem"
+  | "connection_test_failed"
+  | "unknown";
+export type ConnectionCaBundleDeleteFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "workspace_policy_ca_bundle_pinning_required"
+  | "unknown";
 export type ConnectionFailureType =
   | ConnectionTestFailureType
   | ConnectionCreateFailureType
@@ -2285,7 +2420,10 @@ export type ConnectionFailureType =
   | ConnectionHeartbeatFailureType
   | ConnectionRefreshFailureType
   | ConnectionRetryBaselineFailureType
-  | ConnectionReonboardBaselineFailureType;
+  | ConnectionReonboardBaselineFailureType
+  | ConnectionSslModeFailureType
+  | ConnectionCaBundleUploadFailureType
+  | ConnectionCaBundleDeleteFailureType;
 
 // ─── Backups ─────────────────────────────────────────────────────────────────
 

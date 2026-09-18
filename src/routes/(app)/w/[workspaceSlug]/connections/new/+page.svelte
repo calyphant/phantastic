@@ -5,7 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { ConnectionTestResult } from "$lib/api";
+  import type { ConnectionSslMode, ConnectionTestResult, DomainErrorDetail } from "$lib/api";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -16,6 +16,8 @@
   let url = $state("");
   let name = $state("");
   let keepAlive = $state(false);
+  let defaultSchema = $state("");
+  let defaultSchemaError = $state("");
 
   // ── UI state ──────────────────────────────────────────────────────────────
   let testing = $state(false);
@@ -27,6 +29,38 @@
 
   // Step: "idle" | "tested" | "created"
   let step = $state<"idle" | "tested" | "created">("idle");
+
+  // ── SSL mode handshakes ──────────────────────────────────────────────────
+  // Set when POST /connections comes back 422 SSL_MODE_UNSPECIFIED — the URL had no
+  // sslmode and no acknowledged_sslmode was sent. The backend never picks one for us.
+  let sslModeHandshake = $state<{ recommended: string } | null>(null);
+  let sslModeChoice = $state<ConnectionSslMode>("verify-full");
+  // Set only once the user has explicitly acknowledged an sslmode via the handshake below —
+  // sent as acknowledged_sslmode on the next create() attempt. Never defaulted client-side.
+  let sslModeAcknowledged = $state<ConnectionSslMode | null>(null);
+  // Set when the workspace requires verify-full on every connection (Layer 3, POST /connections).
+  let workspacePolicyBlock = $state<string | null>(null);
+
+  const ALL_SSL_MODES: ConnectionSslMode[] = [
+    "disable",
+    "allow",
+    "prefer",
+    "require",
+    "verify-ca",
+    "verify-full",
+  ];
+
+  function urlWithSslMode(rawUrl: string, mode: string): string {
+    try {
+      const u = new URL(rawUrl.trim());
+      u.searchParams.set("sslmode", mode);
+      return u.toString();
+    } catch {
+      // Not a parseable URL (shouldn't happen post-validation) — fall back to naive append.
+      const sep = rawUrl.includes("?") ? "&" : "?";
+      return `${rawUrl}${sep}sslmode=${mode}`;
+    }
+  }
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const canTest = $derived(url.trim().length > 0 && !testing);
@@ -54,6 +88,8 @@
   // ── Test ──────────────────────────────────────────────────────────────────
   async function test() {
     urlError = "";
+    workspacePolicyBlock = null;
+    sslModeHandshake = null;
     if (!url.trim()) {
       urlError = "Paste your connection URL first.";
       return;
@@ -78,15 +114,27 @@
     }
   }
 
+  // Layer-2 fallback: user picked verify-ca/require after a verify-full probe failure,
+  // or is switching the advisory's sslmode to verify-full. Rewrites the URL and re-tests.
+  async function retestWithSslMode(mode: string) {
+    url = urlWithSslMode(url, mode);
+    await test();
+  }
+
   // ── Create ────────────────────────────────────────────────────────────────
   async function create() {
     nameError = "";
+    defaultSchemaError = "";
     if (!name.trim()) {
       nameError = "Give this connection a name.";
       return;
     }
     if (name.trim().length > 80) {
       nameError = "Name can't be longer than 80 characters.";
+      return;
+    }
+    if (defaultSchema.trim() && !/^[a-zA-Z0-9_]{1,63}$/.test(defaultSchema.trim())) {
+      defaultSchemaError = "Schema must be 1-63 letters, digits, or underscores.";
       return;
     }
 
@@ -97,23 +145,37 @@
         name: name.trim(),
         keep_alive_enabled: keepAlive,
         keep_alive_interval_seconds: keepAlive ? 300 : undefined,
+        default_schema: defaultSchema.trim() || undefined,
+        acknowledged_sslmode: sslModeAcknowledged ?? undefined,
       });
 
       if (result.ok) {
         toast.success("Connection added", `${name.trim()} is ready to explore.`);
         goto(`/w/${slug}/connections/${result.data.id}`);
+        return;
+      }
+
+      const cls = api.engine.connections.classifyCreateFailure(result);
+      if (cls === "keep_alive_tier_required") {
+        toast.error(
+          "Keep-alive requires Builder+",
+          "Upgrade your plan to use keep-alive on cloud databases."
+        );
+      } else if (cls === "duplicate_connection") {
+        toast.error("Already connected", "This database is already in your workspace.");
+      } else if (cls === "ssl_mode_unspecified") {
+        const detail = result.error.detail as DomainErrorDetail | null;
+        sslModeHandshake = { recommended: detail?.recommended_sslmode ?? "verify-full" };
+        sslModeChoice = (detail?.recommended_sslmode as ConnectionSslMode) ?? "verify-full";
+      } else if (cls === "ssl_mode_invalid_acknowledgment") {
+        toast.error("Invalid SSL mode", "Choose a valid SSL mode and try again.");
+      } else if (cls === "workspace_policy_verify_full_required") {
+        workspacePolicyBlock =
+          "This workspace requires sslmode=verify-full on every connection.";
+      } else if (cls === "connection_test_failed") {
+        toast.error("Connection test failed", result.error.error ?? "Try again.");
       } else {
-        const cls = api.engine.connections.classifyFailure(result);
-        if (cls === "keep_alive_forbidden") {
-          toast.error(
-            "Keep-alive requires Builder+",
-            "Upgrade your plan to use keep-alive on cloud databases."
-          );
-        } else if (cls === "connection_conflict") {
-          toast.error("Already connected", "This database is already in your workspace.");
-        } else {
-          toast.error("Couldn't add connection", result.error.error ?? "Try again.");
-        }
+        toast.error("Couldn't add connection", result.error.error ?? "Try again.");
       }
     } catch {
       toast.error("Network error", "Check your connection and try again.");
@@ -121,6 +183,31 @@
       creating = false;
     }
   }
+
+  // User accepted the recommended sslmode (or picked another) on the SSL_MODE_UNSPECIFIED
+  // handshake — rewrite the URL to match and resubmit create() with acknowledged_sslmode set.
+  async function confirmSslModeAndCreate() {
+    url = urlWithSslMode(url, sslModeChoice);
+    sslModeAcknowledged = sslModeChoice;
+    sslModeHandshake = null;
+    await create();
+  }
+
+  async function switchToVerifyFullAndCreate() {
+    url = urlWithSslMode(url, "verify-full");
+    sslModeChoice = "verify-full";
+    sslModeAcknowledged = "verify-full";
+    workspacePolicyBlock = null;
+    await create();
+  }
+
+  const sslAdvisory = $derived(testResult?.capabilities?.ssl_advisory ?? null);
+
+  const sslVerifyFullFailed = $derived(
+    testResult && !testResult.success && testResult.error_code === "SSL_VERIFY_FULL_FAILED"
+      ? testResult
+      : null
+  );
 
   // ── Cloud providers ───────────────────────────────────────────────────────
   const providers = [
@@ -183,24 +270,14 @@
 
   // ── Privilege warnings ────────────────────────────────────────────────────
   const privilegeWarnings = $derived(
-    testResult?.success
-      ? (testResult as Extract<ConnectionTestResult, { success: true }>).capabilities?.privileges
-          ?.privilege_warnings ?? []
-      : []
+    testResult?.success ? (testResult.capabilities?.privileges?.privilege_warnings ?? []) : []
   );
 
   const isReadOnly = $derived(
-    testResult?.success
-      ? (testResult as Extract<ConnectionTestResult, { success: true }>).capabilities?.privileges
-          ?.is_read_only === true
-      : false
+    testResult?.success ? (testResult.capabilities?.privileges?.is_read_only === true) : false
   );
 
-  const pgVersion = $derived(
-    testResult?.success
-      ? (testResult as Extract<ConnectionTestResult, { success: true }>).pg_version
-      : null
-  );
+  const pgVersion = $derived(testResult?.success ? testResult.pg_version : null);
 
   const cloudProvider = $derived(testResult?.cloud_provider ?? null);
   const wasSleeping = $derived(testResult?.was_sleeping ?? false);
@@ -402,7 +479,94 @@
             {#if testResult.error}
               <p class="test-result__error-msg">{testResult.error}</p>
             {/if}
+            {#if sslVerifyFullFailed}
+              <div class="ssl-fallback">
+                <p class="ssl-fallback__text">
+                  Your URL didn't specify an sslmode, so we tried <code>verify-full</code> —
+                  the strongest option — and it failed. Effective mode:
+                  <code>{sslVerifyFullFailed.effective_sslmode}</code>.
+                </p>
+                <div class="ssl-fallback__actions">
+                  {#each sslVerifyFullFailed.available_fallbacks ?? [] as mode (mode)}
+                    <button
+                      type="button"
+                      class="ssl-fallback__btn"
+                      class:ssl-fallback__btn--last-resort={mode === "require"}
+                      onclick={() => retestWithSslMode(mode)}
+                      disabled={testing}
+                    >
+                      Retry with <code>{mode}</code>
+                    </button>
+                  {/each}
+                </div>
+                {#if sslVerifyFullFailed.ca_bundle_upload_supported}
+                  <p class="ssl-fallback__hint">
+                    Have a CA certificate for this database? Save the connection with one of the
+                    modes above, then upload the CA bundle from the connection's settings to use
+                    <code>verify-full</code> with a pinned trust anchor.
+                  </p>
+                {/if}
+              </div>
+            {/if}
           {/if}
+        </div>
+      </div>
+    {/if}
+
+    {#if sslAdvisory}
+      <div class="ssl-advisory ssl-advisory--{sslAdvisory.severity}">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M7 1.5L12 11H2L7 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="M7 5.5v3M7 10v.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+        </svg>
+        <div class="ssl-advisory__body">
+          <p class="ssl-advisory__msg">{sslAdvisory.message}</p>
+          <button
+            type="button"
+            class="ssl-advisory__btn"
+            onclick={() => retestWithSslMode("verify-full")}
+            disabled={testing}
+          >
+            Switch to verify-full &amp; re-test
+          </button>
+        </div>
+      </div>
+    {/if}
+
+    {#if workspacePolicyBlock}
+      <div class="workspace-policy-block">
+        <p class="workspace-policy-block__text">{workspacePolicyBlock}</p>
+        <button
+          type="button"
+          class="workspace-policy-block__btn"
+          onclick={switchToVerifyFullAndCreate}
+          disabled={creating}
+        >
+          Switch to verify-full &amp; retry
+        </button>
+      </div>
+    {/if}
+
+    {#if sslModeHandshake}
+      <div class="ssl-handshake">
+        <p class="ssl-handshake__text">
+          Your connection URL has no <code>sslmode</code> set. We recommend
+          <code>{sslModeHandshake.recommended}</code> — the strongest option.
+        </p>
+        <div class="ssl-handshake__row">
+          <select class="ssl-handshake__select" bind:value={sslModeChoice}>
+            {#each ALL_SSL_MODES as mode (mode)}
+              <option value={mode}>{mode}</option>
+            {/each}
+          </select>
+          <button
+            type="button"
+            class="ssl-handshake__btn"
+            onclick={confirmSslModeAndCreate}
+            disabled={creating}
+          >
+            Use this mode &amp; add connection
+          </button>
         </div>
       </div>
     {/if}
@@ -424,6 +588,23 @@
             <p class="field__error">{nameError}</p>
           {:else}
             <p class="field__hint">Pick something you'll recognize at a glance.</p>
+          {/if}
+        </div>
+
+        <div class="field">
+          <label for="conn-schema" class="field__label">Default schema (optional)</label>
+          <input
+            id="conn-schema"
+            type="text"
+            bind:value={defaultSchema}
+            class="field__input {defaultSchemaError ? 'field__input--error' : ''}"
+            placeholder="public"
+            maxlength="63"
+          />
+          {#if defaultSchemaError}
+            <p class="field__error">{defaultSchemaError}</p>
+          {:else}
+            <p class="field__hint">Used for baseline and schema-scoped work. Defaults to your workspace default, then "public".</p>
           {/if}
         </div>
 
@@ -816,6 +997,183 @@
     margin: 0;
     word-break: break-word;
   }
+
+  /* ── SSL surfaces ── */
+  .ssl-fallback {
+    margin-top: 0.75rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid currentColor;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .ssl-fallback__text {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .ssl-fallback__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .ssl-fallback__btn {
+    padding: 0.375rem 0.75rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .ssl-fallback__btn:hover:not(:disabled) { border-color: var(--border-strong); }
+  .ssl-fallback__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .ssl-fallback__btn--last-resort {
+    color: var(--text-muted);
+    opacity: 0.75;
+  }
+
+  .ssl-fallback__hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .ssl-fallback code, .ssl-fallback__hint code, .ssl-handshake code, .ssl-advisory__msg code {
+    font-family: var(--font-mono);
+    font-size: 0.75em;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 0 4px;
+    border-radius: var(--radius-xs);
+  }
+
+  .ssl-advisory {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid;
+    animation: fade-in-up 0.2s var(--ease-out) both;
+  }
+
+  .ssl-advisory--warning {
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+
+  .ssl-advisory--info {
+    background: var(--info-subtle);
+    border-color: var(--info-border);
+    color: var(--info);
+  }
+
+  .ssl-advisory--critical {
+    background: var(--error-subtle);
+    border-color: var(--error-border);
+    color: var(--error);
+  }
+
+  .ssl-advisory svg { flex-shrink: 0; margin-top: 1px; }
+
+  .ssl-advisory__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+
+  .ssl-advisory__msg {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .ssl-advisory__btn {
+    align-self: flex-start;
+    padding: 0.375rem 0.75rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid currentColor;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+  .ssl-advisory__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .workspace-policy-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.875rem 1.125rem;
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-lg);
+    color: var(--error);
+  }
+
+  .workspace-policy-block__text { font-size: 0.8125rem; margin: 0; line-height: 1.5; }
+
+  .workspace-policy-block__btn {
+    align-self: flex-start;
+    padding: 0.4375rem 0.875rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--error);
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+  .workspace-policy-block__btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .ssl-handshake {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.875rem 1.125rem;
+    background: var(--surface);
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .ssl-handshake__text { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; line-height: 1.5; }
+
+  .ssl-handshake__row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+  .ssl-handshake__select {
+    padding: 0.4375rem 0.625rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .ssl-handshake__btn {
+    padding: 0.4375rem 0.875rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand);
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+  .ssl-handshake__btn:hover:not(:disabled) { background: var(--brand-hover); }
+  .ssl-handshake__btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
   /* ── Post-test section ── */
   .post-test {

@@ -1,14 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
+  import { onMount, getContext } from "svelte";
   import { goto, invalidate } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import type { ConnectionResponse } from "$lib/api";
-  import { connectionStatusColor, connectionStatusLabel } from "./shared";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "$lib/api/types";
+  import { connectionStatusColor, connectionStatusLabel, WORKSPACE_SECURITY_POLICY_CONTEXT_KEY } from "./shared";
+
+  const workspaceSecurityPolicyCtx = getContext<{ current: TeamsWorkspaceSecurityPolicyResponse | null } | undefined>(
+    WORKSPACE_SECURITY_POLICY_CONTEXT_KEY
+  );
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -30,9 +35,24 @@
   let keepAlive = $state(false);
   let savingKeepAlive = $state(false);
 
+  // Default schema (PATCH /{id})
+  let editingSchema = $state(false);
+  let schemaInput = $state("");
+  let savingSchema = $state(false);
+
+  // SSL mode switch (POST /{id}/ssl-mode)
+  let switchingSslMode = $state(false);
+
+  // CA bundle (POST/DELETE /{id}/ca-bundle)
+  let uploadingCaBundle = $state(false);
+  let removingCaBundle = $state(false);
+  let confirmRemoveCaBundle = $state(false);
+  let caBundleFileInput: HTMLInputElement | undefined = $state();
+
   $effect(() => {
     if (conn) {
       if (!editingName) nameInput = conn.name;
+      if (!editingSchema) schemaInput = conn.default_schema;
       keepAlive = conn.keep_alive_enabled;
     }
   });
@@ -50,6 +70,23 @@
   const currentRole = $derived(conn?.capabilities?.privileges?.current_role ?? "unknown");
   const missingRoles = $derived(conn?.capabilities?.privileges?.missing_roles ?? []);
   const privilegeWarnings = $derived(conn?.capabilities?.privileges?.privilege_warnings ?? []);
+  const sslAdvisory = $derived(conn?.capabilities?.ssl_advisory ?? null);
+
+  const workspaceSecurityPolicy = $derived(workspaceSecurityPolicyCtx?.current ?? null);
+
+  // Per the ConnectionResponse Shape Reference in connections.md — layers are additive
+  // (system → EXTRA_CA_BUNDLE_PATH → shipped provider bundle → workspace bundle →
+  // per-connection bundle), so the display always leads with "system".
+  const trustChainLabel = $derived((): string | null => {
+    const workspaceFp = workspaceSecurityPolicy?.ca_bundle_fingerprint;
+    const connectionFp = conn?.ca_bundle_fingerprint;
+    if (!workspaceSecurityPolicy) return null; // couldn't fetch (not owner) — fall back to the simpler display below
+    const parts = ["system"];
+    if (workspaceFp) parts.push(`workspace sha256:${workspaceFp.slice(0, 8)}…`);
+    if (connectionFp) parts.push(`connection sha256:${connectionFp.slice(0, 8)}…`);
+    if (parts.length === 1) parts.push("provider");
+    return parts.join(" + ");
+  });
 
   async function ping() {
     pinging = true;
@@ -111,6 +148,127 @@
       toast.error("Network error");
     } finally {
       savingName = false;
+    }
+  }
+
+  async function saveSchema() {
+    const next = schemaInput.trim();
+    if (!next || next === conn?.default_schema) {
+      editingSchema = false;
+      schemaInput = conn?.default_schema ?? "";
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]{1,63}$/.test(next)) {
+      toast.error("Invalid schema", "Use 1-63 letters, digits, or underscores.");
+      return;
+    }
+    savingSchema = true;
+    try {
+      const result = await api.engine.connections.update(connId, { default_schema: next });
+      if (result.ok) {
+        toast.success("Default schema updated");
+        editingSchema = false;
+        await invalidate("app:connection");
+      } else {
+        scopedToast(result.meta.status, "Couldn't save schema", result.error.error ?? "Try again.");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      savingSchema = false;
+    }
+  }
+
+  async function switchSslMode(mode: "verify-full" | "verify-ca" | "require") {
+    switchingSslMode = true;
+    try {
+      const result = await api.engine.connections.switchSslMode(connId, { sslmode: mode });
+      if (result.ok) {
+        toast.success("SSL mode updated", `Switched to sslmode=${mode}.`);
+        await invalidate("app:connection");
+      } else {
+        const cls = api.engine.connections.classifySslModeFailure(result);
+        if (cls === "workspace_policy_verify_full_required") {
+          toast.error("Workspace policy", "This workspace requires sslmode=verify-full.");
+        } else if (cls === "workspace_policy_ca_bundle_pinning_required") {
+          toast.error(
+            "Pinned CA required",
+            "This workspace requires a pinned CA before switching to verify-full. Upload a CA bundle first."
+          );
+        } else if (cls === "connection_test_failed") {
+          toast.error("SSL mode switch failed", result.error.error ?? "The new mode couldn't connect.");
+        } else if (cls === "invariant_violation") {
+          toast.error("Something went wrong", "This looks like a bug — please report it.");
+        } else {
+          scopedToast(result.meta.status, "Couldn't switch SSL mode", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      switchingSslMode = false;
+    }
+  }
+
+  function pickCaBundleFile() {
+    caBundleFileInput?.click();
+  }
+
+  async function onCaBundleFileSelected(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+
+    uploadingCaBundle = true;
+    try {
+      const pem = await file.text();
+      const result = await api.engine.connections.uploadCaBundle(connId, { pem });
+      if (result.ok) {
+        toast.success("CA bundle uploaded", "This connection now pins that CA for verify-full/verify-ca.");
+        await invalidate("app:connection");
+      } else {
+        const cls = api.engine.connections.classifyCaBundleUploadFailure(result);
+        if (cls === "ca_bundle_invalid_pem") {
+          toast.error("Invalid CA bundle", "That file didn't parse as a PEM-encoded certificate.");
+        } else if (cls === "ca_bundle_too_large") {
+          toast.error("CA bundle too large", "PEM must be 32 KiB or smaller.");
+        } else if (cls === "connection_test_failed") {
+          toast.error("CA bundle rejected", result.error.error ?? "The connection failed to verify against this CA.");
+        } else {
+          scopedToast(result.meta.status, "Couldn't upload CA bundle", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      uploadingCaBundle = false;
+    }
+  }
+
+  async function removeCaBundle() {
+    removingCaBundle = true;
+    try {
+      const result = await api.engine.connections.deleteCaBundle(connId);
+      if (result.ok) {
+        toast.success("Pinned CA removed", "Trust now falls back to the system + provider bundle.");
+        confirmRemoveCaBundle = false;
+        await invalidate("app:connection");
+      } else {
+        const cls = api.engine.connections.classifyCaBundleDeleteFailure(result);
+        if (cls === "workspace_policy_ca_bundle_pinning_required") {
+          toast.error(
+            "Workspace policy",
+            "This workspace requires a pinned CA on verify-full connections — change the policy first."
+          );
+        } else {
+          scopedToast(result.meta.status, "Couldn't remove CA bundle", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      removingCaBundle = false;
     }
   }
 
@@ -333,6 +491,36 @@
         </div>
 
         <div class="detail-row">
+          <span class="detail-row__label">Default schema</span>
+          {#if editingSchema}
+            <div class="name-edit">
+              <input
+                type="text"
+                bind:value={schemaInput}
+                class="name-input mono"
+                onkeydown={(e) => {
+                  if (e.key === "Enter") saveSchema();
+                  if (e.key === "Escape") { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }
+                }}
+                maxlength="63"
+                use:focus
+              />
+              <button class="name-save-btn" onclick={saveSchema} disabled={savingSchema}>
+                {savingSchema ? "Saving…" : "Save"}
+              </button>
+              <button class="name-cancel-btn" onclick={() => { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }}>✕</button>
+            </div>
+          {:else}
+            <button type="button" class="schema-edit-trigger" onclick={() => { editingSchema = true; schemaInput = conn?.default_schema ?? ""; }} title="Edit default schema">
+              <span class="detail-row__val mono">{conn?.default_schema}</span>
+              <svg width="11" height="11" viewBox="0 0 13 13" fill="none">
+                <path d="M9.5 1.5L11.5 3.5 4 11H2v-2L9.5 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          {/if}
+        </div>
+
+        <div class="detail-row">
           <span class="detail-row__label">PostgreSQL</span>
           <span class="detail-row__val">
             {#if conn?.pg_version}
@@ -445,6 +633,80 @@
           </p>
         </div>
       {/if}
+    </div>
+
+    <!-- Security card -->
+    <div class="info-card">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Security</h2>
+        {#if conn?.ca_bundle_fingerprint}
+          <span class="badge-ok">Pinned CA</span>
+        {/if}
+      </div>
+
+      {#if sslAdvisory}
+        <div class="ssl-advisory-box ssl-advisory-box--{sslAdvisory.severity}">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1.5L12 11H2L7 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M7 5.5v3M7 10v.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+          </svg>
+          <div class="ssl-advisory-box__body">
+            <p>{sslAdvisory.message}</p>
+            <button
+              type="button"
+              class="ssl-advisory-box__btn"
+              onclick={() => switchSslMode("verify-full")}
+              disabled={switchingSslMode}
+            >
+              {switchingSslMode ? "Switching…" : "Switch to sslmode=verify-full"}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <p class="info-card__desc">No SSL advisories — this connection isn't using a weaker sslmode than recommended.</p>
+      {/if}
+
+      <div class="detail-rows">
+        {#if trustChainLabel()}
+          <div class="detail-row">
+            <span class="detail-row__label">Trust</span>
+            <span class="detail-row__val mono">{trustChainLabel()}</span>
+          </div>
+        {/if}
+        <div class="detail-row detail-row--col">
+          <span class="detail-row__label">Pinned CA (this connection)</span>
+          {#if conn?.ca_bundle_fingerprint}
+            <div class="ca-bundle-row">
+              <code class="ca-fingerprint">sha256:{conn.ca_bundle_fingerprint.slice(0, 12)}…</code>
+              <button type="button" class="ca-btn" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
+                {uploadingCaBundle ? "Uploading…" : "Rotate"}
+              </button>
+              {#if confirmRemoveCaBundle}
+                <button type="button" class="ca-btn ca-btn--danger" onclick={removeCaBundle} disabled={removingCaBundle}>
+                  {removingCaBundle ? "Removing…" : "Confirm remove"}
+                </button>
+                <button type="button" class="ca-btn" onclick={() => (confirmRemoveCaBundle = false)}>Cancel</button>
+              {:else}
+                <button type="button" class="ca-btn ca-btn--danger" onclick={() => (confirmRemoveCaBundle = true)}>Remove</button>
+              {/if}
+            </div>
+          {:else}
+            <div class="ca-bundle-row">
+              <span class="detail-row__val">None — using system + provider trust</span>
+              <button type="button" class="ca-btn" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
+                {uploadingCaBundle ? "Uploading…" : "Upload CA bundle"}
+              </button>
+            </div>
+          {/if}
+          <input
+            type="file"
+            accept=".pem,.crt,text/plain"
+            class="ca-file-input"
+            bind:this={caBundleFileInput}
+            onchange={onCaBundleFileSelected}
+          />
+        </div>
+      </div>
     </div>
 
     <!-- Capabilities card -->
@@ -1062,6 +1324,105 @@
     padding: 1px 4px;
     border-radius: 3px;
   }
+
+  /* ── Security card ── */
+  .schema-edit-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    color: inherit;
+    font-family: inherit;
+  }
+  .schema-edit-trigger svg { color: var(--text-muted); opacity: 0; transition: opacity 0.12s; }
+  .schema-edit-trigger:hover svg { opacity: 1; }
+
+  .ssl-advisory-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 1.25rem 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .ssl-advisory-box--warning {
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+
+  .ssl-advisory-box--info {
+    background: var(--info-subtle);
+    border-color: var(--info-border);
+    color: var(--info);
+  }
+
+  .ssl-advisory-box--critical {
+    background: var(--error-subtle);
+    border-color: var(--error-border);
+    color: var(--error);
+  }
+
+  .ssl-advisory-box svg { flex-shrink: 0; margin-top: 2px; }
+  .ssl-advisory-box__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .ssl-advisory-box__body p { margin: 0; color: var(--text-secondary); }
+
+  .ssl-advisory-box__btn {
+    align-self: flex-start;
+    padding: 0.3125rem 0.75rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .ssl-advisory-box__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .ca-bundle-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ca-fingerprint {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+  }
+
+  .ca-btn {
+    padding: 0.3125rem 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .ca-btn:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
+  .ca-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .ca-btn--danger { color: var(--error); border-color: var(--error-border); }
+  .ca-btn--danger:hover:not(:disabled) { background: var(--error-subtle); }
+
+  .ca-file-input { display: none; }
 
   /* ── Extensions ── */
   .extensions-grid {

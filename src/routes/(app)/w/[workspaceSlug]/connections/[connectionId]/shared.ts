@@ -8,6 +8,14 @@ import type {
   ConnectionStatus,
 } from "$lib/api";
 
+// ─── Cross-component context ───────────────────────────────────────────────
+// The layout fetches the workspace security policy once (best-effort — GET is
+// owner-only, so non-owners simply never populate this) and shares it via
+// context so the overview page can render the combined trust-chain display
+// without a second fetch.
+
+export const WORKSPACE_SECURITY_POLICY_CONTEXT_KEY = "connection:workspace-security-policy";
+
 // ─── Status display ────────────────────────────────────────────────────────
 
 export function connectionStatusColor(s: ConnectionStatus | string | undefined): string {

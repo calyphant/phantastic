@@ -1,15 +1,25 @@
 import type { ApiClient } from "../client";
 import {
   detailText,
+  isConnectionCaBundleInvalidPemFailure,
+  isConnectionCaBundleTooLargeFailure,
   isConnectionDuplicateFailure,
   isConnectionKeepAliveTierFailure,
   isConnectionNotFoundFailure,
   isConnectionShareGuestFailure,
+  isConnectionSslModeInvalidAcknowledgmentFailure,
+  isConnectionSslModeUnspecifiedFailure,
   isConnectionTestFailedFailure,
+  isConnectionWorkspacePolicyCaBundlePinningRequiredFailure,
+  isConnectionWorkspacePolicyVerifyFullRequiredFailure,
 } from "../errors";
 import type {
   ApiFailure,
   ApiResult,
+  ConnectionCaBundleDeleteFailureType,
+  ConnectionCaBundleResponse,
+  ConnectionCaBundleUploadFailureType,
+  ConnectionCaBundleUploadRequest,
   ConnectionCreateFailureType,
   ConnectionCreateRequest,
   ConnectionDeleteFailureType,
@@ -25,6 +35,9 @@ import type {
   ConnectionRetryBaselineFailureType,
   ConnectionReonboardBaselineFailureType,
   ConnectionReonboardBaselineRequest,
+  ConnectionSslModeFailureType,
+  ConnectionSslModeUpdateRequest,
+  ConnectionSwitchableSslMode,
   ConnectionTestFailureType,
   ConnectionTestRequest,
   ConnectionTestResponse,
@@ -34,6 +47,12 @@ import type {
   ValidationResult,
   ConnectionFailureType,
 } from "../types";
+
+const SWITCHABLE_SSL_MODES: readonly ConnectionSwitchableSslMode[] = [
+  "verify-full",
+  "verify-ca",
+  "require",
+];
 
 const CONNECTIONS_BASE = "/connections";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -321,6 +340,79 @@ export class ConnectionApi {
     );
   }
 
+  switchSslMode(
+    connectionId: string,
+    body: ConnectionSslModeUpdateRequest,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ConnectionResponse>> {
+    const validation = mergeValidationResults(
+      validateConnectionIdInput(connectionId),
+      validateSslModeUpdateInput(body)
+    );
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ConnectionResponse>(validation.errors));
+
+    return this.client.request<ConnectionResponse>(
+      `${CONNECTIONS_BASE}/${encodeURIComponent(connectionId)}/ssl-mode`,
+      {
+        method: "POST",
+        body,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  uploadCaBundle(
+    connectionId: string,
+    body: ConnectionCaBundleUploadRequest,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ConnectionCaBundleResponse>> {
+    const validation = mergeValidationResults(
+      validateConnectionIdInput(connectionId),
+      validateCaBundleUploadInput(body)
+    );
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ConnectionCaBundleResponse>(validation.errors));
+
+    return this.client.request<ConnectionCaBundleResponse>(
+      `${CONNECTIONS_BASE}/${encodeURIComponent(connectionId)}/ca-bundle`,
+      {
+        method: "POST",
+        body,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  deleteCaBundle(
+    connectionId: string,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ConnectionCaBundleResponse>> {
+    const validation = validateConnectionIdInput(connectionId);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ConnectionCaBundleResponse>(validation.errors));
+
+    return this.client.request<ConnectionCaBundleResponse>(
+      `${CONNECTIONS_BASE}/${encodeURIComponent(connectionId)}/ca-bundle`,
+      {
+        method: "DELETE",
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
   classifyTestResult(result: ConnectionTestResponse): "success" | "warning" | "error" {
     if (!result.success) return "error";
     if (
@@ -354,6 +446,9 @@ export class ConnectionApi {
       duplicate: true,
       keepAliveTier: true,
       connectionTest: true,
+      sslModeUnspecified: true,
+      sslModeInvalidAcknowledgment: true,
+      workspacePolicyVerifyFull: true,
     }) as ConnectionCreateFailureType;
   }
   classifyListFailure(failure: ApiFailure): ConnectionListFailureType {
@@ -412,6 +507,34 @@ export class ConnectionApi {
       notFound: true,
     }) as ConnectionReonboardBaselineFailureType;
   }
+  classifySslModeFailure(failure: ApiFailure): ConnectionSslModeFailureType {
+    return classifyConnectionFailure(failure, {
+      shareGuest: true,
+      insufficientRole: true,
+      notFound: true,
+      workspacePolicyVerifyFull: true,
+      workspacePolicyCaBundlePinning: true,
+      sslModeTestFailed: true,
+      invariantViolation: true,
+    }) as ConnectionSslModeFailureType;
+  }
+  classifyCaBundleUploadFailure(failure: ApiFailure): ConnectionCaBundleUploadFailureType {
+    return classifyConnectionFailure(failure, {
+      shareGuest: true,
+      insufficientRole: true,
+      notFound: true,
+      caBundleTooLarge: true,
+      caBundleUpload: true,
+    }) as ConnectionCaBundleUploadFailureType;
+  }
+  classifyCaBundleDeleteFailure(failure: ApiFailure): ConnectionCaBundleDeleteFailureType {
+    return classifyConnectionFailure(failure, {
+      shareGuest: true,
+      insufficientRole: true,
+      notFound: true,
+      workspacePolicyCaBundlePinning: true,
+    }) as ConnectionCaBundleDeleteFailureType;
+  }
 
   private connectionPostNoBody<T>(
     connectionId: string,
@@ -444,6 +567,15 @@ interface ClassifierOptions {
   notFound?: boolean;
   workspaceContext?: boolean;
   connectionTest?: boolean;
+  sslModeUnspecified?: boolean;
+  sslModeInvalidAcknowledgment?: boolean;
+  workspacePolicyVerifyFull?: boolean;
+  workspacePolicyCaBundlePinning?: boolean;
+  sslModeTestFailed?: boolean;
+  invariantViolation?: boolean;
+  caBundleTooLarge?: boolean;
+  /** 422 on POST /{id}/ca-bundle is always CA_BUNDLE_INVALID_PEM or a TLS handshake failure. */
+  caBundleUpload?: boolean;
 }
 
 function classifyConnectionFailure(
@@ -451,6 +583,9 @@ function classifyConnectionFailure(
   options: ClassifierOptions
 ): ConnectionFailureType {
   const detail = detailText(failure.error.detail);
+  if (options.invariantViolation && failure.meta.status === 500) return "invariant_violation";
+  if (options.caBundleTooLarge && isConnectionCaBundleTooLargeFailure(failure))
+    return "ca_bundle_too_large";
   if (failure.meta.status === 401 && detail === "Authorization header missing.")
     return "auth_missing";
   if (failure.meta.status === 401 && detail === "Token has expired.") return "token_expired";
@@ -462,6 +597,32 @@ function classifyConnectionFailure(
   if (options.workspaceContext && failure.meta.status === 403) return "workspace_context_required";
   if (options.notFound && isConnectionNotFoundFailure(failure)) return "connection_not_found";
   if (options.duplicate && isConnectionDuplicateFailure(failure)) return "duplicate_connection";
+  if (
+    options.sslModeUnspecified &&
+    isConnectionSslModeUnspecifiedFailure(failure)
+  )
+    return "ssl_mode_unspecified";
+  if (
+    options.sslModeInvalidAcknowledgment &&
+    isConnectionSslModeInvalidAcknowledgmentFailure(failure)
+  )
+    return "ssl_mode_invalid_acknowledgment";
+  if (
+    options.workspacePolicyVerifyFull &&
+    isConnectionWorkspacePolicyVerifyFullRequiredFailure(failure)
+  )
+    return "workspace_policy_verify_full_required";
+  if (
+    options.workspacePolicyCaBundlePinning &&
+    isConnectionWorkspacePolicyCaBundlePinningRequiredFailure(failure)
+  )
+    return "workspace_policy_ca_bundle_pinning_required";
+  if (options.caBundleUpload && failure.meta.status === 422) {
+    return isConnectionCaBundleInvalidPemFailure(failure)
+      ? "ca_bundle_invalid_pem"
+      : "connection_test_failed";
+  }
+  if (options.sslModeTestFailed && failure.meta.status === 422) return "connection_test_failed";
   if (options.connectionTest && isConnectionTestFailedFailure(failure))
     return "connection_test_failed";
   if (options.validation && failure.meta.status === 422) return "validation";
@@ -495,11 +656,26 @@ function validateTestConnectionInput(body: ConnectionTestRequest): ValidationRes
   return { valid: errors.length === 0, errors };
 }
 
+const DEFAULT_SCHEMA_PATTERN = /^[a-zA-Z0-9_]{1,63}$/;
+const ACKNOWLEDGED_SSL_MODES = new Set(["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]);
+
 function validateCreateConnectionInput(body: ConnectionCreateRequest): ValidationResult {
   const errors = validateTestConnectionInput(body).errors;
   if (typeof body.name !== "string" || body.name.trim().length < 1 || body.name.length > 120)
     errors.push("name must be 1-120 characters");
   validateKeepAliveFields(body, errors);
+  if (
+    body.acknowledged_sslmode !== undefined &&
+    body.acknowledged_sslmode !== null &&
+    !ACKNOWLEDGED_SSL_MODES.has(body.acknowledged_sslmode)
+  )
+    errors.push("acknowledged_sslmode must be a valid SSL mode");
+  if (
+    body.default_schema !== undefined &&
+    body.default_schema !== null &&
+    !DEFAULT_SCHEMA_PATTERN.test(body.default_schema)
+  )
+    errors.push("default_schema must be 1-63 ASCII letters, digits, or underscores");
   return { valid: errors.length === 0, errors };
 }
 
@@ -513,6 +689,23 @@ function validateUpdateConnectionInput(body: ConnectionUpdateRequest): Validatio
   )
     errors.push("name must be 1-120 characters");
   validateKeepAliveFields(body, errors);
+  if (body.default_schema !== undefined && !DEFAULT_SCHEMA_PATTERN.test(body.default_schema))
+    errors.push("default_schema must be 1-63 ASCII letters, digits, or underscores");
+  return { valid: errors.length === 0, errors };
+}
+
+function validateSslModeUpdateInput(body: ConnectionSslModeUpdateRequest): ValidationResult {
+  const errors: string[] = [];
+  if (!SWITCHABLE_SSL_MODES.includes(body?.sslmode))
+    errors.push('sslmode must be one of "verify-full", "verify-ca", "require"');
+  return { valid: errors.length === 0, errors };
+}
+
+function validateCaBundleUploadInput(body: ConnectionCaBundleUploadRequest): ValidationResult {
+  const errors: string[] = [];
+  const length = body?.pem?.length ?? 0;
+  if (typeof body?.pem !== "string" || length < 27 || length > 32768)
+    errors.push("pem must be 27-32,768 characters");
   return { valid: errors.length === 0, errors };
 }
 
