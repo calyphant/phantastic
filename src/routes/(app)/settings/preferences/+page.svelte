@@ -3,7 +3,17 @@
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { themeStore } from "$lib/stores/theme.svelte";
-  const api = createCalyphantApi();
+  import BackLink from "$lib/components/ui/BackLink.svelte";
+  import { setupUnsavedChangesGuard } from "$lib/utils/unsaved-changes";
+  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession } from "$lib/utils/auth-session";
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
 
   type Theme = "light" | "dark" | "system";
   type Prefs = {
@@ -12,16 +22,6 @@
     query_limit: number;
     auto_save_queries: boolean;
     show_row_counts: boolean;
-    notifications: {
-      email: boolean;
-      in_app: boolean;
-      security_alerts: boolean;
-      team_activity: boolean;
-      schema_migrations: boolean;
-      backup_alerts: boolean;
-      billing_alerts: boolean;
-      platform_updates: boolean;
-    };
   };
 
   let prefs = $state<Prefs>({
@@ -30,17 +30,23 @@
     query_limit: 1000,
     auto_save_queries: true,
     show_row_counts: true,
-    notifications: {
-      email: true,
-      in_app: true,
-      security_alerts: true,
-      team_activity: true,
-      schema_migrations: true,
-      backup_alerts: true,
-      billing_alerts: true,
-      platform_updates: false,
-    },
   });
+
+  // Snapshot of the last saved (or loaded) editor prefs — the Save button
+  // stays disabled until something actually differs. query_limit is
+  // server-managed and read-only, so it never counts as dirty.
+  let savedSnapshot = $state("");
+  const snapshotOf = (p: Prefs) =>
+    JSON.stringify({
+      theme: p.theme,
+      default_schema: p.default_schema,
+      auto_save_queries: p.auto_save_queries,
+      show_row_counts: p.show_row_counts,
+    });
+  const isDirty = $derived(snapshotOf(prefs) !== savedSnapshot);
+
+  const stopUnsavedGuard = setupUnsavedChangesGuard(() => isDirty);
+  $effect(() => stopUnsavedGuard);
 
   let loading = $state(false);
   let saving = $state(false);
@@ -54,7 +60,14 @@
           toast.error("Couldn't load preferences", result.error.error ?? "Please try again.");
           return;
         }
-        prefs = { ...prefs, ...result.data };
+        prefs = {
+          theme: result.data.theme,
+          default_schema: result.data.default_schema,
+          query_limit: result.data.query_limit,
+          auto_save_queries: result.data.auto_save_queries,
+          show_row_counts: result.data.show_row_counts,
+        };
+        savedSnapshot = snapshotOf(prefs);
       })
       .catch(() => {})
       .finally(() => {
@@ -65,11 +78,15 @@
   async function savePrefs() {
     saving = true;
     try {
-      const result = await api.iam.users.patchPreferences(prefs);
+      // PATCH takes {updates:{…}} and rejects query_limit (response-only
+      // compat field) — notification prefs live on /settings/notifications.
+      const { query_limit: _ignored, ...rest } = prefs;
+      const result = await api.iam.users.patchPreferences({ updates: rest });
       if (!result.ok) {
         toast.error("Couldn't save preferences", result.error.error ?? "Try again in a moment.");
         return;
       }
+      savedSnapshot = snapshotOf(prefs);
       toast.success("Preferences saved");
 
       // Apply theme immediately
@@ -82,20 +99,6 @@
       saving = false;
     }
   }
-
-  const notifLabels: Record<string, { label: string; desc: string }> = {
-    email: { label: "Email notifications", desc: "Receive important updates by email" },
-    in_app: { label: "In-app notifications", desc: "Show the notification bell in the app" },
-    security_alerts: { label: "Security alerts", desc: "Password changes, new logins" },
-    team_activity: { label: "Team activity", desc: "Members joining, leaving, role changes" },
-    schema_migrations: {
-      label: "Schema migrations",
-      desc: "Applied, failed, or conflicted migrations",
-    },
-    backup_alerts: { label: "Backup alerts", desc: "Backup completed, failed, or storage full" },
-    billing_alerts: { label: "Billing alerts", desc: "Upcoming charges, failed payments" },
-    platform_updates: { label: "Product updates", desc: "New features and announcements" },
-  };
 
   const themes: { id: Theme; label: string; icon: string }[] = [
     {
@@ -114,14 +117,6 @@
       icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="2" y="3" width="14" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M6 16h6M9 13v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
   ];
-
-  const queryLimitOptions = [
-    { value: 100, label: "100 rows" },
-    { value: 500, label: "500 rows" },
-    { value: 1000, label: "1,000 rows" },
-    { value: 5000, label: "5,000 rows" },
-    { value: 10000, label: "10,000 rows" },
-  ];
 </script>
 
 <svelte:head>
@@ -129,6 +124,7 @@
 </svelte:head>
 
 <div class="settings-page">
+  <BackLink href="/settings" label="Settings" />
   <div class="settings-header">
     <h1 class="settings-title">Preferences</h1>
     <p class="settings-subtitle">Customize how Calyphant works for you.</p>
@@ -194,14 +190,14 @@
           <div class="pref-info">
             <p class="pref-label">Default result limit</p>
             <p class="pref-desc">
-              How many rows to return per query by default. You can override this per query.
+              How many rows to return per query by default, currently
+              <strong>{prefs.query_limit}</strong>. This value is managed server-side and can't be
+              changed here — you can still override it per query.
             </p>
           </div>
-          <select class="field-select" bind:value={prefs.query_limit}>
-            {#each queryLimitOptions as opt (opt.value)}
-              <option value={opt.value}>{opt.label}</option>
-            {/each}
-          </select>
+          <span class="field-static" aria-label="Current default result limit"
+            >{prefs.query_limit} rows</span
+          >
         </div>
 
         <div class="pref-divider"></div>
@@ -260,48 +256,29 @@
       </div>
     </section>
 
-    <!-- Notifications -->
+    <!-- Notifications live on their own page -->
     <section class="settings-section">
       <div class="section-label">Notifications</div>
       <div class="section-body">
-        <p class="notif-intro">
-          Choose what you want to hear about. You can always change this later.
-        </p>
-        <div class="notif-list">
-          {#each Object.entries(notifLabels) as [key, info] (key)}
-            <div class="toggle-row">
-              <div class="pref-info">
-                <p class="pref-label">{info.label}</p>
-                <p class="pref-desc">{info.desc}</p>
-              </div>
-              <button
-                class="toggle {prefs.notifications[key as keyof typeof prefs.notifications]
-                  ? 'toggle--on'
-                  : ''}"
-                onclick={() => {
-                  prefs.notifications = {
-                    ...prefs.notifications,
-                    [key]: !prefs.notifications[key as keyof typeof prefs.notifications],
-                  };
-                }}
-                role="switch"
-                aria-checked={prefs.notifications[key as keyof typeof prefs.notifications]}
-                aria-label={info.label}
-              >
-                <span class="toggle-thumb"></span>
-              </button>
-            </div>
-            {#if key !== "platform_updates"}
-              <div class="pref-divider"></div>
-            {/if}
-          {/each}
+        <div class="link-row">
+          <div class="pref-info">
+            <p class="pref-label">Notification settings</p>
+            <p class="pref-desc">
+              Delivery channels and per-category toggles live under Notification settings — they
+              apply to every workspace.
+            </p>
+          </div>
+          <a href="/settings/notifications" class="btn-outline-sm">Open</a>
         </div>
       </div>
     </section>
 
     <!-- Save button -->
     <div class="save-bar">
-      <button class="btn-save" onclick={savePrefs} disabled={saving}>
+      {#if !isDirty && !saving}
+        <p class="save-bar__hint">No changes yet — everything is saved.</p>
+      {/if}
+      <button class="btn-save" onclick={savePrefs} disabled={saving || !isDirty}>
         {#if saving}
           <span class="spinner"></span>
           Saving…
@@ -312,6 +289,7 @@
     </div>
   {/if}
 </div>
+
 <style>
   .settings-page {
     max-width: 680px;
@@ -536,26 +514,6 @@
     margin: 0 0;
   }
 
-  .field-select {
-    padding: 0.4375rem 0.75rem;
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    outline: none;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color var(--duration-fast);
-    min-width: 140px;
-    flex-shrink: 0;
-  }
-
-  .field-select:focus {
-    border-color: var(--brand);
-    box-shadow: 0 0 0 3px var(--focus-ring);
-  }
-
   .field-input-sm {
     padding: 0.4375rem 0.75rem;
     font-size: 0.8125rem;
@@ -573,6 +531,18 @@
   .field-input-sm:focus {
     border-color: var(--brand);
     box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .field-static {
+    padding: 0.4375rem 0.75rem;
+    font-size: 0.8125rem;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: var(--surface-muted, transparent);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   /* Toggle switch */
@@ -612,37 +582,50 @@
     transform: translateX(16px);
   }
 
-  /* Notifications */
-  .notif-intro {
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    margin: 0;
-    line-height: 1.5;
-  }
-
-  .notif-list {
+  /* Notifications link */
+  .link-row {
     display: flex;
-    flex-direction: column;
-    gap: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    overflow: hidden;
-    padding: 1rem;
   }
 
-  .notif-list .toggle-row {
-    padding: 0.125rem 0;
+  .btn-outline-sm {
+    padding: 0.375rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
-  .notif-list .pref-divider {
-    margin: 0.75rem 0;
+
+  .btn-outline-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
   }
 
   /* Save bar */
   .save-bar {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: 1rem;
     padding-top: 1.5rem;
+  }
+
+  .save-bar__hint {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0;
   }
 
   .btn-save {
@@ -693,7 +676,6 @@
     .theme-picker {
       flex-wrap: wrap;
     }
-    .field-select,
     .field-input-sm {
       min-width: 0;
       width: auto;

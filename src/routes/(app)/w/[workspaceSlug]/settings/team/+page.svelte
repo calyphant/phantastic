@@ -7,7 +7,6 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import type { TeamsWorkspaceMember, TeamsWorkspaceRole } from "$lib/api/types";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -15,14 +14,6 @@
   const workspace = $derived($page.data?.workspace);
   const currentUser = $derived($page.data?.user);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const currentPath = $derived($page.url.pathname);
-
-  const settingsLinks = $derived(
-    workspaceSettingsNav.map((item) => ({
-      href: workspaceSettingsHref(slug, item.segment),
-      label: item.label,
-    }))
-  );
 
   let members = $state<TeamsWorkspaceMember[]>([]);
   let loading = $state(true);
@@ -53,12 +44,12 @@
   const myRole = $derived(workspace?.role ?? "viewer");
 
   // Owner may leave only if at least one other owner exists.
-  const otherOwners = $derived(members.filter((m) => m.role === "owner" && m.user_id !== currentUser?.id));
+  const otherOwners = $derived(
+    members.filter((m) => m.role === "owner" && m.user_id !== currentUser?.id)
+  );
   const canLeave = $derived(myRole !== "owner" || otherOwners.length > 0);
   // Candidates to receive ownership: any active member except the current owner.
-  const transferCandidates = $derived(
-    members.filter((m) => m.user_id !== currentUser?.id)
-  );
+  const transferCandidates = $derived(members.filter((m) => m.user_id !== currentUser?.id));
 
   const isAdminOrOwner = $derived(["owner", "admin"].includes(myRole));
   const tierName = $derived(workspace?.billing_tier ?? "explorer");
@@ -371,19 +362,6 @@
     {/if}
   </div>
 
-  <nav class="settings-tabs" aria-label="Workspace settings sections">
-    {#each settingsLinks as item (item.href)}
-      <a
-        href={item.href}
-        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/')
-          ? 'settings-tab--active'
-          : ''}"
-      >
-        {item.label}
-      </a>
-    {/each}
-  </nav>
-
   <!-- Invite form -->
   {#if showInviteForm && isTeamTier}
     <div class="invite-card">
@@ -625,7 +603,12 @@
               aria-label="Close"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                <path
+                  d="M2 2l10 10M12 2L2 12"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                />
               </svg>
             </button>
           </div>
@@ -639,7 +622,9 @@
             <select class="field-select" bind:value={transferTarget}>
               <option value={null} disabled selected>Select a member…</option>
               {#each transferCandidates as m (m.user_id)}
-                <option value={m.user_id}>{m.name || m.user_id}{m.role === "owner" ? " (owner)" : ""}</option>
+                <option value={m.user_id}
+                  >{m.name || m.user_id}{m.role === "owner" ? " (owner)" : ""}</option
+                >
               {/each}
             </select>
           {/if}
@@ -666,8 +651,21 @@
       {:else}
         <button class="btn-transfer-open" onclick={() => (showTransfer = true)}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M7 1v12M3 5l4-4 4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M3 9l4 4 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 1)" />
+            <path
+              d="M7 1v12M3 5l4-4 4 4"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M3 9l4 4 4-4"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              transform="translate(0 1)"
+            />
           </svg>
           Transfer ownership
         </button>
@@ -783,43 +781,6 @@
   }
   .btn-invite:hover {
     background: var(--brand-hover);
-  }
-
-  /* Settings nav */
-  .settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-bottom: 0.25rem;
-    margin-top: -0.25rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .settings-tab {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast),
-      background var(--duration-fast);
-  }
-
-  .settings-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .settings-tab--active {
-    color: var(--brand);
-    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
-    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   }
 
   /* Invite form */

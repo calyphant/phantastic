@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
   import { createCalyphantApi } from "$lib/api";
   import { toast } from "$lib/stores/toast.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
@@ -38,8 +37,6 @@
       return result.ok ? result.accessToken : null;
     },
   });
-
-  const currentPath = $derived($page.url.pathname);
 
   let loading = $state(true);
   let slotsTotal = $state(0);
@@ -290,151 +287,126 @@
   <title>Workspace slots — Calyphant</title>
 </svelte:head>
 
-<div class="slots-page">
-  <div class="page-head">
-    <div>
-      <h1 class="page-title">Workspace slots</h1>
-      <p class="page-desc">
-        Slots control how many workspaces you can own. They're tied to your account, not a specific
-        workspace.
-      </p>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Workspace slots</h1>
+    <p class="page-desc">
+      Slots control how many workspaces you can own. They're tied to your account, not a specific
+      workspace.
+    </p>
+  </div>
+  <button class="btn-buy" onclick={buySlot} disabled={buySlotCooldown.active}>
+    {#if buySlotCooldown.active}
+      Try again in {buySlotCooldown.secondsRemaining}s
+    {:else}
+      Buy a slot
+    {/if}
+  </button>
+</div>
+
+{#if loading}
+  <div class="summary-skeleton">
+    {#each { length: 3 } as _, i (i)}
+      <div class="skeleton" style="height: 64px; border-radius: var(--radius-lg);"></div>
+    {/each}
+  </div>
+{:else}
+  <div class="summary-grid">
+    <div class="summary-card">
+      <span class="summary-label">Total slots</span>
+      <span class="summary-value">{slotsTotal}</span>
     </div>
-    <button class="btn-buy" onclick={buySlot} disabled={buySlotCooldown.active}>
-      {#if buySlotCooldown.active}
-        Try again in {buySlotCooldown.secondsRemaining}s
-      {:else}
-        Buy a slot
-      {/if}
-    </button>
+    <div class="summary-card">
+      <span class="summary-label">In use</span>
+      <span class="summary-value">{activeWorkspaces}</span>
+    </div>
+    <div class="summary-card" class:summary-card--warn={slotsRemaining === 0}>
+      <span class="summary-label">Remaining</span>
+      <span class="summary-value">{slotsRemaining}</span>
+    </div>
   </div>
 
-  <nav class="settings-tabs" aria-label="Workspace slots sections">
-    <a
-      href="/settings/workspace-slots"
-      class="settings-tab {currentPath === '/settings/workspace-slots' ||
-      (currentPath.startsWith('/settings/workspace-slots/') &&
-        !currentPath.startsWith('/settings/workspace-slots/billing'))
-        ? 'settings-tab--active'
-        : ''}">Workspace slots</a
-    >
-    <a
-      href="/settings/workspace-slots/billing"
-      class="settings-tab {currentPath.startsWith('/settings/workspace-slots/billing')
-        ? 'settings-tab--active'
-        : ''}">Billing profile</a
-    >
-  </nav>
+  {#if slotsRemaining > 0}
+    <button class="create-ws-nudge" onclick={() => goto("/workspaces/new")}>
+      <span
+        >You have {slotsRemaining} free slot{slotsRemaining === 1 ? "" : "s"} — create a workspace →</span
+      >
+    </button>
+  {/if}
+{/if}
 
+<div class="section">
+  <p class="section-label">History</p>
   {#if loading}
-    <div class="summary-skeleton">
+    <div class="ledger-table">
       {#each { length: 3 } as _, i (i)}
-        <div class="skeleton" style="height: 64px; border-radius: var(--radius-lg);"></div>
+        <div class="ledger-skeleton">
+          <div class="skeleton" style="width: 120px; height: 11px; border-radius: 4px;"></div>
+          <div class="skeleton" style="width: 160px; height: 11px; border-radius: 4px;"></div>
+        </div>
       {/each}
     </div>
-  {:else}
-    <div class="summary-grid">
-      <div class="summary-card">
-        <span class="summary-label">Total slots</span>
-        <span class="summary-value">{slotsTotal}</span>
-      </div>
-      <div class="summary-card">
-        <span class="summary-label">In use</span>
-        <span class="summary-value">{activeWorkspaces}</span>
-      </div>
-      <div class="summary-card" class:summary-card--warn={slotsRemaining === 0}>
-        <span class="summary-label">Remaining</span>
-        <span class="summary-value">{slotsRemaining}</span>
-      </div>
+  {:else if history.length === 0}
+    <div class="ledger-empty">
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <rect
+          x="4"
+          y="4"
+          width="18"
+          height="18"
+          rx="3"
+          stroke="var(--border-strong)"
+          stroke-width="1.3"
+        />
+        <path
+          d="M8 9h10M8 13h7M8 17h4"
+          stroke="var(--text-muted)"
+          stroke-width="1.3"
+          stroke-linecap="round"
+        />
+      </svg>
+      <p>No slot activity yet.</p>
     </div>
-
-    {#if slotsRemaining > 0}
-      <button class="create-ws-nudge" onclick={() => goto("/workspaces/new")}>
-        <span
-          >You have {slotsRemaining} free slot{slotsRemaining === 1 ? "" : "s"} — create a workspace →</span
-        >
-      </button>
-    {/if}
-  {/if}
-
-  <div class="section">
-    <p class="section-label">History</p>
-    {#if loading}
-      <div class="ledger-table">
-        {#each { length: 3 } as _, i (i)}
-          <div class="ledger-skeleton">
-            <div class="skeleton" style="width: 120px; height: 11px; border-radius: 4px;"></div>
-            <div class="skeleton" style="width: 160px; height: 11px; border-radius: 4px;"></div>
+  {:else}
+    <div class="ledger-table">
+      <div class="ledger-header">
+        <span>Date</span>
+        <span>Change</span>
+        <span>Reason</span>
+        <span>Amount</span>
+        <span>Status</span>
+      </div>
+      {#each history as row (row.id)}
+        {#if row.invoice}
+          {@const invoice = row.invoice}
+          <button
+            type="button"
+            class="ledger-row ledger-row--invoice"
+            onclick={() => openInvoice(invoice.id)}
+          >
+            <span class="ledger-date">{formatDate(row.created_at)}</span>
+            <span class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+              {row.delta !== 0 ? `${row.delta > 0 ? "+" : ""}${row.delta}` : ""}
+            </span>
+            <span class="ledger-reason">{reasonLabel(row.reason)}</span>
+            <span class="ledger-reason">{formatMoney(invoice.amount_minor, invoice.currency)}</span>
+            <span class="ledger-reason">{invoice.status}</span>
+          </button>
+        {:else}
+          <div class="ledger-row">
+            <span class="ledger-date">{formatDate(row.created_at)}</span>
+            <span class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}">
+              {row.delta > 0 ? "+" : ""}{row.delta}
+            </span>
+            <span class="ledger-reason">{reasonLabel(row.reason)}</span>
+            <span class="ledger-reason"></span>
+            <span class="ledger-reason"></span>
           </div>
-        {/each}
-      </div>
-    {:else if history.length === 0}
-      <div class="ledger-empty">
-        <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-          <rect
-            x="4"
-            y="4"
-            width="18"
-            height="18"
-            rx="3"
-            stroke="var(--border-strong)"
-            stroke-width="1.3"
-          />
-          <path
-            d="M8 9h10M8 13h7M8 17h4"
-            stroke="var(--text-muted)"
-            stroke-width="1.3"
-            stroke-linecap="round"
-          />
-        </svg>
-        <p>No slot activity yet.</p>
-      </div>
-    {:else}
-      <div class="ledger-table">
-        <div class="ledger-header">
-          <span>Date</span>
-          <span>Change</span>
-          <span>Reason</span>
-          <span>Amount</span>
-          <span>Status</span>
-        </div>
-        {#each history as row (row.id)}
-          {#if row.invoice}
-            {@const invoice = row.invoice}
-            <button
-              type="button"
-              class="ledger-row ledger-row--invoice"
-              onclick={() => openInvoice(invoice.id)}
-            >
-              <span class="ledger-date">{formatDate(row.created_at)}</span>
-              <span
-                class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}"
-              >
-                {row.delta !== 0 ? `${row.delta > 0 ? "+" : ""}${row.delta}` : ""}
-              </span>
-              <span class="ledger-reason">{reasonLabel(row.reason)}</span>
-              <span class="ledger-reason"
-                >{formatMoney(invoice.amount_minor, invoice.currency)}</span
-              >
-              <span class="ledger-reason">{invoice.status}</span>
-            </button>
-          {:else}
-            <div class="ledger-row">
-              <span class="ledger-date">{formatDate(row.created_at)}</span>
-              <span
-                class="ledger-delta {row.delta > 0 ? 'ledger-delta--pos' : 'ledger-delta--neg'}"
-              >
-                {row.delta > 0 ? "+" : ""}{row.delta}
-              </span>
-              <span class="ledger-reason">{reasonLabel(row.reason)}</span>
-              <span class="ledger-reason"></span>
-              <span class="ledger-reason"></span>
-            </div>
-          {/if}
-        {/each}
-      </div>
-      <p class="ledger-note">Showing your most recent 100 entries.</p>
-    {/if}
-  </div>
+        {/if}
+      {/each}
+    </div>
+    <p class="ledger-note">Showing your most recent 100 entries.</p>
+  {/if}
 </div>
 
 <CardCheckoutModal
@@ -538,15 +510,6 @@
 {/if}
 
 <style>
-  .slots-page {
-    max-width: 760px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.75rem;
-  }
-
   .page-head {
     display: flex;
     align-items: flex-start;
@@ -913,40 +876,5 @@
   .btn-outline-sm:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
-  }
-
-  .settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .settings-tab {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast),
-      background var(--duration-fast);
-  }
-
-  .settings-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .settings-tab--active {
-    color: var(--brand);
-    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
-    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   }
 </style>

@@ -3,14 +3,30 @@
   import { onMount } from "svelte";
   import { SvelteDate } from "svelte/reactivity";
   import { createCalyphantApi } from "$lib/api";
+  import BackLink from "$lib/components/ui/BackLink.svelte";
+  import { detailCode, detailText } from "$lib/api/errors";
   import { toast } from "$lib/stores/toast.svelte";
+  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+  import { refreshAccountSession, refreshWorkspaceSession } from "$lib/utils/auth-session";
 
-  const api = createCalyphantApi();
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
+
+  interface WorkspaceOption {
+    id: string;
+    name: string;
+  }
 
   interface ApiKey {
     id: string;
     name: string;
     preview: string;
+    workspace_id: string;
     last_used_at: string | null;
     expires_at: string | null;
     created_at: string;
@@ -26,6 +42,18 @@
   let newExpiry = $state<"never" | "30d" | "90d" | "1y">("never");
   let nameError = $state("");
   let showCreateForm = $state(false);
+
+  // Workspace scope for creation — POST /me/api-keys requires a
+  // workspace-backed credential, so the new key must belong to one
+  // workspace. Listing stays account-wide (no workspace filter).
+  let workspaces = $state<WorkspaceOption[]>([]);
+  let workspacesLoading = $state(false);
+  let selectedWorkspaceId = $state("");
+  let workspaceError = $state("");
+  const selectedWorkspaceName = $derived(
+    workspaces.find((w) => w.id === selectedWorkspaceId)?.name ?? ""
+  );
+  const workspaceNameById = $derived(Object.fromEntries(workspaces.map((w) => [w.id, w.name])));
 
   // Just-created key reveal
   let revealedKey = $state<{ id: string; key: string; name: string } | null>(null);
@@ -53,7 +81,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.iam.users.listApiKeys();
+      const result = await api.iam.users.getApiKeys();
       if (result.ok) {
         keys = result.data.api_keys ?? [];
       } else {
@@ -66,8 +94,26 @@
     }
   }
 
+  async function loadWorkspaces() {
+    workspacesLoading = true;
+    try {
+      const result = await api.iam.teams.listWorkspaces();
+      if (result.ok) {
+        workspaces = (result.data.workspaces ?? []).map((w) => ({ id: w.id, name: w.name }));
+        if (!selectedWorkspaceId && workspaces.length > 0) {
+          selectedWorkspaceId = workspaces[0].id;
+        }
+      }
+    } catch {
+      // Leave the picker empty; create() surfaces the guidance.
+    } finally {
+      workspacesLoading = false;
+    }
+  }
+
   async function create() {
     nameError = "";
+    workspaceError = "";
     if (!newName.trim()) {
       nameError = "Give your key a name.";
       return;
@@ -76,14 +122,47 @@
       nameError = "Name must be under 100 characters.";
       return;
     }
+    if (!selectedWorkspaceId) {
+      workspaceError = "Pick a workspace — new keys belong to one workspace.";
+      if (!workspacesLoading && workspaces.length === 0) {
+        workspaceError = "Create a workspace first — keys live inside one.";
+      }
+      return;
+    }
 
+    // Creation requires a workspace-backed session: the backend derives the
+    // key's scope from the credential, not the body. Mint a fresh token for
+    // the SELECTED workspace (POST /refresh {workspace_id}) so the scope
+    // always matches the picker — no workspace visit needed. workspace_id
+    // only echoes intent and must match that credential.
     creating = true;
     try {
-      const result = await api.iam.users.createApiKey({
-        name: newName.trim(),
-        expires_at: expiryToDate(newExpiry),
-      });
+      const session = await refreshWorkspaceSession(selectedWorkspaceId);
+      if (!session.ok) {
+        workspaceError = "Couldn't reach that workspace — log in again and retry.";
+        toast.error(
+          "Workspace session failed",
+          session.message ?? "Log in again, then try once more."
+        );
+        return;
+      }
+      const result = await api.iam.users.createApiKey(
+        {
+          name: newName.trim(),
+          expires_at: expiryToDate(newExpiry),
+          workspace_id: selectedWorkspaceId,
+        },
+        session.accessToken
+      );
       if (!result.ok) {
+        const status = result.error.status;
+        const failureText =
+          detailCode(result.error.detail) ?? detailText(result.error.detail) ?? "";
+        if (status === 400 || failureText.includes("Workspace context is required")) {
+          workspaceError = "That workspace didn't accept the scope — pick it again.";
+        } else if (status === 403) {
+          workspaceError = "You're not a member of that workspace anymore — pick another one.";
+        }
         toast.error("Couldn't create key", result.error.error ?? "Something went wrong.");
         return;
       }
@@ -103,7 +182,7 @@
   async function revoke(id: string) {
     revoking = id;
     try {
-      const result = await api.iam.users.revokeApiKey(id);
+      const result = await api.iam.users.deleteApiKey(id);
       if (result.ok) {
         keys = keys.filter((k) => k.id !== id);
         toast.success("Key revoked");
@@ -149,7 +228,10 @@
     });
   }
 
-  onMount(load);
+  onMount(() => {
+    load();
+    loadWorkspaces();
+  });
 </script>
 
 <svelte:head>
@@ -157,6 +239,7 @@
 </svelte:head>
 
 <div class="page">
+  <BackLink href="/settings" label="Settings" />
   <div class="page-header">
     <div>
       <h1 class="page-title">API Keys</h1>
@@ -299,6 +382,31 @@
             Keys that expire are safer. If your key leaks, it won't last forever.
           </p>
         </div>
+
+        <div class="field">
+          <label for="key-workspace" class="field-label">Workspace</label>
+          <select
+            id="key-workspace"
+            bind:value={selectedWorkspaceId}
+            class="field-select {workspaceError ? 'field-input--error' : ''}"
+            disabled={workspacesLoading || workspaces.length === 0}
+          >
+            {#if workspacesLoading}
+              <option value="">Loading workspaces…</option>
+            {:else if workspaces.length === 0}
+              <option value="">No workspaces yet</option>
+            {:else}
+              {#each workspaces as ws (ws.id)}
+                <option value={ws.id}>{ws.name}</option>
+              {/each}
+            {/if}
+          </select>
+          {#if workspaceError}<p class="field-error">{workspaceError}</p>{/if}
+          <p class="field-hint">
+            Keys belong to one workspace and inherit its access. We open the workspace session for
+            you when you create the key. The list above is account-wide across all workspaces.
+          </p>
+        </div>
       </div>
 
       <div class="create-card__footer">
@@ -388,7 +496,10 @@
                   ></span>
                   <div>
                     <p class="key-name">{key.name}</p>
-                    <p class="key-created">Created {relTime(key.created_at)}</p>
+                    <p class="key-created">
+                      Created {relTime(key.created_at)} · {workspaceNameById[key.workspace_id] ??
+                        `Workspace ${key.workspace_id.slice(0, 8)}…`}
+                    </p>
                   </div>
                 </td>
                 <td>
@@ -459,6 +570,7 @@
     </p>
   </div>
 </div>
+
 <style>
   .page {
     max-width: 760px;

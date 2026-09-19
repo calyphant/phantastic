@@ -2,6 +2,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
+  import { page } from "$app/stores";
   import { createCalyphantApi, type NotificationKind, type PlatformNotification } from "$lib/api";
   import { notificationHasMore } from "$lib/api/platform/notifications";
   import { toast } from "$lib/stores/toast.svelte";
@@ -31,8 +32,51 @@
   let confirmHardDelete = $state<PlatformNotification | null>(null);
   let confirmEmptyTrash = $state(false);
 
-  const pinned = $derived(tab === "archive" ? [] : notifications.filter((n) => n.is_pinned));
-  const unpinned = $derived(tab === "archive" ? notifications : notifications.filter((n) => !n.is_pinned));
+  // Workspace scope — server-side filter (items carry no workspace id, so a
+  // selection narrows the query; "all" is the cross-workspace inbox).
+  // Deep-linkable: /notifications?workspace_id=<uuid>.
+  interface WorkspaceOption {
+    id: string;
+    name: string;
+  }
+  let workspaces = $state<WorkspaceOption[]>([]);
+  let selectedWorkspaceId = $state<string | null>(null);
+  const selectedWorkspaceName = $derived(
+    workspaces.find((w) => w.id === selectedWorkspaceId)?.name ?? null
+  );
+
+  type CategoryFilter =
+    | "all"
+    | "security"
+    | "team"
+    | "connection"
+    | "migration"
+    | "backup"
+    | "billing"
+    | "platform"
+    | "admin";
+  let categoryFilter = $state<CategoryFilter>("all");
+  const categoryChips: { id: CategoryFilter; label: string }[] = [
+    { id: "all", label: "All kinds" },
+    { id: "security", label: "Security" },
+    { id: "team", label: "Team" },
+    { id: "connection", label: "Connections" },
+    { id: "migration", label: "Migrations" },
+    { id: "backup", label: "Backups" },
+    { id: "billing", label: "Billing" },
+    { id: "platform", label: "Platform" },
+    { id: "admin", label: "Admin" },
+  ];
+
+  const visibleNotifications = $derived(
+    categoryFilter === "all"
+      ? notifications
+      : notifications.filter((n) => categoryOf(n.kind) === categoryFilter)
+  );
+  const pinned = $derived(tab === "archive" ? [] : visibleNotifications.filter((n) => n.is_pinned));
+  const unpinned = $derived(
+    tab === "archive" ? visibleNotifications : visibleNotifications.filter((n) => !n.is_pinned)
+  );
 
   async function load(reset = true) {
     if (reset) {
@@ -47,6 +91,7 @@
       const result = await api.platform.notifications.list({
         unread_only: tab === "unread",
         include_deleted: tab === "archive",
+        ...(selectedWorkspaceId ? { workspace_id: selectedWorkspaceId } : {}),
         limit: PAGE_SIZE,
         offset: reset ? 0 : offset,
       });
@@ -69,6 +114,27 @@
     if (tab === next) return;
     tab = next;
     load(true);
+  }
+
+  function selectWorkspace(id: string | null) {
+    if (selectedWorkspaceId === id) return;
+    selectedWorkspaceId = id;
+    load(true);
+  }
+
+  async function loadWorkspaces() {
+    try {
+      const result = await api.iam.teams.listWorkspaces();
+      if (result.ok) {
+        workspaces = (result.data.workspaces ?? []).map((w) => ({ id: w.id, name: w.name }));
+        // Drop a deep-linked id that isn't ours (logged-out churn, bad link).
+        if (selectedWorkspaceId && !workspaces.some((w) => w.id === selectedWorkspaceId)) {
+          selectedWorkspaceId = null;
+        }
+      }
+    } catch {
+      // Selector stays hidden; the inbox still works unscoped.
+    }
   }
 
   async function loadMore() {
@@ -194,7 +260,9 @@
     if (!unread.length) return;
     const previous = notifications;
     notifications = notifications.map((n) => ({ ...n, read: true }));
-    const result = await api.platform.notifications.markAllRead();
+    const result = await api.platform.notifications.markAllRead(
+      selectedWorkspaceId ? { workspace_id: selectedWorkspaceId } : {}
+    );
     if (!result.ok) {
       notifications = previous;
       toast.error("Couldn't mark all as read", result.error.error ?? "Please try again.");
@@ -218,7 +286,9 @@
       return;
     }
     toast.success(
-      result.data.purged > 0 ? `${result.data.purged} notification(s) permanently deleted` : "Trash was already empty"
+      result.data.purged > 0
+        ? `${result.data.purged} notification(s) permanently deleted`
+        : "Trash was already empty"
     );
   }
 
@@ -234,11 +304,21 @@
     return new Date(iso).toLocaleDateString();
   }
 
-  type Category = "security" | "team" | "connection" | "migration" | "backup" | "billing" | "platform" | "admin" | "default";
+  type Category =
+    | "security"
+    | "team"
+    | "connection"
+    | "migration"
+    | "backup"
+    | "billing"
+    | "platform"
+    | "admin"
+    | "default";
 
   function categoryOf(kind: NotificationKind): Category {
     const k = String(kind);
-    if (k.startsWith("security_") || k.startsWith("password_") || k === "email_change") return "security";
+    if (k.startsWith("security_") || k.startsWith("password_") || k === "email_change")
+      return "security";
     if (k.startsWith("team_")) return "team";
     if (k.startsWith("connection_baseline_") || k.startsWith("db_connection_")) return "connection";
     if (k.startsWith("schema_migration_")) return "migration";
@@ -297,7 +377,11 @@
     default: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="var(--brand)" stroke-width="1.2"/></svg>`,
   };
 
-  onMount(() => load(true));
+  onMount(() => {
+    const deepLinked = $page.url.searchParams.get("workspace_id");
+    if (deepLinked) selectedWorkspaceId = deepLinked;
+    loadWorkspaces().finally(() => load(true));
+  });
 </script>
 
 <svelte:head>
@@ -340,8 +424,44 @@
         <button type="button" class="btn-ghost-sm" onclick={markAllRead}> Mark all read </button>
       {/if}
       {#if tab === "archive" && notifications.length > 0}
-        <button type="button" class="btn-ghost-sm" onclick={requestEmptyTrash}> Empty trash </button>
+        <button type="button" class="btn-ghost-sm" onclick={requestEmptyTrash}>
+          Empty trash
+        </button>
       {/if}
+    </div>
+  </div>
+
+  <div class="scope-row">
+    {#if workspaces.length > 0}
+      <div class="chip-row" role="group" aria-label="Filter by workspace">
+        <button
+          type="button"
+          class="chip {selectedWorkspaceId === null ? 'chip--active' : ''}"
+          onclick={() => selectWorkspace(null)}
+        >
+          All workspaces
+        </button>
+        {#each workspaces as ws (ws.id)}
+          <button
+            type="button"
+            class="chip {selectedWorkspaceId === ws.id ? 'chip--active' : ''}"
+            onclick={() => selectWorkspace(ws.id)}
+          >
+            {ws.name}
+          </button>
+        {/each}
+      </div>
+    {/if}
+    <div class="chip-row" role="group" aria-label="Filter by kind">
+      {#each categoryChips as chip (chip.id)}
+        <button
+          type="button"
+          class="chip chip--ghost {categoryFilter === chip.id ? 'chip--active' : ''}"
+          onclick={() => (categoryFilter = chip.id)}
+        >
+          {chip.label}
+        </button>
+      {/each}
     </div>
   </div>
 
@@ -416,7 +536,10 @@
           </p>
           {#each pinned as n (n.id)}
             {@const cat = categoryOf(n.kind)}
-            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {kindColor(n.kind, cat)}">
+            <div
+              class="notif-item {!n.read ? 'notif-item--unread' : ''}"
+              style="--kind-color: {kindColor(n.kind, cat)}"
+            >
               <div class="notif-item__indicator" aria-hidden="true"></div>
               <div class="notif-item__icon">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -495,7 +618,10 @@
           {/if}
           {#each unpinned as n (n.id)}
             {@const cat = categoryOf(n.kind)}
-            <div class="notif-item {!n.read ? 'notif-item--unread' : ''}" style="--kind-color: {kindColor(n.kind, cat)}">
+            <div
+              class="notif-item {!n.read ? 'notif-item--unread' : ''}"
+              style="--kind-color: {kindColor(n.kind, cat)}"
+            >
               <div class="notif-item__indicator" aria-hidden="true"></div>
               <div class="notif-item__icon">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -673,6 +799,7 @@
     </div>
   {/if}
 </div>
+
 <style>
   .page {
     max-width: 680px;
@@ -748,6 +875,46 @@
     background: var(--surface);
     color: var(--text-primary);
     box-shadow: var(--shadow-xs);
+  }
+
+  .scope-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .chip {
+    padding: 0.3125rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    transition:
+      color 0.15s,
+      border-color 0.15s,
+      background 0.15s;
+  }
+
+  .chip:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .chip--active {
+    color: var(--brand);
+    border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+    background: var(--brand-subtle);
   }
 
   .btn-ghost-sm {

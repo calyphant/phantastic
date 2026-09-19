@@ -7,7 +7,7 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import { workspaceSettingsHref } from "$lib/config/workspace-settings-nav";
   import { formatMoney } from "$lib/utils/money";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
   import type {
@@ -72,13 +72,6 @@
   const currentTier = $derived(subscription?.plan_code ?? "explorer");
   const currentTierIndex = $derived(tierOrder.indexOf(currentTier));
   const currentStatus = $derived(subscription?.status ?? "explorer");
-
-  const settingsLinks = $derived(
-    workspaceSettingsNav.map((item) => ({
-      href: workspaceSettingsHref(slug, item.segment),
-      label: item.label,
-    }))
-  );
 
   async function loadBilling() {
     loading = true;
@@ -389,19 +382,6 @@
       >
     </div>
   </div>
-
-  <nav class="settings-tabs" aria-label="Workspace settings sections">
-    {#each settingsLinks as item (item.href)}
-      <a
-        href={item.href}
-        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/')
-          ? 'settings-tab--active'
-          : ''}"
-      >
-        {item.label}
-      </a>
-    {/each}
-  </nav>
 
   <nav class="sub-tabs" aria-label="Billing sections">
     <a
@@ -949,43 +929,6 @@
     background: var(--surface);
     color: var(--text-primary);
     box-shadow: var(--shadow-xs);
-  }
-
-  /* Settings nav */
-  .settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-bottom: 0.25rem;
-    margin-top: -1rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .settings-tab {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast),
-      background var(--duration-fast);
-  }
-
-  .settings-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .settings-tab--active {
-    color: var(--brand);
-    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
-    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   }
 
   .sub-tabs {

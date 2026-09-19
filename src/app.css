@@ -502,6 +502,8 @@ strong {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
+  --color-surface-raised: var(--surface-subtle);
+  --color-input-bg: var(--surface);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
 
