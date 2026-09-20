@@ -1,6 +1,11 @@
 <!-- src/lib/components/notifications/NotificationCard.svelte -->
 <script lang="ts">
   import type { PlatformNotification } from "$lib/api/types";
+  import Archive from "@lucide/svelte/icons/archive";
+  import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
+  import Mail from "@lucide/svelte/icons/mail";
+  import Pin from "@lucide/svelte/icons/pin";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import {
     categoryLabel,
     categoryOf,
@@ -24,13 +29,15 @@
     $props();
 
   const cat = $derived(categoryOf(n.kind));
+  const Icon = $derived(kindIcon(n.kind, cat));
+  const iconColor = $derived(kindColor(n.kind, cat));
 </script>
 
 <div
   class="notif {!n.read && mode === 'inbox' ? 'notif--unread' : ''} {n.is_pinned && mode === 'inbox'
     ? 'notif--pinned'
     : ''}"
-  style="--kind: {kindColor(n.kind, cat)}"
+  style="--kind: {iconColor}"
 >
   <button
     type="button"
@@ -39,8 +46,7 @@
     aria-label="{n.read ? 'Open' : 'Mark as read and open'}: {n.title}"
   >
     <span class="notif__icon" aria-hidden="true">
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      {@html kindIcon(n.kind, cat)}
+      <Icon size={16} color={iconColor} />
     </span>
     <span class="notif__content">
       <span class="notif__top">
@@ -76,15 +82,7 @@
         title="Restore to inbox"
         aria-label="Restore notification"
       >
-        <svg width="14" height="14" viewBox="0 0 13 13" fill="none"
-          ><path
-            d="M2.5 6.5a4.5 4.5 0 1 1 1.4 3.3M2.5 6.5V3M2.5 6.5H6"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          /></svg
-        >
+        <ArchiveRestore size={14} />
       </button>
       <button
         type="button"
@@ -93,15 +91,7 @@
         title="Delete permanently"
         aria-label="Delete notification permanently"
       >
-        <svg width="14" height="14" viewBox="0 0 13 13" fill="none"
-          ><path
-            d="M2.5 4h8M5 4V2.5h3V4M3.5 4l.5 7h6l.5-7"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          /></svg
-        >
+        <Trash2 size={14} />
       </button>
     {:else}
       <button
@@ -112,15 +102,7 @@
         aria-label={n.is_pinned ? "Unpin notification" : "Pin notification"}
         aria-pressed={n.is_pinned}
       >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-          ><path
-            d="M8.2 1.3l4.5 4.5-1.4 1.4-.7-.2-2.4 2.4L9.8 12l-1 1-2.9-2.9-3.2 3.2-.9-.9 3.2-3.2L2 6.3l1-1 2.6 1.6 2.4-2.4-.2-.7 1.4-1.5z"
-            stroke="currentColor"
-            stroke-width="1"
-            stroke-linejoin="round"
-            fill={n.is_pinned ? "currentColor" : "none"}
-          /></svg
-        >
+        <Pin size={14} fill={n.is_pinned ? "currentColor" : "none"} />
       </button>
       {#if n.read}
         <button
@@ -130,23 +112,7 @@
           title="Mark as unread"
           aria-label="Mark notification as unread"
         >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-            ><rect
-              x="1.5"
-              y="3.5"
-              width="11"
-              height="7.5"
-              rx="1.2"
-              stroke="currentColor"
-              stroke-width="1.2"
-            /><path
-              d="M2.2 4.8l4.8 3.8 4.8-3.8"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            /></svg
-          >
+          <Mail size={14} />
         </button>
       {/if}
       <button
@@ -156,20 +122,7 @@
         title="Archive"
         aria-label="Archive notification"
       >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-          ><path
-            d="M1.8 3.5h10.4v7.5H1.8z"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linejoin="round"
-          /><path
-            d="M1.8 5.5h10.4M7 6.5v3M5.3 8l1.7 1.7L8.7 8"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          /></svg
-        >
+        <Archive size={14} />
       </button>
     {/if}
   </span>

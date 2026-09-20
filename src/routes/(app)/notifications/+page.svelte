@@ -6,6 +6,7 @@
   import { createCalyphantApi, type PlatformNotification } from "$lib/api";
   import { notificationHasMore } from "$lib/api/platform/notifications";
   import NotificationCard from "$lib/components/notifications/NotificationCard.svelte";
+  import PinIcon from "@lucide/svelte/icons/pin";
   import { categoryOf } from "$lib/utils/notification-display";
   import { toast } from "$lib/stores/toast.svelte";
   import { notificationsStore } from "$lib/stores/notifications.svelte";
@@ -440,15 +441,7 @@
       {#if pinned.length > 0}
         <div class="notif-group">
           <p class="group-label">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
-              ><path
-                d="M6 1v7M3 4l3-3 3 3M2 11h8"
-                stroke="currentColor"
-                stroke-width="1.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              /></svg
-            >
+            <PinIcon size={12} />
             Pinned
           </p>
           {#each pinned as n (n.id)}
