@@ -11,6 +11,7 @@
   import { detailCode } from "$lib/api/errors";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
+  import MigrationGovernanceEditor from "$lib/components/migrations/MigrationGovernanceEditor.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -27,6 +28,13 @@
   let connections = $state<ConnectionResponse[]>([]);
 
   const connectionNameById = $derived(Object.fromEntries(connections.map((c) => [c.id, c.name])));
+
+  // Connection governance picker — defaults to the first connection.
+  let selectedConnId = $state("");
+  const selectedConn = $derived(connections.find((c) => c.id === selectedConnId));
+  const selectedConnReadOnly = $derived(
+    selectedConn?.capabilities?.privileges?.is_read_only === true
+  );
 
   // Create form
   let showCreate = $state(false);
@@ -68,6 +76,7 @@
       );
       if (conns.ok) connections = conns.data.items ?? [];
       if (!newConnId && connections.length > 0) newConnId = connections[0].id;
+      if (!selectedConnId && connections.length > 0) selectedConnId = connections[0].id;
     } catch {
       loadError = "Couldn't load environments. Check your connection.";
     } finally {
@@ -206,19 +215,13 @@
   <div>
     <h1 class="settings-title">Migrations</h1>
     <p class="settings-desc">
-      Promotion environments for this workspace. Approval policies themselves are per connection —
-      open a connection below to edit its governance.
+      Connection governance and promotion environments for this workspace.
     </p>
   </div>
-  {#if canManage && !showCreate}
-    <button type="button" class="btn-create" onclick={() => (showCreate = true)}>
-      New environment
-    </button>
-  {/if}
 </div>
 
 {#if !canManage}
-  <p class="role-note">You're viewing as {role || "member"} — managing environments needs admin.</p>
+  <p class="role-note">You're viewing as {role || "member"} — managing needs admin.</p>
 {/if}
 
 {#if loading}
@@ -229,205 +232,239 @@
   </div>
 {:else if loadError}
   <div class="empty-state">
-    <p class="empty-state__title">Couldn't load environments</p>
+    <p class="empty-state__title">Couldn't load migration settings</p>
     <p class="empty-state__text">{loadError}</p>
     <button type="button" class="btn-outline-sm" onclick={load}>Try again</button>
   </div>
 {:else}
-  {#if showCreate}
-    <div class="env-form animate-fade-in">
-      <h2 class="env-form__title">New environment</h2>
-      <div class="form-grid">
-        <div class="form-field">
-          <label for="env-conn" class="field-label">Connection</label>
-          <select id="env-conn" bind:value={newConnId} class="field-input">
-            {#if connections.length === 0}
-              <option value="">No connections yet</option>
-            {:else}
-              {#each connections as c (c.id)}
-                <option value={c.id}>{c.name}</option>
-              {/each}
-            {/if}
-          </select>
+  {#if connections.length > 0}
+    <section class="gov-section" aria-label="Connection governance">
+      <div class="gov-section__head">
+        <div>
+          <h2 class="gov-section__title">Connection governance</h2>
+          <p class="gov-section__desc">
+            Approval policies and apply windows, edited in place per connection.
+          </p>
         </div>
-        <div class="form-field">
-          <label for="env-name" class="field-label">Name</label>
-          <input
-            id="env-name"
-            type="text"
-            bind:value={newName}
-            maxlength="80"
-            placeholder="Staging"
-            class="field-input"
-          />
-        </div>
-        <div class="form-field">
-          <label for="env-kind" class="field-label">Kind</label>
-          <select id="env-kind" bind:value={newKind} class="field-input">
-            {#each KINDS as k (k)}
-              <option value={k}>{k}</option>
+        <div class="form-field form-field--inline">
+          <label for="gov-conn" class="field-label">Connection</label>
+          <select id="gov-conn" bind:value={selectedConnId} class="field-input">
+            {#each connections as c (c.id)}
+              <option value={c.id}>{c.name}</option>
             {/each}
           </select>
         </div>
-        <div class="form-field">
-          <label for="env-order" class="field-label">Promotion order</label>
-          <input
-            id="env-order"
-            type="number"
-            bind:value={newOrder}
-            min="0"
-            max="10000"
-            step="1"
-            class="field-input"
+      </div>
+      {#if selectedConnId}
+        {#key selectedConnId}
+          <MigrationGovernanceEditor
+            connectionId={selectedConnId}
+            connectionName={selectedConn?.name ?? ""}
+            readOnly={!canManage || selectedConnReadOnly}
+            timelineHref={null}
+            syncEnvironmentToUrl={false}
           />
-        </div>
-      </div>
-      <div class="check-row">
-        <label class="check">
-          <input type="checkbox" bind:checked={newApproval} />
-          Requires approval
-        </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={newBackup} />
-          Requires backup
-        </label>
-      </div>
-      {#if createError}<p class="field-error">{createError}</p>{/if}
-      <div class="env-form__actions">
-        <button
-          type="button"
-          class="btn-ghost-sm"
-          onclick={() => {
-            showCreate = false;
-            createError = "";
-          }}
-        >
-          Cancel
-        </button>
-        <button type="button" class="btn-save" onclick={create} disabled={creating}>
-          {#if creating}<span class="spinner"></span>{/if}
-          {creating ? "Creating…" : "Create environment"}
-        </button>
-      </div>
-    </div>
-  {/if}
-
-  {#if environments.length === 0 && !showCreate}
-    <div class="empty-state">
-      <p class="empty-state__title">No environments yet</p>
-      <p class="empty-state__text">
-        Environments model your promotion pipeline — staging, production, and the like. Governance
-        rules attach per connection.
-      </p>
-    </div>
+        {/key}
+      {/if}
+    </section>
   {:else}
-    <div class="env-list">
-      {#each environments as env (env.id)}
-        <div class="env-card">
-          {#if editingId === env.id}
-            <div class="form-grid">
-              <div class="form-field">
-                <label for="edit-name-{env.id}" class="field-label">Name</label>
-                <input
-                  id="edit-name-{env.id}"
-                  type="text"
-                  bind:value={editName}
-                  maxlength="80"
-                  class="field-input"
-                />
-              </div>
-              <div class="form-field">
-                <label for="edit-kind-{env.id}" class="field-label">Kind</label>
-                <select id="edit-kind-{env.id}" bind:value={editKind} class="field-input">
-                  {#each KINDS as k (k)}
-                    <option value={k}>{k}</option>
-                  {/each}
-                </select>
-              </div>
-              <div class="form-field">
-                <label for="edit-order-{env.id}" class="field-label">Order</label>
-                <input
-                  id="edit-order-{env.id}"
-                  type="number"
-                  bind:value={editOrder}
-                  min="0"
-                  max="10000"
-                  step="1"
-                  class="field-input"
-                />
-              </div>
-            </div>
-            <div class="check-row">
-              <label class="check">
-                <input type="checkbox" bind:checked={editApproval} />
-                Requires approval
-              </label>
-              <label class="check">
-                <input type="checkbox" bind:checked={editBackup} />
-                Requires backup
-              </label>
-            </div>
-            {#if editError}<p class="field-error">{editError}</p>{/if}
-            <div class="env-form__actions">
-              <button
-                type="button"
-                class="btn-ghost-sm"
-                onclick={() => (editingId = null)}
-                disabled={savingEdit}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="btn-save"
-                onclick={() => saveEdit(env)}
-                disabled={savingEdit}
-              >
-                {#if savingEdit}<span class="spinner"></span>{/if}
-                {savingEdit ? "Saving…" : "Save"}
-              </button>
-            </div>
-          {:else}
-            <div class="env-card__main">
-              <div>
-                <p class="env-card__name">{env.name}</p>
-                <p class="env-card__meta">
-                  <span class="kind-badge">{env.kind}</span>
-                  · {connectionNameById[env.connection_id] ?? "Connection"} · order {env.promotion_order}
-                </p>
-                <p class="env-card__flags">
-                  {env.requires_approval ? "Approval required" : "No approval"} ·
-                  {env.requires_backup ? "Backup required" : "No backup"}
-                </p>
-              </div>
-              {#if canManage}
-                <button type="button" class="btn-outline-sm" onclick={() => startEdit(env)}>
-                  Edit
-                </button>
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {/each}
+    <div class="empty-state">
+      <p class="empty-state__title">No connections yet</p>
+      <p class="empty-state__text">
+        Governance lives on connections — add one first, then come back here.
+      </p>
     </div>
   {/if}
 
-  {#if connections.length > 0}
-    <section class="conn-links">
-      <h2 class="conn-links__title">Per-connection governance</h2>
-      <p class="conn-links__desc">
-        Approval policies, apply windows, and notification dispatch live on each connection.
-      </p>
-      <div class="conn-links__list">
-        {#each connections as c (c.id)}
-          <a href="/w/{slug}/connections/{c.id}/settings/migrations" class="conn-link">
-            {c.name}
-            <span aria-hidden="true">→</span>
-          </a>
+  <section class="env-section" aria-label="Promotion environments">
+    <div class="settings-header">
+      <div>
+        <h2 class="settings-title settings-title--sm">Promotion environments</h2>
+        <p class="settings-desc">Pipeline stages promotions can target.</p>
+      </div>
+      {#if canManage && !showCreate}
+        <button type="button" class="btn-create" onclick={() => (showCreate = true)}>
+          New environment
+        </button>
+      {/if}
+    </div>
+    {#if showCreate}
+      <div class="env-form animate-fade-in">
+        <h2 class="env-form__title">New environment</h2>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="env-conn" class="field-label">Connection</label>
+            <select id="env-conn" bind:value={newConnId} class="field-input">
+              {#if connections.length === 0}
+                <option value="">No connections yet</option>
+              {:else}
+                {#each connections as c (c.id)}
+                  <option value={c.id}>{c.name}</option>
+                {/each}
+              {/if}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="env-name" class="field-label">Name</label>
+            <input
+              id="env-name"
+              type="text"
+              bind:value={newName}
+              maxlength="80"
+              placeholder="Staging"
+              class="field-input"
+            />
+          </div>
+          <div class="form-field">
+            <label for="env-kind" class="field-label">Kind</label>
+            <select id="env-kind" bind:value={newKind} class="field-input">
+              {#each KINDS as k (k)}
+                <option value={k}>{k}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="env-order" class="field-label">Promotion order</label>
+            <input
+              id="env-order"
+              type="number"
+              bind:value={newOrder}
+              min="0"
+              max="10000"
+              step="1"
+              class="field-input"
+            />
+          </div>
+        </div>
+        <div class="check-row">
+          <label class="check">
+            <input type="checkbox" bind:checked={newApproval} />
+            Requires approval
+          </label>
+          <label class="check">
+            <input type="checkbox" bind:checked={newBackup} />
+            Requires backup
+          </label>
+        </div>
+        {#if createError}<p class="field-error">{createError}</p>{/if}
+        <div class="env-form__actions">
+          <button
+            type="button"
+            class="btn-ghost-sm"
+            onclick={() => {
+              showCreate = false;
+              createError = "";
+            }}
+          >
+            Cancel
+          </button>
+          <button type="button" class="btn-save" onclick={create} disabled={creating}>
+            {#if creating}<span class="spinner"></span>{/if}
+            {creating ? "Creating…" : "Create environment"}
+          </button>
+        </div>
+      </div>
+    {/if}
+
+    {#if connections.length === 0 && !showCreate && environments.length === 0}
+      <div class="empty-state">
+        <p class="empty-state__title">No environments yet</p>
+        <p class="empty-state__text">
+          Environments model your promotion pipeline — staging, production, and the like.
+        </p>
+      </div>
+    {:else}
+      <div class="env-list">
+        {#each environments as env (env.id)}
+          <div class="env-card">
+            {#if editingId === env.id}
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="edit-name-{env.id}" class="field-label">Name</label>
+                  <input
+                    id="edit-name-{env.id}"
+                    type="text"
+                    bind:value={editName}
+                    maxlength="80"
+                    class="field-input"
+                  />
+                </div>
+                <div class="form-field">
+                  <label for="edit-kind-{env.id}" class="field-label">Kind</label>
+                  <select id="edit-kind-{env.id}" bind:value={editKind} class="field-input">
+                    {#each KINDS as k (k)}
+                      <option value={k}>{k}</option>
+                    {/each}
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="edit-order-{env.id}" class="field-label">Order</label>
+                  <input
+                    id="edit-order-{env.id}"
+                    type="number"
+                    bind:value={editOrder}
+                    min="0"
+                    max="10000"
+                    step="1"
+                    class="field-input"
+                  />
+                </div>
+              </div>
+              <div class="check-row">
+                <label class="check">
+                  <input type="checkbox" bind:checked={editApproval} />
+                  Requires approval
+                </label>
+                <label class="check">
+                  <input type="checkbox" bind:checked={editBackup} />
+                  Requires backup
+                </label>
+              </div>
+              {#if editError}<p class="field-error">{editError}</p>{/if}
+              <div class="env-form__actions">
+                <button
+                  type="button"
+                  class="btn-ghost-sm"
+                  onclick={() => (editingId = null)}
+                  disabled={savingEdit}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn-save"
+                  onclick={() => saveEdit(env)}
+                  disabled={savingEdit}
+                >
+                  {#if savingEdit}<span class="spinner"></span>{/if}
+                  {savingEdit ? "Saving…" : "Save"}
+                </button>
+              </div>
+            {:else}
+              <div class="env-card__main">
+                <div>
+                  <p class="env-card__name">{env.name}</p>
+                  <p class="env-card__meta">
+                    <span class="kind-badge">{env.kind}</span>
+                    · {connectionNameById[env.connection_id] ?? "Connection"} · order {env.promotion_order}
+                  </p>
+                  <p class="env-card__flags">
+                    {env.requires_approval ? "Approval required" : "No approval"} ·
+                    {env.requires_backup ? "Backup required" : "No backup"}
+                  </p>
+                </div>
+                {#if canManage}
+                  <button type="button" class="btn-outline-sm" onclick={() => startEdit(env)}>
+                    Edit
+                  </button>
+                {/if}
+              </div>
+            {/if}
+          </div>
         {/each}
       </div>
-    </section>
-  {/if}
+    {/if}
+  </section>
 {/if}
 
 <style>
@@ -670,42 +707,39 @@
     background: var(--brand-subtle);
     border-radius: 999px;
   }
-  .conn-links {
-    margin-top: 2rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--border);
+  .gov-section {
+    margin-bottom: 2.5rem;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
   }
-  .conn-links__title {
-    font-size: 1rem;
-    font-weight: 600;
+  .gov-section__head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+  .gov-section__title {
+    font-size: 1.0625rem;
+    font-weight: 700;
     color: var(--text-primary);
     margin: 0 0 0.25rem;
   }
-  .conn-links__desc {
+  .gov-section__desc {
     font-size: 0.8125rem;
     color: var(--text-secondary);
-    margin: 0 0 1rem;
+    margin: 0;
   }
-  .conn-links__list {
+  .form-field--inline {
+    min-width: 220px;
+  }
+  .env-section {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    flex-direction: column;
   }
-  .conn-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    text-decoration: none;
-  }
-  .conn-link:hover {
-    border-color: var(--border-strong);
-    color: var(--brand);
+  .settings-title--sm {
+    font-size: 1.0625rem;
   }
   @media (max-width: 640px) {
     .form-grid {

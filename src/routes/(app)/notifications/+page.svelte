@@ -3,8 +3,10 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { page } from "$app/stores";
-  import { createCalyphantApi, type NotificationKind, type PlatformNotification } from "$lib/api";
+  import { createCalyphantApi, type PlatformNotification } from "$lib/api";
   import { notificationHasMore } from "$lib/api/platform/notifications";
+  import NotificationCard from "$lib/components/notifications/NotificationCard.svelte";
+  import { categoryOf } from "$lib/utils/notification-display";
   import { toast } from "$lib/stores/toast.svelte";
   import { notificationsStore } from "$lib/stores/notifications.svelte";
   import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
@@ -292,91 +294,6 @@
     );
   }
 
-  function relativeTime(iso: string): string {
-    const diff = Date.now() - new Date(iso).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "just now";
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    const days = Math.floor(hrs / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(iso).toLocaleDateString();
-  }
-
-  type Category =
-    | "security"
-    | "team"
-    | "connection"
-    | "migration"
-    | "backup"
-    | "billing"
-    | "platform"
-    | "admin"
-    | "default";
-
-  function categoryOf(kind: NotificationKind): Category {
-    const k = String(kind);
-    if (k.startsWith("security_") || k.startsWith("password_") || k === "email_change")
-      return "security";
-    if (k.startsWith("team_")) return "team";
-    if (k.startsWith("connection_baseline_") || k.startsWith("db_connection_")) return "connection";
-    if (k.startsWith("schema_migration_")) return "migration";
-    if (k.startsWith("backup_")) return "backup";
-    if (k.startsWith("billing_")) return "billing";
-    if (k.startsWith("admin_")) return "admin";
-    if (k === "platform_update") return "platform";
-    return "default";
-  }
-
-  const categoryColor: Record<Category, string> = {
-    security: "var(--error)",
-    team: "var(--pulse)",
-    connection: "var(--dv-relation)",
-    migration: "var(--dv-table)",
-    backup: "var(--brand)",
-    billing: "var(--success)",
-    platform: "var(--warning)",
-    admin: "var(--text-muted)",
-    default: "var(--brand)",
-  };
-
-  // Failure-toned overrides for specific kinds within the "connection" category —
-  // baseline failures should read as warnings, not the neutral connection blue.
-  const kindColorOverride: Partial<Record<string, string>> = {
-    connection_baseline_automatic_failed: "var(--error)",
-    connection_baseline_retry_failed: "var(--error)",
-    connection_baseline_reonboard_failed: "var(--error)",
-    connection_baseline_anchor_required: "var(--warning)",
-  };
-
-  const kindIconOverride: Partial<Record<string, string>> = {
-    connection_baseline_automatic_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/><path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    connection_baseline_retry_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/><path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    connection_baseline_reonboard_failed: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/><path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    connection_baseline_anchor_required: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5L12.5 3.7v3.1c0 3.3-2.3 5.9-5.5 6.7-3.2-.8-5.5-3.4-5.5-6.7V3.7L7 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/><path d="M7 6v2.5M7 10.5v.5" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-  };
-
-  function kindColor(kind: NotificationKind, cat: Category): string {
-    return kindColorOverride[String(kind)] ?? categoryColor[cat];
-  }
-
-  function kindIcon(kind: NotificationKind, cat: Category): string {
-    return kindIconOverride[String(kind)] ?? categoryIcon[cat];
-  }
-
-  const categoryIcon: Record<Category, string> = {
-    security: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5l4.5 1.8v3.2c0 3-1.9 4.9-4.5 5.8-2.6-.9-4.5-2.8-4.5-5.8V3.3L7 1.5z" stroke="var(--error)" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
-    team: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="4" r="2.5" stroke="var(--pulse)" stroke-width="1.2"/><path d="M1 12.5a5 5 0 0 1 10 0" stroke="var(--pulse)" stroke-width="1.2" stroke-linecap="round"/><path d="M10 7l1.5 1.5L13 6" stroke="var(--success)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    connection: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="4" cy="4" r="2" stroke="var(--dv-relation)" stroke-width="1.2"/><circle cx="10" cy="10" r="2" stroke="var(--dv-relation)" stroke-width="1.2"/><path d="M5.5 5.5l3 3" stroke="var(--dv-relation)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    migration: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="5" height="5" rx="1" stroke="var(--dv-table)" stroke-width="1.2"/><rect x="8" y="1" width="5" height="5" rx="1" stroke="var(--dv-column)" stroke-width="1.2"/><rect x="1" y="8" width="5" height="5" rx="1" stroke="var(--dv-index)" stroke-width="1.2"/><rect x="8" y="8" width="5" height="5" rx="1" stroke="var(--dv-relation)" stroke-width="1.2"/></svg>`,
-    backup: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v7M4 5.5l3 3 3-3M2 11.5h10" stroke="var(--brand)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    billing: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="3" width="12" height="8" rx="1.2" stroke="var(--success)" stroke-width="1.2"/><path d="M1 6h12" stroke="var(--success)" stroke-width="1.2"/></svg>`,
-    platform: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="var(--warning)" stroke-width="1.2"/><path d="M7 4.5v3l2 1.2" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    admin: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2.5" y="2.5" width="9" height="9" rx="1.5" stroke="var(--text-muted)" stroke-width="1.2"/><path d="M4.5 7h5M7 4.5v5" stroke="var(--text-muted)" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    default: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5" stroke="var(--brand)" stroke-width="1.2"/></svg>`,
-  };
-
   onMount(() => {
     const deepLinked = $page.url.searchParams.get("workspace_id");
     if (deepLinked) selectedWorkspaceId = deepLinked;
@@ -535,78 +452,16 @@
             Pinned
           </p>
           {#each pinned as n (n.id)}
-            {@const cat = categoryOf(n.kind)}
-            <div
-              class="notif-item {!n.read ? 'notif-item--unread' : ''}"
-              style="--kind-color: {kindColor(n.kind, cat)}"
-            >
-              <div class="notif-item__indicator" aria-hidden="true"></div>
-              <div class="notif-item__icon">
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html kindIcon(n.kind, cat)}
-              </div>
-              <div
-                class="notif-item__body"
-                role="button"
-                tabindex="0"
-                onclick={() => markRead(n)}
-                onkeydown={(e) => e.key === "Enter" && markRead(n)}
-              >
-                <p class="notif-item__title">{n.title}</p>
-                {#if n.body}
-                  <p class="notif-item__body-text">{n.body}</p>
-                {/if}
-                <span class="notif-item__time">{relativeTime(n.created_at)}</span>
-              </div>
-              <div class="notif-item__actions">
-                <button
-                  type="button"
-                  class="notif-action-btn"
-                  onclick={() => togglePin(n.id)}
-                  title="Unpin"
-                  aria-label="Unpin notification"
-                >
-                  <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
-                    ><path
-                      d="M8.2 1.3l4.5 4.5-1.4 1.4-.7-.2-2.4 2.4L9.8 12l-1 1-2.9-2.9-3.2 3.2-.9-.9 3.2-3.2L2 6.3l1-1 2.6 1.6 2.4-2.4-.2-.7 1.4-1.5z"
-                      fill="var(--brand)"
-                      stroke="var(--brand)"
-                      stroke-width="0.6"
-                      stroke-linejoin="round"
-                    /></svg
-                  >
-                </button>
-                {#if n.read}
-                  <button
-                    type="button"
-                    class="notif-action-btn"
-                    onclick={() => markUnread(n.id)}
-                    title="Mark unread"
-                    aria-label="Mark notification as unread"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
-                      ><circle cx="7" cy="7" r="3" fill="currentColor" /></svg
-                    >
-                  </button>
-                {/if}
-                <button
-                  type="button"
-                  class="notif-action-btn"
-                  onclick={() => archive(n.id)}
-                  title="Archive"
-                  aria-label="Archive notification"
-                >
-                  <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                    ><path
-                      d="M2 2l9 9M11 2L2 11"
-                      stroke="currentColor"
-                      stroke-width="1.2"
-                      stroke-linecap="round"
-                    /></svg
-                  >
-                </button>
-              </div>
-            </div>
+            <NotificationCard
+              {n}
+              mode="inbox"
+              onOpen={markRead}
+              onMarkUnread={markUnread}
+              onTogglePin={togglePin}
+              onArchive={archive}
+              onRestore={restoreFromArchive}
+              onDelete={requestHardDelete}
+            />
           {/each}
         </div>
       {/if}
@@ -617,114 +472,16 @@
             <p class="group-label">Recent</p>
           {/if}
           {#each unpinned as n (n.id)}
-            {@const cat = categoryOf(n.kind)}
-            <div
-              class="notif-item {!n.read ? 'notif-item--unread' : ''}"
-              style="--kind-color: {kindColor(n.kind, cat)}"
-            >
-              <div class="notif-item__indicator" aria-hidden="true"></div>
-              <div class="notif-item__icon">
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html kindIcon(n.kind, cat)}
-              </div>
-              <div
-                class="notif-item__body"
-                role="button"
-                tabindex="0"
-                onclick={() => markRead(n)}
-                onkeydown={(e) => e.key === "Enter" && markRead(n)}
-              >
-                <p class="notif-item__title">{n.title}</p>
-                {#if n.body}
-                  <p class="notif-item__body-text">{n.body}</p>
-                {/if}
-                <span class="notif-item__time">{relativeTime(n.created_at)}</span>
-              </div>
-              <div class="notif-item__actions">
-                {#if tab === "archive"}
-                  <button
-                    type="button"
-                    class="notif-action-btn"
-                    onclick={() => restoreFromArchive(n.id)}
-                    title="Restore"
-                    aria-label="Restore notification"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                      ><path
-                        d="M2.5 6.5a4.5 4.5 0 1 1 1.4 3.3M2.5 6.5V3M2.5 6.5H6"
-                        stroke="currentColor"
-                        stroke-width="1.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      /></svg
-                    >
-                  </button>
-                  <button
-                    type="button"
-                    class="notif-action-btn notif-action-btn--danger"
-                    onclick={() => requestHardDelete(n)}
-                    title="Delete permanently"
-                    aria-label="Delete notification permanently"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                      ><path
-                        d="M2.5 4h8M5 4V2.5h3V4M3.5 4l.5 7h6l.5-7"
-                        stroke="currentColor"
-                        stroke-width="1.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      /></svg
-                    >
-                  </button>
-                {:else}
-                  <button
-                    type="button"
-                    class="notif-action-btn"
-                    onclick={() => togglePin(n.id)}
-                    title="Pin"
-                    aria-label="Pin notification"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
-                      ><path
-                        d="M8.2 1.3l4.5 4.5-1.4 1.4-.7-.2-2.4 2.4L9.8 12l-1 1-2.9-2.9-3.2 3.2-.9-.9 3.2-3.2L2 6.3l1-1 2.6 1.6 2.4-2.4-.2-.7 1.4-1.5z"
-                        stroke="currentColor"
-                        stroke-width="1"
-                        stroke-linejoin="round"
-                      /></svg
-                    >
-                  </button>
-                  {#if n.read}
-                    <button
-                      type="button"
-                      class="notif-action-btn"
-                      onclick={() => markUnread(n.id)}
-                      title="Mark unread"
-                      aria-label="Mark notification as unread"
-                    >
-                      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"
-                        ><circle cx="7" cy="7" r="3" fill="currentColor" /></svg
-                      >
-                    </button>
-                  {/if}
-                  <button
-                    type="button"
-                    class="notif-action-btn"
-                    onclick={() => archive(n.id)}
-                    title="Archive"
-                    aria-label="Archive notification"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
-                      ><path
-                        d="M2 2l9 9M11 2L2 11"
-                        stroke="currentColor"
-                        stroke-width="1.2"
-                        stroke-linecap="round"
-                      /></svg
-                    >
-                  </button>
-                {/if}
-              </div>
-            </div>
+            <NotificationCard
+              {n}
+              mode={tab === "archive" ? "archive" : "inbox"}
+              onOpen={markRead}
+              onMarkUnread={markUnread}
+              onTogglePin={togglePin}
+              onArchive={archive}
+              onRestore={restoreFromArchive}
+              onDelete={requestHardDelete}
+            />
           {/each}
         </div>
       {/if}
@@ -1074,135 +831,6 @@
     letter-spacing: 0.07em;
     color: var(--text-muted);
     margin: 0 0 0.375rem 0.25rem;
-  }
-
-  .notif-item {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 0.875rem 0.875rem 0.875rem 1rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    transition:
-      border-color 0.15s,
-      background 0.15s;
-    overflow: hidden;
-  }
-
-  .notif-item:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-subtle);
-  }
-
-  .notif-item--unread {
-    background: color-mix(in oklab, var(--brand) 3%, var(--surface));
-    border-color: color-mix(in oklab, var(--brand) 20%, var(--border));
-  }
-
-  .notif-item__indicator {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: var(--kind-color);
-    border-radius: 0 2px 2px 0;
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-
-  .notif-item--unread .notif-item__indicator {
-    opacity: 1;
-  }
-
-  .notif-item__icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    margin-top: 1px;
-  }
-
-  .notif-item__body {
-    flex: 1;
-    min-width: 0;
-    cursor: pointer;
-  }
-
-  .notif-item__title {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0 0 3px;
-    line-height: 1.3;
-  }
-
-  .notif-item--unread .notif-item__title {
-    color: var(--text-primary);
-  }
-
-  .notif-item__body-text {
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    margin: 0 0 5px;
-    line-height: 1.45;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .notif-item__time {
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-  }
-
-  .notif-item__actions {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex-shrink: 0;
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-
-  .notif-item:hover .notif-item__actions {
-    opacity: 1;
-  }
-
-  .notif-action-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    width: 24px;
-    height: 24px;
-    border-radius: 5px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    transition:
-      background 0.12s,
-      color 0.12s;
-  }
-
-  .notif-action-btn:hover {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-  }
-
-  .notif-action-btn--danger:hover {
-    background: var(--error-subtle);
-    color: var(--error);
   }
 
   .load-more {

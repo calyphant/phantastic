@@ -183,6 +183,11 @@
           label: "Connections",
           icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="5.9" stroke="currentColor" stroke-width="1.35"/><circle cx="9" cy="9" r="2.2" stroke="currentColor" stroke-width="1.35"/><path d="M9 3v2.6M9 12.4V15M3 9h2.6M12.4 9H15" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>`,
         },
+        {
+          href: `/w/${slug}/notifications`,
+          label: "Notifications",
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2.25c-2.9 0-5.25 2.35-5.25 5.25v3.1L2.6 12.4v.85h12.8v-.85l-1.15-1.8V7.5C14.25 4.6 11.9 2.25 9 2.25z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.1 14.4a1.9 1.9 0 0 0 3.8 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+        },
       ],
     },
     {
@@ -214,7 +219,12 @@
   >
     <!-- Workspace header -->
     <div class="ws-sidebar__header">
-      <a href="/workspaces" class="ws-back-link" data-tooltip="All workspaces" aria-label="All workspaces">
+      <a
+        href="/workspaces"
+        class="ws-back-link"
+        data-tooltip="All workspaces"
+        aria-label="All workspaces"
+      >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
             d="M9 2L4 7l5 5"
@@ -373,6 +383,7 @@
 </div>
 
 <Toaster />
+
 <style>
   .ws-shell {
     display: flex;
