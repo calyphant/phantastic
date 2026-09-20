@@ -131,7 +131,21 @@
           aria-label="Mark notification as unread"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-            ><circle cx="7" cy="7" r="3" fill="currentColor" /></svg
+            ><rect
+              x="1.5"
+              y="3.5"
+              width="11"
+              height="7.5"
+              rx="1.2"
+              stroke="currentColor"
+              stroke-width="1.2"
+            /><path
+              d="M2.2 4.8l4.8 3.8 4.8-3.8"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
           >
         </button>
       {/if}
@@ -142,12 +156,18 @@
         title="Archive"
         aria-label="Archive notification"
       >
-        <svg width="14" height="14" viewBox="0 0 13 13" fill="none"
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
           ><path
-            d="M2 2l9 9M11 2L2 11"
+            d="M1.8 3.5h10.4v7.5H1.8z"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          /><path
+            d="M1.8 5.5h10.4M7 6.5v3M5.3 8l1.7 1.7L8.7 8"
             stroke="currentColor"
             stroke-width="1.2"
             stroke-linecap="round"
+            stroke-linejoin="round"
           /></svg
         >
       </button>
