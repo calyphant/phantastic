@@ -249,20 +249,8 @@
   <title>AI Credits — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="credits-page">
+<div class="credits-content">
   <div class="page-head">
-    <a href="/w/{slug}/settings/billing" class="back-link">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path
-          d="M9 2L4 7l5 5"
-          stroke="currentColor"
-          stroke-width="1.3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      Back to Billing
-    </a>
     <div class="page-head__row">
       <div>
         <h1 class="page-title">AI Credits</h1>
@@ -481,27 +469,10 @@
 />
 
 <style>
-  .credits-page {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .credits-content {
     display: flex;
     flex-direction: column;
     gap: 1.75rem;
-  }
-
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    text-decoration: none;
-    margin-bottom: 0.75rem;
-    transition: color 0.15s;
-  }
-  .back-link:hover {
-    color: var(--text-secondary);
   }
 
   .page-head__row {

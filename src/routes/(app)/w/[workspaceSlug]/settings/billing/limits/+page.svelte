@@ -176,22 +176,10 @@
   <title>Usage & Limits — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="limits-page">
+<div class="limits-content">
   <!-- Header -->
   <div class="page-head">
     <div class="page-head__left">
-      <a href="/w/{slug}/settings/billing" class="back-link">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d="M9 2L4 7l5 5"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        Billing
-      </a>
       <h1 class="page-title">Usage & Limits</h1>
       <p class="page-desc">Here's how much of your {meta.label} plan you're using right now.</p>
     </div>
@@ -412,10 +400,7 @@
 </div>
 
 <style>
-  .limits-page {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .limits-content {
     display: flex;
     flex-direction: column;
     gap: 2rem;
@@ -434,22 +419,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
-  }
-
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    text-decoration: none;
-    transition: color 0.15s;
-    margin-bottom: 0.25rem;
-  }
-
-  .back-link:hover {
-    color: var(--text-secondary);
   }
 
   .page-title {

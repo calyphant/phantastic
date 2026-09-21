@@ -7,7 +7,6 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
   import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import { workspaceSettingsHref } from "$lib/config/workspace-settings-nav";
   import { formatMoney } from "$lib/utils/money";
   import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
   import type {
@@ -29,7 +28,6 @@
   });
   const workspace = $derived($page.data?.workspace);
   const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const currentPath = $derived($page.url.pathname);
 
   let currency = $state<BillingCurrency>("NGN");
   let loading = $state(true);
@@ -363,7 +361,7 @@
   <title>Billing — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="billing-page">
+<div class="billing-content">
   <!-- Page header -->
   <div class="page-head">
     <div>
@@ -382,19 +380,6 @@
       >
     </div>
   </div>
-
-  <nav class="sub-tabs" aria-label="Billing sections">
-    <a
-      href={workspaceSettingsHref(slug, "billing")}
-      class="sub-tab {!currentPath.startsWith(billingProfileHref) ? 'sub-tab--active' : ''}"
-      >Overview</a
-    >
-    <a
-      href={billingProfileHref}
-      class="sub-tab {currentPath.startsWith(billingProfileHref) ? 'sub-tab--active' : ''}"
-      >Billing profile</a
-    >
-  </nav>
 
   {#if loading}
     <!-- Skeleton -->
@@ -866,10 +851,7 @@
 {/if}
 
 <style>
-  .billing-page {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .billing-content {
     display: flex;
     flex-direction: column;
     gap: 2rem;
@@ -929,35 +911,6 @@
     background: var(--surface);
     color: var(--text-primary);
     box-shadow: var(--shadow-xs);
-  }
-
-  .sub-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-  }
-
-  .sub-tab {
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    padding: 0.3rem 0.6rem;
-    border-radius: var(--radius-md);
-    transition:
-      color var(--duration-fast),
-      background var(--duration-fast);
-  }
-
-  .sub-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .sub-tab--active {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-    font-weight: 600;
   }
 
   /* Current plan card */

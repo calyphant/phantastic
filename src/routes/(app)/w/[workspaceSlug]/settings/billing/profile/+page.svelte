@@ -10,7 +10,7 @@
   <title>Billing profile — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="billing-page">
+<div class="billing-content">
   <div class="page-head">
     <div>
       <h1 class="page-title">Billing profile</h1>
@@ -26,10 +26,7 @@
 </div>
 
 <style>
-  .billing-page {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .billing-content {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
