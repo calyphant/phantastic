@@ -1639,3 +1639,80 @@ strong {
   background: color-mix(in oklab, var(--surface) 88%, transparent);
   border: 1px solid color-mix(in oklab, var(--border-strong) 45%, transparent);
 }
+
+/* ============================================================
+   BACKUP DOMAIN — tokens and motion
+   Direction: clinical operations-console. Dense monospace data,
+   severity as the only color language, staggered step reveals
+   for the restore wizard. Colors derive from the theme vars
+   above — aliases and motion only, never a parallel palette.
+   ============================================================ */
+
+:root {
+  /* Severity language: safe / lossy / destructive map onto the theme's
+     success / warning / error ramps so backup UI reads consistently. */
+  --bk-sev-safe: var(--success);
+  --bk-sev-safe-subtle: var(--success-subtle);
+  --bk-sev-safe-border: var(--success-border);
+  --bk-sev-lossy: var(--warning);
+  --bk-sev-lossy-subtle: var(--warning-subtle);
+  --bk-sev-lossy-border: var(--warning-border);
+  --bk-sev-destructive: var(--error);
+  --bk-sev-destructive-subtle: var(--error-subtle);
+  --bk-sev-destructive-border: var(--error-border);
+
+  /* Health surfaces: lite checks are informational, drills are authoritative. */
+  --bk-lite-badge: var(--info);
+  --bk-drill-badge: var(--success);
+
+  /* Wizard cadence. */
+  --bk-step-reveal-duration: 0.22s;
+  --bk-step-reveal-stagger: 0.05s;
+  --bk-poll-pulse-duration: 1.8s;
+}
+
+/* Staggered wizard step reveal: apply .bk-reveal to step blocks in order,
+   with --bk-step-index set inline (0, 1, 2, ...) for the stagger. */
+@keyframes bk-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bk-reveal {
+  animation: bk-step-in var(--bk-step-reveal-duration) ease both;
+  animation-delay: calc(var(--bk-step-index, 0) * var(--bk-step-reveal-stagger));
+}
+
+/* Respect users who asked for reduced motion: steps appear instantly. */
+@media (prefers-reduced-motion: reduce) {
+  .bk-reveal {
+    animation: none;
+  }
+}
+
+/* Polling pulse for in-progress status dots. */
+@keyframes bk-poll-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.bk-poll-pulse {
+  animation: bk-poll-pulse var(--bk-poll-pulse-duration) ease-in-out infinite;
+}
+
+/* Monospace data readouts shared by backup tables, health rows, and diffs. */
+.bk-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

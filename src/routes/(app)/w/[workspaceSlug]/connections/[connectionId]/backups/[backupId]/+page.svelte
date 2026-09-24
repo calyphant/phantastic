@@ -7,41 +7,55 @@
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { BackupRecord, BackupRestorePhase1Result, BackupRestorePhase2Result, Connection } from "$lib/api";
+  import { createBackupsStore } from "$lib/stores/backups.svelte";
+  import { toBackupViewModel } from "$lib/viewmodels/backups";
+  import type {
+    BackupsBackupRecord,
+    BackupsRestorePhaseOneResult,
+    BackupsRestorePhaseTwoResult,
+    BackupsRestoreStrategy,
+    ConnectionResponse,
+  } from "$lib/api";
+  import DownloadButton from "$lib/components/backups/DownloadButton.svelte";
+  import HealthStrip from "$lib/components/backups/HealthStrip.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn = $derived($page.data?.connection as Connection | undefined);
+  const backupsApi = api.engine.backups;
+  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
   const connId = $derived($page.data?.connectionId as string);
   const slug = $derived($page.data?.workspaceSlug as string);
   const backupId = $derived(($page.params as Record<string, string>).backupId);
 
   // ── State ──
-  let backup = $state<BackupRecord | null>(null);
-  let loading = $state(true);
+  let store = $state<ReturnType<typeof createBackupsStore> | null>(null);
+  let backup = $state<BackupsBackupRecord | null>(null);
+  const vm = $derived(backup ? toBackupViewModel(backup) : null);
+  const loading = $derived(store === null || store.snapshot.loading);
   let fetchError = $state("");
 
-  // ── Restore flow ──
+  // ── Restore flow (legacy two-phase: scan, then apply) ──
   type RestorePhase = "idle" | "phase1_loading" | "phase1_done" | "phase2_loading" | "phase2_done";
   let restorePhase = $state<RestorePhase>("idle");
-  let phase1Result = $state<BackupRestorePhase1Result | null>(null);
-  let phase2Result = $state<BackupRestorePhase2Result | null>(null);
+  let phase1Result = $state<BackupsRestorePhaseOneResult | null>(null);
+  let phase2Result = $state<BackupsRestorePhaseTwoResult | null>(null);
   let restoreSessionId = $state<string | null>(null);
-  let selectedStrategy = $state<"skip" | "overwrite" | "review" | null>(null);
-  let restoreJobId = $state<string | null>(null);
+  let selectedStrategy = $state<BackupsRestoreStrategy | null>(null);
+  // Per-row overrides for the review strategy: table -> pk -> decision.
+  let perRowOverrides = $state<Record<string, Record<string, BackupsRestoreStrategy>>>({});
   let restoreJobStatus = $state<string>("PENDING");
-  let restorePollTimer: ReturnType<typeof setInterval> | null = null;
   let restoreError = $state("");
-  const strategyOptions: Array<[value: "skip" | "overwrite" | "review", label: string, description: string]> = [
+  // Handoff flag: calyph backup whose live schema drifted — legacy restore
+  // refuses; the RestoreSession wizard is the only path forward.
+  let needsReconciliation = $state(false);
+  const strategyOptions: Array<
+    [value: BackupsRestoreStrategy, label: string, description: string]
+  > = [
     ["skip", "Skip conflicts", "Keep existing rows. Only import new ones that don't clash."],
     ["overwrite", "Overwrite", "Replace conflicting rows with the backup version."],
     ["review", "Review per row", "You pick what to keep for each conflict."],
   ];
-
-  // ── Download state ──
-  let downloading = $state(false);
-  let downloadPart = $state(1);
 
   // ── Confirm dialogs ──
   let showRestoreConfirm = $state(false);
@@ -49,9 +63,10 @@
 
   // ── Tier check ──
   const isBuilderPlus = $derived(
-    ["builder", "team", "mega_team", "enterprise"].includes($page.data?.workspace?.billing_tier ?? "")
+    ["builder", "team", "mega_team", "enterprise"].includes(
+      $page.data?.workspace?.billing_tier ?? ""
+    )
   );
-
 
   function applyScopedError(status: number | undefined, fallback: string): string {
     const scoped = workspaceScopedStatusMessage(status);
@@ -60,139 +75,170 @@
     return msg;
   }
 
-  // ── Load backup ──
+  // ── Load backup via the shared store ──
   async function loadBackup() {
-    loading = true;
     fetchError = "";
-    try {
-      const res = await api.engine.backups.list(connId);
-      if (res.ok) {
-        const found = (res.data.backups ?? []).find(b => b.id === backupId);
-        if (found) {
-          backup = found;
-        } else {
-          fetchError = "Backup not found.";
-        }
-      } else {
-        fetchError = applyScopedError(res.meta.status, res.error.error ?? "Couldn't load backup.");
+    const current = store;
+    if (!current) return;
+    await current.load();
+    const snap = current.snapshot;
+    if (snap.error) {
+      if (snap.error.kind === "network") fetchError = "Network error.";
+      else {
+        const scoped = workspaceScopedStatusMessage(snap.error.failure.error.status);
+        fetchError = scoped?.message ?? snap.error.failure.error.error ?? "Couldn't load backup.";
+        if (scoped) toast.error(scoped.title, scoped.message);
       }
-    } catch {
-      fetchError = "Network error.";
-    } finally {
-      loading = false;
+      backup = null;
+      return;
     }
+    const found = (snap.backups ?? []).find((b) => b.id === backupId);
+    backup = found ?? null;
+    if (!found) fetchError = "Backup not found.";
   }
 
-  // ── Phase 1: scan for conflicts ──
+  // ── Phase 1: scan for conflicts (202 + poll, never synchronous) ──
   async function startRestore() {
     if (!backup || backup.status !== "completed") return;
     restorePhase = "phase1_loading";
     restoreError = "";
+    needsReconciliation = false;
     showRestoreConfirm = false;
 
     try {
-      const res = await api.engine.backups.restore(connId, backupId, {
+      const res = await backupsApi.restoreBackup(connId, backupId, {
         strategy: null,
       });
 
-      if (res.ok) {
-        const data = res.data as unknown as { result?: BackupRestorePhase1Result; status?: string };
-        // Phase 1 returns immediately with conflict info
-        if (data.result && (data.result as BackupRestorePhase1Result).phase === 1) {
-          phase1Result = data.result as BackupRestorePhase1Result;
-          restoreSessionId = phase1Result.restore_session_id;
-          restorePhase = "phase1_done";
+      if (!res.ok) {
+        const kind = backupsApi.classifyFailure(res);
+        if (kind === "schema_reconciliation_required") {
+          // Calyph backup + drifted live schema: hand off to the wizard.
+          needsReconciliation = true;
+          restorePhase = "idle";
         } else {
-          // No conflicts — treat as direct success
-          restorePhase = "phase2_done";
+          restoreError = applyScopedError(
+            res.meta.status,
+            res.error.error ?? "Restore scan failed."
+          );
+          restorePhase = "idle";
         }
-      } else {
-        restoreError = applyScopedError(res.meta.status, res.error.error ?? "Restore scan failed.");
-        restorePhase = "idle";
+        return;
       }
+      restoreJobStatus = res.data.status;
+      store?.trackJob(res.data.job_id, (outcome) => {
+        if (
+          outcome.kind === "completed" &&
+          outcome.job.result !== null &&
+          "phase" in outcome.job.result &&
+          outcome.job.result.phase === 1
+        ) {
+          phase1Result = outcome.job.result;
+          restoreSessionId = phase1Result.restore_session_id;
+          perRowOverrides = defaultOverrides(phase1Result);
+          restorePhase = "phase1_done";
+        } else if (outcome.kind === "completed") {
+          restoreError = "Unexpected restore result — please try again.";
+          restorePhase = "idle";
+        } else if (outcome.kind === "failed") {
+          restoreError = outcome.job.error ?? "Restore scan failed.";
+          restorePhase = "idle";
+        } else {
+          restoreError =
+            outcome.kind === "expired"
+              ? "The scan result expired before it completed. Start the scan again."
+              : "Network error during restore.";
+          restorePhase = "idle";
+        }
+      });
     } catch {
       restoreError = "Network error during restore.";
       restorePhase = "idle";
     }
   }
 
-  // ── Phase 2: execute restore ──
+  // Default every conflicting pk to "skip" — the user flips individual rows
+  // to "overwrite". Unexported detail of the review strategy, not a guess at
+  // server behavior: the wire shape is exactly {table: {pk: decision}}.
+  function defaultOverrides(result: BackupsRestorePhaseOneResult) {
+    const overrides: Record<string, Record<string, BackupsRestoreStrategy>> = {};
+    for (const [table, report] of Object.entries(result.conflict_report)) {
+      if (report.conflicting_count === 0) continue;
+      overrides[table] = {};
+      for (const pk of report.conflicting_pks) overrides[table][pk] = "skip";
+    }
+    return overrides;
+  }
+
+  function reviewReady(): boolean {
+    if (selectedStrategy !== "review" || !phase1Result) return false;
+    return Object.values(perRowOverrides).every((table) =>
+      Object.values(table).every((d) => d === "skip" || d === "overwrite")
+    );
+  }
+
+  // ── Phase 2: execute restore (202 + poll) ──
   async function executeRestore() {
     if (!restoreSessionId || !selectedStrategy) return;
+    if (selectedStrategy === "review" && !reviewReady()) return;
     restorePhase = "phase2_loading";
     showPhase2Confirm = false;
 
     try {
-      const res = await api.engine.backups.restore(connId, backupId, {
+      const res = await backupsApi.restoreBackup(connId, backupId, {
         strategy: selectedStrategy,
         restore_session_id: restoreSessionId,
+        per_row_overrides: selectedStrategy === "review" ? perRowOverrides : null,
       });
 
-      if (res.ok) {
-        const data = res.data as unknown as { job_id?: string };
-        if (data.job_id) {
-          restoreJobId = data.job_id;
-          restoreJobStatus = "PENDING";
-          startRestorePoll();
-        } else {
-          restorePhase = "phase2_done";
-          toast.success("Restore complete", "Your data has been restored.");
-        }
-      } else {
+      if (!res.ok) {
         restoreError = applyScopedError(res.meta.status, res.error.error ?? "Restore failed.");
         restorePhase = "phase1_done";
+        return;
       }
+      restoreJobStatus = res.data.status;
+      store?.trackJob(res.data.job_id, (outcome) => {
+        if (
+          outcome.kind === "completed" &&
+          outcome.job.result !== null &&
+          "phase" in outcome.job.result &&
+          outcome.job.result.phase === 2
+        ) {
+          phase2Result = outcome.job.result;
+          restorePhase = "phase2_done";
+          toast.success("Restore complete", "Your database has been restored.");
+          void loadBackup();
+        } else if (outcome.kind === "completed") {
+          restoreError = "Unexpected restore result — please try again.";
+          restorePhase = "phase1_done";
+        } else if (outcome.kind === "failed") {
+          restoreError = outcome.job.error ?? "Restore job failed.";
+          restorePhase = "phase1_done";
+        } else {
+          restoreError =
+            outcome.kind === "expired"
+              ? "The restore result expired before it completed. Start the scan again."
+              : "Network error during restore.";
+          restorePhase = "phase1_done";
+        }
+      });
     } catch {
       restoreError = "Network error during restore.";
       restorePhase = "phase1_done";
     }
   }
 
-  function startRestorePoll() {
-    if (restorePollTimer) return;
-    restorePollTimer = setInterval(async () => {
-      if (!restoreJobId) return;
-      try {
-        const res = await api.engine.backups.restoreStatus(restoreJobId);
-        if (res.ok) {
-          restoreJobStatus = res.data.status;
-          if (res.data.status === "COMPLETED") {
-            stopRestorePoll();
-            restorePhase = "phase2_done";
-            phase2Result = res.data.result as BackupRestorePhase2Result;
-            toast.success("Restore complete", "Your database has been restored.");
-          } else if (res.data.status === "FAILED" || res.data.status === "TIMEOUT") {
-            stopRestorePoll();
-            restoreError = res.data.error ?? "Restore job failed.";
-            restorePhase = "phase1_done";
-          }
-        } else {
-          restoreError = applyScopedError(res.meta.status, "Restore status unavailable in this workspace.");
-          stopRestorePoll();
-          restorePhase = "phase1_done";
-        }
-      } catch {
-        // silent poll error
-      }
-    }, 2000);
-  }
-
-  function stopRestorePoll() {
-    if (restorePollTimer) {
-      clearInterval(restorePollTimer);
-      restorePollTimer = null;
-    }
-  }
-
   function resetRestore() {
+    store?.stopJobTracking();
     restorePhase = "idle";
     phase1Result = null;
     phase2Result = null;
     restoreSessionId = null;
     selectedStrategy = null;
-    restoreJobId = null;
+    perRowOverrides = {};
     restoreJobStatus = "PENDING";
     restoreError = "";
+    needsReconciliation = false;
     showPhase2Confirm = false;
   }
 
@@ -200,31 +246,8 @@
     await goto(`/w/${slug}/connections/${connId}/backups`);
   }
 
-  // ── Download ──
-  async function downloadBackup(part = 1) {
-    downloading = true;
-    try {
-      const res = await api.engine.backups.download(connId, backupId, part);
-      if (res.ok) {
-        const totalParts = res.data.total_parts;
-        const a = document.createElement("a");
-        a.href = res.data.url;
-        a.download = "";
-        a.target = "_blank";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        toast.success("Download started", `Part ${part} of ${totalParts}`);
-      } else {
-        const scoped = workspaceScopedStatusMessage(res.meta.status);
-        if (scoped) toast.error(scoped.title, scoped.message);
-        else toast.error("Download failed", res.error.error ?? "");
-      }
-    } catch {
-      toast.error("Download failed", "Network error.");
-    } finally {
-      downloading = false;
-    }
+  function goToWizard() {
+    return goto(`/w/${slug}/connections/${connId}/backups/${backupId}/restore`);
   }
 
   // ── Helpers ──
@@ -239,8 +262,12 @@
   function fmtDate(iso: string | null): string {
     if (!iso) return "—";
     return new Date(iso).toLocaleDateString("en-US", {
-      weekday: "short", month: "short", day: "numeric",
-      year: "numeric", hour: "2-digit", minute: "2-digit",
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
   }
 
@@ -257,31 +284,37 @@
   }
 
   const statusMeta: Record<string, { label: string; color: string }> = {
-    pending:   { label: "Pending",   color: "var(--text-muted)" },
-    running:   { label: "Running",   color: "var(--brand)" },
+    pending: { label: "Pending", color: "var(--text-muted)" },
+    running: { label: "Running", color: "var(--brand)" },
     completed: { label: "Completed", color: "var(--success)" },
-    failed:    { label: "Failed",    color: "var(--error)" },
-    restored:  { label: "Restored",  color: "var(--info)" },
+    failed: { label: "Failed", color: "var(--error)" },
+    restored: { label: "Restored", color: "var(--info)" },
   };
 
   const conflictCount = $derived(
     phase1Result
-      ? Object.values(phase1Result.conflict_report).reduce(
-          (sum, c) => sum + c.conflicting_count, 0
-        )
+      ? Object.values(phase1Result.conflict_report).reduce((sum, c) => sum + c.conflicting_count, 0)
       : 0
   );
 
   const totalNewRows = $derived(
     phase1Result
-      ? Object.values(phase1Result.conflict_report).reduce(
-          (sum, c) => sum + c.new_rows, 0
-        )
+      ? Object.values(phase1Result.conflict_report).reduce((sum, c) => sum + c.new_rows, 0)
       : 0
   );
 
-  onMount(loadBackup);
-  onDestroy(stopRestorePoll);
+  onMount(() => {
+    store = createBackupsStore({
+      api: backupsApi,
+      getAccessToken: () => readAccessToken(),
+      connectionId: connId,
+    });
+    void loadBackup();
+  });
+  onDestroy(() => {
+    store?.dispose();
+    store = null;
+  });
 </script>
 
 <svelte:head>
@@ -295,29 +328,54 @@
       <div class="dialog__head">
         <div class="dialog__icon dialog__icon--warn">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M8 2L14 13H2L8 2z" stroke="var(--warning)" stroke-width="1.4" stroke-linejoin="round"/>
-            <path d="M8 6v3M8 11v.5" stroke="var(--warning)" stroke-width="1.4" stroke-linecap="round"/>
+            <path
+              d="M8 2L14 13H2L8 2z"
+              stroke="var(--warning)"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M8 6v3M8 11v.5"
+              stroke="var(--warning)"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
           </svg>
         </div>
         <h3 class="dialog__title">Restore this backup?</h3>
       </div>
       <div class="dialog__body">
         <p class="dialog__desc">
-          We'll scan your database first and show you exactly what would change before anything happens. Nothing gets applied until you say go.
+          We'll scan your database first and show you exactly what would change before anything
+          happens. Nothing gets applied until you say go.
         </p>
         <div class="info-box info-box--warn">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-            <circle cx="6.5" cy="6.5" r="5.5" stroke="var(--warning)" stroke-width="1.1"/>
-            <path d="M6.5 4v3M6.5 8.5v.4" stroke="var(--warning)" stroke-width="1.2" stroke-linecap="round"/>
+            <circle cx="6.5" cy="6.5" r="5.5" stroke="var(--warning)" stroke-width="1.1" />
+            <path
+              d="M6.5 4v3M6.5 8.5v.4"
+              stroke="var(--warning)"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            />
           </svg>
-          <p>Restore applies to <strong>{conn?.database}</strong> on <strong>{conn?.host}</strong>. Make sure you're on the right connection.</p>
+          <p>
+            Restore applies to <strong>{conn?.database}</strong> on <strong>{conn?.host}</strong>.
+            Make sure you're on the right connection.
+          </p>
         </div>
       </div>
       <div class="dialog__footer">
         <button class="btn-ghost" onclick={() => (showRestoreConfirm = false)}>Cancel</button>
         <button class="btn-warn" onclick={startRestore}>
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-            <path d="M6.5 11.5V5M3.5 8 6.5 5 9.5 8M1.5 1.5h10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M6.5 11.5V5M3.5 8 6.5 5 9.5 8M1.5 1.5h10"
+              stroke="currentColor"
+              stroke-width="1.3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
           Scan & preview
         </button>
@@ -333,31 +391,44 @@
       <div class="dialog__head">
         <div class="dialog__icon dialog__icon--error">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <circle cx="8" cy="8" r="6.5" stroke="var(--error)" stroke-width="1.3"/>
-            <path d="M8 5v3.5M8 10.5v.5" stroke="var(--error)" stroke-width="1.4" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="6.5" stroke="var(--error)" stroke-width="1.3" />
+            <path
+              d="M8 5v3.5M8 10.5v.5"
+              stroke="var(--error)"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
           </svg>
         </div>
         <h3 class="dialog__title">Apply restore?</h3>
       </div>
       <div class="dialog__body">
         <p class="dialog__desc">
-          Strategy: <strong class="strategy-chip">{selectedStrategy}</strong>. This runs in the background — rows will be written to your database.
+          Strategy: <strong class="strategy-chip">{selectedStrategy}</strong>. This runs in the
+          background — rows will be written to your database.
         </p>
         {#if conflictCount > 0}
           <div class="info-box info-box--error">
             <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <circle cx="6.5" cy="6.5" r="5.5" stroke="var(--error)" stroke-width="1.1"/>
-              <path d="M6.5 4v3M6.5 8.5v.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/>
+              <circle cx="6.5" cy="6.5" r="5.5" stroke="var(--error)" stroke-width="1.1" />
+              <path
+                d="M6.5 4v3M6.5 8.5v.4"
+                stroke="var(--error)"
+                stroke-width="1.2"
+                stroke-linecap="round"
+              />
             </svg>
-            <p>{conflictCount} conflicting rows will be handled using "<strong>{selectedStrategy}</strong>".</p>
+            <p>
+              {conflictCount} conflicting rows will be handled using "<strong
+                >{selectedStrategy}</strong
+              >".
+            </p>
           </div>
         {/if}
       </div>
       <div class="dialog__footer">
         <button class="btn-ghost" onclick={() => (showPhase2Confirm = false)}>Back</button>
-        <button class="btn-danger" onclick={executeRestore}>
-          Apply restore
-        </button>
+        <button class="btn-danger" onclick={executeRestore}> Apply restore </button>
       </div>
     </div>
   </div>
@@ -368,7 +439,13 @@
   <div class="breadcrumb">
     <a href="/w/{slug}/connections/{connId}/backups" class="breadcrumb__link">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path
+          d="M9 2L4 7l5 5"
+          stroke="currentColor"
+          stroke-width="1.3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
       Backups
     </a>
@@ -379,39 +456,56 @@
   {#if loading}
     <div class="loading-state">
       <svg width="32" height="32" viewBox="0 0 32 32" fill="none" class="spin">
-        <circle cx="16" cy="16" r="13" stroke="var(--border)" stroke-width="2.5"/>
-        <path d="M16 3a13 13 0 0 1 13 13" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="13" stroke="var(--border)" stroke-width="2.5" />
+        <path
+          d="M16 3a13 13 0 0 1 13 13"
+          stroke="var(--brand)"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
       </svg>
       <p>Loading backup…</p>
     </div>
-
   {:else if fetchError}
     <div class="error-state">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-        <circle cx="10" cy="10" r="8.5" stroke="var(--error)" stroke-width="1.3"/>
-        <path d="M10 6v4.5M10 13v.5" stroke="var(--error)" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="10" cy="10" r="8.5" stroke="var(--error)" stroke-width="1.3" />
+        <path
+          d="M10 6v4.5M10 13v.5"
+          stroke="var(--error)"
+          stroke-width="1.5"
+          stroke-linecap="round"
+        />
       </svg>
       <p>{fetchError}</p>
       <button class="btn-ghost" onclick={loadBackup}>Retry</button>
     </div>
-
   {:else if backup}
-    {@const sm = statusMeta[backup.status] ?? { label: backup.status, color: "var(--text-muted)" }}
+    {@const sm = statusMeta[vm?.status.kind ?? backup.status] ?? {
+      label: vm?.status.label ?? backup.status,
+      color: "var(--text-muted)",
+    }}
 
     <!-- ── Header ── -->
     <div class="bd-header">
       <div class="bd-header__left">
         <div class="bd-icon">
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-            <path d="M11 3v11M6 9l5 5 5-5M3 18h16" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M11 3v11M6 9l5 5 5-5M3 18h16"
+              stroke="var(--brand)"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </div>
         <div>
           <h1 class="bd-header__title">{backup.label}</h1>
           <div class="bd-header__meta">
             <span class="status-pill" style="--sc:{sm.color}">
-              <span class="status-dot" class:pulse={backup.status === 'running'}></span>
-              {sm.label}
+              <span class="status-dot" class:pulse={backup.status === "running"}></span>
+              {vm?.status.label ?? sm.label}
             </span>
             <span class="meta-sep">·</span>
             <span class="meta-text">{fmtRelative(backup.created_at)}</span>
@@ -423,12 +517,14 @@
 
       <!-- Actions -->
       <div class="bd-header__actions">
-        <a
-          href="/w/{slug}/connections/{connId}/backups/{backupId}/diff"
-          class="btn-outline"
-        >
+        <a href="/w/{slug}/connections/{connId}/backups/{backupId}/diff" class="btn-outline">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-            <path d="M1.5 4h10M1.5 8.5h10M4 1.5v10M9 1.5v10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            <path
+              d="M1.5 4h10M1.5 8.5h10M4 1.5v10M9 1.5v10"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            />
           </svg>
           Compare schemas
         </a>
@@ -437,42 +533,48 @@
           {#if backup.part_count > 1}
             <div class="part-download-wrap">
               {#each { length: backup.part_count } as _, i (i)}
-                <button
-                  class="btn-outline"
-                  onclick={() => downloadBackup(i + 1)}
-                  disabled={downloading}
-                >
-                  {#if downloading && downloadPart === i + 1}
-                    <span class="spin-xs"></span>
-                  {:else}
-                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                      <path d="M6.5 1.5v7M3.5 6 6.5 9l3-3M1 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                  {/if}
-                  Part {i + 1}
-                </button>
+                <DownloadButton
+                  api={backupsApi}
+                  connectionId={connId}
+                  {backupId}
+                  part={i + 1}
+                  label={backup.label}
+                />
               {/each}
             </div>
           {:else}
-            <button class="btn-outline" onclick={() => downloadBackup(1)} disabled={downloading}>
-              {#if downloading}
-                <span class="spin-xs"></span>
-                Preparing…
-              {:else}
-                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                  <path d="M6.5 1.5v7M3.5 6 6.5 9l3-3M1 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Download
-              {/if}
-            </button>
+            <DownloadButton
+              api={backupsApi}
+              connectionId={connId}
+              {backupId}
+              part={1}
+              label={backup.label}
+            />
           {/if}
 
           {#if restorePhase === "idle"}
-            <button class="btn-primary" onclick={() => (showRestoreConfirm = true)} disabled={!isBuilderPlus}>
+            <button
+              class="btn-primary"
+              onclick={() => (showRestoreConfirm = true)}
+              disabled={!isBuilderPlus}
+            >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                <path d="M6.5 11.5V4M3.5 7 6.5 4 9.5 7M1 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path
+                  d="M6.5 11.5V4M3.5 7 6.5 4 9.5 7M1 11.5h11"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
               {isBuilderPlus ? "Restore" : "Builder+ required"}
+            </button>
+            <button
+              class="btn-outline"
+              onclick={goToWizard}
+              title="Reconcile schema drift, snapshot, and rewind in the restore wizard"
+            >
+              Reconcile &amp; rewind
             </button>
           {/if}
         {/if}
@@ -491,11 +593,15 @@
       </div>
       <div class="info-card">
         <span class="info-card__label">Parts</span>
-        <span class="info-card__value">{backup.part_count} file{backup.part_count !== 1 ? "s" : ""}</span>
+        <span class="info-card__value"
+          >{backup.part_count} file{backup.part_count !== 1 ? "s" : ""}</span
+        >
       </div>
       <div class="info-card">
         <span class="info-card__label">Format</span>
-        <span class="info-card__value mono">{backup.format === "calyph" ? "Calyphant" : "Plain SQL"}</span>
+        <span class="info-card__value mono"
+          >{backup.format === "calyph" ? "Calyphant" : "Plain SQL"}</span
+        >
       </div>
       {#if backup.schema_version}
         <div class="info-card">
@@ -514,8 +620,13 @@
     {#if backup.error}
       <div class="error-banner">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.1"/>
-          <path d="M7 4.5v2.5M7 9v.3" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/>
+          <circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.1" />
+          <path
+            d="M7 4.5v2.5M7 9v.3"
+            stroke="var(--error)"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
         </svg>
         <div>
           <p class="error-banner__title">This backup failed</p>
@@ -524,13 +635,44 @@
       </div>
     {/if}
 
+    {#if backup.status === "completed" || backup.status === "failed"}
+      <HealthStrip api={backupsApi} connectionId={connId} {backupId} />
+    {/if}
+
     <!-- ── Restore flow ── -->
+    {#if needsReconciliation}
+      <div class="reconcile-banner" role="alert">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="5.5" stroke="var(--warning)" stroke-width="1.1" />
+          <path
+            d="M7 4.5v2.5M7 9v.3"
+            stroke="var(--warning)"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <div>
+          <p class="reconcile-banner__title">Live schema has drifted from this backup</p>
+          <p class="reconcile-banner__msg">
+            The direct restore path refuses Calyphant backups when the live schema differs. Continue
+            in the restore wizard, which reconciles the difference first.
+          </p>
+          <button class="btn-outline btn-sm" onclick={goToWizard}>Open restore wizard</button>
+        </div>
+      </div>
+    {/if}
     {#if backup.status === "completed" && restorePhase !== "idle"}
       <div class="restore-panel">
         <div class="restore-panel__head">
           <div class="restore-panel__icon">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M8 13V6M5 9l3-3 3 3M2 13h12" stroke="var(--brand)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path
+                d="M8 13V6M5 9l3-3 3 3M2 13h12"
+                stroke="var(--brand)"
+                stroke-width="1.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </div>
           <div>
@@ -538,9 +680,19 @@
             <p class="restore-panel__sub">Two steps: scan first, then apply.</p>
           </div>
           {#if restorePhase !== "phase2_loading" && restorePhase !== "phase2_done"}
-            <button class="restore-panel__cancel" onclick={resetRestore} aria-label="Cancel restore wizard" title="Cancel restore wizard">
+            <button
+              class="restore-panel__cancel"
+              onclick={resetRestore}
+              aria-label="Cancel restore wizard"
+              title="Cancel restore wizard"
+            >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                <path
+                  d="M2 2l10 10M12 2L2 12"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                />
               </svg>
             </button>
           {/if}
@@ -550,8 +702,13 @@
         {#if restorePhase === "phase1_loading"}
           <div class="restore-step restore-step--loading">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="spin">
-              <circle cx="12" cy="12" r="10" stroke="var(--border)" stroke-width="2"/>
-              <path d="M12 2a10 10 0 0 1 10 10" stroke="var(--brand)" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="10" stroke="var(--border)" stroke-width="2" />
+              <path
+                d="M12 2a10 10 0 0 1 10 10"
+                stroke="var(--brand)"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
             </svg>
             <p>Scanning your database for conflicts…</p>
             <p class="restore-step__sub">This only reads — nothing is written yet.</p>
@@ -566,13 +723,27 @@
                 <div class="conflict-summary__header">
                   <div class="conflict-summary__icon">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                      <path d="M8 1.5L14.5 12.5H1.5L8 1.5z" stroke="var(--warning)" stroke-width="1.3" stroke-linejoin="round"/>
-                      <path d="M8 6v3M8 10.5v.5" stroke="var(--warning)" stroke-width="1.4" stroke-linecap="round"/>
+                      <path
+                        d="M8 1.5L14.5 12.5H1.5L8 1.5z"
+                        stroke="var(--warning)"
+                        stroke-width="1.3"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M8 6v3M8 10.5v.5"
+                        stroke="var(--warning)"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                      />
                     </svg>
                   </div>
                   <div>
                     <p class="conflict-summary__title">Found {conflictCount} conflicting rows</p>
-                    <p class="conflict-summary__sub">{totalNewRows} new rows ready to import across {Object.keys(phase1Result.conflict_report).length} tables</p>
+                    <p class="conflict-summary__sub">
+                      {totalNewRows} new rows ready to import across {Object.keys(
+                        phase1Result.conflict_report
+                      ).length} tables
+                    </p>
                   </div>
                 </div>
 
@@ -592,7 +763,10 @@
                           <td class="mono">{table}</td>
                           <td>{report.new_rows.toLocaleString()}</td>
                           <td>
-                            <span class="conflict-count" class:conflict-count--zero={report.conflicting_count === 0}>
+                            <span
+                              class="conflict-count"
+                              class:conflict-count--zero={report.conflicting_count === 0}
+                            >
                               {report.conflicting_count}
                             </span>
                           </td>
@@ -608,8 +782,17 @@
                 <p class="strategy-section__label">How should we handle the conflicts?</p>
                 <div class="strategy-options">
                   {#each strategyOptions as [val, label, desc] (val)}
-                    <label class="strategy-option {selectedStrategy === val ? 'strategy-option--active' : ''}">
-                      <input type="radio" bind:group={selectedStrategy} value={val} class="sr-only"/>
+                    <label
+                      class="strategy-option {selectedStrategy === val
+                        ? 'strategy-option--active'
+                        : ''}"
+                    >
+                      <input
+                        type="radio"
+                        bind:group={selectedStrategy}
+                        value={val}
+                        class="sr-only"
+                      />
                       <div class="strategy-option__dot"></div>
                       <div class="strategy-option__text">
                         <span class="strategy-option__label">{label}</span>
@@ -620,15 +803,84 @@
                 </div>
               </div>
 
+              {#if selectedStrategy === "review" && phase1Result}
+                <div class="per-row-section">
+                  <p class="strategy-section__label">Decide each conflicting row</p>
+                  {#each Object.entries(phase1Result.conflict_report) as [table, report] (table)}
+                    {#if report.conflicting_count > 0}
+                      <div class="per-row-table">
+                        <p class="per-row-table__name mono">
+                          {table} · {report.conflicting_count} conflicts
+                        </p>
+                        <div class="per-row-list">
+                          {#each report.conflicting_pks as pk (pk)}
+                            <div class="per-row-item">
+                              <span class="per-row-item__pk mono" title={pk}>{pk}</span>
+                              <div
+                                class="per-row-item__choices"
+                                role="radiogroup"
+                                aria-label="Resolve {pk} in {table}"
+                              >
+                                <label
+                                  class:per-row-choice--active={perRowOverrides[table]?.[pk] ===
+                                    "skip"}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="resolve-{table}-{pk}"
+                                    class="sr-only"
+                                    checked={perRowOverrides[table]?.[pk] === "skip"}
+                                    onchange={() =>
+                                      (perRowOverrides = {
+                                        ...perRowOverrides,
+                                        [table]: { ...perRowOverrides[table], [pk]: "skip" },
+                                      })}
+                                  />
+                                  Skip
+                                </label>
+                                <label
+                                  class:per-row-choice--active={perRowOverrides[table]?.[pk] ===
+                                    "overwrite"}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="resolve-{table}-{pk}"
+                                    class="sr-only"
+                                    checked={perRowOverrides[table]?.[pk] === "overwrite"}
+                                    onchange={() =>
+                                      (perRowOverrides = {
+                                        ...perRowOverrides,
+                                        [table]: { ...perRowOverrides[table], [pk]: "overwrite" },
+                                      })}
+                                  />
+                                  Overwrite
+                                </label>
+                              </div>
+                            </div>
+                          {/each}
+                        </div>
+                      </div>
+                    {/if}
+                  {/each}
+                </div>
+              {/if}
             {:else}
               <div class="no-conflicts">
                 <div class="no-conflicts__icon">
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                    <path d="M4 10l4 4 8-8" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path
+                      d="M4 10l4 4 8-8"
+                      stroke="var(--success)"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
                   </svg>
                 </div>
                 <p class="no-conflicts__title">No conflicts found</p>
-                <p class="no-conflicts__sub">{totalNewRows} rows ready to import. Clean restore — no overwriting needed.</p>
+                <p class="no-conflicts__sub">
+                  {totalNewRows} rows ready to import. Clean restore — no overwriting needed.
+                </p>
               </div>
             {/if}
 
@@ -641,7 +893,7 @@
               {#if phase1Result.has_conflicts}
                 <button
                   class="btn-primary"
-                  disabled={!selectedStrategy}
+                  disabled={!selectedStrategy || (selectedStrategy === "review" && !reviewReady())}
                   onclick={() => (showPhase2Confirm = true)}
                 >
                   Apply with "{selectedStrategy ?? "—"}"
@@ -649,7 +901,10 @@
               {:else}
                 <button
                   class="btn-primary"
-                  onclick={() => { selectedStrategy = "skip"; showPhase2Confirm = true; }}
+                  onclick={() => {
+                    selectedStrategy = "skip";
+                    showPhase2Confirm = true;
+                  }}
                 >
                   Apply restore
                 </button>
@@ -662,8 +917,13 @@
         {#if restorePhase === "phase2_loading"}
           <div class="restore-step restore-step--loading">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="spin">
-              <circle cx="12" cy="12" r="10" stroke="var(--border)" stroke-width="2"/>
-              <path d="M12 2a10 10 0 0 1 10 10" stroke="var(--brand)" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="10" stroke="var(--border)" stroke-width="2" />
+              <path
+                d="M12 2a10 10 0 0 1 10 10"
+                stroke="var(--brand)"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
             </svg>
             <p>Applying restore…</p>
             <p class="restore-step__sub">
@@ -677,8 +937,14 @@
           <div class="restore-step restore-step--done">
             <div class="done-icon">
               <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-                <circle cx="16" cy="16" r="13" stroke="var(--success)" stroke-width="2"/>
-                <path d="M9 16l5 5 9-9" stroke="var(--success)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="16" cy="16" r="13" stroke="var(--success)" stroke-width="2" />
+                <path
+                  d="M9 16l5 5 9-9"
+                  stroke="var(--success)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </div>
             <p class="done-title">Restore complete!</p>
@@ -700,17 +966,33 @@
     <div class="help-strip">
       <div class="help-item">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <circle cx="7" cy="7" r="5.5" stroke="var(--info)" stroke-width="1.1"/>
-          <path d="M7 4.5v3M7 9.5v.3" stroke="var(--info)" stroke-width="1.2" stroke-linecap="round"/>
+          <circle cx="7" cy="7" r="5.5" stroke="var(--info)" stroke-width="1.1" />
+          <path
+            d="M7 4.5v3M7 9.5v.3"
+            stroke="var(--info)"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
         </svg>
-        <p>Download links expire in 1 hour. If they stop working, just click download again to get a fresh one.</p>
+        <p>
+          Download links expire in 1 hour. If they stop working, just click download again to get a
+          fresh one.
+        </p>
       </div>
       <div class="help-item">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <circle cx="7" cy="7" r="5.5" stroke="var(--info)" stroke-width="1.1"/>
-          <path d="M7 4.5v3M7 9.5v.3" stroke="var(--info)" stroke-width="1.2" stroke-linecap="round"/>
+          <circle cx="7" cy="7" r="5.5" stroke="var(--info)" stroke-width="1.1" />
+          <path
+            d="M7 4.5v3M7 9.5v.3"
+            stroke="var(--info)"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
         </svg>
-        <p>Restores run in the background. The two-step process means nothing gets applied until you've reviewed and confirmed.</p>
+        <p>
+          Restores run in the background. The two-step process means nothing gets applied until
+          you've reviewed and confirmed.
+        </p>
       </div>
     </div>
   {/if}
@@ -743,13 +1025,21 @@
     text-decoration: none;
     transition: color 0.15s;
   }
-  .breadcrumb__link:hover { color: var(--brand); }
+  .breadcrumb__link:hover {
+    color: var(--brand);
+  }
 
-  .breadcrumb__sep { opacity: 0.4; }
-  .breadcrumb__current { color: var(--text-primary); font-weight: 500; }
+  .breadcrumb__sep {
+    opacity: 0.4;
+  }
+  .breadcrumb__current {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
 
   /* Loading / error */
-  .loading-state, .error-state {
+  .loading-state,
+  .error-state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -760,8 +1050,14 @@
     color: var(--text-muted);
   }
 
-  .spin { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   /* Header */
   .bd-header {
@@ -821,21 +1117,37 @@
   }
 
   .status-dot {
-    width: 6px; height: 6px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: currentColor;
     flex-shrink: 0;
   }
 
-  .status-dot.pulse { animation: pulse-dot 2s ease-in-out infinite; }
+  .status-dot.pulse {
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
   @keyframes pulse-dot {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
   }
 
-  .meta-sep { opacity: 0.3; font-size: 0.75rem; }
-  .meta-text { font-size: 0.8125rem; color: var(--text-muted); }
-  .mono { font-family: var(--font-mono); }
+  .meta-sep {
+    opacity: 0.3;
+    font-size: 0.75rem;
+  }
+  .meta-text {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+  .mono {
+    font-family: var(--font-mono);
+  }
 
   /* Header actions */
   .bd-header__actions {
@@ -868,8 +1180,13 @@
     transition: background 0.15s;
     white-space: nowrap;
   }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
   .btn-outline {
     display: inline-flex;
@@ -885,11 +1202,19 @@
     cursor: pointer;
     font-family: var(--font-sans);
     text-decoration: none;
-    transition: border-color 0.15s, color 0.15s;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
     white-space: nowrap;
   }
-  .btn-outline:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
-  .btn-outline:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+  .btn-outline:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
   .btn-ghost {
     display: inline-flex;
@@ -905,7 +1230,9 @@
     cursor: pointer;
     font-family: var(--font-sans);
   }
-  .btn-ghost:hover { color: var(--text-primary); }
+  .btn-ghost:hover {
+    color: var(--text-primary);
+  }
 
   .btn-warn {
     display: inline-flex;
@@ -922,7 +1249,9 @@
     font-family: var(--font-sans);
     transition: background 0.15s;
   }
-  .btn-warn:hover { background: color-mix(in oklab, var(--warning) 20%, var(--surface)); }
+  .btn-warn:hover {
+    background: color-mix(in oklab, var(--warning) 20%, var(--surface));
+  }
 
   .btn-danger {
     display: inline-flex;
@@ -938,7 +1267,9 @@
     cursor: pointer;
     font-family: var(--font-sans);
   }
-  .btn-danger:hover { filter: brightness(1.08); }
+  .btn-danger:hover {
+    filter: brightness(1.08);
+  }
 
   /* Info grid */
   .info-grid {
@@ -982,7 +1313,10 @@
     border-radius: var(--radius-lg);
   }
 
-  .error-banner svg { flex-shrink: 0; margin-top: 1px; }
+  .error-banner svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 
   .error-banner__title {
     font-size: 0.8125rem;
@@ -1009,8 +1343,14 @@
   }
 
   @keyframes fade-in {
-    from { opacity: 0; transform: translateY(-4px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   .restore-panel__head {
@@ -1023,7 +1363,8 @@
   }
 
   .restore-panel__icon {
-    width: 34px; height: 34px;
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
     background: var(--brand-subtle);
     border: 1px solid var(--brand-border);
@@ -1048,7 +1389,8 @@
 
   .restore-panel__cancel {
     margin-left: auto;
-    width: 28px; height: 28px;
+    width: 28px;
+    height: 28px;
     border-radius: 6px;
     background: none;
     border: none;
@@ -1057,9 +1399,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: color 0.12s, background 0.12s;
+    transition:
+      color 0.12s,
+      background 0.12s;
   }
-  .restore-panel__cancel:hover { color: var(--text-primary); background: var(--surface); }
+  .restore-panel__cancel:hover {
+    color: var(--text-primary);
+    background: var(--surface);
+  }
 
   .restore-step {
     padding: 1.5rem 1.25rem;
@@ -1076,7 +1423,11 @@
     font-size: 0.875rem;
   }
 
-  .restore-step__sub { font-size: 0.75rem; color: var(--text-muted); margin: 0; }
+  .restore-step__sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
   .restore-step__actions {
     display: flex;
     justify-content: flex-end;
@@ -1102,7 +1453,8 @@
   }
 
   .conflict-summary__icon {
-    width: 30px; height: 30px;
+    width: 30px;
+    height: 30px;
     border-radius: 7px;
     background: color-mix(in oklab, var(--warning) 12%, transparent);
     display: flex;
@@ -1124,7 +1476,9 @@
     margin: 0;
   }
 
-  .conflict-table-wrap { overflow-x: auto; }
+  .conflict-table-wrap {
+    overflow-x: auto;
+  }
 
   .conflict-table {
     width: 100%;
@@ -1150,7 +1504,9 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .conflict-table tr:last-child td { border-bottom: none; }
+  .conflict-table tr:last-child td {
+    border-bottom: none;
+  }
 
   .conflict-count {
     font-family: var(--font-mono);
@@ -1201,12 +1557,15 @@
   }
 
   .strategy-option__dot {
-    width: 14px; height: 14px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     border: 1.5px solid var(--border-strong);
     flex-shrink: 0;
     margin-top: 2px;
-    transition: border-color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
   }
 
   .strategy-option--active .strategy-option__dot {
@@ -1215,9 +1574,21 @@
     box-shadow: inset 0 0 0 3px var(--surface);
   }
 
-  .strategy-option__text { display: flex; flex-direction: column; gap: 2px; }
-  .strategy-option__label { font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
-  .strategy-option__desc { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+  .strategy-option__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .strategy-option__label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .strategy-option__desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
 
   /* No conflicts */
   .no-conflicts {
@@ -1233,7 +1604,8 @@
   }
 
   .no-conflicts__icon {
-    width: 40px; height: 40px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     background: var(--success-subtle);
     display: flex;
@@ -1241,8 +1613,17 @@
     justify-content: center;
   }
 
-  .no-conflicts__title { font-size: 1rem; font-weight: 700; color: var(--success); margin: 0; }
-  .no-conflicts__sub { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
+  .no-conflicts__title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--success);
+    margin: 0;
+  }
+  .no-conflicts__sub {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin: 0;
+  }
 
   /* Done state */
   .restore-step--done {
@@ -1257,8 +1638,14 @@
   }
 
   @keyframes pop-in {
-    from { transform: scale(0); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
+    from {
+      transform: scale(0);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
   }
 
   .done-title {
@@ -1315,8 +1702,14 @@
     line-height: 1.5;
   }
 
-  .info-box svg { flex-shrink: 0; margin-top: 1px; }
-  .info-box p { margin: 0; color: var(--text-secondary); }
+  .info-box svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .info-box p {
+    margin: 0;
+    color: var(--text-secondary);
+  }
 
   .info-box--warn {
     background: color-mix(in oklab, var(--warning) 8%, var(--surface));
@@ -1326,6 +1719,122 @@
   .info-box--error {
     background: var(--error-subtle);
     border: 1px solid var(--error-border);
+  }
+
+  /* Reconciliation handoff */
+  .reconcile-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 1rem 1.25rem;
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .reconcile-banner svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .reconcile-banner__title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--warning);
+    margin: 0 0 3px;
+  }
+
+  .reconcile-banner__msg {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin: 0 0 0.625rem;
+    line-height: 1.5;
+  }
+
+  .btn-sm {
+    font-size: 0.75rem;
+    padding: 4px 10px;
+  }
+
+  /* Per-row review */
+  .per-row-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .per-row-table {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .per-row-table__name {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .per-row-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  .per-row-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .per-row-item:last-child {
+    border-bottom: none;
+  }
+
+  .per-row-item__pk {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .per-row-item__choices {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .per-row-item__choices label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .per-row-item__choices label:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .per-row-choice--active {
+    background: var(--brand-subtle) !important;
+    border-color: var(--brand) !important;
+    color: var(--brand) !important;
   }
 
   /* Help strip */
@@ -1350,14 +1859,19 @@
     line-height: 1.5;
   }
 
-  .help-item svg { flex-shrink: 0; margin-top: 1px; }
-  .help-item p { margin: 0; }
+  .help-item svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .help-item p {
+    margin: 0;
+  }
 
   /* Dialog */
   .overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,0.5);
+    background: rgba(0, 0, 0, 0.5);
     z-index: 500;
     display: flex;
     align-items: center;
@@ -1376,8 +1890,14 @@
   }
 
   @keyframes dialog-in {
-    from { opacity: 0; transform: translateY(10px) scale(0.97); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .dialog__head {
@@ -1390,7 +1910,8 @@
   }
 
   .dialog__icon {
-    width: 30px; height: 30px;
+    width: 30px;
+    height: 30px;
     border-radius: 7px;
     display: flex;
     align-items: center;
@@ -1408,9 +1929,24 @@
     border: 1px solid var(--error-border);
   }
 
-  .dialog__title { font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); margin: 0; }
-  .dialog__body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.875rem; }
-  .dialog__desc { font-size: 0.875rem; color: var(--text-secondary); margin: 0; line-height: 1.5; }
+  .dialog__title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  .dialog__body {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+  .dialog__desc {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.5;
+  }
 
   .dialog__footer {
     display: flex;
@@ -1422,23 +1958,26 @@
   }
 
   .sr-only {
-    position: absolute; width: 1px; height: 1px;
-    padding: 0; margin: -1px; overflow: hidden;
-    clip: rect(0,0,0,0); white-space: nowrap; border: 0;
-  }
-
-  .spin-xs {
-    display: inline-block;
-    width: 12px; height: 12px;
-    border: 1.5px solid rgba(255,255,255,0.3);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin 0.6s linear infinite;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   @media (max-width: 640px) {
-    .bd-page { padding: 1rem; }
-    .bd-header { flex-direction: column; }
-    .info-grid { grid-template-columns: repeat(2, 1fr); }
+    .bd-page {
+      padding: 1rem;
+    }
+    .bd-header {
+      flex-direction: column;
+    }
+    .info-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
   }
 </style>

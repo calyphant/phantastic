@@ -2449,7 +2449,15 @@ export interface BackupsBackupRecord {
   part_count: number;
   total_rows: number | null;
   schema_version: string | null;
+  // Non-null, defaults to 0 (BackupRecord.schema_order_index nullable=False).
   schema_order_index: number;
+  // Anchor migration / series at backup time; null when unanchored.
+  head_migration_id: string | null;
+  series_id: string | null;
+  // Canonical hash of the embedded schema block; null when absent.
+  schema_fingerprint: string | null;
+  // Set on completion; immutable — sealed backups reject all other mutation.
+  sealed_at: string | null;
   error: string | null;
   created_at: string;
   completed_at: string | null;
@@ -2475,6 +2483,8 @@ export interface BackupsCreateBackupResponse {
   part_count: number;
   schema_version: string | null;
   schema_order_index: number;
+  head_migration_id: string | null;
+  series_id: string | null;
 }
 
 export type BackupsPerRowOverrides = Record<string, Record<string, BackupsRestoreStrategy>>;
@@ -2597,7 +2607,429 @@ export interface BackupsScheduleResponse {
 
 export type BackupsDeleteScheduleResponse = void;
 
-export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 422 | 429;
+// ─── Backups: create preflight admission payload (POST /{connection_id} 409) ──
+// Doc § Backup Admission Payload. Only the fields relevant to the refusal are
+// populated: physical gate sets estimated_size_bytes + max_object_size_bytes;
+// policy gate sets current_usage_bytes + limit_bytes + suggested_deletions +
+// recovery_window_after. Never auto-accept suggestions on the user's behalf.
+export interface BackupsSuggestedDeletion {
+  backup_id: string;
+  label: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface BackupsRecoveryWindowAfter {
+  oldest: string;
+  newest: string;
+}
+
+export interface BackupsAdmissionPayload {
+  message: string;
+  estimated_size_bytes?: number;
+  max_object_size_bytes?: number;
+  current_usage_bytes?: number;
+  limit_bytes?: number;
+  suggested_deletions?: BackupsSuggestedDeletion[];
+  recovery_window_after?: BackupsRecoveryWindowAfter;
+}
+
+// ─── Backups: restore proposal (POST /{connection_id}/{backup_id}/restore-proposal) ──
+// Read-only preflight. Forward schema_delta.fingerprint_sha256 verbatim as the
+// proposal_fingerprint on session creation — never recompute it client-side.
+export type BackupsRestoreProposalActionName =
+  "handpick" | "diff_and_reconcile" | "rewind_then_restore";
+
+export type BackupsRestoreProposalActionStatus =
+  "ready" | "requires_reconciliation" | "blocked" | "blocked_by_plan";
+
+export type BackupsSchemaDeltaSeverity = "safe" | "lossy" | "destructive";
+
+export type BackupsSchemaDeltaOperation =
+  | "add_column"
+  | "drop_column"
+  | "change_type"
+  | "add_table"
+  | "drop_table"
+  | "add_constraint"
+  | "drop_constraint";
+
+export interface BackupsSchemaDeltaOperationEntry {
+  op: BackupsSchemaDeltaOperation;
+  table: string;
+  // Shape varies per op (e.g. { column: { name, data_type?, nullable?, default? } }).
+  // preview_sql is human-readable only — some ops render as a comment, not runnable SQL.
+  target: Record<string, unknown>;
+  severity: BackupsSchemaDeltaSeverity;
+  reversible: boolean;
+  preview_sql: string;
+  // Non-empty entries require a matching key in the reconciliation body on start.
+  requires_input: string[];
+}
+
+export interface BackupsSchemaDeltaSummary {
+  added_tables: string[];
+  dropped_tables: string[];
+  changed_tables: string[];
+  unchanged_tables: string[];
+  table_fingerprints: Record<string, { backup: string; live: string }>;
+}
+
+export interface BackupsSchemaDelta {
+  version: number;
+  fingerprint_sha256: string;
+  summary: BackupsSchemaDeltaSummary;
+  operations: BackupsSchemaDeltaOperationEntry[];
+}
+
+export interface BackupsRestoreProposalAction {
+  action: BackupsRestoreProposalActionName;
+  status: BackupsRestoreProposalActionStatus;
+  reason: string | null;
+  code: string | null;
+  // Always null on rewind_then_restore (severity does not apply to rewind).
+  max_severity: BackupsSchemaDeltaSeverity | null;
+}
+
+export interface BackupsRestoreProposalResponse {
+  schema_delta: BackupsSchemaDelta;
+  // Always exactly [handpick, diff_and_reconcile, rewind_then_restore], in order.
+  actions: BackupsRestoreProposalAction[];
+}
+
+// ─── Backups: restore sessions (durable FSM, no GET-by-id — track state from ──
+// the response of the last mutating call against a restore_session_id) ─────────
+
+export type BackupsRestoreSessionStrategy =
+  "handpick" | "diff_and_reconcile" | "rewind_then_restore";
+
+export type BackupsRestoreSessionState =
+  | "proposed"
+  | "preflighted"
+  | "snapshot_staged"
+  | "snapshot_downloaded"
+  | "applying"
+  | "applied"
+  | "needs_decision"
+  | "committed"
+  | "aborted"
+  | "aborted_snapshot_expired"
+  | "recovery_required";
+
+export interface BackupsCreateRestoreSessionRequest {
+  strategy: BackupsRestoreSessionStrategy;
+  // Must equal the live schema_delta.fingerprint_sha256 from restore-proposal.
+  proposal_fingerprint: string;
+  // Generate client-side once per restore attempt (e.g. a UUID); reuse the same
+  // value on retry after a network failure for idempotent return (still 201).
+  idempotency_key: string;
+}
+
+// requires_input value → bucket: default_value → defaults; cast_expression →
+// casts; every other delta value currently resolves into renames. Keys are
+// "{table}.{column_or_target_name}".
+export interface BackupsSessionReconciliation {
+  defaults?: Record<string, string>;
+  casts?: Record<string, string>;
+  renames?: Record<string, string>;
+}
+
+export interface BackupsRestoreSessionChoices {
+  selected_tables?: string[];
+  reconciliation?: BackupsSessionReconciliation;
+  per_row_overrides?: BackupsPerRowOverrides;
+}
+
+export interface BackupsRestoreSessionResponse {
+  id: string;
+  source_backup_id: string;
+  strategy: BackupsRestoreSessionStrategy;
+  state: BackupsRestoreSessionState;
+  proposal_fingerprint: string;
+  // Empty until POST .../start persists the caller's choices.
+  choices: BackupsRestoreSessionChoices;
+  failure_code: string | null;
+  failure_detail: string | null;
+  created_at: string;
+  updated_at: string;
+  // Set only once the session reaches a terminal state.
+  completed_at: string | null;
+}
+
+// Shared polling envelope for preflight and start (both 202). Poll
+// GET /restore/{job_id}/status every 3-5s; job state has a 1-hour Redis TTL.
+export interface BackupsRestoreSessionJobResponse {
+  job_id: string;
+}
+
+export interface BackupsStartRestoreSessionRequest {
+  // Required for every strategy, including rewind_then_restore.
+  conflict_strategy: BackupsRestoreStrategy;
+  // Only meaningful with conflict_strategy "review".
+  per_row_overrides?: BackupsPerRowOverrides | null;
+  // handpick only: required and non-empty; rejected on any other strategy.
+  selected_tables?: string[];
+  // Required whenever the proposal has an operation with non-empty
+  // requires_input. Ignored for rewind_then_restore.
+  reconciliation?: BackupsSessionReconciliation;
+}
+
+export interface BackupsAcknowledgeRestoreSnapshotRequest {
+  // SHA-256 computed over the downloaded snapshot bytes (proof-of-download:
+  // the server compares against what it uploaded; the checksum is never
+  // exposed by the API, so it cannot be fetched — it must be computed).
+  sha256: string;
+  size_bytes: number;
+  downloaded_at: string;
+}
+
+// ─── Backups: rewind simulation (POST /restore-sessions/{id}/simulate-rewind) ──
+// Pure schema-projection simulation, read-only, no session state transition.
+// A 500 here means the compensating plan itself is invalid — fall back to
+// diff_and_reconcile or handpick rather than retrying.
+export type BackupsRewindDataLossRisk = "none" | "lossy";
+
+export interface BackupsRewindDataLossEstimate {
+  risk: BackupsRewindDataLossRisk;
+  snapshot_required_hops: number;
+  // Always null today — row-level estimation is not implemented.
+  estimated_rows_at_risk: null;
+  reason: string | null;
+}
+
+export interface BackupsSimulateRewindResponse {
+  // Diffs the target backup's schema against the simulated post-rewind schema.
+  schema_delta: BackupsSchemaDelta;
+  rewind_hops: number;
+  data_loss_estimate: BackupsRewindDataLossEstimate;
+  projection_complete: boolean;
+  reason_codes: string[];
+}
+
+// ─── Backups: import (POST /import, multipart, ≤ 5 MiB .calyph) ───────────────
+
+export interface BackupsImportBackupParams {
+  // The connection the imported backup is attributed to (form field, UUID).
+  connection_id: string;
+  // Raw .calyph bytes, exactly as downloaded (file upload).
+  file: Blob;
+}
+
+export interface BackupsImportBackupResponse {
+  backup_id: string;
+}
+
+// ─── Backups: workspace storage configuration / BYO-S3 ───────────────────────
+// Each backup pins its storage location at creation (BackupRecord.storage_id)
+// and never re-derives it. Quota, retention, and egress limits apply only to
+// the Calyphant-managed pool; the external pool is capped only by the
+// workspace's self-imposed storage_limit_bytes.
+
+export type BackupsStorageProvider = "aws" | "r2" | "b2" | "minio" | "wasabi" | "self_hosted";
+
+export interface BackupsStorageCapabilities {
+  checksum_mode: string;
+  multipart_supported: boolean;
+  non_uniform_middle_parts_supported: boolean;
+  multipart_min_part_bytes: number;
+  max_parts: number;
+  // Measured ceiling from the on-save probe — not a per-provider constant.
+  // presigned_downloads_supported=false tells the frontend that downloads for
+  // this target stream through the backend (see downloadBackupBytes).
+  max_object_size_bytes: number;
+  presigned_downloads_supported: boolean;
+  download_must_proxy_through_backend: boolean;
+}
+
+export interface BackupsStorageConfig {
+  id: string;
+  provider: BackupsStorageProvider;
+  region: string | null;
+  endpoint: string | null;
+  bucket: string;
+  force_path_style: boolean;
+  verify_ssl: boolean;
+  // True iff a storage row exists. Neither access_key_id nor secret_access_key
+  // is ever returned on any route — including the initial PUT — only this flag.
+  access_key_configured: boolean;
+  capabilities: BackupsStorageCapabilities;
+  validated_at: string;
+  created_at: string;
+  retired_at: string | null;
+}
+
+export interface BackupsGetStorageResponse {
+  // True iff a current storage row is pointed at; false means new backups go
+  // to the Calyphant-managed pool.
+  enabled: boolean;
+  current_storage: BackupsStorageConfig | null;
+  storage_limit_bytes: number | null;
+}
+
+export interface BackupsPutStorageRequest {
+  provider: BackupsStorageProvider;
+  // Required for aws/b2/wasabi; required for r2 via account_id instead;
+  // optional (defaults to "auto") for minio/self_hosted.
+  region?: string | null;
+  // Required for r2 only.
+  account_id?: string | null;
+  // Required for minio/self_hosted (http[s]://…); ignored otherwise.
+  endpoint?: string | null;
+  bucket: string;
+  access_key_id: string;
+  // Encrypted at rest. Never returned in any response.
+  secret_access_key: string;
+  force_path_style?: boolean | null;
+  // Only settable to false for minio/self_hosted; false routes downloads
+  // through the backend as a proxied stream.
+  verify_ssl?: boolean;
+}
+
+export interface BackupsRotateStorageCredentialsRequest {
+  access_key_id: string;
+  secret_access_key: string;
+}
+
+export interface BackupsDisableStorageResponse {
+  enabled: false;
+}
+
+export interface BackupsSetStorageLimitRequest {
+  // Null clears the cap. Lowering below current usage is allowed —
+  // being over the limit is a legal, non-destructive state.
+  storage_limit_bytes: number | null;
+}
+
+export interface BackupsSetStorageLimitResponse {
+  storage_limit_bytes: number | null;
+  over_limit: boolean;
+  // Present only when over_limit is true.
+  message?: string;
+  // Present when no BYO-S3 storage is configured ("No BYO-S3 storage is
+  // configured...").
+  warning?: string;
+}
+
+export interface BackupsStoragePoolSummary {
+  backup_count: number;
+  total_bytes: number;
+  oldest: string | null;
+  newest: string | null;
+}
+
+export interface BackupsStorageSummaryResponse {
+  calyphant: BackupsStoragePoolSummary;
+  external: BackupsStoragePoolSummary;
+  storage_limit_bytes: number | null;
+  over_limit: boolean;
+}
+
+// ─── Backups: health & restore drill ─────────────────────────────────────────
+// The lite check proves present + correctly sized + header-authentic — never
+// render a green badge from a lite outcome without its caveat. Only a
+// full_drill row proves a backup restores. Drills are sql-format only in v1.
+
+export type BackupsHealthCheckKind = "lite" | "full_drill";
+
+// Lite success is `present_verified`; `healthy` is a legacy alias the backend
+// maps to the same meaning at read time — accept both on the wire.
+export type BackupsHealthCheckOutcome =
+  | "present_verified"
+  | "healthy"
+  | "unreachable"
+  | "size_mismatch"
+  | "header_invalid"
+  | "restore_succeeded"
+  | "restore_failed";
+
+export interface BackupsHealthCheck {
+  kind: BackupsHealthCheckKind;
+  outcome: BackupsHealthCheckOutcome;
+  // lite: {missing_part, total_parts} | {recorded_size_bytes, actual_size_bytes} |
+  // {reason}; full_drill: {return_code, stderr} | {error}.
+  details: Record<string, unknown>;
+  // Present and non-null only for lite.
+  caveat: string | null;
+  created_at: string;
+}
+
+export interface BackupsHealthResponse {
+  // Newest-first, capped at 20 rows.
+  checks: BackupsHealthCheck[];
+  // True iff record.format == "sql".
+  drill_supported: boolean;
+  drill_reason: string | null;
+  // Mirrors BackupRecord.unreachable_since. Set when the latest lite check was
+  // unreachable/size_mismatch/header_invalid, cleared on present_verified —
+  // badge a backup as unreachable without scanning checks[].
+  unreachable_since: string | null;
+}
+
+export interface BackupsTriggerDrillResponse {
+  status: string;
+  backup_id: string;
+}
+
+// ─── Backups: legacy restore reconciliation gate ────────────────────────────
+// POST /{connection_id}/{backup_id}/restore with format "calyph" refuses with
+// 409 + this structured detail when the live schema differs from the sealed
+// backup. The UI handoff is the RestoreSession flow (restore-proposal → …);
+// detail.proposal's exact shape is not pinned by the doc, so it stays unknown.
+export interface BackupsSchemaReconciliationRequiredDetail {
+  code: "SCHEMA_RECONCILIATION_REQUIRED";
+  message: string;
+  proposal: unknown;
+}
+
+// ─── Backups: restore-session error codes (structured {code, message} detail) ─
+// Branch on detail.code, not HTTP status alone. Codes below are the exact
+// UPPER_SNAKE values from the doc; the classifier lowercases them.
+export type BackupsRestoreSessionErrorCode =
+  | "RESTORE_PROPOSAL_STALE"
+  | "REWIND_ANCHOR_REQUIRED"
+  | "ENTITLEMENT_EXCEEDED"
+  | "IDEMPOTENCY_KEY_REUSED"
+  | "RESTORE_SESSION_TRANSITION_INVALID"
+  | "RESTORE_LOCK_CONTENTION"
+  | "CONFLICT_STRATEGY_REQUIRED"
+  | "TABLE_FILTER_NOT_ALLOWED"
+  | "TABLE_SELECTION_REQUIRED"
+  | "RECONCILIATION_INPUT_REQUIRED"
+  | "INVALID_CAST_TYPE"
+  | "PRE_REWIND_SNAPSHOT_REQUIRED"
+  | "REWIND_SIMULATION_UNAVAILABLE"
+  | "INTERNAL_ERROR";
+
+export type BackupsFailureType =
+  | "restore_proposal_stale"
+  | "rewind_anchor_required"
+  | "entitlement_exceeded"
+  | "idempotency_key_reused"
+  | "restore_session_transition_invalid"
+  | "restore_lock_contention"
+  | "conflict_strategy_required"
+  | "table_filter_not_allowed"
+  | "table_selection_required"
+  | "reconciliation_input_required"
+  | "invalid_cast_type"
+  | "pre_rewind_snapshot_required"
+  | "rewind_simulation_unavailable"
+  | "schema_reconciliation_required"
+  | "internal_error"
+  | "storage_limit"
+  | "tier_forbidden"
+  | "concurrent_backup"
+  | "admission_refused"
+  | "not_found"
+  | "rate_limited"
+  | "storage_delete_failed"
+  | "service_unavailable"
+  | "bad_request"
+  | "import_too_large"
+  | "validation"
+  | "unknown";
+
+export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 503;
 
 // ─── Billing ─────────────────────────────────────────────────────────────────
 
