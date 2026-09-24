@@ -663,7 +663,7 @@
           </div>
         </div>
       {:else}
-        <p class="info-card__desc">No SSL advisories — this connection isn't using a weaker sslmode than recommended.</p>
+        <p class="info-card__desc">No SSL advisories — this connection verifies certificates as recommended.</p>
       {/if}
 
       <div class="detail-rows">

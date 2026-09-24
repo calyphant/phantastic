@@ -8,11 +8,15 @@
   import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import { createCalyphantApi } from "$lib/api/index.js";
-  import { clearAuthTokens, readAccessToken } from "$lib/utils/auth-cookies";
+  import {
+    clearAuthTokens,
+    readAccessToken,
+    readAccountAccessToken,
+  } from "$lib/utils/auth-cookies";
   import { setActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
   import { wasSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
   import { workspaceEvents } from "$lib/stores/workspace-events.svelte";
+  import { notificationsStore } from "$lib/stores/notifications.svelte";
 
   import type { LayoutData } from "./$types";
 
@@ -20,6 +24,42 @@
 
   const workspace = $derived(data.workspace);
   const user = $derived(data.user);
+
+  // Unread count is fed by the parent (app) layout's notificationsStore.init,
+  // which runs on every route — read it here, don't start a second poller.
+  const unreadCount = $derived(notificationsStore.unreadCount);
+
+  // Sidebar identity mirrors the account sidebar: server data carries JWT
+  // claims only (no avatar, name often null), so hydrate the display
+  // identity client-side. Best-effort: initials stay until the profile
+  // loads, and a broken avatar URL falls back to initials.
+  let displayAvatar = $state("");
+  let avatarBroken = $state(false);
+  let profileName = $state<string | null>(null);
+  const displayName = $derived(
+    profileName ?? user?.full_name ?? user?.email.split("@")[0] ?? "You"
+  );
+  const initials = $derived(() => {
+    const name = user?.full_name ?? user?.email ?? "U";
+    return name
+      .split(" ")
+      .map((n: string) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  });
+
+  let showLogoutConfirm = $state(false);
+
+  function requestLogout() {
+    showLogoutConfirm = true;
+  }
+
+  async function confirmLogout() {
+    showLogoutConfirm = false;
+    clearAuthTokens();
+    await goto("/login");
+  }
 
   // Keep the active workspace id current so the refresh timer and the default
   // auth-failure handler mint/refresh the workspace-scoped token for the
@@ -43,11 +83,6 @@
   const currentPath = $derived($page.url.pathname);
 
   const slug = $derived($page.params.workspaceSlug);
-
-  async function handleLogout() {
-    clearAuthTokens();
-    goto("/login");
-  }
 
   function isActive(href: string) {
     return currentPath === href || currentPath.startsWith(href + "/");
@@ -152,7 +187,19 @@
     });
   }
 
-  onMount(connectWorkspaceSocket);
+  onMount(() => {
+    connectWorkspaceSocket();
+    api.iam.users
+      .getMe(readAccountAccessToken() ?? readAccessToken())
+      .then((result) => {
+        if (result.ok) {
+          displayAvatar = result.data.avatar?.url ?? result.data.avatar_url ?? "";
+          avatarBroken = false;
+          if (result.data.full_name?.trim()) profileName = result.data.full_name;
+        }
+      })
+      .catch(() => {});
+  });
 
   onDestroy(() => {
     wsClosedByClient = true;
@@ -191,12 +238,14 @@
       ],
     },
     {
-      label: "Workspace",
-      items: workspaceSettingsNav.map((item) => ({
-        href: workspaceSettingsHref(slug ?? "", item.segment),
-        label: item.label,
-        icon: item.icon,
-      })),
+      label: "Settings",
+      items: [
+        {
+          href: `/w/${slug}/settings`,
+          label: "Settings",
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 3.2l1.2.7 1.4-.3.8 1.2 1.1.9-.3 1.3.7 1.2-.7 1.2.3 1.3-1.1.9-.8 1.2-1.4-.3-1.2.7-1.2-.7-1.4.3-.8-1.2-1.1-.9.3-1.3-.7-1.2.7-1.2-.3-1.3 1.1-.9.8-1.2 1.4.3 1.2-.7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.1" stroke="currentColor" stroke-width="1.3"/></svg>`,
+        },
+      ],
     },
   ]);
 </script>
@@ -279,14 +328,13 @@
               : ''}"
             onclick={() => (sidebarOpen = false)}
           >
-            {#if typeof item.icon === "string"}
-              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-              {@html item.icon}
-            {:else}
-              {@const Icon = item.icon}
-              <Icon size={18} strokeWidth={1.6} />
-            {/if}
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html item.icon}
             <span class="ws-nav__label">{item.label}</span>
+            {#if item.href === `/w/${slug}/notifications` && unreadCount > 0}
+              <span class="ws-nav__badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+            {/if}
           </a>
         {/each}
       {/each}
@@ -310,26 +358,28 @@
         >
       </div>
       {#if user}
-        <div
-          class="ws-identity"
-          style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);"
-        >
-          <div
-            class="ws-avatar"
-            style="width: 24px; height: 24px; font-size: 0.7rem; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border);"
-          >
-            {user.full_name?.[0]?.toUpperCase() ?? user.email?.[0]?.toUpperCase() ?? "U"}
-          </div>
-          <div class="ws-identity__info">
-            <p class="ws-identity__name" style="font-size: 0.75rem;">{user.full_name ?? "User"}</p>
-            {#if workspace?.role}
-              <p class="ws-identity__tier">{workspace.role}</p>
-            {/if}
-          </div>
+        <div class="user-card" data-user-id={user.id}>
+          <a href="/w/{slug}/settings" class="user-identity" aria-label="Open workspace settings">
+            <span class="user-avatar">
+              {#if displayAvatar && !avatarBroken}
+                <img
+                  src={displayAvatar}
+                  alt=""
+                  class="user-avatar__img"
+                  onerror={() => (avatarBroken = true)}
+                />
+              {:else}
+                {initials()}
+              {/if}
+            </span>
+            <span class="user-info">
+              <span class="user-name">{displayName}</span>
+            </span>
+          </a>
           <button
             type="button"
-            class="ws-logout-btn"
-            onclick={handleLogout}
+            class="logout-btn"
+            onclick={requestLogout}
             data-tooltip="Sign out"
             aria-label="Sign out"
           >
@@ -381,6 +431,38 @@
     </div>
   </div>
 </div>
+
+{#if showLogoutConfirm}
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    onclick={() => (showLogoutConfirm = false)}
+    onkeydown={(e) => {
+      if (e.key === "Escape") showLogoutConfirm = false;
+    }}
+  >
+    <div
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-title"
+      tabindex={-1}
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
+    >
+      <h2 id="logout-title" class="modal-card__title">Sign out?</h2>
+      <p class="modal-card__body">
+        You'll need your email and password to get back in. Unsaved work on this page will be lost.
+      </p>
+      <div class="modal-card__actions">
+        <button type="button" class="btn-ghost-sm" onclick={() => (showLogoutConfirm = false)}>
+          Stay signed in
+        </button>
+        <button type="button" class="btn-danger-sm" onclick={confirmLogout}> Sign out </button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <Toaster />
 
@@ -514,7 +596,69 @@
     margin: 0;
   }
 
-  .ws-logout-btn {
+  .user-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 0.625rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #fff;
+    background: #6b7280;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .user-avatar__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .user-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+  }
+
+  .user-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .user-name {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .user-identity:hover .user-name {
+    color: var(--brand);
+  }
+
+  .logout-btn {
     background: none;
     border: none;
     cursor: pointer;
@@ -524,15 +668,86 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
     transition:
-      background 0.15s,
-      color 0.15s;
+      color 0.15s,
+      background 0.15s;
+    flex-shrink: 0;
   }
 
-  .ws-logout-btn:hover {
-    background: var(--surface-subtle);
+  .logout-btn:hover {
+    color: var(--error);
+    background: var(--error-subtle);
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .modal-card {
+    width: min(380px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  }
+
+  .modal-card__title {
+    font-size: 1.0625rem;
+    font-weight: 700;
     color: var(--text-primary);
+    margin: 0 0 0.5rem;
+  }
+
+  .modal-card__body {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+  }
+
+  .modal-card__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+
+  .btn-ghost-sm {
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .btn-ghost-sm:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .btn-danger-sm {
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--error);
+    border: 1px solid var(--error);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .btn-danger-sm:hover {
+    filter: brightness(0.94);
   }
 
   .ws-nav {
@@ -702,6 +917,7 @@
   .ws-sidebar--collapsed .ws-identity__info,
   .ws-sidebar--collapsed .ws-nav__section-label,
   .ws-sidebar--collapsed .ws-nav__label,
+  .ws-sidebar--collapsed .ws-nav__badge,
   .ws-sidebar--collapsed .ws-status__label {
     display: none;
   }
@@ -771,8 +987,33 @@
     display: none;
   }
 
+  .ws-sidebar--collapsed .user-card {
+    justify-content: center;
+    padding: 0.35rem;
+  }
+
+  .ws-sidebar--collapsed .user-info {
+    display: none;
+  }
+
+  .ws-sidebar--collapsed .logout-btn {
+    display: none;
+  }
+
   .ws-nav__item :global(svg) {
     width: 18px;
     height: 18px;
+  }
+
+  .ws-nav__badge {
+    margin-left: auto;
+    background: var(--error);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
   }
 </style>

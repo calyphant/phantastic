@@ -3,9 +3,10 @@ import { error, redirect } from "@sveltejs/kit";
 import { ApiClient, ConnectionApi } from "$lib/api";
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ params, locals, fetch, depends }) => {
+export const load: LayoutServerLoad = async ({ params, locals, fetch, depends, url }) => {
   depends("app:connection");
-  if (!locals.user) redirect(302, "/login");
+  if (!locals.user)
+    redirect(302, `/login?redirect=${encodeURIComponent(url.pathname + url.search)}`);
 
   const client = new ApiClient({
     fetchImpl: fetch,
