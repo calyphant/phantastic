@@ -6,6 +6,7 @@
   import type {
     MigrationApplyWindowResponse,
     MigrationApprovalPolicyRiskLevel,
+    MigrationEnvironmentResponse,
     MigrationGovernancePolicyResponse,
   } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
@@ -32,6 +33,14 @@
     timelineHref?: string | null;
     /** Sync environment scope to ?environment_id=. Disable when embedded. */
     syncEnvironmentToUrl?: boolean;
+    /**
+     * Environment choices for the scope picker. When provided, scope is a
+     * dropdown instead of a raw id input. Omit to keep the legacy input
+     * (full-page contexts that don't load the environment list).
+     */
+    environmentChoices?: MigrationEnvironmentResponse[] | null;
+    /** Open the environment create flow. Rendered as "New" next to the dropdown. */
+    onCreateEnvironment?: (() => void) | null;
   }
 
   let {
@@ -41,6 +50,8 @@
     readOnly = false,
     timelineHref = null,
     syncEnvironmentToUrl = true,
+    environmentChoices = null,
+    onCreateEnvironment = null,
   }: Props = $props();
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
@@ -51,8 +62,8 @@
   const initialEnvId = $derived(initialEnvironmentId);
 
   const dispatcher = createMigrationEventRefreshDispatcher();
-  // svelte-ignore state_referenced_locally — the state module is intentionally
-  // created once per instance; callers {#key} by connection so props are fresh.
+  // The state module is intentionally created once per instance; callers
+  // {#key} by connection so props are fresh.
   const policyState = createGovernancePolicyState({
     connectionId: initialConnId,
     environmentId: initialEnvId,
@@ -70,6 +81,11 @@
   const effective = $derived(loaded?.effective_policy ?? null);
   const scopedPolicy = $derived(loaded?.policy ?? null);
   const isReadOnlyConnection = $derived(readOnly);
+
+  // Embedded contexts (workspace settings tab) already provide the page
+  // title — render a slim connection + version row instead of the full
+  // page header so the editor doesn't nest a page inside a page.
+  const embedded = $derived(timelineHref == null);
 
   const version = $derived(scopedPolicy?.version ?? snap.expectedVersion ?? 0);
 
@@ -343,7 +359,7 @@
   }
 </script>
 
-<div class="gov-page">
+<div class="gov-page" class:gov-page--embedded={embedded}>
   <header class="gov-page__header">
     {#if timelineHref}
       <div class="gov-page__crumb-row">
@@ -351,33 +367,61 @@
       </div>
     {/if}
     <div class="gov-page__title-row">
-      <div class="gov-page__title-block">
-        <span class="gov-page__eyebrow">Governance</span>
-        <h1>Migration governance</h1>
-        <p class="gov-page__hint">
-          Explicit policy at this scope, layered over the effective policy for
-          <code>{connectionName || connectionId}</code>.
-        </p>
-      </div>
-      <div class="gov-page__version-chip" aria-label="Policy version">
-        <span class="gov-page__version-label">Version</span>
-        <span class="gov-page__version-number">{version}</span>
-      </div>
+      {#if embedded}
+        <div class="gov-page__embedded-title">
+          <span class="gov-page__conn-name">{connectionName || connectionId}</span>
+          <span class="gov-page__version-pill" aria-label="Policy version">
+            v{version}
+          </span>
+        </div>
+      {:else}
+        <div class="gov-page__title-block">
+          <span class="gov-page__eyebrow">Governance</span>
+          <h1>Migration governance</h1>
+          <p class="gov-page__hint">
+            Explicit policy at this scope, layered over the effective policy for
+            <code>{connectionName || connectionId}</code>.
+          </p>
+        </div>
+        <div class="gov-page__version-chip" aria-label="Policy version">
+          <span class="gov-page__version-label">Version</span>
+          <span class="gov-page__version-number">{version}</span>
+        </div>
+      {/if}
     </div>
 
     <div class="gov-page__scope">
       <label class="gov-page__scope-label" for="gov-page-env">Environment scope</label>
       <div class="gov-page__scope-row">
-        <input
-          id="gov-page-env"
-          class="gov-page__scope-input"
-          type="text"
-          placeholder="workspace / connection default (leave blank)"
-          value={envSelector}
-          onchange={(e) => updateEnvironment((e.currentTarget as HTMLInputElement).value)}
-        />
+        {#if environmentChoices}
+          <select
+            id="gov-page-env"
+            class="gov-page__scope-input"
+            value={envSelector}
+            onchange={(e) => updateEnvironment((e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">Workspace / connection default</option>
+            {#each environmentChoices as env (env.id)}
+              <option value={env.id}>{env.name} · order {env.promotion_order}</option>
+            {/each}
+          </select>
+          {#if onCreateEnvironment}
+            <button type="button" class="gov-page__scope-new" onclick={onCreateEnvironment}>
+              New environment
+            </button>
+          {/if}
+        {:else}
+          <input
+            id="gov-page-env"
+            class="gov-page__scope-input"
+            type="text"
+            placeholder="workspace / connection default (leave blank)"
+            value={envSelector}
+            onchange={(e) => updateEnvironment((e.currentTarget as HTMLInputElement).value)}
+          />
+        {/if}
         <span class="gov-page__scope-hint">
-          Set an environment id to view or edit an env-specific override.
+          Pick an environment to view or edit an env-specific override.
         </span>
       </div>
     </div>
@@ -821,6 +865,12 @@
     gap: 1.25rem;
     color: var(--text-primary);
   }
+  .gov-page--embedded {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    gap: 1rem;
+  }
   .gov-page__crumb-row {
     display: flex;
     gap: 0.5rem;
@@ -889,6 +939,27 @@
     font-weight: 700;
     color: var(--text-primary);
   }
+  .gov-page__embedded-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .gov-page__conn-name {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .gov-page__version-pill {
+    display: inline-flex;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
   .gov-page__scope {
     display: grid;
     gap: 0.375rem;
@@ -920,6 +991,22 @@
   .gov-page__scope-hint {
     font-size: 0.75rem;
     color: var(--text-muted);
+  }
+  .gov-page__scope-new {
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .gov-page__scope-new:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
   }
   .gov-page__refreshing {
     font-size: 0.75rem;

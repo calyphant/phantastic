@@ -6,14 +6,15 @@
  * The migrations timeline page derives `governanceSettingsHref` and passes it
  * into `MigrationApplyConfirmationModal` + `MigrationApplyAllReviewModal` so
  * admins hitting the outside-apply-window blocker get a working link to the
- * governance settings page. If either the derivation changes or the target
+ * workspace governance tab. If either the derivation changes or the target
  * route moves, this check fails at build time instead of at click time.
  *
  * The check is narrow on purpose:
- *   1. The timeline page must derive a `governanceSettingsHref` that ends in
- *      `/settings/migrations`.
+ *   1. The timeline page must derive a `governanceSettingsHref` that lands on
+ *      the workspace settings migrations page with the governance tab and a
+ *      connection preselect.
  *   2. Both apply modals must forward that prop.
- *   3. The target `+page.svelte` must exist under the connection route tree.
+ *   3. The target `+page.svelte` must exist under the workspace settings tree.
  * It does NOT re-verify the branch selector's admin gate — that lives in
  * apply-blocker-panel-branches.test.ts.
  */
@@ -39,7 +40,7 @@ const APPLY_ALL_MODAL = resolve(
 );
 const GOVERNANCE_PAGE = resolve(
   REPO_ROOT,
-  "src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/settings/migrations/+page.svelte"
+  "src/routes/(app)/w/[workspaceSlug]/settings/migrations/+page.svelte"
 );
 
 const failures = [];
@@ -50,36 +51,34 @@ function must(cond, message) {
 
 const timelineSource = readFileSync(TIMELINE_PAGE, "utf8");
 
-// 1. Timeline page derives a governanceSettingsHref ending in
-//    /settings/migrations. Matches both a $derived template literal and a
-//    plain const assignment for future-proofing.
+// 1. Timeline page derives a governanceSettingsHref that lands on the
+//    workspace settings migrations page with the governance tab selected
+//    and this connection preselected. Matches both a $derived template
+//    literal and a plain const assignment for future-proofing.
 const derivMatch = timelineSource.match(
-  /governanceSettingsHref[^=]*=\s*\$derived\(\s*`([^`]+)`\s*\)/
+  /const governanceSettingsHref\s*=\s*\$derived\(\s*`([^`]+)`/
 );
 must(
   derivMatch !== null,
   "Timeline page must derive `governanceSettingsHref` from a template literal."
 );
 if (derivMatch) {
+  const derived = derivMatch[1];
   must(
-    derivMatch[1].endsWith("/settings/migrations"),
-    `\`governanceSettingsHref\` derives \`${derivMatch[1]}\` — expected it to end in "/settings/migrations".`
+    derived.endsWith("/settings/migrations?tab=governance&connection=${connId}"),
+    `\`governanceSettingsHref\` derives \`${derived}\` — expected it to end in "/settings/migrations?tab=governance&connection=\${connId}".`
   );
   must(
-    derivMatch[1].includes("${slug}") && derivMatch[1].includes("${connId}"),
+    derived.includes("${slug}") && derived.includes("${connId}"),
     "`governanceSettingsHref` must interpolate the workspaceSlug and connectionId."
   );
 }
 
 // 2. Timeline page passes governanceSettingsHref into both apply modals.
 const passesToApply =
-  /<MigrationApplyConfirmationModal[\s\S]*?governanceSettingsHref[\s\S]*?\/>/m.test(
-    timelineSource
-  );
+  /<MigrationApplyConfirmationModal[\s\S]*?governanceSettingsHref[\s\S]*?\/>/m.test(timelineSource);
 const passesToApplyAll =
-  /<MigrationApplyAllReviewModal[\s\S]*?governanceSettingsHref[\s\S]*?\/>/m.test(
-    timelineSource
-  );
+  /<MigrationApplyAllReviewModal[\s\S]*?governanceSettingsHref[\s\S]*?\/>/m.test(timelineSource);
 must(
   passesToApply,
   "Timeline page must pass `governanceSettingsHref` into MigrationApplyConfirmationModal."
@@ -109,10 +108,7 @@ for (const [label, path] of [
 // 4. The target route file the admin will land on must exist.
 must(
   existsSync(GOVERNANCE_PAGE),
-  `Governance settings page not found on disk: ${GOVERNANCE_PAGE.replace(
-    REPO_ROOT + "/",
-    ""
-  )}`
+  `Governance settings page not found on disk: ${GOVERNANCE_PAGE.replace(REPO_ROOT + "/", "")}`
 );
 
 if (failures.length > 0) {

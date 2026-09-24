@@ -3305,6 +3305,62 @@ Returns the updated `MigrationEnvironmentResponse`.
 
 ---
 
+## DELETE /environments/{environment_id}
+
+Hard-delete a promotion environment. Environments are mutable pipeline config (not durable lineage like series), so deletion is immediate with no soft-delete or blocking on active promotion runs. Historical `MigrationRecord.meta.environment_id` retains the UUID for audit, but future `_assert_promotion_environment_policy` lookups fall back to the next environment for the connection (or no environment) — same outcome as toggling `requires_approval`/`requires_backup` to false.
+
+### Frontend intent
+
+Call this route from the environments management page when the user confirms deletion. On 204, remove the environment from the local list. On 404, it was already deleted by another user.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**. Share-link guests are blocked.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `environment_id` | UUID | Yes | Valid UUID | The environment to delete. |
+
+No request body.
+
+### Response
+
+Status: `204` — no body.
+
+### Backend behavior
+
+- Validates admin role and workspace scoping (`workspace_id` + `id`).
+- Hard-deletes the `MigrationEnvironment` row via `service.delete_promotion_environment`; flush only (`get_db` commits).
+- Returns 404 if the environment does not exist in the workspace.
+- No blocking on non-terminal promotion runs (prevents immortal config). If retention of policy history is needed later, add a soft-delete column — not a `409` here.
+
+### Frontend behavior
+
+- On 204, remove the environment from the UI and show a success toast.
+- On 404, remove it from the UI (already gone).
+- On 403, show insufficient-role message.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `204` | Environment deleted. |
+| `403` | Insufficient role. |
+| `404` | Environment not found in the workspace. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `PROMOTION_ENVIRONMENT_NOT_FOUND` | 404 | Environment does not exist in the workspace. |
+
+---
+
 ## POST /{source_connection_id}/series/{series_id}/promotion-runs
 
 Create a new promotion run that packages migrations from a source series for promotion to a target connection. Introspects the source schema and creates a signed, checksummed bundle export.

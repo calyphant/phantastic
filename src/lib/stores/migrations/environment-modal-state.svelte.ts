@@ -447,3 +447,110 @@ export function createEnvironmentEditState(
     dispose,
   };
 }
+
+export type EnvironmentDeleteFetcher = (
+  environmentId: string,
+  signal: AbortSignal
+) => Promise<ApiResult<void>>;
+
+export type EnvironmentDeleteModalPhase =
+  | { kind: "idle" }
+  | { kind: "submitting" }
+  | { kind: "deleted"; environmentId: string }
+  | {
+      kind: "error";
+      failureType: MigrationRecoveryKey | "not_found";
+      failure: ApiFailure;
+    };
+
+export interface EnvironmentDeleteStateOptions {
+  environment: MigrationEnvironmentResponse;
+  fetch: EnvironmentDeleteFetcher;
+  classifyFailure: EnvironmentClassifyFailure;
+  onSuccess?: (environmentId: string) => void;
+  onError?: (err: unknown) => void;
+}
+
+export interface EnvironmentDeleteState {
+  readonly snapshot: { phase: EnvironmentDeleteModalPhase };
+  readonly canSubmit: boolean;
+  submit(): Promise<void>;
+  cancel(): void;
+  dispose(): void;
+}
+
+export function createEnvironmentDeleteState(
+  options: EnvironmentDeleteStateOptions
+): EnvironmentDeleteState {
+  const targetId = options.environment.id;
+  let snapshot = $state<{ phase: EnvironmentDeleteModalPhase }>({ phase: { kind: "idle" } });
+  let inFlight = false;
+  let controller: AbortController | null = null;
+  let disposed = false;
+
+  async function submit(): Promise<void> {
+    if (disposed || inFlight) return;
+    if (snapshot.phase.kind !== "idle" && snapshot.phase.kind !== "error") return;
+
+    inFlight = true;
+    controller?.abort();
+    const local = new AbortController();
+    controller = local;
+    snapshot = { phase: { kind: "submitting" } };
+
+    try {
+      const result = await options.fetch(targetId, local.signal);
+      if (disposed || local.signal.aborted) return;
+      if (result.ok) {
+        snapshot = { phase: { kind: "deleted", environmentId: targetId } };
+        options.onSuccess?.(targetId);
+        return;
+      }
+      snapshot = {
+        phase: {
+          kind: "error",
+          failureType: options.classifyFailure(result),
+          failure: result,
+        },
+      };
+    } catch (err) {
+      if (local.signal.aborted) return;
+      if (disposed) return;
+      snapshot = {
+        phase: { kind: "error", failureType: "unknown", failure: transportFailure(err) },
+      };
+      options.onError?.(err);
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  function cancel(): void {
+    if (disposed) return;
+    controller?.abort();
+    controller = null;
+    if (snapshot.phase.kind !== "deleted") {
+      snapshot = { phase: { kind: "idle" } };
+    }
+  }
+
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    controller?.abort();
+    controller = null;
+  }
+
+  return {
+    get snapshot() {
+      return snapshot;
+    },
+    get canSubmit() {
+      if (inFlight) return false;
+      return snapshot.phase.kind === "idle" || snapshot.phase.kind === "error";
+    },
+    submit,
+    cancel,
+    dispose,
+  };
+}

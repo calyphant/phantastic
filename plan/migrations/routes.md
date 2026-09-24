@@ -93,6 +93,7 @@ Grouped by functional relation. For what each route does, see `src/docs/api/migr
 1. `GET /environments`
 2. `POST /environments`
 3. `PATCH /environments/{environment_id}`
+4. `DELETE /environments/{environment_id}`
 
 ## Promotion runs
 

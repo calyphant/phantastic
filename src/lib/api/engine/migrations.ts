@@ -228,6 +228,9 @@ export class MigrationsApi {
   updateEnvironment(environmentId: string, body: MigrationEnvironmentPatchRequest, token?: string | null) {
     return this.patchObject<MigrationEnvironmentResponse>(`environments/${environmentId}`, body, token);
   }
+  deleteEnvironment(environmentId: string, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<void>(`${MIGRATIONS_BASE}/environments/${environmentId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204], signal });
+  }
   createPromotionRun(sourceConnectionId: string, seriesId: string, body: MigrationPromotionRunRequest, token?: string | null) {
     return this.postObject<MigrationPromotionRunResponse>(`${sourceConnectionId}/series/${seriesId}/promotion-runs`, body, token, [201]);
   }
