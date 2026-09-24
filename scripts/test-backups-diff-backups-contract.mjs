@@ -11,20 +11,39 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  diffBackups\(/);
 
-assert.match(method, /this\.client\.request<BackupsDiffBackupsResponse>\(/, "diffBackups delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/diff`/, "diffBackups uses expected path template");
+assert.match(
+  method,
+  /this\.client\.request<BackupsDiffBackupsResponse>\(/,
+  "diffBackups delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/diff`/,
+  "diffBackups uses expected path template"
+);
 assert.match(method, /method:\s*"POST"/, "diffBackups issues POST");
 assert.match(method, /\bbody,/, "diffBackups forwards the request body");
-assert.match(method, /expectedStatuses:\s*\[200\]/, "diffBackups treats 200 as the only success status (synchronous, unlike create/restore)");
+assert.match(
+  method,
+  /expectedStatuses:\s*\[200\]/,
+  "diffBackups treats 200 as the only success status (synchronous, unlike create/restore)"
+);
 
 const signature = matchDeclaration(backupsApi, /\n {2}diffBackups\(/);
-assert.match(signature, /body: BackupsDiffBackupsRequest/, "diffBackups requires a body param (no default)");
+assert.match(
+  signature,
+  /body: BackupsDiffBackupsRequest/,
+  "diffBackups requires a body param (no default)"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-diff-backups"],
   "package.json registers test:backups-diff-backups"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-diff-backups"),
   "test:backups runs test:backups-diff-backups"

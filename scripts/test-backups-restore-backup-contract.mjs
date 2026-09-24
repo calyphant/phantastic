@@ -11,20 +11,39 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  restoreBackup\(/);
 
-assert.match(method, /this\.client\.request<BackupsRestoreJobStatusResponse>\(/, "restoreBackup delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/\$\{backupId\}\/restore`/, "restoreBackup uses expected path template with both connectionId and backupId");
+assert.match(
+  method,
+  /this\.client\.request<BackupsRestoreJobStatusResponse>\(/,
+  "restoreBackup delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/\$\{backupId\}\/restore`/,
+  "restoreBackup uses expected path template with both connectionId and backupId"
+);
 assert.match(method, /method:\s*"POST"/, "restoreBackup issues POST");
 assert.match(method, /\bbody,/, "restoreBackup forwards the request body");
-assert.match(method, /expectedStatuses:\s*\[202\]/, "restoreBackup treats 202 as the only success status (async job)");
+assert.match(
+  method,
+  /expectedStatuses:\s*\[202\]/,
+  "restoreBackup treats 202 as the only success status (async job)"
+);
 
 const signature = matchDeclaration(backupsApi, /\n {2}restoreBackup\(/);
-assert.match(signature, /body: BackupsRestoreBackupRequest = \{\}/, "restoreBackup defaults body to {} so a bodiless call triggers phase 1 (dry-run conflict scan)");
+assert.match(
+  signature,
+  /body: BackupsRestoreBackupRequest = \{\}/,
+  "restoreBackup defaults body to {} so a bodiless call triggers phase 1 (dry-run conflict scan)"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-restore-backup"],
   "package.json registers test:backups-restore-backup"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-restore-backup"),
   "test:backups runs test:backups-restore-backup"

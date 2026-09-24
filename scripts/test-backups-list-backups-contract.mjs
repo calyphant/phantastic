@@ -11,26 +11,57 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  listBackups\(/);
 
-assert.match(method, /this\.client\.request<BackupsListBackupsResponse>\(/, "listBackups delegates to client.request()");
-assert.doesNotMatch(method, /method:\s*"(POST|PUT|PATCH|DELETE)"/, "listBackups does not override the default GET verb");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\$\{queryString\(params\)\}`/, "listBackups uses expected path template with query string");
-assert.match(method, /expectedStatuses:\s*\[200\]/, "listBackups treats 200 as the only success status");
+assert.match(
+  method,
+  /this\.client\.request<BackupsListBackupsResponse>\(/,
+  "listBackups delegates to client.request()"
+);
+assert.doesNotMatch(
+  method,
+  /method:\s*"(POST|PUT|PATCH|DELETE)"/,
+  "listBackups does not override the default GET verb"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\$\{queryString\(params\)\}`/,
+  "listBackups uses expected path template with query string"
+);
+assert.match(
+  method,
+  /expectedStatuses:\s*\[200\]/,
+  "listBackups treats 200 as the only success status"
+);
 assert.match(method, /token: accessToken/, "listBackups forwards the caller's access token");
-assert.match(method, /auth: accessToken === undefined/, "listBackups defers to the ambient token when none is passed explicitly");
-assert.doesNotMatch(method, /,\s*body\s*[,}]/, "listBackups does not send a body it has no business sending");
+assert.match(
+  method,
+  /auth: accessToken === undefined/,
+  "listBackups defers to the ambient token when none is passed explicitly"
+);
+assert.doesNotMatch(
+  method,
+  /,\s*body\s*[,}]/,
+  "listBackups does not send a body it has no business sending"
+);
 
 const paramsDefault = matchDeclaration(backupsApi, /\n {4}params: BackupsListBackupsParams/);
 assert.match(paramsDefault, /=\s*\{\}/, "listBackups defaults params to an empty object");
 
 const queryStringFn = matchMethodBlock(backupsApi, /\nfunction queryString\(/);
-assert.match(queryStringFn, /value !== undefined && value !== null/, "queryString skips undefined/null values");
+assert.match(
+  queryStringFn,
+  /value !== undefined && value !== null/,
+  "queryString skips undefined/null values"
+);
 assert.match(queryStringFn, /new URLSearchParams\(\)/, "queryString builds via URLSearchParams");
 
 assert.ok(
   packageJson.scripts["test:backups-list-backups"],
   "package.json registers test:backups-list-backups"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-list-backups"),
   "test:backups runs test:backups-list-backups"

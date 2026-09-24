@@ -11,22 +11,45 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  createBackup\(/);
 
-assert.match(method, /this\.client\.request<BackupsCreateBackupResponse>\(/, "createBackup delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}`/, "createBackup uses expected path template");
+assert.match(
+  method,
+  /this\.client\.request<BackupsCreateBackupResponse>\(/,
+  "createBackup delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}`/,
+  "createBackup uses expected path template"
+);
 assert.match(method, /method:\s*"POST"/, "createBackup issues POST");
 assert.match(method, /\bbody,/, "createBackup forwards the request body");
-assert.match(method, /expectedStatuses:\s*\[202\]/, "createBackup treats 202 as the only success status (async job, not synchronous 200/201)");
+assert.match(
+  method,
+  /expectedStatuses:\s*\[202\]/,
+  "createBackup treats 202 as the only success status (async job, not synchronous 200/201)"
+);
 assert.match(method, /token: accessToken/, "createBackup forwards the caller's access token");
-assert.match(method, /auth: accessToken === undefined/, "createBackup defers to the ambient token when none is passed explicitly");
+assert.match(
+  method,
+  /auth: accessToken === undefined/,
+  "createBackup defers to the ambient token when none is passed explicitly"
+);
 
 const signature = matchDeclaration(backupsApi, /\n {2}createBackup\(/);
-assert.match(signature, /body: BackupsCreateBackupRequest/, "createBackup requires a body param (no default)");
+assert.match(
+  signature,
+  /body: BackupsCreateBackupRequest/,
+  "createBackup requires a body param (no default)"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-create-backup"],
   "package.json registers test:backups-create-backup"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-create-backup"),
   "test:backups runs test:backups-create-backup"

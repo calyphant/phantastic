@@ -11,17 +11,36 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  deleteBackup\(/);
 
-assert.match(method, /this\.client\.request<BackupsDeleteBackupResponse>\(/, "deleteBackup delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/\$\{backupId\}`/, "deleteBackup uses expected path template with both connectionId and backupId");
+assert.match(
+  method,
+  /this\.client\.request<BackupsDeleteBackupResponse>\(/,
+  "deleteBackup delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/\$\{backupId\}`/,
+  "deleteBackup uses expected path template with both connectionId and backupId"
+);
 assert.match(method, /method:\s*"DELETE"/, "deleteBackup issues DELETE");
-assert.doesNotMatch(method, /,\s*body\s*[,}]/, "deleteBackup does not send a body it has no business sending");
-assert.match(method, /expectedStatuses:\s*\[204\]/, "deleteBackup treats 204 as the only success status");
+assert.doesNotMatch(
+  method,
+  /,\s*body\s*[,}]/,
+  "deleteBackup does not send a body it has no business sending"
+);
+assert.match(
+  method,
+  /expectedStatuses:\s*\[204\]/,
+  "deleteBackup treats 204 as the only success status"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-delete-backup"],
   "package.json registers test:backups-delete-backup"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-delete-backup"),
   "test:backups runs test:backups-delete-backup"
