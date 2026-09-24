@@ -9,6 +9,12 @@ const checks = [
     file: "src/routes/(app)/w/[workspaceSlug]/settings/notifications/+page.server.ts",
     required: ["redirect(308, `/w/${params.workspaceSlug}/notifications`)"],
   },
+  {
+    file: "src/routes/(app)/w/[workspaceSlug]/migrations/promotion/+page.server.ts",
+    required: [
+      "redirect(308, `/w/${params.workspaceSlug}/settings/migrations/promotion${url.search}`)",
+    ],
+  },
 ];
 
 const failures = [];

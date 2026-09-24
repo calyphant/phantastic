@@ -17,8 +17,8 @@
   const connId = $derived($page.data?.connectionId as string);
   const slug = $derived($page.data?.workspaceSlug as string);
   const base = $derived(`/w/${slug}/connections/${connId}/migrations`);
-  const governanceHref = $derived(`/w/${slug}/connections/${connId}/settings/migrations`);
-  const promotionHref = $derived(`/w/${slug}/migrations/promotion`);
+  const governanceHref = $derived(`/w/${slug}/settings/migrations?tab=governance`);
+  const promotionHref = $derived(`/w/${slug}/settings/migrations/promotion`);
 
   const currentPath = $derived($page.url.pathname);
 
@@ -78,8 +78,8 @@
   });
 
   // Sub-nav entries — matches the migration surfaces from § 4.1. Governance
-  // settings lives under `/settings/migrations` (parent connection layout) but
-  // reads well next to migrations content, so it's linked here.
+  // settings lives in workspace settings (`/settings/migrations`) but reads
+  // well next to migrations content, so it's linked here.
   interface SubNavItem {
     href: string;
     label: string;

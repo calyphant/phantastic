@@ -13,6 +13,7 @@
     MigrationPromotionRunResponse,
   } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
+  import BackLink from "$lib/components/ui/BackLink.svelte";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
   import {
     createMigrationPromotionState,
@@ -21,6 +22,7 @@
   } from "$lib/stores/migrations/promotion-state.svelte";
   import MigrationEnvironmentCreateModal from "$lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
   import MigrationEnvironmentEditModal from "$lib/components/migrations/MigrationEnvironmentEditModal.svelte";
+  import MigrationEnvironmentDeleteModal from "$lib/components/migrations/MigrationEnvironmentDeleteModal.svelte";
   import MigrationPromotionCreateModal from "$lib/components/migrations/MigrationPromotionCreateModal.svelte";
   import MigrationPromotionCancelModal from "$lib/components/migrations/MigrationPromotionCancelModal.svelte";
   import MigrationPromotionApplyConfirmationModal from "$lib/components/migrations/MigrationPromotionApplyConfirmationModal.svelte";
@@ -180,6 +182,7 @@
   // ─── Modal state ────────────────────────────────────────────────────────
   let envCreateModalOpen = $state(false);
   let envEditModalTarget: MigrationEnvironmentResponse | null = $state(null);
+  let envDeleteModalTarget: MigrationEnvironmentResponse | null = $state(null);
   let createRunModalOpen = $state(false);
   let cancelRunModalTarget: MigrationPromotionRunResponse | null = $state(null);
   let bundleViewerOpen = $state(false);
@@ -209,6 +212,11 @@
     // Peer removed the environment — drop it locally so the row disappears
     // when the user dismisses the modal.
     promotionState.removeEnvironment(envId);
+  }
+
+  function handleEnvDeleted(envId: string): void {
+    promotionState.removeEnvironment(envId);
+    envDeleteModalTarget = null;
   }
 
   function handleRunCreated(run: MigrationPromotionRunResponse): void {
@@ -268,6 +276,7 @@
 </svelte:head>
 
 <div class="prom-page">
+  <BackLink href="/w/{slug}/settings/migrations" label="Migrations" />
   <header class="prom-page__header">
     <div class="prom-page__title-row">
       <div>
@@ -314,14 +323,17 @@
     <section class="prom-page__envs" aria-label="Promotion environments">
       <div class="prom-page__section-head">
         <h2>Environments</h2>
-        <button
-          type="button"
-          class="prom-page__link-btn"
-          disabled={envMutationDisabled}
-          onclick={() => (envCreateModalOpen = true)}
-        >
-          + Add environment
-        </button>
+        <div class="prom-page__section-actions">
+          <a class="prom-page__link-btn" href="/w/{slug}/settings/migrations"> Manage all </a>
+          <button
+            type="button"
+            class="prom-page__link-btn"
+            disabled={envMutationDisabled}
+            onclick={() => (envCreateModalOpen = true)}
+          >
+            + Add environment
+          </button>
+        </div>
       </div>
 
       {#if promotionState.snapshot.environments.status === "loading"}
@@ -388,6 +400,13 @@
                           onclick={() => (envEditModalTarget = env)}
                         >
                           Edit
+                        </button>
+                        <button
+                          type="button"
+                          class="prom-page__action prom-page__action--danger"
+                          onclick={() => (envDeleteModalTarget = env)}
+                        >
+                          Delete
                         </button>
                       </div>
                     </li>
@@ -637,6 +656,25 @@
   {/key}
 {/if}
 
+{#if envDeleteModalTarget}
+  {@const target = envDeleteModalTarget}
+  {#key target.id}
+    <MigrationEnvironmentDeleteModal
+      environment={target}
+      {connections}
+      fetch={async (id, signal) => {
+        const result = await api.engine.migrations.deleteEnvironment(id, null, signal);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      }}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={handleEnvDeleted}
+      onNotFound={handleEnvNotFound}
+      onClose={() => (envDeleteModalTarget = null)}
+    />
+  {/key}
+{/if}
+
 {#if createRunModalOpen}
   <MigrationPromotionCreateModal
     {connections}
@@ -776,6 +814,12 @@
     margin: 0;
     font-size: 0.9375rem;
     font-weight: 600;
+  }
+
+  .prom-page__section-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
   }
 
   .prom-page__link-btn {
@@ -1076,6 +1120,11 @@
   .prom-page__action:hover:not(:disabled) {
     color: var(--text-primary);
     border-color: var(--border-strong);
+  }
+
+  .prom-page__action--danger:hover:not(:disabled) {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
 
   .prom-page__note {

@@ -35,8 +35,11 @@
   const slug = $derived($page.data?.workspaceSlug as string);
   // Deep-link for admins on `outside_apply_window` blockers — hosted here so
   // the two apply modals reuse the same URL and don't drift (§ 4.7.8 → apply
-  // blocker panel deep-link).
-  const governanceSettingsHref = $derived(`/w/${slug}/connections/${connId}/settings/migrations`);
+  // blocker panel deep-link). Governance lives in workspace settings; the
+  // connection param preselects this connection there.
+  const governanceSettingsHref = $derived(
+    `/w/${slug}/settings/migrations?tab=governance&connection=${connId}`
+  );
 
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
