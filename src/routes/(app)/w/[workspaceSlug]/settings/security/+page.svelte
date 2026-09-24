@@ -5,6 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
+  import BackLink from "$lib/components/ui/BackLink.svelte";
   import type { TeamsWorkspaceSecurityPolicyResponse } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -181,198 +182,208 @@
   <title>Security Settings — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="settings-header">
-  <div>
-    <h1 class="settings-title">Security</h1>
-    <p class="settings-desc">
-      TLS enforcement and CA trust for every connection in this workspace.
-    </p>
-  </div>
-</div>
+<div class="settings-page">
+  <BackLink href="/w/{slug}/settings" label="Settings" />
 
-{#if !isOwner}
-  <div class="owner-only-notice">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-      <rect x="2" y="7" width="12" height="7" rx="1.5" stroke="currentColor" stroke-width="1.2" />
-      <path
-        d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2"
-        stroke="currentColor"
-        stroke-width="1.2"
-        stroke-linecap="round"
-      />
-    </svg>
-    <p>Only the workspace owner can view or change security settings.</p>
-  </div>
-{:else if loading}
-  <div class="loading-state"><span class="spinner-sm"></span> Loading…</div>
-{:else if loadError}
-  <div class="load-error">{loadError}</div>
-{:else}
-  <section class="settings-section">
-    <div class="section-meta">
-      <h2 class="section-label">TLS policy</h2>
-      <p class="section-hint">Hard-enforcement gates applied to future connection writes.</p>
-    </div>
-
-    <div class="section-body">
-      <div class="policy-row">
-        <div class="policy-row__info">
-          <h3 class="policy-row__title">Require sslmode=verify-full on every connection</h3>
-          <p class="policy-row__desc">
-            Every new connection and SSL-mode switch in this workspace must use
-            <code>verify-full</code> — the strongest option, checking both the certificate chain and
-            hostname. A network attacker able to intercept traffic could otherwise present any TLS
-            certificate and be accepted (see the SSL advisory on connections using
-            <code>sslmode=require</code>). Existing connections keep working until switched — this
-            only gates future writes.
-          </p>
-          {#if pendingEnableField === "require_verify_full_on_connections"}
-            <div class="enable-warning">
-              <p>
-                New connections and future SSL-mode switches will refuse anything other than
-                <code>verify-full</code>. Existing connections keep working until switched.
-              </p>
-              <div class="enable-warning__actions">
-                <button type="button" class="ca-btn" onclick={cancelEnable}>Cancel</button>
-                <button
-                  type="button"
-                  class="ca-btn ca-btn--primary"
-                  onclick={confirmEnable}
-                  disabled={savingVerifyFull}
-                >
-                  {savingVerifyFull ? "Enabling…" : "Enable"}
-                </button>
-              </div>
-            </div>
-          {/if}
-        </div>
-        <button
-          type="button"
-          class="toggle-switch"
-          class:toggle-switch--on={policy?.require_verify_full_on_connections}
-          role="switch"
-          aria-checked={policy?.require_verify_full_on_connections}
-          aria-label="Require sslmode=verify-full on every connection"
-          disabled={savingVerifyFull}
-          onclick={() => requestToggle("require_verify_full_on_connections")}
-        >
-          <span class="toggle-switch__thumb"></span>
-        </button>
-      </div>
-
-      <div class="policy-row">
-        <div class="policy-row__info">
-          <h3 class="policy-row__title">Require a pinned CA on every verify-full connection</h3>
-          <p class="policy-row__desc">
-            Every <code>verify-full</code> connection must carry a pinned CA bundle — a per-connection
-            upload or this workspace-level one below. Removing the last pinned CA from a verify-full connection,
-            or switching to verify-full without one, is refused. Trust never silently falls back to the
-            OS store.
-          </p>
-          {#if pendingEnableField === "require_ca_bundle_pinned"}
-            <div class="enable-warning">
-              <p>
-                Every <code>verify-full</code> connection will need a pinned CA — a per-connection bundle
-                or this workspace-level one. Upload CA bundles to existing verify-full connections first,
-                or plan to migrate them to a weaker sslmode; existing connections aren't re-verified retroactively.
-              </p>
-              <div class="enable-warning__actions">
-                <button type="button" class="ca-btn" onclick={cancelEnable}>Cancel</button>
-                <button
-                  type="button"
-                  class="ca-btn ca-btn--primary"
-                  onclick={confirmEnable}
-                  disabled={savingCaPinned}
-                >
-                  {savingCaPinned ? "Enabling…" : "Enable"}
-                </button>
-              </div>
-            </div>
-          {/if}
-        </div>
-        <button
-          type="button"
-          class="toggle-switch"
-          class:toggle-switch--on={policy?.require_ca_bundle_pinned}
-          role="switch"
-          aria-checked={policy?.require_ca_bundle_pinned}
-          aria-label="Require a pinned CA on every verify-full connection"
-          disabled={savingCaPinned}
-          onclick={() => requestToggle("require_ca_bundle_pinned")}
-        >
-          <span class="toggle-switch__thumb"></span>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <section class="settings-section">
-    <div class="section-meta">
-      <h2 class="section-label">Workspace CA bundle</h2>
-      <p class="section-hint">
-        Trusted for every verify-full/verify-ca connection in this workspace, layered under any
-        per-connection pinned CA.
+  <div class="settings-header">
+    <div>
+      <h1 class="settings-title">Security</h1>
+      <p class="settings-desc">
+        TLS enforcement and CA trust for every connection in this workspace.
       </p>
     </div>
+  </div>
 
-    <div class="section-body">
-      <div class="ca-bundle-row">
-        {#if policy?.ca_bundle_fingerprint}
-          <code class="ca-fingerprint">sha256:{policy.ca_bundle_fingerprint.slice(0, 16)}…</code>
-          <button
-            type="button"
-            class="ca-btn"
-            onclick={pickCaBundleFile}
-            disabled={uploadingCaBundle}
-          >
-            {uploadingCaBundle ? "Uploading…" : "Rotate"}
-          </button>
-          {#if confirmRemoveCaBundle}
-            <button
-              type="button"
-              class="ca-btn ca-btn--danger"
-              onclick={removeCaBundle}
-              disabled={removingCaBundle}
-            >
-              {removingCaBundle ? "Removing…" : "Confirm remove"}
-            </button>
-            <button type="button" class="ca-btn" onclick={() => (confirmRemoveCaBundle = false)}
-              >Cancel</button
-            >
-          {:else}
-            <button
-              type="button"
-              class="ca-btn ca-btn--danger"
-              onclick={() => (confirmRemoveCaBundle = true)}>Remove</button
-            >
-          {/if}
-        {:else}
-          <span class="field-hint"
-            >None set — connections fall back to per-connection bundles, then system + provider
-            trust.</span
-          >
-          <button
-            type="button"
-            class="ca-btn"
-            onclick={pickCaBundleFile}
-            disabled={uploadingCaBundle}
-          >
-            {uploadingCaBundle ? "Uploading…" : "Upload CA bundle"}
-          </button>
-        {/if}
-        <input
-          type="file"
-          accept=".pem,.crt,text/plain"
-          class="ca-file-input"
-          bind:this={caBundleFileInput}
-          onchange={onCaBundleFileSelected}
+  {#if !isOwner}
+    <div class="owner-only-notice">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <rect x="2" y="7" width="12" height="7" rx="1.5" stroke="currentColor" stroke-width="1.2" />
+        <path
+          d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2"
+          stroke="currentColor"
+          stroke-width="1.2"
+          stroke-linecap="round"
         />
-      </div>
+      </svg>
+      <p>Only the workspace owner can view or change security settings.</p>
     </div>
-  </section>
-{/if}
+  {:else if loading}
+    <div class="loading-state"><span class="spinner-sm"></span> Loading…</div>
+  {:else if loadError}
+    <div class="load-error">{loadError}</div>
+  {:else}
+    <section class="settings-section">
+      <div class="section-meta">
+        <h2 class="section-label">TLS policy</h2>
+        <p class="section-hint">Hard-enforcement gates applied to future connection writes.</p>
+      </div>
+
+      <div class="section-body">
+        <div class="policy-row">
+          <div class="policy-row__info">
+            <h3 class="policy-row__title">Require sslmode=verify-full on every connection</h3>
+            <p class="policy-row__desc">
+              Every new connection and SSL-mode switch in this workspace must use
+              <code>verify-full</code> — the strongest option, checking both the certificate chain
+              and hostname. A network attacker able to intercept traffic could otherwise present any
+              TLS certificate and be accepted (see the SSL advisory on connections using
+              <code>sslmode=require</code>). Existing connections keep working until switched — this
+              only gates future writes.
+            </p>
+            {#if pendingEnableField === "require_verify_full_on_connections"}
+              <div class="enable-warning">
+                <p>
+                  New connections and future SSL-mode switches will refuse anything other than
+                  <code>verify-full</code>. Existing connections keep working until switched.
+                </p>
+                <div class="enable-warning__actions">
+                  <button type="button" class="ca-btn" onclick={cancelEnable}>Cancel</button>
+                  <button
+                    type="button"
+                    class="ca-btn ca-btn--primary"
+                    onclick={confirmEnable}
+                    disabled={savingVerifyFull}
+                  >
+                    {savingVerifyFull ? "Enabling…" : "Enable"}
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+          <button
+            type="button"
+            class="toggle-switch"
+            class:toggle-switch--on={policy?.require_verify_full_on_connections}
+            role="switch"
+            aria-checked={policy?.require_verify_full_on_connections}
+            aria-label="Require sslmode=verify-full on every connection"
+            disabled={savingVerifyFull}
+            onclick={() => requestToggle("require_verify_full_on_connections")}
+          >
+            <span class="toggle-switch__thumb"></span>
+          </button>
+        </div>
+
+        <div class="policy-row">
+          <div class="policy-row__info">
+            <h3 class="policy-row__title">Require a pinned CA on every verify-full connection</h3>
+            <p class="policy-row__desc">
+              Every <code>verify-full</code> connection must carry a pinned CA bundle — a per-connection
+              upload or this workspace-level one below. Removing the last pinned CA from a verify-full
+              connection, or switching to verify-full without one, is refused. Trust never silently falls
+              back to the OS store.
+            </p>
+            {#if pendingEnableField === "require_ca_bundle_pinned"}
+              <div class="enable-warning">
+                <p>
+                  Every <code>verify-full</code> connection will need a pinned CA — a per-connection bundle
+                  or this workspace-level one. Upload CA bundles to existing verify-full connections first,
+                  or plan to migrate them to a weaker sslmode; existing connections aren't re-verified
+                  retroactively.
+                </p>
+                <div class="enable-warning__actions">
+                  <button type="button" class="ca-btn" onclick={cancelEnable}>Cancel</button>
+                  <button
+                    type="button"
+                    class="ca-btn ca-btn--primary"
+                    onclick={confirmEnable}
+                    disabled={savingCaPinned}
+                  >
+                    {savingCaPinned ? "Enabling…" : "Enable"}
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+          <button
+            type="button"
+            class="toggle-switch"
+            class:toggle-switch--on={policy?.require_ca_bundle_pinned}
+            role="switch"
+            aria-checked={policy?.require_ca_bundle_pinned}
+            aria-label="Require a pinned CA on every verify-full connection"
+            disabled={savingCaPinned}
+            onclick={() => requestToggle("require_ca_bundle_pinned")}
+          >
+            <span class="toggle-switch__thumb"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <div class="section-meta">
+        <h2 class="section-label">Workspace CA bundle</h2>
+        <p class="section-hint">
+          Trusted for every verify-full/verify-ca connection in this workspace, layered under any
+          per-connection pinned CA.
+        </p>
+      </div>
+
+      <div class="section-body">
+        <div class="ca-bundle-row">
+          {#if policy?.ca_bundle_fingerprint}
+            <code class="ca-fingerprint">sha256:{policy.ca_bundle_fingerprint.slice(0, 16)}…</code>
+            <button
+              type="button"
+              class="ca-btn"
+              onclick={pickCaBundleFile}
+              disabled={uploadingCaBundle}
+            >
+              {uploadingCaBundle ? "Uploading…" : "Rotate"}
+            </button>
+            {#if confirmRemoveCaBundle}
+              <button
+                type="button"
+                class="ca-btn ca-btn--danger"
+                onclick={removeCaBundle}
+                disabled={removingCaBundle}
+              >
+                {removingCaBundle ? "Removing…" : "Confirm remove"}
+              </button>
+              <button type="button" class="ca-btn" onclick={() => (confirmRemoveCaBundle = false)}
+                >Cancel</button
+              >
+            {:else}
+              <button
+                type="button"
+                class="ca-btn ca-btn--danger"
+                onclick={() => (confirmRemoveCaBundle = true)}>Remove</button
+              >
+            {/if}
+          {:else}
+            <span class="field-hint"
+              >None set — connections fall back to per-connection bundles, then system + provider
+              trust.</span
+            >
+            <button
+              type="button"
+              class="ca-btn"
+              onclick={pickCaBundleFile}
+              disabled={uploadingCaBundle}
+            >
+              {uploadingCaBundle ? "Uploading…" : "Upload CA bundle"}
+            </button>
+          {/if}
+          <input
+            type="file"
+            accept=".pem,.crt,text/plain"
+            class="ca-file-input"
+            bind:this={caBundleFileInput}
+            onchange={onCaBundleFileSelected}
+          />
+        </div>
+      </div>
+    </section>
+  {/if}
+</div>
 
 <style>
+  .settings-page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
   .settings-header {
     padding-bottom: 1.75rem;
     border-bottom: 1px solid var(--border);

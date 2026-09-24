@@ -5,6 +5,7 @@
   import { createCalyphantApi } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { toast } from "$lib/stores/toast.svelte";
+  import BackLink from "$lib/components/ui/BackLink.svelte";
   import type { TeamsWorkspaceShareLink } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -176,6 +177,7 @@
 </svelte:head>
 
 <div class="page">
+  <BackLink href="/w/{slug}/settings" label="Settings" />
   <!-- Header -->
   <div class="page-header">
     <div>
