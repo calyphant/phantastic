@@ -64,6 +64,9 @@
   let idempotencyKey = $state("");
   let session = $state<BackupsRestoreSessionResponse | null>(null);
   let jobStatus = $state("PENDING");
+  // True while a best-effort abort is in flight for a session being abandoned
+  // (Back / Start over) — blocks re-entrant clicks during that request.
+  let leavingSession = $state(false);
   let showSql = $state(false);
   let sqlText = $state<string | null>(null);
   let sqlLoading = $state(false);
@@ -645,17 +648,30 @@
   }
 
   // ── Abort (legal from any non-terminal state) ──
+  // Deliberately does not early-return on a stale `terminal` read: after
+  // `start`'s job reports COMPLETED we never learn whether the session landed
+  // in `applied`/`committed` or `needs_decision` (no GET-by-id, and the job's
+  // `result` shape is only documented for the legacy phase1/phase2 route) —
+  // this is the one action the doc says stays legal through `needs_decision`,
+  // so it must stay callable even once the local state looks "done".
   async function abortSession() {
-    if (!session || terminal) return;
+    if (!session) return;
     const id = session.id;
     const signal = wizSignal();
     try {
       const res = await backupsApi.abortRestoreSession(id, undefined, signal);
       if (!alive) return;
       if (!res.ok) {
-        // 409 here also means unknown/already-terminal id — treat as final.
         if (res.meta.status === 409) {
-          session = { ...session, state: "aborted" };
+          // The session was already terminal (committed, previously aborted,
+          // or expired) or the id is unknown. We do not know which, so we
+          // never claim the database was left unchanged here — only a real
+          // 200 response earns that message.
+          store?.setRestoreSessionId(null);
+          toast.info(
+            "Nothing to cancel",
+            "This restore session already reached its final state — check the backup list for the outcome."
+          );
           step = "done";
           return;
         }
@@ -674,9 +690,30 @@
     }
   }
 
-  function backToProposal() {
+  // Leaving the wizard for any reason other than a genuine abort (Back,
+  // Start over, or an in-flight simulate-rewind failure) must not just drop
+  // `session` client-side: a `preflighted` session holds
+  // `restore_lock:{connection_id}` with no TTL reclaim (only staged/
+  // downloaded snapshots get force-expired after 24h), so an abandoned
+  // session can permanently block every future restore/migration on this
+  // connection unless we abort it first.
+  async function backToProposal() {
+    if (leavingSession) return;
     store?.stopJobTracking();
     stopCountdown();
+    if (session && !terminal) {
+      leavingSession = true;
+      try {
+        await backupsApi.abortRestoreSession(session.id, undefined, wizSignal());
+      } catch {
+        // Best-effort — proceed regardless; a failed cleanup call is still
+        // better than blocking navigation on it.
+      } finally {
+        leavingSession = false;
+      }
+    }
+    if (!alive) return;
+    store?.setRestoreSessionId(null);
     session = null;
     strategy = null;
     simulation = null;
@@ -687,17 +724,35 @@
     step = "proposal";
   }
 
+  // Belt-and-suspenders for a closed tab / hard navigation: the fetch below
+  // is not guaranteed to complete once the page is torn down, so it is
+  // paired with the beforeunload confirmation in onMount, which is the only
+  // reliable way to stop that path from happening silently.
+  function handleBeforeUnload(e: BeforeUnloadEvent) {
+    if (store?.restoreSessionId && !terminal) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  }
+
   onMount(() => {
     store = createBackupsStore({
       api: backupsApi,
       getAccessToken: () => readAccessToken(),
       connectionId: connId,
     });
+    window.addEventListener("beforeunload", handleBeforeUnload);
     void loadProposal();
   });
 
   onDestroy(() => {
     alive = false;
+    window.removeEventListener("beforeunload", handleBeforeUnload);
+    if (session && !terminal) {
+      // Fire-and-forget: no signal (wizController is aborted right after),
+      // best-effort release of the restore lock on unmount/navigation-away.
+      void backupsApi.abortRestoreSession(session.id).catch(() => {});
+    }
     wizController?.abort();
     stopCountdown();
     store?.dispose();
@@ -743,7 +798,9 @@
         <span class="session-chip">Session: {sessionState}</span>
       {/if}
       {#if session && !terminal && step !== "proposal"}
-        <button class="btn-danger-ghost" onclick={abortSession}>Cancel restore</button>
+        <button class="btn-danger-ghost" onclick={abortSession} disabled={leavingSession}
+          >Cancel restore</button
+        >
       {/if}
     </div>
   </div>
@@ -896,9 +953,9 @@
           <p class="wz-desc">Computing the compensating plan…</p>
           {#if stepError}<p class="inline-error" role="alert">{stepError}</p>{/if}
           {#if stepError.includes("can't be computed")}
-            <button class="btn-outline btn-sm" onclick={backToProposal}
-              >Pick Reconcile or Handpick</button
-            >
+            <button class="btn-outline btn-sm" onclick={backToProposal} disabled={leavingSession}>
+              Pick Reconcile or Handpick
+            </button>
           {/if}
         {:else}
           <p class="wz-desc">
@@ -935,6 +992,12 @@
               {:else}
                 Confirm the result in the backup list — the source backup flips to
                 <span class="mono">restored</span> once the write lands.
+                {#if strategy === "handpick"}
+                  If a table hit an unresolvable conflict, this session may be waiting on a decision
+                  instead of finished — there is no status check for that from here. Use <strong
+                    >Cancel restore</strong
+                  > above to abandon it if so; there is no resume.
+                {/if}
               {/if}
             </p>
             <div class="wz-row">
@@ -942,7 +1005,9 @@
                 >Back to backups</a
               >
               {#if sessionState !== "aborted"}
-                <button class="btn-ghost btn-sm" onclick={backToProposal}>Start over</button>
+                <button class="btn-ghost btn-sm" onclick={backToProposal} disabled={leavingSession}
+                  >Start over</button
+                >
               {/if}
             </div>
           </div>
@@ -1018,7 +1083,9 @@
             <p class="inline-error" role="alert">{stepError}</p>
           {/if}
           <div class="wz-row">
-            <button class="btn-ghost btn-sm" onclick={backToProposal}>Back</button>
+            <button class="btn-ghost btn-sm" onclick={backToProposal} disabled={leavingSession}
+              >Back</button
+            >
             <button
               class="btn-danger"
               onclick={startExecutor}
@@ -1440,6 +1507,10 @@
   .btn-ghost:hover {
     color: var(--text-primary);
   }
+  .btn-ghost:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   .btn-primary {
     display: inline-flex;
     align-items: center;
@@ -1496,6 +1567,10 @@
     cursor: pointer;
     font-family: var(--font-sans);
     background: var(--error-subtle);
+  }
+  .btn-danger-ghost:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .btn-sm {
     font-size: 0.75rem;
