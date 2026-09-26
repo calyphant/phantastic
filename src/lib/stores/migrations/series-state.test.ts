@@ -161,6 +161,8 @@ function makeSeries(overrides: Partial<MigrationSeriesResponse> = {}): Migration
     approval_summary: {},
     last_activity_at: null,
     migrations: [],
+    merged_into_series_id: null,
+    merged_into_migration_id: null,
     ...overrides,
   };
 }
@@ -172,9 +174,10 @@ function makeTree(
   return {
     items,
     total: items.length,
-    limit: 50,
+    limit: 500,
     offset: 0,
     active_series_id: activeId,
+    conflict_edges: [],
     contract: "migration_series_tree.v1",
   };
 }

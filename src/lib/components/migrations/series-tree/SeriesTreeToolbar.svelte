@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { MigrationSeriesStatus } from "$lib/api/types";
-  import type { Orientation } from "./layout";
+  import type { Orientation } from "./lane-layout";
   import type { SeriesTreeFilters as FilterState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
   import SeriesTreeFilters from "./SeriesTreeFilters.svelte";
 

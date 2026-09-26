@@ -1443,6 +1443,17 @@ export interface MigrationSeriesResponse {
   approval_summary: Record<string, unknown>;
   last_activity_at: string | null;
   migrations: MigrationResponse[];
+  /**
+   * Populated only when `status === "merged"`. The target series this
+   * branch merged into, per `migrations.md` §GET /series/tree.
+   */
+  merged_into_series_id: string | null;
+  /**
+   * The target migration id when recoverable (squashed migration id, else
+   * the last moved migration id). May be null for legacy merges predating
+   * the audit payload.
+   */
+  merged_into_migration_id: string | null;
 }
 export interface ListMigrationSeriesParams {
   status?: MigrationSeriesStatus;
@@ -1454,12 +1465,47 @@ export interface ListMigrationSeriesParams {
 }
 export type MigrationSeriesListResponse = MigrationPaginatedList<MigrationSeriesResponse>;
 
+/**
+ * Severity scale for `MigrationConflictEdge`. Ordered by weight, highest first,
+ * per `migrations-frontend-guide.md` §6.2.
+ *
+ * Exhaustive on purpose: an unknown severity from the backend must not
+ * silently downgrade to a generic "info" render. `toSeriesTreeViewModel`
+ * relies on this union being complete via an exhaustive switch — add a new
+ * severity here and the switch fails to compile until every render site
+ * decides how to draw it.
+ */
+export type MigrationConflictEdgeSeverity =
+  | "hard_block"
+  | "review_required"
+  | "ordering"
+  | "info";
+
+/**
+ * One unordered, cross-migration conflict edge from `GET /series/tree`.
+ * Pairs are already deduped server-side — a single edge represents both
+ * sides of the collision regardless of which migration reported it.
+ */
+export interface MigrationConflictEdge {
+  migration_id: string;
+  blocker_migration_id: string;
+  severity: MigrationConflictEdgeSeverity;
+  code: string;
+  conflict_type: string;
+}
+
 export interface MigrationSeriesTreeResponse {
   items: MigrationSeriesResponse[];
   total: number;
   limit: number;
   offset: number;
   active_series_id: string | null;
+  /**
+   * Top-level array of conflict edges across every migration in `items`.
+   * Bounded to 5000 entries server-side. Order is not part of the
+   * contract — sort in the view model if display order matters.
+   */
+  conflict_edges: MigrationConflictEdge[];
   contract: "migration_series_tree.v1";
 }
 

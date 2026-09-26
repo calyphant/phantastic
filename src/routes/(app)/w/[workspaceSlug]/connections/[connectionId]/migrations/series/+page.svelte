@@ -11,6 +11,7 @@
     createSeriesFetchersFromApi,
   } from "$lib/stores/migrations/series-state.svelte";
   import { createSeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
+  import { toSeriesTreeViewModel } from "$lib/domain/migrations/series-tree-view-model";
   import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
   import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
   import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
@@ -107,10 +108,12 @@
     untrack(() => canvasState.resetViewportForSchemaChange());
   });
 
-  // Tree endpoint is the source of truth for what the canvas draws; the list
-  // endpoint stays subscribed so the compare-targets selector, active-id
-  // fallback, and modal-success splices all keep working while the tree is
-  // reloading. Both live in seriesState — no separate fetch here.
+  // Tree endpoint is the sole source of truth for what the canvas draws
+  // (per migrations-frontend-guide.md §6.2 — the canvas needs
+  // conflict_edges + merged_into_* the list endpoint doesn't carry). The
+  // list endpoint stays subscribed for the compare-targets selector,
+  // active-id fallback on cold load, and modal-success splices; it does
+  // not feed the canvas.
   const listData = $derived(
     seriesState.snapshot.list.status === "loaded" ? seriesState.snapshot.list.data : []
   );
@@ -118,9 +121,29 @@
     seriesState.snapshot.tree.status === "loaded" ? seriesState.snapshot.tree.data : null
   );
 
+  // Empty view model used while the tree fetch has not returned data yet
+  // (initial load errored, or the tree is still loading and the store's
+  // skeleton path is showing). The canvas still mounts on this so its
+  // error / empty overlays can render — no separate error surface at the
+  // page level.
+  const EMPTY_TREE_VM = toSeriesTreeViewModel({
+    items: [],
+    total: 0,
+    limit: 0,
+    offset: 0,
+    active_series_id: null,
+    conflict_edges: [],
+    contract: "migration_series_tree.v1",
+  });
+
+  // View model — pure derivation from the tree response. Identity is the
+  // canvas layout's memo key, so this being derived once at the page is
+  // load-bearing (the canvas relies on it not being rebuilt per event).
+  const treeVm = $derived(treeData ? toSeriesTreeViewModel(treeData) : EMPTY_TREE_VM);
+
   // Prefer the tree endpoint's authoritative active id; fall back to the list
-  // rows' `is_active` flag when the tree is still loading, so the "Active"
-  // pill on the detail aside doesn't flicker off during a background refresh.
+  // rows' `is_active` flag on cold load only, so the "Active" pill on the
+  // detail aside doesn't flicker off during a background refresh.
   const activeSeriesId = $derived(
     treeData?.active_series_id ?? listData.find((s) => s.is_active)?.id ?? null
   );
@@ -129,21 +152,44 @@
     seriesState.snapshot.selected.status === "loaded" ? seriesState.snapshot.selected.data : null
   );
 
-  const canvasItems = $derived(treeData?.items ?? listData);
-
-  // Only surface the tree error inline when there's nothing to draw — with
-  // stale items still around, the header banner path is quieter and the
-  // canvas keeps showing what we have. When the tree failed AND the list
-  // failed too, the inline overlay is the right thing to see.
+  // Only surface the tree error inline when the VM is empty; otherwise
+  // the anomaly banner + tree body carry the message quieter.
   const treeError = $derived.by(() => {
     const treeStatus = seriesState.snapshot.tree;
     if (treeStatus.status !== "error") return null;
-    if (canvasItems.length > 0) return null;
+    if (treeVm.seriesCount > 0) return null;
     return {
       message: treeStatus.message,
       onRetry: () => seriesState.refresh(),
     };
   });
+
+  // Migration-per-node selection layers on top of the existing series
+  // selection. `?migration=<id>` deep-links to a specific node so a
+  // link from the timeline round-trips.
+  const selectedMigrationIdParam = $derived($page.url.searchParams.get("migration"));
+  let selectedMigrationId = $state<string | null>(null);
+  $effect(() => {
+    const wanted = selectedMigrationIdParam;
+    untrack(() => {
+      if (wanted !== selectedMigrationId) selectedMigrationId = wanted;
+    });
+  });
+  $effect(() => {
+    const current = selectedMigrationId;
+    const param = selectedMigrationIdParam;
+    if (current === param) return;
+    untrack(() => {
+      const url = new URL($page.url);
+      if (current) url.searchParams.set("migration", current);
+      else url.searchParams.delete("migration");
+      void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+    });
+  });
+
+  function selectMigrationOnCanvas(id: string | null): void {
+    selectedMigrationId = id;
+  }
 
   function isSelectableWrite(row: MigrationSeriesResponse): boolean {
     // Archived / merged / abandoned block downstream writes per § 4.1.4
@@ -445,16 +491,20 @@
         </div>
       {:else}
         <SeriesTreeCanvas
-          items={canvasItems}
-          {activeSeriesId}
+          vm={treeVm}
+          {selectedMigrationId}
           selectedSeriesId={seriesState.snapshot.selectedSeriesId}
           {canvasState}
           error={treeError}
           onCreateSeries={isReadOnlyConnection || lock.locked
             ? null
             : () => (createModalOpen = true)}
-          onSelect={(id) => seriesState.selectSeries(id)}
-          onNavigateToTimeline={(id) => void goto(`${timelineHref}?series=${id}`)}
+          onSelectMigration={selectMigrationOnCanvas}
+          onSelectLane={(id) => seriesState.selectSeries(id)}
+          onOpenMigration={(id) => {
+            selectMigrationOnCanvas(id);
+            void goto(`${timelineHref}?migration=${id}`);
+          }}
           onOpenActions={() => {
             // `.` / Enter shortcut: if compare is closed, open it so the
             // popover's primary action pulses to the affordance the user
@@ -475,24 +525,25 @@
                 onClose={() => seriesState.selectSeries(null)}
               />
             {:else if seriesState.snapshot.selected.status === "loading"}
-              <SeriesNodePopover
-                {anchor}
-                {containerSize}
-                series={{
-                  ...(canvasItems.find(
-                    (s) => s.id === seriesState.snapshot.selectedSeriesId
-                  ) as MigrationSeriesResponse),
-                }}
-                isActive={seriesState.snapshot.selectedSeriesId === activeSeriesId}
-                loading
-                actions={[]}
-                onAction={() => {}}
-                onClose={() => seriesState.selectSeries(null)}
-              />
-            {:else if seriesState.snapshot.selected.status === "error"}
-              {@const stub = canvasItems.find(
-                (s) => s.id === seriesState.snapshot.selectedSeriesId
+              {@const stubLane = treeVm.lanes.find(
+                (l) => l.seriesId === seriesState.snapshot.selectedSeriesId
               )}
+              {#if stubLane}
+                <SeriesNodePopover
+                  {anchor}
+                  {containerSize}
+                  series={stubLane.raw}
+                  isActive={stubLane.seriesId === activeSeriesId}
+                  loading
+                  actions={[]}
+                  onAction={() => {}}
+                  onClose={() => seriesState.selectSeries(null)}
+                />
+              {/if}
+            {:else if seriesState.snapshot.selected.status === "error"}
+              {@const stub = treeVm.lanes.find(
+                (l) => l.seriesId === seriesState.snapshot.selectedSeriesId
+              )?.raw ?? null}
               {#if stub}
                 <SeriesNodePopover
                   {anchor}

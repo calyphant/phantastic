@@ -1,39 +1,54 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
-  import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
+  import type { MigrationSeriesStatus } from "$lib/api/types";
   import type { SeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
-  import { layoutSeriesTree, type PositionedNode } from "./layout";
+  import type {
+    MigrationNodeVM,
+    SeriesTreeViewModel,
+  } from "$lib/domain/migrations/series-tree-view-model";
+  import {
+    layoutSeriesTreeLanes,
+    type PositionedMigrationNode,
+  } from "./lane-layout";
+  import {
+    firstFocusable,
+    indexLanes,
+    resolveArrowKey,
+    stepFrom,
+  } from "./lane-navigation";
   import SeriesTreeLegend from "./SeriesTreeLegend.svelte";
   import SeriesTreeToolbar from "./SeriesTreeToolbar.svelte";
   import SeriesTreeShortcutsHelp from "./SeriesTreeShortcutsHelp.svelte";
-  import SeriesNode from "./SeriesNode.svelte";
-  import SeriesEdge from "./SeriesEdge.svelte";
-  import {
-    indexTree,
-    resolveArrowKey,
-    stepFrom,
-    firstFocusable,
-    subtreeClosure,
-  } from "./navigation";
+  import SeriesTreeAnomalyBanner from "./SeriesTreeAnomalyBanner.svelte";
+  import MigrationNode from "./MigrationNode.svelte";
+  import SeriesLane from "./SeriesLane.svelte";
+  import ChainEdge from "./ChainEdge.svelte";
+  import ForkEdge from "./ForkEdge.svelte";
+  import MergeArc from "./MergeArc.svelte";
+  import ConflictEdge from "./ConflictEdge.svelte";
 
   /**
-   * Phase 3 canvas — SVG viewport with pan / wheel-zoom / fit-to-view / hover
-   * tooltip / topology-preserving filter dim, plus orientation swap, full
-   * keyboard navigation, and a slot for a node popover the page positions
-   * with the exported `popover` snippet-slot (see `nodeAnchorFor` below).
+   * Migration-per-node canvas. Consumes a `SeriesTreeViewModel` (pure
+   * derivation from `GET /series/tree`) and paints the four edge classes
+   * from `migrations-frontend-guide.md` §6.2:
    *
-   * The viewport is a single `<g class="viewport" transform="matrix(...)">`
-   * so pan/zoom composites cheaply and no per-node re-layout runs on view
-   * changes. Filtering paints matching nodes fully and non-matching nodes at
-   * ~0.25 opacity with pointer-events off — hiding them would leave dangling
-   * edges mid-tree.
+   *   1. Chain edges  — inside a lane, per migration.parent_id
+   *   2. Fork edges   — series-to-series via base_migration_id
+   *   3. Merge arcs   — series-to-series via merged_into_series_id
+   *   4. Conflict edges — undirected, severity-weighted
+   *
+   * Selection is routed through the page (`onSelectMigration` /
+   * `onSelectLane`); this component only owns pan / zoom / hover /
+   * focus-lane dim / keyboard nav. Layout is a pure function; identity
+   * of the returned `PositionedTree` acts as the memo key.
    */
   interface Props {
-    items: readonly MigrationSeriesResponse[];
-    activeSeriesId: string | null;
+    vm: SeriesTreeViewModel;
+    selectedMigrationId: string | null;
     selectedSeriesId: string | null;
     canvasState: SeriesTreeCanvasState;
-    onSelect: (id: string | null) => void;
+    onSelectMigration: (id: string | null) => void;
+    onSelectLane: (seriesId: string | null) => void;
     /**
      * Called when the user requests the actions menu (`.` shortcut or the
      * Actions button in the popover). The page hosts the actual menu inside
@@ -42,11 +57,11 @@
      */
     onOpenActions?: () => void;
     /**
-     * Plan § 6.2: dblclick or Enter-on-selected navigates to the timeline
-     * pre-scoped to the given series. Wired by the page (goto to the
-     * timeline route with `?series=<id>`). No-op when null.
+     * Double-click / Enter on a migration navigates to the timeline
+     * scoped to its series (or to the migration detail). Called with the
+     * migration id; the page decides where to route.
      */
-    onNavigateToTimeline?: (id: string) => void;
+    onOpenMigration?: (migrationId: string) => void;
     /**
      * When the tree fetch failed, message + retry live here. The canvas
      * shows an inline overlay so the empty surface doesn't look "loaded".
@@ -62,9 +77,9 @@
      */
     onCreateSeries?: (() => void) | null;
     /**
-     * Popover slot — receives the selected node's screen anchor and the
-     * container size so the page can position a popover consistently with
-     * pan/zoom. Only rendered when a real node is selected.
+     * Popover slot — receives the anchor and container size so the page
+     * can render a popover positioned consistently with pan/zoom. Only
+     * rendered when a real selection is set.
      */
     popover?: Snippet<
       [{ anchor: { x: number; y: number }; containerSize: { width: number; height: number } }]
@@ -72,13 +87,14 @@
   }
 
   let {
-    items,
-    activeSeriesId,
+    vm,
+    selectedMigrationId,
     selectedSeriesId,
     canvasState,
-    onSelect,
+    onSelectMigration,
+    onSelectLane,
     onOpenActions,
-    onNavigateToTimeline,
+    onOpenMigration,
     error = null,
     onCreateSeries = null,
     popover,
@@ -87,24 +103,18 @@
   const ZOOM_STEP = 1.1;
 
   const orientation = $derived(canvasState.snapshot.orientation);
-  const layout = $derived(layoutSeriesTree(items, { orientation }));
-  const treeIndex = $derived(indexTree(layout));
+  const layout = $derived(layoutSeriesTreeLanes(vm, { orientation }));
+  const navIndex = $derived(indexLanes(layout));
 
-  // Feed layout bounds into the canvas state so fitToView + viewport clamping
-  // have something to constrain against. Untracked write inside $effect
-  // prevents feedback (the state doesn't drive layout, only reads from it).
-  //
-  // Also flags `reflowing` for 200ms when bounds shift on a live event
-  // (add / archive / merge) so the viewport transform animates instead of
-  // teleporting. Skipped on the initial arrival (previousBoundsKey === null)
-  // and while the user is holding a pan drag — a mid-drag transition would
-  // fight the cursor.
+  // ── Bounds → canvas state (drives fit + clamp) ────────────────────────
   let reflowing = $state(false);
   let previousBoundsKey: string | null = null;
   let reflowTimer: ReturnType<typeof setTimeout> | null = null;
 
   $effect(() => {
-    const bounds = layout.nodes.length === 0 ? null : layout.bounds;
+    const bounds = layout.migrations.length === 0 && layout.laneHeaders.length === 0
+      ? null
+      : layout.bounds;
     const key = bounds ? `${bounds.minX}|${bounds.minY}|${bounds.maxX}|${bounds.maxY}` : null;
     untrack(() => {
       canvasState.setBounds(bounds);
@@ -123,26 +133,38 @@
 
   const filters = $derived(canvasState.snapshot.filters);
   const viewport = $derived(canvasState.snapshot.viewport);
+  const focusLaneId = $derived(canvasState.snapshot.focusLaneId);
 
-  // Match set — computed once per (items, filters) change and reused for
-  // dim classes and the "N of M" count in the filter chip row.
-  const matchedIds = $derived.by(() => {
-    // Plain Set: the derived value is treated as immutable (rebuilt whole
-    // on every (items, filters) change), so SvelteSet's per-key tracking
-    // would add overhead the immutable-projection pattern doesn't need.
+  // Migration-level filter match: a migration matches when its series's
+  // status matches the chip set AND (if the search term is set) either
+  // its label, version or its series's name matches. The filter chips
+  // themselves live on the toolbar; the "N of M" count reflects
+  // migration-node count so the reader sees what the tree is showing.
+  const matchedMigrationIds = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const out = new Set<string>();
-    for (const s of items) {
-      if (canvasState.matchesFilter(s)) out.add(s.id);
+    for (const lane of vm.lanes) {
+      if (!canvasState.matchesFilter(lane.raw)) continue;
+      for (const migration of lane.migrations) {
+        if (!matchesMigrationSearch(migration, filters.search)) continue;
+        out.add(migration.migrationId);
+      }
     }
     return out;
   });
 
-  const matchedCount = $derived(matchedIds.size);
-  const totalCount = $derived(items.length);
+  const totalMigrations = $derived(vm.migrationCount);
+  const matchedCount = $derived(matchedMigrationIds.size);
 
-  // Container size observer — the viewport matrix works in container pixels,
-  // so a resize needs to feed the state so clamping + fit stay correct.
+  function matchesMigrationSearch(node: MigrationNodeVM, search: string): boolean {
+    if (!search) return true;
+    return (
+      node.label.toLowerCase().includes(search) ||
+      node.version.toLowerCase().includes(search)
+    );
+  }
+
+  // ── Container size observer ─────────────────────────────────────────
   let containerEl: HTMLDivElement | null = $state(null);
   let resizeObserver: ResizeObserver | null = null;
 
@@ -165,23 +187,16 @@
     };
   });
 
-  // Auto-fit on first render once size + bounds are both known and the user
-  // hasn't panned or zoomed yet (viewport still at defaults). Subsequent
-  // renders leave the viewport alone so restore-from-storage sticks — with
-  // one exception: if the page calls `resetViewportForSchemaChange()` (or
-  // anything else that returns the viewport to defaults after we already
-  // fit), we re-arm so the next stable size+bounds pair triggers a fit.
+  // Auto-fit on first stable size+bounds; re-arm when the viewport is
+  // reset externally (schema-epoch bump on the page).
   let didInitialFit = false;
   $effect(() => {
     const vp = canvasState.snapshot.viewport;
     const isDefault = vp.scale === 1 && vp.tx === 0 && vp.ty === 0;
-    if (didInitialFit && isDefault) {
-      // Viewport was reset externally (schema epoch, force reset). Re-arm.
-      didInitialFit = false;
-    }
+    if (didInitialFit && isDefault) didInitialFit = false;
     if (didInitialFit) return;
     if (canvasState.snapshot.size.width <= 0) return;
-    if (layout.nodes.length === 0) return;
+    if (layout.migrations.length === 0 && layout.laneHeaders.length === 0) return;
     if (!isDefault) {
       didInitialFit = true;
       return;
@@ -192,23 +207,7 @@
     });
   });
 
-  // ── Pan + pinch (pointer gestures on background) ──────────────────────────
-  //
-  // Pointer bookkeeping supports both single-pointer pan and two-pointer
-  // pinch. The rules:
-  // - 1 active pointer → pan by delta (mouse, single-finger touch, pen).
-  // - 2 active pointers → pinch: derive zoom factor from distance ratio,
-  //   anchor at the midpoint; midpoint delta also contributes translation
-  //   so a two-finger drag pans while pinching.
-  // - 3+ pointers → ignore extras; keep tracking the two we started with.
-  // - When we drop from 2 → 1, reset the pan baseline so the surviving
-  //   finger's next move doesn't jump.
-  //
-  // `activePointers` holds live pointer id → last (clientX, clientY).
-  // `panPointerId` is `$state` so the template's grabbing-cursor class
-  // reacts; the rest is plain closure state to keep the Map off the
-  // reactive snapshot.
-
+  // ── Pan + pinch (same shape as the old canvas) ────────────────────────
   let panPointerId: number | null = $state(null);
   let lastPan = { x: 0, y: 0 };
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -217,14 +216,12 @@
   let pinchLastCenter: { x: number; y: number } | null = null;
 
   function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
-    const dx = a.x - b.x;
-    const dy = a.y - b.y;
-    return Math.hypot(dx, dy);
+    return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
   function handleBackgroundPointerDown(e: PointerEvent): void {
     if ((e.target as SVGElement).closest("[data-node]")) return;
-    // Mouse: only primary button. Touch/pen: `button === 0` too.
+    if ((e.target as SVGElement).closest("[data-lane]")) return;
     if (e.button !== 0) return;
 
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -233,8 +230,6 @@
     if (activePointers.size === 1) {
       panPointerId = e.pointerId;
       lastPan = { x: e.clientX, y: e.clientY };
-      // A pan starting mid-reflow would fight the ease; kill the transition
-      // immediately so the grab feels tight.
       if (reflowing) {
         if (reflowTimer) {
           clearTimeout(reflowTimer);
@@ -246,8 +241,6 @@
       const [a, b] = [...activePointers.values()];
       pinchStartDistance = distance(a, b);
       pinchLastCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      // While pinching, don't also single-pan; pan resumes when we drop
-      // back to one pointer.
       panPointerId = null;
     }
     e.preventDefault();
@@ -266,10 +259,7 @@
       const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
       const anchorX = center.x - rect.left;
       const anchorY = center.y - rect.top;
-      // Zoom by delta ratio (not cumulative) so incremental moves compose
-      // smoothly; reset the baseline so the next move measures fresh.
       canvasState.zoomAt(factor, anchorX, anchorY);
-      // Add the midpoint drift as pan so a two-finger drag also translates.
       canvasState.pan(center.x - pinchLastCenter.x, center.y - pinchLastCenter.y);
       pinchStartDistance = currentDistance;
       pinchLastCenter = center;
@@ -287,10 +277,7 @@
     if (!activePointers.has(e.pointerId)) return;
     (e.currentTarget as SVGSVGElement).releasePointerCapture(e.pointerId);
     activePointers.delete(e.pointerId);
-
     if (activePointers.size === 1) {
-      // Dropped from pinch back to pan: promote the surviving pointer and
-      // reset the pan baseline so its next move measures from here.
       const [[id, pos]] = [...activePointers.entries()];
       panPointerId = id;
       lastPan = { x: pos.x, y: pos.y };
@@ -303,12 +290,7 @@
     }
   }
 
-  // ── Wheel-zoom, cursor-anchored ───────────────────────────────────────────
-
   function handleWheel(e: WheelEvent): void {
-    // Consume all wheel events so the outer page doesn't scroll while the
-    // user is zooming inside the canvas. The container is `overflow: hidden`
-    // so there's nothing to scroll anyway.
     e.preventDefault();
     const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
     const ax = e.clientX - rect.left;
@@ -317,131 +299,81 @@
     canvasState.zoomAt(factor, ax, ay);
   }
 
-  // ── Hover tooltip ────────────────────────────────────────────────────────
-
-  function handleNodeEnter(e: PointerEvent, node: PositionedNode): void {
-    if (node.isExternalBase || !node.series) return;
+  // ── Node interactions ──────────────────────────────────────────────────
+  function handleNodeEnter(e: PointerEvent, node: PositionedMigrationNode): void {
     const rect = containerEl?.getBoundingClientRect();
     if (!rect) return;
     canvasState.setHover({
-      seriesId: node.id,
+      nodeId: node.migrationId,
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
     });
   }
 
-  function handleNodeMove(e: PointerEvent, node: PositionedNode): void {
-    if (node.isExternalBase) return;
-    if (canvasState.snapshot.hover.seriesId !== node.id) return;
+  function handleNodeMove(e: PointerEvent, node: PositionedMigrationNode): void {
+    if (canvasState.snapshot.hover.nodeId !== node.migrationId) return;
     const rect = containerEl?.getBoundingClientRect();
     if (!rect) return;
     canvasState.setHover({
-      seriesId: node.id,
+      nodeId: node.migrationId,
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
     });
   }
 
-  function handleNodeLeave(node: PositionedNode): void {
-    if (canvasState.snapshot.hover.seriesId === node.id) canvasState.clearHover();
+  function handleNodeLeave(node: PositionedMigrationNode): void {
+    if (canvasState.snapshot.hover.nodeId === node.migrationId) canvasState.clearHover();
   }
 
-  const hoveredSeries = $derived.by(() => {
-    const id = canvasState.snapshot.hover.seriesId;
-    if (!id) return null;
-    return items.find((s) => s.id === id) ?? null;
-  });
-
-  // ── Paint helpers ────────────────────────────────────────────────────────
-
-  function isActive(node: PositionedNode): boolean {
-    return !node.isExternalBase && node.id === activeSeriesId;
+  function handleNodeSelect(node: PositionedMigrationNode): void {
+    onSelectMigration(node.migrationId);
+    onSelectLane(node.seriesId);
   }
 
-  function isSelected(node: PositionedNode): boolean {
-    return !node.isExternalBase && node.id === selectedSeriesId;
+  function handleNodeOpen(node: PositionedMigrationNode): void {
+    if (selectedMigrationId !== node.migrationId) onSelectMigration(node.migrationId);
+    onOpenMigration?.(node.migrationId);
   }
 
-  const focusScope = $derived.by(() => {
-    const id = canvasState.snapshot.focusSubtreeId;
-    if (!id) return null;
-    return subtreeClosure(id, treeIndex);
-  });
-
-  function isDim(node: PositionedNode): boolean {
-    if (node.isExternalBase) return false;
-    // Filter dim: only if the filter set actually excludes anything.
-    if (matchedIds.size !== items.length && !matchedIds.has(node.id)) return true;
-    // Focus dim: right-click scope trims to a single subtree.
-    if (focusScope && !focusScope.has(node.id)) return true;
-    return false;
-  }
-
-  function handleNodeClick(node: PositionedNode): void {
-    if (node.isExternalBase) return;
-    onSelect(node.id);
-  }
-
-  function handleNodeDoubleClick(node: PositionedNode): void {
-    if (node.isExternalBase) return;
-    // Plan § 6.2: dblclick navigates to the timeline scoped to this series.
-    // Also select so the resulting page's ?series= deep-link sync stays
-    // consistent if the target page uses the same seriesState.
-    if (selectedSeriesId !== node.id) onSelect(node.id);
-    onNavigateToTimeline?.(node.id);
-  }
-
-  function handleNodeContextMenu(e: MouseEvent, node: PositionedNode): void {
-    if (node.isExternalBase) return;
-    // Right-click on a node scopes the visible dim to that node's
-    // ancestor+descendant closure (plan § 6.1 optional focus subtree).
-    // Right-clicking the same node again clears it (toggle).
-    e.preventDefault();
-    if (canvasState.snapshot.focusSubtreeId === node.id) {
-      canvasState.clearFocusSubtree();
-    } else {
-      canvasState.setFocusSubtree(node.id);
+  function handleLaneSelect(seriesId: string): void {
+    onSelectLane(seriesId);
+    // Also pick the lane's tail (first) migration if no migration is
+    // selected yet, so the popover has something to anchor on.
+    if (!selectedMigrationId) {
+      const laneVm = vm.lanes.find((l) => l.seriesId === seriesId);
+      const first = laneVm?.migrations[0]?.migrationId;
+      if (first) onSelectMigration(first);
     }
   }
 
-  function handleBackgroundContextMenu(e: MouseEvent): void {
-    // Right-click on empty canvas clears the focus scope, if any.
-    if ((e.target as SVGElement).closest("[data-node]")) return;
-    if (canvasState.snapshot.focusSubtreeId === null) return;
-    e.preventDefault();
-    canvasState.clearFocusSubtree();
+  // ── Dim (filter + focus-lane) ─────────────────────────────────────────
+  function isDim(node: PositionedMigrationNode): boolean {
+    if (matchedMigrationIds.size !== totalMigrations && !matchedMigrationIds.has(node.migrationId)) {
+      return true;
+    }
+    if (focusLaneId && node.seriesId !== focusLaneId) return true;
+    return false;
   }
 
-  function nodeLabel(node: PositionedNode): string {
-    if (node.isExternalBase) return "External base";
-    return node.series?.name ?? node.id;
-  }
-
-  function pendingLabel(node: PositionedNode): string {
-    if (node.isExternalBase || !node.series) return "";
-    const s = node.series;
-    return `${s.pending_count} pending · ${s.applied_count} applied${
-      s.failed_count > 0 ? ` · ${s.failed_count} failed` : ""
-    }`;
-  }
-
-  function statusFilterHandler(status: MigrationSeriesStatus): void {
-    canvasState.toggleStatus(status);
-  }
+  const hoveredMigration = $derived.by(() => {
+    const id = canvasState.snapshot.hover.nodeId;
+    if (!id) return null;
+    for (const lane of vm.lanes) {
+      const found = lane.migrations.find((m) => m.migrationId === id);
+      if (found) return { lane, migration: found };
+    }
+    return null;
+  });
 
   const viewportTransform = $derived(
     `matrix(${viewport.scale} 0 0 ${viewport.scale} ${viewport.tx} ${viewport.ty})`
   );
 
-  // ── Node anchor (selected → popover position, `a` jump-to-active) ───────
-
-  /** Screen coordinates for a node id, relative to the canvas container. */
+  // ── Popover anchor ─────────────────────────────────────────────────────
   function nodeAnchorFor(id: string | null): { x: number; y: number } | null {
     if (!id) return null;
-    const node = treeIndex.byId.get(id);
-    if (!node || node.isExternalBase) return null;
-    // Anchor on the right edge (in TB) so the popover doesn't cover the node.
-    // Screen = content * scale + translation; done in container-relative px.
+    const node = layout.migrationIndex.get(id);
+    if (!node) return null;
     const cx = node.x + node.w / 2;
     const cy = node.y;
     return {
@@ -450,37 +382,29 @@
     };
   }
 
-  const selectedAnchor = $derived(nodeAnchorFor(selectedSeriesId));
-
+  const selectedAnchor = $derived(nodeAnchorFor(selectedMigrationId));
   const containerSize = $derived(canvasState.snapshot.size);
 
-  // Scroll the selected node into view via a pan that centers it, whenever the
-  // selection changes to a node whose current screen position is off-viewport.
-  // (Zoom is preserved.) Skipped when the pan would be tiny to avoid a
-  // constant nudge as the user pans manually.
+  // Scroll the selected migration into view if off-screen.
   $effect(() => {
-    if (!selectedSeriesId) return;
-    const anchor = nodeAnchorFor(selectedSeriesId);
+    if (!selectedMigrationId) return;
+    const anchor = nodeAnchorFor(selectedMigrationId);
     if (!anchor) return;
     const size = containerSize;
     if (size.width <= 0) return;
     const margin = 80;
-    const outLeft = anchor.x < margin;
-    const outRight = anchor.x > size.width - margin;
-    const outTop = anchor.y < margin;
-    const outBottom = anchor.y > size.height - margin;
-    if (!(outLeft || outRight || outTop || outBottom)) return;
+    const out =
+      anchor.x < margin ||
+      anchor.x > size.width - margin ||
+      anchor.y < margin ||
+      anchor.y > size.height - margin;
+    if (!out) return;
     const dx = size.width / 2 - anchor.x;
     const dy = size.height / 2 - anchor.y;
     untrack(() => canvasState.pan(dx, dy));
   });
 
-  // ── Keyboard shortcuts ──────────────────────────────────────────────────
-
-  // A single window-scoped handler because canvas nodes don't reliably keep
-  // focus after selection (selecting via the popover, or from the URL,
-  // doesn't route through the DOM focus system). Text-input targets are
-  // skipped so typing in the search box doesn't trigger tree nav.
+  // ── Keyboard shortcuts ─────────────────────────────────────────────────
   $effect(() => {
     if (typeof window === "undefined") return;
     const listener = (e: KeyboardEvent): void => handleKey(e);
@@ -488,33 +412,46 @@
     return () => window.removeEventListener("keydown", listener);
   });
 
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (target.isContentEditable) return true;
+    return false;
+  }
+
+  function focusSearchInput(): void {
+    if (!containerEl) return;
+    const canvasRoot = containerEl.closest(".ser-tree");
+    const input = canvasRoot?.querySelector<HTMLInputElement>('input[type="search"]');
+    input?.focus();
+    input?.select();
+  }
+
   function handleKey(e: KeyboardEvent): void {
     if (isEditableTarget(e.target)) return;
     if (canvasState.snapshot.helpOpen) {
-      // Only Esc and ? are meaningful while the help overlay is up.
       if (e.key === "Escape" || e.key === "?") {
         e.preventDefault();
         canvasState.setHelpOpen(false);
       }
       return;
     }
-
     if (e.key === "?") {
       e.preventDefault();
       canvasState.toggleHelp();
       return;
     }
     if (e.key === "Escape") {
-      // Esc unwinds one step at a time: focus scope → clear it; else
-      // selection → clear it; else no-op.
-      if (canvasState.snapshot.focusSubtreeId) {
+      if (focusLaneId) {
         e.preventDefault();
-        canvasState.clearFocusSubtree();
+        canvasState.clearFocusLane();
         return;
       }
-      if (selectedSeriesId) {
+      if (selectedMigrationId || selectedSeriesId) {
         e.preventDefault();
-        onSelect(null);
+        onSelectMigration(null);
+        onSelectLane(null);
       }
       return;
     }
@@ -552,76 +489,98 @@
     }
     if (e.key === "a" || e.key === "A") {
       e.preventDefault();
-      const jump = activeSeriesId ?? firstFocusable(treeIndex);
-      if (jump) onSelect(jump);
+      const jumpLane = vm.activeSeriesId;
+      if (jumpLane) {
+        onSelectLane(jumpLane);
+        const laneVm = vm.lanes.find((l) => l.seriesId === jumpLane);
+        const first = laneVm?.migrations[0]?.migrationId ?? null;
+        if (first) onSelectMigration(first);
+        return;
+      }
+      const fallback = firstFocusable(navIndex);
+      if (fallback) onSelectMigration(fallback);
       return;
     }
     if (e.key === ".") {
       e.preventDefault();
-      if (selectedSeriesId && onOpenActions) onOpenActions();
+      if (selectedMigrationId && onOpenActions) onOpenActions();
       return;
     }
     if (e.key === "Enter") {
-      // Plan § 6.2: Enter on selected navigates to the timeline scoped to
-      // this series (the popover is already visible on selection, so Enter
-      // is the "click through" affordance). `.` remains the actions-menu
-      // opener. No-op when nothing is selected.
-      if (selectedSeriesId && onNavigateToTimeline) {
+      if (selectedMigrationId && onOpenMigration) {
         e.preventDefault();
-        onNavigateToTimeline(selectedSeriesId);
+        onOpenMigration(selectedMigrationId);
       }
       return;
     }
     if (e.key === "[") {
       e.preventDefault();
-      if (selectedSeriesId) {
-        const next = stepFrom(selectedSeriesId, "prev-sibling", treeIndex);
-        if (next) onSelect(next);
+      if (selectedMigrationId) {
+        const next = stepFrom(selectedMigrationId, "prev-lane", navIndex);
+        if (next) {
+          onSelectMigration(next);
+          const parent = layout.migrationIndex.get(next)?.seriesId ?? null;
+          onSelectLane(parent);
+        }
       }
       return;
     }
     if (e.key === "]") {
       e.preventDefault();
-      if (selectedSeriesId) {
-        const next = stepFrom(selectedSeriesId, "next-sibling", treeIndex);
-        if (next) onSelect(next);
+      if (selectedMigrationId) {
+        const next = stepFrom(selectedMigrationId, "next-lane", navIndex);
+        if (next) {
+          onSelectMigration(next);
+          const parent = layout.migrationIndex.get(next)?.seriesId ?? null;
+          onSelectLane(parent);
+        }
       }
       return;
     }
-    // Arrows: orientation-aware tree walk.
     const dir = resolveArrowKey(e.key, orientation);
     if (!dir) return;
     e.preventDefault();
-    const fromId = selectedSeriesId ?? firstFocusable(treeIndex);
+    const fromId = selectedMigrationId ?? firstFocusable(navIndex);
     if (!fromId) return;
-    if (!selectedSeriesId) {
-      onSelect(fromId);
+    if (!selectedMigrationId) {
+      onSelectMigration(fromId);
       return;
     }
-    const next = stepFrom(fromId, dir, treeIndex);
-    if (next) onSelect(next);
-  }
-
-  function isEditableTarget(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false;
-    const tag = target.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-    if (target.isContentEditable) return true;
-    return false;
-  }
-
-  function focusSearchInput(): void {
-    if (!containerEl) return;
-    // The filter component lives above the container; walk out to the
-    // canvas root (parent element of container) and query from there.
-    const canvasRoot = containerEl.closest(".ser-tree");
-    const input = canvasRoot?.querySelector<HTMLInputElement>('input[type="search"]');
-    input?.focus();
-    input?.select();
+    const next = stepFrom(fromId, dir, navIndex);
+    if (next) {
+      onSelectMigration(next);
+      const laneId = layout.migrationIndex.get(next)?.seriesId ?? null;
+      onSelectLane(laneId);
+    }
   }
 
   function handleOrientationClick(): void {
     canvasState.cycleOrientation();
+  }
+
+  function statusFilterHandler(status: MigrationSeriesStatus): void {
+    canvasState.toggleStatus(status);
+  }
+
+  // ── Right-click focus-lane ────────────────────────────────────────────
+  function handleBackgroundContextMenu(e: MouseEvent): void {
+    if ((e.target as SVGElement).closest("[data-node]")) return;
+    if ((e.target as SVGElement).closest("[data-lane]")) return;
+    if (focusLaneId === null) return;
+    e.preventDefault();
+    canvasState.clearFocusLane();
+  }
+
+  function handleLaneContextMenu(e: MouseEvent, seriesId: string): void {
+    e.preventDefault();
+    if (focusLaneId === seriesId) canvasState.clearFocusLane();
+    else canvasState.setFocusLane(seriesId);
+  }
+
+  function handleNodeContextMenu(e: MouseEvent, node: PositionedMigrationNode): void {
+    e.preventDefault();
+    if (focusLaneId === node.seriesId) canvasState.clearFocusLane();
+    else canvasState.setFocusLane(node.seriesId);
   }
 </script>
 
@@ -629,7 +588,7 @@
   <SeriesTreeToolbar
     {filters}
     {matchedCount}
-    {totalCount}
+    totalCount={totalMigrations}
     {orientation}
     scalePercent={Math.round(viewport.scale * 100)}
     onToggleStatus={statusFilterHandler}
@@ -644,22 +603,18 @@
   />
 
   <div class="ser-tree__hud">
-    <SeriesTreeLegend />
-    {#if canvasState.snapshot.focusSubtreeId}
-      {@const focusedName = items.find((s) => s.id === canvasState.snapshot.focusSubtreeId)?.name}
+    <SeriesTreeLegend presentSeverities={vm.presentSeverities} />
+    <SeriesTreeAnomalyBanner anomalies={vm.anomalies} />
+    {#if focusLaneId}
+      {@const focused = vm.lanes.find((l) => l.seriesId === focusLaneId)}
       <span class="ser-tree__focus-chip" role="status">
-        Focused: <strong>{focusedName ?? "series"}</strong>
+        Focused: <strong>{focused?.name ?? "series"}</strong>
         <button
           type="button"
           class="ser-tree__focus-chip-clear"
-          onclick={() => canvasState.clearFocusSubtree()}
+          onclick={() => canvasState.clearFocusLane()}
           aria-label="Clear focus scope">×</button
         >
-      </span>
-    {/if}
-    {#if layout.droppedCycleEdges.length > 0}
-      <span class="ser-tree__warning" role="status">
-        {layout.droppedCycleEdges.length} series edge(s) dropped as cyclic.
       </span>
     {/if}
   </div>
@@ -688,35 +643,64 @@
         class:ser-tree__viewport-g--reflowing={reflowing}
         transform={viewportTransform}
       >
+        <!-- Lanes (bands + headers) render behind everything else. -->
+        <g class="ser-tree__lanes">
+          {#each layout.laneHeaders as header (header.seriesId)}
+            <g
+              role="group"
+              aria-label={`Lane ${header.name}`}
+              oncontextmenu={(e) => handleLaneContextMenu(e, header.seriesId)}
+            >
+              <SeriesLane
+                {header}
+                selected={selectedSeriesId === header.seriesId}
+                onSelect={() => handleLaneSelect(header.seriesId)}
+              />
+            </g>
+          {/each}
+        </g>
+
+        <!-- Edges live between lanes and nodes so the nodes sit on top. -->
         <g class="ser-tree__edges" aria-hidden="true">
-          {#each layout.edges as edge (`${edge.sourceId}->${edge.targetId}`)}
-            <SeriesEdge {edge} />
+          {#each layout.chainEdges as edge (edge.key)}
+            <ChainEdge {edge} />
+          {/each}
+          {#each layout.forkEdges as edge (edge.key)}
+            <ForkEdge {edge} />
+          {/each}
+          {#each layout.mergeArcs as arc (arc.key)}
+            <MergeArc {arc} />
+          {/each}
+          {#each layout.conflictEdges as edge (edge.key)}
+            <ConflictEdge {edge} />
           {/each}
         </g>
 
         <g class="ser-tree__nodes">
-          {#each layout.nodes as node (node.id)}
-            <SeriesNode
-              {node}
-              label={nodeLabel(node)}
-              counts={pendingLabel(node)}
-              selected={isSelected(node)}
-              active={isActive(node)}
-              dim={isDim(node)}
-              onClick={() => handleNodeClick(node)}
-              onDoubleClick={() => handleNodeDoubleClick(node)}
-              onContextMenu={(e) => handleNodeContextMenu(e, node)}
-              onEnter={(e) => handleNodeEnter(e, node)}
-              onMove={(e) => handleNodeMove(e, node)}
-              onLeave={() => handleNodeLeave(node)}
-            />
+          {#each layout.migrations as node (node.migrationId)}
+            <g
+              role="presentation"
+              aria-hidden="true"
+              oncontextmenu={(e) => handleNodeContextMenu(e, node)}
+            >
+              <MigrationNode
+                {node}
+                selected={selectedMigrationId === node.migrationId}
+                dim={isDim(node)}
+                onSelect={() => handleNodeSelect(node)}
+                onOpen={() => handleNodeOpen(node)}
+                onEnter={(e) => handleNodeEnter(e, node)}
+                onMove={(e) => handleNodeMove(e, node)}
+                onLeave={() => handleNodeLeave(node)}
+              />
+            </g>
           {/each}
         </g>
       </g>
     </svg>
 
-    {#if hoveredSeries}
-      {@const s = hoveredSeries}
+    {#if hoveredMigration}
+      {@const h = hoveredMigration}
       {@const hover = canvasState.snapshot.hover}
       <div
         class="ser-tree__tooltip"
@@ -724,13 +708,17 @@
         style:left="{hover.x + 12}px"
         style:top="{hover.y + 12}px"
       >
-        <strong>{s.name}</strong>
-        <span class="ser-tree__tooltip-status" data-status={s.status}>{s.status}</span>
-        <div class="ser-tree__tooltip-counts">
-          {s.pending_count} pending · {s.applied_count} applied{s.failed_count > 0
-            ? ` · ${s.failed_count} failed`
-            : ""}
+        <strong>{h.migration.version}</strong>
+        <span class="ser-tree__tooltip-status" data-status={h.migration.status}
+          >{h.migration.status}</span
+        >
+        <div class="ser-tree__tooltip-lane">
+          in <em>{h.lane.name}</em>
+          {h.lane.isActive ? "(active)" : h.lane.status !== "active" ? `(${h.lane.status})` : ""}
         </div>
+        {#if h.migration.error}
+          <div class="ser-tree__tooltip-error">{h.migration.error}</div>
+        {/if}
       </div>
     {/if}
 
@@ -744,32 +732,20 @@
         <p class="ser-tree__empty-message">{error.message}</p>
         <button type="button" class="ser-tree__empty-link" onclick={error.onRetry}>Retry</button>
       </div>
-    {:else if layout.nodes.length === 0}
+    {:else if layout.migrations.length === 0 && layout.laneHeaders.length === 0}
       <div class="ser-tree__empty">
-        {#if items.length === 0}
-          <h2>No series yet</h2>
-          <p>Every connection starts with an implicit main branch. Create a series to fan out.</p>
-          {#if onCreateSeries}
-            <button type="button" class="ser-tree__empty-cta" onclick={onCreateSeries}>
-              Create your first series
-            </button>
-          {/if}
-        {:else}
-          <h2>No series match filters</h2>
-          <p>
-            Clear a filter to widen the results.
-            <button
-              type="button"
-              class="ser-tree__empty-link"
-              onclick={() => canvasState.clearFilters()}>Clear filters</button
-            >
-          </p>
+        <h2>No series yet</h2>
+        <p>Every connection starts with an implicit main branch. Create a series to fan out.</p>
+        {#if onCreateSeries}
+          <button type="button" class="ser-tree__empty-cta" onclick={onCreateSeries}>
+            Create your first series
+          </button>
         {/if}
       </div>
-    {:else if matchedCount === 0}
+    {:else if matchedCount === 0 && totalMigrations > 0}
       <div class="ser-tree__empty ser-tree__empty--overlay">
         <p>
-          No series match filters.
+          No migrations match filters.
           <button
             type="button"
             class="ser-tree__empty-link"
@@ -798,24 +774,12 @@
     min-height: 480px;
   }
 
-  /* Toolbar, viewport-action buttons, orientation glyph, and zoom-scale
-     readout are scoped inside SeriesTreeToolbar.svelte. */
-
   .ser-tree__hud {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.5rem;
     flex-wrap: wrap;
     padding: 0 0.25rem;
-  }
-
-  .ser-tree__warning {
-    font-size: 0.6875rem;
-    color: var(--series-warning);
-    padding: 2px 8px;
-    border: 1px solid var(--warning-border);
-    background: color-mix(in oklab, var(--series-warning) 6%, var(--surface));
-    border-radius: 999px;
   }
 
   .ser-tree__focus-chip {
@@ -884,16 +848,9 @@
     cursor: grabbing;
   }
 
-  /* Live-refresh: when bounds shift because of an inbound event (add /
-     archive / merge), let the viewport transform ease into the new shape
-     for one frame-burst instead of teleporting. Only active while the
-     `reflowing` flag is up — pan/zoom paths never see the transition. */
   .ser-tree__viewport-g--reflowing {
-    transition: transform 200ms ease-in-out;
+    transition: transform 250ms ease-in-out;
   }
-
-  /* Edge and node styling are scoped inside SeriesEdge.svelte and
-     SeriesNode.svelte so component boundaries carry their own paint. */
 
   .ser-tree__tooltip {
     position: absolute;
@@ -904,7 +861,7 @@
     border-radius: 8px;
     padding: 6px 10px;
     font-size: 0.75rem;
-    max-width: 260px;
+    max-width: 280px;
     display: grid;
     gap: 3px;
     pointer-events: none;
@@ -913,6 +870,8 @@
   .ser-tree__tooltip strong {
     color: var(--text-primary);
     font-weight: 600;
+    font-family:
+      "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   }
 
   .ser-tree__tooltip-status {
@@ -928,14 +887,29 @@
     justify-self: start;
   }
 
-  .ser-tree__tooltip-status[data-status="active"] {
+  .ser-tree__tooltip-status[data-status="applied"] {
     color: var(--series-active);
     border-color: var(--series-active);
   }
 
-  .ser-tree__tooltip-counts {
+  .ser-tree__tooltip-status[data-status="failed"] {
+    color: var(--series-error, #d64545);
+    border-color: var(--series-error, #d64545);
+  }
+
+  .ser-tree__tooltip-lane {
     color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
+  }
+
+  .ser-tree__tooltip-lane em {
+    color: var(--text-secondary);
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  .ser-tree__tooltip-error {
+    color: var(--series-error, #d64545);
+    line-height: 1.35;
   }
 
   .ser-tree__empty {
@@ -1003,10 +977,6 @@
     border-color: var(--brand-hover);
   }
 
-  /* Respect the OS-level motion preference: keep the paint identical but
-     land it instantly instead of easing. Applies to the reflow transition
-     here; node hover / dim transitions live inside SeriesNode.svelte with
-     their own reduced-motion guard. */
   @media (prefers-reduced-motion: reduce) {
     .ser-tree__viewport-g--reflowing {
       transition: none !important;

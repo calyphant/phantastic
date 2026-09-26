@@ -1,5 +1,8 @@
 import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
-import type { LayoutBounds, Orientation } from "$lib/components/migrations/series-tree/layout";
+import type {
+  LayoutBounds,
+  Orientation,
+} from "$lib/components/migrations/series-tree/lane-layout";
 
 /**
  * View-layer state for the series tree canvas. Owns pan / zoom / fit-to-view,
@@ -32,8 +35,16 @@ export interface SeriesTreeFilters {
 }
 
 export interface HoverState {
-  /** Series id currently hovered, or null. External-base stubs never hover. */
-  seriesId: string | null;
+  /**
+   * Migration node id currently hovered, or null.
+   *
+   * Was `seriesId` before the migration-per-node canvas redesign
+   * (plan/migrations/series-tree-canvas-redesign.md §5.4); renamed to
+   * `nodeId` so the field name matches the identity the paint layer now
+   * carries. Persistence rules unchanged: hover is ephemeral and never
+   * survives a mount.
+   */
+  nodeId: string | null;
   /** Screen-space anchor for the tooltip. Container-relative pixels. */
   x: number;
   y: number;
@@ -48,12 +59,13 @@ export interface CanvasSnapshot {
   /** True while the ? shortcuts help overlay is open. */
   helpOpen: boolean;
   /**
-   * When set, everything OUTSIDE this series's ancestor+descendant closure
-   * gets dimmed (plan § 6.1 optional "focus subtree"). Ephemeral — not
-   * persisted; right-clicking a node sets it, right-clicking the background
-   * or pressing Esc clears it.
+   * When set, every lane other than this one is dimmed. Ephemeral —
+   * not persisted; right-clicking a lane header or migration node sets
+   * it to the lane, right-clicking the background or pressing Esc
+   * clears it. Replaces the ancestor+descendant "focus subtree" the
+   * old series-per-node canvas exposed; lanes are the atom now.
    */
-  focusSubtreeId: string | null;
+  focusLaneId: string | null;
 }
 
 export interface CanvasStorage {
@@ -97,8 +109,8 @@ export interface SeriesTreeCanvasState {
   cycleOrientation(): void;
   setHelpOpen(open: boolean): void;
   toggleHelp(): void;
-  setFocusSubtree(seriesId: string | null): void;
-  clearFocusSubtree(): void;
+  setFocusLane(seriesId: string | null): void;
+  clearFocusLane(): void;
   /**
    * Reset the viewport to defaults (scale 1, tx 0, ty 0) and flush the
    * persisted snapshot so a following mount doesn't restore the stale
@@ -113,7 +125,7 @@ export interface SeriesTreeCanvasState {
 }
 
 const DEFAULT_VIEWPORT: Viewport = { scale: 1, tx: 0, ty: 0 };
-const DEFAULT_HOVER: HoverState = { seriesId: null, x: 0, y: 0 };
+const DEFAULT_HOVER: HoverState = { nodeId: null, x: 0, y: 0 };
 
 function defaultFilters(): SeriesTreeFilters {
   return { statuses: new Set(), hasPending: false, hasFailed: false, search: "" };
@@ -360,7 +372,7 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     hover: DEFAULT_HOVER,
     orientation: restored?.orientation ?? "TB",
     helpOpen: false,
-    focusSubtreeId: null,
+    focusLaneId: null,
   });
 
   // Bounds live outside the reactive snapshot: they're a layout output the
@@ -494,7 +506,7 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
   function setHover(next: HoverState): void {
     if (disposed) return;
     if (
-      snapshot.hover.seriesId === next.seriesId &&
+      snapshot.hover.nodeId === next.nodeId &&
       snapshot.hover.x === next.x &&
       snapshot.hover.y === next.y
     ) {
@@ -506,7 +518,7 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
 
   function clearHover(): void {
     if (disposed) return;
-    if (snapshot.hover.seriesId === null) return;
+    if (snapshot.hover.nodeId === null) return;
     snapshot = { ...snapshot, hover: DEFAULT_HOVER };
   }
 
@@ -537,16 +549,16 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     setHelpOpen(!snapshot.helpOpen);
   }
 
-  function setFocusSubtree(seriesId: string | null): void {
+  function setFocusLane(seriesId: string | null): void {
     if (disposed) return;
-    if (snapshot.focusSubtreeId === seriesId) return;
+    if (snapshot.focusLaneId === seriesId) return;
     // Not persisted — focus scope is a per-interaction hint the user
     // sets fresh each time they want to trim the visible topology.
-    snapshot = { ...snapshot, focusSubtreeId: seriesId };
+    snapshot = { ...snapshot, focusLaneId: seriesId };
   }
 
-  function clearFocusSubtree(): void {
-    setFocusSubtree(null);
+  function clearFocusLane(): void {
+    setFocusLane(null);
   }
 
   function resetViewportForSchemaChange(): void {
@@ -601,8 +613,8 @@ export function createSeriesTreeCanvasState(options: CanvasStateOptions): Series
     cycleOrientation,
     setHelpOpen,
     toggleHelp,
-    setFocusSubtree,
-    clearFocusSubtree,
+    setFocusLane,
+    clearFocusLane,
     resetViewportForSchemaChange,
     matchesFilter,
     dispose,

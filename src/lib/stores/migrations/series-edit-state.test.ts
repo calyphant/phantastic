@@ -43,6 +43,8 @@ function makeSeries(overrides: Partial<MigrationSeriesResponse> = {}): Migration
     approval_summary: {},
     last_activity_at: null,
     migrations: [],
+    merged_into_series_id: null,
+    merged_into_migration_id: null,
     ...overrides,
   };
 }

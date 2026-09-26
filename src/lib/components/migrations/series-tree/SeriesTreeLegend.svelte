@@ -1,29 +1,60 @@
 <script lang="ts">
-  // Static color legend for the series tree canvas. Kept as its own component
-  // so the tree canvas doesn't have to know legend layout; a future filter
-  // wiring (plan § 6.1) can promote the swatches to interactive toggles
-  // without touching the canvas paint layer.
+  import type { MigrationConflictEdgeSeverity } from "$lib/api/types";
+
+  /**
+   * Legend for the four edge classes plus the conflict severity scale.
+   * Only shows severities that are actually present in the current tree
+   * — keeps the legend from advertising signal the reader can't find
+   * in the current view.
+   */
+  interface Props {
+    presentSeverities: ReadonlySet<MigrationConflictEdgeSeverity>;
+  }
+
+  let { presentSeverities }: Props = $props();
+
+  const severityRows: { severity: MigrationConflictEdgeSeverity; label: string }[] = [
+    { severity: "hard_block", label: "Hard block" },
+    { severity: "review_required", label: "Review required" },
+    { severity: "ordering", label: "Ordering" },
+    { severity: "info", label: "Info" },
+  ];
 </script>
 
-<div class="ser-tree-legend" role="list" aria-label="Series status legend">
+<div class="ser-tree-legend" role="list" aria-label="Series tree legend">
   <span class="ser-tree-legend__item" role="listitem">
     <span class="ser-tree-legend__swatch ser-tree-legend__swatch--active" aria-hidden="true"></span>
-    Active
+    Active lane
   </span>
   <span class="ser-tree-legend__item" role="listitem">
-    <span class="ser-tree-legend__swatch ser-tree-legend__swatch--archived" aria-hidden="true"
-    ></span>
-    Archived
+    <svg class="ser-tree-legend__mark" viewBox="0 0 24 8" aria-hidden="true">
+      <path class="ser-tree-legend__chain" d="M2 4 H22" />
+    </svg>
+    Chain
   </span>
   <span class="ser-tree-legend__item" role="listitem">
-    <span class="ser-tree-legend__swatch ser-tree-legend__swatch--merged" aria-hidden="true"></span>
-    Merged
+    <svg class="ser-tree-legend__mark" viewBox="0 0 24 8" aria-hidden="true">
+      <path class="ser-tree-legend__fork" d="M2 4 L10 4 L10 2 L22 2" />
+    </svg>
+    Fork
   </span>
   <span class="ser-tree-legend__item" role="listitem">
-    <span class="ser-tree-legend__swatch ser-tree-legend__swatch--abandoned" aria-hidden="true"
-    ></span>
-    Abandoned
+    <svg class="ser-tree-legend__mark" viewBox="0 0 24 8" aria-hidden="true">
+      <path class="ser-tree-legend__merge" d="M2 6 Q12 -2 22 6" />
+    </svg>
+    Merge
   </span>
+  {#each severityRows as row (row.severity)}
+    {#if presentSeverities.has(row.severity)}
+      <span class="ser-tree-legend__item ser-tree-legend__item--conflict" role="listitem">
+        <span
+          class={"ser-tree-legend__swatch ser-tree-legend__swatch--" + row.severity}
+          aria-hidden="true"
+        ></span>
+        {row.label}
+      </span>
+    {/if}
+  {/each}
 </div>
 
 <style>
@@ -38,6 +69,7 @@
     font-size: 0.6875rem;
     color: var(--text-secondary);
     backdrop-filter: blur(6px);
+    flex-wrap: wrap;
   }
 
   .ser-tree-legend__item {
@@ -56,23 +88,52 @@
   }
 
   .ser-tree-legend__swatch--active {
-    background: var(--series-active);
-    border-color: var(--series-active);
+    background: color-mix(in oklab, var(--series-active) 25%, var(--surface));
+    border-color: color-mix(in oklab, var(--series-active) 60%, var(--border));
   }
 
-  .ser-tree-legend__swatch--archived {
-    background: color-mix(in oklab, var(--series-archived) 40%, transparent);
-    border-color: var(--series-archived);
+  .ser-tree-legend__mark {
+    width: 22px;
+    height: 8px;
   }
 
-  .ser-tree-legend__swatch--merged {
-    background: color-mix(in oklab, var(--series-merged) 40%, transparent);
-    border-color: var(--series-merged);
+  .ser-tree-legend__mark path {
+    fill: none;
+    stroke-width: 1.6;
+    stroke-linecap: round;
   }
 
-  .ser-tree-legend__swatch--abandoned {
+  .ser-tree-legend__chain {
+    stroke: var(--border-strong);
+  }
+
+  .ser-tree-legend__fork {
+    stroke: color-mix(in oklab, var(--series-active) 65%, var(--border-strong));
+  }
+
+  .ser-tree-legend__merge {
+    stroke: color-mix(in oklab, var(--series-merged) 55%, var(--border-strong));
+    stroke-dasharray: 3 2;
+  }
+
+  .ser-tree-legend__swatch--hard_block {
+    background: var(--series-error, #d64545);
+    border-color: var(--series-error, #d64545);
+  }
+
+  .ser-tree-legend__swatch--review_required {
+    background: color-mix(in oklab, var(--series-error, #d64545) 55%, var(--border-strong));
+    border-color: color-mix(in oklab, var(--series-error, #d64545) 70%, var(--border-strong));
+  }
+
+  .ser-tree-legend__swatch--ordering {
+    background: color-mix(in oklab, var(--warning, #d69d45) 55%, var(--border-strong));
+    border-color: color-mix(in oklab, var(--warning, #d69d45) 70%, var(--border-strong));
+  }
+
+  .ser-tree-legend__swatch--info {
     background: transparent;
+    border-color: var(--text-muted);
     border-style: dashed;
-    border-color: var(--series-abandoned);
   }
 </style>

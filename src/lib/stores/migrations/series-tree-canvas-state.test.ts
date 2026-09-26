@@ -56,6 +56,8 @@ function series(
     approval_summary: {},
     last_activity_at: null,
     migrations: [],
+    merged_into_series_id: null,
+    merged_into_migration_id: null,
     ...overrides,
   };
 }
@@ -254,10 +256,10 @@ describe("serialize/deserialize", () => {
         hasFailed: false,
         search: "auth",
       },
-      hover: { seriesId: null, x: 0, y: 0 },
+      hover: { nodeId: null, x: 0, y: 0 },
       orientation: "LR" as const,
       helpOpen: false,
-      focusSubtreeId: null,
+      focusLaneId: null,
     };
     const encoded = JSON.parse(JSON.stringify(serializeSnapshot(snapshot)));
     expect(encoded.v).toBe(2);

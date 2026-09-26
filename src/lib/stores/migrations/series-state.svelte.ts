@@ -149,6 +149,18 @@ function toItems(
   return Array.isArray(raw) ? raw : raw.items;
 }
 
+/**
+ * Row limit the canvas asks for on `GET /series/tree`.
+ *
+ * `migrations-frontend-guide.md` §6.2: "For a canvas that needs every
+ * branch at once, pass `limit=500`". The tree endpoint's cap is 500 per
+ * `migrations.md` §GET /{connection_id}/series/tree, so this constant is
+ * both the ask and the ceiling. The list endpoint's paginated call
+ * deliberately does not carry this — the compare-target dropdown and the
+ * switcher never need every branch.
+ */
+export const CANVAS_TREE_LIMIT = 500;
+
 function extractMessage(failure: Extract<ApiResult<unknown>, { ok: false }>): string {
   const detail = failure.error.detail;
   if (typeof detail === "string") return detail;
@@ -292,9 +304,12 @@ export function createMigrationSeriesState(options: SeriesStateOptions): SeriesS
     treeController = controller;
     const genAtStart = generation;
     try {
+      // Canvas needs every branch in one call (§6.2 of the frontend guide).
+      // Any `limit` on `snapshot.params` from the list side is overridden;
+      // the store's list slot still uses the caller's paginated params.
       const result = await options.fetchers.tree(
         snapshot.connectionId,
-        snapshot.params,
+        { ...snapshot.params, limit: CANVAS_TREE_LIMIT },
         controller.signal
       );
       if (disposed || genAtStart !== generation) return;
