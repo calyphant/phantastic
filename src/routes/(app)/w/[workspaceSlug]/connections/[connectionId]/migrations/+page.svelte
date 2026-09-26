@@ -143,9 +143,9 @@
     rowExportAction.dispose();
   });
 
-  // Deep-link: `?migration={id}` (used by PendingChangeBanners today, and by
-  // anything else that wants to open a specific row's detail without owning
-  // the state module itself) opens the detail panel for that id.
+  // Deep-link: `?migration={id}` opens the detail panel for that id, for
+  // anything that wants to link to a specific row's detail without owning
+  // the state module itself.
   $effect(() => {
     const wanted = $page.url.searchParams.get("migration");
     untrack(() => {

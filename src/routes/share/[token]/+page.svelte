@@ -4,7 +4,7 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { refreshWorkspaceSession } from "$lib/utils/auth-session";
   import logo from "$lib/assets/logo.svg";
 
   const token = $derived($page.params.token);
@@ -34,15 +34,11 @@
         workspaceName = data.workspace_name || null;
         viewState = "success";
 
-        // Refresh token with new workspace context
-        const refreshResult = await api.iam.auth.refresh({
-          refresh_token: null,
-          workspace_id: data.workspace_id,
-        });
-
-        if (refreshResult.ok) {
-          persistAuthTokens(refreshResult.data);
-        }
+        // Refresh token with new workspace context — reads the real refresh
+        // token from cookies and persists the result under the repo's
+        // shared refresh flow (remember preference, access scope) rather
+        // than reimplementing that here.
+        await refreshWorkspaceSession(data.workspace_id);
 
         setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
       } else if (acceptResult.meta.status === 401) {

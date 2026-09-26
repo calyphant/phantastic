@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { PendingSchemaChange } from "$lib/api";
+  import type { SchemaPendingMigrationSummary } from "$lib/api";
 
   interface Props {
-    changes?: PendingSchemaChange[] | null;
+    changes?: SchemaPendingMigrationSummary[] | null;
     connectionId: string;
     workspaceSlug: string;
     title?: string;
@@ -24,9 +24,7 @@
   // Timeline route — the fake `?tab=active#apply-queue` deep-link this used to
   // carry was invented; the timeline surface (§ 4.1.1) has no such tab or
   // anchor. Land on the timeline itself and let the user pick from there.
-  const applyQueueHref = $derived(
-    `/w/${workspaceSlug}/connections/${connectionId}/migrations`
-  );
+  const applyQueueHref = $derived(`/w/${workspaceSlug}/connections/${connectionId}/migrations`);
 
   function asText(value: unknown): string | null {
     if (typeof value === "string" && value.trim()) return value;
@@ -40,20 +38,15 @@
       : [];
   }
 
-  function migrationId(change: PendingSchemaChange): string | null {
-    return asText(change.migration_id) ?? asText(change.id);
+  function migrationId(change: SchemaPendingMigrationSummary): string | null {
+    return asText(change.migration_id);
   }
 
-  function predecessorId(change: PendingSchemaChange): string | null {
-    return asText(change.predecessor_migration_id) ?? asText(change.blocker_id);
-  }
-
-  function extensionName(change: PendingSchemaChange): string | null {
-    return asText(change.extension_name) ?? asStringList(change.extensions_required)[0] ?? null;
-  }
-
-  function objectLabel(change: PendingSchemaChange): string {
-    const schema = asText(change.schema_name) ?? "public";
+  function objectLabel(change: SchemaPendingMigrationSummary): string {
+    // `schema_name` lives on the wrapping SchemaPendingChangesResponse, not
+    // per-item here — every row in this banner defaults to "public" rather
+    // than inventing a per-item value the contract doesn't provide.
+    const schema = "public";
     const table = asText(change.table_name);
     const type = asText(change.object_type);
     const object = asText(change.object_name);
@@ -64,16 +57,15 @@
     return schema;
   }
 
-  function summary(change: PendingSchemaChange): string {
+  function summary(change: SchemaPendingMigrationSummary): string {
     return (
-      asText(change.message) ??
       asText(change.source_action)?.replaceAll("_", " ") ??
       asText(change.status)?.replaceAll("_", " ") ??
       "Backend reported a pending schema change."
     );
   }
 
-  function sourceLabel(change: PendingSchemaChange): string | null {
+  function sourceLabel(change: SchemaPendingMigrationSummary): string | null {
     const domain = asText(change.source_domain);
     const action = asText(change.source_action);
     if (domain && action) return `${domain} / ${action}`;
@@ -87,25 +79,20 @@
     return `/w/${workspaceSlug}/connections/${connectionId}/migrations/${encodeURIComponent(id)}`;
   }
 
-  function extensionHref(name: string): string {
-    return `/w/${workspaceSlug}/connections/${connectionId}/extensions?extension=${encodeURIComponent(name)}`;
-  }
-
-  function conflictCodes(change: PendingSchemaChange): string[] {
+  function conflictCodes(change: SchemaPendingMigrationSummary): string[] {
     return asStringList(change.conflict_codes);
   }
 
-  function affectedObjectLabels(change: PendingSchemaChange): string[] {
-    return (Array.isArray(change.affected_objects) ? change.affected_objects : [])
-      .map((object) => {
-        const table = asText(object.table_name);
-        const type = asText(object.type);
-        const name = asText(object.name);
-        if (table && name) return `${table}.${name}`;
-        if (type && name) return `${type}:${name}`;
-        return table ?? name ?? type;
-      })
-      .filter((item): item is string => item !== null);
+  // MigrationAffectedObject is `{ kind, name, schema? }` (migrations.md's
+  // registration example: `{"kind": "table", "name": "users", "schema":
+  // "public"}`) — not the `table_name`/`type` shape this used to assume.
+  function affectedObjectLabels(change: SchemaPendingMigrationSummary): string[] {
+    return (change.affected_objects ?? []).map((object) => {
+      const schema = asText(object.schema);
+      return schema
+        ? `${schema}.${object.name} · ${object.kind}`
+        : `${object.name} · ${object.kind}`;
+    });
   }
 </script>
 
@@ -129,8 +116,6 @@
     <div class="pending-change-list">
       {#each visibleChanges as change, index (`pending-${migrationId(change) ?? objectLabel(change)}-${index}`)}
         {@const migId = migrationId(change)}
-        {@const predId = predecessorId(change)}
-        {@const extName = extensionName(change)}
         {@const codes = conflictCodes(change)}
         {@const affected = affectedObjectLabels(change)}
         <article class="pending-change-card">
@@ -155,11 +140,6 @@
           <div class="pending-change-card__links">
             {#if migId}<a class="pending-change-link" href={migrationHref(migId)}
                 >Migration detail</a
-              >{/if}
-            {#if predId}<a class="pending-change-link" href={migrationHref(predId)}>Predecessor</a
-              >{/if}
-            {#if extName}<a class="pending-change-link" href={extensionHref(extName)}
-                >Install extension</a
               >{/if}
           </div>
           {#if Array.isArray(change.conflict_options) && change.conflict_options.length > 0}

@@ -41,7 +41,9 @@
   let dbUrl = $state("");
   let dbName = $state("");
   let testing = $state(false);
-  let testResult = $state<{ success: boolean; message: string; pg_version?: string } | null>(null);
+  let testResult = $state<{ success: boolean; message: string; pg_version?: string | null } | null>(
+    null
+  );
   let skippedConnection = $state(false);
 
   const stepIndex = $derived(STEPS.findIndex((s) => s.id === currentStep));
@@ -62,7 +64,7 @@
     workspaceError = "";
     loading = true;
     try {
-      const result = await api.iam.teams.createWorkspace(workspaceName.trim());
+      const result = await api.iam.teams.createWorkspace({ name: workspaceName.trim() });
       if (!result.ok) {
         workspaceError = result.error.error ?? "Something went wrong. Try again.";
         return;

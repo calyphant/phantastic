@@ -116,7 +116,8 @@
     return labels[provider] ?? "Managed / Custom PostgreSQL";
   }
 
-  function pgShort(version: string): string {
+  function pgShort(version: string | null): string {
+    if (!version) return "Unknown";
     const match = /(\d+)\.(\d+)/.exec(version);
     return match ? `PG ${match[1]}` : version.replace("PostgreSQL ", "").split(" ")[0];
   }
@@ -129,7 +130,8 @@
   });
 
   // Read-only flag
-  const isReadOnly = (conn: Connection) => conn.capabilities?.privileges?.is_read_only === true;
+  const isReadOnly = (conn: ConnectionResponse) =>
+    conn.capabilities?.privileges?.is_read_only === true;
 
   // Sort: active first, then sleeping, then others
   const sorted = $derived(

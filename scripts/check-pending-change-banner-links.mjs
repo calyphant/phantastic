@@ -68,9 +68,9 @@ function routePathToFile(routePath) {
     if (part === "*") {
       let dyn = null;
       try {
-        dyn = readdirSync(current, { withFileTypes: true })
-          .find((entry) => entry.isDirectory() && /^\[[^\]]+\]$/.test(entry.name))
-          ?.name;
+        dyn = readdirSync(current, { withFileTypes: true }).find(
+          (entry) => entry.isDirectory() && /^\[[^\]]+\]$/.test(entry.name)
+        )?.name;
       } catch {
         // Missing intermediate directory — fall through to a nonexistent path
         // so the existsSync check downstream reports the failure clearly.
@@ -110,10 +110,16 @@ for (const template of templates) {
   }
 }
 
-// Fixed-set assertion: the banner today produces exactly three route shapes.
-// If it ever grows a fourth (or shrinks below three), the check must be
-// re-audited manually rather than silently swallowing the change.
-const EXPECTED_ROUTE_COUNT = 3;
+// Fixed-set assertion: the banner today produces exactly two route shapes
+// (apply-queue timeline link + migration-detail link). It used to also emit
+// a "Predecessor" and an "Install extension" link, but both were sourced
+// from `predecessor_migration_id` / `blocker_id` / `extension_name` /
+// `extensions_required` fields that never existed on the real
+// `SchemaPendingMigrationSummary` contract (`$lib/api/types.ts`) the banner
+// actually receives — removed rather than left type-broken. If the route
+// count ever grows or shrinks again, the check must be re-audited manually
+// rather than silently swallowing the change.
+const EXPECTED_ROUTE_COUNT = 2;
 if (results.length !== EXPECTED_ROUTE_COUNT) {
   failures.push(
     `Banner produces ${results.length} distinct route(s); expected ${EXPECTED_ROUTE_COUNT}. ` +
@@ -122,9 +128,7 @@ if (results.length !== EXPECTED_ROUTE_COUNT) {
   );
 }
 
-console.log(
-  `check-pending-change-banner-links — inspected ${results.length} route template(s):`
-);
+console.log(`check-pending-change-banner-links — inspected ${results.length} route template(s):`);
 for (const { template, routePath, ok } of results) {
   console.log(`  ${ok ? "✓" : "✗"} ${template}  →  ${routePath}`);
 }
