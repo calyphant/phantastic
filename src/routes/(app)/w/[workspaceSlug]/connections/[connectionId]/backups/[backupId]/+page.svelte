@@ -8,9 +8,9 @@
   import { toast } from "$lib/stores/toast.svelte";
   import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
   import { createBackupsStore } from "$lib/stores/backups.svelte";
-  import { toBackupViewModel } from "$lib/viewmodels/backups";
+  import { toBackupDetailViewModel } from "$lib/viewmodels/backups";
   import type {
-    BackupsBackupRecord,
+    BackupsGetBackupResponse,
     BackupsRestorePhaseOneResult,
     BackupsRestorePhaseTwoResult,
     BackupsRestoreStrategy,
@@ -29,10 +29,13 @@
   const backupId = $derived(($page.params as Record<string, string>).backupId);
 
   // ── State ──
+  // Detail page reads the typed projection at `GET /{conn}/{backupId}` — never
+  // the list. The list projection is missing table_count/row_count_total/
+  // pg_version/storage_id and would drift stale under polling on other rows.
   let store = $state<ReturnType<typeof createBackupsStore> | null>(null);
-  let backup = $state<BackupsBackupRecord | null>(null);
-  const vm = $derived(backup ? toBackupViewModel(backup) : null);
-  const loading = $derived(store === null || store.snapshot.loading);
+  let backup = $state<BackupsGetBackupResponse | null>(null);
+  const vm = $derived(backup ? toBackupDetailViewModel(backup) : null);
+  const loading = $derived(store === null || store.detailSnapshot.loading);
   let fetchError = $state("");
 
   // ── Restore flow (legacy two-phase: scan, then apply) ──
@@ -80,21 +83,27 @@
     fetchError = "";
     const current = store;
     if (!current) return;
-    await current.load();
-    const snap = current.snapshot;
+    const loaded = await current.loadDetail(backupId);
+    const snap = current.detailSnapshot;
     if (snap.error) {
       if (snap.error.kind === "network") fetchError = "Network error.";
       else {
-        const scoped = workspaceScopedStatusMessage(snap.error.failure.error.status);
-        fetchError = scoped?.message ?? snap.error.failure.error.error ?? "Couldn't load backup.";
-        if (scoped) toast.error(scoped.title, scoped.message);
+        const status = snap.error.failure.error.status;
+        const scoped = workspaceScopedStatusMessage(status);
+        if (scoped) {
+          fetchError = scoped.message ?? scoped.title;
+          toast.error(scoped.title, scoped.message);
+        } else if (status === 404) {
+          fetchError = "Backup not found.";
+        } else {
+          fetchError = snap.error.failure.error.error ?? "Couldn't load backup.";
+        }
       }
       backup = null;
       return;
     }
-    const found = (snap.backups ?? []).find((b) => b.id === backupId);
-    backup = found ?? null;
-    if (!found) fetchError = "Backup not found.";
+    backup = loaded;
+    if (!loaded) fetchError = "Backup not found.";
   }
 
   // ── Phase 1: scan for conflicts (202 + poll, never synchronous) ──
@@ -529,7 +538,7 @@
           Compare schemas
         </a>
 
-        {#if backup.status === "completed"}
+        {#if vm?.capabilities.canDownload}
           {#if backup.part_count > 1}
             <div class="part-download-wrap">
               {#each { length: backup.part_count } as _, i (i)}
@@ -551,32 +560,32 @@
               label={backup.label}
             />
           {/if}
+        {/if}
 
-          {#if restorePhase === "idle"}
-            <button
-              class="btn-primary"
-              onclick={() => (showRestoreConfirm = true)}
-              disabled={!isBuilderPlus}
-            >
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                <path
-                  d="M6.5 11.5V4M3.5 7 6.5 4 9.5 7M1 11.5h11"
-                  stroke="currentColor"
-                  stroke-width="1.3"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              {isBuilderPlus ? "Restore" : "Builder+ required"}
-            </button>
-            <button
-              class="btn-outline"
-              onclick={goToWizard}
-              title="Reconcile schema drift, snapshot, and rewind in the restore wizard"
-            >
-              Reconcile &amp; rewind
-            </button>
-          {/if}
+        {#if vm?.capabilities.canRestore && restorePhase === "idle"}
+          <button
+            class="btn-primary"
+            onclick={() => (showRestoreConfirm = true)}
+            disabled={!isBuilderPlus}
+          >
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+              <path
+                d="M6.5 11.5V4M3.5 7 6.5 4 9.5 7M1 11.5h11"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            {isBuilderPlus ? "Restore" : "Builder+ required"}
+          </button>
+          <button
+            class="btn-outline"
+            onclick={goToWizard}
+            title="Reconcile schema drift, snapshot, and rewind in the restore wizard"
+          >
+            Reconcile &amp; rewind
+          </button>
         {/if}
       </div>
     </div>
@@ -609,13 +618,87 @@
           <span class="info-card__value mono">{backup.schema_version.slice(0, 12)}…</span>
         </div>
       {/if}
-      {#if backup.total_rows}
+      {#if backup.table_count !== null}
         <div class="info-card">
-          <span class="info-card__label">Total rows</span>
+          <span class="info-card__label">Tables</span>
+          <span class="info-card__value mono">{backup.table_count.toLocaleString()}</span>
+        </div>
+      {/if}
+      {#if backup.row_count_total !== null}
+        <div class="info-card">
+          <span class="info-card__label">Rows</span>
+          <span class="info-card__value mono">{backup.row_count_total.toLocaleString()}</span>
+        </div>
+      {:else if backup.total_rows !== null}
+        <div class="info-card">
+          <span class="info-card__label">Rows</span>
           <span class="info-card__value mono">{backup.total_rows.toLocaleString()}</span>
         </div>
       {/if}
+      {#if backup.pg_version}
+        <div class="info-card">
+          <span class="info-card__label">PostgreSQL</span>
+          <span class="info-card__value mono">{backup.pg_version}</span>
+        </div>
+      {/if}
+      {#if vm}
+        <div class="info-card">
+          <span class="info-card__label">Storage</span>
+          <span class="info-card__value">
+            {vm.storagePool === "managed" ? "Calyphant-managed" : "Own storage (BYO-S3)"}
+          </span>
+        </div>
+      {/if}
     </div>
+
+    <!-- ── Privilege warnings (amber; display strings, not a stable enum) ── -->
+    {#if vm?.privilegeWarnings.length}
+      <div class="warn-banner" role="status">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path
+            d="M7 1.5L13 12.5H1L7 1.5z"
+            stroke="var(--warning)"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+          <path d="M7 5.5v3M7 10v.4" stroke="var(--warning)" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <div>
+          <p class="warn-banner__title">
+            {vm.privilegeWarnings.length === 1
+              ? "Privilege warning"
+              : `${vm.privilegeWarnings.length} privilege warnings`}
+          </p>
+          <ul class="warn-banner__list">
+            {#each vm.privilegeWarnings as warning (warning)}
+              <li>{warning}</li>
+            {/each}
+          </ul>
+          <p class="warn-banner__hint">
+            The role that took this backup was missing SELECT on some tables. Rows for those
+            tables were skipped — restore will not repopulate them.
+          </p>
+        </div>
+      </div>
+    {/if}
+
+    <!-- ── Unreachable badge (lite health check found the object missing) ── -->
+    {#if vm?.unreachableSince}
+      <div class="warn-banner warn-banner--error" role="alert">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2" />
+          <path d="M7 4.5v3M7 9.5v.4" stroke="var(--error)" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <div>
+          <p class="warn-banner__title">Backup object unreachable</p>
+          <p class="warn-banner__msg">
+            The lite health check couldn't find the stored object since {fmtDate(
+              vm.unreachableSince
+            )}. Restore and download are disabled until it recovers.
+          </p>
+        </div>
+      </div>
+    {/if}
 
     {#if backup.error}
       <div class="error-banner">
@@ -1748,6 +1831,50 @@
     font-size: 0.8125rem;
     color: var(--text-secondary);
     margin: 0 0 0.625rem;
+    line-height: 1.5;
+  }
+
+  .warn-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 0.875rem 1.125rem;
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-lg);
+  }
+  .warn-banner--error {
+    background: color-mix(in oklab, var(--error) 8%, var(--surface));
+    border-color: color-mix(in oklab, var(--error) 30%, var(--border));
+  }
+  .warn-banner svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .warn-banner__title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--warning);
+    margin: 0 0 3px;
+  }
+  .warn-banner--error .warn-banner__title {
+    color: var(--error);
+  }
+  .warn-banner__list {
+    margin: 0 0 0.375rem;
+    padding-left: 1.125rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .warn-banner__list li {
+    margin-bottom: 0.125rem;
+  }
+  .warn-banner__msg,
+  .warn-banner__hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
     line-height: 1.5;
   }
 

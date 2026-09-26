@@ -1,5 +1,6 @@
 import type {
   BackupsBackupRecord,
+  BackupsGetBackupResponse,
   BackupsHealthCheck,
   BackupsHealthCheckOutcome,
   BackupsHealthResponse,
@@ -58,6 +59,25 @@ export interface BackupViewModel {
   status: BackupStatusView;
   capabilities: BackupCapabilities;
   blockers: BackupBlocker[];
+  /** Amber-warning display strings from the worker's privilege check. */
+  privilegeWarnings: string[];
+  /** ISO 8601 timestamp the last lite health check found the object missing. */
+  unreachableSince: string | null;
+}
+
+/**
+ * Extends BackupViewModel with fields only available on GET /{conn}/{id}:
+ * pinned storage location + snapshot metadata captured on completion.
+ * `storagePool` derives the two-pool disambiguation the doc calls out —
+ * null storage_id means the Calyphant-managed pool; non-null means BYO-S3.
+ */
+export interface BackupDetailViewModel extends BackupViewModel {
+  connectionId: string;
+  tableCount: number | null;
+  rowCountTotal: number | null;
+  pgVersion: string | null;
+  storagePool: "managed" | "byo_s3";
+  storageId: string | null;
 }
 
 export function toBackupStatusView(status: string): BackupStatusView {
@@ -88,11 +108,38 @@ function formatLabelFor(format: BackupsBackupRecord["format"]): string {
   }
 }
 
+// Shared shape for anything that projects as a "backup row" — list rows and
+// the detail response both satisfy this, so status/capability/blocker
+// derivation runs once regardless of which endpoint fed it.
+type BackupRecordProjection = Pick<
+  BackupsBackupRecord,
+  | "id"
+  | "label"
+  | "format"
+  | "status"
+  | "size_bytes"
+  | "part_count"
+  | "total_rows"
+  | "schema_version"
+  | "sealed_at"
+  | "error"
+  | "created_at"
+  | "completed_at"
+  | "privilege_warnings"
+  | "unreachable_since"
+>;
+
 export function toBackupViewModel(record: BackupsBackupRecord): BackupViewModel {
+  return buildBackupViewModel(record);
+}
+
+function buildBackupViewModel(record: BackupRecordProjection): BackupViewModel {
   const status = toBackupStatusView(record.status as BackupsStatus | string);
   const sealed = record.sealed_at !== null;
   const completed = status.kind === "completed";
   const inProgress = status.kind === "pending" || status.kind === "running";
+  const privilegeWarnings = record.privilege_warnings ?? [];
+  const unreachableSince = record.unreachable_since ?? null;
   const blockers: BackupBlocker[] = [];
   if (inProgress) {
     blockers.push({
@@ -115,6 +162,26 @@ export function toBackupViewModel(record: BackupsBackupRecord): BackupViewModel 
       message: `The backend reported "${status.raw}" which this UI does not recognize.`,
     });
   }
+  // Two informational blockers — surfaced as amber, never as failures, per
+  // doc: privilege_warnings are display strings, unreachable_since travels
+  // with health lite outcomes and never turns "completed" into "failed".
+  if (privilegeWarnings.length > 0) {
+    blockers.push({
+      code: "privilege_warnings",
+      label:
+        privilegeWarnings.length === 1
+          ? "1 privilege warning"
+          : `${privilegeWarnings.length} privilege warnings`,
+      message: privilegeWarnings.join(" "),
+    });
+  }
+  if (unreachableSince !== null) {
+    blockers.push({
+      code: "backup_unreachable",
+      label: "Backup unreachable",
+      message: `Last verified object was missing since ${unreachableSince}.`,
+    });
+  }
   return {
     id: record.id,
     label: record.label,
@@ -129,14 +196,36 @@ export function toBackupViewModel(record: BackupsBackupRecord): BackupViewModel 
     status,
     capabilities: {
       canDownload: completed,
-      canRestore: completed,
+      // Never let the frontend offer restore against an object the lite check
+      // already knows has drifted — the download would 404 and the restore
+      // would fail loudly at the worker. Unreachable rows can still be
+      // deleted (to clean up the row) or diffed against another completed
+      // backup, but not restored/downloaded/drilled.
+      canRestore: completed && unreachableSince === null,
       canDelete: completed || status.kind === "failed",
       canDiff: completed,
-      canDrill: completed && record.format === "sql",
+      canDrill: completed && record.format === "sql" && unreachableSince === null,
       isSealed: sealed,
       isInProgress: inProgress,
     },
     blockers,
+    privilegeWarnings,
+    unreachableSince,
+  };
+}
+
+export function toBackupDetailViewModel(
+  record: BackupsGetBackupResponse
+): BackupDetailViewModel {
+  const base = buildBackupViewModel(record);
+  return {
+    ...base,
+    connectionId: record.connection_id,
+    tableCount: record.table_count,
+    rowCountTotal: record.row_count_total,
+    pgVersion: record.pg_version,
+    storagePool: record.storage_id === null ? "managed" : "byo_s3",
+    storageId: record.storage_id,
   };
 }
 

@@ -4,6 +4,7 @@ import type {
   ApiFailure,
   ApiResult,
   BackupsBackupRecord,
+  BackupsGetBackupResponse,
   BackupsHealthResponse,
   BackupsListBackupsResponse,
   BackupsRestoreJobStatusResponse,
@@ -43,8 +44,39 @@ function row(overrides: Partial<BackupsBackupRecord> = {}): BackupsBackupRecord 
     error: null,
     created_at: "",
     completed_at: null,
+    privilege_warnings: [],
+    unreachable_since: null,
     ...overrides,
   } as BackupsBackupRecord;
+}
+
+function detail(overrides: Partial<BackupsGetBackupResponse> = {}): BackupsGetBackupResponse {
+  return {
+    id: "b1",
+    connection_id: "c1",
+    label: "n",
+    format: "calyph",
+    status: "completed",
+    size_bytes: 1,
+    part_count: 1,
+    total_rows: 1,
+    table_count: null,
+    row_count_total: null,
+    pg_version: null,
+    schema_version: null,
+    schema_order_index: 0,
+    head_migration_id: null,
+    series_id: null,
+    schema_fingerprint: null,
+    sealed_at: null,
+    error: null,
+    privilege_warnings: [],
+    unreachable_since: null,
+    storage_id: null,
+    created_at: "",
+    completed_at: null,
+    ...overrides,
+  };
 }
 
 function manualScheduler() {
@@ -67,11 +99,26 @@ function manualScheduler() {
 
 const visibility = { isHidden: () => false, onChange: () => () => {} };
 
-function storeWith(listRows: BackupsBackupRecord[], job?: BackupsRestoreJobStatusResponse) {
+interface StoreWithOptions {
+  detail?: BackupsGetBackupResponse | null;
+  detailStatus?: number;
+}
+
+function storeWith(
+  listRows: BackupsBackupRecord[],
+  job?: BackupsRestoreJobStatusResponse,
+  options: StoreWithOptions = {}
+) {
   const manual = manualScheduler();
   const api = {
     listBackups: vi.fn(async (): Promise<ApiResult<BackupsListBackupsResponse>> =>
       ok({ backups: listRows, total: listRows.length, limit: 50, offset: 0 })
+    ),
+    getBackup: vi.fn(
+      async (_conn: string, id: string): Promise<ApiResult<BackupsGetBackupResponse>> => {
+        if (options.detail) return ok({ ...options.detail, id });
+        return fail(options.detailStatus ?? 404);
+      }
     ),
     getRestoreJobStatus: vi.fn(async (): Promise<ApiResult<BackupsRestoreJobStatusResponse>> =>
       job ? ok(job) : fail(404)
@@ -157,6 +204,36 @@ describe("createBackupsStore", () => {
     expect(store.restoreSessionId).toBeNull();
     store.setRestoreSessionId("s1");
     expect(store.restoreSessionId).toBe("s1");
+    store.dispose();
+  });
+
+  it("loads a single backup into the detail snapshot", async () => {
+    const { store, api } = storeWith([], undefined, {
+      detail: detail({ privilege_warnings: ["Missing SELECT on audit"] }),
+    });
+    const result = await store.loadDetail("b1");
+    expect(api.getBackup).toHaveBeenCalledWith("c1", "b1", "tok", expect.anything());
+    expect(result?.privilege_warnings).toEqual(["Missing SELECT on audit"]);
+    expect(store.detailSnapshot.backup?.id).toBe("b1");
+    expect(store.detailSnapshot.error).toBeNull();
+    store.dispose();
+  });
+
+  it("surfaces a failure on loadDetail and clears the cached backup", async () => {
+    const { store } = storeWith([], undefined, { detailStatus: 404 });
+    await store.loadDetail("gone");
+    expect(store.detailSnapshot.backup).toBeNull();
+    expect(store.detailSnapshot.error?.kind).toBe("failure");
+    store.dispose();
+  });
+
+  it("clearDetail resets the slice without hitting the network", async () => {
+    const { store } = storeWith([], undefined, { detail: detail() });
+    await store.loadDetail("b1");
+    expect(store.detailSnapshot.backup).not.toBeNull();
+    store.clearDetail();
+    expect(store.detailSnapshot.backup).toBeNull();
+    expect(store.detailSnapshot.loading).toBe(false);
     store.dispose();
   });
 });

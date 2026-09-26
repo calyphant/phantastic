@@ -2461,6 +2461,13 @@ export interface BackupsBackupRecord {
   error: string | null;
   created_at: string;
   completed_at: string | null;
+  // Projected from BackupRecord.meta.privilege_warnings (engine.py:1730). Empty
+  // when the role had full SELECT; display strings, not a stable enum. Never
+  // read record.meta directly — the raw meta blob is not exposed.
+  privilege_warnings: string[];
+  // Set by the lite health check when the pinned object goes missing/mismatched
+  // (unreachable/size_mismatch/header_invalid); cleared on present_verified.
+  unreachable_since: string | null;
 }
 
 export interface BackupsListBackupsResponse {
@@ -2468,6 +2475,39 @@ export interface BackupsListBackupsResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+// Typed projection of BackupRecord for GET /{connection_id}/{backup_id}.
+// Superset of the list row — adds table_count/row_count_total/pg_version and
+// the pinned storage_id. `meta` is never exposed on the wire; privilege_warnings
+// is the projected string[] instead.
+export interface BackupsGetBackupResponse {
+  id: string;
+  connection_id: string;
+  label: string;
+  format: BackupsFormat;
+  status: BackupsStatus;
+  size_bytes: number | null;
+  part_count: number;
+  total_rows: number | null;
+  // Snapshot metadata captured on completion; null while pending/running or
+  // when the worker did not record it.
+  table_count: number | null;
+  row_count_total: number | null;
+  pg_version: string | null;
+  schema_version: string | null;
+  schema_order_index: number;
+  head_migration_id: string | null;
+  series_id: string | null;
+  schema_fingerprint: string | null;
+  sealed_at: string | null;
+  error: string | null;
+  privilege_warnings: string[];
+  unreachable_since: string | null;
+  // Null = Calyphant-managed pool; non-null = pinned BYO-S3 location row id.
+  storage_id: string | null;
+  created_at: string;
+  completed_at: string | null;
 }
 
 export interface BackupsCreateBackupRequest {

@@ -13,6 +13,7 @@ import type {
   BackupsDisableStorageResponse,
   BackupsDownloadResponse,
   BackupsFailureType,
+  BackupsGetBackupResponse,
   BackupsGetStorageResponse,
   BackupsHealthResponse,
   BackupsImportBackupParams,
@@ -81,6 +82,29 @@ export class BackupsApi {
       signal,
       expectedStatuses: [202],
     });
+  }
+
+  // ── Detail (viewer, typed projection of BackupRecord — no raw meta) ────────
+  // Superset of a list row: table_count/row_count_total/pg_version + storage_id
+  // on top of privilege_warnings / unreachable_since. Route is registered after
+  // `.../schedule` on the backend so literal `schedule` is not parsed as a
+  // backup_id UUID. Use this for drawers/detail pages — never fan out list
+  // rows into N+1 detail fetches.
+  getBackup(
+    connectionId: string,
+    backupId: string,
+    accessToken?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<BackupsGetBackupResponse>> {
+    return this.client.request<BackupsGetBackupResponse>(
+      `${BACKUPS_BASE}/${connectionId}/${backupId}`,
+      {
+        token: accessToken,
+        auth: accessToken === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
   }
 
   // ── RestoreSession: proposal (viewer, read-only, no role escalation) ──────

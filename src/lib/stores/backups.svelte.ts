@@ -1,6 +1,7 @@
 import type {
   ApiFailure,
   BackupsBackupRecord,
+  BackupsGetBackupResponse,
   BackupsHealthResponse,
   BackupsListBackupsParams,
   BackupsRestoreJobStatusResponse,
@@ -26,7 +27,11 @@ import type { BackupsApi } from "$lib/api/engine/backups";
 export interface BackupsStoreFetchers {
   api: Pick<
     BackupsApi,
-    "listBackups" | "getRestoreJobStatus" | "getBackupHealth" | "classifyFailure"
+    | "listBackups"
+    | "getBackup"
+    | "getRestoreJobStatus"
+    | "getBackupHealth"
+    | "classifyFailure"
   >;
   getAccessToken: () => string | null | undefined;
 }
@@ -60,6 +65,12 @@ export interface BackupsListSnapshot {
   hasActiveJob: boolean;
 }
 
+export interface BackupsDetailSnapshot {
+  backup: BackupsGetBackupResponse | null;
+  loading: boolean;
+  error: BackupsListError | null;
+}
+
 export type BackupsJobOutcome =
   | { kind: "completed"; job: BackupsRestoreJobStatusResponse }
   | { kind: "failed"; job: BackupsRestoreJobStatusResponse }
@@ -68,9 +79,18 @@ export type BackupsJobOutcome =
 
 export interface BackupsStore {
   readonly snapshot: BackupsListSnapshot;
+  readonly detailSnapshot: BackupsDetailSnapshot;
   readonly disposed: boolean;
   /** One-shot list load. Aborts any in-flight list request first. */
   load(params?: BackupsListBackupsParams): Promise<void>;
+  /**
+   * One-shot detail fetch (`GET /{connection_id}/{backup_id}`). Aborts any
+   * in-flight detail request first. Returns the typed record for callers that
+   * want to react without reading detailSnapshot again.
+   */
+  loadDetail(backupId: string): Promise<BackupsGetBackupResponse | null>;
+  /** Clears the detail slice (used when the drawer/route unmounts). */
+  clearDetail(): void;
   /** Start list polling; polls only while a job is active, stops when quiet. */
   startListPolling(params?: BackupsListBackupsParams): void;
   stopListPolling(): void;
@@ -122,6 +142,9 @@ export function createBackupsStore(options: BackupsStoreOptions): BackupsStore {
   let total = $state(0);
   let loading = $state(false);
   let error = $state<BackupsListError | null>(null);
+  let detailBackup = $state<BackupsGetBackupResponse | null>(null);
+  let detailLoading = $state(false);
+  let detailError = $state<BackupsListError | null>(null);
   let restoreSessionId = $state<string | null>(null);
   let disposed = $state(false);
 
@@ -130,6 +153,8 @@ export function createBackupsStore(options: BackupsStoreOptions): BackupsStore {
   let listController: AbortController | null = null;
   let listParams: BackupsListBackupsParams = {};
   let listPolling = false;
+  let detailController: AbortController | null = null;
+  let detailGeneration = 0;
   let jobTimer: unknown = null;
   let jobController: AbortController | null = null;
   let jobPolling = false;
@@ -148,6 +173,14 @@ export function createBackupsStore(options: BackupsStoreOptions): BackupsStore {
       loading,
       error,
       hasActiveJob: hasActiveJob(backups),
+    };
+  }
+
+  function detailSnapshot(): BackupsDetailSnapshot {
+    return {
+      backup: detailBackup,
+      loading: detailLoading,
+      error: detailError,
     };
   }
 
@@ -180,6 +213,48 @@ export function createBackupsStore(options: BackupsStoreOptions): BackupsStore {
     } finally {
       if (!disposed && gen === generation) loading = false;
     }
+  }
+
+  async function loadDetail(backupId: string): Promise<BackupsGetBackupResponse | null> {
+    if (disposed) return null;
+    const gen = ++detailGeneration;
+    detailController?.abort();
+    detailController = new AbortController();
+    detailLoading = true;
+    detailError = null;
+    try {
+      const res = await api.getBackup(
+        connectionId,
+        backupId,
+        getAccessToken(),
+        detailController.signal
+      );
+      if (disposed || gen !== detailGeneration) return null;
+      if (res.ok) {
+        detailBackup = res.data;
+        return res.data;
+      }
+      detailError = { kind: "failure", failure: res };
+      detailBackup = null;
+      return null;
+    } catch (err) {
+      if (disposed || gen !== detailGeneration) return null;
+      if (err instanceof DOMException && err.name === "AbortError") return null;
+      detailError = { kind: "network" };
+      detailBackup = null;
+      return null;
+    } finally {
+      if (!disposed && gen === detailGeneration) detailLoading = false;
+    }
+  }
+
+  function clearDetail(): void {
+    detailGeneration += 1;
+    detailController?.abort();
+    detailController = null;
+    detailBackup = null;
+    detailError = null;
+    detailLoading = false;
   }
 
   function scheduleListPoll(): void {
@@ -301,6 +376,9 @@ export function createBackupsStore(options: BackupsStoreOptions): BackupsStore {
     generation += 1;
     stopListPolling();
     stopJobTracking();
+    detailGeneration += 1;
+    detailController?.abort();
+    detailController = null;
   }
 
   const unsubscribeVisibility = visibility.onChange(() => {
@@ -311,10 +389,15 @@ export function createBackupsStore(options: BackupsStoreOptions): BackupsStore {
     get snapshot() {
       return snapshot();
     },
+    get detailSnapshot() {
+      return detailSnapshot();
+    },
     get disposed() {
       return disposed;
     },
     load,
+    loadDetail,
+    clearDetail,
     startListPolling,
     stopListPolling,
     trackJob,

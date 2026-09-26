@@ -13,6 +13,7 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const routeMethods = [
   "listBackups",
+  "getBackup",
   "createBackup",
   "getRestoreProposal",
   "createRestoreSession",
@@ -146,6 +147,7 @@ for (const name of routeMethods) {
 // route's 200 expectation instead of the real 202/201/204 the backend returns.
 const readRoutes = [
   "listBackups",
+  "getBackup",
   "getRestoreJobStatus",
   "downloadBackup",
   "getSchedule",

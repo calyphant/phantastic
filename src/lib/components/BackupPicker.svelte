@@ -32,11 +32,15 @@
     return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   }
 
+  // Only completed AND reachable rows are pickable — an unreachable_since
+  // row (lite check failed) would 404 the restore path, so never offer it.
   $effect(() => {
     if (!connectionId) return;
     loading = true;
     api.engine.backups.listBackups(connectionId, { limit: 20 }).then((r) => {
-      backups = r.ok ? r.data.backups.filter((b) => b.status === "completed") : [];
+      backups = r.ok
+        ? r.data.backups.filter((b) => b.status === "completed" && b.unreachable_since === null)
+        : [];
       loading = false;
     });
   });

@@ -668,11 +668,54 @@
               ? 'bk-row--active'
               : ''}"
           >
-            <!-- Label + schema tag -->
+            <!-- Label + schema tag + backup-row badges (privilege / unreachable) -->
             <div class="bk-row__main">
               <p class="bk-row__label" title={bk.label}>{bk.label}</p>
               {#if vm.schemaVersionShort}
                 <span class="bk-row__version">v{vm.schemaVersionShort}</span>
+              {/if}
+              {#if vm.privilegeWarnings.length > 0}
+                <span
+                  class="row-badge row-badge--warn"
+                  title={vm.privilegeWarnings.join("\n")}
+                  aria-label="Privilege warning"
+                >
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                    <path
+                      d="M5 1L9 9H1L5 1z"
+                      stroke="currentColor"
+                      stroke-width="1.1"
+                      stroke-linejoin="round"
+                    />
+                    <path
+                      d="M5 4v2M5 7v.3"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  {vm.privilegeWarnings.length === 1
+                    ? "Privilege"
+                    : `${vm.privilegeWarnings.length} privilege`}
+                </span>
+              {/if}
+              {#if vm.unreachableSince}
+                <span
+                  class="row-badge row-badge--error"
+                  title="Backup object missing since {vm.unreachableSince}"
+                  aria-label="Backup unreachable"
+                >
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                    <circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1" />
+                    <path
+                      d="M5 3v2.5M5 7v.3"
+                      stroke="currentColor"
+                      stroke-width="1.1"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  Unreachable
+                </span>
               {/if}
             </div>
 
@@ -704,7 +747,7 @@
 
             <!-- Actions -->
             <div class="bk-row__actions">
-              {#if vm.capabilities.canRestore}
+              {#if vm.capabilities.canDiff}
                 <button
                   type="button"
                   class="action-btn"
@@ -1285,6 +1328,31 @@
     padding: 1px 5px;
     border-radius: 3px;
     width: fit-content;
+  }
+
+  .row-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    width: fit-content;
+    font-size: 0.625rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 3px;
+    line-height: 1.4;
+  }
+  .row-badge--warn {
+    color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 12%, transparent);
+    border: 1px solid color-mix(in oklab, var(--warning) 35%, transparent);
+  }
+  .row-badge--error {
+    color: var(--error);
+    background: color-mix(in oklab, var(--error) 12%, transparent);
+    border: 1px solid color-mix(in oklab, var(--error) 35%, transparent);
+  }
+  .bk-row__main > .row-badge {
+    margin-top: 2px;
   }
 
   .bk-row__format {
