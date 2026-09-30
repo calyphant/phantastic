@@ -98,6 +98,43 @@ describe("createSeriesLanesViewState", () => {
     state.dispose();
   });
 
+  it("toggles isolate with restore and clears memory on manual change", () => {
+    const state = createSeriesLanesViewState({
+      connectionId: "conn-1",
+      storage: memoryStorage(),
+      persistDebounceMs: 0,
+    });
+    state.showAll(["a", "b"]);
+    expect(state.isolatedTo()).toBeNull();
+    state.toggleIsolate("a");
+    expect([...state.snapshot.visibleSeriesIds!]).toEqual(["a"]);
+    expect(state.isolatedTo()).toBe("a");
+    state.toggleIsolate("a");
+    expect([...state.snapshot.visibleSeriesIds!].sort()).toEqual(["a", "b"]);
+    expect(state.isolatedTo()).toBeNull();
+    // Manual checkbox change after an isolate drops the restore memory.
+    state.toggleIsolate("a");
+    state.toggleSeriesVisibility("b");
+    expect(state.isolatedTo()).toBeNull();
+    expect([...state.snapshot.visibleSeriesIds!].sort()).toEqual(["a", "b"]);
+    state.dispose();
+  });
+
+  it("prunes the isolate memory alongside unknown series", () => {
+    const state = createSeriesLanesViewState({
+      connectionId: "conn-1",
+      storage: memoryStorage(),
+      persistDebounceMs: 0,
+    });
+    state.showAll(["a", "b"]);
+    state.toggleIsolate("a");
+    state.pruneUnknown(new Set(["a"]));
+    expect(state.isolatedTo()).toBe("a");
+    state.pruneUnknown(new Set(["c"]));
+    expect(state.isolatedTo()).toBeNull();
+    state.dispose();
+  });
+
   it("prunes unknown series and stale migration selection", () => {
     const state = createSeriesLanesViewState({
       connectionId: "conn-1",

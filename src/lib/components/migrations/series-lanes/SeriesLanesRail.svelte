@@ -26,6 +26,8 @@
 
   interface Props {
     lanes: readonly LaneVM[];
+    /** Total lanes in the tree (unfiltered) — the honest denominator. */
+    totalCount: number;
     visibleSeriesIds: ReadonlySet<string> | null;
     selectedSeriesId: string | null;
     filters: LanesViewFilters;
@@ -40,6 +42,7 @@
 
   let {
     lanes,
+    totalCount,
     visibleSeriesIds,
     selectedSeriesId,
     filters,
@@ -75,6 +78,7 @@
 
   const visibleCount = $derived(visibleSeriesIds?.size ?? 0);
   const hasAnyFilter = $derived(filters.statuses.size > 0 || filters.search.length > 0);
+  const allVisible = $derived(visibleSeriesIds !== null && visibleCount >= totalCount);
 
   function conflictCount(lane: LaneVM): number {
     let n = 0;
@@ -129,12 +133,33 @@
       {/each}
     </div>
     <div class="lanes-rail__meta">
-      <span aria-live="polite">{visibleCount} of {lanes.length} visible</span>
-      {#if hasAnyFilter}
-        <button type="button" class="lanes-rail__clear" onclick={onClearFilters}>Clear</button>
-      {:else}
-        <button type="button" class="lanes-rail__clear" onclick={onShowAll}>Show all</button>
-      {/if}
+      <span aria-live="polite">
+        {visibleCount} of {totalCount} lanes visible{#if hasAnyFilter}<span>
+            · {lanes.length} match filters</span
+          >{/if}
+      </span>
+      <span class="lanes-rail__meta-actions">
+        {#if !allVisible}
+          <button
+            type="button"
+            class="lanes-rail__clear"
+            onclick={onShowAll}
+            title="Show every series lane in the center"
+          >
+            Show all
+          </button>
+        {/if}
+        {#if hasAnyFilter}
+          <button
+            type="button"
+            class="lanes-rail__clear"
+            onclick={onClearFilters}
+            title="Clear search and status filters"
+          >
+            Clear filters
+          </button>
+        {/if}
+      </span>
     </div>
   </div>
 
@@ -298,6 +323,7 @@
   }
 
   .lanes-rail__chip {
+    font: inherit;
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--text-secondary);
@@ -330,12 +356,20 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.5rem;
     font-size: 0.6875rem;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
   }
 
+  .lanes-rail__meta-actions {
+    display: inline-flex;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
   .lanes-rail__clear {
+    font: inherit;
     background: none;
     border: none;
     color: var(--text-muted);
@@ -392,6 +426,7 @@
     min-width: 0;
     display: grid;
     gap: 0.25rem;
+    font: inherit;
     background: none;
     border: none;
     padding: 0;

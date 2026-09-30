@@ -27,8 +27,10 @@
     visibleSeriesIds: ReadonlySet<string> | null;
     selectedSeriesId: string | null;
     selectedMigrationId: string | null;
+    /** Series id currently isolated, for the pressed state of its button. */
+    isolatedSeriesId: string | null;
     onSelectSeries: (seriesId: string) => void;
-    onIsolateSeries: (seriesId: string) => void;
+    onToggleIsolate: (seriesId: string) => void;
     onSelectMigration: (migrationId: string | null, seriesId: string) => void;
     onOpenMigration: (migrationId: string, seriesId: string) => void;
     onOpenCompare: (sourceSeriesId: string, targetSeriesId: string) => void;
@@ -43,8 +45,9 @@
     visibleSeriesIds,
     selectedSeriesId,
     selectedMigrationId,
+    isolatedSeriesId,
     onSelectSeries,
-    onIsolateSeries,
+    onToggleIsolate,
     onSelectMigration,
     onOpenMigration,
     onOpenCompare,
@@ -186,11 +189,17 @@
               <button
                 type="button"
                 class="lane__isolate"
-                onclick={() => onIsolateSeries(lane.seriesId)}
-                title="Show only this lane"
-                aria-label={`Show only ${lane.name}`}
+                class:lane__isolate--active={isolatedSeriesId === lane.seriesId}
+                onclick={() => onToggleIsolate(lane.seriesId)}
+                title={isolatedSeriesId === lane.seriesId
+                  ? "Restore previously visible lanes"
+                  : "Show only this lane"}
+                aria-label={isolatedSeriesId === lane.seriesId
+                  ? `Restore lanes hidden by isolating ${lane.name}`
+                  : `Show only ${lane.name}`}
+                aria-pressed={isolatedSeriesId === lane.seriesId}
               >
-                isolate
+                {isolatedSeriesId === lane.seriesId ? "restore" : "isolate"}
               </button>
             </div>
             <div class="lane__pills">
@@ -359,6 +368,7 @@
   }
 
   .lanes-links__compare {
+    font: inherit;
     background: var(--surface);
     border: 1px solid var(--border-strong);
     color: var(--text-primary);
@@ -427,6 +437,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
+    font: inherit;
     background: none;
     border: none;
     padding: 0;
@@ -445,6 +456,7 @@
   }
 
   .lane__isolate {
+    font: inherit;
     background: none;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -460,6 +472,12 @@
   .lane__isolate:hover {
     color: var(--text-primary);
     border-color: var(--border-strong);
+  }
+
+  .lane__isolate--active {
+    color: var(--brand);
+    border-color: var(--brand);
+    background: var(--brand-subtle);
   }
 
   .lane__pills {

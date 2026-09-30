@@ -52,6 +52,14 @@ export interface SeriesLanesViewState {
   pruneSelectedMigration(knownMigrationIds: ReadonlySet<string>): void;
   toggleSeriesVisibility(seriesId: string): void;
   showOnly(seriesId: string): void;
+  /**
+   * Isolate toggle: first press narrows to the lane and remembers the
+   * previous set; pressing again while isolated restores it. Any manual
+   * visibility change (toggle, show-all, ensure) clears the memory.
+   */
+  toggleIsolate(seriesId: string): void;
+  /** Series id currently isolated via `toggleIsolate`, or null. */
+  isolatedTo(): string | null;
   showAll(seriesIds: readonly string[]): void;
   ensureVisible(seriesId: string): void;
   selectMigration(migrationId: string | null): void;
@@ -201,6 +209,15 @@ export function createSeriesLanesViewState(options: LanesViewStateOptions): Seri
     setVisible(new Set(seed ? [seed] : []));
   }
 
+  // Restore memory for the isolate toggle. Ephemeral by design: it
+  // describes the interaction that just happened, not a preference worth
+  // keeping across mounts — so it lives outside the persisted snapshot.
+  let isolatedFrom: Set<string> | null = null;
+
+  function clearIsolateMemory(): void {
+    isolatedFrom = null;
+  }
+
   function pruneUnknown(knownIds: ReadonlySet<string>): void {
     if (disposed || snapshot.visibleSeriesIds === null) return;
     let changed = false;
@@ -211,6 +228,12 @@ export function createSeriesLanesViewState(options: LanesViewStateOptions): Seri
       else changed = true;
     }
     if (changed) setVisible(next);
+    if (isolatedFrom) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      const memory = new Set<string>();
+      for (const id of isolatedFrom) if (knownIds.has(id)) memory.add(id);
+      isolatedFrom = memory.size > 0 ? memory : null;
+    }
   }
 
   function pruneSelectedMigration(knownMigrationIds: ReadonlySet<string>): void {
@@ -222,6 +245,7 @@ export function createSeriesLanesViewState(options: LanesViewStateOptions): Seri
 
   function toggleSeriesVisibility(seriesId: string): void {
     if (disposed) return;
+    clearIsolateMemory();
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Set(snapshot.visibleSeriesIds ?? []);
     if (next.has(seriesId)) next.delete(seriesId);
@@ -231,12 +255,35 @@ export function createSeriesLanesViewState(options: LanesViewStateOptions): Seri
 
   function showOnly(seriesId: string): void {
     if (disposed) return;
+    clearIsolateMemory();
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     setVisible(new Set([seriesId]));
   }
 
+  function toggleIsolate(seriesId: string): void {
+    if (disposed) return;
+    const current = snapshot.visibleSeriesIds;
+    if (isolatedFrom && current && current.size === 1 && current.has(seriesId)) {
+      setVisible(isolatedFrom);
+      clearIsolateMemory();
+      return;
+    }
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    isolatedFrom = new Set(current ?? []);
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    setVisible(new Set([seriesId]));
+  }
+
+  function isolatedTo(): string | null {
+    const current = snapshot.visibleSeriesIds;
+    if (!isolatedFrom || !current || current.size !== 1) return null;
+    const [only] = current;
+    return only;
+  }
+
   function showAll(seriesIds: readonly string[]): void {
     if (disposed) return;
+    clearIsolateMemory();
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     setVisible(new Set(seriesIds));
   }
@@ -244,6 +291,7 @@ export function createSeriesLanesViewState(options: LanesViewStateOptions): Seri
   function ensureVisible(seriesId: string): void {
     if (disposed) return;
     if (snapshot.visibleSeriesIds?.has(seriesId)) return;
+    clearIsolateMemory();
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Set(snapshot.visibleSeriesIds ?? []);
     next.add(seriesId);
@@ -303,6 +351,8 @@ export function createSeriesLanesViewState(options: LanesViewStateOptions): Seri
     pruneSelectedMigration,
     toggleSeriesVisibility,
     showOnly,
+    toggleIsolate,
+    isolatedTo,
     showAll,
     ensureVisible,
     selectMigration,

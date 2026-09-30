@@ -75,16 +75,27 @@
   $effect(() => {
     const selected = seriesState.snapshot.selectedSeriesId;
     const currentParam = $page.url.searchParams.get("series");
-    if (selected === currentParam) return;
+    const migration = lanesView.snapshot.selectedMigrationId;
+    const migrationParam = $page.url.searchParams.get("migration");
+    if (selected === currentParam && migration === migrationParam) return;
     untrack(() => {
+      // Single outbound URL sync for BOTH series and migration params.
+      // These used to be two effects each firing their own goto; a card
+      // click changes both at once, and the migration-only goto landed
+      // without ?series= — the inbound effect above read wanted=null and
+      // deselected the series the click had just set. One goto carrying
+      // both params makes that intermediate state unrepresentable.
       const url = new URL($page.url);
       if (selected) url.searchParams.set("series", selected);
       else url.searchParams.delete("series");
+      if (migration) url.searchParams.set("migration", migration);
+      else url.searchParams.delete("migration");
       void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
     });
   });
 
   // ── ?migration= deep link ─────────────────────────────────────────────
+  // Inbound only: the outbound half lives in the combined effect above.
   const selectedMigrationIdParam = $derived($page.url.searchParams.get("migration"));
   $effect(() => {
     const wanted = selectedMigrationIdParam;
@@ -92,17 +103,6 @@
       if (wanted !== lanesView.snapshot.selectedMigrationId) {
         lanesView.selectMigration(wanted);
       }
-    });
-  });
-  $effect(() => {
-    const current = lanesView.snapshot.selectedMigrationId;
-    const param = selectedMigrationIdParam;
-    if (current === param) return;
-    untrack(() => {
-      const url = new URL($page.url);
-      if (current) url.searchParams.set("migration", current);
-      else url.searchParams.delete("migration");
-      void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
     });
   });
 
@@ -226,6 +226,12 @@
     )
   );
   const centerIds = $derived(centerLanes.map((lane) => lane.seriesId));
+  // Reads the reactive visible set so the pressed state re-evaluates on
+  // every visibility change; the isolate memory itself is an ephemeral ref.
+  const isolatedSeriesId = $derived.by(() => {
+    void lanesView.snapshot.visibleSeriesIds;
+    return lanesView.isolatedTo();
+  });
   const centerForks = $derived(
     (treeVm?.forkMarkers ?? []).filter((marker) => centerIds.includes(marker.toSeriesId))
   );
@@ -470,6 +476,7 @@
     <div class="ser-page__body">
       <SeriesLanesRail
         lanes={railLanes}
+        totalCount={treeVm?.laneCount ?? 0}
         visibleSeriesIds={lanesView.snapshot.visibleSeriesIds}
         selectedSeriesId={seriesState.snapshot.selectedSeriesId}
         filters={lanesView.snapshot.filters}
@@ -497,8 +504,9 @@
         visibleSeriesIds={lanesView.snapshot.visibleSeriesIds}
         selectedSeriesId={seriesState.snapshot.selectedSeriesId}
         selectedMigrationId={lanesView.snapshot.selectedMigrationId}
+        {isolatedSeriesId}
         onSelectSeries={handleSelectSeries}
-        onIsolateSeries={(id) => lanesView.showOnly(id)}
+        onToggleIsolate={(id) => lanesView.toggleIsolate(id)}
         onSelectMigration={handleSelectMigration}
         onOpenMigration={handleOpenMigration}
         onOpenCompare={handleOpenCompare}
