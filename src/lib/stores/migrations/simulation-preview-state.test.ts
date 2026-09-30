@@ -27,7 +27,7 @@ function makeDetail(
     unsupported_or_uncertain_state: false,
     base_schema_epoch_used: 1,
     pending_head_migration_used: null,
-    projected_schema_epoch_marker: 2,
+    projected_schema_epoch_marker: "base:2:tail:none",
     ordered_migrations_included: [],
     ...overrides,
   };

@@ -5096,7 +5096,7 @@ Status: `200`
   "unsupported_or_uncertain_state": false,
   "base_schema_epoch_used": 5,
   "pending_head_migration_used": null,
-  "projected_schema_epoch_marker": 6,
+  "projected_schema_epoch_marker": "base:5:tail:none",
   "ordered_migrations_included": []
 }
 ```
@@ -5117,7 +5117,7 @@ Status: `200`
 | `projection_completeness` | object | Detailed completeness breakdown. |
 | `unsupported_or_uncertain_state` | boolean | True if any SQL could not be projected. |
 | `base_schema_epoch_used` | integer | The schema epoch used as the simulation base. |
-| `projected_schema_epoch_marker` | integer | The schema epoch marker after simulation. |
+| `projected_schema_epoch_marker` | string | Opaque epoch marker after simulation (e.g. `base:5:tail:none`). Render verbatim, never parse. |
 | `ordered_migrations_included` | array | The migrations included in the simulation, in order. |
 
 ### Backend behavior

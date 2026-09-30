@@ -1615,7 +1615,7 @@ export interface MigrationSeriesSimulationDetail {
   unsupported_or_uncertain_state: boolean;
   base_schema_epoch_used: number;
   pending_head_migration_used: string | null;
-  projected_schema_epoch_marker: number;
+  projected_schema_epoch_marker: string;
   ordered_migrations_included: unknown[];
 }
 

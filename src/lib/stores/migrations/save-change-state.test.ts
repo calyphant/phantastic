@@ -100,7 +100,7 @@ function makeSimulationResp(): MigrationSeriesSimulationResponse {
     unsupported_or_uncertain_state: false,
     base_schema_epoch_used: 42,
     pending_head_migration_used: null,
-    projected_schema_epoch_marker: 42,
+    projected_schema_epoch_marker: "base:42:tail:none",
     ordered_migrations_included: [],
   };
 }

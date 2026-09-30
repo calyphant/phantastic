@@ -58,7 +58,8 @@
 
   // Confidence colour cue — surfaced with a badge so partial/low reads as
   // "don't trust this alone" instead of a silent OK. Preview-only mandate
-  // per surface map § 4.2.6.
+  // per surface map § 4.2.6. Falls back to muted for unexpected values so a
+  // backend label drift never renders unstyled.
   const confidenceClass = $derived.by(() => {
     if (!data) return "";
     switch (data.projection_confidence) {
@@ -68,8 +69,43 @@
         return "sim-panel__badge sim-panel__badge--warning";
       case "low":
         return "sim-panel__badge sim-panel__badge--danger";
+      default:
+        return "sim-panel__badge sim-panel__badge--muted";
     }
   });
+
+  function formatValue(value: unknown): string {
+    if (typeof value === "string") return value;
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+
+  function describeIncludedMigration(item: unknown): string {
+    if (typeof item === "string") return item;
+    if (item && typeof item === "object") {
+      const rec = item as Record<string, unknown>;
+      const version = typeof rec.version === "string" ? rec.version : null;
+      const label = typeof rec.label === "string" ? rec.label : null;
+      const id =
+        typeof rec.migration_id === "string"
+          ? rec.migration_id
+          : typeof rec.id === "string"
+            ? rec.id
+            : null;
+      const head = [version, label].filter(Boolean).join(" · ");
+      if (head && id) return `${head} (${id.slice(0, 8)})`;
+      if (head) return head;
+      if (id) return id;
+    }
+    return formatValue(item);
+  }
+
+  function countKeys(value: Record<string, unknown>): number {
+    return Object.keys(value ?? {}).length;
+  }
 
   function updateFilter<K extends keyof MigrationSimulationRequest>(
     key: K,
@@ -239,6 +275,84 @@
             <dd>{data.unsupported_sql_fragments.length}</dd>
           </div>
         </dl>
+
+        {#if data.ordered_migrations_included.length === 0}
+          <div class="sim-panel__notice" role="status">
+            <h4>No pending migrations in this projection</h4>
+            {#if series.pending_count === 0}
+              <p>
+                Series <strong>{series.name}</strong> has no pending migrations — there is nothing to
+                project. Create a migration or pick a series with pending work.
+              </p>
+            {:else}
+              <p>
+                The series has {series.pending_count} pending migration(s), but the current scope filters
+                excluded them all. Clear the table / object / kind filters and re-run for the full projection.
+              </p>
+            {/if}
+            {#if data.pending_head_migration_used}
+              <p class="sim-panel__aside">Head used: {data.pending_head_migration_used}</p>
+            {/if}
+          </div>
+        {:else}
+          <details class="sim-panel__disclosure" open>
+            <summary>Included migrations ({data.ordered_migrations_included.length})</summary>
+            <ol class="sim-panel__list">
+              {#each data.ordered_migrations_included as item, i (i)}
+                <li>{describeIncludedMigration(item)}</li>
+              {/each}
+            </ol>
+          </details>
+        {/if}
+
+        {#if countKeys(data.pending_projected_state) === 0}
+          <p class="sim-panel__empty">Projected schema is empty — no objects were projected.</p>
+        {:else}
+          <details class="sim-panel__disclosure" open>
+            <summary>Projected schema ({countKeys(data.pending_projected_state)} objects)</summary>
+            <pre class="sim-panel__code">{JSON.stringify(
+                data.pending_projected_state,
+                null,
+                2
+              )}</pre>
+          </details>
+        {/if}
+
+        {#if data.source_mappings.length > 0}
+          <details class="sim-panel__disclosure">
+            <summary>Source mappings ({data.source_mappings.length})</summary>
+            <ul class="sim-panel__list">
+              {#each data.source_mappings as mapping, i (i)}
+                <li>{formatValue(mapping)}</li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
+
+        {#if countKeys(data.validation_summary) > 0}
+          <details class="sim-panel__disclosure">
+            <summary>Validation summary</summary>
+            <pre class="sim-panel__code">{JSON.stringify(data.validation_summary, null, 2)}</pre>
+          </details>
+        {/if}
+
+        {#if countKeys(data.projection_completeness) > 0}
+          <details class="sim-panel__disclosure">
+            <summary>Projection completeness</summary>
+            <pre class="sim-panel__code">{JSON.stringify(
+                data.projection_completeness,
+                null,
+                2
+              )}</pre>
+          </details>
+        {/if}
+
+        {#if countKeys(data.dependency_graph) > 0}
+          <details class="sim-panel__disclosure">
+            <summary>Dependency graph</summary>
+            <pre class="sim-panel__code">{JSON.stringify(data.dependency_graph, null, 2)}</pre>
+          </details>
+        {/if}
 
         {#if data.warnings.length > 0}
           <details class="sim-panel__disclosure" open>
@@ -489,6 +603,20 @@
     gap: 0.25rem;
     max-height: 12rem;
     overflow-y: auto;
+    word-break: break-word;
+  }
+  .sim-panel__code {
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.7rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 16rem;
+    overflow: auto;
+    white-space: pre-wrap;
     word-break: break-word;
   }
   .sim-panel__foot {
