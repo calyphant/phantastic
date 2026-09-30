@@ -3,34 +3,30 @@
   import { onDestroy, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
-  import type { ConnectionResponse, MigrationSeriesResponse } from "$lib/api/types";
+  import type {
+    ConnectionResponse,
+    MigrationSeriesCompareResponse,
+    MigrationSeriesResponse,
+  } from "$lib/api/types";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
   import {
     createMigrationSeriesState,
     createSeriesFetchersFromApi,
   } from "$lib/stores/migrations/series-state.svelte";
-  import { createSeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
-  import { toSeriesTreeViewModel } from "$lib/domain/migrations/series-tree-view-model";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  import { createSeriesLanesViewState } from "$lib/stores/migrations/series-lanes-view-state.svelte";
+  import { toSeriesLanesViewModel } from "$lib/domain/migrations/series-lanes-view-model";
   import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
   import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
   import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
   import MigrationSeriesArchiveModal from "$lib/components/migrations/MigrationSeriesArchiveModal.svelte";
   import MigrationSeriesRestoreModal from "$lib/components/migrations/MigrationSeriesRestoreModal.svelte";
-  import MigrationSeriesComparePanel from "$lib/components/migrations/MigrationSeriesComparePanel.svelte";
   import MigrationSeriesRebaseModal from "$lib/components/migrations/MigrationSeriesRebaseModal.svelte";
   import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
-  import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
-  import SeriesTreeCanvas from "$lib/components/migrations/series-tree/SeriesTreeCanvas.svelte";
-  import SeriesNodePopover from "$lib/components/migrations/series-tree/SeriesNodePopover.svelte";
-  import {
-    hasSeriesActionRole,
-    type SeriesActionDescriptor,
-    type SeriesActionId,
-    type SeriesViewerRole,
-  } from "$lib/components/migrations/series-tree/series-actions";
-  import type { MigrationSeriesCompareResponse } from "$lib/api/types";
+  import SeriesLanesRail from "$lib/components/migrations/series-lanes/SeriesLanesRail.svelte";
+  import SeriesLanesCenter from "$lib/components/migrations/series-lanes/SeriesLanesCenter.svelte";
+  import SeriesOperatePanel from "$lib/components/migrations/series-lanes/SeriesOperatePanel.svelte";
+  import type { MigrationSeriesStatus } from "$lib/api/types";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -51,22 +47,19 @@
     eventDispatcher: dispatcher,
   });
 
-  // Canvas-only view state (viewport, filters, hover) — kept out of
-  // seriesState because it's per-viewer ephemera the tree state doesn't
-  // need to know about. Persisted per-connection in sessionStorage so
-  // pan/zoom/filter survive route re-mounts within a tab.
-  const canvasState = createSeriesTreeCanvasState({ connectionId: initialConnId });
+  // Lane visibility + rail filters — per-viewer ephemera the tree state
+  // doesn't need to know about. Persisted per-connection in sessionStorage.
+  const lanesView = createSeriesLanesViewState({ connectionId: initialConnId });
 
   onDestroy(() => {
-    canvasState.dispose();
+    lanesView.dispose();
     seriesState.dispose();
     dispatcher.dispose();
   });
 
   // ── ?series= deep link ────────────────────────────────────────────────
   // URL is the source of truth: an inbound `?series=<id>` selects that
-  // series; when the user selects another node via the canvas we push the
-  // new value with replaceState (no history entry per pan through the tree).
+  // series; selecting another lane pushes the new value with replaceState.
   $effect(() => {
     const wanted = $page.url.searchParams.get("series");
     untrack(() => {
@@ -87,96 +80,22 @@
       const url = new URL($page.url);
       if (selected) url.searchParams.set("series", selected);
       else url.searchParams.delete("series");
-      // `replaceState: true` so back-button walks pages, not selections;
-      // `noScroll` so opening the detail aside doesn't jump to the top.
       void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
     });
   });
 
-  // Schema-epoch invalidation of the canvas viewport (plan § 6.3). An
-  // apply/rollback bumps schemaEpoch for the connection; the tree shape
-  // has likely shifted, so the saved viewport isn't meaningful any more.
-  // Reset it and let the auto-fit path re-fit on the next stable bounds.
-  // The first reading of `dirtyFor` happens after mount, so we compare
-  // against the initial value to skip the mount fire.
-  const initialSchemaEpoch = schemaEpoch.dirtyFor(initialConnId);
-  let seenSchemaEpoch = initialSchemaEpoch;
-  $effect(() => {
-    const current = schemaEpoch.dirtyFor(connId);
-    if (current === seenSchemaEpoch) return;
-    seenSchemaEpoch = current;
-    untrack(() => canvasState.resetViewportForSchemaChange());
-  });
-
-  // Tree endpoint is the sole source of truth for what the canvas draws
-  // (per migrations-frontend-guide.md §6.2 — the canvas needs
-  // conflict_edges + merged_into_* the list endpoint doesn't carry). The
-  // list endpoint stays subscribed for the compare-targets selector,
-  // active-id fallback on cold load, and modal-success splices; it does
-  // not feed the canvas.
-  const listData = $derived(
-    seriesState.snapshot.list.status === "loaded" ? seriesState.snapshot.list.data : []
-  );
-  const treeData = $derived(
-    seriesState.snapshot.tree.status === "loaded" ? seriesState.snapshot.tree.data : null
-  );
-
-  // Empty view model used while the tree fetch has not returned data yet
-  // (initial load errored, or the tree is still loading and the store's
-  // skeleton path is showing). The canvas still mounts on this so its
-  // error / empty overlays can render — no separate error surface at the
-  // page level.
-  const EMPTY_TREE_VM = toSeriesTreeViewModel({
-    items: [],
-    total: 0,
-    limit: 0,
-    offset: 0,
-    active_series_id: null,
-    conflict_edges: [],
-    contract: "migration_series_tree.v1",
-  });
-
-  // View model — pure derivation from the tree response. Identity is the
-  // canvas layout's memo key, so this being derived once at the page is
-  // load-bearing (the canvas relies on it not being rebuilt per event).
-  const treeVm = $derived(treeData ? toSeriesTreeViewModel(treeData) : EMPTY_TREE_VM);
-
-  // Prefer the tree endpoint's authoritative active id; fall back to the list
-  // rows' `is_active` flag on cold load only, so the "Active" pill on the
-  // detail aside doesn't flicker off during a background refresh.
-  const activeSeriesId = $derived(
-    treeData?.active_series_id ?? listData.find((s) => s.is_active)?.id ?? null
-  );
-
-  const selectedDetail = $derived(
-    seriesState.snapshot.selected.status === "loaded" ? seriesState.snapshot.selected.data : null
-  );
-
-  // Only surface the tree error inline when the VM is empty; otherwise
-  // the anomaly banner + tree body carry the message quieter.
-  const treeError = $derived.by(() => {
-    const treeStatus = seriesState.snapshot.tree;
-    if (treeStatus.status !== "error") return null;
-    if (treeVm.seriesCount > 0) return null;
-    return {
-      message: treeStatus.message,
-      onRetry: () => seriesState.refresh(),
-    };
-  });
-
-  // Migration-per-node selection layers on top of the existing series
-  // selection. `?migration=<id>` deep-links to a specific node so a
-  // link from the timeline round-trips.
+  // ── ?migration= deep link ─────────────────────────────────────────────
   const selectedMigrationIdParam = $derived($page.url.searchParams.get("migration"));
-  let selectedMigrationId = $state<string | null>(null);
   $effect(() => {
     const wanted = selectedMigrationIdParam;
     untrack(() => {
-      if (wanted !== selectedMigrationId) selectedMigrationId = wanted;
+      if (wanted !== lanesView.snapshot.selectedMigrationId) {
+        lanesView.selectMigration(wanted);
+      }
     });
   });
   $effect(() => {
-    const current = selectedMigrationId;
+    const current = lanesView.snapshot.selectedMigrationId;
     const param = selectedMigrationIdParam;
     if (current === param) return;
     untrack(() => {
@@ -187,38 +106,216 @@
     });
   });
 
-  function selectMigrationOnCanvas(id: string | null): void {
-    selectedMigrationId = id;
+  // ── Tree → lanes view model (pure derivation, identity is stable) ─────
+  const treeData = $derived(
+    seriesState.snapshot.tree.status === "loaded" ? seriesState.snapshot.tree.data : null
+  );
+  const treeVm = $derived(treeData ? toSeriesLanesViewModel(treeData) : null);
+
+  const activeSeriesId = $derived(treeVm?.activeSeriesId ?? null);
+  const selectedDetail = $derived(
+    seriesState.snapshot.selected.status === "loaded" ? seriesState.snapshot.selected.data : null
+  );
+
+  // Seed visible defaults (active lane expanded) and prune stale ids every
+  // time a fresh tree lands — covers archive/merge outside this tab.
+  $effect(() => {
+    const vm = treeVm;
+    if (!vm) return;
+    untrack(() => {
+      lanesView.ensureVisibleDefaults({
+        activeSeriesId: vm.activeSeriesId,
+        rootSeriesId: vm.rootSeriesId,
+      });
+      // Transient membership sets — never stored in reactive state, so
+      // SvelteSet per-key tracking would add overhead for no benefit.
+
+      const known = new Set(vm.lanes.map((lane) => lane.seriesId));
+      lanesView.pruneUnknown(known);
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      const knownMigrations = new Set<string>();
+      for (const lane of vm.lanes) {
+        for (const migration of lane.migrations) knownMigrations.add(migration.id);
+      }
+      lanesView.pruneSelectedMigration(knownMigrations);
+      const selected = seriesState.snapshot.selectedSeriesId;
+      if (selected && known.has(selected)) lanesView.ensureVisible(selected);
+    });
+  });
+
+  // ── Divergent-heads banner (GET .../conflicts) ────────────────────────
+  // The tree endpoint carries `conflict_edges` but NOT `has_divergent_heads`
+  // — that signal lives on the conflicts endpoint, fetched alongside the
+  // tree so the rail banner stays backend-authoritative and always visible.
+  interface DivergentSnapshot {
+    phase: "idle" | "loading" | "loaded" | "error";
+    hasDivergentHeads: boolean;
+    divergentHeadVersions: string[];
+    message: string | null;
+  }
+  let divergent = $state<DivergentSnapshot>({
+    phase: "idle",
+    hasDivergentHeads: false,
+    divergentHeadVersions: [],
+    message: null,
+  });
+  let divergentGeneration = 0;
+
+  async function loadDivergent(connectionId: string): Promise<void> {
+    const genAtStart = ++divergentGeneration;
+    divergent = { ...divergent, phase: "loading", message: null };
+    try {
+      const result = await api.engine.migrations.conflicts(connectionId);
+      if (genAtStart !== divergentGeneration) return;
+      if (result.ok) {
+        divergent = {
+          phase: "loaded",
+          hasDivergentHeads: result.data.has_divergent_heads,
+          divergentHeadVersions: result.data.divergent_head_versions,
+          message: null,
+        };
+      } else {
+        const detail = result.error.detail;
+        divergent = {
+          phase: "error",
+          hasDivergentHeads: false,
+          divergentHeadVersions: [],
+          message: typeof detail === "string" ? detail : result.error.error,
+        };
+      }
+    } catch (err) {
+      if (genAtStart !== divergentGeneration) return;
+      divergent = {
+        phase: "error",
+        hasDivergentHeads: false,
+        divergentHeadVersions: [],
+        message: err instanceof Error ? err.message : "Network error",
+      };
+    }
   }
 
+  // Refetch on connection change and on every fresh tree (keeps the banner
+  // in step with refreshes, event fan-out, and rebase/merge outcomes).
+  $effect(() => {
+    const id = connId;
+    // Track tree identity so background refreshes re-arm the banner.
+    void treeData;
+    untrack(() => {
+      void loadDivergent(id);
+    });
+  });
+
+  onDestroy(() => {
+    divergentGeneration++;
+  });
+
+  // ── Rail + center derivations ──────────────────────────────────────────
+  const railLanes = $derived(
+    (treeVm?.lanes ?? []).filter((lane) => lanesView.matchesFilter(lane.raw))
+  );
+  const seriesNames = $derived.by(() => {
+    const record: Record<string, string> = {};
+    for (const lane of treeVm?.lanes ?? []) record[lane.seriesId] = lane.name;
+    return record;
+  });
+  const centerLanes = $derived(
+    (treeVm?.lanes ?? []).filter(
+      (lane) =>
+        (lanesView.snapshot.visibleSeriesIds?.has(lane.seriesId) ?? false) &&
+        lanesView.matchesFilter(lane.raw)
+    )
+  );
+  const centerIds = $derived(centerLanes.map((lane) => lane.seriesId));
+  const centerForks = $derived(
+    (treeVm?.forkMarkers ?? []).filter((marker) => centerIds.includes(marker.toSeriesId))
+  );
+  const centerMerges = $derived(
+    (treeVm?.mergeMarkers ?? []).filter(
+      (marker) => centerIds.includes(marker.fromSeriesId) || centerIds.includes(marker.toSeriesId)
+    )
+  );
+  const centerConflicts = $derived(
+    (treeVm?.conflictMarkers ?? []).filter(
+      (marker) => centerIds.includes(marker.aSeriesId) || centerIds.includes(marker.bSeriesId)
+    )
+  );
+
+  const compareTargets = $derived(
+    (treeVm?.lanes ?? [])
+      .map((lane) => lane.raw)
+      .filter((row) => row.id !== seriesState.snapshot.selectedSeriesId)
+  );
+  const compareEntry = $derived(seriesState.currentCompare());
+
   function isSelectableWrite(row: MigrationSeriesResponse): boolean {
-    // Archived / merged / abandoned block downstream writes per § 4.1.4
-    // "archived branches read-only".
     return row.status === "active";
   }
 
   const isReadOnlyConnection = $derived(conn?.capabilities?.privileges?.is_read_only === true);
   const lock = $derived(seriesState.snapshot.operationLock);
 
-  // Mirrors the timeline row's hardcoded "admin" default with the same
-  // comment (see timeline +page.svelte:49) — the connection layout doesn't
-  // yet expose a per-connection viewer role for this workspace (queued for
-  // the layout & navigation task, todo #44). Modals + server enforcement
-  // still re-check, so this only decides visibility in the popover.
-  const viewerRole: SeriesViewerRole = "admin";
+  const blockedReason = $derived(
+    isReadOnlyConnection
+      ? "Read-only connection."
+      : lock.locked
+        ? `A series operation is in progress${lock.seriesId ? ` on series ${lock.seriesId}` : ""}. Activate, archive, and restore are paused until it settles.${lock.message ? ` — ${lock.message}` : ""}`
+        : null
+  );
+  const seriesReadOnlyReason = $derived(
+    selectedDetail && !isSelectableWrite(selectedDetail)
+      ? `Series is ${selectedDetail.status}.`
+      : null
+  );
 
-  // Modal state — each modal target holds the series it operates on (or true
-  // for create). Kept off the state module because it belongs to the page's
-  // interaction cycle, not to the loaded series graph.
+  const selectedError = $derived.by(() => {
+    const status = seriesState.snapshot.selected;
+    if (status.status !== "error") return null;
+    return { message: status.message, onRetry: () => seriesState.refresh() };
+  });
+  const treeError = $derived.by(() => {
+    const status = seriesState.snapshot.tree;
+    if (status.status !== "error") return null;
+    if ((treeVm?.laneCount ?? 0) > 0) return null;
+    return { message: status.message, onRetry: () => seriesState.refresh() };
+  });
+
+  // ── Center callbacks ──────────────────────────────────────────────────
+  function handleSelectSeries(id: string): void {
+    seriesState.selectSeries(id);
+  }
+
+  function handleSelectMigration(migrationId: string | null, seriesId: string): void {
+    lanesView.selectMigration(migrationId);
+    if (seriesState.snapshot.selectedSeriesId !== seriesId) {
+      seriesState.selectSeries(seriesId);
+    }
+  }
+
+  function handleOpenMigration(migrationId: string): void {
+    lanesView.selectMigration(migrationId);
+    void goto(`${timelineHref}?migration=${migrationId}`);
+  }
+
+  function handleOpenCompare(sourceSeriesId: string, targetSeriesId: string): void {
+    lanesView.ensureVisible(sourceSeriesId);
+    seriesState.selectSeries(sourceSeriesId);
+    seriesState.setCompareTarget(targetSeriesId);
+  }
+
+  function handleRailSearch(text: string): void {
+    lanesView.setSearch(text);
+  }
+
+  function handleRailToggleStatus(status: MigrationSeriesStatus): void {
+    lanesView.toggleStatus(status);
+  }
+
+  // ── Modal state ───────────────────────────────────────────────────────
   let createModalOpen = $state(false);
   let editModalTarget: MigrationSeriesResponse | null = $state(null);
   let activateModalTarget: MigrationSeriesResponse | null = $state(null);
   let archiveModalTarget: MigrationSeriesResponse | null = $state(null);
   let restoreModalTarget: MigrationSeriesResponse | null = $state(null);
-  let comparePanelOpen = $state(false);
-  // Rebase and merge share their entry through the compare panel — both need
-  // the target series AND the compare snapshot the reviewer looked at, so the
-  // page hands both to the modal in one payload.
   let rebaseModalTarget: {
     target: MigrationSeriesResponse;
     compare: MigrationSeriesCompareResponse;
@@ -231,6 +328,7 @@
   function handleCreated(series: MigrationSeriesResponse): void {
     seriesState.replaceSeries(series);
     createModalOpen = false;
+    lanesView.ensureVisible(series.id);
     seriesState.selectSeries(series.id);
   }
 
@@ -256,9 +354,6 @@
     if (data.previous_series) seriesState.replaceSeries(data.previous_series);
     seriesState.replaceSeries(data.new_series);
     activateModalTarget = null;
-    // The dispatcher will fan out `series_activated` to the timeline filter
-    // and save-change selector; a defensive local refresh belt-and-braces it
-    // in case the event stream is late.
     seriesState.refresh();
   }
 
@@ -266,153 +361,11 @@
     source_series: MigrationSeriesResponse;
     target_series: MigrationSeriesResponse;
   }): void {
-    // Both sides moved; splice the authoritative rows in so the tree
-    // reprojects without waiting for the event fan-out.
     seriesState.replaceSeries(data.source_series);
     seriesState.replaceSeries(data.target_series);
     rebaseModalTarget = null;
     mergeModalTarget = null;
     seriesState.refresh();
-  }
-
-  const compareEntry = $derived(seriesState.currentCompare());
-  const compareTargets = $derived(
-    // Compare source is the selected series; targets are every other series
-    // the user could reasonably compare against.
-    listData.filter((s) => s.id !== seriesState.snapshot.selectedSeriesId)
-  );
-
-  // ── Node popover action descriptors + dispatcher ─────────────────────
-  // Gating lives here (not in the popover) so the same rules the timeline
-  // row menu uses can be reused for the popover, and so the popover stays
-  // a pure paint component. `visible: false` hides an action outright;
-  // `disabled + reason` keeps it in the row with a tooltip.
-
-  function buildPopoverActions(series: MigrationSeriesResponse): SeriesActionDescriptor[] {
-    const readOnly = !isSelectableWrite(series);
-    const genericGate = isReadOnlyConnection
-      ? "Read-only connection."
-      : lock.locked
-        ? "A series operation is in progress."
-        : null;
-    const seriesReadOnly = readOnly ? `Series is ${series.status}.` : null;
-    const raw: SeriesActionDescriptor[] = [
-      {
-        id: "compare",
-        label: comparePanelOpen ? "Hide compare" : "Compare",
-        visible: true,
-        disabled: false,
-        disabledReason: null,
-        primary: !comparePanelOpen,
-      },
-      {
-        id: "activate",
-        label: "Activate",
-        visible: !series.is_active,
-        disabled: Boolean(genericGate || seriesReadOnly),
-        disabledReason: genericGate ?? seriesReadOnly,
-      },
-      {
-        id: "edit",
-        label: "Edit",
-        visible: true,
-        disabled: Boolean(genericGate),
-        disabledReason: genericGate,
-      },
-      {
-        id: "archive",
-        label: "Archive",
-        visible: series.status !== "archived" && !series.is_active,
-        disabled: Boolean(genericGate || seriesReadOnly),
-        disabledReason: genericGate ?? seriesReadOnly,
-      },
-      {
-        id: "restore",
-        label: "Restore",
-        visible: series.status === "archived",
-        disabled: Boolean(genericGate),
-        disabledReason: genericGate,
-      },
-      {
-        id: "rebase",
-        label: "Rebase…",
-        // Rebase/merge are entered through the compare panel per surface map
-        // § 4.2.5; opening compare surfaces them naturally, so hiding them
-        // here keeps the popover from duplicating the compare panel's own
-        // "Rebase" / "Merge" buttons.
-        visible: false,
-        disabled: true,
-        disabledReason: "Open Compare, pick a target, then use its Rebase button.",
-      },
-      {
-        id: "merge",
-        label: "Merge…",
-        visible: false,
-        disabled: true,
-        disabledReason: "Open Compare, pick a target, then use its Merge button.",
-      },
-      {
-        id: "open_timeline",
-        label: "Open timeline",
-        visible: true,
-        disabled: false,
-        disabledReason: null,
-      },
-      {
-        id: "copy_id",
-        label: "Copy series id",
-        visible: true,
-        disabled: false,
-        disabledReason: null,
-      },
-    ];
-    // Role gate (plan § 6.4): hide actions the viewer's role can't invoke —
-    // mirrors the timeline-row rule that "insufficient role hides actions
-    // the role cannot invoke". Only surface visibility is affected here;
-    // the modals + server re-check role on submit.
-    return raw.map((a) => (hasSeriesActionRole(a.id, viewerRole) ? a : { ...a, visible: false }));
-  }
-
-  const popoverActions = $derived(selectedDetail ? buildPopoverActions(selectedDetail) : []);
-
-  function dispatchAction(id: SeriesActionId): void {
-    if (!selectedDetail) return;
-    switch (id) {
-      case "edit":
-        editModalTarget = selectedDetail;
-        return;
-      case "activate":
-        activateModalTarget = selectedDetail;
-        return;
-      case "archive":
-        archiveModalTarget = selectedDetail;
-        return;
-      case "restore":
-        restoreModalTarget = selectedDetail;
-        return;
-      case "compare":
-        comparePanelOpen = !comparePanelOpen;
-        return;
-      case "open_timeline":
-        // Navigate to the timeline pre-filtered to this series. The timeline
-        // page's client-side series filter reads `?series=<id>` today, so
-        // the same param name deep-links across surfaces.
-        void goto(`${timelineHref}?series=${selectedDetail.id}`);
-        return;
-      case "copy_id":
-        void navigator.clipboard.writeText(selectedDetail.id).catch(() => {
-          // Clipboard failures are silent — nothing the user can act on
-          // that a browser-level permission prompt wouldn't already surface.
-        });
-        return;
-      case "rebase":
-      case "merge":
-        // Currently hidden in popoverActions; kept in the switch so future
-        // popover-driven entry (once the compare-panel flow is optional)
-        // has a wire path.
-        comparePanelOpen = true;
-        return;
-    }
   }
 </script>
 
@@ -478,124 +431,127 @@
     {/if}
   </header>
 
-  <div class="ser-page__body">
-    <section class="ser-page__canvas" aria-label="Series tree">
-      {#if seriesState.snapshot.loading}
-        <div class="ser-page__skeleton" role="status" aria-label="Loading series tree">
-          <div class="ser-page__skeleton-canvas" aria-hidden="true">
-            <div class="ser-page__skeleton-node ser-page__skeleton-node--root"></div>
-            <div class="ser-page__skeleton-node ser-page__skeleton-node--l1a"></div>
-            <div class="ser-page__skeleton-node ser-page__skeleton-node--l1b"></div>
-            <div class="ser-page__skeleton-node ser-page__skeleton-node--l2"></div>
-          </div>
-        </div>
-      {:else}
-        <SeriesTreeCanvas
-          vm={treeVm}
-          {selectedMigrationId}
-          selectedSeriesId={seriesState.snapshot.selectedSeriesId}
-          {canvasState}
-          error={treeError}
-          onCreateSeries={isReadOnlyConnection || lock.locked
-            ? null
-            : () => (createModalOpen = true)}
-          onSelectMigration={selectMigrationOnCanvas}
-          onSelectLane={(id) => seriesState.selectSeries(id)}
-          onOpenMigration={(id) => {
-            selectMigrationOnCanvas(id);
-            void goto(`${timelineHref}?migration=${id}`);
-          }}
-          onOpenActions={() => {
-            // `.` / Enter shortcut: if compare is closed, open it so the
-            // popover's primary action pulses to the affordance the user
-            // is likeliest to want next. Otherwise no-op — the popover is
-            // already showing every action.
-            if (selectedDetail && !comparePanelOpen) comparePanelOpen = true;
-          }}
+  {#if seriesState.snapshot.loading}
+    <div class="ser-page__skeleton" role="status" aria-label="Loading series">
+      <div class="ser-page__skeleton-rail">
+        <div class="skeleton ser-page__skeleton-row"></div>
+        <div class="skeleton ser-page__skeleton-row"></div>
+        <div class="skeleton ser-page__skeleton-row"></div>
+      </div>
+      <div class="ser-page__skeleton-lanes">
+        <div class="skeleton ser-page__skeleton-lane"></div>
+        <div class="skeleton ser-page__skeleton-lane"></div>
+      </div>
+      <div class="skeleton ser-page__skeleton-operate"></div>
+    </div>
+  {:else if treeError}
+    <div class="ser-page__error" role="alert">
+      <h2>Couldn't load the series tree</h2>
+      <p>{treeError.message}</p>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={treeError.onRetry}>
+        Retry
+      </button>
+    </div>
+  {:else if (treeVm?.laneCount ?? 0) === 0}
+    <div class="ser-page__error" role="status">
+      <h2>No series yet</h2>
+      <p>Every connection starts with an implicit main branch. Create a series to fan out.</p>
+      {#if !isReadOnlyConnection && !lock.locked}
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          onclick={() => (createModalOpen = true)}
         >
-          {#snippet popover({ anchor, containerSize })}
-            {#if selectedDetail}
-              <SeriesNodePopover
-                {anchor}
-                {containerSize}
-                series={selectedDetail}
-                isActive={selectedDetail.id === activeSeriesId}
-                actions={popoverActions}
-                onAction={dispatchAction}
-                onClose={() => seriesState.selectSeries(null)}
-              />
-            {:else if seriesState.snapshot.selected.status === "loading"}
-              {@const stubLane = treeVm.lanes.find(
-                (l) => l.seriesId === seriesState.snapshot.selectedSeriesId
-              )}
-              {#if stubLane}
-                <SeriesNodePopover
-                  {anchor}
-                  {containerSize}
-                  series={stubLane.raw}
-                  isActive={stubLane.seriesId === activeSeriesId}
-                  loading
-                  actions={[]}
-                  onAction={() => {}}
-                  onClose={() => seriesState.selectSeries(null)}
-                />
-              {/if}
-            {:else if seriesState.snapshot.selected.status === "error"}
-              {@const stub = treeVm.lanes.find(
-                (l) => l.seriesId === seriesState.snapshot.selectedSeriesId
-              )?.raw ?? null}
-              {#if stub}
-                <SeriesNodePopover
-                  {anchor}
-                  {containerSize}
-                  series={stub}
-                  isActive={stub.id === activeSeriesId}
-                  errorMessage={seriesState.snapshot.selected.message}
-                  actions={[]}
-                  onAction={() => {}}
-                  onClose={() => seriesState.selectSeries(null)}
-                />
-              {/if}
-            {/if}
-          {/snippet}
-        </SeriesTreeCanvas>
+          Create your first series
+        </button>
       {/if}
-    </section>
+    </div>
+  {:else}
+    <div class="ser-page__body">
+      <SeriesLanesRail
+        lanes={railLanes}
+        visibleSeriesIds={lanesView.snapshot.visibleSeriesIds}
+        selectedSeriesId={seriesState.snapshot.selectedSeriesId}
+        filters={lanesView.snapshot.filters}
+        divergent={{
+          phase: divergent.phase,
+          hasDivergentHeads: divergent.hasDivergentHeads,
+          divergentHeadVersions: divergent.divergentHeadVersions,
+          message: divergent.message,
+          onRetry: () => void loadDivergent(connId),
+        }}
+        onToggleVisibility={(id) => lanesView.toggleSeriesVisibility(id)}
+        onSelectSeries={handleSelectSeries}
+        onShowAll={() => lanesView.showAll((treeVm?.lanes ?? []).map((lane) => lane.seriesId))}
+        onSearch={handleRailSearch}
+        onToggleStatus={handleRailToggleStatus}
+        onClearFilters={() => lanesView.clearFilters()}
+      />
 
-    {#if seriesState.snapshot.selectedSeriesId && selectedDetail && (comparePanelOpen || seriesState.snapshot.selected.status === "loaded")}
-      {@const readOnly = !isSelectableWrite(selectedDetail)}
-      <aside class="ser-page__detail" aria-label="Series panels">
-        {#if comparePanelOpen}
-          <MigrationSeriesComparePanel
-            sourceSeries={selectedDetail}
-            availableTargets={compareTargets}
-            entry={compareEntry}
-            targetSeriesId={seriesState.snapshot.compareTargetId}
-            operationLocked={lock.locked}
-            readOnly={readOnly || isReadOnlyConnection}
-            onSelectTarget={(id) => seriesState.setCompareTarget(id)}
-            onRefresh={() =>
-              seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, {
-                force: true,
-              })}
-            onRebase={(target, compare) => (rebaseModalTarget = { target, compare })}
-            onMerge={(target, compare) => (mergeModalTarget = { target, compare })}
-            onClose={() => (comparePanelOpen = false)}
-          />
-        {/if}
+      <SeriesLanesCenter
+        lanes={centerLanes}
+        forkMarkers={centerForks}
+        mergeMarkers={centerMerges}
+        conflictMarkers={centerConflicts}
+        {seriesNames}
+        visibleSeriesIds={lanesView.snapshot.visibleSeriesIds}
+        selectedSeriesId={seriesState.snapshot.selectedSeriesId}
+        selectedMigrationId={lanesView.snapshot.selectedMigrationId}
+        onSelectSeries={handleSelectSeries}
+        onIsolateSeries={(id) => lanesView.showOnly(id)}
+        onSelectMigration={handleSelectMigration}
+        onOpenMigration={handleOpenMigration}
+        onOpenCompare={handleOpenCompare}
+      />
 
-        <MigrationSimulationPreviewPanel
-          connectionId={connId}
+      <div class="ser-page__operate">
+        <SeriesOperatePanel
           series={selectedDetail}
-          fetch={async (id, seriesId, body, signal) => {
+          selectedLoading={seriesState.snapshot.selected.status === "loading"}
+          {selectedError}
+          isActiveSeries={selectedDetail ? selectedDetail.id === activeSeriesId : false}
+          {blockedReason}
+          {seriesReadOnlyReason}
+          {compareTargets}
+          compareTargetId={seriesState.snapshot.compareTargetId}
+          {compareEntry}
+          operationLocked={lock.locked}
+          compareReadOnly={blockedReason !== null || seriesReadOnlyReason !== null}
+          timelineHref={selectedDetail
+            ? `${timelineHref}?series=${selectedDetail.id}`
+            : timelineHref}
+          simulateFetch={async (id, seriesId, body, signal) => {
             const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
             if (signal.aborted) throw new DOMException("aborted", "AbortError");
             return result;
           }}
+          onSelectCompareTarget={(id) => seriesState.setCompareTarget(id)}
+          onRefreshCompare={() =>
+            seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, { force: true })}
+          onRebase={(target, compare) => {
+            if (!selectedDetail) return;
+            rebaseModalTarget = { target, compare };
+          }}
+          onMerge={(target, compare) => {
+            if (!selectedDetail) return;
+            mergeModalTarget = { target, compare };
+          }}
+          onEdit={() => {
+            if (selectedDetail) editModalTarget = selectedDetail;
+          }}
+          onActivate={() => {
+            if (selectedDetail) activateModalTarget = selectedDetail;
+          }}
+          onArchive={() => {
+            if (selectedDetail) archiveModalTarget = selectedDetail;
+          }}
+          onRestore={() => {
+            if (selectedDetail) restoreModalTarget = selectedDetail;
+          }}
         />
-      </aside>
-    {/if}
-  </div>
+      </div>
+    </div>
+  {/if}
 </div>
 
 {#if createModalOpen}
@@ -748,7 +704,7 @@
     display: grid;
     gap: 1rem;
     padding: 1.25rem 1.5rem 2rem;
-    max-width: 1200px;
+    max-width: 1600px;
     margin: 0 auto;
     width: 100%;
   }
@@ -818,7 +774,7 @@
 
   .ser-page__banner--error {
     background: color-mix(in oklab, var(--error) 8%, var(--surface));
-    border-color: var(--error);
+    border-color: var(--error-border);
     color: var(--error);
   }
 
@@ -829,104 +785,75 @@
 
   .ser-page__body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
+    grid-template-columns: 17.5rem minmax(0, 1fr) 23.75rem;
+    gap: 0.75rem;
+    align-items: start;
   }
 
-  @media (min-width: 960px) {
-    .ser-page__body:has(.ser-page__detail) {
-      grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  @media (max-width: 75rem) {
+    .ser-page__body {
+      grid-template-columns: 15rem minmax(0, 1fr);
+    }
+    .ser-page__operate {
+      grid-column: 1 / -1;
     }
   }
 
-  .ser-page__canvas {
-    min-width: 0;
-    display: grid;
+  @media (max-width: 50rem) {
+    .ser-page__body {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
-  /* Skeleton mirrors the canvas frame + dot grid so the swap to real
-     content doesn't shift the surface. Placeholder rects sit in canonical
-     "root + two branches + one grandchild" positions — the layout the tidy
-     tree usually resolves to — so the reveal feels continuous. */
   .ser-page__skeleton {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 12px);
-    padding: 0.5rem;
-    min-height: 480px;
     display: grid;
+    grid-template-columns: 17.5rem minmax(0, 1fr) 23.75rem;
+    gap: 0.75rem;
   }
 
-  .ser-page__skeleton-canvas {
-    position: relative;
-    border-radius: 8px;
-    background: var(--bg);
-    background-image: radial-gradient(
-      color-mix(in oklab, var(--text-muted) 12%, transparent) 1px,
-      transparent 1px
-    );
-    background-size: 24px 24px;
-    min-height: 400px;
-    overflow: hidden;
-  }
-
-  .ser-page__skeleton-node {
-    position: absolute;
-    width: 160px;
-    height: 64px;
-    border-radius: 10px;
-    background: linear-gradient(
-      90deg,
-      var(--surface-subtle) 0%,
-      var(--border) 50%,
-      var(--surface-subtle) 100%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-shimmer 1.4s infinite;
-  }
-
-  .ser-page__skeleton-node--root {
-    top: 32px;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-  .ser-page__skeleton-node--l1a {
-    top: 160px;
-    left: calc(50% - 220px);
-    transform: translateX(-50%);
-  }
-  .ser-page__skeleton-node--l1b {
-    top: 160px;
-    left: calc(50% + 60px);
-  }
-  .ser-page__skeleton-node--l2 {
-    top: 280px;
-    left: calc(50% - 220px);
-    transform: translateX(-50%);
-  }
-
-  @keyframes skeleton-shimmer {
-    0% {
-      background-position: 200% 0;
-    }
-    100% {
-      background-position: -200% 0;
-    }
-  }
-
-  .ser-page__detail {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 12px);
-    padding: 0.75rem;
+  .ser-page__skeleton-rail,
+  .ser-page__skeleton-lanes {
     display: grid;
     gap: 0.5rem;
-    align-self: flex-start;
+    align-content: flex-start;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .ser-page__skeleton-node {
-      animation: none;
-    }
+  .ser-page__skeleton-row {
+    height: 3.5rem;
+  }
+
+  .ser-page__skeleton-lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ser-page__skeleton-lane {
+    height: 24rem;
+  }
+
+  .ser-page__skeleton-operate {
+    height: 30rem;
+  }
+
+  .ser-page__error {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+    padding: 2.5rem 2rem;
+    text-align: center;
+    display: grid;
+    gap: 0.5rem;
+    justify-items: center;
+  }
+
+  .ser-page__error h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .ser-page__error p {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    max-width: 32rem;
   }
 </style>
