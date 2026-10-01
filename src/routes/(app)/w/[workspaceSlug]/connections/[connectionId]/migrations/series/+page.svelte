@@ -26,6 +26,7 @@
   import SeriesLanesRail from "$lib/components/migrations/series-lanes/SeriesLanesRail.svelte";
   import SeriesLanesCenter from "$lib/components/migrations/series-lanes/SeriesLanesCenter.svelte";
   import SeriesOperatePanel from "$lib/components/migrations/series-lanes/SeriesOperatePanel.svelte";
+  import Modal from "$lib/components/ui/Modal.svelte";
   import type { MigrationSeriesStatus } from "$lib/api/types";
 
   const api = createCalyphantApi({
@@ -303,6 +304,23 @@
     seriesState.selectSeries(id);
   }
 
+  // Detail modal: open whenever a series is selected; backdrop/Escape
+  // close (via ui/Modal) deselects the series AND the migration so the
+  // card highlight, the ?series=/`?migration=` params, and the modal all
+  // settle together through the combined URL sync effect.
+  const detailOpen = $derived(seriesState.snapshot.selectedSeriesId !== null);
+
+  function handleCloseDetail(): void {
+    // The embedded simulation owns an abort controller tied to the panel's
+    // lifetime: dismissing mid-run would abort the flight and drop the
+    // projection (plus any open inspector). Backdrop, Escape, and the close
+    // button all funnel through here, so returning early locks them together
+    // until the run settles — the panel shows the running state meanwhile.
+    if (detailSimRunning) return;
+    seriesState.selectSeries(null);
+    lanesView.selectMigration(null);
+  }
+
   function handleSelectMigration(migrationId: string | null, seriesId: string): void {
     lanesView.selectMigration(migrationId);
     if (seriesState.snapshot.selectedSeriesId !== seriesId) {
@@ -330,6 +348,10 @@
   }
 
   // ── Modal state ───────────────────────────────────────────────────────
+  // True while the Series-details dialog's embedded simulation is running.
+  // Locks that dialog's dismiss (see handleCloseDetail) so closing can't
+  // abort the flight mid-run.
+  let detailSimRunning = $state(false);
   let createModalOpen = $state(false);
   let editModalTarget: MigrationSeriesResponse | null = $state(null);
   let activateModalTarget: MigrationSeriesResponse | null = $state(null);
@@ -461,7 +483,6 @@
         <div class="skeleton ser-page__skeleton-lane"></div>
         <div class="skeleton ser-page__skeleton-lane"></div>
       </div>
-      <div class="skeleton ser-page__skeleton-operate"></div>
     </div>
   {:else if treeError}
     <div class="ser-page__error" role="alert">
@@ -524,56 +545,60 @@
         onOpenMigration={handleOpenMigration}
         onOpenCompare={handleOpenCompare}
       />
-
-      <div class="ser-page__operate">
-        <SeriesOperatePanel
-          series={selectedDetail}
-          selectedLoading={seriesState.snapshot.selected.status === "loading"}
-          {selectedError}
-          isActiveSeries={selectedDetail ? selectedDetail.id === activeSeriesId : false}
-          {blockedReason}
-          {seriesReadOnlyReason}
-          {compareTargets}
-          compareTargetId={seriesState.snapshot.compareTargetId}
-          {compareEntry}
-          operationLocked={lock.locked}
-          compareReadOnly={blockedReason !== null || seriesReadOnlyReason !== null}
-          timelineHref={selectedDetail
-            ? `${timelineHref}?series=${selectedDetail.id}`
-            : timelineHref}
-          simulateFetch={async (id, seriesId, body, signal) => {
-            const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
-            if (signal.aborted) throw new DOMException("aborted", "AbortError");
-            return result;
-          }}
-          onSelectCompareTarget={(id) => seriesState.setCompareTarget(id)}
-          onRefreshCompare={() =>
-            seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, { force: true })}
-          onRebase={(target, compare) => {
-            if (!selectedDetail) return;
-            rebaseModalTarget = { target, compare };
-          }}
-          onMerge={(target, compare) => {
-            if (!selectedDetail) return;
-            mergeModalTarget = { target, compare };
-          }}
-          onEdit={() => {
-            if (selectedDetail) editModalTarget = selectedDetail;
-          }}
-          onActivate={() => {
-            if (selectedDetail) activateModalTarget = selectedDetail;
-          }}
-          onArchive={() => {
-            if (selectedDetail) archiveModalTarget = selectedDetail;
-          }}
-          onRestore={() => {
-            if (selectedDetail) restoreModalTarget = selectedDetail;
-          }}
-        />
-      </div>
     </div>
   {/if}
 </div>
+
+{#if detailOpen}
+  <Modal title={selectedDetail?.name ?? "Series details"} size="lg" onclose={handleCloseDetail}>
+    {#snippet body()}
+      <SeriesOperatePanel
+        bare
+        series={selectedDetail}
+        selectedLoading={seriesState.snapshot.selected.status === "loading"}
+        {selectedError}
+        isActiveSeries={selectedDetail ? selectedDetail.id === activeSeriesId : false}
+        {blockedReason}
+        {seriesReadOnlyReason}
+        {compareTargets}
+        compareTargetId={seriesState.snapshot.compareTargetId}
+        {compareEntry}
+        operationLocked={lock.locked}
+        compareReadOnly={blockedReason !== null || seriesReadOnlyReason !== null}
+        timelineHref={selectedDetail ? `${timelineHref}?series=${selectedDetail.id}` : timelineHref}
+        simulateFetch={async (id, seriesId, body, signal) => {
+          const result = await api.engine.migrations.simulateSeries(id, seriesId, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        onSimRunningChange={(running) => (detailSimRunning = running)}
+        onSelectCompareTarget={(id) => seriesState.setCompareTarget(id)}
+        onRefreshCompare={() =>
+          seriesState.setCompareTarget(seriesState.snapshot.compareTargetId, { force: true })}
+        onRebase={(target, compare) => {
+          if (!selectedDetail) return;
+          rebaseModalTarget = { target, compare };
+        }}
+        onMerge={(target, compare) => {
+          if (!selectedDetail) return;
+          mergeModalTarget = { target, compare };
+        }}
+        onEdit={() => {
+          if (selectedDetail) editModalTarget = selectedDetail;
+        }}
+        onActivate={() => {
+          if (selectedDetail) activateModalTarget = selectedDetail;
+        }}
+        onArchive={() => {
+          if (selectedDetail) archiveModalTarget = selectedDetail;
+        }}
+        onRestore={() => {
+          if (selectedDetail) restoreModalTarget = selectedDetail;
+        }}
+      />
+    {/snippet}
+  </Modal>
+{/if}
 
 {#if createModalOpen}
   <MigrationSeriesCreateModal
@@ -806,18 +831,9 @@
 
   .ser-page__body {
     display: grid;
-    grid-template-columns: 17.5rem minmax(0, 1fr) 23.75rem;
+    grid-template-columns: 17.5rem minmax(0, 1fr);
     gap: 0.75rem;
     align-items: start;
-  }
-
-  @media (max-width: 75rem) {
-    .ser-page__body {
-      grid-template-columns: 15rem minmax(0, 1fr);
-    }
-    .ser-page__operate {
-      grid-column: 1 / -1;
-    }
   }
 
   @media (max-width: 50rem) {
@@ -828,7 +844,7 @@
 
   .ser-page__skeleton {
     display: grid;
-    grid-template-columns: 17.5rem minmax(0, 1fr) 23.75rem;
+    grid-template-columns: 17.5rem minmax(0, 1fr);
     gap: 0.75rem;
   }
 
@@ -849,10 +865,6 @@
 
   .ser-page__skeleton-lane {
     height: 24rem;
-  }
-
-  .ser-page__skeleton-operate {
-    height: 30rem;
   }
 
   .ser-page__error {

@@ -19,6 +19,12 @@
 
   interface Props {
     series: MigrationSeriesResponse | null;
+    /**
+     * Strip the panel's own card chrome (background/border/padding) for
+     * embedding inside a host that already provides a surface — e.g. the
+     * shared ui/Modal dialog. Off by default.
+     */
+    bare?: boolean;
     /** True while the selected series detail is still fetching. */
     selectedLoading: boolean;
     selectedError: { message: string; onRetry: () => void } | null;
@@ -52,6 +58,7 @@
 
   let {
     series,
+    bare = false,
     selectedLoading,
     selectedError,
     isActiveSeries,
@@ -102,7 +109,7 @@
   }
 </script>
 
-<aside class="operate" aria-label="Operate on selected series">
+<aside class="operate" class:operate--bare={bare} aria-label="Operate on selected series">
   {#if series === null && selectedLoading}
     <div class="operate__state" role="status" aria-label="Loading series details">
       <div class="skeleton operate__skel-title"></div>
@@ -243,6 +250,16 @@
     border-radius: var(--radius-lg);
     padding: 0.75rem;
     box-shadow: var(--shadow-sm);
+  }
+
+  /* Bare mode: the host (e.g. ui/Modal's dialog surface) already provides
+     the card chrome — render just the stacked sections. */
+  .operate--bare {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
   }
 
   .operate__state {
