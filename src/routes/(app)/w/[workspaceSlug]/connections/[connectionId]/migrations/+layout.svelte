@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import type { Snippet } from "svelte";
   import { createCalyphantApi } from "$lib/api";
   import type { ConnectionResponse, MigrationApplyStatusResponse } from "$lib/api/types";
@@ -46,7 +46,13 @@
       applyStatus = status;
     },
   });
-  poller.start();
+  // Started in onMount, not at init: start() fires an immediate fetch and
+  // component init also runs on the server during SSR, where there is no
+  // access token (cookies live on document) — fetching there only produces
+  // a spurious 401 plus SvelteKit's eager-fetch warning.
+  onMount(() => {
+    poller.start();
+  });
 
   // Per src/docs/api/migrations.md, /apply-status is polled only during active
   // operations. Idle transitions in — someone else starting an apply — reach us

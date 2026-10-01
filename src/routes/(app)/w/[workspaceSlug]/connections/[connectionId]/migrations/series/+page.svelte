@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { createCalyphantApi } from "$lib/api";
   import type {
@@ -55,6 +55,19 @@
     lanesView.dispose();
     seriesState.dispose();
     dispatcher.dispose();
+  });
+
+  // The series store fetches at construction, which also runs on the server
+  // during SSR — where readAccessToken() is null (cookies live on document),
+  // so the server render hydrates an error snapshot. Re-fetch once on mount
+  // when that happened; on plain client nav the initial load is already in
+  // flight or loaded, so this is a no-op there.
+  onMount(() => {
+    const list = seriesState.snapshot.list;
+    const tree = seriesState.snapshot.tree;
+    if (list.status === "error" || tree.status === "error") {
+      seriesState.refresh();
+    }
   });
 
   // ── ?series= deep link ────────────────────────────────────────────────

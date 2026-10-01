@@ -1,6 +1,7 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
+  import { browser } from "$app/environment";
   import { onMount, onDestroy, setContext } from "svelte";
   import type { Snippet } from "svelte";
   import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
@@ -44,6 +45,8 @@
   });
 
   $effect(() => {
+    // Client-only: reads cookies via fetch and touches no SSR-safe state.
+    if (!browser) return;
     const workspaceId = conn?.workspace_id;
     workspaceSecurityPolicy = null;
     if (!workspaceId) return;
@@ -96,9 +99,10 @@
   }
 
   function startHeartbeat() {
+    if (!browser) return;
     if (heartbeatInterval) return;
     heartbeatInterval = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
       const now = Date.now();
       if (now - lastHeartbeat < 230_000) return; // 3m50s guard
       lastHeartbeat = now;
@@ -113,6 +117,7 @@
   // sleep. Falls back silently if /ping is forbidden (share-link guests can heartbeat but
   // not ping).
   function onVisibilityChange() {
+    if (typeof document === "undefined") return;
     if (document.visibilityState !== "visible" || !pinnedCaTrustStory) return;
     guardedApiCall(() => api.engine.connections.ping(connId));
   }
@@ -150,7 +155,7 @@
     baselinePollTimedOut = false;
     baselinePollElapsedMs = 0;
     baselinePollInterval = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
       baselinePollElapsedMs += 3_000;
       if (baselinePollElapsedMs >= 60_000) {
         stopBaselinePolling();
@@ -173,6 +178,8 @@
   }
 
   $effect(() => {
+    // Client-only: arms timers that read document.visibilityState.
+    if (!browser) return;
     if (baselineRequired) startBaselinePolling();
     else stopBaselinePolling();
   });
@@ -180,6 +187,9 @@
   onMount(() => {
     startHeartbeat();
     document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   });
 
   // Watch for status changes to notify user
@@ -199,7 +209,12 @@
 
   onDestroy(() => {
     stopHeartbeat();
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    stopBaselinePolling();
+    // onDestroy also runs on the server after SSR render, where `document`
+    // does not exist — guard so a hard refresh can't 500 here.
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
   });
 
   // Nav items — write-restricted ones are dimmed when read-only
