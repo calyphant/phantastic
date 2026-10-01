@@ -1,11 +1,19 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type { MigrationSeriesResponse, MigrationSimulationRequest } from "$lib/api/types";
+  import type {
+    MigrationSeriesResponse,
+    MigrationSeriesSimulationDetail,
+    MigrationSimulationRequest,
+  } from "$lib/api/types";
   import {
     createSimulationPreviewState,
     type SimulationFetcher,
     type SimulationPreviewState,
   } from "$lib/stores/migrations/simulation-preview-state.svelte";
+  import SimulationDetailsModal, {
+    type InspectorTab,
+  } from "$lib/components/migrations/SimulationDetailsModal.svelte";
+  import { countDependencyItems } from "$lib/utils/simulation-inspect";
 
   interface Props {
     connectionId: string;
@@ -23,9 +31,22 @@
     initialFilters?: MigrationSimulationRequest;
     /** Show the filter form. Off in embedded contexts that pre-scope filters. */
     showFilters?: boolean;
+    /**
+     * Notified on running transitions so a host (e.g. a dialog wrapping this
+     * panel) can lock dismiss while a run is in flight. Fires only on change,
+     * plus a final `false` on unmount when the last notified value was `true`.
+     */
+    onRunningChange?: (running: boolean) => void;
   }
 
-  let { connectionId, series, fetch, initialFilters, showFilters = true }: Props = $props();
+  let {
+    connectionId,
+    series,
+    fetch,
+    initialFilters,
+    showFilters = true,
+    onRunningChange,
+  }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const initialConnectionId = connectionId;
@@ -36,7 +57,7 @@
   // svelte-ignore state_referenced_locally
   const seededSeriesId = series?.id ?? null;
 
-  const state: SimulationPreviewState = createSimulationPreviewState({
+  const preview: SimulationPreviewState = createSimulationPreviewState({
     connectionId: initialConnectionId,
     fetch: initialFetch,
     seriesId: seededSeriesId,
@@ -44,17 +65,61 @@
   });
 
   // Reflect the reactive `series` prop into the state. `untrack` keeps this
-  // one-way: reading `state.snapshot` elsewhere in the template never re-fires
-  // this effect and starts a re-entrant setSeries loop.
+  // one-way: reading `preview.snapshot` elsewhere in the template never re-fires
+  // this effect and starts a re-entrant setSeries loop. The inspector only
+  // closes on a real series change — store refreshes that hand over a new
+  // object for the same id must not nuke an open inspector.
+  let inspectorOpen = $state(false);
+  let inspectorTab = $state<InspectorTab>("schema");
   $effect(() => {
     const nextId = series?.id ?? null;
-    untrack(() => state.setSeries(nextId));
+    untrack(() => {
+      if (preview.snapshot.seriesId !== nextId) inspectorOpen = false;
+      preview.setSeries(nextId);
+    });
   });
 
-  onDestroy(() => state.dispose());
+  onDestroy(() => {
+    preview.dispose();
+    // Unmount with a run in flight (e.g. navigation) must still release a
+    // host-side dismiss lock keyed on the last notified value.
+    if (lastNotifiedRunning) {
+      lastNotifiedRunning = false;
+      if (onRunningChange) untrack(() => onRunningChange(false));
+    }
+  });
 
-  const phase = $derived(state.snapshot.phase);
+  // Running notifications for hosts that lock dismiss mid-run. Plain (not
+  // `$state`) accumulator so the effect below fires only on real transitions
+  // and never on its own bookkeeping write.
+  let lastNotifiedRunning = false;
+
+  const phase = $derived(preview.snapshot.phase);
   const data = $derived(phase.kind === "ready" ? phase.data : null);
+  const inspectorRunning = $derived(phase.kind === "running");
+
+  // Last-good projection for the inspector. The modal mount is hoisted to the
+  // section root so a re-run (phase → running, `data` → null) never unmounts
+  // it mid-flight — it keeps showing the previous projection with a banner.
+  let inspectorData = $state<MigrationSeriesSimulationDetail | null>(null);
+
+  $effect(() => {
+    const ready = data;
+    if (ready) untrack(() => (inspectorData = ready));
+  });
+
+  // Running notifications for hosts that lock dismiss mid-run. Plain (not
+  // `$state`) accumulator so the effect below fires only on real transitions
+  // and never on its own bookkeeping write.
+  $effect(() => {
+    const runningNow = phase.kind === "running";
+    untrack(() => {
+      if (runningNow !== lastNotifiedRunning) {
+        lastNotifiedRunning = runningNow;
+        onRunningChange?.(runningNow);
+      }
+    });
+  });
 
   // Confidence colour cue — surfaced with a badge so partial/low reads as
   // "don't trust this alone" instead of a silent OK. Preview-only mandate
@@ -107,11 +172,16 @@
     return Object.keys(value ?? {}).length;
   }
 
+  function openInspector(tab: InspectorTab): void {
+    inspectorTab = tab;
+    inspectorOpen = true;
+  }
+
   function updateFilter<K extends keyof MigrationSimulationRequest>(
     key: K,
     value: MigrationSimulationRequest[K] | string
   ): void {
-    state.setFilters({ [key]: value } as Partial<MigrationSimulationRequest>);
+    preview.setFilters({ [key]: value } as Partial<MigrationSimulationRequest>);
   }
 </script>
 
@@ -127,8 +197,8 @@
     <button
       type="button"
       class="btn btn-primary btn-sm"
-      disabled={!state.canRun}
-      onclick={() => state.run()}
+      disabled={!preview.canRun}
+      onclick={() => preview.run()}
     >
       {phase.kind === "running" ? "Simulating…" : data ? "Re-run" : "Run simulation"}
     </button>
@@ -146,20 +216,20 @@
             class="sim-panel__input"
             placeholder="all schemas"
             maxlength="63"
-            value={state.snapshot.filters.schema_name ?? ""}
+            value={preview.snapshot.filters.schema_name ?? ""}
             oninput={(e) =>
               updateFilter("schema_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
-          {#if state.snapshot.filterErrors.schema_name}
-            <span class="sim-panel__filter-error">{state.snapshot.filterErrors.schema_name}</span>
+          {#if preview.snapshot.filterErrors.schema_name}
+            <span class="sim-panel__filter-error">{preview.snapshot.filterErrors.schema_name}</span>
           {/if}
         </label>
         <label class="sim-panel__filter">
           <span class="sim-panel__legend">Kind</span>
           <select
             class="sim-panel__input"
-            value={state.snapshot.filters.target_kind ?? ""}
+            value={preview.snapshot.filters.target_kind ?? ""}
             onchange={(e) =>
               updateFilter(
                 "target_kind",
@@ -184,12 +254,12 @@
             class="sim-panel__input"
             placeholder="all tables"
             maxlength="255"
-            value={state.snapshot.filters.table_name ?? ""}
+            value={preview.snapshot.filters.table_name ?? ""}
             oninput={(e) => updateFilter("table_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
-          {#if state.snapshot.filterErrors.table_name}
-            <span class="sim-panel__filter-error">{state.snapshot.filterErrors.table_name}</span>
+          {#if preview.snapshot.filterErrors.table_name}
+            <span class="sim-panel__filter-error">{preview.snapshot.filterErrors.table_name}</span>
           {/if}
         </label>
         <label class="sim-panel__filter">
@@ -199,13 +269,13 @@
             class="sim-panel__input"
             placeholder="all objects"
             maxlength="255"
-            value={state.snapshot.filters.object_name ?? ""}
+            value={preview.snapshot.filters.object_name ?? ""}
             oninput={(e) =>
               updateFilter("object_name", (e.currentTarget as HTMLInputElement).value)}
             disabled={phase.kind === "running"}
           />
-          {#if state.snapshot.filterErrors.object_name}
-            <span class="sim-panel__filter-error">{state.snapshot.filterErrors.object_name}</span>
+          {#if preview.snapshot.filterErrors.object_name}
+            <span class="sim-panel__filter-error">{preview.snapshot.filterErrors.object_name}</span>
           {/if}
         </label>
       </div>
@@ -230,7 +300,7 @@
       </div>
     {:else if data}
       <div class="sim-panel__result">
-        {#if state.stale}
+        {#if preview.stale}
           <p class="sim-panel__stale" role="status">
             Filters changed since this projection ran — re-run for a current preview.
           </p>
@@ -308,51 +378,75 @@
         {#if countKeys(data.pending_projected_state) === 0}
           <p class="sim-panel__empty">Projected schema is empty — no objects were projected.</p>
         {:else}
-          <details class="sim-panel__disclosure" open>
-            <summary>Projected schema ({countKeys(data.pending_projected_state)} objects)</summary>
-            <pre class="sim-panel__code">{JSON.stringify(
-                data.pending_projected_state,
-                null,
-                2
-              )}</pre>
-          </details>
-        {/if}
-
-        {#if data.source_mappings.length > 0}
-          <details class="sim-panel__disclosure">
-            <summary>Source mappings ({data.source_mappings.length})</summary>
-            <ul class="sim-panel__list">
-              {#each data.source_mappings as mapping, i (i)}
-                <li>{formatValue(mapping)}</li>
+          <div class="sim-panel__inspect">
+            <div class="sim-panel__inspect-head">
+              <strong>Projected schema ({countKeys(data.pending_projected_state)} objects)</strong>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                onclick={() => openInspector("schema")}
+              >
+                Inspect details
+              </button>
+            </div>
+            <ul class="sim-panel__preview">
+              {#each Object.keys(data.pending_projected_state).slice(0, 5) as name, i (i)}
+                <li><code>{name}</code></li>
               {/each}
             </ul>
-          </details>
+            {#if countKeys(data.pending_projected_state) > 5}
+              <p class="sim-panel__aside">
+                + {countKeys(data.pending_projected_state) - 5} more — open the inspector for the full
+                table.
+              </p>
+            {/if}
+          </div>
         {/if}
 
-        {#if countKeys(data.validation_summary) > 0}
-          <details class="sim-panel__disclosure">
-            <summary>Validation summary</summary>
-            <pre class="sim-panel__code">{JSON.stringify(data.validation_summary, null, 2)}</pre>
-          </details>
-        {/if}
-
-        {#if countKeys(data.projection_completeness) > 0}
-          <details class="sim-panel__disclosure">
-            <summary>Projection completeness</summary>
-            <pre class="sim-panel__code">{JSON.stringify(
-                data.projection_completeness,
-                null,
-                2
-              )}</pre>
-          </details>
-        {/if}
-
-        {#if countKeys(data.dependency_graph) > 0}
-          <details class="sim-panel__disclosure">
-            <summary>Dependency graph</summary>
-            <pre class="sim-panel__code">{JSON.stringify(data.dependency_graph, null, 2)}</pre>
-          </details>
-        {/if}
+        <div class="sim-panel__inspect">
+          <div class="sim-panel__inspect-head">
+            <strong>Detail views</strong>
+            <span class="sim-panel__aside">Tables open in a full-page-capable modal.</span>
+          </div>
+          <div class="sim-panel__inspect-grid">
+            <button
+              type="button"
+              class="sim-panel__inspect-card"
+              disabled={data.source_mappings.length === 0}
+              onclick={() => openInspector("mappings")}
+            >
+              <span>Source mappings</span>
+              <strong>{data.source_mappings.length}</strong>
+            </button>
+            <button
+              type="button"
+              class="sim-panel__inspect-card"
+              disabled={countKeys(data.validation_summary) === 0}
+              onclick={() => openInspector("validation")}
+            >
+              <span>Validation</span>
+              <strong>{countKeys(data.validation_summary)}</strong>
+            </button>
+            <button
+              type="button"
+              class="sim-panel__inspect-card"
+              disabled={countKeys(data.projection_completeness) === 0}
+              onclick={() => openInspector("completeness")}
+            >
+              <span>Completeness</span>
+              <strong>{countKeys(data.projection_completeness)}</strong>
+            </button>
+            <button
+              type="button"
+              class="sim-panel__inspect-card"
+              disabled={countDependencyItems(data.dependency_graph) === 0}
+              onclick={() => openInspector("dependencies")}
+            >
+              <span>Dependencies</span>
+              <strong>{countDependencyItems(data.dependency_graph)}</strong>
+            </button>
+          </div>
+        </div>
 
         {#if data.warnings.length > 0}
           <details class="sim-panel__disclosure" open>
@@ -393,6 +487,16 @@
         </p>
       </div>
     {/if}
+  {/if}
+
+  {#if inspectorOpen && inspectorData}
+    <SimulationDetailsModal
+      data={inspectorData}
+      running={inspectorRunning}
+      stale={preview.stale}
+      initialTab={inspectorTab}
+      onClose={() => (inspectorOpen = false)}
+    />
   {/if}
 </section>
 
@@ -624,5 +728,69 @@
     font-size: 0.7rem;
     color: var(--text-muted);
     font-style: italic;
+  }
+  .sim-panel__inspect {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    padding: 0.5rem 0.75rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .sim-panel__inspect-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+  }
+  .sim-panel__preview {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    display: grid;
+    gap: 0.25rem;
+  }
+  .sim-panel__preview code {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+  .sim-panel__inspect-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+  }
+  .sim-panel__inspect-card {
+    display: grid;
+    gap: 0.125rem;
+    text-align: left;
+    font: inherit;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .sim-panel__inspect-card span {
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  .sim-panel__inspect-card strong {
+    font-size: 0.9375rem;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .sim-panel__inspect-card:hover:not(:disabled) {
+    border-color: var(--brand, var(--border));
+  }
+  .sim-panel__inspect-card:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 </style>

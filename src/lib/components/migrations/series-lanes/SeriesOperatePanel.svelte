@@ -35,6 +35,11 @@
     timelineHref: string;
     simulateFetch: SimulationFetcher;
     initialSimFilters?: MigrationSimulationRequest;
+    /**
+     * Forwards the simulation panel's running transitions so a host wrapping
+     * this panel in a dialog can lock dismiss while a run is in flight.
+     */
+    onSimRunningChange?: (running: boolean) => void;
     onSelectCompareTarget: (targetSeriesId: string | null) => void;
     onRefreshCompare: () => void;
     onRebase: (target: MigrationSeriesResponse, compare: MigrationSeriesCompareResponse) => void;
@@ -60,6 +65,7 @@
     timelineHref,
     simulateFetch,
     initialSimFilters,
+    onSimRunningChange,
     onSelectCompareTarget,
     onRefreshCompare,
     onRebase,
@@ -222,6 +228,7 @@
       series={s}
       fetch={simulateFetch}
       initialFilters={initialSimFilters}
+      onRunningChange={onSimRunningChange}
     />
   {/if}
 </aside>
