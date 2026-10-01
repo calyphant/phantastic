@@ -60,6 +60,8 @@
   let maximized = $state(false);
   let showRaw = $state(false);
   let expandedSchema = $state<string | null>(null);
+  let nodesOpen = $state(true);
+  let edgesOpen = $state(true);
   let closeBtn: HTMLButtonElement | null = $state(null);
 
   const schemaRows = $derived(projectSchemaRows(data?.pending_projected_state ?? {}));
@@ -422,54 +424,92 @@
           </p>
         {:else}
           {#if depNodes.length > 0}
-            <h4 class="insp-subhead">
-              Nodes ({visibleDepNodes.length}{query.trim() ? ` of ${depNodes.length}` : ""})
-            </h4>
-            <table class="insp-table">
-              <thead
-                ><tr
-                  ><th scope="col">Node</th><th scope="col">Kind</th><th scope="col">Migration</th
-                  ></tr
-                ></thead
+            <section class="insp-section" aria-labelledby="sim-insp-nodes-head">
+              <button
+                type="button"
+                id="sim-insp-nodes-head"
+                class="insp-section-head"
+                aria-expanded={nodesOpen}
+                aria-controls="sim-insp-nodes-body"
+                onclick={() => (nodesOpen = !nodesOpen)}
               >
-              <tbody>
-                {#each visibleDepNodes as row (row.id)}
-                  <tr>
-                    <td><code title={row.id}>{row.label}</code></td>
-                    <td><span class="insp-kind">{row.kind}</span></td>
-                    <td><code>{row.migration}</code></td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
+                <span class="insp-section-caret" aria-hidden="true">{nodesOpen ? "▾" : "▸"}</span>
+                <span class="insp-section-label"
+                  >Nodes ({visibleDepNodes.length}{query.trim()
+                    ? ` of ${depNodes.length}`
+                    : ""})</span
+                >
+              </button>
+              {#if nodesOpen}
+                <div id="sim-insp-nodes-body" role="region" aria-label="Dependency nodes">
+                  <table class="insp-table insp-table--sectioned">
+                    <thead
+                      ><tr
+                        ><th scope="col">Node</th><th scope="col">Kind</th><th scope="col"
+                          >Migration</th
+                        ></tr
+                      ></thead
+                    >
+                    <tbody>
+                      {#each visibleDepNodes as row (row.id)}
+                        <tr>
+                          <td><code title={row.id}>{row.label}</code></td>
+                          <td><span class="insp-kind">{row.kind}</span></td>
+                          <td><code>{row.migration}</code></td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {/if}
+            </section>
           {/if}
           {#if depEdges.length > 0}
-            <h4 class="insp-subhead">
-              Edges ({visibleDepEdges.length}{query.trim() ? ` of ${depEdges.length}` : ""})
-            </h4>
-            <table class="insp-table">
-              <thead
-                ><tr
-                  ><th scope="col">From</th><th scope="col">Relationship</th><th scope="col">To</th
-                  ></tr
-                ></thead
+            <section class="insp-section" aria-labelledby="sim-insp-edges-head">
+              <button
+                type="button"
+                id="sim-insp-edges-head"
+                class="insp-section-head"
+                aria-expanded={edgesOpen}
+                aria-controls="sim-insp-edges-body"
+                onclick={() => (edgesOpen = !edgesOpen)}
               >
-              <tbody>
-                {#each visibleDepEdges as row, i (row.from + "|" + row.to + "|" + row.relationship + "|" + i)}
-                  <tr>
-                    <td><code title={row.from}>{row.fromLabel}</code></td>
-                    <td><span class="insp-kind">{row.relationship}</span></td>
-                    <td>
-                      {#if row.to}
-                        <code title={row.to}>{row.toLabel}</code>
-                      {:else}
-                        <span class="insp-muted">—</span>
-                      {/if}
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
+                <span class="insp-section-caret" aria-hidden="true">{edgesOpen ? "▾" : "▸"}</span>
+                <span class="insp-section-label"
+                  >Edges ({visibleDepEdges.length}{query.trim()
+                    ? ` of ${depEdges.length}`
+                    : ""})</span
+                >
+              </button>
+              {#if edgesOpen}
+                <div id="sim-insp-edges-body" role="region" aria-label="Dependency edges">
+                  <table class="insp-table insp-table--sectioned">
+                    <thead
+                      ><tr
+                        ><th scope="col">From</th><th scope="col">Relationship</th><th scope="col"
+                          >To</th
+                        ></tr
+                      ></thead
+                    >
+                    <tbody>
+                      {#each visibleDepEdges as row, i (row.from + "|" + row.to + "|" + row.relationship + "|" + i)}
+                        <tr>
+                          <td><code title={row.from}>{row.fromLabel}</code></td>
+                          <td><span class="insp-kind">{row.relationship}</span></td>
+                          <td>
+                            {#if row.to}
+                              <code title={row.to}>{row.toLabel}</code>
+                            {:else}
+                              <span class="insp-muted">—</span>
+                            {/if}
+                          </td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {/if}
+            </section>
           {/if}
         {/if}
       {:else if visibleDeps.length === 0}
@@ -672,6 +712,10 @@
     outline-offset: -1px;
   }
   .insp-body {
+    /* Single source for the sticky geometry below: section bars are exactly
+       this tall, so a stuck column-head row docks precisely beneath its bar
+       (top: var(--insp-section-h)) the instant the bar docks at top: 0. */
+    --insp-section-h: 2.5rem;
     padding: 0.75rem 1.125rem;
     overflow-y: auto;
     min-height: 12rem;
@@ -685,16 +729,55 @@
     background: var(--surface-subtle);
     border-radius: 8px;
   }
-  .insp-subhead {
-    margin: 0.75rem 0 0.375rem;
+  .insp-section {
+    margin-top: 0.75rem;
+  }
+  .insp-section:first-child {
+    margin-top: 0;
+  }
+  .insp-section-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    /* Fixed height (not padding-driven) so the thead offset below is exact.
+       Full-bleed inline so rows can't peek past the bar's sides; the upward
+       shadow paints over the body's top padding strip (0.75rem) so rows
+       never show through the gap above a stuck bar. Single-line label keeps
+       the height honest at any font setting. */
+    height: var(--insp-section-h);
+    margin: 0 -1.125rem 0.375rem;
+    padding: 0 1.125rem;
+    font: inherit;
     font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
+    background: var(--surface);
+    border: none;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 -0.75rem 0 var(--surface);
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
   }
-  .insp-subhead:first-child {
-    margin-top: 0;
+  .insp-section-head:hover {
+    color: var(--text-primary);
+  }
+  .insp-section-caret {
+    display: inline-block;
+    width: 1em;
+    flex-shrink: 0;
+  }
+  .insp-section-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .insp-link {
     background: none;
@@ -720,15 +803,21 @@
     color: var(--text-muted);
     padding: 0.375rem 0.5rem;
     border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    background: var(--surface);
   }
   .insp-table td {
     padding: 0.375rem 0.5rem;
     border-bottom: 1px solid var(--border);
     color: var(--text-secondary);
     vertical-align: top;
+  }
+  /* Sectioned tables (dependencies Nodes/Edges): the column-head row sticks
+     at exactly one bar height, so it travels docked beneath its section bar
+     instead of freezing mid-gap or colliding with a neighboring section. */
+  .insp-table--sectioned thead th {
+    position: sticky;
+    top: var(--insp-section-h);
+    z-index: 2;
+    background: var(--surface);
   }
   .insp-table code {
     font-family: var(--font-mono);
