@@ -100,6 +100,10 @@
         } else {
           toast.error("Ping failed", result.data.message);
         }
+        // Ping proves reachability right now, so re-pull the connection and
+        // let the status hero reflect it — otherwise a recovered DB keeps
+        // showing "unreachable" until the user hits Refresh separately.
+        await invalidate("app:connection");
       } else {
         pingResult = { success: false, message: result.error.error ?? "Ping failed" };
         scopedToast(result.meta.status, "Ping failed", result.error.error ?? "Couldn't reach the database.");
