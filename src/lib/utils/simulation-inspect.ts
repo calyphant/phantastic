@@ -55,6 +55,18 @@ export function formatCell(value: unknown, max = 120): string {
   }
 }
 
+/**
+ * Humanize a backend machine string for badge/label display:
+ * `rolled_back` → `Rolled back`. Identifiers (keys, ids, versions) must
+ * keep rendering verbatim — only pass values meant for human eyes.
+ */
+export function humanizeLabel(value: unknown): string {
+  if (typeof value !== "string") return formatCell(value);
+  const words = value.replace(/_/g, " ").trim().replace(/\s+/g, " ");
+  if (!words) return "—";
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function pickString(rec: Record<string, unknown>, keys: readonly string[]): string | null {
   for (const key of keys) {
     const value = rec[key];
@@ -106,20 +118,48 @@ export function sourceMappingRows(mappings: unknown[]): MappingRow[] {
   });
 }
 
-export function statusForValue(value: unknown): KeyValueRow["status"] {
-  if (typeof value === "boolean") return value ? "pass" : "fail";
+const NEGATIVE_KEY_TOKENS = [
+  "unsupported",
+  "uncertain",
+  "incomplete",
+  "invalid",
+  "error",
+  "fail",
+  "missing",
+  "warn",
+  "conflict",
+  "unresolved",
+  "block",
+  "risk",
+  "degraded",
+] as const;
+
+/**
+ * Negative-polarity keys name something bad (`unsupported_sql_present`,
+ * `uncertain_state_present`, `unsupported_or_uncertain_state`). For those,
+ * `false` / empty is the good state and `true` / non-empty is the bad state.
+ * Positive keys (`complete`, `valid`, …) keep the default polarity.
+ */
+export function isNegativePolarityKey(key: string): boolean {
+  const normalized = key.trim().toLowerCase();
+  return NEGATIVE_KEY_TOKENS.some((token) => normalized.includes(token));
+}
+
+/**
+ * Status cue for key-value rows. Only backend-explicit signals map to a
+ * status: booleans (with negative-polarity keys flipped), counts, and
+ * empty/non-empty arrays. Strings and nested values stay neutral — the
+ * contract never defines what e.g. "partial" or "low" mean for these
+ * fields, so guessing pass/fail from prose would invent semantics the
+ * backend didn't declare.
+ */
+export function statusForValue(value: unknown, key?: string): KeyValueRow["status"] {
+  if (Array.isArray(value)) return value.length === 0 ? "pass" : "warn";
+  if (typeof value === "boolean") {
+    if (key !== undefined && isNegativePolarityKey(key)) return value ? "fail" : "pass";
+    return value ? "pass" : "fail";
+  }
   if (typeof value === "number") return value === 0 ? "pass" : "warn";
-  if (typeof value !== "string") return "neutral";
-  const normalized = value.trim().toLowerCase();
-  if (["pass", "passed", "ok", "valid", "complete", "full", "true"].includes(normalized)) {
-    return "pass";
-  }
-  if (["fail", "failed", "error", "invalid", "low", "false"].includes(normalized)) {
-    return "fail";
-  }
-  if (["warn", "warning", "partial", "incomplete", "skipped", "uncertain"].includes(normalized)) {
-    return "warn";
-  }
   return "neutral";
 }
 
@@ -128,7 +168,7 @@ export function keyValueRows(record: Record<string, unknown>): KeyValueRow[] {
     key,
     display: formatCell(value, 160),
     raw: value,
-    status: statusForValue(value),
+    status: statusForValue(value, key),
   }));
 }
 

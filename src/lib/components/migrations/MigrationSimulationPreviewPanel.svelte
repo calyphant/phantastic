@@ -123,19 +123,19 @@
 
   // Confidence colour cue — surfaced with a badge so partial/low reads as
   // "don't trust this alone" instead of a silent OK. Preview-only mandate
-  // per surface map § 4.2.6. Falls back to muted for unexpected values so a
+  // per surface map § 4.2.6. Falls back to neutral for unexpected values so a
   // backend label drift never renders unstyled.
   const confidenceClass = $derived.by(() => {
     if (!data) return "";
     switch (data.projection_confidence) {
       case "full":
-        return "sim-panel__badge sim-panel__badge--success";
+        return "badge badge-success";
       case "partial":
-        return "sim-panel__badge sim-panel__badge--warning";
+        return "badge badge-warning";
       case "low":
-        return "sim-panel__badge sim-panel__badge--danger";
+        return "badge badge-error";
       default:
-        return "sim-panel__badge sim-panel__badge--muted";
+        return "badge badge-neutral";
     }
   });
 
@@ -310,12 +310,12 @@
           <span class="sim-panel__label">Confidence</span>
           <span class={confidenceClass}>{data.projection_confidence}</span>
           {#if data.projection_complete}
-            <span class="sim-panel__badge sim-panel__badge--muted">Complete</span>
+            <span class="badge badge-neutral">Complete</span>
           {:else}
-            <span class="sim-panel__badge sim-panel__badge--warning">Incomplete</span>
+            <span class="badge badge-warning">Incomplete</span>
           {/if}
           {#if data.unsupported_or_uncertain_state}
-            <span class="sim-panel__badge sim-panel__badge--warning">Uncertain</span>
+            <span class="badge badge-warning">Uncertain</span>
           {/if}
         </div>
 
@@ -628,37 +628,6 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-right: 0.25rem;
-  }
-  .sim-panel__badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    text-transform: capitalize;
-  }
-  .sim-panel__badge--success {
-    color: var(--success);
-    border-color: color-mix(in oklab, var(--success) 40%, transparent);
-    background: color-mix(in oklab, var(--success) 8%, var(--surface));
-  }
-  .sim-panel__badge--warning {
-    color: var(--warning);
-    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
-  }
-  .sim-panel__badge--danger {
-    color: var(--error);
-    border-color: color-mix(in oklab, var(--error) 40%, transparent);
-    background: color-mix(in oklab, var(--error) 8%, var(--surface));
-  }
-  .sim-panel__badge--muted {
-    color: var(--text-muted);
   }
   .sim-panel__stats {
     display: grid;

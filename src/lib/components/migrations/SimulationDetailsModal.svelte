@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import type { MigrationSeriesSimulationDetail } from "$lib/api/types";
+  import Modal from "$lib/components/ui/Modal.svelte";
   import {
     countDependencyItems,
     dependencyRows,
@@ -8,6 +9,7 @@
     formatCell,
     graphEdgeRows,
     graphNodeRows,
+    humanizeLabel,
     keyValueRows,
     projectSchemaRows,
     sourceMappingRows,
@@ -62,7 +64,6 @@
   let expandedSchema = $state<string | null>(null);
   let nodesOpen = $state(true);
   let edgesOpen = $state(true);
-  let closeBtn: HTMLButtonElement | null = $state(null);
 
   const schemaRows = $derived(projectSchemaRows(data?.pending_projected_state ?? {}));
   const mappingRows = $derived(sourceMappingRows(data?.source_mappings ?? []));
@@ -113,6 +114,19 @@
     }
   }
 
+  function statusBadgeClass(status: string): string {
+    switch (status) {
+      case "pass":
+        return "badge badge-success";
+      case "fail":
+        return "badge badge-error";
+      case "warn":
+        return "badge badge-warning";
+      default:
+        return "badge badge-neutral";
+    }
+  }
+
   function focusTab(id: InspectorTab): void {
     activeTab = id;
     query = "";
@@ -143,7 +157,9 @@
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeydown, { capture: true });
-    closeBtn?.focus();
+    // The dialog chrome (including its close button) is owned by the shared
+    // Modal — focus the active tab instead so keyboard users land inside.
+    document.getElementById(`sim-insp-tab-${activeTab}`)?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeydown, { capture: true });
@@ -155,70 +171,23 @@
   });
 </script>
 
-<div
-  class="insp-backdrop"
-  role="presentation"
-  tabindex="-1"
-  onclick={requestClose}
-  onkeydown={(e) => e.key === "Escape" && requestClose()}
->
-  <div
-    class="insp-modal"
-    class:insp-modal--max={maximized}
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="sim-insp-title"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => e.stopPropagation()}
-  >
-    <header class="insp-header">
-      <div>
-        <h2 id="sim-insp-title" class="insp-title">Simulation details</h2>
-        {#if running}
-          <p class="insp-subtitle" role="status">
-            Projecting… close is paused until the run finishes.
-          </p>
-        {:else if data}
-          <p class="insp-subtitle">
-            Confidence <strong>{data.projection_confidence}</strong>
-            · {data.projection_complete ? "complete" : "incomplete"}
-            · epoch {data.projected_schema_epoch_marker}
-          </p>
-        {:else}
-          <p class="insp-subtitle">No projection available yet.</p>
-        {/if}
-      </div>
-      <div class="insp-actions">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          onclick={() => (maximized = !maximized)}
-          aria-pressed={maximized}
-          title={maximized ? "Restore size" : "Expand to full page"}
-        >
-          {maximized ? "Restore" : "Expand"}
-        </button>
-        <button
-          type="button"
-          bind:this={closeBtn}
-          class="insp-close"
-          onclick={requestClose}
-          aria-label="Close details"
-          disabled={running}
-          title={running ? "Close is paused while the simulation runs" : "Close"}
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M3 3l10 10M13 3L3 13"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-      </div>
-    </header>
+<Modal title="Simulation details" size={maximized ? "xl" : "lg"} onclose={requestClose}>
+  {#snippet body()}
+    <div class="insp-statusline">
+      {#if running}
+        <p class="insp-subtitle" role="status">
+          Projecting… close is paused until the run finishes.
+        </p>
+      {:else if data}
+        <p class="insp-subtitle">
+          Confidence <strong>{humanizeLabel(data.projection_confidence)}</strong>
+          · {data.projection_complete ? "complete" : "incomplete"}
+          · epoch {data.projected_schema_epoch_marker}
+        </p>
+      {:else}
+        <p class="insp-subtitle">No projection available yet.</p>
+      {/if}
+    </div>
 
     <div
       class="insp-tabs"
@@ -259,6 +228,15 @@
         value={query}
         oninput={(e) => (query = (e.currentTarget as HTMLInputElement).value)}
       />
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        onclick={() => (maximized = !maximized)}
+        aria-pressed={maximized}
+        title={maximized ? "Restore size" : "Expand to full page"}
+      >
+        {maximized ? "Restore" : "Expand"}
+      </button>
       <button
         type="button"
         class="btn btn-ghost btn-sm"
@@ -308,7 +286,7 @@
               {#each visibleSchema as row (row.name)}
                 <tr>
                   <td><code>{row.name}</code></td>
-                  <td><span class="insp-kind">{row.kind}</span></td>
+                  <td><span class="badge badge-neutral">{humanizeLabel(row.kind)}</span></td>
                   <td>
                     {row.summary}
                     <button
@@ -380,7 +358,7 @@
                 <tr>
                   <td><code>{row.key}</code></td>
                   <td class="insp-wrap">{row.display}</td>
-                  <td><span class="insp-status insp-status--{row.status}">{row.status}</span></td>
+                  <td><span class={statusBadgeClass(row.status)}>{humanizeLabel(row.status)}</span></td>
                 </tr>
               {/each}
             </tbody>
@@ -408,7 +386,7 @@
                 <tr>
                   <td><code>{row.key}</code></td>
                   <td class="insp-wrap">{row.display}</td>
-                  <td><span class="insp-status insp-status--{row.status}">{row.status}</span></td>
+                  <td><span class={statusBadgeClass(row.status)}>{humanizeLabel(row.status)}</span></td>
                 </tr>
               {/each}
             </tbody>
@@ -454,7 +432,7 @@
                       {#each visibleDepNodes as row (row.id)}
                         <tr>
                           <td><code title={row.id}>{row.label}</code></td>
-                          <td><span class="insp-kind">{row.kind}</span></td>
+                          <td><span class="badge badge-neutral">{humanizeLabel(row.kind)}</span></td>
                           <td><code>{row.migration}</code></td>
                         </tr>
                       {/each}
@@ -495,7 +473,7 @@
                       {#each visibleDepEdges as row, i (row.from + "|" + row.to + "|" + row.relationship + "|" + i)}
                         <tr>
                           <td><code title={row.from}>{row.fromLabel}</code></td>
-                          <td><span class="insp-kind">{row.relationship}</span></td>
+                          <td><span class="badge badge-neutral">{humanizeLabel(row.relationship)}</span></td>
                           <td>
                             {#if row.to}
                               <code title={row.to}>{row.toLabel}</code>
@@ -547,104 +525,29 @@
         </table>
       {/if}
     </div>
-
-    <footer class="insp-footer">
-      <span>Preview only — apply re-runs full validation.</span>
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        onclick={requestClose}
-        disabled={running}
-        title={running ? "Close is paused while the simulation runs" : undefined}
-      >
-        {running ? "Running…" : "Done"}
-      </button>
-    </footer>
-  </div>
-</div>
+  {/snippet}
+  {#snippet footer()}
+    <span class="insp-footnote">Preview only — apply re-runs full validation.</span>
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      onclick={requestClose}
+      disabled={running}
+      title={running ? "Close is paused while the simulation runs" : undefined}
+    >
+      {running ? "Running…" : "Done"}
+    </button>
+  {/snippet}
+</Modal>
 
 <style>
-  .insp-backdrop {
-    position: fixed;
-    inset: 0;
-    background: color-mix(in oklab, black 42%, transparent);
-    backdrop-filter: blur(3px);
-    z-index: var(--z-modal);
-    display: grid;
-    place-items: center;
-    padding: 1.25rem;
-  }
-  .insp-modal {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl, 14px);
-    box-shadow: var(--shadow-xl, 0 20px 40px -20px rgba(0, 0, 0, 0.35));
-    width: min(880px, calc(100dvw - 2.5rem));
-    max-height: calc(100dvh - 2.5rem);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    animation: insp-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
-  }
-  .insp-modal--max {
-    width: min(1200px, calc(100dvw - 2.5rem));
-    height: calc(100dvh - 2.5rem);
-  }
-  @keyframes insp-in {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-  .insp-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 1rem 1.125rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .insp-title {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    letter-spacing: -0.01em;
+  .insp-statusline {
+    margin-bottom: 0.625rem;
   }
   .insp-subtitle {
-    margin: 0.25rem 0 0;
+    margin: 0;
     font-size: 0.75rem;
     color: var(--text-secondary);
-  }
-  .insp-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    flex-shrink: 0;
-  }
-  .insp-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-  .insp-close:hover:not(:disabled) {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-  }
-  .insp-close:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
   .insp-stale {
     margin: 0 0 0.625rem;
@@ -659,7 +562,7 @@
     display: flex;
     gap: 0.25rem;
     flex-wrap: wrap;
-    padding: 0.625rem 1.125rem 0;
+    padding-top: 0.625rem;
   }
   .insp-tab {
     display: inline-flex;
@@ -667,7 +570,7 @@
     gap: 0.375rem;
     font: inherit;
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 500;
     padding: 0.375rem 0.625rem;
     border-radius: 999px;
     border: 1px solid var(--border);
@@ -683,7 +586,7 @@
   }
   .insp-count {
     font-size: 0.6875rem;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     background: var(--surface);
     border: 1px solid var(--border);
@@ -695,7 +598,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.625rem 1.125rem 0;
+    padding-top: 0.625rem;
   }
   .insp-search {
     flex: 1;
@@ -714,11 +617,12 @@
   .insp-body {
     /* Single source for the sticky geometry below: section bars are exactly
        this tall, so a stuck column-head row docks precisely beneath its bar
-       (top: var(--insp-section-h)) the instant the bar docks at top: 0. */
+       (top: var(--insp-section-h)) the instant the bar docks at top: 0.
+       Scrolling itself belongs to the shared modal's .modal-body — this
+       wrapper only guarantees a minimum height. */
     --insp-section-h: 2.5rem;
-    padding: 0.75rem 1.125rem;
-    overflow-y: auto;
     min-height: 12rem;
+    padding-top: 0.75rem;
   }
   .insp-empty {
     margin: 0;
@@ -744,23 +648,24 @@
     gap: 0.375rem;
     width: 100%;
     /* Fixed height (not padding-driven) so the thead offset below is exact.
-       Full-bleed inline so rows can't peek past the bar's sides; the upward
-       shadow paints over the body's top padding strip (0.75rem) so rows
-       never show through the gap above a stuck bar. Single-line label keeps
-       the height honest at any font setting. */
+       Full-bleed into the shared modal body's padding
+       (var(--space-6)) so rows can't peek past the bar's sides; the upward
+       shadow paints over the top padding strip so rows never show through
+       the gap above a stuck bar. Single-line label keeps the height honest
+       at any font setting. */
     height: var(--insp-section-h);
-    margin: 0 -1.125rem 0.375rem;
-    padding: 0 1.125rem;
+    margin: 0 calc(-1 * var(--space-6)) 0.375rem;
+    padding: 0 var(--space-6);
     font: inherit;
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
     background: var(--surface);
     border: none;
     border-bottom: 1px solid var(--border);
-    box-shadow: 0 -0.75rem 0 var(--surface);
+    box-shadow: 0 calc(-1 * var(--space-6)) 0 var(--surface);
     cursor: pointer;
     text-align: left;
     white-space: nowrap;
@@ -828,40 +733,6 @@
   .insp-wrap {
     word-break: break-word;
   }
-  .insp-kind {
-    display: inline-block;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-  }
-  .insp-status {
-    display: inline-block;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: capitalize;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-  }
-  .insp-status--pass {
-    color: var(--success);
-    border-color: color-mix(in oklab, var(--success) 40%, transparent);
-  }
-  .insp-status--fail {
-    color: var(--error);
-    border-color: color-mix(in oklab, var(--error) 40%, transparent);
-  }
-  .insp-status--warn {
-    color: var(--warning);
-    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
-  }
-  .insp-status--neutral {
-    color: var(--text-muted);
-  }
   .insp-chips {
     display: flex;
     flex-wrap: wrap;
@@ -896,15 +767,10 @@
     max-height: 10rem;
     background: var(--surface);
   }
-  .insp-footer {
-    padding: 0.75rem 1.125rem;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+  .insp-footnote {
     font-size: 0.7rem;
     color: var(--text-muted);
     font-style: italic;
+    margin-right: auto;
   }
 </style>

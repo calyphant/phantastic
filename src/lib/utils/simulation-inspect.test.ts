@@ -6,6 +6,7 @@ import {
   formatCell,
   graphEdgeRows,
   graphNodeRows,
+  humanizeLabel,
   inferObjectKind,
   keyValueRows,
   projectSchemaRows,
@@ -56,14 +57,52 @@ describe("simulation-inspect", () => {
   it("classifies key-value statuses", () => {
     expect(statusForValue(true)).toBe("pass");
     expect(statusForValue(false)).toBe("fail");
-    expect(statusForValue("partial")).toBe("warn");
-    expect(statusForValue("low")).toBe("fail");
-    expect(statusForValue("full")).toBe("pass");
+    // Strings stay neutral: the contract never defines what prose values
+    // mean for these fields, so no pass/fail is inferred from them.
+    expect(statusForValue("partial")).toBe("neutral");
+    expect(statusForValue("low")).toBe("neutral");
+    expect(statusForValue("full")).toBe("neutral");
+    expect(statusForValue("failed")).toBe("neutral");
     expect(statusForValue("something-else")).toBe("neutral");
     expect(statusForValue({ nested: true })).toBe("neutral");
+    // Empty issue lists are the good state; non-empty needs attention.
+    expect(statusForValue([])).toBe("pass");
+    expect(statusForValue(["SQL_PARSE"])).toBe("warn");
+    // Negative-polarity flags: false/absent is good, true is bad.
+    expect(statusForValue(false, "unsupported_sql_present")).toBe("pass");
+    expect(statusForValue(true, "unsupported_sql_present")).toBe("fail");
+    expect(statusForValue(false, "uncertain_state_present")).toBe("pass");
+    expect(statusForValue(true, "uncertain_state_present")).toBe("fail");
+    expect(statusForValue(false, "unsupported_or_uncertain_state")).toBe("pass");
+    expect(statusForValue(true, "unsupported_or_uncertain_state")).toBe("fail");
+    // Positive keys keep the default polarity.
+    expect(statusForValue(true, "complete")).toBe("pass");
+    expect(statusForValue(false, "complete")).toBe("fail");
     const rows = keyValueRows({ ok: true, broken: "failed" });
     expect(rows.find((r) => r.key === "ok")?.status).toBe("pass");
-    expect(rows.find((r) => r.key === "broken")?.status).toBe("fail");
+    expect(rows.find((r) => r.key === "broken")?.status).toBe("neutral");
+  });
+
+  it("marks a fully-complete projection breakdown as all-pass", () => {
+    const rows = keyValueRows({
+      complete: true,
+      unsupported_sql_present: false,
+      uncertain_state_present: false,
+      reason_codes: [],
+    });
+    for (const row of rows) {
+      expect(row.status).toBe("pass");
+    }
+    const bad = keyValueRows({
+      complete: false,
+      unsupported_sql_present: true,
+      uncertain_state_present: true,
+      reason_codes: ["SQL_PARSE"],
+    });
+    expect(bad.find((r) => r.key === "complete")?.status).toBe("fail");
+    expect(bad.find((r) => r.key === "unsupported_sql_present")?.status).toBe("fail");
+    expect(bad.find((r) => r.key === "uncertain_state_present")?.status).toBe("fail");
+    expect(bad.find((r) => r.key === "reason_codes")?.status).toBe("warn");
   });
 
   it("normalizes dependency graphs from arrays, strings, and maps", () => {
@@ -179,6 +218,16 @@ describe("simulation-inspect", () => {
     expect(countDependencyItems(null)).toBe(0);
     expect(graphNodeRows({})).toEqual([]);
     expect(graphEdgeRows({ nodes: [] })).toEqual([]);
+  });
+
+  it("humanizes machine strings for display", () => {
+    expect(humanizeLabel("rolled_back")).toBe("Rolled back");
+    expect(humanizeLabel("foreign_key_references_local_column")).toBe(
+      "Foreign key references local column"
+    );
+    expect(humanizeLabel("full")).toBe("Full");
+    expect(humanizeLabel("")).toBe("—");
+    expect(humanizeLabel(42)).toBe("42");
   });
 
   it("filters rows by free text", () => {
