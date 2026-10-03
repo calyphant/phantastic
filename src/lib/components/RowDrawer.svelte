@@ -2,6 +2,12 @@
 <script lang="ts">
   import type { SvelteSet } from "svelte/reactivity";
   import type { TableRow } from "$lib/api";
+  import TemporalField from "$lib/components/TemporalField.svelte";
+  import {
+    getTemporalKind,
+    resolveTemporalKind,
+    type TemporalKind,
+  } from "$lib/utils/temporal-columns";
 
   interface Props {
     open: boolean;
@@ -9,6 +15,8 @@
     tableName: string;
     columns: string[];
     pkColumn: string | null;
+    columnTypes?: Record<string, string>;
+    columnTypesLoading?: boolean;
     form: TableRow;
     pk: string | null;
     // Columns the backend returned masked (`••••••`) on the current row set.
@@ -20,7 +28,40 @@
     ondelete?: () => void;
   }
 
-  let { open, mode, tableName, columns, pkColumn, form = $bindable(), pk, maskedColumns, saving, onclose, onsave, ondelete }: Props = $props();
+  let {
+    open,
+    mode,
+    tableName,
+    columns,
+    pkColumn,
+    columnTypes = {},
+    columnTypesLoading = false,
+    form = $bindable(),
+    pk,
+    maskedColumns,
+    saving,
+    onclose,
+    onsave,
+    ondelete,
+  }: Props = $props();
+
+  function temporalKind(col: string): TemporalKind | null {
+    const declared = columnTypes[col];
+    if (declared) return getTemporalKind(declared);
+    return resolveTemporalKind(null, form[col]);
+  }
+
+  function isTemporalEditable(
+    kind: TemporalKind | null
+  ): kind is Exclude<TemporalKind, "interval"> {
+    return (
+      kind === "date" ||
+      kind === "time" ||
+      kind === "timetz" ||
+      kind === "timestamp" ||
+      kind === "timestamptz"
+    );
+  }
 
   function isMasked(col: string): boolean {
     return mode === "edit" && !!maskedColumns?.has(col);
@@ -80,21 +121,51 @@
     <div class="drawer-body">
       {#each columns as col (col)}
         {@const masked = isMasked(col)}
+        {@const readonly = masked || (col === pkColumn && mode === "edit")}
+        {@const kind = readonly ? null : temporalKind(col)}
+        {@const declaredType = columnTypes[col]}
         <div class="col-field">
           <label class="col-field__label" for={fieldId(col)}>
             {col}
             {#if col === pkColumn}<span class="pk-tag">PK</span>{/if}
-            {#if masked}<span class="mask-tag" title="Sensitive column — value is hidden and cannot be edited here">SENSITIVE</span>{/if}
+            {#if declaredType}<span class="type-tag" title={declaredType}>{declaredType}</span>{/if}
+            {#if masked}<span
+                class="mask-tag"
+                title="Sensitive column — value is hidden and cannot be edited here">SENSITIVE</span
+              >{/if}
           </label>
-          <input
-            id={fieldId(col)}
-            class="col-input mono {masked ? 'col-input--masked' : ''}"
-            type={masked ? "password" : "text"}
-            bind:value={form[col]}
-            placeholder={masked ? "hidden" : "NULL"}
-            readonly={masked || (col === pkColumn && mode === "edit")}
-            aria-describedby={masked ? `${fieldId(col)}-mask-hint` : undefined}
-          />
+          {#if isTemporalEditable(kind) && !readonly}
+            {#key `${mode}-${pk ?? "new"}-${col}`}
+              <TemporalField
+                {kind}
+                bind:value={form[col]}
+                id={fieldId(col)}
+                describedby={masked ? `${fieldId(col)}-mask-hint` : undefined}
+              />
+            {/key}
+          {:else if kind === "interval" && !readonly}
+            <input
+              id={fieldId(col)}
+              class="col-input mono"
+              type="text"
+              bind:value={form[col]}
+              placeholder="e.g. 1 day 02:00:00"
+            />
+            <p class="col-field__hint">
+              Postgres interval — e.g. <span class="mono">3 days</span>,
+              <span class="mono">02:30:00</span>.
+            </p>
+          {:else}
+            <input
+              id={fieldId(col)}
+              class="col-input mono {masked ? 'col-input--masked' : ''}"
+              type={masked ? "password" : "text"}
+              bind:value={form[col]}
+              placeholder={masked ? "hidden" : columnTypesLoading ? "Loading type…" : "NULL"}
+              {readonly}
+              aria-describedby={masked ? `${fieldId(col)}-mask-hint` : undefined}
+            />
+          {/if}
           {#if masked}
             <p id={`${fieldId(col)}-mask-hint`} class="col-field__hint">
               Sensitive — this field can only be changed via a direct database write.
@@ -319,6 +390,19 @@
     border-radius: 2px;
   }
 
+  .type-tag {
+    font-size: 0.5625rem;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+    font-family: var(--font-mono);
+    color: var(--brand);
+    background: var(--brand-subtle);
+    border: 1px solid var(--brand-border);
+    padding: 0 4px;
+    border-radius: 2px;
+  }
+
   .col-input--masked {
     letter-spacing: 0.2em;
     background: repeating-linear-gradient(135deg, var(--surface-subtle) 0 6px, var(--surface) 6px 12px);
@@ -369,25 +453,15 @@
     color: #fff;
     border-color: var(--brand);
   }
-  .btn--primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
   .btn--ghost {
     background: var(--surface);
     color: var(--text-secondary);
     border-color: var(--border);
   }
-  .btn--ghost:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
   .btn--danger-ghost {
     background: var(--surface);
     color: var(--error);
     border-color: var(--error-border);
-  }
-  .btn--danger-ghost:hover:not(:disabled) {
-    background: var(--error-subtle);
   }
   .btn:disabled {
     opacity: 0.5;

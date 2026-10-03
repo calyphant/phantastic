@@ -23,6 +23,8 @@
     TableStaleConflict,
   } from "$lib/api";
   import RowDrawer from "$lib/components/RowDrawer.svelte";
+  import TemporalField from "$lib/components/TemporalField.svelte";
+  import { getTemporalKind } from "$lib/utils/temporal-columns";
 
   interface Props {
     connId: string;
@@ -44,6 +46,14 @@
   let total = $state(0);
   let loading = $state(true);
   let pkColumn = $state<string | null>(null);
+
+  // Backend-authoritative column types from GET /schema/{conn}/tables/{table}.
+  // Feeds the structured date/time pickers in RowDrawer + bulk update so temporal
+  // values are never free-typed. Empty when the schema fetch fails — RowDrawer
+  // then falls back to inferring from the stored value shape.
+  let columnTypes = $state<Record<string, string>>({});
+  let columnTypesLoading = $state(false);
+  let columnTypesGen = 0;
 
   // Snapshot of the last /pk response — feeds base_* epoch fields into every
   // subsequent write so the backend's stale-schema check has something to compare against.
@@ -226,6 +236,32 @@
       }
     } catch { /* silent */ }
   }
+
+  async function loadColumnTypes() {
+    const gen = ++columnTypesGen;
+    columnTypesLoading = true;
+    try {
+      const r = await api.engine.schema.table(connId, tableName, { schema_name: schemaName });
+      if (gen !== columnTypesGen) return;
+      if (!r.ok) {
+        columnTypes = {};
+        return;
+      }
+      const next: Record<string, string> = {};
+      for (const c of r.data.columns ?? []) {
+        if (c?.name && c?.data_type) next[c.name] = String(c.data_type);
+      }
+      columnTypes = next;
+    } catch {
+      if (gen === columnTypesGen) columnTypes = {};
+    } finally {
+      if (gen === columnTypesGen) columnTypesLoading = false;
+    }
+  }
+
+  const bulkUpdateKind = $derived(
+    bulkUpdateColumn ? (getTemporalKind(columnTypes[bulkUpdateColumn]) ?? null) : null,
+  );
 
   // Every mutation that targets a specific row must send both the schema
   // and the PK column, or the backend defaults `pk_column` to `id` and hits
@@ -930,6 +966,7 @@
     void schemaName;
     offset = 0;
     loadPk();
+    loadColumnTypes();
     loadRows();
     refreshLocks();
   });
@@ -1403,6 +1440,8 @@
     {tableName}
     {columns}
     {pkColumn}
+    {columnTypes}
+    {columnTypesLoading}
     bind:form={insertForm}
     pk={null}
     {maskedColumns}
@@ -1417,6 +1456,8 @@
     {tableName}
     {columns}
     {pkColumn}
+    {columnTypes}
+    {columnTypesLoading}
     bind:form={editForm}
     pk={editingPk}
     {maskedColumns}
@@ -1521,15 +1562,22 @@
               {/each}
             </select>
           </label>
-          <label class="bulk-update__label">
+          <div class="bulk-update__label">
             New value
-            <input
-              type="text"
-              class="bulk-update__input mono"
-              bind:value={bulkUpdateValue}
-              placeholder="Leave empty for NULL"
-            />
-          </label>
+            {#if bulkUpdateKind && bulkUpdateKind !== "interval"}
+              {#key bulkUpdateColumn}
+                <TemporalField kind={bulkUpdateKind} bind:value={bulkUpdateValue} id="bulk-update-temporal" />
+              {/key}
+              <span class="bulk-update__meta mono">{columnTypes[bulkUpdateColumn]}</span>
+            {:else}
+              <input
+                type="text"
+                class="bulk-update__input mono"
+                bind:value={bulkUpdateValue}
+                placeholder="Leave empty for NULL"
+              />
+            {/if}
+          </div>
         </div>
         {#if bulkUpdatePreview}
           <div class="bulk-update__summary">
@@ -1842,6 +1890,7 @@
   .bulk-update__label { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
   .bulk-update__select, .bulk-update__input { padding: 0.4375rem 0.625rem; font-size: 0.8125rem; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none; }
   .bulk-update__select:focus, .bulk-update__input:focus { border-color: var(--brand); }
+  .bulk-update__meta { font-size: 0.6875rem; color: var(--text-muted); }
 
   .bulk-update__summary { display: flex; gap: 6px; margin: 0.75rem 0; flex-wrap: wrap; }
   .summary-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.6875rem; border: 1px solid var(--border); background: var(--surface-subtle); color: var(--text-muted); text-transform: capitalize; }
