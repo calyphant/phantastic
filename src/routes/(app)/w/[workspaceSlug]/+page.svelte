@@ -1,9 +1,10 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/+page.svelte -->
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
+  import { setActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
 
   const workspace = $derived($page.data?.workspace);
   const user = $derived($page.data?.user);
@@ -27,12 +28,30 @@
   let connections = $state<Connection[]>([]);
   let loading = $state(true);
   let loadError = $state(false);
+  let aborter: AbortController | null = null;
+  // Server layout data carries JWT claims only (full_name is always null),
+  // so hydrate the display name client-side like the workspace layout does.
+  // Best-effort: the email-prefix fallback stays until the profile loads.
+  let profileName = $state<string | null>(null);
+  let profileAborter: AbortController | null = null;
+  const welcomeName = $derived(
+    profileName ?? user?.full_name ?? user?.email?.split("@")[0] ?? null,
+  );
 
   async function loadOverview() {
+    if (aborter && loading) return;
+    // Belt-and-braces: the layout $effect normally sets this, but this fetch
+    // owns its scope — set it synchronously so the 401 recovery below mints a
+    // workspace token even if effects haven't flushed yet.
+    setActiveWorkspaceId(workspace?.id ?? null);
+    aborter?.abort();
+    const current = new AbortController();
+    aborter = current;
     loading = true;
     loadError = false;
     try {
-      const result = await api.engine.connections.list();
+      const result = await api.engine.connections.list({}, undefined, current.signal);
+      if (current.signal.aborted) return;
       if (result.ok) {
         const data = result.data;
         connections = data.items ?? [];
@@ -42,20 +61,14 @@
       } else {
         loadError = true;
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (current.signal.aborted) return;
       loadError = true;
     } finally {
-      loading = false;
+      if (aborter === current) loading = false;
     }
   }
-
-  const tierColors: Record<string, string> = {
-    explorer: "var(--text-muted)",
-    builder: "var(--success)",
-    team: "var(--brand)",
-    mega_team: "var(--pulse)",
-    enterprise: "var(--warning)",
-  };
 
   const roleLabel: Record<string, string> = {
     owner: "Owner",
@@ -65,6 +78,27 @@
   };
 
   onMount(loadOverview);
+
+  onMount(() => {
+    const current = new AbortController();
+    profileAborter = current;
+    api.iam.users
+      .getMe(readAccountAccessToken() ?? readAccessToken(), current.signal)
+      .then((result) => {
+        if (current.signal.aborted) return;
+        if (result.ok && result.data.full_name?.trim()) {
+          profileName = result.data.full_name;
+        }
+      })
+      .catch(() => {});
+  });
+
+  onDestroy(() => {
+    aborter?.abort();
+    aborter = null;
+    profileAborter?.abort();
+    profileAborter = null;
+  });
 </script>
 
 <svelte:head>
@@ -81,16 +115,10 @@
         <div class="overview-meta">
           {#if user}
             <span class="overview-user" style="color: var(--text-primary); font-weight: 500;"
-              >Welcome, {user.full_name ?? user.email?.split("@")[0]}</span
+              >Welcome, {welcomeName ?? "back"}</span
             >
             <span class="meta-sep">·</span>
           {/if}
-          <span
-            class="overview-tier"
-            style="color: {tierColors[workspace?.billing_tier] ?? 'var(--text-muted)'}"
-          >
-            {workspace?.billing_tier?.replace("_", " ") ?? "explorer"}
-          </span>
           {#if workspace?.role}
             <span class="meta-sep">·</span>
             <span class="overview-role">{roleLabel[workspace.role] ?? workspace.role}</span>
@@ -122,7 +150,7 @@
         </svg>
         Add connection
       </a>
-      <a href="/w/{slug}/settings/general" class="btn btn-secondary">
+      <a href="/w/{slug}/settings" class="btn btn-secondary">
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path d="M6.5 1.5a5 5 0 100 10 5 5 0 000-10z" stroke="currentColor" stroke-width="1.2" />
           <circle cx="6.5" cy="6.5" r="2" stroke="currentColor" stroke-width="1.2" />
@@ -142,14 +170,21 @@
         </svg>
       </div>
       <div>
-        <p class="stat-card__value">{loading ? "—" : loadError ? "!" : (stats?.connections ?? 0)}</p>
+        <p class="stat-card__value">
+          {loading ? "—" : loadError ? "!" : (stats?.connections ?? 0)}
+        </p>
         <p class="stat-card__label">Connections</p>
       </div>
     </a>
   </div>
 
   {#if loadError}
-    <p class="load-error">Couldn't load workspace data. Try refreshing the page.</p>
+    <p class="load-error">
+      Couldn't load workspace data.
+      <button type="button" class="load-error__retry" onclick={loadOverview} disabled={loading}>
+        {loading ? "Retrying…" : "Try again"}
+      </button>
+    </p>
   {/if}
 
   <!-- Quick links -->
@@ -300,10 +335,6 @@
     font-size: 0.8125rem;
   }
 
-  .overview-tier {
-    font-weight: 500;
-    text-transform: capitalize;
-  }
   .meta-sep {
     color: var(--text-muted);
     opacity: 0.5;
@@ -353,6 +384,25 @@
     font-size: 0.8125rem;
     color: var(--error);
     margin: -1rem 0 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .load-error__retry {
+    background: none;
+    border: 1px solid var(--error-border, var(--border-strong));
+    color: var(--error);
+    font: inherit;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    padding: 2px 10px;
+    cursor: pointer;
+  }
+
+  .load-error__retry:disabled {
+    opacity: 0.6;
+    cursor: wait;
   }
 
   .stat-card__icon {
