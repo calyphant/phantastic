@@ -38,6 +38,14 @@
 
   onDestroy(() => state.dispose());
 
+  // DELETE returns 400 on applied migrations — the row-action matrix hides
+  // Delete there, but the modal is also opened from the details page, so it
+  // guards itself: applied shows a blocked notice with the rollback path
+  // instead of a confirm button that could only 400.
+  const isApplied = $derived(
+    migration.applied || (migration.derived_status ?? migration.status) === "applied"
+  );
+
   function handleBackdrop(): void {
     handleCancel();
   }
@@ -114,12 +122,24 @@
             <p class="delete-modal__aside">
               Another apply or rollback is holding the connection lock. Retry once it clears.
             </p>
+          {:else if state.snapshot.phase.failure.meta.status === 400}
+            <p class="delete-modal__aside">
+              This migration is applied — roll it back before deleting.
+            </p>
           {/if}
           {#if state.snapshot.phase.failure.error.request_id}
             <p class="delete-modal__aside">
               Request id <code>{state.snapshot.phase.failure.error.request_id}</code>
             </p>
           {/if}
+        </section>
+      {:else if isApplied}
+        <section class="delete-modal__warning" role="status">
+          <h3>Can't delete an applied migration</h3>
+          <p>
+            <code>{migration.version}</code> is applied to the database. Roll it back first —
+            applied migrations must be rolled back before deletion.
+          </p>
         </section>
       {:else}
         <section class="delete-modal__warning" role="status">
@@ -139,8 +159,12 @@
     </div>
 
     <footer class="delete-modal__footer">
-      {#if state.snapshot.phase.kind === "success"}
-        <button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
+      {#if state.snapshot.phase.kind === "success" || (isApplied && state.snapshot.phase.kind !== "error")}
+        {#if state.snapshot.phase.kind === "success"}
+          <button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
+        {:else}
+          <button type="button" class="btn btn-secondary" onclick={handleCancel}>Close</button>
+        {/if}
       {:else}
         <button type="button" class="btn btn-ghost" onclick={handleCancel}>
           Cancel
