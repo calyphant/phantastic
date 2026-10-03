@@ -206,6 +206,10 @@
     clearWsReconnectTimer();
     ws?.close(1000);
     ws = null;
+    // Clear the module-global active id so account pages don't inherit a stale
+    // workspace scope in the default auth-failure handler after navigating
+    // away (a single browser holds at most one active workspace token).
+    setActiveWorkspaceId(null);
   });
 
   const tierLabel: Record<string, string> = {

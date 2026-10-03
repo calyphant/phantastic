@@ -71,13 +71,18 @@ export class ApiClient {
     ) {
       const newToken = await authHandler();
       if (newToken) {
-        // Tokens are persisted to cookies by the refresh helpers, so the retry
-        // reads the fresh token via `getAccessToken()` rather than the stale
-        // explicit `token` option. This keeps the retry scope-correct (account
-        // vs workspace) regardless of which token was refreshed.
-        const retryOptions = { ...options } as RequestOptions & { token?: string };
-        delete retryOptions.token;
-        return this.request<T>(path, { ...retryOptions, _retried: true } as RequestOptions);
+        // Retry with the freshly minted token explicitly. Re-reading via
+        // `getAccessToken()` is scope-fragile: the default handler may refresh
+        // the account cookie while this request needs the workspace cookie
+        // (or vice versa), so the retry would resend the same stale token and
+        // surface a persistent 401. Passing `token` pins the retry to the
+        // token the handler actually refreshed.
+        return this.request<T>(path, {
+          ...options,
+          token: newToken,
+          auth: false,
+          _retried: true,
+        } as RequestOptions);
       }
     }
 
