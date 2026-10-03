@@ -248,8 +248,8 @@
   .card {
     width: 100%;
     max-width: 440px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -282,17 +282,17 @@
     text-align: center;
   }
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5625rem;
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 0 0 0.3rem;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     line-height: 1.15;
   }
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.5;
   }
@@ -314,38 +314,38 @@
     color: #60a5fa;
   }
   .state__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .state__body {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.6;
   }
   .em {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     font-style: normal;
     font-weight: 600;
   }
   .state__tips {
-    background: var(--color-surface-raised);
-    border: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 0.875rem 1rem;
     text-align: left;
     width: 100%;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
   }
   .state__tips p {
     margin: 0 0 0.5rem;
     font-weight: 500;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
   .state__tips ul {
     margin: 0;
@@ -363,25 +363,25 @@
     border: none;
     cursor: pointer;
     font-size: 0.8125rem;
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 500;
     padding: 0;
     text-decoration: none;
     transition: color 0.15s;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
   }
   .btn-ghost-small:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 
   .btn-ghost {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
     transition: color 0.15s;
   }
   .btn-ghost:hover {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   /* Plan badge */
@@ -425,15 +425,15 @@
   .field__label {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     letter-spacing: 0.01em;
   }
   .field__wrap {
     display: flex;
     align-items: center;
     border-radius: 8px;
-    border: 1.5px solid var(--color-border);
-    background: var(--color-input-bg);
+    border: 1.5px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
     transition:
       border-color 0.18s ease,
       box-shadow 0.18s ease;
@@ -450,22 +450,22 @@
     display: flex;
     align-items: center;
     padding: 0 10px 0 12px;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     flex-shrink: 0;
   }
   .field__input {
     flex: 1;
     padding: 0.6875rem 0.875rem 0.6875rem 0;
     font-size: 0.875rem;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     background: transparent;
     border: none;
     outline: none;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     width: 100%;
   }
   .field__input::placeholder {
-    color: var(--color-text-muted);
+    color: var(--text-muted);
   }
   .field__error {
     font-size: 0.75rem;
@@ -486,9 +486,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -502,7 +502,7 @@
     margin-top: 0.25rem;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4);
     transform: translateY(-1px);
   }
@@ -530,33 +530,33 @@
 
   .legal {
     font-size: 0.75rem;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     text-align: center;
     margin: 0;
     line-height: 1.5;
   }
   .legal a {
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
   }
   .legal a:hover {
-    color: var(--color-accent);
+    color: var(--brand);
   }
 
   .card__switch {
     text-align: center;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
     margin-left: 4px;
     transition: color 0.15s;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 </style>

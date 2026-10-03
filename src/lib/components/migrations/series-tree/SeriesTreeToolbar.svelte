@@ -68,7 +68,7 @@
   <div class="ser-tree__viewport-actions">
     <button
       type="button"
-      class="ser-tree__vp-btn"
+      class="btn btn-secondary btn-sm"
       title="Cycle orientation (o) — TB → LR → BT → RL"
       aria-label="Cycle tree orientation"
       onclick={onCycleOrientation}
@@ -78,7 +78,7 @@
     </button>
     <button
       type="button"
-      class="ser-tree__vp-btn"
+      class="btn btn-secondary btn-sm"
       title="Fit to view (f)"
       aria-label="Fit tree to view"
       onclick={onFitToView}
@@ -87,7 +87,7 @@
     </button>
     <button
       type="button"
-      class="ser-tree__vp-btn"
+      class="btn btn-secondary btn-sm"
       title="Reset zoom to 100% (0)"
       aria-label="Reset zoom"
       onclick={onResetZoom}
@@ -96,7 +96,7 @@
     </button>
     <button
       type="button"
-      class="ser-tree__vp-btn"
+      class="btn btn-secondary btn-sm"
       title="Keyboard shortcuts (?)"
       aria-label="Show keyboard shortcuts"
       onclick={onToggleHelp}
@@ -123,22 +123,7 @@
     gap: 0.25rem;
   }
 
-  .ser-tree__vp-btn {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    font-size: 0.6875rem;
-    border-radius: 6px;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .ser-tree__vp-btn:hover {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
+  /* Viewport controls use canonical .btn-secondary .btn-sm (src/app.css). */
 
   .ser-tree__vp-orient {
     display: inline-block;

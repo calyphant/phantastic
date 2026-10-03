@@ -366,8 +366,8 @@
         </div>
       </div>
       <div class="dialog__footer">
-        <button class="btn-ghost" onclick={() => (showRestoreConfirm = false)}>Cancel</button>
-        <button class="btn-warn" onclick={startRestore}>
+        <button class="btn btn-ghost" onclick={() => (showRestoreConfirm = false)}>Cancel</button>
+        <button class="btn btn-warning-soft" onclick={startRestore}>
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
             <path
               d="M6.5 11.5V5M3.5 8 6.5 5 9.5 8M1.5 1.5h10"
@@ -427,8 +427,8 @@
         {/if}
       </div>
       <div class="dialog__footer">
-        <button class="btn-ghost" onclick={() => (showPhase2Confirm = false)}>Back</button>
-        <button class="btn-danger" onclick={executeRestore}> Apply restore </button>
+        <button class="btn btn-ghost" onclick={() => (showPhase2Confirm = false)}>Back</button>
+        <button class="btn btn-danger" onclick={executeRestore}> Apply restore </button>
       </div>
     </div>
   </div>
@@ -478,7 +478,7 @@
         />
       </svg>
       <p>{fetchError}</p>
-      <button class="btn-ghost" onclick={loadBackup}>Retry</button>
+      <button class="btn btn-ghost" onclick={loadBackup}>Retry</button>
     </div>
   {:else if backup}
     {@const sm = statusMeta[vm?.status.kind ?? backup.status] ?? {
@@ -517,7 +517,7 @@
 
       <!-- Actions -->
       <div class="bd-header__actions">
-        <a href="/w/{slug}/connections/{connId}/backups/{backupId}/diff" class="btn-outline">
+        <a href="/w/{slug}/connections/{connId}/backups/{backupId}/diff" class="btn btn-secondary">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
             <path
               d="M1.5 4h10M1.5 8.5h10M4 1.5v10M9 1.5v10"
@@ -554,7 +554,7 @@
 
           {#if restorePhase === "idle"}
             <button
-              class="btn-primary"
+              class="btn btn-primary"
               onclick={() => (showRestoreConfirm = true)}
               disabled={!isBuilderPlus}
             >
@@ -570,7 +570,7 @@
               {isBuilderPlus ? "Restore" : "Builder+ required"}
             </button>
             <button
-              class="btn-outline"
+              class="btn btn-secondary"
               onclick={goToWizard}
               title="Reconcile schema drift, snapshot, and rewind in the restore wizard"
             >
@@ -657,7 +657,7 @@
             The direct restore path refuses Calyphant backups when the live schema differs. Continue
             in the restore wizard, which reconciles the difference first.
           </p>
-          <button class="btn-outline btn-sm" onclick={goToWizard}>Open restore wizard</button>
+          <button class="btn btn-secondary btn-sm" onclick={goToWizard}>Open restore wizard</button>
         </div>
       </div>
     {/if}
@@ -889,10 +889,10 @@
             {/if}
 
             <div class="restore-step__actions">
-              <button class="btn-ghost" onclick={resetRestore}>Cancel</button>
+              <button class="btn btn-ghost" onclick={resetRestore}>Cancel</button>
               {#if phase1Result.has_conflicts}
                 <button
-                  class="btn-primary"
+                  class="btn btn-primary"
                   disabled={!selectedStrategy || (selectedStrategy === "review" && !reviewReady())}
                   onclick={() => (showPhase2Confirm = true)}
                 >
@@ -900,7 +900,7 @@
                 </button>
               {:else}
                 <button
-                  class="btn-primary"
+                  class="btn btn-primary"
                   onclick={() => {
                     selectedStrategy = "skip";
                     showPhase2Confirm = true;
@@ -956,7 +956,7 @@
                 {/if}
               </div>
             {/if}
-            <button class="btn-outline" onclick={goToBackups}>Done</button>
+            <button class="btn btn-secondary" onclick={goToBackups}>Done</button>
           </div>
         {/if}
       </div>
@@ -1164,114 +1164,11 @@
   }
 
   /* Buttons */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-    white-space: nowrap;
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    transition:
-      border-color 0.15s,
-      color 0.15s;
-    white-space: nowrap;
-  }
-  .btn-outline:hover:not(:disabled) {
+.btn-outline:hover:not(:disabled) {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn-outline:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-ghost:hover {
-    color: var(--text-primary);
-  }
-
-  .btn-warn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: color-mix(in oklab, var(--warning) 12%, var(--surface));
-    color: var(--warning);
-    border: 1px solid var(--warning-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-warn:hover {
-    background: color-mix(in oklab, var(--warning) 20%, var(--surface));
-  }
-
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-danger:hover {
-    filter: brightness(1.08);
-  }
-
-  /* Info grid */
+/* Info grid */
   .info-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -1751,12 +1648,7 @@
     line-height: 1.5;
   }
 
-  .btn-sm {
-    font-size: 0.75rem;
-    padding: 4px 10px;
-  }
-
-  /* Per-row review */
+/* Per-row review */
   .per-row-section {
     display: flex;
     flex-direction: column;

@@ -128,7 +128,7 @@
         {:else}
           <p>Another operation is holding the apply lock. Polling until it clears.</p>
         {/if}
-        <button type="button" onclick={() => onRefreshApplyStatus?.()}>Refresh lock status</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onRefreshApplyStatus?.()}>Refresh lock status</button>
       </div>
     {:else if branch.id === "insufficient_privileges"}
       <div class="apply-blocker__privileges">
@@ -142,7 +142,7 @@
         {:else}
           <p>The connected database role is missing privileges required to apply this migration.</p>
         {/if}
-        <button type="button" onclick={() => onReconnect?.()}>Reconnect with a stronger role</button
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onReconnect?.()}>Reconnect with a stronger role</button
         >
       </div>
     {:else if branch.id === "unresolved_conflicts"}
@@ -161,7 +161,7 @@
         {:else}
           <p>Resolve the outstanding conflicts before applying this migration.</p>
         {/if}
-        <button type="button" onclick={() => onOpenConflicts?.()}>Open conflicts</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenConflicts?.()}>Open conflicts</button>
       </div>
     {:else if branch.id === "pending_predecessors"}
       <div class="apply-blocker__predecessors">
@@ -175,7 +175,7 @@
         {:else}
           <p>Earlier migrations in this series must be applied first.</p>
         {/if}
-        <button type="button" onclick={emitRemediate}>Apply all pending</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick={emitRemediate}>Apply all pending</button>
       </div>
     {:else if branch.id === "parent_not_applied"}
       <div class="apply-blocker__parent">
@@ -213,12 +213,12 @@
     {:else if branch.id === "confirmation_required"}
       <div class="apply-blocker__confirm">
         <p>Confirmation is required before this migration can be applied.</p>
-        <button type="button" onclick={emitRemediate}>Enter confirmation</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick={emitRemediate}>Enter confirmation</button>
       </div>
     {:else if branch.id === "backup_required"}
       <div class="apply-blocker__backup">
         <p>Select a backup before applying this migration.</p>
-        <button type="button" onclick={emitRemediate}>Pick a backup</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick={emitRemediate}>Pick a backup</button>
       </div>
     {:else if branch.id === "projected_chain_validation_failed"}
       <div class="apply-blocker__projection">
@@ -232,7 +232,7 @@
           <p>Projecting this migration onto the chain produced validation failures.</p>
         {/if}
         {#if forceApplyAllowed}
-          <button type="button" onclick={emitRemediate}>Force apply with reason</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick={emitRemediate}>Force apply with reason</button>
         {:else}
           <p class="apply-blocker__aside">Force apply is not available for this migration.</p>
         {/if}
@@ -248,7 +248,7 @@
         {:else}
           <p>Additional safety checks are required for this migration.</p>
         {/if}
-        <button type="button" onclick={emitRemediate}>Confirm safety checks</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick={emitRemediate}>Confirm safety checks</button>
       </div>
     {:else if branch.id === "expired_approval_request"}
       <div class="apply-blocker__approval">
@@ -261,17 +261,17 @@
         {:else}
           <p>The approval request for this migration has expired.</p>
         {/if}
-        <button type="button" onclick={() => onOpenApprovals?.()}>Request approval again</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenApprovals?.()}>Request approval again</button>
       </div>
     {:else if branch.id === "connection_not_found"}
       <div class="apply-blocker__connection">
         <p>The connection this migration belongs to is no longer available.</p>
-        <button type="button" onclick={() => onReconnect?.()}>Back to connections</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onReconnect?.()}>Back to connections</button>
       </div>
     {:else if branch.id === "token_expired"}
       <div class="apply-blocker__auth">
         <p>Your session expired. Refresh authentication and retry.</p>
-        <button type="button" onclick={() => onAuthRefresh?.()}>Refresh session</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => onAuthRefresh?.()}>Refresh session</button>
       </div>
     {:else}
       <div class="apply-blocker__generic">

@@ -671,7 +671,7 @@
   {:else if !details}
     <div class="schema-empty">
       <p>No schema data. Click refresh to load.</p>
-      <button class="btn btn--ghost" onclick={() => ctx.refresh()}>Refresh</button>
+      <button class="btn btn-secondary" onclick={() => ctx.refresh()}>Refresh</button>
     </div>
   {:else}
     <div class="section-head">
@@ -1066,8 +1066,8 @@
             <div class="entity-editor">
               {@render columnForm(colFieldPrefix, col)}
               <div class="editor-actions">
-                <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
-                <button class="btn btn--ghost btn--sm" onclick={() => saveColumn("preview")} disabled={savingCol}
+                <button class="btn btn-secondary btn-sm" onclick={closeColEdit}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => saveColumn("preview")} disabled={savingCol}
                   >Preview SQL</button
                 >
                 <input
@@ -1078,15 +1078,15 @@
                   aria-label="Migration label"
                 />
                 <button
-                  class="btn btn--ghost btn--sm"
+                  class="btn btn-secondary btn-sm"
                   onclick={() => saveColumn("migration", schemaInlineMigrationLabel)}
                   disabled={savingCol}>Save as migration</button
                 >
-                <button class="btn btn--primary btn--sm" onclick={() => saveColumn("apply")} disabled={savingCol}>
+                <button class="btn btn-primary btn-sm" onclick={() => saveColumn("apply")} disabled={savingCol}>
                   {savingCol ? "Applying…" : "Apply now"}
                 </button>
                 <button
-                  class="btn btn--danger-soft btn--sm"
+                  class="btn btn-danger-soft btn-sm"
                   onclick={() => dropColumn(col.name)}
                   disabled={droppingCol === col.name}
                 >
@@ -1155,9 +1155,9 @@
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={closeSensitiveModal} disabled={sensitiveModalSaving}>Cancel</button>
+      <button class="btn btn-secondary" onclick={closeSensitiveModal} disabled={sensitiveModalSaving}>Cancel</button>
       <button
-        class="btn btn--primary"
+        class="btn btn-primary"
         onclick={saveSensitiveColumns}
         disabled={sensitiveModalSaving}
       >
@@ -1196,23 +1196,23 @@
       </div>
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("preview")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("migration")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
-        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        class={choice.danger ? "btn btn-danger" : "btn btn-primary"}
         onclick={() => mutation.runSchemaOperationChoice("apply")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
@@ -1279,10 +1279,10 @@
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSqlPreview}>Cancel</button>
       {#if mutation.canSaveMigration && !preview.error}
         <button
-          class="btn btn--ghost"
+          class="btn btn-secondary"
           onclick={mutation.saveSqlPreviewAsMigration}
           disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
         >
@@ -1291,7 +1291,7 @@
       {/if}
       {#if mutation.canApplyPreview && !preview.error}
         <button
-          class="btn btn--primary"
+          class="btn btn-primary"
           onclick={mutation.applySqlPreview}
           disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
         >
@@ -1963,44 +1963,20 @@
     white-space: nowrap;
     transition: all 0.12s;
   }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
+.btn--ghost:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn--danger-soft {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-  .btn--danger-soft:hover {
+.btn--danger-soft:hover {
     background: color-mix(in oklab, var(--error) 15%, transparent);
   }
-  .btn--danger {
-    background: var(--error);
-    color: #fff;
-    border-color: var(--error);
-  }
-  .btn--danger:hover:not(:disabled) {
+.btn--danger:hover:not(:disabled) {
     filter: brightness(1.1);
   }
-  .btn--sm {
-    padding: 0.1875rem 0.5rem;
-    font-size: 0.75rem;
-  }
-  .btn:disabled {
+.btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

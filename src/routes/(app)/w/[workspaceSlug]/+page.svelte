@@ -111,7 +111,7 @@
     </div>
 
     <div class="overview-header__actions">
-      <a href="/w/{slug}/connections/new" class="btn-action btn-action--primary">
+      <a href="/w/{slug}/connections/new" class="btn btn-primary">
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path
             d="M6.5 1v11M1 6.5h11"
@@ -122,7 +122,7 @@
         </svg>
         Add connection
       </a>
-      <a href="/w/{slug}/settings/general" class="btn-action">
+      <a href="/w/{slug}/settings/general" class="btn btn-secondary">
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path d="M6.5 1.5a5 5 0 100 10 5 5 0 000-10z" stroke="currentColor" stroke-width="1.2" />
           <circle cx="6.5" cy="6.5" r="2" stroke="currentColor" stroke-width="1.2" />
@@ -324,39 +324,7 @@
     flex-wrap: wrap;
   }
 
-  .btn-action {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border-radius: var(--radius-md);
-    text-decoration: none;
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    background: var(--surface);
-    transition:
-      border-color var(--duration-fast),
-      color var(--duration-fast);
-  }
-
-  .btn-action:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-action--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-
-  .btn-action--primary:hover {
-    background: var(--brand-hover);
-    border-color: var(--brand-hover);
-    color: #fff;
-  }
+  /* Header actions use canonical .btn / .btn-primary (src/app.css). */
 
   .stats-strip {
     display: grid;

@@ -143,8 +143,9 @@
     text-align: center;
   }
   .state__title {
-    font-size: 1.125rem;
+    font-size: 1.5rem;
     font-weight: 700;
+    letter-spacing: -0.025em;
     color: var(--text-primary);
     margin: 0;
   }

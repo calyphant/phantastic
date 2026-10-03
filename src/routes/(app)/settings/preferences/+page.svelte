@@ -268,7 +268,7 @@
               apply to every workspace.
             </p>
           </div>
-          <a href="/settings/notifications" class="btn-outline-sm">Open</a>
+          <a href="/settings/notifications" class="btn btn-secondary btn-sm">Open</a>
         </div>
       </div>
     </section>
@@ -278,7 +278,7 @@
       {#if !isDirty && !saving}
         <p class="save-bar__hint">No changes yet — everything is saved.</p>
       {/if}
-      <button class="btn-save" onclick={savePrefs} disabled={saving || !isDirty}>
+      <button class="btn btn-primary" onclick={savePrefs} disabled={saving || !isDirty}>
         {#if saving}
           <span class="spinner"></span>
           Saving…
@@ -594,26 +594,7 @@
     border-radius: var(--radius-lg);
   }
 
-  .btn-outline-sm {
-    padding: 0.375rem 0.875rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    text-decoration: none;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .btn-outline-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  /* Save bar */
+/* Save bar */
   .save-bar {
     display: flex;
     align-items: center;
@@ -628,31 +609,10 @@
     margin: 0;
   }
 
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
-
-  .btn-save:hover:not(:disabled) {
+.btn-save:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn-save:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .spinner {
+.spinner {
     width: 14px;
     height: 14px;
     border: 2px solid rgba(255, 255, 255, 0.3);

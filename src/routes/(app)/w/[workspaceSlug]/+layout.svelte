@@ -455,10 +455,10 @@
         You'll need your email and password to get back in. Unsaved work on this page will be lost.
       </p>
       <div class="modal-card__actions">
-        <button type="button" class="btn-ghost-sm" onclick={() => (showLogoutConfirm = false)}>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (showLogoutConfirm = false)}>
           Stay signed in
         </button>
-        <button type="button" class="btn-danger-sm" onclick={confirmLogout}> Sign out </button>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmLogout}> Sign out </button>
       </div>
     </div>
   </div>
@@ -719,38 +719,7 @@
     gap: 0.75rem;
   }
 
-  .btn-ghost-sm {
-    padding: 0.5rem 1rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-
-  .btn-ghost-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-danger-sm {
-    padding: 0.5rem 1rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: #fff;
-    background: var(--error);
-    border: 1px solid var(--error);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-
-  .btn-danger-sm:hover {
-    filter: brightness(0.94);
-  }
-
-  .ws-nav {
+.ws-nav {
     flex: 1;
     overflow-y: auto;
     padding: 0.75rem 0.5rem;

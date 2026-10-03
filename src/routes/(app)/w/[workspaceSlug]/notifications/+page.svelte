@@ -236,7 +236,7 @@
       </p>
     </div>
     {#if tab !== "archive" && unreadCount > 0}
-      <button type="button" class="btn-outline-sm" onclick={markAllRead} disabled={markingAll}>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={markAllRead} disabled={markingAll}>
         {#if markingAll}<span class="spinner"></span>{/if}
         {markingAll ? "Marking…" : "Mark all read"}
       </button>
@@ -289,7 +289,7 @@
     <div class="empty-state">
       <p class="empty-state__title">Couldn't load notifications</p>
       <p class="empty-state__text">{loadError}</p>
-      <button type="button" class="btn-outline-sm" onclick={() => load(true)}>Try again</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => load(true)}>Try again</button>
     </div>
   {:else if visible.length === 0}
     <div class="empty-state">
@@ -339,7 +339,7 @@
       <div class="load-more">
         <button
           type="button"
-          class="btn-outline-sm"
+          class="btn btn-secondary btn-sm"
           onclick={() => load(false)}
           disabled={loadingMore}
         >
@@ -366,10 +366,10 @@
         “{confirmHardDelete.title}” will be gone for good. This can't be undone.
       </p>
       <div class="modal-card__actions">
-        <button type="button" class="btn-ghost-sm" onclick={() => (confirmHardDelete = null)}>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confirmHardDelete = null)}>
           Cancel
         </button>
-        <button type="button" class="btn-danger-sm" onclick={confirmDelete}>Delete</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmDelete}>Delete</button>
       </div>
     </div>
   </div>
@@ -519,29 +519,7 @@
     justify-content: center;
     padding-top: 0.5rem;
   }
-  .btn-outline-sm {
-    padding: 0.375rem 0.875rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .btn-outline-sm:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-  .btn-outline-sm:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-  .spinner {
+.spinner {
     width: 12px;
     height: 12px;
     border: 2px solid var(--border);
@@ -589,31 +567,7 @@
     justify-content: flex-end;
     gap: 0.75rem;
   }
-  .btn-ghost-sm {
-    padding: 0.5rem 1rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-  .btn-ghost-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-  .btn-danger-sm {
-    padding: 0.5rem 1rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: #fff;
-    background: var(--error);
-    border: 1px solid var(--error);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-  .undo-stack {
+.undo-stack {
     position: fixed;
     bottom: 1.5rem;
     left: 50%;

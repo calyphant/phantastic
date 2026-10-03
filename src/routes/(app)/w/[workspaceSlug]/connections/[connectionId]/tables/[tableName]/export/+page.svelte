@@ -474,13 +474,13 @@
             Download again
           </button>
           <button
-            class="btn-secondary"
+            class="btn btn-secondary"
             onclick={() => { format = format === "csv" ? "json" : "csv"; reset(); }}
           >
             Switch to {format === "csv" ? "JSON" : "CSV"}
           </button>
           <button
-            class="btn-ghost"
+            class="btn btn-ghost"
             onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
           >
             Back to table
@@ -504,7 +504,7 @@
         <div class="done-actions">
           <button class="btn-export" onclick={reset}>Try again</button>
           <button
-            class="btn-ghost"
+            class="btn btn-ghost"
             onclick={() => goto(`/w/${slug}/connections/${connId}/tables/${tableName}?schema=${encodeURIComponent(schemaName)}`)}
           >
             Back to table
@@ -943,38 +943,9 @@
   }
   .btn-export:hover { background: var(--brand-hover); }
 
-  .btn-secondary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    font-weight: 500;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.15s;
-  }
-  .btn-secondary:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.btn-secondary:hover { border-color: var(--border-strong); color: var(--text-primary); }
 
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: none;
-    color: var(--text-muted);
-    font-size: 0.875rem;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: color 0.15s;
-  }
-  .btn-ghost:hover { color: var(--text-primary); }
+.btn-ghost:hover { color: var(--text-primary); }
 
   /* ── Status cards ── */
   .status-card {

@@ -418,7 +418,7 @@
             newName = "";
           }}>Cancel</button
         >
-        <button class="btn-save" onclick={create} disabled={creating}>
+        <button class="btn btn-primary" onclick={create} disabled={creating}>
           {#if creating}
             <span class="spinner spinner--sm"></span>
             Creating…
@@ -518,13 +518,13 @@
                     <div class="revoke-confirm">
                       <span class="revoke-confirm__msg">Revoke this key?</span>
                       <button
-                        class="revoke-btn revoke-btn--danger"
+                        class="btn btn-danger btn-sm"
                         onclick={() => revoke(key.id)}
                         disabled={revoking === key.id}
                       >
                         {revoking === key.id ? "Revoking…" : "Yes, revoke"}
                       </button>
-                      <button class="revoke-btn" onclick={() => (confirmRevokeId = null)}
+                      <button class="btn btn-secondary btn-sm" onclick={() => (confirmRevokeId = null)}
                         >Cancel</button
                       >
                     </div>
@@ -890,31 +890,7 @@
     color: var(--text-primary);
   }
 
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1.125rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
-
-  .btn-save:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-save:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  /* Keys table */
+/* Keys table */
   .keys-section {
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -1070,40 +1046,15 @@
     white-space: nowrap;
   }
 
-  .revoke-btn {
-    padding: 3px 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: none;
-    font-size: 0.75rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    color: var(--text-secondary);
-    transition: all var(--duration-fast);
-    white-space: nowrap;
-  }
-
-  .revoke-btn:hover {
+.revoke-btn:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
 
-  .revoke-btn--danger {
-    background: var(--error);
-    border-color: var(--error);
-    color: #fff;
-  }
-
-  .revoke-btn--danger:hover {
+.revoke-btn--danger:hover {
     filter: brightness(1.08);
   }
-  .revoke-btn--danger:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  /* Skeleton */
+/* Skeleton */
   .key-row-skeleton {
     display: flex;
     align-items: center;

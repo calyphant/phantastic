@@ -284,7 +284,7 @@
         </div>
 
         <div class="section-actions">
-          <button class="btn-save" onclick={save} disabled={saving}>
+          <button class="btn btn-primary" onclick={save} disabled={saving}>
             {#if saving}
               <span class="spinner-sm"></span>
               Saving…
@@ -315,7 +315,7 @@
             </p>
           </div>
           <button
-            class="btn-danger-outline"
+            class="btn btn-danger-ghost"
             onclick={() => (showDeleteConfirm = !showDeleteConfirm)}
           >
             Delete workspace
@@ -351,7 +351,7 @@
             />
             <div class="delete-actions">
               <button
-                class="btn-cancel-sm"
+                class="btn btn-secondary btn-sm"
                 onclick={() => {
                   showDeleteConfirm = false;
                   deleteConfirmText = "";
@@ -360,7 +360,7 @@
                 Cancel
               </button>
               <button
-                class="btn-danger"
+                class="btn btn-danger"
                 onclick={deleteWorkspace}
                 disabled={deleteConfirmText !== workspace?.name || deleting}
               >
@@ -781,30 +781,10 @@
   }
 
   /* Buttons */
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
-  .btn-save:hover:not(:disabled) {
+.btn-save:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn-save:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  /* Danger zone */
+/* Danger zone */
   .danger-item {
     display: flex;
     align-items: flex-start;
@@ -827,25 +807,7 @@
     max-width: 38ch;
   }
 
-  .btn-danger-outline {
-    padding: 0.4375rem 0.875rem;
-    background: transparent;
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    color: var(--error);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-    flex-shrink: 0;
-    transition: background var(--duration-fast);
-  }
-  .btn-danger-outline:hover {
-    background: var(--error-subtle);
-  }
-
-  .delete-confirm-box {
+.delete-confirm-box {
     background: color-mix(in oklab, var(--error) 4%, var(--surface));
     border: 1px solid var(--error-border);
     border-radius: var(--radius-lg);
@@ -878,46 +840,7 @@
     justify-content: flex-end;
   }
 
-  .btn-cancel-sm {
-    padding: 0.375rem 0.875rem;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition:
-      border-color var(--duration-fast),
-      color var(--duration-fast);
-  }
-  .btn-cancel-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.375rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity var(--duration-fast);
-  }
-  .btn-danger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .spinner-sm {
+.spinner-sm {
     width: 13px;
     height: 13px;
     border: 2px solid rgba(255, 255, 255, 0.3);

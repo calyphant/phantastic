@@ -491,7 +491,7 @@
         {/if}
       </div>
       <div class="modal__actions">
-        <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}> Close </button>
         {#if billingProfileIncomplete}
           <a class="btn-buy" href={billingProfileHref}>Complete billing profile</a>
         {:else}
@@ -858,23 +858,4 @@
     text-transform: capitalize;
   }
 
-  .btn-outline-sm {
-    padding: 5px 14px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: transparent;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition:
-      border-color 0.15s,
-      color 0.15s;
-  }
-
-  .btn-outline-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
 </style>

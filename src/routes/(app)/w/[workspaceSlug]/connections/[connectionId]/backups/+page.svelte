@@ -332,7 +332,7 @@
                   across many parts, so the ceiling doesn't apply.
                 </p>
                 <button
-                  class="btn-outline"
+                  class="btn btn-secondary"
                   onclick={() => {
                     newFormat = "calyph";
                     admission = null;
@@ -372,8 +372,8 @@
       </div>
 
       <div class="dialog__footer">
-        <button class="btn-ghost" onclick={() => (showNewDialog = false)}>Cancel</button>
-        <button class="btn-primary" onclick={triggerBackup} disabled={triggering || hasActiveJob}>
+        <button class="btn btn-ghost" onclick={() => (showNewDialog = false)}>Cancel</button>
+        <button class="btn btn-primary" onclick={triggerBackup} disabled={triggering || hasActiveJob}>
           {#if triggering}
             <span class="spinner-xs spinner-xs--white"></span>
             Starting…
@@ -419,7 +419,7 @@
     </div>
 
     <div class="bk-header__actions">
-      <a href="/w/{slug}/connections/{connId}/backups/schedule" class="btn-outline">
+      <a href="/w/{slug}/connections/{connId}/backups/schedule" class="btn btn-secondary">
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.1" />
           <path
@@ -446,7 +446,7 @@
         </div>
       {:else}
         <button
-          class="btn-outline"
+          class="btn btn-secondary"
           onclick={() => (showImport = true)}
           title="Import a .calyph file you downloaded earlier"
         >
@@ -462,7 +462,7 @@
           Import
         </button>
         <button
-          class="btn-primary"
+          class="btn btn-primary"
           onclick={() => (showNewDialog = true)}
           disabled={hasActiveJob}
           title={hasActiveJob ? "Wait for the running backup to finish" : "Create a new backup"}
@@ -640,11 +640,11 @@
           need to stay on this page.
         </p>
         {#if isBuilderPlus}
-          <button class="btn-primary" onclick={() => (showNewDialog = true)}>
+          <button class="btn btn-primary" onclick={() => (showNewDialog = true)}>
             Create first backup
           </button>
         {:else}
-          <a href="/w/{slug}/settings/billing" class="btn-outline">Upgrade to Builder+</a>
+          <a href="/w/{slug}/settings/billing" class="btn btn-secondary">Upgrade to Builder+</a>
         {/if}
       </div>
     {:else}
@@ -707,7 +707,7 @@
               {#if vm.capabilities.canRestore}
                 <button
                   type="button"
-                  class="action-btn"
+                  class="btn btn-secondary btn-sm"
                   title="View details & restore"
                   onclick={() => goto(`/w/${slug}/connections/${connId}/backups/${bk.id}`)}
                 >
@@ -743,7 +743,7 @@
               {#if vm.capabilities.canDelete}
                 <button
                   type="button"
-                  class="action-btn action-btn--danger"
+                  class="btn btn-danger-soft btn-sm"
                   title="Delete backup"
                   aria-label="Delete backup {bk.label}"
                   onclick={() => (deleting = { id: bk.id, label: bk.label })}
@@ -884,50 +884,10 @@
   }
 
   /* Buttons */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1.125rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-    white-space: nowrap;
-  }
-  .btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn-primary:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    transition:
-      border-color 0.15s,
-      color 0.15s;
-    white-space: nowrap;
-  }
-  .btn-outline:hover {
+.btn-outline:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
@@ -947,11 +907,7 @@
     font-family: var(--font-sans);
     transition: color 0.15s;
   }
-  .btn-ghost:hover {
-    color: var(--text-primary);
-  }
-
-  .upgrade-inline {
+.upgrade-inline {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1339,32 +1295,7 @@
     align-items: center;
   }
 
-  .action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    text-decoration: none;
-    transition:
-      border-color 0.12s,
-      color 0.12s;
-    white-space: nowrap;
-  }
-  .action-btn:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .action-btn--danger:hover {
-    border-color: var(--error-border);
-    color: var(--error);
-  }
+  /* Row actions use canonical .btn / .btn-secondary / .btn-danger-ghost + .btn-sm (src/app.css). */
 
   .action-failed {
     display: inline-flex;

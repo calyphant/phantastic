@@ -245,13 +245,13 @@
               </div>
               <div class="conn-card__confirm-actions">
                 <button
-                  class="btn-danger-sm"
+                  class="btn btn-danger btn-sm"
                   onclick={() => deleteConnection(conn.id)}
                   disabled={deleting === conn.id}
                 >
                   {deleting === conn.id ? "Removing…" : "Yes, remove"}
                 </button>
-                <button class="btn-cancel-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
               </div>
             </div>
           {:else}
@@ -326,7 +326,7 @@
             <!-- Action tray (shown on hover) -->
             <div class="conn-actions">
               <button
-                class="conn-action-btn"
+                class="btn btn-ghost btn-icon"
                 onclick={(e) => { e.preventDefault(); pingConnection(conn.id); }}
                 title="Ping database"
                 disabled={pinging === conn.id}
@@ -342,7 +342,7 @@
                 {/if}
               </button>
               <button
-                class="conn-action-btn conn-action-btn--danger"
+                class="btn btn-danger-ghost btn-icon"
                 onclick={(e) => { e.preventDefault(); confirmDelete = conn.id; }}
                 title="Remove connection"
               >
@@ -815,33 +815,13 @@
     z-index: 2;
   }
 
-  .conn-action-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: var(--text-muted);
-    transition: background 0.12s, color 0.12s, border-color 0.12s;
-  }
-
-  .conn-action-btn:hover {
+.conn-action-btn:hover {
     background: var(--surface-subtle);
     color: var(--text-primary);
     border-color: var(--border-strong);
   }
 
-  .conn-action-btn--danger:hover {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-
-  .conn-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.conn-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* Confirm state */
   .conn-card__confirm {
@@ -880,34 +860,7 @@
     flex-shrink: 0;
   }
 
-  .btn-danger-sm {
-    padding: 0.375rem 0.875rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-
-  .btn-danger-sm:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .btn-cancel-sm {
-    padding: 0.375rem 0.75rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .conn-footer-hint {
+.conn-footer-hint {
     font-size: 0.8125rem;
     color: var(--text-muted);
     text-align: center;

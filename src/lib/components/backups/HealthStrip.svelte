@@ -180,7 +180,7 @@
     {/if}
     <div class="health-strip__actions">
       {#if health.drill_supported}
-        <button class="btn-outline" onclick={runDrill} disabled={drilling}>
+        <button class="btn btn-secondary" onclick={runDrill} disabled={drilling}>
           {#if drilling}
             <span class="spin-xs" aria-hidden="true"></span>
             Queued…
@@ -300,30 +300,11 @@
   .health-strip__actions .health-strip__muted {
     font-size: 0.75rem;
   }
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-  .btn-outline:hover:not(:disabled) {
+.btn-outline:hover:not(:disabled) {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn-outline:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .spin-xs {
+.spin-xs {
     display: inline-block;
     width: 12px;
     height: 12px;

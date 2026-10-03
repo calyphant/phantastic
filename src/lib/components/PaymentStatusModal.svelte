@@ -207,10 +207,10 @@
 
       <div class="modal-actions">
         {#if phase === "confirmed" && productType === "workspace_slot"}
-          <button class="btn-secondary" onclick={close}>Close</button>
-          <button class="btn-primary" onclick={createWorkspaceNow}>Create workspace now</button>
+          <button class="btn btn-secondary" onclick={close}>Close</button>
+          <button class="btn btn-primary" onclick={createWorkspaceNow}>Create workspace now</button>
         {:else}
-          <button class="btn-primary" onclick={close} disabled={phase === "verifying"}>
+          <button class="btn btn-primary" onclick={close} disabled={phase === "verifying"}>
             {phase === "verifying" ? "Please wait…" : "Close"}
           </button>
         {/if}
@@ -317,29 +317,6 @@
     width: 100%;
   }
 
-  .btn-primary, .btn-secondary {
-    flex: 1;
-    padding: 0.625rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    border: none;
-    transition: background 0.15s, opacity 0.15s;
-  }
-
-  .btn-primary {
-    background: var(--brand);
-    color: #fff;
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
-
-  .btn-secondary {
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-  }
-  .btn-secondary:hover { border-color: var(--border-strong); }
+  /* Layout hook only — buttons use canonical .btn (src/app.css). */
+  .modal-actions .btn { flex: 1; }
 </style>

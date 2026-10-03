@@ -318,8 +318,8 @@
         <p class="dialog__desc">Automatic backups will stop. Existing backups won't be touched.</p>
       </div>
       <div class="dialog__footer">
-        <button class="btn-ghost" onclick={() => (showDelete = false)}>Cancel</button>
-        <button class="btn-danger" onclick={deleteSchedule} disabled={deleting}>
+        <button class="btn btn-ghost" onclick={() => (showDelete = false)}>Cancel</button>
+        <button class="btn btn-danger" onclick={deleteSchedule} disabled={deleting}>
           {deleting ? "Removing…" : "Remove schedule"}
         </button>
       </div>
@@ -399,7 +399,7 @@
           <span class="schedule-status__dot"></span>
           <span>{schedule.enabled ? "Active" : "Paused"}</span>
         </div>
-        <button class="btn-danger-ghost" onclick={() => (showDelete = true)}>
+        <button class="btn btn-danger-soft" onclick={() => (showDelete = true)}>
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
             <path
               d="M4.5 1.5h4M1.5 3.5h10M3.5 3.5v7a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-7"
@@ -431,7 +431,7 @@
   {:else if fetchError}
     <div class="error-state">
       <p>{fetchError}</p>
-      <button class="btn-ghost" onclick={() => loadSchedule()}>Retry</button>
+      <button class="btn btn-ghost" onclick={() => loadSchedule()}>Retry</button>
     </div>
   {:else}
     <!-- Tier gate for non-Team users -->
@@ -463,8 +463,8 @@
           automatic backup schedules. Your data is important — let the system handle it for you.
         </p>
         <div class="upgrade-wall__actions">
-          <a href="/w/{slug}/settings/billing" class="btn-primary">See upgrade options</a>
-          <a href="/w/{slug}/connections/{connId}/backups" class="btn-outline">Back to backups</a>
+          <a href="/w/{slug}/settings/billing" class="btn btn-primary">See upgrade options</a>
+          <a href="/w/{slug}/connections/{connId}/backups" class="btn btn-secondary">Back to backups</a>
         </div>
         <!-- Show what they'd get -->
         <div class="feature-preview">
@@ -662,7 +662,7 @@
 
           <!-- Save button -->
           <div class="save-row">
-            <button class="btn-save" onclick={saveSchedule} disabled={saving || !isTeamPlus}>
+            <button class="btn btn-primary" onclick={saveSchedule} disabled={saving || !isTeamPlus}>
               {#if saving}
                 <span class="spin-sm"></span>
                 Saving…
@@ -1390,31 +1390,7 @@
     flex-wrap: wrap;
   }
 
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 0.625rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.9375rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-    white-space: nowrap;
-  }
-  .btn-save:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-save:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .save-row__note {
+.save-row__note {
     font-size: 0.75rem;
     color: var(--text-muted);
     margin: 0;
@@ -1610,108 +1586,12 @@
   }
 
   /* Buttons */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    transition: background 0.15s;
-  }
-  .btn-primary:hover {
-    background: var(--brand-hover);
-  }
-
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    transition: all 0.15s;
-  }
-  .btn-outline:hover {
+.btn-outline:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
 
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-ghost:hover {
-    color: var(--text-primary);
-  }
-
-  .btn-danger-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    color: var(--error);
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    background: var(--error-subtle);
-    transition: background 0.12s;
-  }
-  .btn-danger-ghost:hover {
-    background: color-mix(in oklab, var(--error) 15%, transparent);
-  }
-
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-danger:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
-  .btn-danger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  /* Dialog */
+/* Dialog */
   .overlay {
     position: fixed;
     inset: 0;

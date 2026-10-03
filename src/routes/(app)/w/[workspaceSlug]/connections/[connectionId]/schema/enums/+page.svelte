@@ -299,10 +299,10 @@
           <p class="field__hint">One value per line, or comma-separated. Order matters — PostgreSQL preserves it.</p>
         </div>
         <div class="create-panel__actions">
-          <button class="btn-brand" onclick={createEnum} disabled={creating || !newEnumName.trim()}>
+          <button class="btn btn-primary" onclick={createEnum} disabled={creating || !newEnumName.trim()}>
             {creating ? "Creating…" : "Create enum type"}
           </button>
-          <button class="btn-ghost" onclick={() => { showCreate = false; newEnumName = ""; newEnumValues = ""; }}>
+          <button class="btn btn-ghost" onclick={() => { showCreate = false; newEnumName = ""; newEnumValues = ""; }}>
             Cancel
           </button>
         </div>
@@ -373,7 +373,7 @@
         Enums let you store a fixed list of values — like statuses, states, or categories — directly in PostgreSQL. Way more efficient than plain text.
       </p>
       {#if !isReadOnly}
-        <button class="btn-brand" onclick={() => (showCreate = true)}>Create your first enum</button>
+        <button class="btn btn-primary" onclick={() => (showCreate = true)}>Create your first enum</button>
       {/if}
     </div>
 
@@ -381,7 +381,7 @@
     <div class="empty-state">
       <h2 class="empty-title">Nothing matches "{search}"</h2>
       <p class="empty-sub">Try a different search — either the enum name or one of its values.</p>
-      <button class="btn-ghost" onclick={() => (search = "")}>Clear search</button>
+      <button class="btn btn-ghost" onclick={() => (search = "")}>Clear search</button>
     </div>
 
   {:else}
@@ -404,10 +404,10 @@
                 </p>
               </div>
               <div class="drop-confirm__actions">
-                <button class="btn-danger-sm" onclick={() => dropEnum(enumType.name)} disabled={dropping}>
+                <button class="btn btn-danger btn-sm" onclick={() => dropEnum(enumType.name)} disabled={dropping}>
                   {dropping ? "Dropping…" : "Drop it"}
                 </button>
-                <button class="btn-ghost-sm" onclick={() => (confirmDrop = null)}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => (confirmDrop = null)}>Cancel</button>
               </div>
             </div>
           {:else}
@@ -421,7 +421,7 @@
               {#if !isReadOnly}
                 <div class="enum-actions">
                   <button
-                    class="enum-action-btn"
+                    class="btn btn-secondary btn-sm"
                     onclick={() => { addingTo = addingTo === enumType.name ? null : enumType.name; newValue = ""; newValueBefore = ""; newValueAfter = ""; }}
                     title="Add value"
                   >
@@ -431,7 +431,7 @@
                     Add value
                   </button>
                   <button
-                    class="enum-action-btn enum-action-btn--danger"
+                    class="btn btn-danger-soft btn-sm"
                     onclick={() => (confirmDrop = enumType.name)}
                     title="Drop enum"
                   >
@@ -477,10 +477,10 @@
                   PostgreSQL doesn't let you remove enum values or change their order — only add new ones. Plan carefully.
                 </div>
                 <div class="add-value-form__actions">
-                  <button class="btn-brand-sm" onclick={() => addValue(enumType.name)} disabled={savingValue || !newValue.trim()}>
+                  <button class="btn btn-primary btn-sm" onclick={() => addValue(enumType.name)} disabled={savingValue || !newValue.trim()}>
                     {savingValue ? "Adding…" : "Add value"}
                   </button>
-                  <button class="btn-ghost-sm" onclick={() => { addingTo = null; newValue = ""; }}>Cancel</button>
+                  <button class="btn btn-secondary btn-sm" onclick={() => { addingTo = null; newValue = ""; }}>Cancel</button>
                 </div>
               </div>
             {/if}
@@ -494,16 +494,16 @@
                     <input
                       type="text"
                       bind:value={renameNewValue}
-                      class="rename-input"
+                      class="input input-mono rename-input"
                       onkeydown={(e) => {
                         if (e.key === "Enter") renameValue(enumType.name);
                         if (e.key === "Escape") { renamingValue = null; renameNewValue = ""; }
                       }}
                     />
-                    <button class="btn-brand-xs" onclick={() => renameValue(enumType.name)} disabled={savingRename}>
+                    <button class="btn btn-primary btn-sm" onclick={() => renameValue(enumType.name)} disabled={savingRename}>
                       {savingRename ? "…" : "Save"}
                     </button>
-                    <button class="btn-ghost-xs" onclick={() => { renamingValue = null; renameNewValue = ""; }}>✕</button>
+                    <button class="btn btn-ghost btn-sm" onclick={() => { renamingValue = null; renameNewValue = ""; }}>✕</button>
                   {:else}
                     <span class="enum-value__text">{val}</span>
                     {#if !isReadOnly}
@@ -769,95 +769,7 @@
   }
 
   /* Buttons */
-  .btn-brand {
-    padding: 0.5rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-brand:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-brand:disabled { opacity: 0.55; cursor: not-allowed; }
-
-  .btn-brand-sm {
-    padding: 4px 12px;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-brand-sm:disabled { opacity: 0.55; cursor: not-allowed; }
-
-  .btn-brand-xs {
-    padding: 2px 8px;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-brand-xs:disabled { opacity: 0.55; cursor: not-allowed; }
-
-  .btn-ghost {
-    padding: 0.5rem 1rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-ghost-sm {
-    padding: 4px 10px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-ghost-xs {
-    padding: 2px 6px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger-sm {
-    padding: 4px 12px;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-  .btn-danger-sm:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  /* Search */
+/* Search */
   .search-row {
     display: flex;
     align-items: center;
@@ -1046,25 +958,8 @@
     flex-shrink: 0;
   }
 
-  .enum-action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.12s;
-  }
-  .enum-action-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
-  .enum-action-btn--danger:hover { color: var(--error); border-color: var(--error-border); background: var(--error-subtle); }
-
-  /* Drop confirm */
+.enum-action-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+/* Drop confirm */
   .drop-confirm {
     display: flex;
     align-items: flex-start;
@@ -1184,15 +1079,8 @@
   .enum-value:hover .enum-value__edit { opacity: 1; }
   .enum-value__edit:hover { color: var(--text-primary); }
 
+  /* Layout hook only — visuals from canonical .input.input-mono (src/app.css). */
   .rename-input {
-    padding: 1px 6px;
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    border: 1px solid var(--brand);
-    border-radius: var(--radius-xs);
-    background: var(--surface);
-    color: var(--text-primary);
-    outline: none;
     width: 120px;
   }
 

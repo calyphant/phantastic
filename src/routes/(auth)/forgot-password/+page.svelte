@@ -209,8 +209,8 @@
   .card {
     width: 100%;
     max-width: 400px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -251,8 +251,8 @@
   }
   .icon-circle--neutral {
     background: rgba(148, 163, 184, 0.08);
-    border-color: var(--color-border);
-    color: var(--color-text-secondary);
+    border-color: var(--border);
+    color: var(--text-secondary);
   }
 
   .card__head {
@@ -263,16 +263,16 @@
     width: 100%;
   }
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.55;
   }
@@ -285,39 +285,39 @@
     width: 100%;
   }
   .state__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .state__body {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.6;
   }
   .em {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     font-style: normal;
     font-weight: 600;
   }
 
   .state__tips {
-    background: var(--color-surface-raised);
-    border: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 0.875rem 1rem;
     text-align: left;
     width: 100%;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
   }
   .state__tips p {
     margin: 0 0 0.5rem;
     font-weight: 500;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
   .state__tips ul {
     margin: 0;
@@ -358,9 +358,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -372,7 +372,7 @@
     box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     transform: translateY(-1px);
   }
   .btn-primary:disabled {
@@ -399,38 +399,38 @@
     border: none;
     cursor: pointer;
     font-size: 0.8125rem;
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 500;
     padding: 0;
     transition: color 0.15s;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
   }
   .btn-ghost-small:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 
   .btn-ghost {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
     transition: color 0.15s;
   }
   .btn-ghost:hover {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   .card__switch {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
     margin-left: 4px;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 </style>

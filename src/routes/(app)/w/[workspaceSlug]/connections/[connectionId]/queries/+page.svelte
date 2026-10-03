@@ -987,7 +987,7 @@
         </p>
       </div>
       <div class="dialog__footer">
-        <button class="btn btn-danger-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
+        <button class="btn btn-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
         <button class="btn btn-secondary" onclick={doAppend}>Append to bottom</button>
         <button class="btn btn-primary" onclick={doReplace}>Replace editor</button>
       </div>
@@ -1073,7 +1073,7 @@
         </div>
       </div>
       <div class="dialog__footer">
-        <button class="btn btn-ghost-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
+        <button class="btn btn-ghost btn-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
         <button class="btn btn-primary" onclick={saveQuery} disabled={saving || !saveName.trim()}>
           {saving ? "Saving…" : "Save query"}
         </button>
@@ -1300,7 +1300,7 @@
       <!-- Quick name + Save button -->
       <input
         type="text"
-        class="quick-name-input"
+        class="input quick-name-input"
         bind:value={saveQueryName}
         placeholder="Query name…"
         aria-label="Query name for saving"
@@ -1325,7 +1325,7 @@
 
       <!-- Run / Cancel -->
       {#if running || streaming}
-        <button class="btn btn-danger btn-sm" onclick={cancelQuery}>
+        <button class="btn btn-danger-soft btn-sm" onclick={cancelQuery}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor"/>
           </svg>
@@ -1337,7 +1337,7 @@
           Deeper reasoning mode
         </label>
         <button
-          class="btn btn-run btn-sm"
+          class="btn btn-primary btn-sm"
           onclick={runSQL}
           disabled={!sql.trim() || !canRunDbExplain}
           title={!canRunDbExplain ? (explainEligibility.reason ?? "Only DML can be explained natively.") : "Database EXPLAIN"}
@@ -1361,7 +1361,7 @@
         </button>
       {:else}
         <button
-          class="btn btn-run btn-sm"
+          class="btn btn-primary btn-sm"
           onclick={runSQL}
           disabled={!sql.trim() || blockRun || lintHasError}
           title={blockRun
@@ -1809,12 +1809,12 @@
           <div class="side-panel__head-actions">
             {#if historyItems.length > 0}
               {#if confirmClearHistory}
-                <button class="btn-danger-xs" onclick={clearHistory} disabled={clearingHistory}>
+                <button class="btn btn-danger btn-sm" onclick={clearHistory} disabled={clearingHistory}>
                   {clearingHistory ? "…" : "Clear all"}
                 </button>
-                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = false)}>Cancel</button>
+                <button class="btn btn-ghost btn-sm" onclick={() => (confirmClearHistory = false)}>Cancel</button>
               {:else}
-                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = true)}>Clear</button>
+                <button class="btn btn-ghost btn-sm" onclick={() => (confirmClearHistory = true)}>Clear</button>
               {/if}
             {/if}
             <button class="side-panel__close" aria-label="Close" onclick={() => (historyPanel = false)}>
@@ -1869,7 +1869,7 @@
               {/each}
               {#if historyHasMore}
                 <button
-                  class="btn-ghost-xs history-load-more"
+                  class="btn btn-ghost btn-sm history-load-more"
                   onclick={loadMoreHistory}
                   disabled={loadingMoreHistory}
                 >
@@ -2331,18 +2331,9 @@
     font-weight: 600;
   }
 
-  /* Quick-name input (topbar save field) */
+  /* Layout hook only — visuals from canonical .input (src/app.css). */
   .quick-name-input {
-    padding: 4px 8px;
-    font-size: 0.75rem;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    outline: none;
     width: 140px;
-    transition: border-color 0.15s;
   }
 
   .quick-name-input::placeholder { color: var(--text-muted); }
@@ -2367,80 +2358,7 @@
 
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  .btn-sm { font-size: 0.75rem; padding: 4px 10px; }
-
-  .btn-primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-
-  .btn-secondary {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-ghost-sm {
-    padding: 4px 10px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-  .btn-danger:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
-
-  .btn-danger-xs {
-    padding: 3px 8px;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-ghost-xs {
-    padding: 3px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger-ghost {
-    background: none;
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-  }
-  .btn-danger-ghost:hover { color: var(--error); border-color: var(--error-border); }
-
-  .btn-run {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-    font-weight: 600;
-    box-shadow: 0 2px 8px color-mix(in oklab, var(--brand) 30%, transparent);
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
-
-  .btn-ai {
+.btn-ai {
     background: var(--info-subtle);
     color: var(--info);
     border-color: var(--info-border);

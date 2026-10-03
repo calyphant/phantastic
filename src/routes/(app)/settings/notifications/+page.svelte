@@ -206,7 +206,7 @@
     </section>
 
     <div class="save-bar">
-      <button class="btn-save" onclick={save} disabled={saving || !isDirty}>
+      <button class="btn btn-primary" onclick={save} disabled={saving || !isDirty}>
         {#if saving}
           <span class="spinner"></span>
           Saving…
@@ -359,29 +359,10 @@
     justify-content: flex-end;
     padding-top: 1.5rem;
   }
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
-  .btn-save:hover:not(:disabled) {
+.btn-save:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn-save:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-  .spinner {
+.spinner {
     width: 14px;
     height: 14px;
     border: 2px solid rgba(255, 255, 255, 0.3);

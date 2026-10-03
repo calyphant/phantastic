@@ -133,7 +133,7 @@
   .field__label {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--text-secondary, #94a3b8);
     letter-spacing: 0.01em;
   }
 
@@ -141,8 +141,8 @@
     display: flex;
     align-items: center;
     border-radius: 8px;
-    border: 1.5px solid var(--color-border, #1e2d4a);
-    background: var(--color-input-bg, rgba(15,23,42,0.6));
+    border: 1.5px solid var(--border, #1e2d4a);
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
     transition: border-color 0.18s ease, box-shadow 0.18s ease;
     overflow: hidden;
   }
@@ -160,7 +160,7 @@
     display: flex;
     align-items: center;
     padding: 0 10px 0 12px;
-    color: var(--color-text-muted, #475569);
+    color: var(--text-muted, #475569);
     flex-shrink: 0;
     transition: color 0.18s ease;
     pointer-events: none;
@@ -175,12 +175,12 @@
     background: transparent;
     border: none;
     outline: none;
-    color: var(--color-text-primary, #f1f5f9);
+    color: var(--text-primary, #f1f5f9);
     line-height: 1.4;
     width: 100%;
     min-width: 0;
   }
-  .field__input::placeholder { color: var(--color-text-muted, #475569); }
+  .field__input::placeholder { color: var(--text-muted, #475569); }
 
   .field__reveal {
     display: flex;
@@ -188,7 +188,7 @@
     padding: 0 12px;
     background: transparent;
     border: none;
-    color: var(--color-text-muted, #475569);
+    color: var(--text-muted, #475569);
     cursor: pointer;
     transition: color 0.15s;
     flex-shrink: 0;
@@ -217,7 +217,7 @@
     flex: 1;
     height: 3px;
     border-radius: 9999px;
-    background: var(--color-border, #1e293b);
+    background: var(--border, #1e293b);
     transition: background 0.25s ease;
   }
 
@@ -236,8 +236,8 @@
     margin: 0;
     padding: 0.625rem 0.75rem;
     border-radius: 8px;
-    border: 1px solid var(--color-border, #1e293b);
-    background: var(--color-surface-raised, rgba(15,23,42,0.5));
+    border: 1px solid var(--border, #1e293b);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -247,7 +247,7 @@
     align-items: center;
     gap: 7px;
     font-size: 0.75rem;
-    color: var(--color-text-muted, #64748b);
+    color: var(--text-muted, #64748b);
     transition: color 0.2s ease;
   }
   .check.done { color: #10b981; }

@@ -77,7 +77,7 @@
   {:else if !details}
     <div class="overview-empty">
       <p>No schema data. Click refresh to load.</p>
-      <button class="btn btn--ghost" onclick={() => ctx.refresh()}>Refresh</button>
+      <button class="btn btn-secondary" onclick={() => ctx.refresh()}>Refresh</button>
     </div>
   {:else}
     <div class="overview-head">
@@ -333,8 +333,4 @@
     cursor: pointer;
   }
 
-  .btn--ghost:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
 </style>

@@ -348,7 +348,7 @@
     <!-- Run button -->
     <div class="compare-run">
       <button
-        class="btn-primary btn-run-diff"
+        class="btn btn-primary btn-run-diff"
         onclick={runDiff}
         disabled={running || !selectedTargetId || loadingBackups}
       >
@@ -445,7 +445,7 @@
         {/if}
       </div>
       <div class="summary-bar__right">
-        <button class="btn-outline btn-sm" onclick={() => (showSql = !showSql)}>
+        <button class="btn btn-secondary btn-sm" onclick={() => (showSql = !showSql)}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path
               d="M2 3.5h8M4 6h6M2 8.5h5"
@@ -456,7 +456,7 @@
           </svg>
           {showSql ? "Hide SQL" : "View SQL"}
         </button>
-        <button class="btn-outline btn-sm" onclick={copySql}>
+        <button class="btn btn-secondary btn-sm" onclick={copySql}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <rect
               x="3.5"
@@ -1156,60 +1156,12 @@
   }
 
   /* Buttons */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-    white-space: nowrap;
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    transition:
-      border-color 0.15s,
-      color 0.15s;
-    white-space: nowrap;
-  }
-  .btn-outline:hover {
+.btn-outline:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
 
-  .btn-sm {
-    font-size: 0.75rem;
-    padding: 4px 10px;
-  }
-
-  /* Skeleton */
+/* Skeleton */
   .skel {
     background: linear-gradient(
       90deg,

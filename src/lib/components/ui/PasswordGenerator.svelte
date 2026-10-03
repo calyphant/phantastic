@@ -144,7 +144,7 @@
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     letter-spacing: 0.04em;
     user-select: all;
     word-break: break-all;

@@ -310,9 +310,9 @@
     <div class="error-state">
       <p>{fetchError}</p>
       {#if forbidden}
-        <a class="btn-outline" href="/w/{slug}/connections/{connId}/backups">Back to backups</a>
+        <a class="btn btn-secondary" href="/w/{slug}/connections/{connId}/backups">Back to backups</a>
       {:else}
-        <button class="btn-ghost" onclick={loadAll}>Retry</button>
+        <button class="btn btn-ghost" onclick={loadAll}>Retry</button>
       {/if}
     </div>
   {:else}
@@ -381,7 +381,7 @@
               />
             </label>
           {/if}
-          <button class="btn-primary" onclick={saveLimit} disabled={savingLimit}>
+          <button class="btn btn-primary" onclick={saveLimit} disabled={savingLimit}>
             {savingLimit ? "Saving…" : "Save cap"}
           </button>
         </div>
@@ -414,10 +414,10 @@
           {/if}
         </div>
         <div class="wz-row">
-          <button class="btn-outline" onclick={() => (showRotate = !showRotate)}>
+          <button class="btn btn-secondary" onclick={() => (showRotate = !showRotate)}>
             {showRotate ? "Hide rotation" : "Rotate credentials"}
           </button>
-          <button class="btn-danger-ghost" onclick={() => (showDisable = true)}
+          <button class="btn btn-danger-soft" onclick={() => (showDisable = true)}
             >Disable BYO-S3</button
           >
         </div>
@@ -442,7 +442,7 @@
                 autocomplete="new-password"
               />
             </label>
-            <button class="btn-primary" onclick={rotateCredentials} disabled={rotating}>
+            <button class="btn btn-primary" onclick={rotateCredentials} disabled={rotating}>
               {rotating ? "Rotating…" : "Rotate"}
             </button>
           </div>
@@ -524,7 +524,7 @@
           </label>
         </div>
         <div class="wz-row">
-          <button class="btn-primary" onclick={saveConfig} disabled={saving}>
+          <button class="btn btn-primary" onclick={saveConfig} disabled={saving}>
             {saving ? "Probing & saving…" : current ? "Relocate storage" : "Connect storage"}
           </button>
         </div>
@@ -544,8 +544,8 @@
         </p>
       </div>
       <div class="dialog__footer">
-        <button class="btn-ghost" onclick={() => (showDisable = false)}>Cancel</button>
-        <button class="btn-danger" onclick={disableStorage} disabled={disabling}>
+        <button class="btn btn-ghost" onclick={() => (showDisable = false)}>Cancel</button>
+        <button class="btn btn-danger" onclick={disableStorage} disabled={disabling}>
           {disabling ? "Disabling…" : "Disable"}
         </button>
       </div>
@@ -791,45 +791,10 @@
     padding-top: 0.75rem;
     border-top: 1px solid var(--border);
   }
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-  .btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .btn-outline:hover {
+.btn-outline:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
@@ -846,10 +811,7 @@
     cursor: pointer;
     font-family: var(--font-sans);
   }
-  .btn-ghost:hover {
-    color: var(--text-primary);
-  }
-  .btn-danger-ghost {
+.btn-danger-ghost {
     display: inline-flex;
     align-items: center;
     padding: 0.4375rem 0.875rem;
@@ -862,27 +824,10 @@
     font-family: var(--font-sans);
     background: var(--error-subtle);
   }
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.5rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-danger:hover:not(:disabled) {
+.btn-danger:hover:not(:disabled) {
     filter: brightness(1.08);
   }
-  .btn-danger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .overlay {
+.overlay {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.5);

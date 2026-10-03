@@ -459,14 +459,14 @@
         </p>
         <div class="cancel-confirm__actions">
           <button
-            class="btn-outline-sm"
+            class="btn btn-secondary btn-sm"
             onclick={() => (showCancelConfirm = false)}
             disabled={cancelling}
           >
             Keep plan
           </button>
           <button
-            class="btn-danger-sm"
+            class="btn btn-danger btn-sm"
             onclick={() => cancelSubscription(false)}
             disabled={cancelling}
           >
@@ -832,7 +832,7 @@
         {/if}
       </div>
       <div class="modal__actions">
-        <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}> Close </button>
         {#if billingProfileIncomplete}
           <a class="btn-download" href={billingProfileHref}>Complete billing profile</a>
         {:else}
@@ -1022,35 +1022,8 @@
     flex-shrink: 0;
   }
 
-  .btn-outline-sm,
-  .btn-danger-sm {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-outline-sm {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-  }
-
-  .btn-danger-sm {
-    background: var(--error);
-    border: none;
-    color: #fff;
-  }
-
-  .btn-outline-sm:disabled,
-  .btn-danger-sm:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  /* Skeleton */
+.btn-outline-sm:disabled,
+/* Skeleton */
   .skeleton-wrap {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

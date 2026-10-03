@@ -241,11 +241,11 @@
       class:opacity-0={!visible}
       class:translate-y-5={!visible}
     >
-      <a href="/register" class="btn btn-primary btn-lg px-8 w-full sm:w-auto gap-2 text-base h-11">
+      <a href="/register" class="btn btn-primary btn-hero w-full sm:w-auto">
         Start for free
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
-      <a href="/pricing" class="btn btn-secondary btn-lg px-8 w-full sm:w-auto text-base h-11">
+      <a href="/pricing" class="btn btn-secondary btn-hero w-full sm:w-auto">
         See pricing
       </a>
     </div>
@@ -339,11 +339,11 @@
               <span class="text-text-muted text-xs">14,203 rows</span>
             </div>
             <div class="ml-auto flex items-center gap-1.5">
-              <button class="btn btn-secondary btn-sm text-xs h-7">
+              <button class="btn btn-secondary btn-sm">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1 3h10M3 6h6M5 9h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
                 Filter
               </button>
-              <button class="btn btn-primary btn-sm text-xs h-7">
+              <button class="btn btn-primary btn-sm">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
                 New row
               </button>
@@ -384,8 +384,8 @@
           <div class="flex items-center justify-between text-[10px] text-text-muted px-1">
             <span>Showing 1–3 of 14,203</span>
             <div class="flex items-center gap-1.5">
-              <button class="btn btn-ghost text-[10px] h-5 px-2 opacity-40">← Prev</button>
-              <button class="btn btn-ghost text-[10px] h-5 px-2">Next →</button>
+              <button class="btn btn-ghost btn-sm opacity-40">← Prev</button>
+              <button class="btn btn-ghost btn-sm">Next →</button>
             </div>
           </div>
         </div>
@@ -621,7 +621,7 @@
             {/each}
           </div>
 
-          <a href={tier.href} class="btn w-full justify-center {tier.highlight ? 'btn-primary' : 'btn-secondary'} btn-sm h-9 mt-2">
+          <a href={tier.href} class="btn w-full justify-center {tier.highlight ? 'btn-primary' : 'btn-secondary'} mt-2">
             {tier.cta}
           </a>
         </div>
@@ -701,10 +701,10 @@
     </p>
 
     <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
-      <a href="/register" class="btn btn-primary btn-lg px-10 w-full sm:w-auto text-base h-11">
+      <a href="/register" class="btn btn-primary btn-hero w-full sm:w-auto">
         Create your free account
       </a>
-      <a href="/login" class="btn btn-secondary btn-lg px-8 w-full sm:w-auto text-base h-11">
+      <a href="/login" class="btn btn-secondary btn-hero w-full sm:w-auto">
         I already have an account
       </a>
     </div>

@@ -510,9 +510,9 @@
             <MarkdownRenderer source={aiText} />{#if aiState === "streaming"}<span class="cursor-blink"></span>{/if}
           </div>
           {#if aiState === "streaming"}
-            <button type="button" class="ai-explain-btn ai-explain-btn--ghost" onclick={cancelExplain}>Stop</button>
+            <button type="button" class="ai-explain-btn ai-explain-btn-secondary" onclick={cancelExplain}>Stop</button>
           {:else}
-            <button type="button" class="ai-explain-btn ai-explain-btn--ghost" onclick={explainDraft} disabled={!canSubmit}>Re-explain</button>
+            <button type="button" class="ai-explain-btn ai-explain-btn-secondary" onclick={explainDraft} disabled={!canSubmit}>Re-explain</button>
           {/if}
         {/if}
       </div>
@@ -526,8 +526,8 @@
     -->
     <div class="drawer-footer">
       <div class="drawer-footer__actions">
-        <button type="button" class="btn btn--ghost" onclick={() => onPreview(form)} disabled={!canSubmit || saving}>Preview SQL</button>
-        <button type="button" class="btn btn--primary" onclick={() => onApply(form)} disabled={!canSubmit || saving}>
+        <button type="button" class="btn btn-secondary" onclick={() => onPreview(form)} disabled={!canSubmit || saving}>Preview SQL</button>
+        <button type="button" class="btn btn-primary" onclick={() => onApply(form)} disabled={!canSubmit || saving}>
           {saving ? "Applying…" : "Apply now"}
         </button>
       </div>
@@ -1030,20 +1030,10 @@
     white-space: nowrap;
     transition: all 0.12s;
   }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover:not(:disabled) {
+.btn--ghost:hover:not(:disabled) {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }

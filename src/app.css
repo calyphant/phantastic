@@ -63,7 +63,7 @@
   --series-abandoned: #8a93a3;
   /* Aliases so series-tree components can style retention-hold + failed_count
      from a stable token surface without pulling the base state tokens
-     directly (plan § 4.3). */
+     directly. */
   --series-warning: var(--warning);
   --series-error: var(--error);
 
@@ -92,6 +92,17 @@
   --shadow-xl: 0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
 
   /* ── Typography ── */
+  /* Scale contract:
+     - App content h1: 1.25rem/700/-0.01em, sans (migrations title-rows).
+     - App chrome h1 (workspace/connection identifiers): mono 1–1.375rem/700.
+     - Card titles (info-card/panel): 0.875rem/600. Empty states: h2 1rem,
+       h3 0.9375rem. Pills/chips: 0.625–0.6875rem/700 uppercase 0.05–0.06em.
+     - Mono is reserved for identifiers, code, hashes, numbers.
+     - Intentional exceptions: marketing display (Tailwind 3xl–7xl mono),
+       auth cards (1.5–1.625rem sans), inline link-buttons (font:inherit
+       underline: detail-panel__link-action, insp-link, series-selector__link,
+       lanes-rail__retry), filter chips (kind/filter/sort-btn pills),
+       AST pill toggles (ast-action-btn). */
   --font-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
   --font-mono: "Geist Mono", "DM Mono", "Fira Code", monospace;
   --font-display: "DM Mono", monospace;
@@ -730,6 +741,32 @@ strong {
     background: var(--error-subtle);
   }
 
+  /* Danger soft — tinted trigger (error-subtle bg + error border). Use for
+     destructive triggers that open a confirm step; the confirm itself uses
+     solid .btn-danger. Replaces the old per-page .btn-danger-outline,
+     tinted .btn-danger-ghost copies, .btn-remove, and tinted .btn-danger. */
+  .btn-danger-soft {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .btn-danger-soft:hover {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+  }
+
+  /* Warning soft — tinted trigger (warning-subtle bg + warning border).
+     Replaces the old per-page .btn-warn copy. */
+  .btn-warning-soft {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
+
+  .btn-warning-soft:hover {
+    background: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+
   .btn-sm {
     padding: 4px 10px;
     font-size: 0.75rem;
@@ -740,6 +777,16 @@ strong {
     padding: 9px 20px;
     font-size: 0.875rem;
     border-radius: var(--radius-lg);
+  }
+
+  /* Hero — landing-page CTA scale (1rem / 44px). Intentional exception for
+     marketing hero + final-CTA sections only; app UI uses .btn-lg max. */
+  .btn-hero {
+    padding: 0 2rem;
+    height: 2.75rem;
+    font-size: 1rem;
+    border-radius: var(--radius-lg);
+    gap: 0.5rem;
   }
 
   .btn-icon {

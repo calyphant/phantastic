@@ -110,7 +110,7 @@
 
 <button
   type="button"
-  class={variant === "ghost" ? "btn-ghost" : "btn-outline"}
+  class={variant === "ghost" ? "btn btn-ghost btn-sm" : "btn btn-secondary btn-sm"}
   onclick={download}
   disabled={downloading}
   title={downloading ? "Preparing download…" : `Download part ${part}`}
@@ -133,47 +133,7 @@
 </button>
 
 <style>
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-  .btn-outline:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-  .btn-outline:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-  .btn-ghost:hover:not(:disabled) {
-    color: var(--text-primary);
-  }
+  /* Variants use canonical .btn-ghost / .btn-secondary + .btn-sm (src/app.css). */
   .spin-xs {
     display: inline-block;
     width: 12px;

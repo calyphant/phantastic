@@ -1000,7 +1000,7 @@
     </div>
 
     {#if phase !== "idle" && phase !== "parsing"}
-      <button class="btn-ghost-sm" onclick={reset}>Start over</button>
+      <button class="btn btn-secondary btn-sm" onclick={reset}>Start over</button>
     {/if}
   </div>
 
@@ -1735,10 +1735,10 @@
             {/if}
           </div>
           <div class="done-card__actions">
-            <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn-primary">
+            <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn btn-primary">
               View table
             </a>
-            <button class="btn-ghost-sm" onclick={reset}>Import another file</button>
+            <button class="btn btn-secondary btn-sm" onclick={reset}>Import another file</button>
           </div>
         </div>
       </div>
@@ -1775,8 +1775,8 @@
             {/if}
           </div>
           <div class="error-card__actions">
-            <button class="btn-ghost-sm" onclick={reset}>Try again</button>
-            <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn-primary">
+            <button class="btn btn-secondary btn-sm" onclick={reset}>Try again</button>
+            <a href="/w/{slug}/connections/{connId}/tables/{tableName}" class="btn btn-primary">
               Back to table
             </a>
           </div>
@@ -1863,7 +1863,7 @@
       </div>
       <div class="schema-modal__footer">
         <button
-          class="btn-ghost-sm"
+          class="btn btn-secondary btn-sm"
           type="button"
           onclick={cancelSchemaChanges}
           disabled={schemaChangesConfirming}
@@ -1871,7 +1871,7 @@
           Cancel
         </button>
         <button
-          class="btn-primary"
+          class="btn btn-primary"
           type="button"
           onclick={confirmSchemaChanges}
           disabled={schemaChangesConfirming || initViewModel.hasUnknownRequiredSchemaChangeKinds}
@@ -1902,23 +1902,23 @@
       </div>
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("preview")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("migration")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
-        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        class={choice.danger ? "btn btn-danger" : "btn btn-primary"}
         onclick={() => mutation.runSchemaOperationChoice("apply")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
@@ -1992,10 +1992,10 @@
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSqlPreview}>Cancel</button>
       {#if mutation.canSaveMigration && !preview.error}
         <button
-          class="btn btn--ghost"
+          class="btn btn-secondary"
           onclick={mutation.saveSqlPreviewAsMigration}
           disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
         >
@@ -2004,7 +2004,7 @@
       {/if}
       {#if mutation.canApplyPreview && !preview.error}
         <button
-          class="btn btn--primary"
+          class="btn btn-primary"
           onclick={mutation.applySqlPreview}
           disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
         >
@@ -2805,43 +2805,7 @@
   }
 
   /* ── Buttons ── */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    text-decoration: none;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-primary:hover {
-    background: var(--brand-hover);
-  }
-
-  .btn-ghost-sm {
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color 0.15s;
-  }
-  .btn-ghost-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  /* ── Utils ── */
+/* ── Utils ── */
   .mono {
     font-family: var(--font-mono);
   }

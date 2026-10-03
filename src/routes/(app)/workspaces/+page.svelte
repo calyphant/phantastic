@@ -214,13 +214,13 @@
               </p>
               <div class="ws-card__confirm-actions">
                 <button
-                  class="btn-danger-sm"
+                  class="btn btn-danger btn-sm"
                   onclick={() => deleteWorkspace(ws.id)}
                   disabled={deleting === ws.id}
                 >
                   {deleting === ws.id ? "Deleting…" : "Yes, delete"}
                 </button>
-                <button class="btn-cancel-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
               </div>
             </div>
           {:else}
@@ -578,37 +578,7 @@
     gap: 6px;
   }
 
-  .btn-danger-sm {
-    padding: 0.375rem 0.875rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity var(--duration-fast);
-  }
-
-  .btn-danger-sm:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .btn-cancel-sm {
-    padding: 0.375rem 0.875rem;
-    background: transparent;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .ws-card--new {
+.ws-card--new {
     display: flex;
     flex-direction: column;
     align-items: center;

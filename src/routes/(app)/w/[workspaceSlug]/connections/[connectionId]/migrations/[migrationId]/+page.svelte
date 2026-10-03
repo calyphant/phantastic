@@ -150,7 +150,9 @@
 
   .mig-detail-page__not-found h1 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     color: var(--text-primary);
   }
 

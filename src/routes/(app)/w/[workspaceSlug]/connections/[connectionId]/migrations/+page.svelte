@@ -1,8 +1,13 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { createCalyphantApi } from "$lib/api";
-  import type { ConnectionResponse, MigrationResponse } from "$lib/api";
+  import type {
+    ConnectionResponse,
+    MigrationResponse,
+    TeamsWorkspace,
+    TeamsWorkspaceMember,
+  } from "$lib/api";
   import { readAccessToken } from "$lib/utils/auth-cookies";
   import { getMigrationApplyStatusContext } from "$lib/stores/migrations/apply-status-context";
   import {
@@ -20,6 +25,7 @@
     createExportFetcherFromApi,
   } from "$lib/stores/migrations/export-action.svelte";
   import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
+  import Modal from "$lib/components/ui/Modal.svelte";
   import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
   import MigrationApplyAllReviewModal from "$lib/components/migrations/MigrationApplyAllReviewModal.svelte";
   import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
@@ -93,7 +99,14 @@
     untrack(() => timelineState.setGates(gates));
   });
 
-  const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
+  const detailFetchers = {
+    ...createDetailFetchersFromApi(api.engine.migrations),
+    // Audit-page endpoint, scoped to the selected migration. The detail
+    // state calls it with (connectionId, migrationId, signal); the extra
+    // signal arg is accepted and ignored — listEvents is a short GET.
+    listEvents: (id: string, migId: string) =>
+      api.engine.migrations.listEvents(id, { migration_id: migId }),
+  };
   const conflictPanelFetchers = createConflictPanelFetchersFromApi(api.engine.migrations);
 
   // `/conflicts` returns the union of resolution strategies the backend will
@@ -104,6 +117,70 @@
       ? timelineState.snapshot.conflicts.data.resolution_options
       : undefined
   );
+
+  // Approval-widget context for the detail modal — same seams as the
+  // approvals page (members for reviewer names, current user for actions).
+  // Workspace/user come from the shared layout data; when absent the widget
+  // context stays undefined and the tab falls back to the status headline.
+  const workspace = $derived($page.data?.workspace as TeamsWorkspace | undefined);
+  const currentUserId = $derived(($page.data?.user?.id as string | undefined) ?? "");
+  let members = $state<TeamsWorkspaceMember[]>([]);
+
+  onMount(async () => {
+    if (!workspace?.id) return;
+    const result = await api.iam.teams.listWorkspaceMembers(workspace.id);
+    if (result.ok) members = result.data.members ?? [];
+  });
+
+  const approvalWidgetFetchers = {
+    approvalStatus: (id: string, migId: string) => api.engine.migrations.approvalStatus(id, migId),
+    createApprovalRequest: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.createApprovalRequest>[2]
+    ) => api.engine.migrations.createApprovalRequest(id, migId, body),
+    reviewApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.reviewApproval>[2]
+    ) => api.engine.migrations.reviewApproval(id, migId, body),
+    cancelApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.cancelApproval>[2]
+    ) => api.engine.migrations.cancelApproval(id, migId, body),
+    listApprovalComments: (
+      id: string,
+      migId: string,
+      params: Parameters<typeof api.engine.migrations.listApprovalComments>[2]
+    ) => api.engine.migrations.listApprovalComments(id, migId, params),
+    addApprovalComment: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.addApprovalComment>[2]
+    ) => api.engine.migrations.addApprovalComment(id, migId, body),
+  };
+
+  // Element that opened the detail modal (row click). Focus returns there on
+  // close; deep-link opens have no trigger, so the restore is guarded.
+  let detailTrigger: HTMLElement | null = null;
+
+  function handleCloseDetail(): void {
+    timelineState.selectMigration(null);
+    if (detailTrigger?.isConnected) detailTrigger.focus();
+    detailTrigger = null;
+  }
+
+  // Lock background scroll while the detail modal is open. Effect-only (no
+  // onDestroy document access) so SSR teardown never touches the DOM.
+  $effect(() => {
+    if (!timelineState.snapshot.selectedMigrationId) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  });
 
   function handleConflictResolved() {
     // Doc: "Refetch migration list and conflict report after resolution."
@@ -159,6 +236,37 @@
     timelineState.snapshot.migrations.status === "loaded"
       ? timelineState.snapshot.migrations.data
       : []
+  );
+
+  const selectedRow = $derived(
+    timelineState.snapshot.selectedMigrationId
+      ? (migrations.find((m) => m.id === timelineState.snapshot.selectedMigrationId) ?? null)
+      : null
+  );
+
+  const detailModalTitle = $derived(
+    selectedRow ? `${selectedRow.version} · ${selectedRow.label}` : "Migration detail"
+  );
+
+  const detailApprovalWidget = $derived(
+    // Write actions need a writable connection: on read-only connections
+    // the tab falls back to the status headline instead of offering
+    // request/review buttons that would only 403.
+    currentUserId && selectedRow && !isReadOnly
+      ? {
+          currentUserId,
+          // Row risk uses the normal/elevated/high/critical taxonomy, not
+          // the policy taxonomy the widget takes — pass null rather than
+          // invent a mapping. The row badge already shows the row level.
+          riskLevel: null,
+          members,
+          fetchers: approvalWidgetFetchers,
+          classifyFailure: (f: Parameters<typeof api.engine.migrations.classifyFailure>[0]) =>
+            api.engine.migrations.classifyFailure(f),
+          migrationLabel: selectedRow.label,
+          migrationVersion: selectedRow.version,
+        }
+      : undefined
   );
 
   const ACTION_LABELS: Readonly<Record<TimelineRowAction, string>> = {
@@ -333,7 +441,8 @@
           <span class="mig-page__banner-badge">{cs.conflicted_count}</span>
           <div class="mig-page__banner-body">
             <p class="mig-page__banner-title">
-              {cs.summary || `${cs.conflicted_count} of ${cs.pending_count} pending have conflicts.`}
+              {cs.summary ||
+                `${cs.conflicted_count} of ${cs.pending_count} pending have conflicts.`}
             </p>
             {#if cs.has_divergent_heads}
               <p class="mig-page__banner-sub">
@@ -400,7 +509,10 @@
             <button
               type="button"
               class="mig-page__row-open"
-              onclick={() => timelineState.selectMigration(row.id)}
+              onclick={(e) => {
+                detailTrigger = e.currentTarget as HTMLElement;
+                timelineState.selectMigration(row.id);
+              }}
             >
               <span class="mig-page__row-version"><code>{row.version}</code></span>
               <span class="mig-page__row-label">{row.label}</span>
@@ -431,7 +543,7 @@
                   descriptor.action === "export" ? exportStatusForRow(row) : null}
                 <button
                   type="button"
-                  class="mig-page__action"
+                  class="btn btn-secondary btn-sm"
                   class:mig-page__action--busy={exportStatus === "loading"}
                   class:mig-page__action--error={exportStatus === "error"}
                   disabled={descriptor.disabled || exportStatus === "loading"}
@@ -461,7 +573,8 @@
       <MigrationApplyConfirmationModal
         connectionId={connId}
         migration={target}
-        fetch={(id, migId, body, signal) => api.engine.migrations.apply(id, migId, body, undefined, signal)}
+        fetch={(id, migId, body, signal) =>
+          api.engine.migrations.apply(id, migId, body, undefined, signal)}
         classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
         viewerIsAdmin={viewerRole === "admin" || viewerRole === "owner"}
         applyLeaseState={target.apply_lease_state ?? null}
@@ -519,26 +632,23 @@
   {/if}
 
   {#if timelineState.snapshot.selectedMigrationId}
-    <aside class="mig-page__detail" aria-label="Migration detail">
-      <button
-        type="button"
-        class="mig-page__detail-close"
-        onclick={() => timelineState.selectMigration(null)}
-        aria-label="Close detail panel"
-      >
-        Close
-      </button>
-      <MigrationDetailPanel
-        connectionId={connId}
-        migrationId={timelineState.snapshot.selectedMigrationId}
-        fetchers={detailFetchers}
-        {conflictPanelFetchers}
-        {conflictResolutionOptions}
-        onConflictResolved={handleConflictResolved}
-        onConflictSplit={handleConflictSplit}
-        onConflictRenameApplied={handleConflictRenameApplied}
-      />
-    </aside>
+    {@const selectedId = timelineState.snapshot.selectedMigrationId}
+    <Modal title={detailModalTitle} size="xl" onclose={handleCloseDetail}>
+      {#snippet body()}
+        <MigrationDetailPanel
+          connectionId={connId}
+          migrationId={selectedId}
+          fetchers={detailFetchers}
+          {conflictPanelFetchers}
+          {conflictResolutionOptions}
+          approvalWidget={detailApprovalWidget}
+          detailHref={`/w/${slug}/connections/${connId}/migrations/${selectedId}`}
+          onConflictResolved={handleConflictResolved}
+          onConflictSplit={handleConflictSplit}
+          onConflictRenameApplied={handleConflictRenameApplied}
+        />
+      {/snippet}
+    </Modal>
   {/if}
 </div>
 
@@ -798,26 +908,7 @@
     flex-wrap: wrap;
   }
 
-  .mig-page__action {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .mig-page__action:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-
-  .mig-page__action:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
+  /* Row-action export states — base visuals from canonical .btn-secondary (src/app.css). */
   .mig-page__action--busy {
     color: var(--text-muted);
   }
@@ -825,27 +916,5 @@
   .mig-page__action--error {
     color: var(--error);
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
-  }
-
-  .mig-page__detail {
-    position: sticky;
-    bottom: 0;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 12px);
-    padding: 0.75rem;
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .mig-page__detail-close {
-    justify-self: end;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    font-size: 0.75rem;
-    border-radius: 6px;
-    cursor: pointer;
   }
 </style>

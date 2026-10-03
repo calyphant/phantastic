@@ -180,7 +180,7 @@
       <p class="page-desc">Promotion environments and per-connection governance.</p>
     </div>
     {#if canManage && tab === "environments" && !loading && !loadError}
-      <button type="button" class="btn-primary" onclick={() => (createModalOpen = true)}>
+      <button type="button" class="btn btn-primary" onclick={() => (createModalOpen = true)}>
         New environment
       </button>
     {/if}
@@ -228,7 +228,7 @@
     <div class="notice-card" aria-label="Failed to load">
       <p class="notice-title">Couldn't load migration settings</p>
       <p class="notice-text">{loadError}</p>
-      <button type="button" class="btn-ghost" onclick={load}>Try again</button>
+      <button type="button" class="btn btn-ghost" onclick={load}>Try again</button>
     </div>
   {:else if tab === "environments"}
     {#if environments.length === 0}
@@ -245,7 +245,7 @@
             first.
           </p>
           {#if canManage}
-            <button type="button" class="btn-primary" onclick={() => (createModalOpen = true)}>
+            <button type="button" class="btn btn-primary" onclick={() => (createModalOpen = true)}>
               New environment
             </button>
           {/if}
@@ -600,32 +600,11 @@
     border-color: color-mix(in oklab, var(--error) 40%, transparent);
   }
 
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
 
-  .btn-primary:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .btn-ghost {
+.btn-ghost {
     padding: 0.5625rem 1.25rem;
     font-size: 0.875rem;
     font-weight: 500;
@@ -637,12 +616,7 @@
     white-space: nowrap;
   }
 
-  .btn-ghost:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-ghost:disabled {
+.btn-ghost:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

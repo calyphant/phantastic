@@ -68,7 +68,7 @@
       .map(([feature]) => formatCapabilityLabel(feature));
   }
 
-  // Policy capability discovery must happen before rendering builder options (product plan §4.6).
+  // Policy capability discovery must happen before rendering builder options.
   async function loadPolicyCapabilities() {
     if (policyCapabilitiesLoaded) return;
     const res = await api.engine.schema.policyCapabilities();
@@ -683,7 +683,7 @@
   {:else if !details}
     <div class="schema-empty">
       <p>No schema data. Click refresh to load.</p>
-      <button class="btn btn--ghost" onclick={() => ctx.refresh()}>Refresh</button>
+      <button class="btn btn-secondary" onclick={() => ctx.refresh()}>Refresh</button>
     </div>
   {:else}
     <div class="section-head">
@@ -712,11 +712,11 @@
           <div class="rls-control-item">
             <span class="rls-control-label">Row Level Security</span>
             <div class="rls-operation-actions">
-              <button class="btn btn--ghost btn--sm" onclick={() => toggleRls(!rlsEnabled, "preview")} disabled={togglingRls}
+              <button class="btn btn-secondary btn-sm" onclick={() => toggleRls(!rlsEnabled, "preview")} disabled={togglingRls}
                 >Preview SQL</button
               >
               <button
-                class="btn btn--primary btn--sm"
+                class="btn btn-primary btn-sm"
                 onclick={() => toggleRls(!rlsEnabled, "apply")}
                 disabled={togglingRls}
                 type="button"
@@ -733,7 +733,7 @@
                 aria-label="Migration label"
               />
               <button
-                class="btn btn--ghost btn--sm"
+                class="btn btn-secondary btn-sm"
                 onclick={() => toggleRls(!rlsEnabled, "migration", schemaInlineMigrationLabel)}
                 disabled={togglingRls}>Save as migration</button
               >
@@ -743,11 +743,11 @@
             <div class="rls-control-item">
               <span class="rls-control-label">Force RLS (applies to table owner) — currently {rlsForced ? "on" : "off"}</span>
               <div class="rls-operation-actions">
-                <button class="btn btn--ghost btn--sm" onclick={() => toggleForceRls(!rlsForced, "preview")}
+                <button class="btn btn-secondary btn-sm" onclick={() => toggleForceRls(!rlsForced, "preview")}
                   >Preview SQL (force {rlsForced ? "off" : "on"})</button
                 >
                 <button
-                  class="btn btn--primary btn--sm"
+                  class="btn btn-primary btn-sm"
                   onclick={() => requestToggleForceRls(!rlsForced)}
                   type="button"
                   aria-label={rlsForced
@@ -767,7 +767,7 @@
                   aria-label="Migration label"
                 />
                 <button
-                  class="btn btn--ghost btn--sm"
+                  class="btn btn-secondary btn-sm"
                   onclick={() => toggleForceRls(!rlsForced, "migration", schemaInlineMigrationLabel)}
                   >Save as migration</button
                 >
@@ -938,8 +938,8 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                       </div>
                     </div>
                     <div class="editor-actions">
-                      <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button>
-                      <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("preview")} disabled={savingPolicy}>Preview SQL</button>
+                      <button class="btn btn-secondary btn-sm" onclick={closeAddPolicy}>Cancel</button>
+                      <button class="btn btn-secondary btn-sm" onclick={() => savePolicy("preview")} disabled={savingPolicy}>Preview SQL</button>
                       <input
                         class="editor-input editor-input--migration-label"
                         type="text"
@@ -947,13 +947,13 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                         placeholder="Migration label"
                         aria-label="Migration label"
                       />
-                      <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("migration", schemaInlineMigrationLabel)} disabled={savingPolicy}
+                      <button class="btn btn-secondary btn-sm" onclick={() => savePolicy("migration", schemaInlineMigrationLabel)} disabled={savingPolicy}
                         >Save as migration</button
                       >
-                      <button class="btn btn--primary btn--sm" onclick={() => savePolicy("apply")} disabled={savingPolicy}>
+                      <button class="btn btn-primary btn-sm" onclick={() => savePolicy("apply")} disabled={savingPolicy}>
                         {savingPolicy ? "Applying…" : "Apply now"}
                       </button>
-                      <button class="btn btn--danger-soft btn--sm" onclick={() => dropPolicy(policy.name)}>Drop policy</button>
+                      <button class="btn btn-danger-soft btn-sm" onclick={() => dropPolicy(policy.name)}>Drop policy</button>
                     </div>
                   </div>
                 {/if}
@@ -967,7 +967,7 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
           <div class="entity-add-form">
             <div class="entity-add-form__head">
               <span class="entity-add-form__title">New policy</span>
-              <button class="icon-btn" type="button" onclick={closeAddPolicy} aria-label="Close new policy form" title="Close new policy form">
+              <button class="btn btn-ghost btn-icon" type="button" onclick={closeAddPolicy} aria-label="Close new policy form" title="Close new policy form">
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
                   ><path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
                 >
@@ -1030,8 +1030,8 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
               {/if}
             </div>
             <div class="editor-actions">
-              <button class="btn btn--ghost btn--sm" onclick={closeAddPolicy}>Cancel</button>
-              <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("preview")} disabled={savingPolicy}>Preview SQL</button>
+              <button class="btn btn-secondary btn-sm" onclick={closeAddPolicy}>Cancel</button>
+              <button class="btn btn-secondary btn-sm" onclick={() => savePolicy("preview")} disabled={savingPolicy}>Preview SQL</button>
               <input
                 class="editor-input editor-input--migration-label"
                 type="text"
@@ -1039,10 +1039,10 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
                 placeholder="Migration label"
                 aria-label="Migration label"
               />
-              <button class="btn btn--ghost btn--sm" onclick={() => savePolicy("migration", schemaInlineMigrationLabel)} disabled={savingPolicy}
+              <button class="btn btn-secondary btn-sm" onclick={() => savePolicy("migration", schemaInlineMigrationLabel)} disabled={savingPolicy}
                 >Save as migration</button
               >
-              <button class="btn btn--primary btn--sm" onclick={() => savePolicy("apply")} disabled={savingPolicy}>
+              <button class="btn btn-primary btn-sm" onclick={() => savePolicy("apply")} disabled={savingPolicy}>
                 {savingPolicy ? "Applying…" : "Apply now"}
               </button>
             </div>
@@ -1076,15 +1076,15 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
       </div>
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
-      <button class="btn btn--ghost" onclick={() => mutation.runSchemaOperationChoice("preview")} disabled={mutation.schemaOperationChoiceBusy !== null}>
+      <button class="btn btn-secondary" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button class="btn btn-secondary" onclick={() => mutation.runSchemaOperationChoice("preview")} disabled={mutation.schemaOperationChoiceBusy !== null}>
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
-      <button class="btn btn--ghost" onclick={() => mutation.runSchemaOperationChoice("migration")} disabled={mutation.schemaOperationChoiceBusy !== null}>
+      <button class="btn btn-secondary" onclick={() => mutation.runSchemaOperationChoice("migration")} disabled={mutation.schemaOperationChoiceBusy !== null}>
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
-        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        class={choice.danger ? "btn btn-danger" : "btn btn-primary"}
         onclick={() => mutation.runSchemaOperationChoice("apply")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
@@ -1151,10 +1151,10 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSqlPreview}>Cancel</button>
       {#if mutation.canSaveMigration && !preview.error}
         <button
-          class="btn btn--ghost"
+          class="btn btn-secondary"
           onclick={mutation.saveSqlPreviewAsMigration}
           disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
         >
@@ -1163,7 +1163,7 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
       {/if}
       {#if mutation.canApplyPreview && !preview.error}
         <button
-          class="btn btn--primary"
+          class="btn btn-primary"
           onclick={mutation.applySqlPreview}
           disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
         >
@@ -1726,78 +1726,7 @@ WITH CHECK: {policyExpressionToText(policy.with_check) || "—"}</pre>
     background: color-mix(in oklab, var(--error) 15%, transparent);
   }
 
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0.3125rem 0.625rem;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    border: 1px solid transparent;
-    white-space: nowrap;
-    transition: all 0.12s;
-  }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-  .btn--secondary {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-  .btn--danger,
-  .btn--danger-soft {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-  .btn--danger {
-    background: var(--error);
-    color: #fff;
-  }
-  .btn--sm {
-    padding: 0.1875rem 0.5rem;
-    font-size: 0.75rem;
-  }
-  .btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .icon-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-muted);
-    border-radius: var(--radius-sm);
-    transition: all 0.12s;
-  }
-  .icon-btn:hover {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-  }
+  /* Icon close uses canonical .btn-ghost .btn-icon (src/app.css). */
 
   .sql-preview-block {
     font-family: var(--font-mono);

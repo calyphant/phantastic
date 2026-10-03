@@ -26,7 +26,7 @@
         {/if}
       </div>
       <div class="modal__footer">
-        <button class="btn btn--primary" onclick={onClose}>Understood</button>
+        <button class="btn btn-primary" onclick={onClose}>Understood</button>
       </div>
     </div>
   </div>

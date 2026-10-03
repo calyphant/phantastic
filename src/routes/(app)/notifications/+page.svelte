@@ -339,10 +339,10 @@
         </button>
       </div>
       {#if tab !== "archive" && notificationsStore.unreadCount > 0}
-        <button type="button" class="btn-ghost-sm" onclick={markAllRead}> Mark all read </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={markAllRead}> Mark all read </button>
       {/if}
       {#if tab === "archive" && notifications.length > 0}
-        <button type="button" class="btn-ghost-sm" onclick={requestEmptyTrash}>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={requestEmptyTrash}>
           Empty trash
         </button>
       {/if}
@@ -414,7 +414,7 @@
         />
       </svg>
       <p class="empty-state__text">{error}</p>
-      <button type="button" class="btn-outline-sm" onclick={() => load(true)}>Try again</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => load(true)}>Try again</button>
     </div>
   {:else if notifications.length === 0}
     <div class="empty-state">
@@ -481,7 +481,7 @@
 
       {#if hasMore}
         <div class="load-more">
-          <button type="button" class="btn-outline-sm" disabled={loadingMore} onclick={loadMore}>
+          <button type="button" class="btn btn-secondary btn-sm" disabled={loadingMore} onclick={loadMore}>
             {loadingMore ? "Loading…" : "Load more"}
           </button>
         </div>
@@ -515,10 +515,10 @@
         "{confirmHardDelete.title}" will be permanently deleted. This cannot be undone.
       </p>
       <div class="modal__actions">
-        <button type="button" class="btn-outline-sm" onclick={() => (confirmHardDelete = null)}>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confirmHardDelete = null)}>
           Cancel
         </button>
-        <button type="button" class="btn-danger-sm" onclick={confirmHardDeleteAction}>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmHardDeleteAction}>
           Delete permanently
         </button>
       </div>
@@ -539,10 +539,10 @@
         Every archived notification will be permanently deleted. This cannot be undone.
       </p>
       <div class="modal__actions">
-        <button type="button" class="btn-outline-sm" onclick={() => (confirmEmptyTrash = false)}>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confirmEmptyTrash = false)}>
           Cancel
         </button>
-        <button type="button" class="btn-danger-sm" onclick={confirmEmptyTrashAction}>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmEmptyTrashAction}>
           Empty trash
         </button>
       </div>
@@ -667,24 +667,7 @@
     background: var(--brand-subtle);
   }
 
-  .btn-ghost-sm {
-    background: none;
-    border: none;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--brand);
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: 6px;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-
-  .btn-ghost-sm:hover {
-    background: var(--brand-subtle);
-  }
-
-  /* Skeleton */
+/* Skeleton */
   .skeleton-list {
     display: flex;
     flex-direction: column;
@@ -759,49 +742,7 @@
     line-height: 1.5;
   }
 
-  .btn-outline-sm {
-    padding: 5px 14px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: transparent;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition:
-      border-color 0.15s,
-      color 0.15s;
-  }
-
-  .btn-outline-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-outline-sm:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
-  .btn-danger-sm {
-    padding: 5px 14px;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: #fff;
-    border: 1px solid var(--error);
-    border-radius: 6px;
-    background: var(--error);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-
-  .btn-danger-sm:hover {
-    opacity: 0.9;
-  }
-
-  /* Notification list */
+/* Notification list */
   .notif-list {
     display: flex;
     flex-direction: column;

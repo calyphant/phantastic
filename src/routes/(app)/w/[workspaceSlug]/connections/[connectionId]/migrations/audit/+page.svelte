@@ -347,7 +347,7 @@
                 </span>
                 <button
                   type="button"
-                  class="aud-page__action"
+                  class="btn btn-secondary btn-sm"
                   disabled={!canEditRetention}
                   onclick={() => openAuditRetention(audit)}
                 >
@@ -455,7 +455,7 @@
                 </span>
                 <button
                   type="button"
-                  class="aud-page__action"
+                  class="btn btn-secondary btn-sm"
                   disabled={!canEditRetention}
                   onclick={() => openEventRetention(event)}
                 >
@@ -710,23 +710,7 @@
     color: var(--text-muted);
     font-family: var(--font-mono, ui-monospace, monospace);
   }
-  .aud-page__action {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  .aud-page__action:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-  .aud-page__action:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  /* Row actions use canonical .btn-secondary + .btn-sm (src/app.css). */
   .aud-page__meta {
     margin: 0;
     color: var(--text-muted);

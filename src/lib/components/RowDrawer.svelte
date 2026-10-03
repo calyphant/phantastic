@@ -177,11 +177,15 @@
 
     <div class="drawer-footer">
       {#if mode === "edit" && ondelete}
-        <button type="button" class="btn btn--danger-ghost" onclick={ondelete} disabled={saving}>Delete row</button>
+        <button type="button" class="btn btn-danger-ghost" onclick={ondelete} disabled={saving}
+          >Delete row</button
+        >
       {/if}
       <div class="drawer-footer__actions">
-        <button type="button" class="btn btn--ghost" onclick={onclose} disabled={saving}>Cancel</button>
-        <button type="button" class="btn btn--primary" onclick={onsave} disabled={saving}>
+        <button type="button" class="btn btn-secondary" onclick={onclose} disabled={saving}
+          >Cancel</button
+        >
+        <button type="button" class="btn btn-primary" onclick={onsave} disabled={saving}>
           {#if mode === "add"}
             {saving ? "Inserting…" : "Insert row"}
           {:else}
@@ -447,21 +451,6 @@
     border: 1px solid transparent;
     white-space: nowrap;
     transition: all 0.12s;
-  }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--danger-ghost {
-    background: var(--surface);
-    color: var(--error);
-    border-color: var(--error-border);
   }
   .btn:disabled {
     opacity: 0.5;

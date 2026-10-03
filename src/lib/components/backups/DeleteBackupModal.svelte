@@ -98,8 +98,8 @@
       {/if}
     </div>
     <div class="dialog__footer">
-      <button class="btn-ghost" onclick={cancel} disabled={phase === "deleting"}>Cancel</button>
-      <button class="btn-danger" onclick={remove} disabled={phase === "deleting"}>
+      <button class="btn btn-ghost" onclick={cancel} disabled={phase === "deleting"}>Cancel</button>
+      <button class="btn btn-danger" onclick={remove} disabled={phase === "deleting"}>
         {#if phase === "deleting"}
           <span class="spin-xs" aria-hidden="true"></span>
           Deleting…
@@ -201,27 +201,10 @@
     border-top: 1px solid var(--border);
     background: var(--surface-subtle);
   }
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-ghost:hover:not(:disabled) {
+.btn-ghost:hover:not(:disabled) {
     color: var(--text-primary);
   }
-  .btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .btn-danger {
+.btn-danger {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -235,10 +218,7 @@
     cursor: pointer;
     font-family: var(--font-sans);
   }
-  .btn-danger:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
-  .btn-danger:disabled {
+.btn-danger:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

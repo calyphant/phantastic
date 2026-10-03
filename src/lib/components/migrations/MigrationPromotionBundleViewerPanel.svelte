@@ -134,7 +134,7 @@
         <code>{bundle.bundle_checksum}</code>
         <button
           type="button"
-          class="bundle-panel__mini-btn"
+          class="btn btn-secondary btn-sm"
           onclick={() => void handleCopy("checksum")}
           aria-label="Copy checksum"
         >
@@ -151,7 +151,7 @@
           </span>
           <button
             type="button"
-            class="bundle-panel__mini-btn"
+            class="btn btn-secondary btn-sm"
             onclick={() => void handleCopy("signature")}
             aria-label="Copy signature"
           >
@@ -359,19 +359,7 @@
     min-width: 0;
   }
 
-  .bundle-panel__mini-btn {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 0.6875rem;
-    cursor: pointer;
-  }
-  .bundle-panel__mini-btn:hover {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
+  /* Mini actions use canonical .btn-secondary .btn-sm (src/app.css). */
 
   .bundle-panel__pill {
     display: inline-flex;

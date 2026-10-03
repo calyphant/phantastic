@@ -446,7 +446,7 @@
 
       <div class="invite-card__footer">
         <button
-          class="btn-cancel-sm"
+          class="btn btn-secondary btn-sm"
           onclick={() => {
             showInviteForm = false;
             inviteEmail = "";
@@ -633,7 +633,7 @@
           {#if transferError}<p class="field-error">{transferError}</p>{/if}
           <div class="action-card__footer">
             <button
-              class="btn-cancel-sm"
+              class="btn btn-secondary btn-sm"
               onclick={() => {
                 showTransfer = false;
                 transferTarget = null;
@@ -1439,26 +1439,7 @@
     margin: 0;
   }
 
-  .btn-cancel-sm {
-    padding: 0.5rem 0.875rem;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition:
-      border-color var(--duration-fast),
-      color var(--duration-fast);
-  }
-  .btn-cancel-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .spinner-sm {
+.spinner-sm {
     width: 13px;
     height: 13px;
     border: 2px solid rgba(255, 255, 255, 0.3);

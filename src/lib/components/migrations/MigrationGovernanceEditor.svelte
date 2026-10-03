@@ -377,7 +377,7 @@
       {:else}
         <div class="gov-page__title-block">
           <span class="gov-page__eyebrow">Governance</span>
-          <h1>Migration governance</h1>
+          <h2>Migration governance</h2>
           <p class="gov-page__hint">
             Explicit policy at this scope, layered over the effective policy for
             <code>{connectionName || connectionId}</code>.
@@ -450,7 +450,7 @@
   <div class="gov-page__grid">
     <section class="gov-page__form-panel" aria-label="Explicit policy at this scope">
       <div class="gov-page__form-head">
-        <h2>Explicit policy</h2>
+        <h3>Explicit policy</h3>
         <p>
           Fields marked <strong>Set here</strong> live at this scope. Muted fields inherit from the
           effective policy on the right — click
@@ -673,7 +673,7 @@
 
     <aside class="gov-page__effective-panel" aria-label="Effective policy">
       <div class="gov-page__effective-head">
-        <h2>Effective policy</h2>
+        <h3>Effective policy</h3>
         <p>
           What the platform enforces right now after layering workspace, connection, and environment
           overrides.
@@ -698,10 +698,10 @@
     <section class="gov-page__windows-panel" aria-label="Apply windows">
       <div class="gov-page__windows-head">
         <div class="gov-page__windows-head-row">
-          <h2>Apply windows</h2>
+          <h3>Apply windows</h3>
           <button
             type="button"
-            class="btn btn-primary btn--sm"
+            class="btn btn-primary btn-sm"
             disabled={isReadOnlyConnection || snap.windows.status !== "loaded"}
             onclick={() => (createWindowOpen = true)}
           >
@@ -899,7 +899,7 @@
     text-transform: uppercase;
     color: var(--brand, var(--text-muted));
   }
-  .gov-page__title-block h1 {
+  .gov-page__title-block h2 {
     margin: 0.125rem 0 0.25rem;
     font-size: 1.5rem;
     font-weight: 700;
@@ -1418,11 +1418,7 @@
     gap: 0.5rem;
     flex-wrap: wrap;
   }
-  .btn--sm {
-    padding: 0.25rem 0.625rem;
-    font-size: 0.75rem;
-  }
-  .gov-page__window-badge[data-active="true"] {
+.gov-page__window-badge[data-active="true"] {
     color: var(--success);
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
     background: color-mix(in oklab, var(--success) 8%, var(--surface));

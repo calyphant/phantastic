@@ -324,7 +324,7 @@
         >
           Cancel
         </button>
-        <button class="btn-save" onclick={create} disabled={creating}>
+        <button class="btn btn-primary" onclick={create} disabled={creating}>
           {#if creating}
             <span class="spinner-sm"></span>
             Creating…
@@ -836,31 +836,7 @@
     color: var(--text-primary);
   }
 
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
-
-  .btn-save:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-save:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  /* Links section */
+/* Links section */
   .links-section {
     display: flex;
     flex-direction: column;
@@ -1042,24 +1018,7 @@
     background: var(--success-subtle);
   }
 
-  .revoke-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0.3125rem 0.75rem;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-    transition: all var(--duration-fast);
-  }
-
-  .revoke-btn:hover {
+.revoke-btn:hover {
     background: var(--error-subtle);
     color: var(--error);
     border-color: var(--error-border);

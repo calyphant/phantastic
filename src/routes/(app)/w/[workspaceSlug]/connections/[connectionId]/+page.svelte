@@ -376,7 +376,7 @@
     <!-- Action bar -->
     <div class="action-bar">
       <button
-        class="action-btn"
+        class="btn btn-secondary"
         onclick={ping}
         disabled={pinging}
         title="Send a ping to check if the database is responding"
@@ -393,7 +393,7 @@
         Ping
       </button>
       <button
-        class="action-btn"
+        class="btn btn-secondary"
         onclick={refresh}
         disabled={refreshing}
         title="Re-test connection and refresh capabilities"
@@ -407,7 +407,7 @@
         {/if}
         Refresh
       </button>
-      <a href="/w/{slug}/connections/{connId}/schema" class="action-btn action-btn--primary">
+      <a href="/w/{slug}/connections/{connId}/schema" class="btn btn-primary">
         Open Schema →
       </a>
     </div>
@@ -440,7 +440,7 @@
         <h2 class="info-card__title">Connection details</h2>
         <button
           type="button"
-          class="edit-btn"
+          class="btn btn-secondary btn-sm"
           onclick={() => { editingName = true; nameInput = conn?.name ?? ""; }}
           title="Edit connection name"
         >
@@ -460,15 +460,15 @@
               <input
                 type="text"
                 bind:value={nameInput}
-                class="name-input"
+                class="input"
                 onkeydown={handleNameKey}
                 maxlength="80"
                 use:focus
               />
-              <button class="name-save-btn" onclick={saveName} disabled={savingName}>
+              <button class="btn btn-primary btn-sm" onclick={saveName} disabled={savingName}>
                 {savingName ? "Saving…" : "Save"}
               </button>
-              <button class="name-cancel-btn" onclick={() => { editingName = false; nameInput = conn?.name ?? ""; }}>✕</button>
+              <button class="btn btn-secondary btn-sm" onclick={() => { editingName = false; nameInput = conn?.name ?? ""; }}>✕</button>
             </div>
           {:else}
             <span class="detail-row__val">{conn?.name}</span>
@@ -497,7 +497,7 @@
               <input
                 type="text"
                 bind:value={schemaInput}
-                class="name-input mono"
+                class="input input-mono"
                 onkeydown={(e) => {
                   if (e.key === "Enter") saveSchema();
                   if (e.key === "Escape") { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }
@@ -505,10 +505,10 @@
                 maxlength="63"
                 use:focus
               />
-              <button class="name-save-btn" onclick={saveSchema} disabled={savingSchema}>
+              <button class="btn btn-primary btn-sm" onclick={saveSchema} disabled={savingSchema}>
                 {savingSchema ? "Saving…" : "Save"}
               </button>
-              <button class="name-cancel-btn" onclick={() => { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }}>✕</button>
+              <button class="btn btn-secondary btn-sm" onclick={() => { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }}>✕</button>
             </div>
           {:else}
             <button type="button" class="schema-edit-trigger" onclick={() => { editingSchema = true; schemaInput = conn?.default_schema ?? ""; }} title="Edit default schema">
@@ -654,7 +654,7 @@
             <p>{sslAdvisory.message}</p>
             <button
               type="button"
-              class="ssl-advisory-box__btn"
+              class="btn btn-secondary btn-sm ssl-advisory-box__btn"
               onclick={() => switchSslMode("verify-full")}
               disabled={switchingSslMode}
             >
@@ -678,22 +678,22 @@
           {#if conn?.ca_bundle_fingerprint}
             <div class="ca-bundle-row">
               <code class="ca-fingerprint">sha256:{conn.ca_bundle_fingerprint.slice(0, 12)}…</code>
-              <button type="button" class="ca-btn" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
+              <button type="button" class="btn btn-secondary btn-sm" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
                 {uploadingCaBundle ? "Uploading…" : "Rotate"}
               </button>
               {#if confirmRemoveCaBundle}
-                <button type="button" class="ca-btn ca-btn--danger" onclick={removeCaBundle} disabled={removingCaBundle}>
+                <button type="button" class="btn btn-danger-ghost btn-sm" onclick={removeCaBundle} disabled={removingCaBundle}>
                   {removingCaBundle ? "Removing…" : "Confirm remove"}
                 </button>
-                <button type="button" class="ca-btn" onclick={() => (confirmRemoveCaBundle = false)}>Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confirmRemoveCaBundle = false)}>Cancel</button>
               {:else}
-                <button type="button" class="ca-btn ca-btn--danger" onclick={() => (confirmRemoveCaBundle = true)}>Remove</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" onclick={() => (confirmRemoveCaBundle = true)}>Remove</button>
               {/if}
             </div>
           {:else}
             <div class="ca-bundle-row">
               <span class="detail-row__val">None — using system + provider trust</span>
-              <button type="button" class="ca-btn" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
+              <button type="button" class="btn btn-secondary btn-sm" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
                 {uploadingCaBundle ? "Uploading…" : "Upload CA bundle"}
               </button>
             </div>
@@ -891,17 +891,17 @@
           </p>
           <div class="danger-confirm__actions">
             <button
-              class="btn-danger"
+              class="btn btn-danger"
               onclick={deleteConnection}
               disabled={deleting}
             >
               {deleting ? "Removing…" : "Yes, remove it"}
             </button>
-            <button class="btn-ghost-sm" onclick={() => (confirmDelete = false)}>Cancel</button>
+            <button class="btn btn-secondary btn-sm" onclick={() => (confirmDelete = false)}>Cancel</button>
           </div>
         </div>
       {:else}
-        <button class="btn-remove" onclick={() => (confirmDelete = true)}>
+        <button class="btn btn-danger-soft btn-sm danger-trigger" onclick={() => (confirmDelete = true)}>
           Remove this connection
         </button>
       {/if}
@@ -990,42 +990,7 @@
     flex-wrap: wrap;
   }
 
-  .action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-secondary);
-    cursor: pointer;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
-  }
-
-  .action-btn:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .action-btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-
-  .action-btn--primary:hover {
-    background: var(--brand-hover);
-    border-color: var(--brand-hover);
-    color: #fff;
-  }
+  /* Header/ping actions use canonical .btn / .btn-primary (src/app.css). */
 
   /* Ping result */
   .ping-result {
@@ -1116,23 +1081,7 @@
 
   .view-link:hover { color: var(--brand-hover); }
 
-  .edit-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 10px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition: color 0.15s, border-color 0.15s;
-    font-family: var(--font-sans);
-  }
-
-  .edit-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  /* Edit affordance uses canonical .btn-secondary .btn-sm (src/app.css). */
 
   /* ── Detail rows ── */
   .detail-rows {
@@ -1186,45 +1135,8 @@
     min-width: 0;
   }
 
-  .name-input {
-    flex: 1;
-    padding: 4px 8px;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-    border: 1px solid var(--brand);
-    border-radius: var(--radius-sm);
-    outline: none;
-    box-shadow: 0 0 0 2px var(--focus-ring);
-    min-width: 0;
-  }
-
-  .name-save-btn {
-    padding: 4px 10px;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-  }
-
-  .name-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .name-cancel-btn {
-    padding: 4px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-family: var(--font-sans);
-  }
+  /* Inline-edit inputs use canonical .input / .input-mono (src/app.css). */
+  .name-edit .input { flex: 1; min-width: 0; width: auto; }
 
   /* Badges */
   .badge-ok {
@@ -1374,19 +1286,10 @@
   .ssl-advisory-box__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
   .ssl-advisory-box__body p { margin: 0; color: var(--text-secondary); }
 
+  /* Layout hook only — visuals from canonical .btn (src/app.css). */
   .ssl-advisory-box__btn {
     align-self: flex-start;
-    padding: 0.3125rem 0.75rem;
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: inherit;
-    background: var(--surface);
-    border: 1px solid currentColor;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
   }
-  .ssl-advisory-box__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .ca-bundle-row {
     display: flex;
@@ -1405,22 +1308,7 @@
     border-radius: var(--radius-xs);
   }
 
-  .ca-btn {
-    padding: 0.3125rem 0.625rem;
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-  .ca-btn:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
-  .ca-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .ca-btn--danger { color: var(--error); border-color: var(--error-border); }
-  .ca-btn--danger:hover:not(:disabled) { background: var(--error-subtle); }
+  /* CA actions use canonical .btn-secondary / .btn-danger-ghost + .btn-sm (src/app.css). */
 
   .ca-file-input { display: none; }
 
@@ -1719,24 +1607,10 @@
   }
 
   /* ── Danger zone ── */
-  .btn-remove {
+  /* Layout hook only — visuals from canonical .btn-danger-ghost (src/app.css). */
+  .danger-trigger {
     margin: 0 1.25rem 1.25rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--error-subtle);
-    color: var(--error);
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
   }
-
-  .btn-remove:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
 
   .danger-confirm {
     padding: 0 1.25rem 1.25rem;
@@ -1761,34 +1635,8 @@
     gap: 8px;
   }
 
-  .btn-danger {
-    padding: 0.4375rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-
-  .btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .btn-ghost-sm {
-    padding: 0.4375rem 0.75rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: color 0.15s;
-  }
-
-  .btn-ghost-sm:hover { color: var(--text-secondary); }
+  /* ── Danger zone ── */
+  /* Confirm/cancel use canonical .btn-danger / .btn-secondary (src/app.css). */
 
   /* Spinner */
   .spinner-xs {

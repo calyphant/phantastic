@@ -229,7 +229,7 @@
         {:else}
           <button
             type="button"
-            class="approval-widget__btn approval-widget__btn--primary"
+            class="btn btn-primary approval-widget__btn"
             onclick={openRequestModal}
           >
             Request approval…
@@ -267,7 +267,7 @@
 
         <button
           type="button"
-          class="approval-widget__btn approval-widget__btn--primary"
+          class="btn btn-primary approval-widget__btn"
           disabled={widgetState.snapshot.reviewSubmit.kind === "submitting" ||
             (reviewDecision === "rejected" && !reviewComment.trim())}
           onclick={handleSubmitReview}
@@ -303,7 +303,7 @@
 
         <button
           type="button"
-          class="approval-widget__btn approval-widget__btn--danger"
+          class="btn btn-danger approval-widget__btn"
           disabled={widgetState.snapshot.cancelSubmit.kind === "submitting" || !cancelReason.trim()}
           onclick={handleSubmitCancel}
         >
@@ -349,7 +349,7 @@
             {#if widgetState.snapshot.commentsTotal !== null && widgetState.snapshot.comments.data.length < widgetState.snapshot.commentsTotal}
               <button
                 type="button"
-                class="approval-widget__btn"
+                class="btn btn-secondary approval-widget__btn"
                 disabled={widgetState.snapshot.commentsLoadingMore}
                 onclick={() => widgetState.loadMoreComments()}
               >
@@ -367,7 +367,7 @@
                 rows="2"></textarea>
               <button
                 type="button"
-                class="approval-widget__btn"
+                class="btn btn-secondary approval-widget__btn"
                 disabled={widgetState.snapshot.commentSubmit.kind === "submitting" ||
                   !newComment.trim()}
                 onclick={handleSubmitComment}
@@ -434,48 +434,48 @@
   }
 
   .approval-widget__badge--pending {
-    background: var(--color-warning-subtle, #fef3c7);
-    color: var(--color-warning-text, #92400e);
+    background: var(--warning-subtle);
+    color: var(--warning);
   }
   .approval-widget__badge--approved {
-    background: var(--color-success-subtle, #d1fae5);
-    color: var(--color-success-text, #065f46);
+    background: var(--success-subtle);
+    color: var(--success);
   }
   .approval-widget__badge--rejected {
-    background: var(--color-danger-subtle, #fee2e2);
-    color: var(--color-danger-text, #991b1b);
+    background: var(--error-subtle);
+    color: var(--error);
   }
   .approval-widget__badge--cancelled {
-    background: var(--color-muted-subtle, #f3f4f6);
-    color: var(--color-muted-text, #6b7280);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
   }
   .approval-widget__badge--expired {
-    background: var(--color-muted-subtle, #f3f4f6);
-    color: var(--color-muted-text, #6b7280);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
   }
   .approval-widget__badge--not_required {
-    background: var(--color-info-subtle, #dbeafe);
-    color: var(--color-info-text, #1e40af);
+    background: var(--info-subtle);
+    color: var(--info);
   }
   .approval-widget__badge--missing {
-    background: var(--color-muted-subtle, #f3f4f6);
-    color: var(--color-muted-text, #6b7280);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
   }
 
   .approval-widget__count {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--text-secondary);
   }
 
   .approval-widget__rejection {
     font-size: 0.8125rem;
-    color: var(--color-danger-text, #991b1b);
+    color: var(--error);
     margin: 0;
   }
 
   .approval-widget__expiry {
     font-size: 0.75rem;
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--text-secondary);
     margin: 0;
   }
 
@@ -504,12 +504,12 @@
   }
 
   .approval-widget__reviewer-badge--approved {
-    background: var(--color-success-subtle, #d1fae5);
-    color: var(--color-success-text, #065f46);
+    background: var(--success-subtle);
+    color: var(--success);
   }
   .approval-widget__reviewer-badge--rejected {
-    background: var(--color-danger-subtle, #fee2e2);
-    color: var(--color-danger-text, #991b1b);
+    background: var(--error-subtle);
+    color: var(--error);
   }
 
   .approval-widget__reviewer-id {
@@ -517,7 +517,7 @@
   }
 
   .approval-widget__reviewer-comment {
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--text-secondary);
     font-style: italic;
   }
 
@@ -526,7 +526,7 @@
     flex-direction: column;
     gap: 0.5rem;
     padding-top: 0.5rem;
-    border-top: 1px solid var(--color-border, #e5e7eb);
+    border-top: 1px solid var(--border);
   }
 
   .approval-widget__heading {
@@ -546,71 +546,47 @@
     font-family: inherit;
     font-size: 0.8125rem;
     padding: 0.375rem 0.5rem;
-    border: 1px solid var(--color-border, #d1d5db);
+    border: 1px solid var(--border);
     border-radius: 0.25rem;
     resize: vertical;
-    background: var(--color-input-bg, #fff);
-    color: var(--color-text-primary, #111827);
+    background: var(--surface);
+    color: var(--text-primary);
   }
 
   .approval-widget__textarea:focus {
-    outline: 2px solid var(--color-focus-ring, #3b82f6);
+    outline: 2px solid var(--focus-ring);
     outline-offset: -1px;
   }
 
+  /* Layout hook only — visuals from canonical .btn (src/app.css). */
   .approval-widget__btn {
     align-self: flex-start;
-    padding: 0.375rem 0.75rem;
-    border: 1px solid var(--color-border, #d1d5db);
-    border-radius: 0.25rem;
-    background: var(--color-btn-bg, #fff);
-    color: var(--color-text-primary, #111827);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .approval-widget__btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .approval-widget__btn--primary {
-    background: var(--color-primary, #3b82f6);
-    color: var(--color-primary-text, #fff);
-    border-color: var(--color-primary, #3b82f6);
-  }
-
-  .approval-widget__btn--danger {
-    background: var(--color-danger, #ef4444);
-    color: var(--color-danger-text-inverse, #fff);
-    border-color: var(--color-danger, #ef4444);
   }
 
   .approval-widget__blocker {
     font-size: 0.8125rem;
     padding: 0.375rem 0.625rem;
     border-radius: 0.25rem;
-    background: var(--color-warning-subtle, #fef3c7);
-    color: var(--color-warning-text, #92400e);
+    background: var(--warning-subtle);
+    color: var(--warning);
     margin: 0;
-    border-left: 3px solid var(--color-warning, #f59e0b);
+    border-left: 3px solid var(--warning);
   }
 
   .approval-widget__error {
     font-size: 0.8125rem;
-    color: var(--color-danger-text, #dc2626);
+    color: var(--error);
     margin: 0;
   }
 
   .approval-widget__hint {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--text-secondary);
     margin: 0;
   }
 
   .approval-widget__reviewer-picker {
-    border: 1px solid var(--color-border, #e5e7eb);
+    border: 1px solid var(--border);
     border-radius: 0.25rem;
     padding: 0.5rem;
     margin: 0;
@@ -622,7 +598,7 @@
   .approval-widget__legend {
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--text-secondary);
   }
 
   .approval-widget__reviewer-option {
@@ -637,8 +613,8 @@
     font-size: 0.6875rem;
     padding: 0.0625rem 0.25rem;
     border-radius: 0.125rem;
-    background: var(--color-muted-subtle, #f3f4f6);
-    color: var(--color-text-secondary, #6b7280);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
   }
 
   .approval-widget__radio-group {
@@ -668,7 +644,7 @@
     flex-direction: column;
     gap: 0.125rem;
     padding: 0.375rem 0.5rem;
-    background: var(--color-surface-raised, #f9fafb);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
     border-radius: 0.25rem;
   }
 
@@ -679,7 +655,7 @@
 
   .approval-widget__comment-time {
     font-size: 0.6875rem;
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--text-secondary);
   }
 
   .approval-widget__comment-body {

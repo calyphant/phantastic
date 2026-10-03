@@ -262,7 +262,7 @@
   {:else if loadingError}
     <div class="profile-form__error">
       <p>{loadingError}</p>
-      <button type="button" class="btn-outline-sm" onclick={load}>Retry</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={load}>Retry</button>
     </div>
   {:else}
     {#if readOnly}
@@ -468,7 +468,7 @@
 
       {#if !readOnly}
         <div class="profile-form__actions">
-          <button type="submit" class="btn-primary" disabled={saving}>
+          <button type="submit" class="btn btn-primary" disabled={saving}>
             {#if saving}
               <span class="spinner"></span>
               Saving…
@@ -680,45 +680,7 @@
     justify-content: flex-end;
   }
 
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 0.625rem 1.25rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    border: none;
-    background: var(--brand);
-    color: #fff;
-    transition:
-      background 0.15s,
-      opacity 0.15s;
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .btn-outline-sm {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-  }
-
-  .spinner {
+.spinner {
     width: 14px;
     height: 14px;
     border: 2px solid rgba(255, 255, 255, 0.3);

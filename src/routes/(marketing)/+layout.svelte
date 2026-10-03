@@ -53,7 +53,7 @@
       <div class="hidden md:flex items-center gap-2 shrink-0">
         <ThemeToggle size="sm" />
         <a href="/login" class="btn btn-ghost btn-sm text-text-secondary hover:text-text-primary">Sign in</a>
-        <a href="/register" class="btn btn-primary btn-sm px-4">Start free →</a>
+        <a href="/register" class="btn btn-primary btn-sm">Start free →</a>
       </div>
 
       <!-- Mobile toggle -->

@@ -85,7 +85,7 @@
             <span class="entity-tag">{displayStatus(m)}</span>
             <span class="activity-row__meta">{fmtDate(m.applied_at)}</span>
             <a
-              class="btn btn--ghost btn--sm"
+              class="btn btn-secondary btn-sm"
               href="/w/{ctx.slug}/connections/{ctx.connId}/migrations/{m.id}">Details</a
             >
           </div>
@@ -96,11 +96,11 @@
     {/if}
 
     <div class="activity-links">
-      <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations"
+      <a class="btn btn-secondary btn-sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations"
         >Open migrations</a
       >
       <a
-        class="btn btn--ghost btn--sm"
+        class="btn btn-secondary btn-sm"
         href="/w/{ctx.slug}/connections/{ctx.connId}/schema/history-diff">Schema history diff</a
       >
     </div>
@@ -222,12 +222,7 @@
     white-space: nowrap;
     text-decoration: none;
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
+.btn--ghost:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }

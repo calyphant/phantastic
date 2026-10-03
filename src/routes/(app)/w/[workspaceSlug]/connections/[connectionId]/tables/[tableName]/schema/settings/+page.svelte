@@ -316,7 +316,7 @@
 <div class="schema-section schema-section--settings" id="schema-panel-settings">
   <div class="section-head section-head--static">
     <span class="section-head__title">Settings</span>
-    <button class="btn btn--ghost btn--sm" type="button" onclick={exportTableSchema}>Export table schema</button>
+    <button class="btn btn-secondary btn-sm" type="button" onclick={exportTableSchema}>Export table schema</button>
   </div>
   <div class="settings-body">
     <div class="settings-row">
@@ -327,11 +327,11 @@
       <div class="settings-row__control">
         <input class="editor-input" type="text" bind:value={tableComment} placeholder="Describe this table…" disabled={ctx.isReadOnly} />
         {#if !ctx.isReadOnly}
-          <button class="btn btn--ghost btn--sm" onclick={() => saveTableComment("preview")} disabled={savingComment}>Preview SQL</button>
-          <button class="btn btn--ghost btn--sm" onclick={saveTableCommentAsMigration} disabled={savingComment}
+          <button class="btn btn-secondary btn-sm" onclick={() => saveTableComment("preview")} disabled={savingComment}>Preview SQL</button>
+          <button class="btn btn-secondary btn-sm" onclick={saveTableCommentAsMigration} disabled={savingComment}
             >Save as migration</button
           >
-          <button class="btn btn--primary btn--sm" onclick={() => saveTableComment("apply")} disabled={savingComment}>
+          <button class="btn btn-primary btn-sm" onclick={() => saveTableComment("apply")} disabled={savingComment}>
             {savingComment ? "Saving…" : "Apply now"}
           </button>
         {/if}
@@ -347,17 +347,17 @@
         <div class="settings-row__control">
           {#if renamingTable}
             <input class="editor-input mono" type="text" bind:value={newTableName} placeholder={ctx.tableName} />
-            <button class="btn btn--ghost btn--sm" onclick={() => renameTable("preview")} disabled={savingRename}>Preview SQL</button>
-            <button class="btn btn--ghost btn--sm" onclick={renameTableAsMigration} disabled={savingRename}
+            <button class="btn btn-secondary btn-sm" onclick={() => renameTable("preview")} disabled={savingRename}>Preview SQL</button>
+            <button class="btn btn-secondary btn-sm" onclick={renameTableAsMigration} disabled={savingRename}
               >Save as migration</button
             >
-            <button class="btn btn--primary btn--sm" onclick={() => renameTable("apply")} disabled={savingRename}>
+            <button class="btn btn-primary btn-sm" onclick={() => renameTable("apply")} disabled={savingRename}>
               {savingRename ? "Renaming…" : "Apply now"}
             </button>
-            <button class="btn btn--ghost btn--sm" onclick={() => (renamingTable = false)}>Cancel</button>
+            <button class="btn btn-secondary btn-sm" onclick={() => (renamingTable = false)}>Cancel</button>
           {:else}
             <button
-              class="btn btn--ghost btn--sm"
+              class="btn btn-secondary btn-sm"
               onclick={() => {
                 renamingTable = true;
                 newTableName = ctx.tableName;
@@ -377,7 +377,7 @@
             <span class="settings-row__desc">Permanently deletes this table and all its data. Cannot be undone.</span>
           </div>
           <div class="settings-row__control">
-            <button class="btn btn--danger btn--sm" onclick={dropTable} disabled={droppingTable}>
+            <button class="btn btn-danger btn-sm" onclick={dropTable} disabled={droppingTable}>
               {droppingTable ? "Dropping…" : "Drop table"}
             </button>
           </div>
@@ -401,15 +401,15 @@
       -->
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
-      <button class="btn btn--ghost" onclick={() => mutation.runSchemaOperationChoice("preview")} disabled={mutation.schemaOperationChoiceBusy !== null}>
+      <button class="btn btn-secondary" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button class="btn btn-secondary" onclick={() => mutation.runSchemaOperationChoice("preview")} disabled={mutation.schemaOperationChoiceBusy !== null}>
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
-      <button class="btn btn--ghost" onclick={() => mutation.runSchemaOperationChoice("migration")} disabled={mutation.schemaOperationChoiceBusy !== null}>
+      <button class="btn btn-secondary" onclick={() => mutation.runSchemaOperationChoice("migration")} disabled={mutation.schemaOperationChoiceBusy !== null}>
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
-        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        class={choice.danger ? "btn btn-danger" : "btn btn-primary"}
         onclick={() => mutation.runSchemaOperationChoice("apply")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
@@ -464,10 +464,10 @@
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSqlPreview}>Cancel</button>
       {#if mutation.canSaveMigration && !preview.error}
         <button
-          class="btn btn--ghost"
+          class="btn btn-secondary"
           onclick={mutation.saveSqlPreviewAsMigration}
           disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
         >
@@ -476,7 +476,7 @@
       {/if}
       {#if mutation.canApplyPreview && !preview.error}
         <button
-          class="btn btn--primary"
+          class="btn btn-primary"
           onclick={mutation.applySqlPreview}
           disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
         >
@@ -616,36 +616,17 @@
     white-space: nowrap;
     transition: all 0.12s;
   }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
+.btn--ghost:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn--danger {
-    background: var(--error);
-    color: #fff;
-    border-color: var(--error);
-  }
-  .btn--danger:hover:not(:disabled) {
+.btn--danger:hover:not(:disabled) {
     filter: brightness(1.1);
   }
-  .btn--sm {
-    padding: 0.1875rem 0.5rem;
-    font-size: 0.75rem;
-  }
-  .btn:disabled {
+.btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

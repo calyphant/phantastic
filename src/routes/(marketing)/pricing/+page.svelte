@@ -249,6 +249,6 @@
   <div class="max-w-2xl mx-auto px-5 sm:px-8 text-center">
     <h2 class="text-3xl font-bold text-text-primary tracking-tight mb-5" style="font-family: var(--font-mono)">Still have questions?</h2>
     <p class="text-text-secondary mb-8">We're a small team and we genuinely read every email.</p>
-    <a href="mailto:hello@calyphant.com" class="btn btn-primary px-8">Email us →</a>
+    <a href="mailto:hello@calyphant.com" class="btn btn-primary btn-lg">Email us →</a>
   </div>
 </section>

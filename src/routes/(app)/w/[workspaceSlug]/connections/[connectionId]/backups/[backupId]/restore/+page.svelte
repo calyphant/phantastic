@@ -743,7 +743,7 @@
         <span class="session-chip">Session: {sessionState}</span>
       {/if}
       {#if session && !terminal && step !== "proposal"}
-        <button class="btn-danger-ghost" onclick={abortSession}>Cancel restore</button>
+        <button class="btn btn-danger-soft" onclick={abortSession}>Cancel restore</button>
       {/if}
     </div>
   </div>
@@ -764,7 +764,7 @@
   {:else if step === "failed" && !proposal}
     <div class="error-state">
       <p>{stepError || "Couldn't load the restore proposal."}</p>
-      <button class="btn-ghost" onclick={loadProposal}>Retry</button>
+      <button class="btn btn-ghost" onclick={loadProposal}>Retry</button>
     </div>
   {:else if proposal}
     <!-- Step 1: pick an action -->
@@ -804,7 +804,7 @@
       {/if}
       <div class="wz-row">
         <button
-          class="btn-outline btn-sm"
+          class="btn btn-secondary btn-sm"
           onclick={() => (showSql ? (showSql = false) : ((showSql = true), loadSql()))}
         >
           {showSql ? "Hide SQL preview" : "View as SQL"}
@@ -824,7 +824,7 @@
             A point-in-time copy of the live database, kept 24 hours. Required before a rewind can
             run; recommended for every other strategy.
           </p>
-          <button class="btn-primary" onclick={stageSnapshot}>Stage snapshot</button>
+          <button class="btn btn-primary" onclick={stageSnapshot}>Stage snapshot</button>
         {:else}
           <div class="snapshot-meta">
             <span class:urgent={snapshotUrgent}>
@@ -833,14 +833,14 @@
           </div>
           {#if !snapshotBackupId}
             <p class="wz-desc">Staged — locating its backup record…</p>
-            <button class="btn-outline btn-sm" onclick={locateSnapshotBackup}>Retry lookup</button>
+            <button class="btn btn-secondary btn-sm" onclick={locateSnapshotBackup}>Retry lookup</button>
           {:else if !snapshotHash}
             <p class="wz-desc">
               Found as <span class="mono">{snapshotLabelFor(session.id)}</span>. Download it, keep
               the file, then acknowledge — the acknowledge step proves you hold a good copy.
             </p>
             <div class="wz-row">
-              <button class="btn-outline" onclick={downloadSnapshot} disabled={snapshotDownloading}>
+              <button class="btn btn-secondary" onclick={downloadSnapshot} disabled={snapshotDownloading}>
                 {#if snapshotDownloading}
                   <span class="spin-xs" aria-hidden="true"></span> Downloading…
                 {:else}
@@ -854,11 +854,11 @@
               <span class="mono">sha256:{snapshotHash.slice(0, 12)}…</span>
             </p>
             <div class="wz-row">
-              <button class="btn-outline btn-sm" onclick={saveSnapshotCopy}
+              <button class="btn btn-secondary btn-sm" onclick={saveSnapshotCopy}
                 >Save a copy to disk</button
               >
               <button
-                class="btn-outline btn-sm"
+                class="btn btn-secondary btn-sm"
                 onclick={() => {
                   snapshotBlob = null;
                   snapshotHash = "";
@@ -869,7 +869,7 @@
               </button>
             </div>
             <div class="wz-row">
-              <button class="btn-primary" onclick={acknowledgeSnapshot}>
+              <button class="btn btn-primary" onclick={acknowledgeSnapshot}>
                 I hold this copy — acknowledge
               </button>
             </div>
@@ -880,7 +880,7 @@
         {/if}
         {#if step === "acknowledge" && stepError.includes("expired")}
           <div class="wz-row">
-            <button class="btn-outline btn-sm" onclick={() => (showImport = true)}
+            <button class="btn btn-secondary btn-sm" onclick={() => (showImport = true)}
               >Import a saved copy instead</button
             >
           </div>
@@ -896,7 +896,7 @@
           <p class="wz-desc">Computing the compensating plan…</p>
           {#if stepError}<p class="inline-error" role="alert">{stepError}</p>{/if}
           {#if stepError.includes("can't be computed")}
-            <button class="btn-outline btn-sm" onclick={backToProposal}
+            <button class="btn btn-secondary btn-sm" onclick={backToProposal}
               >Pick Reconcile or Handpick</button
             >
           {/if}
@@ -938,11 +938,11 @@
               {/if}
             </p>
             <div class="wz-row">
-              <a class="btn-outline btn-sm" href="/w/{slug}/connections/{connId}/backups"
+              <a class="btn btn-secondary btn-sm" href="/w/{slug}/connections/{connId}/backups"
                 >Back to backups</a
               >
               {#if sessionState !== "aborted"}
-                <button class="btn-ghost btn-sm" onclick={backToProposal}>Start over</button>
+                <button class="btn btn-ghost btn-sm" onclick={backToProposal}>Start over</button>
               {/if}
             </div>
           </div>
@@ -1018,9 +1018,9 @@
             <p class="inline-error" role="alert">{stepError}</p>
           {/if}
           <div class="wz-row">
-            <button class="btn-ghost btn-sm" onclick={backToProposal}>Back</button>
+            <button class="btn btn-ghost btn-sm" onclick={backToProposal}>Back</button>
             <button
-              class="btn-danger"
+              class="btn btn-danger"
               onclick={startExecutor}
               disabled={!configureValid() || step === "starting"}
             >
@@ -1399,31 +1399,11 @@
     color: var(--success);
     margin: 0;
   }
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .btn-outline:hover:not(:disabled) {
+.btn-outline:hover:not(:disabled) {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn-outline:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .btn-ghost {
+.btn-ghost {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1437,10 +1417,7 @@
     cursor: pointer;
     font-family: var(--font-sans);
   }
-  .btn-ghost:hover {
-    color: var(--text-primary);
-  }
-  .btn-primary {
+.btn-primary {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1455,35 +1432,14 @@
     font-family: var(--font-sans);
     white-space: nowrap;
   }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-primary:disabled {
+.btn-primary:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-danger:hover:not(:disabled) {
+.btn-danger:hover:not(:disabled) {
     filter: brightness(1.08);
   }
-  .btn-danger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .btn-danger-ghost {
+.btn-danger-ghost {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1497,11 +1453,7 @@
     font-family: var(--font-sans);
     background: var(--error-subtle);
   }
-  .btn-sm {
-    font-size: 0.75rem;
-    padding: 4px 10px;
-  }
-  .spin-xs {
+.spin-xs {
     display: inline-block;
     width: 12px;
     height: 12px;

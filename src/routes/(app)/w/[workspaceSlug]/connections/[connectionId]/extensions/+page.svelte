@@ -317,7 +317,7 @@
       </div>
       <p class="empty-state__title">Couldn't load extensions</p>
       <p class="empty-state__sub">{error}</p>
-      <button class="btn-retry" onclick={load} type="button">Try again</button>
+      <button class="btn btn-secondary btn-sm" onclick={load} type="button">Try again</button>
     </div>
   {:else if filtered().length === 0}
     <div class="empty-state">
@@ -597,8 +597,8 @@
         If install fails, you'll need to reconnect as a superuser or ask your DBA.
       </p>
       <div class="modal__actions">
-        <button class="btn-outline-sm" onclick={() => (superuserWarning = null)} type="button">Cancel</button>
-        <button class="btn-warning" onclick={() => proceedEnable(superuserWarning!)} type="button">
+        <button class="btn btn-secondary btn-sm" onclick={() => (superuserWarning = null)} type="button">Cancel</button>
+        <button class="btn btn-danger" onclick={() => proceedEnable(superuserWarning!)} type="button">
           Try anyway
         </button>
       </div>
@@ -644,8 +644,8 @@
         </div>
       {/if}
       <div class="modal__actions">
-        <button class="btn-outline-sm" onclick={() => (enableTarget = null)} type="button">Cancel</button>
-        <button class="btn-brand" onclick={confirmEnable} disabled={enabling} type="button">
+        <button class="btn btn-secondary btn-sm" onclick={() => (enableTarget = null)} type="button">Cancel</button>
+        <button class="btn btn-primary" onclick={confirmEnable} disabled={enabling} type="button">
           {#if enabling}
             <span class="spinner-xs"></span> Installing…
           {:else}
@@ -685,9 +685,9 @@
         </div>
       {/if}
       <div class="modal__actions">
-        <button class="btn-outline-sm" onclick={() => (disableTarget = null)} type="button">Cancel</button>
+        <button class="btn btn-secondary btn-sm" onclick={() => (disableTarget = null)} type="button">Cancel</button>
         <button
-          class="btn-danger"
+          class="btn btn-danger"
           onclick={confirmDisable}
           disabled={disabling}
           type="button"
@@ -1179,21 +1179,7 @@
     margin: 0;
   }
 
-  .btn-retry {
-    padding: 6px 18px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color 0.12s;
-  }
-
-  .btn-retry:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* ── Modals ── */
+/* ── Modals ── */
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1343,59 +1329,7 @@
 
   .cascade-check { cursor: pointer; }
 
-  .btn-outline-sm {
-    padding: 6px 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.12s;
-  }
-
-  .btn-outline-sm:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-brand {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 7px 16px;
-    background: var(--brand); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: background 0.12s;
-  }
-
-  .btn-brand:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-brand:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-warning {
-    padding: 7px 16px;
-    background: var(--warning); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: opacity 0.12s;
-  }
-
-  .btn-warning:hover { opacity: 0.88; }
-
-  .btn-danger {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 7px 16px;
-    background: var(--error); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: opacity 0.12s;
-  }
-
-  .btn-danger:hover:not(:disabled) { opacity: 0.88; }
-  .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .spinner-xs {
+.spinner-xs {
     width: 12px; height: 12px;
     border: 1.5px solid rgba(255,255,255,0.3);
     border-top-color: #fff;

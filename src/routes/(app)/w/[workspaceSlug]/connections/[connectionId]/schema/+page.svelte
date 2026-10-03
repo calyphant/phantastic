@@ -194,32 +194,7 @@
     border-color: var(--brand);
   }
 
-  .icon-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast);
-    flex-shrink: 0;
-  }
-
-  .icon-btn:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-  .icon-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
+  /* Refresh uses canonical .btn-ghost .btn-icon (src/app.css); spin hook kept. */
   .icon-btn--spin svg {
     animation: spin 1s linear infinite;
   }
@@ -873,7 +848,7 @@
 
       <!-- Refresh -->
       <button
-        class="icon-btn {refreshing ? 'icon-btn--spin' : ''}"
+        class="btn btn-ghost btn-icon {refreshing ? 'icon-btn--spin' : ''}"
         onclick={() => loadTables(true)}
         title="Refresh schema"
         disabled={refreshing}

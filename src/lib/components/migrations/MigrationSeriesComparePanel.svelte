@@ -66,7 +66,7 @@
       </h3>
     </div>
     {#if onClose}
-      <button type="button" class="cmp-panel__close" onclick={onClose} aria-label="Close panel">
+      <button type="button" class="btn btn-ghost btn-icon-sm" onclick={onClose} aria-label="Close panel">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"
           ><path
             d="M3 3l10 10M13 3L3 13"
@@ -259,22 +259,7 @@
     color: var(--text-muted);
     font-weight: 500;
   }
-  .cmp-panel__close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-  .cmp-panel__close:hover {
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-  }
+  /* Panel close uses canonical .btn-ghost .btn-icon-sm (src/app.css). */
   .cmp-panel__picker {
     display: flex;
     align-items: flex-end;

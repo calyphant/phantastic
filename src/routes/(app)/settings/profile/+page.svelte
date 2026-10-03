@@ -524,7 +524,7 @@
             {#if avatarSource === "custom"}
               <button
                 type="button"
-                class="btn-outline-sm"
+                class="btn btn-secondary btn-sm"
                 onclick={removeCustomAvatar}
                 disabled={removingAvatar}
               >
@@ -551,7 +551,7 @@
           {/if}
         </div>
         <button
-          class="btn-save"
+          class="btn btn-primary"
           onclick={saveProfile}
           disabled={loading || uploadingAvatar || (!isDirty && !slugDirty)}
         >
@@ -582,7 +582,7 @@
         {#if !showEmailForm && !emailChangeSent}
           <button
             type="button"
-            class="btn-outline-sm"
+            class="btn btn-secondary btn-sm"
             onclick={() => {
               newEmail = currentEmail;
               showEmailForm = true;
@@ -603,7 +603,7 @@
           </p>
           <button
             type="button"
-            class="btn-outline-sm"
+            class="btn btn-secondary btn-sm"
             onclick={() => {
               emailChangeSent = false;
               showEmailForm = false;
@@ -638,7 +638,7 @@
           <div class="section-footer">
             <button
               type="button"
-              class="btn-ghost-sm"
+              class="btn btn-secondary btn-sm"
               onclick={() => {
                 showEmailForm = false;
                 newEmail = currentEmail;
@@ -649,7 +649,7 @@
             </button>
             <button
               type="button"
-              class="btn-save"
+              class="btn btn-primary"
               onclick={requestEmailChange}
               disabled={requestingEmailChange || !emailDirty}
             >
@@ -676,7 +676,7 @@
             numbers, and symbols.
           </p>
         </div>
-        <button class="btn-outline-sm" onclick={() => (showPasswordSection = !showPasswordSection)}>
+        <button class="btn btn-secondary btn-sm" onclick={() => (showPasswordSection = !showPasswordSection)}>
           {showPasswordSection ? "Cancel" : "Change password"}
         </button>
       </div>
@@ -720,7 +720,7 @@
           </p>
           {#if pwdErrors.form}<p class="field-error">{pwdErrors.form}</p>{/if}
           <div class="section-footer">
-            <button class="btn-save" onclick={changePassword} disabled={changingPwd}>
+            <button class="btn btn-primary" onclick={changePassword} disabled={changingPwd}>
               {#if changingPwd}<span class="spinner"></span>{/if}
               {changingPwd ? "Changing…" : "Change password"}
             </button>
@@ -744,7 +744,7 @@
             cannot be undone — there's no recovery.
           </p>
         </div>
-        <button class="btn-danger-outline" onclick={() => (showDeleteConfirm = !showDeleteConfirm)}>
+        <button class="btn btn-danger-ghost" onclick={() => (showDeleteConfirm = !showDeleteConfirm)}>
           Delete account
         </button>
       </div>
@@ -779,7 +779,7 @@
             />
           </div>
           <button
-            class="btn-danger"
+            class="btn btn-danger w-full"
             onclick={deleteAccount}
             disabled={deleteConfirmText !== "delete my account" || deleting}
           >
@@ -1100,24 +1100,7 @@
     line-height: 1.5;
   }
 
-  .btn-ghost-sm {
-    padding: 0.375rem 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .btn-ghost-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .name-prompt {
+.name-prompt {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1227,95 +1210,9 @@
   }
 
   /* Buttons */
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
+/* Small outline buttons use canonical .btn-secondary .btn-sm (src/app.css). */
 
-  .btn-save:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
-  .btn-save:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .btn-outline-sm {
-    padding: 0.4375rem 0.875rem;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-    transition:
-      border-color var(--duration-fast),
-      color var(--duration-fast);
-    flex-shrink: 0;
-  }
-
-  .btn-outline-sm:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-danger-outline {
-    padding: 0.4375rem 0.875rem;
-    background: transparent;
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    color: var(--error);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-    transition: background var(--duration-fast);
-    flex-shrink: 0;
-  }
-
-  .btn-danger-outline:hover {
-    background: var(--error-subtle);
-  }
-
-  .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 0.5625rem 1.25rem;
-    background: var(--error);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    width: 100%;
-    transition: opacity var(--duration-fast);
-  }
-
-  .btn-danger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .spinner {
+.spinner {
     width: 14px;
     height: 14px;
     border: 2px solid rgba(255, 255, 255, 0.3);

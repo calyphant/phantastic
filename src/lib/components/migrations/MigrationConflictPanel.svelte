@@ -301,7 +301,7 @@
                 {#each diff.recommended_actions as action (action.code)}
                   <button
                     type="button"
-                    class="conflict-panel__btn conflict-panel__btn--small"
+                    class="btn btn-secondary btn-sm conflict-panel__btn"
                     onclick={() => handleRecommendedAction(action.code)}
                     disabled={!recommendedActionSupported(action.code)}
                     title={recommendedActionSupported(action.code)
@@ -333,7 +333,7 @@
             <p class="conflict-panel__hint">Request an AI explanation of the conflict.</p>
             <button
               type="button"
-              class="conflict-panel__btn"
+              class="btn btn-secondary btn-sm conflict-panel__btn"
               onclick={() => state.requestExplain()}
             >
               Explain with AI
@@ -359,7 +359,7 @@
             {/if}
             <button
               type="button"
-              class="conflict-panel__btn conflict-panel__btn--subtle"
+              class="btn btn-ghost btn-sm conflict-panel__btn"
               onclick={() => state.requestExplain()}
             >
               Retry
@@ -402,7 +402,7 @@
             <p class="conflict-panel__hint">Load rename suggestions for this conflict.</p>
             <button
               type="button"
-              class="conflict-panel__btn"
+              class="btn btn-secondary btn-sm conflict-panel__btn"
               onclick={() => state.requestRenameSuggestions()}
             >
               Suggest renames
@@ -446,7 +446,7 @@
                   <pre class="conflict-panel__rename-sql"><code>{suggestion.sql}</code></pre>
                   <button
                     type="button"
-                    class="conflict-panel__btn"
+                    class="btn btn-secondary btn-sm conflict-panel__btn"
                     disabled={state.snapshot.renameApply.kind === "submitting"}
                     onclick={() => state.applyRenameSuggestion(idx)}
                   >
@@ -503,7 +503,7 @@
                 </h4>
                 <button
                   type="button"
-                  class="conflict-panel__btn conflict-panel__btn--small"
+                  class="btn btn-secondary btn-sm conflict-panel__btn"
                   onclick={() => state.addSplitGroup()}
                   disabled={state.snapshot.splitGroups.length >= 100}
                 >
@@ -529,7 +529,7 @@
                     {#if state.snapshot.splitGroups.length > 2}
                       <button
                         type="button"
-                        class="conflict-panel__btn conflict-panel__btn--danger conflict-panel__btn--small"
+                        class="btn btn-danger-ghost btn-sm conflict-panel__btn"
                         onclick={() => state.removeSplitGroup(gIdx)}
                       >
                         Remove
@@ -578,7 +578,7 @@
                 </label>
                 <button
                   type="button"
-                  class="conflict-panel__btn conflict-panel__btn--primary"
+                  class="btn btn-primary btn-sm conflict-panel__btn"
                   disabled={!state.canSubmitSplit}
                   onclick={() => state.submitSplit()}
                 >
@@ -662,7 +662,7 @@
 
             <button
               type="button"
-              class="conflict-panel__btn conflict-panel__btn--primary"
+              class="btn btn-primary btn-sm conflict-panel__btn"
               disabled={!state.snapshot.resolveStrategy ||
                 state.snapshot.resolveSubmit.kind === "submitting" ||
                 (strategyRequiresTarget(state.snapshot.resolveStrategy) &&
@@ -922,43 +922,9 @@
     gap: 0.375rem;
   }
 
+  /* Layout hook only — visuals from canonical .btn (src/app.css). */
   .conflict-panel__btn {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--surface-subtle);
-    color: var(--text-primary);
-    padding: 0.3125rem 0.75rem;
-    font-size: 0.75rem;
-    cursor: pointer;
     justify-self: start;
-  }
-
-  .conflict-panel__btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .conflict-panel__btn--primary {
-    background: var(--brand, #2563eb);
-    color: var(--brand-text, #fff);
-    border-color: var(--brand, #2563eb);
-  }
-
-  .conflict-panel__btn--subtle {
-    border-color: transparent;
-    background: transparent;
-    text-decoration: underline;
-    padding: 0;
-  }
-
-  .conflict-panel__btn--danger {
-    color: var(--error);
-    border-color: var(--error);
-  }
-
-  .conflict-panel__btn--small {
-    padding: 0.125rem 0.5rem;
-    font-size: 0.6875rem;
   }
 
   /* ── Schema selector ───────────────────────────────────────────── */

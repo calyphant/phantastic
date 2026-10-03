@@ -331,8 +331,8 @@
       </form>
 
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" onclick={close} disabled={submitting}>Cancel</button>
-        <button type="submit" form="checkout-form" class="btn-primary" disabled={submitting}>
+        <button type="button" class="btn btn-secondary" onclick={close} disabled={submitting}>Cancel</button>
+        <button type="submit" form="checkout-form" class="btn btn-primary" disabled={submitting}>
           {#if submitting}
             <span class="spinner"></span>
             Processing…
@@ -508,38 +508,9 @@
     width: 100%;
   }
 
-  .btn-primary, .btn-secondary {
-    flex: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 0.625rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    border: none;
-    transition: background 0.15s, opacity 0.15s;
-  }
-
-  .btn-primary {
-    background: var(--brand);
-    color: #fff;
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
-
-  .btn-secondary {
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-  }
-  .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); }
-  .btn-secondary:disabled { opacity: 0.65; cursor: not-allowed; }
-
-  .spinner {
+  /* Layout hook only — buttons use canonical .btn (src/app.css). */
+  .modal-actions .btn { flex: 1; }
+.spinner {
     width: 14px;
     height: 14px;
     border: 2px solid rgba(255,255,255,0.3);

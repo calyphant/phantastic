@@ -364,7 +364,7 @@
     </div>
 
     {#if result}
-      <button class="btn-reset" onclick={reset}>
+      <button class="btn btn-secondary" onclick={reset}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path d="M11 6.5A4.5 4.5 0 1 1 6.5 2M11 2v3H8"
                 stroke="currentColor" stroke-width="1.3"
@@ -402,7 +402,7 @@
         <p class="error-card__title">Couldn't load migrations</p>
         <p class="error-card__msg">{loadError}</p>
       </div>
-      <button class="btn-retry" onclick={loadMigrations}>Try again</button>
+      <button class="btn btn-danger-ghost btn-sm btn-retry" onclick={loadMigrations}>Try again</button>
     </div>
 
   <!-- ── No applied migrations ── -->
@@ -422,7 +422,7 @@
         {appliedMigs.length === 0 ? "none" : "just one"}.
         Apply a few migrations, then come back.
       </p>
-      <a href="/w/{slug}/connections/{connId}/migrations" class="btn-go-migs">
+      <a href="/w/{slug}/connections/{connId}/migrations" class="btn btn-primary">
         Go to Migrations →
       </a>
     </div>
@@ -564,7 +564,7 @@
 
           <div class="config-actions">
             <button
-              class="btn-run"
+              class="btn btn-primary btn-lg"
               onclick={runDiff}
               disabled={!canRun}
             >
@@ -982,25 +982,7 @@
     max-width: 52ch;
   }
 
-  .btn-reset {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color 0.15s, color 0.15s;
-    flex-shrink: 0;
-  }
-  .btn-reset:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* ── Loading card ── */
+/* ── Loading card ── */
   .loading-card {
     display: flex;
     align-items: center;
@@ -1049,15 +1031,8 @@
     margin: 0;
   }
 
+  /* Layout hook only — visuals from canonical .btn-danger-ghost .btn-sm (src/app.css). */
   .btn-retry {
-    padding: 0.375rem 0.875rem;
-    background: none;
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--error);
-    cursor: pointer;
-    font-family: var(--font-sans);
     margin-left: auto;
   }
 
@@ -1373,26 +1348,7 @@
     flex-wrap: wrap;
   }
 
-  .btn-run {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5625rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.9375rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s, transform 0.12s;
-    box-shadow: 0 2px 12px color-mix(in oklab, var(--brand) 35%, transparent);
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); transform: translateY(-1px); }
-  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
-
-  .btn-run__badge {
+.btn-run__badge {
     font-size: 0.625rem;
     font-weight: 700;
     background: rgba(255,255,255,0.2);

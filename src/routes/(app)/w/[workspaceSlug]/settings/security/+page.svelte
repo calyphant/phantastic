@@ -237,10 +237,10 @@
                   <code>verify-full</code>. Existing connections keep working until switched.
                 </p>
                 <div class="enable-warning__actions">
-                  <button type="button" class="ca-btn" onclick={cancelEnable}>Cancel</button>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick={cancelEnable}>Cancel</button>
                   <button
                     type="button"
-                    class="ca-btn ca-btn--primary"
+                    class="btn btn-primary btn-sm"
                     onclick={confirmEnable}
                     disabled={savingVerifyFull}
                   >
@@ -282,10 +282,10 @@
                   retroactively.
                 </p>
                 <div class="enable-warning__actions">
-                  <button type="button" class="ca-btn" onclick={cancelEnable}>Cancel</button>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick={cancelEnable}>Cancel</button>
                   <button
                     type="button"
-                    class="ca-btn ca-btn--primary"
+                    class="btn btn-primary btn-sm"
                     onclick={confirmEnable}
                     disabled={savingCaPinned}
                   >
@@ -326,7 +326,7 @@
             <code class="ca-fingerprint">sha256:{policy.ca_bundle_fingerprint.slice(0, 16)}…</code>
             <button
               type="button"
-              class="ca-btn"
+              class="btn btn-secondary btn-sm"
               onclick={pickCaBundleFile}
               disabled={uploadingCaBundle}
             >
@@ -335,19 +335,19 @@
             {#if confirmRemoveCaBundle}
               <button
                 type="button"
-                class="ca-btn ca-btn--danger"
+                class="btn btn-danger-ghost btn-sm"
                 onclick={removeCaBundle}
                 disabled={removingCaBundle}
               >
                 {removingCaBundle ? "Removing…" : "Confirm remove"}
               </button>
-              <button type="button" class="ca-btn" onclick={() => (confirmRemoveCaBundle = false)}
+              <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confirmRemoveCaBundle = false)}
                 >Cancel</button
               >
             {:else}
               <button
                 type="button"
-                class="ca-btn ca-btn--danger"
+                class="btn btn-danger-ghost btn-sm"
                 onclick={() => (confirmRemoveCaBundle = true)}>Remove</button
               >
             {/if}
@@ -358,7 +358,7 @@
             >
             <button
               type="button"
-              class="ca-btn"
+              class="btn btn-secondary btn-sm"
               onclick={pickCaBundleFile}
               disabled={uploadingCaBundle}
             >
@@ -552,12 +552,7 @@
     gap: 8px;
   }
 
-  .ca-btn--primary {
-    color: #fff;
-    background: var(--brand);
-    border-color: var(--brand);
-  }
-  .ca-btn--primary:hover:not(:disabled) {
+.ca-btn--primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
 
@@ -623,35 +618,15 @@
     border-radius: var(--radius-xs);
   }
 
-  .ca-btn {
-    padding: 0.375rem 0.75rem;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-  .ca-btn:hover:not(:disabled) {
+.ca-btn:hover:not(:disabled) {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .ca-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .ca-btn--danger {
+.ca-btn--danger {
     color: var(--error);
     border-color: var(--error-border);
   }
-  .ca-btn--danger:hover:not(:disabled) {
-    background: var(--error-subtle);
-  }
-
-  .ca-file-input {
+.ca-file-input {
     display: none;
   }
 

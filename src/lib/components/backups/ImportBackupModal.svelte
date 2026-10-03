@@ -168,8 +168,8 @@
       {/if}
     </div>
     <div class="dialog__footer">
-      <button class="btn-ghost" onclick={cancel}>Cancel</button>
-      <button class="btn-primary" onclick={importBackup} disabled={!file || importing}>
+      <button class="btn btn-ghost" onclick={cancel}>Cancel</button>
+      <button class="btn btn-primary" onclick={importBackup} disabled={!file || importing}>
         {#if importing}
           <span class="spin-xs spin-xs--white" aria-hidden="true"></span>
           Importing…
@@ -347,44 +347,13 @@
     border-top: 1px solid var(--border);
     background: var(--surface-subtle);
   }
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.4375rem 0.875rem;
-    background: none;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-ghost:hover {
+.btn-ghost:hover {
     color: var(--text-primary);
   }
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1.125rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-  .btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn-primary:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-  .spin-xs {
+.spin-xs {
     width: 12px;
     height: 12px;
     border: 1.5px solid rgba(255, 255, 255, 0.3);

@@ -276,7 +276,7 @@
         <strong>{r.dead_lettered_count}</strong> dead-lettered.
         <button
           type="button"
-          class="ob-page__banner-close"
+          class="btn btn-ghost btn-icon-sm ob-page__banner-close"
           aria-label="Dismiss"
           onclick={() => (dispatchState = null)}>×</button
         >
@@ -289,7 +289,7 @@
           : dispatchState.message}
         <button
           type="button"
-          class="ob-page__banner-close"
+          class="btn btn-ghost btn-icon-sm ob-page__banner-close"
           aria-label="Dismiss"
           onclick={() => (dispatchState = null)}>×</button
         >
@@ -419,7 +419,7 @@
             <div class="ob-page__row-actions">
               <button
                 type="button"
-                class="ob-page__action"
+                class="btn btn-secondary btn-sm"
                 disabled={!canRetry(n)}
                 onclick={() => openAction("retry", n)}
               >
@@ -427,7 +427,7 @@
               </button>
               <button
                 type="button"
-                class="ob-page__action ob-page__action--danger"
+                class="btn btn-danger-ghost btn-sm"
                 disabled={!canDeadLetter(n)}
                 onclick={() => openAction("dead_letter", n)}
               >
@@ -435,7 +435,7 @@
               </button>
               <button
                 type="button"
-                class="ob-page__action ob-page__action--danger"
+                class="btn btn-danger-ghost btn-sm"
                 disabled={!canCancel(n)}
                 onclick={() => openAction("cancel", n)}
               >
@@ -551,22 +551,12 @@
     border-color: color-mix(in oklab, var(--success) 40%, transparent);
     color: var(--success);
   }
+  /* Layout hook only — visuals from canonical .btn-ghost .btn-icon-sm (src/app.css). */
   .ob-page__banner-close {
     position: absolute;
     right: 0.375rem;
     top: 50%;
     transform: translateY(-50%);
-    background: transparent;
-    border: none;
-    color: inherit;
-    font-size: 1rem;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0.125rem 0.375rem;
-    border-radius: 4px;
-  }
-  .ob-page__banner-close:hover {
-    background: color-mix(in oklab, currentColor 15%, transparent);
   }
   .ob-page__panel {
     background: var(--surface);
@@ -764,27 +754,7 @@
     gap: 0.375rem;
     flex-wrap: wrap;
   }
-  .ob-page__action {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    padding: 3px 10px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  .ob-page__action:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-  .ob-page__action--danger:hover:not(:disabled) {
-    color: var(--error);
-    border-color: color-mix(in oklab, var(--error) 40%, transparent);
-  }
-  .ob-page__action:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
+  /* Row actions use canonical .btn-secondary / .btn-danger-ghost + .btn-sm (src/app.css). */
   .ob-page__meta {
     margin: 0;
     color: var(--text-muted);

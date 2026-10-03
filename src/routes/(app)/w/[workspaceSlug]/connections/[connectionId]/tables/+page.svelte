@@ -258,7 +258,7 @@
           : `Not a single table in sight. A blank canvas, if you're feeling generous — or just an empty schema, if you're not. Either way, this is where ${schemaName} starts becoming something.`}
       </p>
       {#if search}
-        <button class="btn-ghost" onclick={() => (search = "")}>Clear search</button>
+        <button class="btn btn-ghost" onclick={() => (search = "")}>Clear search</button>
       {/if}
     </div>
 
@@ -698,18 +698,7 @@
   .empty-title { font-size: 1.0625rem; font-weight: 600; color: var(--text-primary); margin: 0; }
   .empty-sub { font-size: 0.875rem; color: var(--text-muted); margin: 0; max-width: 34ch; }
 
-  .btn-ghost {
-    padding: 0.4375rem 1rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .list-footer {
+.list-footer {
     font-size: 0.75rem;
     color: var(--text-muted);
     text-align: center;

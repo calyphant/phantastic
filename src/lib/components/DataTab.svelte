@@ -1084,13 +1084,13 @@
 
     <div class="data-subtoolbar__right">
       {#if selected.size > 0 && !isReadOnly}
-        <button class="btn btn--ghost" onclick={openBulkUpdate}>
+        <button class="btn btn-secondary" onclick={openBulkUpdate}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M8.5 1.5L10.5 3.5 3.5 10.5H1.5v-2L8.5 1.5z" stroke="currentColor" stroke-width="1"/>
           </svg>
           Edit {selected.size}
         </button>
-        <button class="btn btn--danger-soft" onclick={previewBulkDelete} disabled={bulkDeleting}>
+        <button class="btn btn-danger-soft" onclick={previewBulkDelete} disabled={bulkDeleting}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 3h8l-.7 6a1 1 0 0 1-1 .9H3.7a1 1 0 0 1-1-.9L2 3z" stroke="currentColor" stroke-width="1"/>
             <path d="M1 3h10M4 3V2h4v1" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
@@ -1100,7 +1100,7 @@
       {/if}
 
       {#if lastUndoTarget}
-        <button class="btn btn--undo" onclick={undoLastEdit}>
+        <button class="btn btn-secondary" onclick={undoLastEdit}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 6a4 4 0 1 1 1.5 3.1M2 3v3h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -1108,7 +1108,7 @@
         </button>
       {/if}
 
-      <button class="btn btn--ghost" onclick={() => showFilterBuilder = !showFilterBuilder}>
+      <button class="btn btn-secondary" onclick={() => showFilterBuilder = !showFilterBuilder}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
           <path d="M1 3h10M3 6h6M5 9h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
         </svg>
@@ -1118,7 +1118,7 @@
 
       <button
         type="button"
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => navigateToTableAction("import")}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -1129,7 +1129,7 @@
 
       <button
         type="button"
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => navigateToTableAction("export")}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -1139,7 +1139,7 @@
       </button>
 
       {#if !isReadOnly}
-        <button class="btn btn--primary" onclick={openInsertDrawer}>
+        <button class="btn btn-primary" onclick={openInsertDrawer}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
@@ -1163,8 +1163,8 @@
         <input type="text" bind:value={filterVal} class="filter-input" placeholder="Value…"
           onkeydown={(e) => e.key === "Enter" && addFilter()} />
       {/if}
-      <button class="btn btn--primary btn--sm" onclick={addFilter} disabled={!filterCol}>Apply</button>
-      <button class="btn btn--ghost btn--sm" onclick={() => showFilterBuilder = false}>×</button>
+      <button class="btn btn-primary btn-sm" onclick={addFilter} disabled={!filterCol}>Apply</button>
+      <button class="btn btn-secondary btn-sm" onclick={() => showFilterBuilder = false}>×</button>
     </div>
   {/if}
 
@@ -1200,7 +1200,7 @@
           {clientSearch || filters.length ? "No rows match your filters" : "No rows yet"}
         </p>
         {#if clientSearch || filters.length}
-          <button class="btn btn--ghost btn--sm" onclick={() => { clientSearch = ""; filters = []; loadRows(); }}>
+          <button class="btn btn-secondary btn-sm" onclick={() => { clientSearch = ""; filters = []; loadRows(); }}>
             Clear all filters
           </button>
         {/if}
@@ -1488,8 +1488,8 @@
         </div>
       </div>
       <div class="modal__footer">
-        <button class="btn btn--ghost" onclick={() => (deleteConfirm = null)} disabled={deleteConfirm.executing}>Cancel</button>
-        <button class="btn btn--danger" onclick={executeSingleDelete} disabled={deleteConfirm.executing}>
+        <button class="btn btn-secondary" onclick={() => (deleteConfirm = null)} disabled={deleteConfirm.executing}>Cancel</button>
+        <button class="btn btn-danger" onclick={executeSingleDelete} disabled={deleteConfirm.executing}>
           {deleteConfirm.executing ? "Deleting…" : "Delete row"}
         </button>
       </div>
@@ -1529,8 +1529,8 @@
         </div>
       </div>
       <div class="modal__footer">
-        <button class="btn btn--ghost" onclick={() => (cascadeConfirm = null)} disabled={cascadeConfirm.executing}>Cancel</button>
-        <button class="btn btn--danger" onclick={executeCascadeDelete} disabled={cascadeConfirm.executing}>
+        <button class="btn btn-secondary" onclick={() => (cascadeConfirm = null)} disabled={cascadeConfirm.executing}>Cancel</button>
+        <button class="btn btn-danger" onclick={executeCascadeDelete} disabled={cascadeConfirm.executing}>
           {cascadeConfirm.executing ? "Deleting…" : "Delete with cascade"}
         </button>
       </div>
@@ -1607,14 +1607,14 @@
         {/if}
       </div>
       <div class="modal__footer">
-        <button class="btn btn--ghost" onclick={closeBulkUpdate} disabled={bulkUpdateExecuting}>Cancel</button>
+        <button class="btn btn-secondary" onclick={closeBulkUpdate} disabled={bulkUpdateExecuting}>Cancel</button>
         {#if !bulkUpdatePreview}
-          <button class="btn btn--primary" onclick={previewBulkUpdate} disabled={!bulkUpdateColumn}>
+          <button class="btn btn-primary" onclick={previewBulkUpdate} disabled={!bulkUpdateColumn}>
             Preview changes
           </button>
         {:else}
-          <button class="btn btn--ghost" onclick={() => (bulkUpdatePreview = null)}>Back</button>
-          <button class="btn btn--primary" onclick={executeBulkUpdate} disabled={bulkUpdateExecuting || (bulkUpdatePreview.summary.would_update ?? 0) === 0}>
+          <button class="btn btn-secondary" onclick={() => (bulkUpdatePreview = null)}>Back</button>
+          <button class="btn btn-primary" onclick={executeBulkUpdate} disabled={bulkUpdateExecuting || (bulkUpdatePreview.summary.would_update ?? 0) === 0}>
             {bulkUpdateExecuting ? "Updating…" : `Update ${bulkUpdatePreview.summary.would_update ?? 0} rows`}
           </button>
         {/if}
@@ -1645,8 +1645,8 @@
         </div>
       </div>
       <div class="modal__footer">
-        <button class="btn btn--ghost" onclick={() => { confirmBulkDelete = false; bulkDeletePreview = null; }}>Cancel</button>
-        <button class="btn btn--danger" onclick={executeBulkDelete} disabled={bulkDeleting}>
+        <button class="btn btn-secondary" onclick={() => { confirmBulkDelete = false; bulkDeletePreview = null; }}>Cancel</button>
+        <button class="btn btn-danger" onclick={executeBulkDelete} disabled={bulkDeleting}>
           {bulkDeleting ? "Deleting…" : `Delete ${bulkDeletePreview.would_delete} rows`}
         </button>
       </div>
@@ -1734,16 +1734,11 @@
     border-radius: var(--radius-md); cursor: pointer; border: 1px solid transparent;
     white-space: nowrap; transition: all 0.12s; text-decoration: none;
   }
-  .btn--primary { background: var(--brand); color: #fff; border-color: var(--brand); box-shadow: 0 1px 4px color-mix(in oklab, var(--brand) 20%, transparent); }
-  .btn--primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
-  .btn--ghost { background: var(--surface); color: var(--text-secondary); border-color: var(--border); }
-  .btn--ghost:hover { border-color: var(--border-strong); color: var(--text-primary); }
-  .btn--danger-soft { background: var(--error-subtle); color: var(--error); border-color: var(--error-border); }
-  .btn--danger-soft:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
-  .btn--danger { background: var(--error); color: #fff; border-color: var(--error); }
-  .btn--danger:hover:not(:disabled) { filter: brightness(1.1); }
-  .btn--undo { background: var(--info-subtle); color: var(--info); border-color: var(--info-border); animation: pulse-glow 2.5s ease-in-out infinite; }
-  .btn--sm { padding: 0.1875rem 0.5rem; font-size: 0.75rem; }
+.btn--primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+.btn--ghost:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.btn--danger-soft:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
+.btn--danger:hover:not(:disabled) { filter: brightness(1.1); }
+.btn--sm { padding: 0.1875rem 0.5rem; font-size: 0.75rem; }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   @keyframes pulse-glow {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--info) 0%, transparent); }
