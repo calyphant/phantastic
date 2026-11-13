@@ -2,21 +2,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { AdminAuditLog } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 
-  type AuditLog = {
-    id: string;
-    user_id: string;
-    action: string;
-    resource_type: string;
-    resource_id: string;
-    diff: { before: Record<string, unknown>; after: Record<string, unknown> };
-    ip_address: string;
-    created_at: string;
-  };
-
-  let logs = $state<AuditLog[]>([]);
+  let logs = $state<AdminAuditLog[]>([]);
   let loading = $state(true);
   let error = $state("");
 
@@ -30,7 +20,7 @@
 
   async function load() {
     searching = true;
-    const res = await api.platform.admin.audit({
+    const res = await api.platform.admin.listAuditLogs({
       filter_user_id: filterUserId || undefined,
       action: filterAction || undefined,
       limit,
@@ -73,8 +63,31 @@
     return "neutral";
   }
 
-  function hasDiff(log: AuditLog) {
-    return Object.keys(log.diff?.before ?? {}).length > 0 || Object.keys(log.diff?.after ?? {}).length > 0;
+  // The API says the diff's structure varies by action (admin.md). Some actions record
+  // `{ before, after }`; others record any object, which is shown whole.
+  function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+
+  function diffSides(log: AdminAuditLog): {
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown> | null;
+    whole: Record<string, unknown> | null;
+  } {
+    const { before, after } = log.diff;
+    if (isRecord(before) || isRecord(after)) {
+      return {
+        before: isRecord(before) && Object.keys(before).length > 0 ? before : null,
+        after: isRecord(after) && Object.keys(after).length > 0 ? after : null,
+        whole: null,
+      };
+    }
+    return { before: null, after: null, whole: Object.keys(log.diff).length > 0 ? log.diff : null };
+  }
+
+  function hasDiff(log: AdminAuditLog) {
+    const sides = diffSides(log);
+    return sides.before !== null || sides.after !== null || sides.whole !== null;
   }
 </script>
 
@@ -173,22 +186,29 @@
               {/if}
             </span>
             <span class="log-ip">{log.ip_address || "—"}</span>
-            <code class="log-uid">{log.user_id.slice(0, 8)}…</code>
+            <code class="log-uid">{log.user_id ? `${log.user_id.slice(0, 8)}…` : "system"}</code>
           </button>
 
           {#if expandedId === log.id && hasDiff(log)}
+            {@const sides = diffSides(log)}
             <div class="log-diff">
               <div class="diff-cols">
-                {#if Object.keys(log.diff.before).length > 0}
+                {#if sides.before}
                   <div class="diff-panel diff-panel--before">
                     <div class="diff-panel__label">Before</div>
-                    <pre class="diff-code">{JSON.stringify(log.diff.before, null, 2)}</pre>
+                    <pre class="diff-code">{JSON.stringify(sides.before, null, 2)}</pre>
                   </div>
                 {/if}
-                {#if Object.keys(log.diff.after).length > 0}
+                {#if sides.after}
                   <div class="diff-panel diff-panel--after">
                     <div class="diff-panel__label">After</div>
-                    <pre class="diff-code">{JSON.stringify(log.diff.after, null, 2)}</pre>
+                    <pre class="diff-code">{JSON.stringify(sides.after, null, 2)}</pre>
+                  </div>
+                {/if}
+                {#if sides.whole}
+                  <div class="diff-panel">
+                    <div class="diff-panel__label">Recorded change</div>
+                    <pre class="diff-code">{JSON.stringify(sides.whole, null, 2)}</pre>
                   </div>
                 {/if}
               </div>

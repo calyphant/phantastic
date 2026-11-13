@@ -25,7 +25,7 @@ const routeMethods = [
   "save",
   "deleteSaved",
 ];
-const helperMethods = ["validateExplainAiInput", "getExplainEligibility"];
+const helperMethods = ["validateExplainAiInput", "getExplainEligibility", "isWriteStatement"];
 const classifierMethods = ["classifyFailure"];
 
 // 1. Every route/helper/classifier method actually exists on the class,

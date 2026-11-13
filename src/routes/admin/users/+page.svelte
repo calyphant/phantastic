@@ -2,48 +2,25 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createCalyphantApi } from "#lib/api/index.ts";
-  import type { Tier } from "#lib/api/index.ts";
+  import type { AdminUserSummary } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 
-  type AdminUser = {
-    id: string;
-    email: string;
-    full_name: string | null;
-    tier: Tier;
-    is_active: boolean;
-    is_verified: boolean;
-    is_superadmin: boolean;
-    created_at: string;
-  };
-
-  let users = $state<AdminUser[]>([]);
+  let users = $state<AdminUserSummary[]>([]);
   let total = $state(0);
   let loading = $state(true);
   let error = $state("");
 
   let search = $state("");
-  let tierFilter = $state<Tier | "">("");
   let activeFilter = $state<"all" | "active" | "inactive">("all");
   let limit = $state(25);
   let offset = $state(0);
   let searching = $state(false);
 
-  const tiers: Tier[] = ["explorer", "builder", "team", "mega_team", "enterprise"];
-
-  const tierColors: Record<Tier, string> = {
-    explorer: "var(--text-muted)",
-    builder: "var(--brand)",
-    team: "var(--success)",
-    mega_team: "var(--pulse)",
-    enterprise: "var(--warning)",
-  };
-
   async function load() {
     searching = true;
-    const res = await api.platform.admin.users({
+    const res = await api.platform.admin.listUsers({
       search: search || undefined,
-      tier: tierFilter || undefined,
       is_active: activeFilter === "all" ? undefined : activeFilter === "active",
       limit,
       offset,
@@ -64,7 +41,6 @@
   function handleSearch() { offset = 0; load(); }
   function handleClear() {
     search = "";
-    tierFilter = "";
     activeFilter = "all";
     offset = 0;
     load();
@@ -75,7 +51,7 @@
   }
 
   function hasFilters() {
-    return search || tierFilter || activeFilter !== "all";
+    return search || activeFilter !== "all";
   }
 </script>
 
@@ -109,13 +85,6 @@
         onkeydown={(e) => e.key === "Enter" && handleSearch()}
       />
     </div>
-
-    <select class="input filter-select" bind:value={tierFilter} onchange={() => handleSearch()}>
-      <option value="">All plans</option>
-      {#each tiers as t (t)}
-        <option value={t}>{t.charAt(0).toUpperCase() + t.slice(1).replace("_", " ")}</option>
-      {/each}
-    </select>
 
     <div class="status-tabs">
       {#each (["all", "active", "inactive"] as const) as opt (opt)}
@@ -165,7 +134,6 @@
     <div class="user-table">
       <div class="table-head">
         <span>User</span>
-        <span>Plan</span>
         <span>Status</span>
         <span>Joined</span>
         <span></span>
@@ -173,7 +141,7 @@
       {#each users as user (user.id)}
         <div class="user-row">
           <div class="user-identity">
-            <div class="user-avatar" style="background:color-mix(in oklab,{tierColors[user.tier]} 20%,var(--surface-subtle))">
+            <div class="user-avatar" style="background:var(--surface-subtle)">
               {(user.full_name || user.email)[0].toUpperCase()}
             </div>
             <div class="user-info">
@@ -185,11 +153,6 @@
               </div>
               <div class="user-email">{user.email}</div>
             </div>
-          </div>
-
-          <div class="user-tier" style="color:{tierColors[user.tier]}">
-            <span class="tier-dot" style="background:{tierColors[user.tier]}"></span>
-            {user.tier.replace("_", " ")}
           </div>
 
           <div class="user-status">
@@ -295,11 +258,6 @@
 
   .search-input { padding-left: 32px; }
 
-  .filter-select {
-    min-width: 130px;
-    height: 34px;
-  }
-
   .status-tabs { display: flex; gap: 0; }
 
   .status-tab {
@@ -335,7 +293,7 @@
 
   .table-head {
     display: grid;
-    grid-template-columns: 1fr 110px 100px 110px 90px;
+    grid-template-columns: 1fr 100px 110px 90px;
     gap: 0;
     padding: 0.5rem 1.25rem;
     background: var(--surface-subtle);
@@ -349,7 +307,7 @@
 
   .user-row {
     display: grid;
-    grid-template-columns: 1fr 110px 100px 110px 90px;
+    grid-template-columns: 1fr 100px 110px 90px;
     gap: 0;
     padding: 0.875rem 1.25rem;
     align-items: center;
@@ -415,22 +373,6 @@
     border-radius: 3px;
   }
 
-  .user-tier {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    text-transform: capitalize;
-  }
-
-  .tier-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
   .user-date { font-size: 0.75rem; color: var(--text-muted); }
 
   .user-actions { display: flex; justify-content: flex-end; }
@@ -468,6 +410,6 @@
     .page { padding: 1rem; }
     .table-head { display: none; }
     .user-row { grid-template-columns: 1fr auto; gap: 0.5rem; }
-    .user-tier, .user-date { display: none; }
+    .user-date { display: none; }
   }
 </style>

@@ -33,6 +33,7 @@ const routeMethods = [
   "queueEditorDiff", "editorDiffStatus", "diff", "diffAgainstSql", "diffAgainstCalyph",
   "createDiffMigration", "exportSchema", "exportTable", "createSnapshot", "autoMigrate",
   "historyDiff",
+  "schemas",
 ];
 const classifierMethods = ["classifyFailure"];
 const privateHelperMethods = ["mutate"];
@@ -42,7 +43,7 @@ for (const name of routeMethods) {
   const occurrences = schemaApi.match(new RegExp(`\\n {2}${name}\\(`, "g")) ?? [];
   assert.equal(occurrences.length, 1, `SchemaApi#${name} is defined exactly once`);
 }
-assert.equal(routeMethods.length, 65, "sanity: the domain contract tracks exactly 65 route methods");
+assert.equal(routeMethods.length, 66, "sanity: the domain contract tracks exactly 66 route methods");
 
 // 2. No public methods exist beyond the ones this contract knows about
 // (routes + classifier) -- catches a silent addition that never got a
@@ -66,7 +67,9 @@ assert.deepEqual(
 // (this.client.request<) or via the private mutate() helper, which itself
 // routes through this.client.request< -- catches a route bypassing the
 // shared client entirely (e.g. a stray raw fetch()).
-for (const name of routeMethods) {
+// columnTypes answers from the static catalogue and sends no request (schema-editor.md).
+// exportSchema returns a raw SQL Response, so it routes through fetchWithAuthRetry (its own script checks that).
+for (const name of routeMethods.filter((n) => n !== "columnTypes" && n !== "exportSchema")) {
   const body = matchMethodBlock(schemaApi, new RegExp(`\\n {2}${name}\\(`));
   const routesDirectly = /this\.client\.request</.test(body);
   const routesViaHelper = /this\.mutate\(/.test(body);
@@ -77,7 +80,8 @@ for (const name of routeMethods) {
 // SCHEMA_BASE in its own body, or indirectly by calling mutate() (confirmed
 // below to build its path from SCHEMA_BASE).
 assert.match(schemaApi, /const SCHEMA_BASE = "\/schema";/, "SCHEMA_BASE is declared as /schema");
-for (const name of routeMethods) {
+// columnTypes answers from the static catalogue (schema-editor.md) and has no path.
+for (const name of routeMethods.filter((n) => n !== "columnTypes")) {
   const body = matchMethodBlock(schemaApi, new RegExp(`\\n {2}${name}\\(`));
   const usesBaseDirectly = /SCHEMA_BASE/.test(body);
   const usesHelper = /this\.mutate\(/.test(body);
@@ -153,10 +157,10 @@ assert.match(diffBody, /`\$\{SCHEMA_BASE\}\/\$\{connectionId\}\/diff`/, "diff ta
 assert.doesNotMatch(diffBody, /expectedStatuses/, "diff (synchronous) does not declare an async 202 expectedStatuses override");
 
 // 9. exportSchema is the one route in this domain whose response is raw text
-// (application/sql), not JSON -- confirm it's typed as <string>, unlike every
+// (application/sql), not JSON -- confirm it hands back the raw Response, unlike every
 // other GET/read route which is typed to a structured interface.
 const exportSchemaBody = matchMethodBlock(schemaApi, /\n {2}exportSchema\(/);
-assert.match(exportSchemaBody, /this\.client\.request<string>/, "exportSchema is typed as a raw string response (application/sql), not a structured JSON interface");
+assert.match(exportSchemaBody, /Promise<Response>/, "exportSchema returns the raw Response (application/sql), not a structured JSON interface");
 
 // 10. diffAgainstCalyph is the one route in this domain that sends
 // multipart/form-data (a file upload) instead of a JSON body -- confirm it
@@ -272,7 +276,10 @@ assert.match(alterSequenceRequestDecl, /max_value\??:\s*number \| null/, "Schema
 function kebab(name) {
   return name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
-for (const name of routeMethods) {
+// Covered by behaviour tests in src/lib/api/route-paths.test.ts (verb, path, query and body through a
+// fake fetch) instead of a source-matching script of their own.
+const routeTestMethods = ["schemas"];
+for (const name of routeMethods.filter((n) => !routeTestMethods.includes(n))) {
   const slug = `schema-${kebab(name)}`;
   assert.ok(packageJson.scripts[`test:${slug}`], `package.json registers test:${slug}`);
   assert.ok(

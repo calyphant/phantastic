@@ -40,6 +40,14 @@ const routeMethods = [
   "createAiCreditsRefillCheckout",
   "listAiCreditGrants",
   "listAiCreditUsage",
+  "authorizeCheckout",
+  "getInvoice",
+  "getInvoicePdf",
+  "getPersonalBillingAccount",
+  "getWorkspaceBillingAccount",
+  "listInvoices",
+  "updatePersonalBillingAccount",
+  "updateWorkspaceBillingAccount",
 ];
 
 // Public routes intentionally bypass authed() -- they carry no bearer token
@@ -92,7 +100,7 @@ for (const name of authedRouteMethods) {
 // into a route that should be callable pre-login.
 for (const name of publicRouteMethods) {
   const body = matchMethodBlock(billingApi, new RegExp(`\\n  ${name}\\(`));
-  assert.match(body, /this\.client\.request<[^>]*>\(/, `${name} routes directly through client.request()`);
+  assert.match(body, /toApiResult\(/, `${name} routes through the generated client (toApiResult)`);
   assert.doesNotMatch(body, /this\.authed/, `${name} is a public route and must not use authed()`);
 
   const signature = matchDeclaration(billingApi, new RegExp(`\\n  ${name}\\(`));
@@ -103,7 +111,7 @@ for (const name of publicRouteMethods) {
 // base path, default-200 success, bearer token pass-through.
 const authed = matchMethodBlock(billingApi, /  private authed<T>\(/);
 assert.match(billingApi, /const BILLING_BASE = "\/billing";/, "BILLING_BASE is declared as /billing");
-assert.match(authed, /method: "GET" \| "POST" \| "DELETE"/, "authed() enumerates its allowed verbs");
+assert.match(authed, /method: "GET" \| "POST" \| "PATCH" \| "DELETE"/, "authed() enumerates its allowed verbs");
 assert.match(authed, /expectedStatuses: readonly number\[\] = \[200\]/, "authed() defaults to [200] success");
 assert.match(authed, /token,\s*\n\s*auth: token === undefined/, "authed() defers to the ambient token when none is passed explicitly");
 assert.match(authed, /return this\.client\.request<T>\(`\$\{BILLING_BASE\}\$\{path\}`/, "authed() always targets the /billing base path");
@@ -158,9 +166,17 @@ const readRoutes = [
   "getAiCredits",
   "listAiCreditGrants",
   "listAiCreditUsage",
+  "getInvoice",
+  "getInvoicePdf",
+  "listInvoices",
+  "getPersonalBillingAccount",
+  "getWorkspaceBillingAccount",
 ];
 const writeRoutes = [
   "createCheckout",
+  "authorizeCheckout",
+  "updatePersonalBillingAccount",
+  "updateWorkspaceBillingAccount",
   "createPurchaseIntent",
   "createPaymentInstrument",
   "deletePaymentInstrument",
@@ -178,11 +194,11 @@ assert.deepEqual(
 );
 for (const name of readRoutes.filter((n) => authedRouteMethods.includes(n))) {
   const body = matchMethodBlock(billingApi, new RegExp(`\\n  ${name}\\(`));
-  assert.doesNotMatch(body, /"(POST|DELETE)"/, `${name} is a read route and must not declare a mutating verb`);
+  assert.doesNotMatch(body, /"(POST|PATCH|DELETE)"/, `${name} is a read route and must not declare a mutating verb`);
 }
 for (const name of writeRoutes) {
   const body = matchMethodBlock(billingApi, new RegExp(`\\n  ${name}\\(`));
-  assert.match(body, /"(POST|DELETE)"/, `${name} is a write route and must declare its verb explicitly`);
+  assert.match(body, /"(POST|PATCH|DELETE)"/, `${name} is a write route and must declare its verb explicitly`);
 }
 
 // 10. createPaymentInstrument and deletePaymentInstrument declare a
@@ -344,7 +360,11 @@ for (const status of ["unreviewed", "approved", "blocked", "requires_review"]) {
 
 // 18. Package.json wires up a script for every route plus the domain script,
 // and the aggregate test:billing script runs all of them.
-for (const name of routeMethods) {
+// Covered by behaviour tests in src/lib/api/route-paths.test.ts (verb, path, query and body through a
+// fake fetch) instead of a source-matching script of their own.
+const routeTestMethods = ["authorizeCheckout", "getInvoice", "getInvoicePdf", "listInvoices", "getPersonalBillingAccount", "updatePersonalBillingAccount", "getWorkspaceBillingAccount", "updateWorkspaceBillingAccount"];
+// The public catalogue reads go through the generated client; src/lib/api/transport.test.ts covers them.
+for (const name of routeMethods.filter((n) => !publicRouteMethods.includes(n) && !routeTestMethods.includes(n))) {
   const slug = `billing-${kebab(name)}`;
   assert.ok(packageJson.scripts[`test:${slug}`], `package.json registers test:${slug}`);
   assert.ok(

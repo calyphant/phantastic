@@ -200,7 +200,7 @@ assertIncludes(
   "session exposes workspace-scoped refresh helper"
 );
 assertIncludes(session, "readRefreshToken()", "session reads latest refresh token");
-assertIncludes(session, "api.iam.auth.refresh", "session calls refresh API");
+assertIncludes(session, "iam.auth.refresh(", "session calls refresh API");
 assertIncludes(
   session,
   "{ refresh_token: refreshToken }",

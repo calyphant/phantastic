@@ -16,7 +16,7 @@ const method = matchMethodBlock(tablesApi, /\n {2}bulkUpdateRows\(/);
 assert.match(method, /body:\s*TableBulkUpdateRequest/, "bulkUpdateRows requires a TableBulkUpdateRequest body (no default -- pk_column/rows are mandatory)");
 assert.match(method, /this\.request<TableBulkUpdateResponse>\(/, "bulkUpdateRows routes through the shared request() helper and returns a TableBulkUpdateResponse");
 assert.match(method, /this\.tablePath\(connectionId,\s*tableName\)/, "bulkUpdateRows builds its path via the shared tablePath() helper");
-assert.match(method, /\/rows\/bulk-update`/, "bulkUpdateRows targets the /rows/bulk-update sub-path");
+assert.match(method, /\/rows\/bulk-update\$\{query\(/, "bulkUpdateRows targets the /rows/bulk-update sub-path and passes schema_name as a query parameter");
 assert.match(method, /"POST"/, "bulkUpdateRows issues POST");
 assert.match(method, /\[200\]/, "bulkUpdateRows expects 200 for both preview and executed responses");
 

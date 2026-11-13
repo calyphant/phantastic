@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createCalyphantApi } from "#lib/api/index.ts";
+  import { validateDiagnosticsCheckId } from "#lib/domain/admin-diagnostics.ts";
 
   const api = createCalyphantApi({});
 
@@ -93,7 +94,7 @@
   async function runOverview() {
     overviewRunning = true;
     overviewError = null;
-    const res = await api.platform.admin.diagnosticsOverview();
+    const res = await api.platform.admin.runDiagnostics();
     if (res.ok) {
       overview = res.data as DiagOverview;
       // Log each check
@@ -107,7 +108,7 @@
 
   // ── Run single check ───────────────────────────────────────────────────────
   async function runSingleCheck(checkId: KnownCheckId) {
-    const validation = api.platform.admin.validateDiagnosticsCheckId(checkId);
+    const validation = validateDiagnosticsCheckId(checkId);
     if (!validation.valid) {
       singleError = { ...singleError, [checkId]: validation.errors.join(", ") };
       return;
@@ -116,7 +117,7 @@
     singleRunning = { ...singleRunning, [checkId]: true };
     singleError = { ...singleError, [checkId]: "" };
 
-    const res = await api.platform.admin.diagnosticsCheck(checkId);
+    const res = await api.platform.admin.runDiagnosticCheck(checkId);
     if (res.ok) {
       const check = res.data as DiagCheck;
       singleResults = {
@@ -143,14 +144,14 @@
     customError = "";
     customResult = null;
 
-    const validation = api.platform.admin.validateDiagnosticsCheckId(customCheckId.trim());
+    const validation = validateDiagnosticsCheckId(customCheckId.trim());
     if (!validation.valid) {
       customError = validation.errors.join(", ");
       customRunning = false;
       return;
     }
 
-    const res = await api.platform.admin.diagnosticsCheck(customCheckId.trim());
+    const res = await api.platform.admin.runDiagnosticCheck(customCheckId.trim());
     if (res.ok) {
       customResult = { ...(res.data as DiagCheck), ranAt: new Date() };
       addToHistory(res.data as DiagCheck, false);

@@ -47,7 +47,7 @@
     submitting = true;
     setResult = null;
 
-    const res = await api.platform.admin.setFlag({
+    const res = await api.platform.admin.setFeatureFlag({
       flag_name: effectiveFlag,
       user_id: userId.trim(),
       enabled,
@@ -70,7 +70,7 @@
   }
 
   async function handleRemove(flagName: string, targetUserId: string) {
-    const res = await api.platform.admin.removeFlag(flagName, targetUserId);
+    const res = await api.platform.admin.removeFeatureFlag(flagName, targetUserId);
     if (res.ok) {
       toast.success("Flag removed");
       recentActions = recentActions.filter(a => !(a.flag_name === flagName && a.user_id === targetUserId));

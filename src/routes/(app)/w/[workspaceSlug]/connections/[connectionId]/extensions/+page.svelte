@@ -165,10 +165,12 @@
       await load();
     } else {
       const kind = api.engine.extensions.classifyFailure(r);
-      if (kind === "requires_superuser") {
-        toast.error("Superuser required", "Your role can't install this extension.");
-      } else if (kind === "not_available") {
+      if (kind === "extension_not_found") {
         toast.error("Not available", "This extension isn't available on your Postgres instance.");
+      } else if (kind === "unknown" && enableTarget.requires_superuser) {
+        // The API has no code for this. The catalogue says up front that the extension needs a
+        // superuser, so say so when an otherwise unexplained failure comes back for it.
+        toast.error("Install failed", "This extension needs a superuser role, which yours may not have.");
       } else {
         scopedToast(r.meta.status, "Enable failed", r.error.error ?? "");
       }
@@ -193,11 +195,11 @@
       await load();
     } else {
       const kind = api.engine.extensions.classifyFailure(r);
-      if (kind === "dependent_objects") {
-        toast.error("Has dependents", "Objects depend on this extension. Try disabling with cascade.");
+      if (kind === "unknown" && !disableCascade) {
+        // A RESTRICT drop that the database rejects is almost always a dependents error, and the API
+        // has no code for it (extensions.md). Ask before anything is dropped with CASCADE.
+        toast.error("Has dependents", "Objects may depend on this extension. Try disabling with cascade.");
         disableCascade = true;
-      } else if (kind === "requires_superuser") {
-        toast.error("Superuser required", "Your role can't remove this extension.");
       } else {
         scopedToast(r.meta.status, "Disable failed", r.error.error ?? "");
       }

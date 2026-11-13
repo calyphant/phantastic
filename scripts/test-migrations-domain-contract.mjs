@@ -29,6 +29,7 @@ const routeMethods = [
   "activateSeries", "archiveSeries", "restoreSeries", "compareSeries", "rebaseSeries",
   "mergeSeries", "simulateSeries",
   "diagnostics", "conflictDiff", "explainConflicts", "split", "suggestRenameResolution",
+  "deleteEnvironment",
 ];
 const classifierMethods = ["classifyFailure"];
 const privateHelperMethods = [
@@ -40,7 +41,7 @@ for (const name of routeMethods) {
   const occurrences = migrationsApi.match(new RegExp(`\\n {2}${name}\\(`, "g")) ?? [];
   assert.equal(occurrences.length, 1, `MigrationsApi#${name} is defined exactly once`);
 }
-assert.equal(routeMethods.length, 61, "sanity: the domain contract tracks exactly 61 route methods");
+assert.equal(routeMethods.length, 62, "sanity: the domain contract tracks exactly 62 route methods");
 
 // 2. No public methods exist beyond the ones this contract knows about
 // (routes + classifier) -- catches a silent addition that never got a
@@ -224,7 +225,10 @@ assert.match(listEnvironmentsBody, /this\.getObject</, "listEnvironments uses th
 function kebab(name) {
   return name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
-for (const name of routeMethods) {
+// Covered by behaviour tests in src/lib/api/route-paths.test.ts (verb, path, query and body through a
+// fake fetch) instead of a source-matching script of their own.
+const routeTestMethods = ["deleteEnvironment"];
+for (const name of routeMethods.filter((n) => !routeTestMethods.includes(n))) {
   const slug = `migrations-${kebab(name)}`;
   assert.ok(packageJson.scripts[`test:${slug}`], `package.json registers test:${slug}`);
   assert.ok(

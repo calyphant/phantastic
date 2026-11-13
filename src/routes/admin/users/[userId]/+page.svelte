@@ -4,37 +4,17 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { createCalyphantApi } from "#lib/api/index.ts";
-  import type { Tier } from "#lib/api/index.ts";
+  import type { AdminTier, AdminUser } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
   const userId = $derived(
     (page.params as Record<string, string | undefined>).userId ?? ""
   );
 
-  // ── Types ──────────────────────────────────────────────────────────────────
-  interface AdminUser {
-    id: string;
-    email: string;
-    full_name: string | null;
-    tier: Tier;
-    is_active: boolean;
-    is_verified: boolean;
-    is_superadmin: boolean;
-    created_at: string;
-    preferences: Record<string, unknown>;
-  }
-
   // ── State ──────────────────────────────────────────────────────────────────
   let user = $state<AdminUser | null>(null);
   let loading = $state(true);
   let error = $state<string | null>(null);
-
-  // Tier override
-  const TIERS: Tier[] = ["explorer", "builder", "team", "mega_team", "enterprise"];
-  let selectedTier = $state<Tier>("explorer");
-  let tierSaving = $state(false);
-  let tierSuccess = $state(false);
-  let tierError = $state("");
 
   // Ban / unban
   let banPending = $state(false);
@@ -51,10 +31,9 @@
   async function loadUser() {
     loading = true;
     error = null;
-    const res = await api.platform.admin.user(userId);
+    const res = await api.platform.admin.getUser(userId);
     if (res.ok) {
-      user = res.data as AdminUser;
-      selectedTier = user.tier;
+      user = res.data;
     } else {
       error = res.error.error;
     }
@@ -70,23 +49,6 @@
   });
 
   // ── Actions ────────────────────────────────────────────────────────────────
-  async function saveTier() {
-    if (!user || selectedTier === user.tier) return;
-    tierSaving = true;
-    tierError = "";
-    tierSuccess = false;
-
-    const res = await api.platform.admin.setTier(userId, selectedTier);
-    if (res.ok) {
-      user = { ...user, tier: res.data.tier };
-      tierSuccess = true;
-      setTimeout(() => (tierSuccess = false), 3000);
-    } else {
-      tierError = res.error.error;
-    }
-    tierSaving = false;
-  }
-
   async function toggleBan() {
     if (!user) return;
     showBanConfirm = false;
@@ -95,7 +57,7 @@
     banSuccess = false;
 
     const newBan = user.is_active; // if active → ban (true), if banned → unban (false)
-    const res = await api.platform.admin.ban(userId, newBan);
+    const res = await api.platform.admin.toggleUserBan(userId, { ban: newBan });
     if (res.ok) {
       user = { ...user, is_active: !newBan };
       banSuccess = true;
@@ -112,7 +74,7 @@
     verifyError = "";
     verifySuccess = false;
 
-    const res = await api.platform.admin.verify(userId);
+    const res = await api.platform.admin.verifyUser(userId);
     if (res.ok && res.data.verified) {
       user = { ...user, is_verified: true };
       verifySuccess = true;
@@ -124,28 +86,12 @@
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
-  function tierLabel(t: Tier): string {
-    return { explorer: "Explorer", builder: "Builder", team: "Team", mega_team: "Mega Team", enterprise: "Enterprise" }[t] ?? t;
+  function tierLabel(t: AdminTier): string {
+    return { explorer: "Explorer", team: "Team", business: "Business", enterprise: "Enterprise" }[t];
   }
 
-  function tierColor(t: Tier): string {
-    return {
-      explorer: "var(--text-muted)",
-      builder: "var(--brand)",
-      team: "var(--info)",
-      mega_team: "var(--pulse)",
-      enterprise: "var(--success)",
-    }[t];
-  }
-
-  function tierBgClass(t: Tier): string {
-    return {
-      explorer: "tier-pill--explorer",
-      builder: "tier-pill--builder",
-      team: "tier-pill--team",
-      mega_team: "tier-pill--mega_team",
-      enterprise: "tier-pill--enterprise",
-    }[t];
+  function tierBgClass(t: AdminTier): string {
+    return `tier-pill--${t}`;
   }
 
   function relDate(iso: string): string {
@@ -201,7 +147,6 @@
       <div class="profile-card__info">
         <div class="profile-card__name-row">
           <h1 class="profile-card__name">{user.full_name ?? "(No name)"}</h1>
-          <span class="tier-pill {tierBgClass(user.tier)}">{tierLabel(user.tier)}</span>
           {#if !user.is_active}
             <span class="status-pill status-pill-error">Banned</span>
           {:else if !user.is_verified}
@@ -234,7 +179,7 @@
     <div class="content-grid">
       <!-- Left: actions ── -->
       <div class="actions-col">
-        <!-- Tier override ── -->
+        <!-- Workspaces ── -->
         <div class="action-card">
           <div class="action-card__header">
             <div class="action-card__icon action-card__icon--tier">
@@ -244,63 +189,26 @@
               </svg>
             </div>
             <div>
-              <h2 class="action-card__title">Plan Tier</h2>
-              <p class="action-card__desc">Change what features this account can access.</p>
+              <h2 class="action-card__title">Workspaces</h2>
+              <p class="action-card__desc">
+                A plan belongs to a workspace, not to a person. Each membership shows the workspace's plan.
+              </p>
             </div>
           </div>
 
-          <div class="tier-selector">
-            {#each TIERS as t (t)}
-              <button
-                type="button"
-                class="tier-btn"
-                class:tier-btn--active={selectedTier === t}
-                style={selectedTier === t ? `--tier-active:${tierColor(t)};border-color:${tierColor(t)};background:color-mix(in oklab, ${tierColor(t)} 10%, transparent)` : ""}
-                onclick={() => (selectedTier = t)}
-              >
-                <span class="tier-btn__dot" style="background:{tierColor(t)}"></span>
-                {tierLabel(t)}
-              </button>
-            {/each}
-          </div>
-
-          {#if selectedTier !== user.tier}
-            <div class="tier-change-notice">
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.2"/>
-                <path d="M7 4.5v3M7 9.5v.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-              </svg>
-              Changing from <strong>{tierLabel(user.tier)}</strong> → <strong>{tierLabel(selectedTier)}</strong>
-            </div>
+          {#if user.workspace_memberships.length === 0}
+            <p class="action-card__desc">This user belongs to no workspaces.</p>
+          {:else}
+            <ul class="membership-list">
+              {#each user.workspace_memberships as m (m.workspace_id)}
+                <li class="membership-row">
+                  <span class="membership-row__name">{m.name}</span>
+                  <span class="membership-row__role">{m.role}</span>
+                  <span class="tier-pill {tierBgClass(m.billing_tier)}">{tierLabel(m.billing_tier)}</span>
+                </li>
+              {/each}
+            </ul>
           {/if}
-
-          {#if tierError}
-            <p class="form-error">{tierError}</p>
-          {/if}
-
-          {#if tierSuccess}
-            <p class="form-success">Tier updated successfully.</p>
-          {/if}
-
-          <div class="action-card__footer">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              onclick={saveTier}
-              disabled={tierSaving || selectedTier === user.tier}
-            >
-              {tierSaving ? "Saving..." : "Save Tier"}
-            </button>
-            {#if selectedTier !== user.tier}
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                onclick={() => (selectedTier = user!.tier)}
-              >
-                Reset
-              </button>
-            {/if}
-          </div>
         </div>
 
         <!-- Ban / unban ── -->
@@ -452,8 +360,8 @@
               <span class="detail-row__val">{user.full_name ?? "—"}</span>
             </div>
             <div class="detail-row">
-              <span class="detail-row__key">Tier</span>
-              <span class="tier-pill {tierBgClass(user.tier)}">{tierLabel(user.tier)}</span>
+              <span class="detail-row__key">Workspaces</span>
+              <span class="detail-row__val">{user.workspace_memberships.length}</span>
             </div>
             <div class="detail-row">
               <span class="detail-row__key">Status</span>
@@ -499,7 +407,7 @@
           </div>
           <p class="danger-zone__text">
             All admin actions on this user are logged in the audit trail.
-            Changes to tier and account status are irreversible from a compliance standpoint — proceed deliberately.
+            Account status changes are recorded for compliance — proceed deliberately.
           </p>
           <a href="/admin/audit?filter_user_id={user.id}" class="danger-zone__link">
             View audit log for this user →
@@ -668,9 +576,8 @@
   }
 
   .tier-pill--explorer  { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
-  .tier-pill--builder   { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
+  .tier-pill--business  { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
   .tier-pill--team      { background: var(--info-subtle); color: var(--info); border-color: var(--info-border); }
-  .tier-pill--mega_team { background: var(--pulse-subtle); color: var(--pulse); border-color: var(--pulse-border); }
   .tier-pill--enterprise{ background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
 
   /* ── Grid ── */
@@ -742,53 +649,11 @@
     align-items: center;
   }
 
-  /* ── Tier selector ── */
-  .tier-selector {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .tier-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: var(--radius-md);
-    border: 1.5px solid var(--border);
-    background: var(--surface-subtle);
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .tier-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .tier-btn--active {
-    color: var(--tier-active, var(--brand));
-    font-weight: 700;
-  }
-
-  .tier-btn__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .tier-change-notice {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.75rem;
-    color: var(--info);
-    padding: 6px 10px;
-    background: var(--info-subtle);
-    border: 1px solid var(--info-border);
-    border-radius: var(--radius-sm);
-  }
+  /* ── Workspace memberships ── */
+  .membership-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .membership-row { display: flex; align-items: center; gap: 0.75rem; }
+  .membership-row__name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .membership-row__role { color: var(--text-muted); font-size: 0.75rem; text-transform: capitalize; }
 
   /* ── Confirm box ── */
   .confirm-box {
