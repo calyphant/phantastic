@@ -4,7 +4,7 @@ import type {
   ApiSuccess,
   MigrationResponse,
   ValidateMigrationResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createManualCreateState, type ManualCreateFetchers } from "./manual-create-state.svelte";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 

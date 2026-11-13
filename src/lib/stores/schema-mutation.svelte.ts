@@ -1,7 +1,7 @@
-import { toast } from "$lib/stores/toast.svelte";
-import type { ApiFailure, SchemaApi, SchemaApplyModeRequest, SchemaSqlPreviewResponse } from "$lib/api";
-import { markSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
-import type { MigrationSaveChangePayload } from "$lib/stores/migrations/save-change-state.svelte";
+import { toast } from "#lib/stores/toast.svelte.ts";
+import type { ApiFailure, SchemaApi, SchemaApplyModeRequest, SchemaSqlPreviewResponse } from "#lib/api/index.ts";
+import { markSelfInitiatedSchemaChange } from "#lib/utils/schema-lifecycle.ts";
+import type { MigrationSaveChangePayload } from "#lib/stores/migrations/save-change-state.svelte.ts";
 
 export type SchemaMutationMode = "preview" | "apply" | "migration";
 

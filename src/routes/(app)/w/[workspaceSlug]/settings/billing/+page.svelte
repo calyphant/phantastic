@@ -1,14 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
-  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import { formatMoney } from "$lib/utils/money";
-  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
+  import { createCalyphantApi, type PlanResponse } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { newIdempotencyKey, stashPendingCheckout } from "#lib/utils/idempotency.ts";
+  import { createRateLimitCooldown } from "#lib/utils/rate-limit-cooldown.svelte.ts";
+  import { formatMoney } from "#lib/utils/money.ts";
+  import CardCheckoutModal from "#lib/components/CardCheckoutModal.svelte";
   import type {
     ApiFailure,
     BillingCardFields,
@@ -18,16 +18,15 @@
     BillingInvoice,
     BillingInvoicePdfStatus,
     BillingPendingAuthorization,
-    BillingPlan,
     BillingSubscription,
-  } from "$lib/api/types";
-  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
+  } from "#lib/api/types.ts";
+  import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   let currency = $state<BillingCurrency>("NGN");
   let loading = $state(true);
@@ -39,7 +38,7 @@
   let pendingCheckoutTier = $state<"team" | "business" | null>(null);
 
   let subscription = $state<BillingSubscription | null>(null);
-  let plans = $state<BillingPlan[]>([]);
+  let plans = $state<PlanResponse[]>([]);
   let invoices = $state<BillingInvoice[]>([]);
   let loadingInvoices = $state(false);
   let invoiceModal = $state<BillingInvoice | null>(null);
@@ -832,7 +831,9 @@
         {/if}
       </div>
       <div class="modal__actions">
-        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}> Close </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}>
+          Close
+        </button>
         {#if billingProfileIncomplete}
           <a class="btn-download" href={billingProfileHref}>Complete billing profile</a>
         {:else}
@@ -1022,7 +1023,7 @@
     flex-shrink: 0;
   }
 
-.btn-outline-sm:disabled,
+  .btn-outline-sm:disabled,
 /* Skeleton */
   .skeleton-wrap {
     display: grid;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MigrationSeriesResponse } from "$lib/api/types";
+import type { MigrationSeriesResponse } from "#lib/api/types.ts";
 import {
   browserSessionStorage,
   clampViewport,

@@ -1,8 +1,8 @@
-import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
+import type { MigrationSeriesResponse, MigrationSeriesStatus } from "#lib/api/types.ts";
 import type {
   LayoutBounds,
   Orientation,
-} from "$lib/components/migrations/series-tree/lane-layout";
+} from "#lib/components/migrations/series-tree/lane-layout.ts";
 
 /**
  * View-layer state for the series tree canvas. Owns pan / zoom / fit-to-view,

@@ -2,8 +2,8 @@
 <script lang="ts">
   import { Chart, Svg, Axis, Area, Grid, Circle } from "layerchart";
   import { scaleUtc, scaleLinear } from "d3-scale";
-  import type { MonitoringTrendPoint } from "$lib/api/types";
-  import { statusColor } from "$lib/components/monitoring/StatusBadge.svelte";
+  import type { MonitoringTrendPoint } from "#lib/api/types.ts";
+  import { statusColor } from "#lib/components/monitoring/StatusBadge.svelte";
 
   interface Props {
     points: MonitoringTrendPoint[];

@@ -1,14 +1,14 @@
 <!-- src/routes/(auth)/reset-password/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import PasswordGenerator from "#lib/components/ui/PasswordGenerator.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
-  const token = $derived($page.url.searchParams.get("token"));
+  const token = $derived(page.url.searchParams.get("token"));
   const api = createCalyphantApi();
 
   type PageState = "idle" | "loading" | "success" | "expired" | "invalid" | "account_issue";

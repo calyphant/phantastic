@@ -9,8 +9,8 @@ import type {
   MigrationGovernancePolicyResponse,
   MigrationPaginatedList,
   UpdateGovernancePolicyParams,
-} from "$lib/api/types";
-import type { MigrationsApi } from "$lib/api/engine/migrations";
+} from "#lib/api/types.ts";
+import type { MigrationsApi } from "#lib/api/engine/migrations.ts";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 import {
   createMigrationIdempotentSubmitGuard,
@@ -272,7 +272,7 @@ export interface GovernancePolicyState {
    * Splice in a created/updated apply window returned by a modal so the list
    * reprojects without waiting for the event fan-out.
    */
-  replaceApplyWindow(window: import("$lib/api/types").MigrationApplyWindowResponse): void;
+  replaceApplyWindow(window: import("#lib/api/types.ts").MigrationApplyWindowResponse): void;
   /** Splice a deleted apply window out of the local list. */
   removeApplyWindow(windowId: string): void;
   dispose(): void;
@@ -628,7 +628,7 @@ export function createGovernancePolicyState(
     return JSON.stringify(sorted, null, 2);
   }
 
-  function replaceApplyWindow(window: import("$lib/api/types").MigrationApplyWindowResponse): void {
+  function replaceApplyWindow(window: import("#lib/api/types.ts").MigrationApplyWindowResponse): void {
     if (disposed) return;
     if (snapshot.windows.status !== "loaded") return;
     const idx = snapshot.windows.items.findIndex((w) => w.id === window.id);

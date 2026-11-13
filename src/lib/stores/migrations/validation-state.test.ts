@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type { ApiFailure, ApiResult, ApiSuccess, ValidateMigrationResponse } from "$lib/api/types";
+import type { ApiFailure, ApiResult, ApiSuccess, ValidateMigrationResponse } from "#lib/api/types.ts";
 import {
   createMigrationValidationState,
   type ValidationFetcher,

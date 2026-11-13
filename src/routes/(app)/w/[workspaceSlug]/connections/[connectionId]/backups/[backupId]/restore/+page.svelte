@@ -1,19 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/backups/[backupId]/restore/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { createBackupsStore } from "$lib/stores/backups.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { createBackupsStore } from "#lib/stores/backups.svelte.ts";
   import {
     isSessionTerminal,
     toRestoreActionViews,
     toSessionStateKind,
     type RestoreActionView,
-  } from "$lib/viewmodels/backups";
+  } from "#lib/viewmodels/backups.ts";
   import type {
     BackupsBackupRecord,
     BackupsRestoreProposalResponse,
@@ -24,17 +24,17 @@
     BackupsSessionReconciliation,
     BackupsSimulateRewindResponse,
     ConnectionResponse,
-  } from "$lib/api";
-  import ImportBackupModal from "$lib/components/backups/ImportBackupModal.svelte";
+  } from "#lib/api/index.ts";
+  import ImportBackupModal from "#lib/components/backups/ImportBackupModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
   const backupsApi = api.engine.backups;
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const backupId = $derived(($page.params as Record<string, string>).backupId);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const backupId = $derived((page.params as Record<string, string>).backupId);
 
   type Step =
     | "proposal"

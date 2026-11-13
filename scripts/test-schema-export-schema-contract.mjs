@@ -18,8 +18,12 @@ assert.equal(occurrences.length, 1, "SchemaApi#exportSchema is defined exactly o
 
 const method = matchMethodBlock(schemaApi, /\n {2}exportSchema\(/);
 
-assert.match(method, /this\.client\.request<string>/, "exportSchema is typed as a raw string response (application/sql), not a structured JSON interface");
-assert.ok(method.includes("`${SCHEMA_BASE}/${connectionId}/export${query(params)}`"), "exportSchema targets /schema/{connectionId}/export with query params");
+// The body is SQL text, which client.request would not return (it only parses JSON), so the method
+// hands the caller the raw Response to read or stream.
+assert.match(method, /Promise<Response>/, "exportSchema returns the raw Response (application/sql), not a parsed JSON result");
+assert.ok(method.includes("this.client.url(`${SCHEMA_BASE}/${connectionId}/export${query(params)}`)"), "exportSchema targets /schema/{connectionId}/export with query params on the client's base URL");
+assert.match(method, /fetchWithAuthRetry\(\s*this\.client/, "exportSchema goes through the shared 401 recovery, not a bare fetch");
+assert.match(method, /Authorization/, "exportSchema sends the bearer token from the client");
 assert.doesNotMatch(method, /method:\s*"(POST|PUT|PATCH|DELETE)"/, "exportSchema issues a plain GET (no method override)");
 
 assert.ok(packageJson.scripts["test:schema-export-schema"], "package.json registers test:schema-export-schema");

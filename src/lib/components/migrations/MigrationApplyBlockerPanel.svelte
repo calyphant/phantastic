@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { ApiFailure, MigrationApplyLeaseState, MigrationConflict } from "$lib/api/types";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  import type { ApiFailure, MigrationApplyLeaseState, MigrationConflict } from "#lib/api/types.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import {
     selectApplyBlockerBranch,
     type ApplyBlockerBranch,
     type ApplyBlockerContext,
     type ApplyResubmitField,
-  } from "$lib/stores/migrations/apply-blocker-panel-branches";
+  } from "#lib/stores/migrations/apply-blocker-panel-branches.ts";
 
   interface Props {
     failureType: MigrationRecoveryKey;

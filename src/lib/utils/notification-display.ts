@@ -1,4 +1,4 @@
-import type { NotificationKind } from "$lib/api/types";
+import type { NotificationKind } from "#lib/api/types.ts";
 import type { Component } from "svelte";
 import Bell from "@lucide/svelte/icons/bell";
 import CircleX from "@lucide/svelte/icons/circle-x";

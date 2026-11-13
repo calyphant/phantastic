@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { createCalyphantApi, type BackupsApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import { createCalyphantApi, type BackupsApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
 
   interface Props {
     api?: BackupsApi;

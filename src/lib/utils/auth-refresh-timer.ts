@@ -1,10 +1,10 @@
-import { readAccessToken, readAccountAccessToken, clearAuthTokens } from "$lib/utils/auth-cookies";
+import { readAccessToken, readAccountAccessToken, clearAuthTokens } from "#lib/utils/auth-cookies.ts";
 import {
   refreshAccountSession,
   refreshWorkspaceSession,
   type RefreshSessionResult,
-} from "$lib/utils/auth-session";
-import { getActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
+} from "#lib/utils/auth-session.ts";
+import { getActiveWorkspaceId } from "#lib/utils/auth-active-workspace.ts";
 import { planTokenRefresh, MIN_REFRESH_MS } from "./auth-refresh-schedule";
 import { goto } from "$app/navigation";
 

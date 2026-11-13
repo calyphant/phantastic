@@ -7,7 +7,7 @@
     BillingCheckoutAuthorizeRequest,
     BillingCheckoutResponse,
     BillingPendingAuthorization,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
 
   interface Props {
     open: boolean;

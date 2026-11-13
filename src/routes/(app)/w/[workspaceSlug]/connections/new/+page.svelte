@@ -1,16 +1,16 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/new/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { ConnectionSslMode, ConnectionTestResult, DomainErrorDetail } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { ConnectionSslMode, ConnectionTestResult, DomainErrorDetail } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   // ── Form state ────────────────────────────────────────────────────────────
   let url = $state("");

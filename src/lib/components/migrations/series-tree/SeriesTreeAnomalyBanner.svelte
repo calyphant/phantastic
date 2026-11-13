@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TreeAnomaly } from "$lib/domain/migrations/series-tree-view-model";
+  import type { TreeAnomaly } from "#lib/domain/migrations/series-tree-view-model.ts";
 
   /**
    * Tree-health chip + click-to-expand panel. Renders the structured

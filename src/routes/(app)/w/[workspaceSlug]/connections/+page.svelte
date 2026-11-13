@@ -1,19 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { ConnectionResponse } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { ConnectionResponse } from "#lib/api/index.ts";
   import { connectionStatusColor, connectionStatusLabel } from "./[connectionId]/shared";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   let connections = $state<ConnectionResponse[]>([]);
   let total = $state(0);
@@ -116,7 +116,8 @@
     return labels[provider] ?? "Managed / Custom PostgreSQL";
   }
 
-  function pgShort(version: string): string {
+  function pgShort(version: string | null): string {
+    if (!version) return "PostgreSQL";
     const match = /(\d+)\.(\d+)/.exec(version);
     return match ? `PG ${match[1]}` : version.replace("PostgreSQL ", "").split(" ")[0];
   }
@@ -129,7 +130,7 @@
   });
 
   // Read-only flag
-  const isReadOnly = (conn: Connection) => conn.capabilities?.privileges?.is_read_only === true;
+  const isReadOnly = (conn: ConnectionResponse) => conn.capabilities?.privileges?.is_read_only === true;
 
   // Sort: active first, then sleeping, then others
   const sorted = $derived(

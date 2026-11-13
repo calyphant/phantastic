@@ -7,12 +7,12 @@
     MigrationResponse,
     MigrationSplitResponse,
     ResolveMigrationResponse,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     createConflictPanelState,
     type ConflictPanelFetchers,
     type ConflictPanelTab,
-  } from "$lib/stores/migrations/conflict-panel-state.svelte";
+  } from "#lib/stores/migrations/conflict-panel-state.svelte.ts";
 
   interface Props {
     connectionId: string;

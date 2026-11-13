@@ -1,30 +1,30 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/backups/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { createBackupsStore } from "$lib/stores/backups.svelte";
-  import { toBackupViewModel } from "$lib/viewmodels/backups";
-  import { isBackupsAdmissionPayload } from "$lib/api/engine/backups";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { createBackupsStore } from "#lib/stores/backups.svelte.ts";
+  import { toBackupViewModel } from "#lib/viewmodels/backups.ts";
+  import { isBackupsAdmissionPayload } from "#lib/api/engine/backups.ts";
   import type {
     BackupsAdmissionPayload,
     BackupsStorageSummaryResponse,
     ConnectionResponse,
-  } from "$lib/api";
-  import DeleteBackupModal from "$lib/components/backups/DeleteBackupModal.svelte";
-  import ImportBackupModal from "$lib/components/backups/ImportBackupModal.svelte";
+  } from "#lib/api/index.ts";
+  import DeleteBackupModal from "#lib/components/backups/DeleteBackupModal.svelte";
+  import ImportBackupModal from "#lib/components/backups/ImportBackupModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
   const backupsApi = api.engine.backups;
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
 
   // ── Shared backup store (list polling, teardown on unmount) ──
   let store = $state<ReturnType<typeof createBackupsStore> | null>(null);
@@ -209,7 +209,7 @@
   // Tier check — backups are Builder+
   const isBuilderPlus = $derived(
     ["builder", "team", "mega_team", "enterprise"].includes(
-      $page.data?.workspace?.billing_tier ?? ""
+      page.data?.workspace?.billing_tier ?? ""
     )
   );
 

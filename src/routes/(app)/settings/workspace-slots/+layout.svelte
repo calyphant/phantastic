@@ -1,12 +1,12 @@
 <!-- src/routes/(app)/settings/workspace-slots/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import type { Snippet } from "svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
 
   let { children }: { children: Snippet } = $props();
 
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
   const subNav = [
     { href: "/settings/workspace-slots", label: "Workspace slots" },
     { href: "/settings/workspace-slots/billing", label: "Billing profile" },

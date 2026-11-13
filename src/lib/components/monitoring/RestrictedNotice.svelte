@@ -1,7 +1,7 @@
 <!-- src/lib/components/monitoring/RestrictedNotice.svelte -->
 <script lang="ts">
-  import { Card, CardContent } from "$lib/components/ui/card";
-  import { Badge } from "$lib/components/ui/badge";
+  import { Card, CardContent } from "#lib/components/ui/card/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
   import LockIcon from "@lucide/svelte/icons/lock";
 
   interface Props {

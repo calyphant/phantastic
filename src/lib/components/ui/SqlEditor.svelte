@@ -13,7 +13,7 @@
   import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
   import { parse as parsePgSql } from "pgsql-ast-parser";
   import { oneDark } from "@codemirror/theme-one-dark";
-  import { themeStore } from "$lib/stores/theme.svelte";
+  import { themeStore } from "#lib/stores/theme.svelte.ts";
 
   interface Props {
     value: string;

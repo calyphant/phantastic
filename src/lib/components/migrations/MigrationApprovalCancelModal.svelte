@@ -3,13 +3,13 @@
   import type {
     MigrationApprovalRequestResponse,
     MigrationApprovalStatusResponse,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     createApprovalCancelModalState,
     type ApprovalCancelFetcher,
     type ApprovalCancelModalState,
     type ClassifyApprovalFailure,
-  } from "$lib/stores/migrations/approval-cancel-modal-state.svelte";
+  } from "#lib/stores/migrations/approval-cancel-modal-state.svelte.ts";
 
   interface Props {
     connectionId: string;

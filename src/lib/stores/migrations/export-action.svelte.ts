@@ -1,5 +1,5 @@
-import type { ApiFailure, ApiResult, ExportMigrationResponse } from "$lib/api/types";
-import type { MigrationsApi } from "$lib/api/engine/migrations";
+import type { ApiFailure, ApiResult, ExportMigrationResponse } from "#lib/api/types.ts";
+import type { MigrationsApi } from "#lib/api/engine/migrations.ts";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 
 /**

@@ -1,4 +1,4 @@
-import type { AuthTokens } from "$lib/api";
+import type { AuthTokens } from "#lib/api/index.ts";
 
 const ACCESS_COOKIE = "caly_access";
 const ACCOUNT_ACCESS_COOKIE = "caly_account_access";

@@ -1,4 +1,10 @@
 import type { ApiClient } from "../client";
+import {
+  plansApiV1BillingPlansGet,
+  productApiV1BillingProductsProductTypeProductCodeGet,
+  productsApiV1BillingProductsGet,
+} from "../generated";
+import { toApiResult } from "../transport";
 import type {
   ApiResult,
   BillingAiCreditGrantsResponse,
@@ -51,6 +57,20 @@ export interface BillingAiCreditUsageParams extends BillingCursorPaginationParam
   status?: BillingAiUsageStatus | null;
 }
 
+/**
+ * The contract types plan limits as `{ [key]: unknown }`. The limits page draws numbers only, so
+ * the narrowing lives here once instead of in every page that reads a plan.
+ */
+export function numericPlanLimits(
+  limits: Record<string, unknown> | undefined
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(limits ?? {})) {
+    if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+  }
+  return out;
+}
+
 export class BillingApi {
   constructor(private readonly client: ApiClient) {}
 
@@ -73,19 +93,22 @@ export class BillingApi {
     );
   }
 
-  listProducts(signal?: AbortSignal): Promise<ApiResult<BillingProduct[]>> {
-    return this.client.request<BillingProduct[]>(`${BILLING_BASE}/products`, { signal });
+  listProducts(signal?: AbortSignal) {
+    return toApiResult(productsApiV1BillingProductsGet({ client: this.client.generated, signal }));
   }
 
   getProduct(productType: BillingProductType, productCode: string, signal?: AbortSignal) {
-    return this.client.request<BillingProduct>(
-      `${BILLING_BASE}/products/${encodeURIComponent(productType)}/${encodeURIComponent(productCode)}`,
-      { signal }
+    return toApiResult(
+      productApiV1BillingProductsProductTypeProductCodeGet({
+        client: this.client.generated,
+        path: { product_type: productType, product_code: productCode },
+        signal,
+      })
     );
   }
 
-  listPlans(signal?: AbortSignal): Promise<ApiResult<BillingPlan[]>> {
-    return this.client.request<BillingPlan[]>(`${BILLING_BASE}/plans`, { signal });
+  listPlans(signal?: AbortSignal) {
+    return toApiResult(plansApiV1BillingPlansGet({ client: this.client.generated, signal }));
   }
 
   createPurchaseIntent(

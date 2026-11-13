@@ -8,14 +8,14 @@
     MigrationApprovalRequestResponse,
     MigrationApprovalStatusResponse,
     TeamsWorkspaceMember,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     createApprovalWidgetState,
     statusLabel,
     isTerminalStatus,
     type ApprovalWidgetFetchers,
-  } from "$lib/stores/migrations/approval-widget-state.svelte";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/stores/migrations/approval-widget-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import MigrationApprovalRequestModal from "./MigrationApprovalRequestModal.svelte";
 
   interface Props {

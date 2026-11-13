@@ -11,7 +11,7 @@ import type {
   MigrationPromotionImportRequest,
   MigrationPromotionRunRequest,
   MigrationPromotionRunResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createMigrationPromotionState, type PromotionFetchers } from "./promotion-state.svelte";
 import type {
   MigrationEventRefreshDispatcher,

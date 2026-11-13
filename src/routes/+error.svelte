@@ -1,9 +1,9 @@
 <!-- src/routes/+error.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import logo from "$lib/assets/logo.svg";
+  import { page } from "$app/state";
+  import logo from "#lib/assets/logo.svg";
 
-  const status = $derived($page.status);
+  const status = $derived(page.status);
   const isNotFound = $derived(status === 404);
   const isUnavailable = $derived(status === 503);
   const isAuth = $derived(status === 401 || status === 403);
@@ -11,10 +11,10 @@
   // Workspace context survives the failure — the failed URL still tells us
   // which workspace the user was in, so recovery leads back there instead
   // of dumping them on the account workspaces list.
-  const workspaceSlug = $derived($page.url.pathname.match(/^\/w\/([^/]+)/)?.[1] ?? null);
+  const workspaceSlug = $derived(page.url.pathname.match(/^\/w\/([^/]+)/)?.[1] ?? null);
   const workspaceHome = $derived(workspaceSlug ? `/w/${workspaceSlug}` : "/workspaces");
   const loginHref = $derived(
-    `/login?redirect=${encodeURIComponent($page.url.pathname + $page.url.search)}`
+    `/login?redirect=${encodeURIComponent(page.url.pathname + page.url.search)}`
   );
 
   const title = $derived(
@@ -79,7 +79,7 @@
     </h1>
 
     <p class="text-text-secondary mb-8">
-      {$page.error?.message ??
+      {page.error?.message ??
         (isNotFound
           ? "We couldn't find what you were looking for. Let's get you back on track."
           : isUnavailable

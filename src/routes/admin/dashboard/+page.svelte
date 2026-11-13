@@ -1,43 +1,31 @@
 <!-- src/routes/admin/dashboard/+page.svelte -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { AdminStatsResponse, AdminTier } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 
-  type Stats = {
-    users: {
-      total: number;
-      new_last_30_days: number;
-      by_tier: Partial<Record<string, number>>;
-    };
-    connections: number;
-    backups: number;
-    migrations_applied: number;
-  };
-
-  let stats = $state<Stats | null>(null);
+  let stats = $state<AdminStatsResponse | null>(null);
   let loading = $state(true);
   let error = $state("");
 
-  const tiers = ["explorer", "builder", "team", "mega_team", "enterprise"] as const;
-  const tierColors: Record<string, string> = {
+  const tiers: AdminTier[] = ["explorer", "team", "business", "enterprise"];
+  const tierColors: Record<AdminTier, string> = {
     explorer: "var(--text-muted)",
-    builder: "var(--brand)",
     team: "var(--success)",
-    mega_team: "var(--pulse)",
+    business: "var(--brand)",
     enterprise: "var(--warning)",
   };
-  const tierLabels: Record<string, string> = {
+  const tierLabels: Record<AdminTier, string> = {
     explorer: "Explorer",
-    builder: "Builder",
     team: "Team",
-    mega_team: "Mega Team",
+    business: "Business",
     enterprise: "Enterprise",
   };
 
   onMount(async () => {
-    const res = await api.platform.admin.stats();
+    const res = await api.platform.admin.getStats();
     if (res.ok) {
       stats = res.data;
     } else {
@@ -112,11 +100,11 @@
 
     <!-- Tier breakdown -->
     <div class="section">
-      <h2 class="section-title">Users by Plan</h2>
+      <h2 class="section-title">Workspaces by Plan</h2>
       <div class="tier-grid">
         {#each tiers as tier (tier)}
-          {@const count = stats.users.by_tier[tier] ?? 0}
-          {@const p = pct(count, stats.users.total)}
+          {@const count = stats.workspaces.by_tier[tier] ?? 0}
+          {@const p = pct(count, stats.workspaces.total)}
           <div class="tier-card">
             <div class="tier-card__head">
               <span class="tier-dot" style="background:{tierColors[tier]}"></span>
@@ -129,7 +117,7 @@
                 style="width:{p}%;background:{tierColors[tier]}"
               ></div>
             </div>
-            <div class="tier-card__pct">{p}% of users</div>
+            <div class="tier-card__pct">{p}% of workspaces</div>
           </div>
         {/each}
       </div>

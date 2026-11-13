@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ErrorTreatment } from "$lib/utils/migrations-error-treatment";
+  import type { ErrorTreatment } from "#lib/utils/migrations-error-treatment.ts";
 
   type Props = {
     treatment: Extract<ErrorTreatment, { kind: "explain_modal" }> | null;

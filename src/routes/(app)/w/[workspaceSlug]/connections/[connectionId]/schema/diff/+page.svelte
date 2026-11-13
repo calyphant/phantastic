@@ -1,19 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/diff/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaDiffChange, SchemaChangeKind, ConnectionResponse } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { SchemaDiffChange, SchemaChangeKind, ConnectionResponse } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
   const backHref = $derived(`/w/${slug}/connections/${connId}`);
 
   type DiffSource = "live" | "sql" | "calyph";

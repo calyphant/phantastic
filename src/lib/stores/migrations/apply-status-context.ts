@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import type { MigrationApplyStatusResponse } from "$lib/api/types";
+import type { MigrationApplyStatusResponse } from "#lib/api/types.ts";
 import type { MigrationEventRefreshDispatcher } from "./event-refresh-dispatcher.svelte";
 
 // One poller + one WS-event dispatcher per migrations sub-tree. The layout

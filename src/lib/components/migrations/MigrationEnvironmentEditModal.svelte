@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { ConnectionResponse, MigrationEnvironmentResponse } from "$lib/api/types";
+  import type { ConnectionResponse, MigrationEnvironmentResponse } from "#lib/api/types.ts";
   import {
     createEnvironmentEditState,
     ENVIRONMENT_KINDS,
     type EnvironmentClassifyFailure,
     type EnvironmentEditFetcher,
     type EnvironmentEditState,
-  } from "$lib/stores/migrations/environment-modal-state.svelte";
+  } from "#lib/stores/migrations/environment-modal-state.svelte.ts";
 
   interface Props {
     environment: MigrationEnvironmentResponse;

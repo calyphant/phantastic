@@ -1,19 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/security/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import type { TeamsWorkspaceSecurityPolicyResponse } from "$lib/api/types";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   // Owner-only — GET/PATCH /workspaces/{id}/security-policy and the workspace ca-bundle
   // routes all reject non-owners with 403.

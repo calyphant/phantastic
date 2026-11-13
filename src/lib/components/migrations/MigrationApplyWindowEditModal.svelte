@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { MigrationApplyWindowResponse } from "$lib/api/types";
+  import type { MigrationApplyWindowResponse } from "#lib/api/types.ts";
   import {
     createApplyWindowEditState,
     APPLY_WINDOW_DAY_LABELS,
@@ -8,7 +8,7 @@
     type ApplyWindowClassifyFailure,
     type ApplyWindowEditFetcher,
     type ApplyWindowEditState,
-  } from "$lib/stores/migrations/apply-window-modal-state.svelte";
+  } from "#lib/stores/migrations/apply-window-modal-state.svelte.ts";
 
   interface Props {
     connectionId: string;

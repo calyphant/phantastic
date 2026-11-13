@@ -8,7 +8,7 @@ import type {
   MigrationGovernancePolicyRequest,
   MigrationGovernancePolicyResponse,
   MigrationPaginatedList,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createGovernancePolicyState,
   GOVERNANCE_POLICY_FIELD_KEYS,

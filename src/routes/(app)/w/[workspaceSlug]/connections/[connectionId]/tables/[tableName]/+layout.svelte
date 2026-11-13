@@ -1,11 +1,11 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import type { Snippet } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
 
   let { children }: { children: Snippet } = $props();
 
@@ -13,16 +13,16 @@
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived(($page.data?.workspaceSlug as string) ?? "");
-  const connId = $derived(($page.data?.connectionId as string) ?? "");
-  const tableName = $derived(($page.params.tableName as string) ?? "");
+  const conn = $derived(page.data?.connection);
+  const slug = $derived((page.data?.workspaceSlug as string) ?? "");
+  const connId = $derived((page.data?.connectionId as string) ?? "");
+  const tableName = $derived((page.params.tableName as string) ?? "");
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
 
   const base = $derived(`/w/${slug}/connections/${connId}/tables/${tableName}`);
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
   const onSchemaSection = $derived(currentPath === base + "/schema" || currentPath.startsWith(base + "/schema/"));
-  const schemaQuery = $derived($page.url.searchParams.get("schema") ?? "public");
+  const schemaQuery = $derived(page.url.searchParams.get("schema") ?? "public");
   const schemaSuffix = $derived(`?schema=${encodeURIComponent(schemaQuery)}`);
 
   const pageTitle = $derived(`${tableName} — ${conn?.name ?? "Connection"}`);

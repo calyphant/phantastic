@@ -4,11 +4,11 @@ import type {
   MigrationResponse,
   MigrationSeriesResponse,
   MigrationSeriesTreeResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   conflictEdgeKey,
   conflictSeverityWeight,
-} from "$lib/domain/migrations/series-tree-view-model";
+} from "#lib/domain/migrations/series-tree-view-model.ts";
 
 /**
  * Multi-lane timeline view model — the pure derivation the rebuilt series

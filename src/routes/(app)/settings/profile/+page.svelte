@@ -1,22 +1,22 @@
 <!-- src/routes/(app)/settings/profile/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import type { UserPlatformAvatarOption, UserProfile } from "$lib/api/types";
-  import { toast } from "$lib/stores/toast.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { setupUnsavedChangesGuard } from "$lib/utils/unsaved-changes";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { UserPlatformAvatarOption, UserProfile } from "#lib/api/types.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import PasswordGenerator from "#lib/components/ui/PasswordGenerator.svelte";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { setupUnsavedChangesGuard } from "#lib/utils/unsaved-changes.ts";
   import {
     persistAuthTokens,
     readAccessToken,
     readAccountAccessToken,
     readAuthRememberPreference,
-  } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
+  } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
 
-  const user = $derived($page.data?.user);
+  const user = $derived(page.data?.user);
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
     onUnauthorized: async () => {
@@ -25,7 +25,7 @@
     },
   });
 
-  let fullName = $state($page.data?.user?.full_name ?? "");
+  let fullName = $state(page.data?.user?.full_name ?? "");
   let loading = $state(false);
   let profileLoading = $state(true);
   let errors = $state({ fullName: "", form: "" });
@@ -84,7 +84,7 @@
   // and sends a confirmation link to the NEW inbox. The stored email only
   // changes after POST /change-email/confirm (see
   // (auth)/change-email/confirm), so the displayed email stays put here.
-  let newEmail = $state($page.data?.user?.email ?? "");
+  let newEmail = $state(page.data?.user?.email ?? "");
   let emailCurrentPwd = $state("");
   let requestingEmailChange = $state(false);
   let emailChangeSent = $state(false);

@@ -1,4 +1,4 @@
-import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
+import type { MigrationSeriesResponse, MigrationSeriesStatus } from "#lib/api/types.ts";
 
 /**
  * View-layer state for the multi-lane series timeline. Owns only per-viewer

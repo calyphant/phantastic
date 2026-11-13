@@ -1,26 +1,26 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount, untrack } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
-  import type { TableSummary } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
+  import type { TableSummary } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   // A migration applying/rolling back bumps this counter — refetch tables when it changes.
   // invalidate("app:connection") alone doesn't reach this page: it has no +page.ts/depends()
-  // of its own, so it never re-subscribes to $page.data once mounted.
+  // of its own, so it never re-subscribes to page.data once mounted.
   let lastSchemaDirty = untrack(() => schemaEpoch.dirtyFor(connId));
   $effect(() => {
     const dirty = schemaEpoch.dirtyFor(connId);
@@ -34,7 +34,7 @@
   let search = $state("");
   let sortBy = $state<"name" | "rows" | "size">("rows");
   let sortDir = $state<"asc" | "desc">("desc");
-  const initialSchemaName = $page.url.searchParams.get("schema") ?? "public";
+  const initialSchemaName = page.url.searchParams.get("schema") ?? "public";
   let schemaName = $state(initialSchemaName);
   let availableSchemas = $state<string[]>([initialSchemaName]);
 
@@ -77,9 +77,9 @@
   function changeSchema(name: string) {
     if (name === schemaName) return;
     schemaName = name;
-    const url = new URL($page.url);
+    const url = new URL(page.url.href);
     url.searchParams.set("schema", name);
-    goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+    goto(url, { replace: true, reset: false });
     load();
   }
 

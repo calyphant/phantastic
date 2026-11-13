@@ -14,7 +14,6 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 const routeMethods = [
   "listUsers",
   "getUser",
-  "updateUserTier",
   "toggleUserBan",
   "verifyUser",
   "deleteUser",
@@ -57,7 +56,6 @@ const routeMethods = [
   "setUserRateLimit",
   "removeUserRateLimit",
   "bulkBanUsers",
-  "bulkUpdateUserTier",
   "getSystemSetting",
   "setSystemSetting",
   "recalculateExtensions",

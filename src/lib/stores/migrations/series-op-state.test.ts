@@ -6,7 +6,7 @@ import type {
   MigrationResponse,
   MigrationSeriesActivateResponse,
   MigrationSeriesResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createSeriesOpState, type ClassifyFailure } from "./series-op-state.svelte";
 
 function ok<T>(data: T): ApiSuccess<T> {

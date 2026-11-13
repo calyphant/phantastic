@@ -1,13 +1,13 @@
 <!-- src/routes/share/[token]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
-  import logo from "$lib/assets/logo.svg";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { persistAuthTokens, readRefreshToken } from "#lib/utils/auth-cookies.ts";
+  import logo from "#lib/assets/logo.svg";
 
-  const token = $derived($page.params.token);
+  const token = $derived(page.params.token);
   const api = createCalyphantApi();
 
   type State = "loading" | "success" | "invalid" | "expired" | "auth_required";
@@ -35,13 +35,17 @@
         viewState = "success";
 
         // Refresh token with new workspace context
-        const refreshResult = await api.iam.auth.refresh({
-          refresh_token: null,
-          workspace_id: data.workspace_id,
-        });
-
-        if (refreshResult.ok) {
-          persistAuthTokens(refreshResult.data);
+        // The refresh needs the stored refresh token. Without one there is nothing to exchange,
+        // and the visitor signs in again on the workspace page.
+        const refreshToken = readRefreshToken();
+        if (refreshToken) {
+          const refreshResult = await api.iam.auth.refresh({
+            refresh_token: refreshToken,
+            workspace_id: data.workspace_id,
+          });
+          if (refreshResult.ok) {
+            persistAuthTokens(refreshResult.data);
+          }
         }
 
         setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);

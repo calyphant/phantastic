@@ -2,7 +2,7 @@ import type {
   MigrationAffectedObject,
   SchemaDiffChange,
   SchemaHistoryDiffResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import type {
   MigrationSaveChangePayload,
   MigrationSaveRefreshTarget,

@@ -6,7 +6,7 @@ import type {
   MergeArc,
   SeriesLaneVM,
   SeriesTreeViewModel,
-} from "$lib/domain/migrations/series-tree-view-model";
+} from "#lib/domain/migrations/series-tree-view-model.ts";
 import { layoutSeriesTreeLanes } from "./lane-layout";
 
 function laneOf(

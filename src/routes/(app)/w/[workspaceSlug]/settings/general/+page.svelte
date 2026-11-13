@@ -1,22 +1,22 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/general/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
-  let name = $state($page.data?.workspace?.name ?? "");
-  let subdomain = $state($page.data?.workspace?.subdomain ?? "");
+  let name = $state(page.data?.workspace?.name ?? "");
+  let subdomain = $state(page.data?.workspace?.subdomain ?? "");
   let saving = $state(false);
   let deleting = $state(false);
   let showDeleteConfirm = $state(false);

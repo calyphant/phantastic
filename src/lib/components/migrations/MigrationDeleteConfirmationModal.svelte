@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { MigrationResponse } from "$lib/api/types";
+  import type { MigrationResponse } from "#lib/api/types.ts";
   import {
     createDeleteConfirmationState,
     type ClassifyFailure,
     type DeleteConfirmationState,
     type DeleteFetcher,
-  } from "$lib/stores/migrations/delete-confirmation-state.svelte";
+  } from "#lib/stores/migrations/delete-confirmation-state.svelte.ts";
 
   interface Props {
     connectionId: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SchemaSqlPreviewResponse } from "$lib/api/types";
+import type { SchemaSqlPreviewResponse } from "#lib/api/types.ts";
 import { createSchemaMutationFlow } from "./schema-mutation.svelte";
 import type { MigrationSaveChangePayload } from "./migrations/save-change-state.svelte";
 

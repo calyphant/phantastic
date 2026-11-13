@@ -9,7 +9,7 @@ import type {
   TableSchemaImportPostImportIndexesRequest,
   TableSchemaShortcutBaseRequest,
   TableSchemaShortcutResponse,
-} from "$lib/api";
+} from "#lib/api/index.ts";
 
 /**
  * Kinds the client knows how to fulfil against the three /import/schema/*

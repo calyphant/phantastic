@@ -9,7 +9,7 @@ import type {
   MigrationExplainConflictsResponse,
   MigrationResponse,
   MigrationSuggestRenameResolutionResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   DETAIL_PANEL_TABS,
   createMigrationDetailState,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MigrationPromotionRunItem, MigrationPromotionRunResponse } from "$lib/api/types";
+  import type { MigrationPromotionRunItem, MigrationPromotionRunResponse } from "#lib/api/types.ts";
 
   interface Props {
     run: MigrationPromotionRunResponse;

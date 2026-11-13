@@ -1,22 +1,22 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
   import type { Snippet } from "svelte";
   import { goto } from "$app/navigation";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { createCalyphantApi } from "$lib/api/index.js";
+  import Toaster from "#lib/components/ui/Toaster.svelte";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import {
     clearAuthTokens,
     readAccessToken,
     readAccountAccessToken,
-  } from "$lib/utils/auth-cookies";
-  import { setActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
-  import { wasSelfInitiatedSchemaChange } from "$lib/utils/schema-lifecycle";
-  import { workspaceEvents } from "$lib/stores/workspace-events.svelte";
-  import { notificationsStore } from "$lib/stores/notifications.svelte";
+  } from "#lib/utils/auth-cookies.ts";
+  import { setActiveWorkspaceId } from "#lib/utils/auth-active-workspace.ts";
+  import { wasSelfInitiatedSchemaChange } from "#lib/utils/schema-lifecycle.ts";
+  import { workspaceEvents } from "#lib/stores/workspace-events.svelte.ts";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
 
   import type { LayoutData } from "./$types";
 
@@ -80,9 +80,9 @@
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
 
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
 
-  const slug = $derived($page.params.workspaceSlug);
+  const slug = $derived(page.params.workspaceSlug);
 
   function isActive(href: string) {
     return currentPath === href || currentPath.startsWith(href + "/");

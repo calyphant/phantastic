@@ -1,11 +1,11 @@
-import { createCalyphantApi, type AuthRefreshFailureType, type AuthTokens } from "$lib/api";
+import { createCalyphantApi, type AuthRefreshFailureType, type AuthTokens } from "#lib/api/index.ts";
 import {
   clearAuthTokens,
   persistAuthTokens,
   readAccessToken,
   readAuthRememberPreference,
   readRefreshToken,
-} from "$lib/utils/auth-cookies";
+} from "#lib/utils/auth-cookies.ts";
 
 export type RefreshScope = { kind: "account" } | { kind: "workspace"; workspaceId: string };
 

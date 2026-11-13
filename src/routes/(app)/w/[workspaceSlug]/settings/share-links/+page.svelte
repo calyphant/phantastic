@@ -1,19 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/share-links/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import type { TeamsWorkspaceShareLink } from "$lib/api/types";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import type { TeamsWorkspaceShareLink } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const workspace = $derived($page.data?.workspace);
-  const currentUser = $derived($page.data?.user);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const currentUser = $derived(page.data?.user);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   // Role gate — admin+ only can manage share links
   const myRole = $derived(workspace?.role ?? "viewer");

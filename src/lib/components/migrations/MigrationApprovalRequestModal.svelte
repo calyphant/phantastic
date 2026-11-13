@@ -4,13 +4,13 @@
     MigrationApprovalPolicyRiskLevel,
     MigrationApprovalRequestResponse,
     TeamsWorkspaceMember,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     createApprovalRequestModalState,
     type ApprovalRequestFetcher,
     type ApprovalRequestModalState,
     type ClassifyApprovalFailure,
-  } from "$lib/stores/migrations/approval-request-modal-state.svelte";
+  } from "#lib/stores/migrations/approval-request-modal-state.svelte.ts";
 
   interface Props {
     connectionId: string;

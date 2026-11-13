@@ -1,12 +1,12 @@
 <!-- src/routes/(auth)/verify-email/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { persistAuthTokens } from "#lib/utils/auth-cookies.ts";
 
-  const token = $derived($page.url.searchParams.get("token"));
+  const token = $derived(page.url.searchParams.get("token"));
   const api = createCalyphantApi();
 
   type State =

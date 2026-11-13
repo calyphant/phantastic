@@ -1,21 +1,21 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/export/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
-  const tableName = $derived($page.params.tableName);
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
+  const tableName = $derived(page.params.tableName);
 
   // ── State ──
   type Format = "csv" | "json";
@@ -26,7 +26,7 @@
   let format = $state<Format>("csv");
   let limitEnabled = $state(false);
   let limitRows = $state(10000);
-  const initialSchemaName = $page.url.searchParams.get("schema") ?? "public";
+  const initialSchemaName = page.url.searchParams.get("schema") ?? "public";
   let schemaName = $state(initialSchemaName);
   let phase = $state<ExportPhase>("idle");
   let errorMsg = $state("");

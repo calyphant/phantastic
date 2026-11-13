@@ -1,7 +1,7 @@
 <!-- src/lib/components/charts/HealthRadarChart.svelte -->
 <script lang="ts">
-  import type { MonitoringCategoryScore } from "$lib/api/types";
-  import { statusColor } from "$lib/components/monitoring/StatusBadge.svelte";
+  import type { MonitoringCategoryScore } from "#lib/api/types.ts";
+  import { statusColor } from "#lib/components/monitoring/StatusBadge.svelte";
 
   interface Props {
     categories: MonitoringCategoryScore[];

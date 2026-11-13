@@ -1,6 +1,6 @@
 // src/routes/(app)/w/[workspaceSlug]/+layout.server.ts
 import { redirect, error } from "@sveltejs/kit";
-import { ApiClient, TeamsApi } from "$lib/api";
+import { ApiClient, TeamsApi } from "#lib/api/index.ts";
 import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ params, locals, fetch, url }) => {

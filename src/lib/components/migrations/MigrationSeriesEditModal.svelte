@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { MigrationSeriesResponse } from "$lib/api/types";
+  import type { MigrationSeriesResponse } from "#lib/api/types.ts";
   import {
     createSeriesEditState,
     type ClassifyFailure,
     type SeriesEditFetcher,
     type SeriesEditState,
-  } from "$lib/stores/migrations/series-edit-state.svelte";
+  } from "#lib/stores/migrations/series-edit-state.svelte.ts";
 
   interface Props {
     connectionId: string;

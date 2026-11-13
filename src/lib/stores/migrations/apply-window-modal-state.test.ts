@@ -7,7 +7,7 @@ import type {
   MigrationApplyWindowPatchRequest,
   MigrationApplyWindowRequest,
   MigrationApplyWindowResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createApplyWindowCreateState,
   createApplyWindowDeleteState,

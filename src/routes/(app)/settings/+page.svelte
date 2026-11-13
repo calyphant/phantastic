@@ -1,6 +1,6 @@
 <!-- src/routes/(app)/settings/+page.svelte -->
 <script lang="ts">
-  import { accountSettingsNav } from "$lib/config/account-settings-nav";
+  import { accountSettingsNav } from "#lib/config/account-settings-nav.ts";
 
   const descriptions: Record<string, string> = {
     profile: "Your name, avatar, login email, password, and account deletion.",

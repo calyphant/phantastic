@@ -1,26 +1,26 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/queries/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page as routePage } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
-  import AiQuotaModal from "$lib/components/ai/AiQuotaModal.svelte";
-  import SqlEditor from "$lib/components/ui/SqlEditor.svelte";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import QueryChart, { type ChartSpec, type ChartType } from "$lib/components/charts/QueryChart.svelte";
-  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import MarkdownRenderer from "#lib/components/ui/MarkdownRenderer.svelte";
+  import AiQuotaModal from "#lib/components/ai/AiQuotaModal.svelte";
+  import SqlEditor from "#lib/components/ui/SqlEditor.svelte";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import QueryChart, { type ChartSpec, type ChartType } from "#lib/components/charts/QueryChart.svelte";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
   import {
     buildAiSqlSaveChangePayload,
     suggestLabelFromPrompt,
-  } from "$lib/stores/migrations/ai-sql-save-change-payload";
+  } from "#lib/stores/migrations/ai-sql-save-change-payload.ts";
   import type {
     MigrationSaveChangePayload,
     SaveChangeFetchers,
-  } from "$lib/stores/migrations/save-change-state.svelte";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import type {
     QueryExecutionResult,
     SavedQuery,
@@ -31,15 +31,15 @@
     AiQuotaResponse,
     ApiFailure,
     QueryColumnDescription,
-  } from "$lib/api";
+  } from "#lib/api/index.ts";
 
   // ── API + page context ────────────────────────────────────────────────────
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const slug = $derived($page.data?.workspaceSlug as string | undefined);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(routePage.data?.connection as ConnectionResponse | undefined);
+  const slug = $derived(routePage.data?.workspaceSlug as string | undefined);
+  const connId = $derived(routePage.data?.connectionId as string);
 
   // ── Editor state ──────────────────────────────────────────────────────────
   let sql = $state("-- Write your SQL here.\n-- Ctrl+Enter to run.\n\nSELECT * FROM ");
@@ -433,7 +433,7 @@
     enterprise: 1200,
   };
   const tierTimeoutSeconds = $derived(() => {
-    const tier = ($page.data?.workspace?.billing_tier ?? "explorer") as string;
+    const tier = (routePage.data?.workspace?.billing_tier ?? "explorer") as string;
     return TIER_TIMEOUTS[tier] ?? 60;
   });
 

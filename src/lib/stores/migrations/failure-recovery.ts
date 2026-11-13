@@ -1,4 +1,4 @@
-import type { MigrationFailureType } from "$lib/api/types";
+import type { MigrationFailureType } from "#lib/api/types.ts";
 
 /**
  * Recovery-map keys for the migrations domain.

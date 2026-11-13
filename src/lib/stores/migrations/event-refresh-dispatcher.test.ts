@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type { PubSubWebSocketServerMessage, PubSubWorkspaceEventEnvelope } from "$lib/api/types";
+import type { PubSubWebSocketServerMessage, PubSubWorkspaceEventEnvelope } from "#lib/api/types.ts";
 import {
   createMigrationEventRefreshDispatcher,
   type MigrationRefreshEvent,

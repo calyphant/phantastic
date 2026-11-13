@@ -7,7 +7,7 @@ import type {
   MigrationApplyStatusResponse,
   MigrationConflictsResponse,
   MigrationResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createMigrationTimelineState,
   timelineRowStatus,

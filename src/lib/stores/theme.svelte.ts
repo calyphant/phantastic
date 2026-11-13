@@ -1,5 +1,5 @@
 // src/lib/stores/theme.svelte.ts
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 type Theme = 'light' | 'dark';
 const THEME_KEY = 'calyphant-theme';

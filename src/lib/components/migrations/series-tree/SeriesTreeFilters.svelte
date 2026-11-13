@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { MigrationSeriesStatus } from "$lib/api/types";
-  import type { SeriesTreeFilters } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
+  import type { MigrationSeriesStatus } from "#lib/api/types.ts";
+  import type { SeriesTreeFilters } from "#lib/stores/migrations/series-tree-canvas-state.svelte.ts";
 
   interface Props {
     filters: SeriesTreeFilters;

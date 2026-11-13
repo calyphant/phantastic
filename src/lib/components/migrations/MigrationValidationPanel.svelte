@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type { ApiResult, ValidateMigrationResponse } from "$lib/api/types";
+  import type { ApiResult, ValidateMigrationResponse } from "#lib/api/types.ts";
   import {
     createMigrationValidationState,
     type ValidationFetcher,
     type ValidationSnapshot,
-  } from "$lib/stores/migrations/validation-state.svelte";
+  } from "#lib/stores/migrations/validation-state.svelte.ts";
 
   interface Props {
     connectionId: string;

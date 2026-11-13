@@ -9,7 +9,7 @@ import type {
   MigrationResponse,
   MigrationSplitResponse,
   MigrationSuggestRenameResolutionResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createConflictPanelState,
   extractSchemaOptions,

@@ -1,4 +1,4 @@
-import type { ApiFailure } from "$lib/api/types";
+import type { ApiFailure } from "#lib/api/types.ts";
 
 // Reads the standard Retry-After header (slowapi's default 429 handler sends
 // seconds, not an HTTP-date) and falls back to a fixed cooldown when absent.

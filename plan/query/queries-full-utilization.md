@@ -366,7 +366,7 @@ Reuse `Modal.svelte`, `resultRows`/`resultColumns` deriveds.
 - `loadAiStatus`, quota-guard block — queries page `:92`, `:120-123`
 - `scopedToast` / `workspaceScopedStatusMessage` — queries page `:228`
 - `TrendChart.svelte` layerchart/d3 pattern; `--chart-*` vars — `TrendChart.svelte`
-- `toast` store — `$lib/stores/toast.svelte`; `MarkdownRenderer` already imported
+- `toast` store — `#lib/stores/toast.svelte.ts`; `MarkdownRenderer` already imported
 
 ## Verification
 

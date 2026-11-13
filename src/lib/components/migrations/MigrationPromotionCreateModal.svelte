@@ -7,8 +7,8 @@
     MigrationPromotionRunRequest,
     MigrationPromotionRunResponse,
     MigrationSeriesResponse,
-  } from "$lib/api/types";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/api/types.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
 
   interface Props {
     connections: ConnectionResponse[];

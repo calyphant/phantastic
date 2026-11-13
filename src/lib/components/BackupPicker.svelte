@@ -1,8 +1,8 @@
 <!-- src/lib/components/BackupPicker.svelte -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { BackupsBackupRecord } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { BackupsBackupRecord } from "#lib/api/index.ts";
 
   interface Props {
     connectionId: string;

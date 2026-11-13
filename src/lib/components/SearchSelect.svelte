@@ -8,7 +8,7 @@
   import { tick } from "svelte";
   import { Portal } from "bits-ui";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-  import Button from "$lib/components/ui/button/button.svelte";
+  import Button from "#lib/components/ui/button/button.svelte";
 
   export interface SearchSelectOption {
     value: string;

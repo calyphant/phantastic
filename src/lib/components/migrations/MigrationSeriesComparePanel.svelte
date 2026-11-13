@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { MigrationSeriesCompareResponse, MigrationSeriesResponse } from "$lib/api/types";
-  import type { SeriesCompareCacheEntry } from "$lib/stores/migrations/series-state.svelte";
+  import type { MigrationSeriesCompareResponse, MigrationSeriesResponse } from "#lib/api/types.ts";
+  import type { SeriesCompareCacheEntry } from "#lib/stores/migrations/series-state.svelte.ts";
 
   interface Props {
     sourceSeries: MigrationSeriesResponse;

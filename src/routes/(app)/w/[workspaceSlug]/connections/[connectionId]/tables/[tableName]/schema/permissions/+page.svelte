@@ -1,12 +1,12 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/permissions/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { SchemaGrantPrivilege, SchemaTableGrant } from "$lib/api";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { SchemaGrantPrivilege, SchemaTableGrant } from "#lib/api/index.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "#lib/stores/schema-mutation.svelte.ts";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);
@@ -16,7 +16,7 @@
   });
 
   const mutation = createSchemaMutationFlow();
-  const conn = $derived($page.data?.connection);
+  const conn = $derived(page.data?.connection);
 
   const PRIVILEGES: SchemaGrantPrivilege[] = [
     "SELECT",

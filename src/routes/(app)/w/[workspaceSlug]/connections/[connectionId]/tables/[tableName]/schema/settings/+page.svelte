@@ -1,20 +1,20 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/settings/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import type { ApiFailure, SchemaSqlPreviewResponse } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
-  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
-  import { buildSchemaSaveChangePayload } from "$lib/stores/migrations/schema-save-change-payload";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { ApiFailure, SchemaSqlPreviewResponse } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "#lib/stores/schema-mutation.svelte.ts";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildSchemaSaveChangePayload } from "#lib/stores/migrations/schema-save-change-payload.ts";
   import type {
     MigrationSaveChangePayload,
     MigrationSaveRefreshTarget,
     SaveChangeFetchers,
-  } from "$lib/stores/migrations/save-change-state.svelte";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);

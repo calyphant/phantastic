@@ -1,25 +1,25 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/monitoring/recommendations/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { isBusinessPlusTier } from "$lib/utils/monitoring-tier";
-  import { Card, CardContent } from "$lib/components/ui/card";
-  import { Badge } from "$lib/components/ui/badge";
-  import TierGateNotice from "$lib/components/monitoring/TierGateNotice.svelte";
-  import Drawer from "$lib/components/ui/Drawer.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { isBusinessPlusTier } from "#lib/utils/monitoring-tier.ts";
+  import { Card, CardContent } from "#lib/components/ui/card/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import TierGateNotice from "#lib/components/monitoring/TierGateNotice.svelte";
+  import Drawer from "#lib/components/ui/Drawer.svelte";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import CheckIcon from "@lucide/svelte/icons/check";
-  import type { MonitoringRecommendation } from "$lib/api/types";
+  import type { MonitoringRecommendation } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
-  const slug = $derived(($page.data?.workspaceSlug as string | undefined) ?? "");
-  const connId = $derived(($page.data?.connectionId as string | undefined) ?? "");
-  const billingTier = $derived($page.data?.workspace?.billing_tier as string | undefined);
+  const slug = $derived((page.data?.workspaceSlug as string | undefined) ?? "");
+  const connId = $derived((page.data?.connectionId as string | undefined) ?? "");
+  const billingTier = $derived(page.data?.workspace?.billing_tier as string | undefined);
   const isBusinessPlus = $derived(isBusinessPlusTier(billingTier));
 
   let schemaName = $state("public");

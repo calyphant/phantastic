@@ -5,7 +5,7 @@ import type {
   ApiSuccess,
   MigrationSeriesSimulationDetail,
   MigrationSimulationRequest,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createSimulationPreviewState, validateSimulationFilters } from "./simulation-preview-state.svelte";
 
 function makeDetail(

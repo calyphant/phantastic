@@ -6,7 +6,7 @@ import type {
   ConnectionReonboardBaselineFailureType,
   ConnectionRetryBaselineFailureType,
   ConnectionStatus,
-} from "$lib/api";
+} from "#lib/api/index.ts";
 
 // ─── Cross-component context ───────────────────────────────────────────────
 // The layout fetches the workspace security policy once (best-effort — GET is

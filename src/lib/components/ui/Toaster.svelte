@@ -1,6 +1,6 @@
 <!-- src/lib/components/ui/Toaster.svelte -->
 <script lang="ts">
-  import { toast } from '$lib/stores/toast.svelte';
+  import { toast } from '#lib/stores/toast.svelte.ts';
   import { CheckCircle2, XCircle, AlertTriangle, Info, X } from '@lucide/svelte';
 
   const icons = {

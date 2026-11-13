@@ -5,7 +5,7 @@ import type {
   SchemaPolicyDetail,
   SchemaPolicyExpression,
   SchemaUniqueConstraintDefinition,
-} from "$lib/api";
+} from "#lib/api/index.ts";
 
 /**
  * Renders a policy expression tree (from the database) as a plain-text SQL-ish string.

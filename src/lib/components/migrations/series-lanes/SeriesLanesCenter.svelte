@@ -4,8 +4,8 @@
     ForkMarker,
     LaneVM,
     MergeMarker,
-  } from "$lib/domain/migrations/series-lanes-view-model";
-  import type { MigrationExecutionStatus } from "$lib/api/types";
+  } from "#lib/domain/migrations/series-lanes-view-model.ts";
+  import type { MigrationExecutionStatus } from "#lib/api/types.ts";
 
   /**
    * Center pane: one vertical lane per visible series, all anchored under the

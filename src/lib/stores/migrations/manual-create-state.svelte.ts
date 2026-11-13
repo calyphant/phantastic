@@ -5,7 +5,7 @@ import type {
   MigrationResponse,
   ValidateMigrationRequest,
   ValidateMigrationResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 import type { MigrationIdempotentSubmitGuard } from "./idempotency.svelte";
 import { createMigrationIdempotentSubmitGuard } from "./idempotency.svelte";

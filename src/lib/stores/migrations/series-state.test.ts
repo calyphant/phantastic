@@ -7,7 +7,7 @@ import type {
   MigrationSeriesCompareResponse,
   MigrationSeriesResponse,
   MigrationSeriesTreeResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createMigrationSeriesState, type SeriesFetchers } from "./series-state.svelte";
 import type {
   MigrationEventRefreshDispatcher,

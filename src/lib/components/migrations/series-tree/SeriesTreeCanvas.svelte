@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
-  import type { MigrationSeriesStatus } from "$lib/api/types";
-  import type { SeriesTreeCanvasState } from "$lib/stores/migrations/series-tree-canvas-state.svelte";
+  import type { MigrationSeriesStatus } from "#lib/api/types.ts";
+  import type { SeriesTreeCanvasState } from "#lib/stores/migrations/series-tree-canvas-state.svelte.ts";
   import type {
     MigrationNodeVM,
     SeriesTreeViewModel,
-  } from "$lib/domain/migrations/series-tree-view-model";
+  } from "#lib/domain/migrations/series-tree-view-model.ts";
   import {
     layoutSeriesTreeLanes,
     type PositionedMigrationNode,

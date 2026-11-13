@@ -16,7 +16,7 @@ const method = matchMethodBlock(tablesApi, /\n {2}insertRow\(/);
 assert.match(method, /body:\s*TableInsertRowRequest/, "insertRow requires a TableInsertRowRequest body (no default -- data is mandatory)");
 assert.match(method, /this\.request<TableRow>\(/, "insertRow routes through the shared request() helper and returns a TableRow");
 assert.match(method, /this\.tablePath\(connectionId,\s*tableName\)/, "insertRow builds its path via the shared tablePath() helper");
-assert.match(method, /\/rows`/, "insertRow targets the /rows sub-path");
+assert.match(method, /\/rows\$\{query\(/, "insertRow targets the /rows sub-path and passes schema_name as a query parameter");
 assert.match(method, /"POST"/, "insertRow issues POST");
 assert.match(method, /\[201\]/, "insertRow expects 201 Created (a new row), not the default 200");
 

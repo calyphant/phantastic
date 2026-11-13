@@ -1,4 +1,4 @@
-import type { SchemaTableDetail } from "$lib/api";
+import type { SchemaTableDetail } from "#lib/api/index.ts";
 
 export const SCHEMA_TABLE_CONTEXT_KEY = Symbol("schema-table-context");
 

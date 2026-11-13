@@ -1,41 +1,41 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy, onMount, untrack } from "svelte";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     MigrationSeriesCompareResponse,
     MigrationSeriesResponse,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { createMigrationEventRefreshDispatcher } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
   import {
     createMigrationSeriesState,
     createSeriesFetchersFromApi,
-  } from "$lib/stores/migrations/series-state.svelte";
-  import { createSeriesLanesViewState } from "$lib/stores/migrations/series-lanes-view-state.svelte";
-  import { toSeriesLanesViewModel } from "$lib/domain/migrations/series-lanes-view-model";
-  import MigrationSeriesCreateModal from "$lib/components/migrations/MigrationSeriesCreateModal.svelte";
-  import MigrationSeriesEditModal from "$lib/components/migrations/MigrationSeriesEditModal.svelte";
-  import MigrationSeriesActivateModal from "$lib/components/migrations/MigrationSeriesActivateModal.svelte";
-  import MigrationSeriesArchiveModal from "$lib/components/migrations/MigrationSeriesArchiveModal.svelte";
-  import MigrationSeriesRestoreModal from "$lib/components/migrations/MigrationSeriesRestoreModal.svelte";
-  import MigrationSeriesRebaseModal from "$lib/components/migrations/MigrationSeriesRebaseModal.svelte";
-  import MigrationSeriesMergeModal from "$lib/components/migrations/MigrationSeriesMergeModal.svelte";
-  import SeriesLanesRail from "$lib/components/migrations/series-lanes/SeriesLanesRail.svelte";
-  import SeriesLanesCenter from "$lib/components/migrations/series-lanes/SeriesLanesCenter.svelte";
-  import SeriesOperatePanel from "$lib/components/migrations/series-lanes/SeriesOperatePanel.svelte";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import type { MigrationSeriesStatus } from "$lib/api/types";
+  } from "#lib/stores/migrations/series-state.svelte.ts";
+  import { createSeriesLanesViewState } from "#lib/stores/migrations/series-lanes-view-state.svelte.ts";
+  import { toSeriesLanesViewModel } from "#lib/domain/migrations/series-lanes-view-model.ts";
+  import MigrationSeriesCreateModal from "#lib/components/migrations/MigrationSeriesCreateModal.svelte";
+  import MigrationSeriesEditModal from "#lib/components/migrations/MigrationSeriesEditModal.svelte";
+  import MigrationSeriesActivateModal from "#lib/components/migrations/MigrationSeriesActivateModal.svelte";
+  import MigrationSeriesArchiveModal from "#lib/components/migrations/MigrationSeriesArchiveModal.svelte";
+  import MigrationSeriesRestoreModal from "#lib/components/migrations/MigrationSeriesRestoreModal.svelte";
+  import MigrationSeriesRebaseModal from "#lib/components/migrations/MigrationSeriesRebaseModal.svelte";
+  import MigrationSeriesMergeModal from "#lib/components/migrations/MigrationSeriesMergeModal.svelte";
+  import SeriesLanesRail from "#lib/components/migrations/series-lanes/SeriesLanesRail.svelte";
+  import SeriesLanesCenter from "#lib/components/migrations/series-lanes/SeriesLanesCenter.svelte";
+  import SeriesOperatePanel from "#lib/components/migrations/series-lanes/SeriesOperatePanel.svelte";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import type { MigrationSeriesStatus } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
   // svelte-ignore state_referenced_locally
@@ -75,7 +75,7 @@
   // URL is the source of truth: an inbound `?series=<id>` selects that
   // series; selecting another lane pushes the new value with replaceState.
   $effect(() => {
-    const wanted = $page.url.searchParams.get("series");
+    const wanted = page.url.searchParams.get("series");
     untrack(() => {
       const current = seriesState.snapshot.selectedSeriesId;
       if (wanted && wanted !== current) {
@@ -88,9 +88,9 @@
 
   $effect(() => {
     const selected = seriesState.snapshot.selectedSeriesId;
-    const currentParam = $page.url.searchParams.get("series");
+    const currentParam = page.url.searchParams.get("series");
     const migration = lanesView.snapshot.selectedMigrationId;
-    const migrationParam = $page.url.searchParams.get("migration");
+    const migrationParam = page.url.searchParams.get("migration");
     if (selected === currentParam && migration === migrationParam) return;
     untrack(() => {
       // Single outbound URL sync for BOTH series and migration params.
@@ -99,18 +99,18 @@
       // without ?series= — the inbound effect above read wanted=null and
       // deselected the series the click had just set. One goto carrying
       // both params makes that intermediate state unrepresentable.
-      const url = new URL($page.url);
+      const url = new URL(page.url.href);
       if (selected) url.searchParams.set("series", selected);
       else url.searchParams.delete("series");
       if (migration) url.searchParams.set("migration", migration);
       else url.searchParams.delete("migration");
-      void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+      void goto(url, { replace: true, reset: false });
     });
   });
 
   // ── ?migration= deep link ─────────────────────────────────────────────
   // Inbound only: the outbound half lives in the combined effect above.
-  const selectedMigrationIdParam = $derived($page.url.searchParams.get("migration"));
+  const selectedMigrationIdParam = $derived(page.url.searchParams.get("migration"));
   $effect(() => {
     const wanted = selectedMigrationIdParam;
     untrack(() => {

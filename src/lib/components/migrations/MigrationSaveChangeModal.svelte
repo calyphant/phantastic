@@ -1,17 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { MigrationResponse, MigrationSeriesResponse } from "$lib/api/types";
+  import type { MigrationResponse, MigrationSeriesResponse } from "#lib/api/types.ts";
   import {
     createSaveChangeState,
     type MigrationSaveChangePayload,
     type MigrationSaveRefreshTarget,
     type SaveChangeFetchers,
     type SaveChangeState,
-  } from "$lib/stores/migrations/save-change-state.svelte";
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
   import {
     createMigrationEventRefreshDispatcher,
     type MigrationEventRefreshDispatcher,
-  } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
+  } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
   import MigrationSeriesSelector from "./MigrationSeriesSelector.svelte";
 
   interface Props {

@@ -1,13 +1,13 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import type { Snippet } from "svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
 
   let { children }: { children: Snippet } = $props();
 
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const currentPath = $derived($page.url.pathname);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
+  const currentPath = $derived(page.url.pathname);
   const base = $derived(`/w/${slug}/settings/billing`);
   const hubHref = $derived(`/w/${slug}/settings`);
 

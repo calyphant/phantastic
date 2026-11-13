@@ -11,12 +11,12 @@
     MigrationNotificationDeadLetterRequest,
     MigrationNotificationResponse,
     MigrationNotificationRetryRequest,
-  } from "$lib/api/types";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/api/types.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import {
     createMigrationIdempotentSubmitGuard,
     type MigrationIdempotentSubmitGuard,
-  } from "$lib/stores/migrations/idempotency.svelte";
+  } from "#lib/stores/migrations/idempotency.svelte.ts";
 
   type ActionBody =
     | MigrationNotificationRetryRequest

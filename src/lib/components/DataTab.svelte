@@ -3,12 +3,12 @@
   import { onDestroy } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
-  import { subscribeWorkspaceEvent } from "$lib/stores/workspace-events.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
+  import { subscribeWorkspaceEvent } from "#lib/stores/workspace-events.svelte.ts";
   import type {
     ApiFailure,
     PubSubRowPresenceEvent,
@@ -21,10 +21,10 @@
     TableSchemaChangeSummary,
     TableCellValue,
     TableStaleConflict,
-  } from "$lib/api";
-  import RowDrawer from "$lib/components/RowDrawer.svelte";
-  import TemporalField from "$lib/components/TemporalField.svelte";
-  import { getTemporalKind } from "$lib/utils/temporal-columns";
+  } from "#lib/api/index.ts";
+  import RowDrawer from "#lib/components/RowDrawer.svelte";
+  import TemporalField from "#lib/components/TemporalField.svelte";
+  import { getTemporalKind } from "#lib/utils/temporal-columns.ts";
 
   interface Props {
     connId: string;

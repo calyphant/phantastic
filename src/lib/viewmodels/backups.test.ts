@@ -7,7 +7,7 @@ import {
   toRestoreActionViews,
   toSessionStateKind,
 } from "./backups";
-import type { BackupsBackupRecord, BackupsHealthResponse } from "$lib/api/types";
+import type { BackupsBackupRecord, BackupsHealthResponse } from "#lib/api/types.ts";
 
 function record(overrides: Partial<BackupsBackupRecord> = {}): BackupsBackupRecord {
   return {

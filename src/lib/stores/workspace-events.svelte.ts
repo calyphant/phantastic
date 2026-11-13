@@ -4,7 +4,7 @@
 // src/routes/(app)/w/[workspaceSlug]/+layout.svelte. Any domain that wants to react to a
 // server-pushed event subscribes here instead of opening its own socket — there is exactly
 // one WebSocket per workspace, ever.
-import type { PubSubWebSocketServerMessage } from "$lib/api";
+import type { PubSubWebSocketServerMessage } from "#lib/api/index.ts";
 
 type WorkspaceEventHandler = (message: PubSubWebSocketServerMessage) => void;
 

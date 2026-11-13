@@ -1,14 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/ai-credits/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
-  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
-  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { newIdempotencyKey, stashPendingCheckout } from "#lib/utils/idempotency.ts";
+  import { createRateLimitCooldown } from "#lib/utils/rate-limit-cooldown.svelte.ts";
+  import CardCheckoutModal from "#lib/components/CardCheckoutModal.svelte";
+  import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
   import type {
     ApiFailure,
     BillingAiCreditGrant,
@@ -20,14 +20,14 @@
     BillingCheckoutResponse,
     BillingCurrency,
     BillingPendingAuthorization,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
   const myRole = $derived(workspace?.role ?? "viewer");
   const canManageCredits = $derived(["owner", "admin"].includes(myRole));
 

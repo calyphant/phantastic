@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     MigrationApplyWindowResponse,
     MigrationApprovalPolicyRiskLevel,
     MigrationEnvironmentResponse,
     MigrationGovernancePolicyResponse,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { createMigrationEventRefreshDispatcher } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
   import {
     createGovernancePolicyFetchersFromApi,
     createGovernancePolicyState,
@@ -18,11 +18,11 @@
     isGovernancePolicyFieldExplicit,
     readGovernancePolicyField,
     type GovernancePolicyFieldKey,
-  } from "$lib/stores/migrations/governance-policy-state.svelte";
-  import MigrationGovernanceVersionMismatchModal from "$lib/components/migrations/MigrationGovernanceVersionMismatchModal.svelte";
-  import MigrationApplyWindowCreateModal from "$lib/components/migrations/MigrationApplyWindowCreateModal.svelte";
-  import MigrationApplyWindowEditModal from "$lib/components/migrations/MigrationApplyWindowEditModal.svelte";
-  import MigrationApplyWindowDeleteModal from "$lib/components/migrations/MigrationApplyWindowDeleteModal.svelte";
+  } from "#lib/stores/migrations/governance-policy-state.svelte.ts";
+  import MigrationGovernanceVersionMismatchModal from "#lib/components/migrations/MigrationGovernanceVersionMismatchModal.svelte";
+  import MigrationApplyWindowCreateModal from "#lib/components/migrations/MigrationApplyWindowCreateModal.svelte";
+  import MigrationApplyWindowEditModal from "#lib/components/migrations/MigrationApplyWindowEditModal.svelte";
+  import MigrationApplyWindowDeleteModal from "#lib/components/migrations/MigrationApplyWindowDeleteModal.svelte";
 
   interface Props {
     connectionId: string;
@@ -305,10 +305,10 @@
     const value = next.trim() || null;
     policyState.setEnvironmentId(value);
     if (!syncEnvironmentToUrl) return;
-    const url = new URL($page.url);
+    const url = new URL(page.url.href);
     if (value) url.searchParams.set("environment_id", value);
     else url.searchParams.delete("environment_id");
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true });
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
   }
 
   async function handleSubmit(): Promise<void> {

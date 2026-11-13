@@ -6,7 +6,7 @@ import type {
   BackupsRestoreProposalAction,
   BackupsRestoreSessionState,
   BackupsStatus,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 
 /**
  * Backup-domain view models (task 4, per principles.md).

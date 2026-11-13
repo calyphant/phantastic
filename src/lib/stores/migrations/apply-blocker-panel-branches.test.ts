@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ApiFailure } from "$lib/api/types";
+import type { ApiFailure } from "#lib/api/types.ts";
 import {
   APPLY_BLOCKER_FAILURE_TYPES,
   NAMED_APPLY_BLOCKER_BRANCHES,

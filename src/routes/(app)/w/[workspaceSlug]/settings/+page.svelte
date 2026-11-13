@@ -1,11 +1,11 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import { page } from "$app/state";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { workspaceSettingsHref, workspaceSettingsNav } from "#lib/config/workspace-settings-nav.ts";
 
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
   const role = $derived(workspace?.role ?? "viewer");
 
   const descriptions: Record<string, string> = {

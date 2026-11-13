@@ -19,7 +19,7 @@ assert.match(usersDoc, /Response — `200 OK`/);
 assert.match(client, /const API_VERSION_PREFIX = "\/api\/v1";/);
 assert.match(
   client,
-  /normalizeVersionedBaseUrl\(options\.baseUrl \?\? env\.PUBLIC_API_BASE_URL \?\? ""\)/
+  /normalizeVersionedBaseUrl\(options\.baseUrl \?\? PUBLIC_API_BASE_URL\)/
 );
 assert.match(client, /if \(trimmed\.endsWith\(API_VERSION_PREFIX\)\) return trimmed;/);
 assert.match(client, /return `\$\{trimmed\}\$\{API_VERSION_PREFIX\}`;/);
@@ -35,10 +35,9 @@ const profile = matchBlock(types, /export interface UserProfile \{/);
 for (const field of [
   "id: string;",
   "email: string;",
-  "full_name: string | null;",
+  "full_name: string;",
   "avatar_url: string | null;",
   "avatar: UserAvatar | null;",
-  "tier: string;",
   "is_verified: boolean;",
   "created_at: string;",
 ]) {

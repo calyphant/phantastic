@@ -1,17 +1,17 @@
 <!-- src/routes/(auth)/register/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import PasswordGenerator from "#lib/components/ui/PasswordGenerator.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
   const api = createCalyphantApi();
 
   // Display-only: shapes the headline/CTA copy. Not sent to the backend —
   // AuthRegisterRequest has no plan field.
-  const plan = $derived($page.url.searchParams.get("plan") ?? null);
+  const plan = $derived(page.url.searchParams.get("plan") ?? null);
 
   let name = $state("");
   let email = $state("");

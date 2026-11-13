@@ -1,6 +1,6 @@
 <!-- src/lib/components/CardCheckoutModal.svelte -->
 <script lang="ts">
-  import type { ApiFailure, ApiResult, BillingCardFields, BillingCheckoutResponse } from "$lib/api/types";
+  import type { ApiFailure, ApiResult, BillingCardFields, BillingCheckoutResponse } from "#lib/api/types.ts";
 
   interface Props {
     open: boolean;

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy, onMount, untrack } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     MigrationConflictStrategy,
@@ -10,32 +10,32 @@
     TeamsWorkspace,
     TeamsWorkspaceMember,
     ValidateMigrationResponse,
-  } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
+  } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
   import { goto, invalidateAll } from "$app/navigation";
-  import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
-  import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
-  import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
-  import MigrationDeleteConfirmationModal from "$lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
+  import MigrationDetailPanel from "#lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApplyConfirmationModal from "#lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import MigrationRollbackConfirmationModal from "#lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
+  import MigrationDeleteConfirmationModal from "#lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
   import {
     DETAIL_PANEL_TABS,
     createDetailFetchersFromApi,
     type DetailPanelTab,
     type MigrationDetailSnapshot,
-  } from "$lib/stores/migrations/detail-state.svelte";
-  import { createConflictPanelFetchersFromApi } from "$lib/stores/migrations/conflict-panel-state.svelte";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  } from "#lib/stores/migrations/detail-state.svelte.ts";
+  import { createConflictPanelFetchersFromApi } from "#lib/stores/migrations/conflict-panel-state.svelte.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const workspace = $derived($page.data?.workspace as TeamsWorkspace | undefined);
-  const currentUserId = $derived(($page.data?.user?.id as string | undefined) ?? "");
-  const migrationId = $derived($page.params.migrationId as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const workspace = $derived(page.data?.workspace as TeamsWorkspace | undefined);
+  const currentUserId = $derived((page.data?.user?.id as string | undefined) ?? "");
+  const migrationId = $derived(page.params.migrationId as string);
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
   const governanceSettingsHref = $derived(
     `/w/${slug}/settings/migrations?tab=governance&connection=${connId}`
@@ -44,7 +44,7 @@
   // Deep-linkable tab (?tab=sql). The panel snapshots its initial tab at
   // construction, so the panel is keyed on this below — in-page tab clicks
   // don't touch the URL and won't remount.
-  const tabParam = $derived($page.url.searchParams.get("tab"));
+  const tabParam = $derived(page.url.searchParams.get("tab"));
   const initialTab: DetailPanelTab = $derived(
     tabParam && (DETAIL_PANEL_TABS as readonly string[]).includes(tabParam)
       ? (tabParam as DetailPanelTab)

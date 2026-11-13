@@ -6,8 +6,8 @@
     type PromotionApplyConfirmationState,
     type PromotionApplyFetcher,
     type PromotionClassifyFailure,
-  } from "$lib/stores/migrations/promotion-apply-confirmation-state.svelte";
-  import type { ApplyResubmitField } from "$lib/stores/migrations/apply-blocker-panel-branches";
+  } from "#lib/stores/migrations/promotion-apply-confirmation-state.svelte.ts";
+  import type { ApplyResubmitField } from "#lib/stores/migrations/apply-blocker-panel-branches.ts";
 
   interface Props {
     /** Injected fetcher — wraps `promotionState.applyRun`. Modal never imports the SDK directly. */

@@ -1,32 +1,32 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/backups/[backupId]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { createBackupsStore } from "$lib/stores/backups.svelte";
-  import { toBackupViewModel } from "$lib/viewmodels/backups";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { createBackupsStore } from "#lib/stores/backups.svelte.ts";
+  import { toBackupViewModel } from "#lib/viewmodels/backups.ts";
   import type {
     BackupsBackupRecord,
     BackupsRestorePhaseOneResult,
     BackupsRestorePhaseTwoResult,
     BackupsRestoreStrategy,
     ConnectionResponse,
-  } from "$lib/api";
-  import DownloadButton from "$lib/components/backups/DownloadButton.svelte";
-  import HealthStrip from "$lib/components/backups/HealthStrip.svelte";
+  } from "#lib/api/index.ts";
+  import DownloadButton from "#lib/components/backups/DownloadButton.svelte";
+  import HealthStrip from "#lib/components/backups/HealthStrip.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
   const backupsApi = api.engine.backups;
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const backupId = $derived(($page.params as Record<string, string>).backupId);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const backupId = $derived((page.params as Record<string, string>).backupId);
 
   // ── State ──
   let store = $state<ReturnType<typeof createBackupsStore> | null>(null);
@@ -64,7 +64,7 @@
   // ── Tier check ──
   const isBuilderPlus = $derived(
     ["builder", "team", "mega_team", "enterprise"].includes(
-      $page.data?.workspace?.billing_tier ?? ""
+      page.data?.workspace?.billing_tier ?? ""
     )
   );
 
