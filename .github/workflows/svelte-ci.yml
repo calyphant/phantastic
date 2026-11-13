@@ -36,7 +36,7 @@ concurrency:
 jobs:
   svelte:
     name: Svelte checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository
@@ -72,7 +72,7 @@ jobs:
 
   contract-tests:
     name: API contract tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository
