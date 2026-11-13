@@ -1,31 +1,50 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/queries/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page as routePage } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import MarkdownRenderer from "#lib/components/ui/MarkdownRenderer.svelte";
+  import AiQuotaModal from "#lib/components/ai/AiQuotaModal.svelte";
+  import SqlEditor from "#lib/components/ui/SqlEditor.svelte";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import QueryChart, { type ChartSpec, type ChartType } from "#lib/components/charts/QueryChart.svelte";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import {
+    buildAiSqlSaveChangePayload,
+    suggestLabelFromPrompt,
+  } from "#lib/stores/migrations/ai-sql-save-change-payload.ts";
+  import type {
+    MigrationSaveChangePayload,
+    SaveChangeFetchers,
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import type {
     QueryExecutionResult,
     SavedQuery,
     QueryHistoryItem,
-    Connection,
+    ConnectionResponse,
     ExplainSqlResponse,
     ExplainAiSqlResponse,
-  } from "$lib/api";
+    AiQuotaResponse,
+    ApiFailure,
+    QueryColumnDescription,
+  } from "#lib/api/index.ts";
 
   // ── API + page context ────────────────────────────────────────────────────
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn = $derived($page.data?.connection as Connection | undefined);
-  const slug = $derived($page.data?.workspaceSlug as string | undefined);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(routePage.data?.connection as ConnectionResponse | undefined);
+  const slug = $derived(routePage.data?.workspaceSlug as string | undefined);
+  const connId = $derived(routePage.data?.connectionId as string);
 
   // ── Editor state ──────────────────────────────────────────────────────────
   let sql = $state("-- Write your SQL here.\n-- Ctrl+Enter to run.\n\nSELECT * FROM ");
-  let editorEl = $state<HTMLTextAreaElement | undefined>(undefined);
+  // Kept in sync by SqlEditor's onlint callback, which runs on every doc change.
+  let lintHasError = $state(false);
 
   // ── Execution state ───────────────────────────────────────────────────────
   type RunMode = "execute" | "explain" | "stream";
@@ -49,6 +68,17 @@
   let duration = $state<number | null>(null);
   let runError = $state("");
   let activeExplainAction = $state<"db" | "ai" | null>(null);
+  let lastExecutedSql = $state("");
+
+  // ── Chart tab (describe() — column metadata for charting) ─────────────────
+  let describeColumns = $state<QueryColumnDescription[]>([]);
+  let describeLoading = $state(false);
+  let describeError = $state("");
+  let describedForSql = $state<string | null>(null);
+  let chartSpec = $state<ChartSpec | null>(null);
+
+  // ── Result table modal (expand for wide/tall results) ──────────────────────
+  let resultModalOpen = $state(false);
 
   // ── Explain options ───────────────────────────────────────────────────────
   let explainAnalyze = $state(false);
@@ -59,18 +89,295 @@
   let showAiPayload = $state(false);
   let aiUnavailable = $state(false);
 
+  // ── AI assistant panel (NL→SQL + schema Q&A; merged from the old /ai page) ──
+  let aiPanelOpen = $state(false);
+  type AiPanelTab = "ask" | "schema";
+  let aiPanelTab = $state<AiPanelTab>("ask");
+
+  let aiAssistantAvailable = $state(true);
+  let aiQuota = $state<AiQuotaResponse | null>(null);
+  let aiQuotaModalOpen = $state(false);
+  let aiThinking = $state(false);
+  let aiThinkingWarned = $state(false);
+
+  // Ask → SQL (writes into the `sql` editor state, never runs it)
+  let aiPrompt = $state("");
+  let aiAsking = $state(false);
+  let aiAskError = $state("");
+  let aiAskAbort: AbortController | null = null;
+
+  // AI turn metadata captured at the moment `aiAsk` succeeded (task 29).
+  // Snapshotted here rather than read live off `aiPrompt` / `aiThinking` so
+  // the user can start typing a new prompt without disturbing the "Accept as
+  // migration" affordance that belongs to the SQL currently in the editor.
+  let aiSqlPrompt = $state<string | null>(null);
+  let aiSqlUsedThinking = $state(false);
+  let aiSqlAt = $state<string | null>(null); // ISO timestamp of the ask
+  // The AI stream's raw output snapshot. Used to detect when the user has
+  // hand-edited the editor: `aiGeneratedSqlAvailable` compares `sql` to this
+  // and drops the "Accept as migration" affordance the moment they diverge —
+  // once edited, the SQL is no longer AI SQL and `generated_by: "ai"` would
+  // misclassify the source.
+  let lastAiGeneratedSql = $state<string | null>(null);
+  const aiGeneratedSqlAvailable = $derived(
+    !!lastAiGeneratedSql && sql === lastAiGeneratedSql && !!aiSqlPrompt,
+  );
+
+  // Save-as-migration wiring (surface map § 4.5 "AI SQL", § 5). Fetchers
+  // hand `MigrationSaveChangeModal` a direct wire to the migrations API.
+  // classifyFailure returns `MigrationFailureType`, a subset of the modal's
+  // `MigrationRecoveryKey | "not_found"` union; the save-change state maps
+  // `not_found` onto `migration_not_found` itself.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  let saveChangeRequest = $state<MigrationSaveChangePayload | null>(null);
+
+  function openAcceptAsMigration() {
+    if (!aiGeneratedSqlAvailable) return;
+    saveChangeRequest = buildAiSqlSaveChangePayload(sql, {
+      workspaceSlug: slug ?? "",
+      connectionId: connId,
+      suggestedLabel: suggestLabelFromPrompt(aiSqlPrompt),
+      callerMetadata: {
+        aiPrompt: aiSqlPrompt,
+        useThinkingModel: aiSqlUsedThinking,
+        generatedAt: aiSqlAt,
+      },
+    });
+  }
+
+  function closeSaveChangeRequest() {
+    saveChangeRequest = null;
+  }
+
+  function handleSaveChangeSuccess() {
+    // § 4.5 refresh targets are `["timeline","ai_task"]`. Timeline runs on
+    // its own page via `event-refresh-dispatcher`. For `ai_task` we mark
+    // the current AI-generated SQL as registered by clearing
+    // `lastAiGeneratedSql` — `aiGeneratedSqlAvailable` derives to false and
+    // the "Accept as migration" button disappears until the user asks the
+    // AI again, so the same SQL cannot be registered twice.
+    closeSaveChangeRequest();
+    lastAiGeneratedSql = null;
+    aiSqlPrompt = null;
+    toast.success("Migration saved");
+  }
+
+  // Ask about a schema (read-only Q&A; never touches `sql`)
+  let aiSchemas = $state<string[]>([]);
+  let aiSchemasLoading = $state(false);
+  let aiSelectedSchema = $state("");
+  let aiSchemaQuestion = $state("");
+  let aiSchemaAsking = $state(false);
+  let aiSchemaAnswer = $state("");
+  let aiSchemaError = $state("");
+  let aiSchemaAbort: AbortController | null = null;
+
+  async function loadAiStatus() {
+    const [statusR, quotaR] = await Promise.all([api.ai.ai.status(), api.ai.ai.quota()]);
+    if (statusR.ok) aiAssistantAvailable = statusR.data.available;
+    if (quotaR.ok) aiQuota = quotaR.data;
+  }
+
+  async function loadAiSchemas() {
+    if (aiSchemas.length || aiSchemasLoading) return;
+    aiSchemasLoading = true;
+    const res = await api.engine.schema.schemas(connId);
+    if (res.ok) {
+      aiSchemas = res.data.schemas;
+      if (!aiSelectedSchema && aiSchemas.length) aiSelectedSchema = aiSchemas[0];
+    }
+    aiSchemasLoading = false;
+  }
+
+  function openAiPanel(tab: AiPanelTab = "ask") {
+    savedPanel = false;
+    historyPanel = false;
+    aiPanelOpen = true;
+    aiPanelTab = tab;
+    if (tab === "schema") loadAiSchemas();
+  }
+
+  // Ask AI to write SQL for `aiPrompt` — streams straight into the editor's `sql`
+  // state. AI never runs it; the user reviews and clicks the existing Run button.
+  async function aiAsk() {
+    if (!aiPrompt.trim() || aiAsking) return;
+    if (!aiAssistantAvailable) { toast.error("AI is not available right now."); return; }
+    if (aiQuota && aiQuota.remaining <= 0 && !aiQuota.unlimited) {
+      toast.error("Quota exhausted", `Resets at ${new Date(aiQuota.resets_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`);
+      return;
+    }
+
+    aiAskAbort?.abort();
+    aiAskAbort = new AbortController();
+    aiAsking = true;
+    aiAskError = "";
+    sql = "";
+    // The previous AI-generated SQL (if any) is no longer in the editor —
+    // clear the "Accept as migration" affordance before the new stream lands.
+    lastAiGeneratedSql = null;
+    aiSqlPrompt = null;
+
+    // Snapshot the ask so `openAcceptAsMigration` uses the prompt that
+    // produced the SQL — not whatever the user is typing next.
+    const askedPrompt = aiPrompt.trim();
+    const askedThinking = aiThinking;
+    const askedAt = new Date().toISOString();
+
+    const result = await api.ai.ai.generateSqlStream(
+      connId,
+      { natural_language: askedPrompt, use_thinking_model: askedThinking },
+      {
+        signal: aiAskAbort.signal,
+        onError: (ev) => { aiAskError = ev.error ?? "Stream error"; },
+      }
+    );
+
+    if (!result.ok) {
+      if (result.meta.status === 429) {
+        toast.error("Rate limited", "You're sending too fast. Try again shortly.");
+      } else if (result.meta.status === 400 && result.error.error?.includes("cache")) {
+        aiAskError = "Schema not synced yet — sync the connection's schema, then try again.";
+      } else {
+        scopedToast(result.meta.status, "AI error", result.error.error ?? "");
+      }
+      aiAsking = false;
+      return;
+    }
+
+    for await (const ev of result.stream) {
+      if (ev.type === "chunk") { sql += ev.text; continue; }
+      if (ev.type === "done") break;
+      if (ev.type === "error") { aiAskError = ev.error; break; }
+    }
+
+    aiAsking = false;
+    aiAskAbort = null;
+    if (sql.trim() && !aiAskError) {
+      // Record the AI stream's output so `aiGeneratedSqlAvailable` reads
+      // true until the user hand-edits the editor.
+      lastAiGeneratedSql = sql;
+      aiSqlPrompt = askedPrompt;
+      aiSqlUsedThinking = askedThinking;
+      aiSqlAt = askedAt;
+      await loadAiStatus();
+    }
+  }
+
+  function cancelAiAsk() {
+    aiAskAbort?.abort();
+    aiAsking = false;
+    aiAskAbort = null;
+  }
+
+  // Ask a read-only question about the selected schema. Answer is prose only —
+  // no SQL is executed and the editor's `sql` state is never touched.
+  async function aiAskSchema() {
+    if (!aiSchemaQuestion.trim() || !aiSelectedSchema || aiSchemaAsking) return;
+    if (!aiAssistantAvailable) { toast.error("AI is not available right now."); return; }
+
+    aiSchemaAbort?.abort();
+    aiSchemaAbort = new AbortController();
+    aiSchemaAsking = true;
+    aiSchemaError = "";
+    aiSchemaAnswer = "";
+
+    const tablesRes = await api.engine.schema.tables(connId, { schema_name: aiSelectedSchema });
+    const schemaSnapshot = tablesRes.ok
+      ? { schema_name: aiSelectedSchema, tables: tablesRes.data.tables }
+      : { schema_name: aiSelectedSchema };
+
+    const result = await api.ai.ai.taskStream(
+      connId,
+      {
+        task: "schema_assist",
+        intent: aiSchemaQuestion.trim(),
+        context: { schema_snapshot: schemaSnapshot },
+        safety: { mode: "read_only_assistant", allow_execution: false, allow_destructive_sql: false },
+      },
+      {
+        signal: aiSchemaAbort.signal,
+        onError: (ev) => { aiSchemaError = ev.error ?? "Stream error"; },
+      }
+    );
+
+    if (!result.ok) {
+      aiSchemaError = result.error.error ?? "AI request failed.";
+      aiSchemaAsking = false;
+      return;
+    }
+
+    for await (const ev of result.stream) {
+      if (ev.type === "chunk") { aiSchemaAnswer += ev.text; continue; }
+      if (ev.type === "done") break;
+      if (ev.type === "error") { aiSchemaError = ev.error; break; }
+    }
+
+    aiSchemaAsking = false;
+    aiSchemaAbort = null;
+  }
+
+  function cancelAiAskSchema() {
+    aiSchemaAbort?.abort();
+    aiSchemaAsking = false;
+    aiSchemaAbort = null;
+  }
+
+  const aiQuotaPct = $derived(
+    aiQuota && !aiQuota.unlimited
+      ? Math.round(((aiQuota.daily_limit - aiQuota.remaining) / aiQuota.daily_limit) * 100)
+      : 0
+  );
+
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
     if (scoped) toast.error(scoped.title, scoped.message);
     else toast.error(fallbackTitle, fallbackMessage);
   }
 
+  // Single source of query-domain error copy, keyed off the layer's own failure
+  // taxonomy (api.engine.query.classifyFailure) instead of ad-hoc status checks.
+  function queryFailureMessage(res: ApiFailure, fallback: string): string {
+    const kind = api.engine.query.classifyFailure(res);
+    if (kind === "unauthorized") return "Your session has expired. Sign in again.";
+    if (kind === "workspace_required") return "Select a workspace to run queries.";
+    if (kind === "not_found") return "Connection not found.";
+    if (kind === "validation") return "Please check the submitted fields.";
+    if (kind === "service_unavailable") return "Service unavailable — try again.";
+    return res.error.error ?? fallback;
+  }
+
   // ── Save dialog ───────────────────────────────────────────────────────────
   let showSaveDialog = $state(false);
   let saveName = $state("");
   let saveDesc = $state("");
+  let saveTags = $state<string[]>([]);
+  let saveTagInput = $state("");
+  let saveIsPublic = $state(false);
   let saving = $state(false);
   let saveNameEl = $state<HTMLInputElement | undefined>(undefined);
+
+  function addSaveTag() {
+    const tag = saveTagInput.trim();
+    saveTagInput = "";
+    if (!tag || saveTags.includes(tag)) return;
+    if (saveTags.length >= 20) {
+      toast.error("Too many tags", "Tags must be 20 items or fewer.");
+      return;
+    }
+    saveTags = [...saveTags, tag];
+  }
+
+  function removeSaveTag(tag: string) {
+    saveTags = saveTags.filter((t) => t !== tag);
+  }
 
   $effect(() => {
     if (showSaveDialog) {
@@ -83,15 +390,26 @@
   let savedPanel = $state(false);
   let historyPanel = $state(false);
   let savedQueries = $state<SavedQuery[]>([]);
+  let savedTagFilter = $state<string | null>(null);
+  const allSavedTags = $derived(
+    Array.from(new Set(savedQueries.flatMap((q) => q.tags ?? []))).sort()
+  );
+  const filteredSaved = $derived(
+    savedTagFilter ? savedQueries.filter((q) => q.tags?.includes(savedTagFilter as string)) : savedQueries
+  );
   let historyItems = $state<QueryHistoryItem[]>([]);
   let loadingSaved = $state(false);
   let loadingHistory = $state(false);
+  let loadingMoreHistory = $state(false);
+  let historyOffset = $state(0);
+  let historyHasMore = $state(true);
+  const HISTORY_PAGE_SIZE = 50;
   let deletingSaved = $state<string | null>(null);
   let clearingHistory = $state(false);
   let confirmClearHistory = $state(false);
 
   // ── Result view ───────────────────────────────────────────────────────────
-  type ResultTab = "table" | "json" | "explain" | "explain_ai" | "stream";
+  type ResultTab = "table" | "json" | "explain" | "explain_ai" | "stream" | "chart";
   let resultTab = $state<ResultTab>("table");
   let rowLimit = $state(1000);
 
@@ -103,16 +421,20 @@
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const isWriteSQL = $derived(api.engine.query.isWriteStatement(sql));
+  const blockRun = $derived(isReadOnly && isWriteSQL);
+  // Display hint only — the server is the authority on the actual timeout (query.md:28).
+  // Doc's entitlements table uses Explorer/Builder/Scale/Enterprise labels; billing's
+  // canonical tier codes are explorer/team/business/enterprise. Builder == team, Scale == business.
+  const TIER_TIMEOUTS: Record<string, number> = {
+    explorer: 60,
+    team: 300,
+    business: 600,
+    enterprise: 1200,
+  };
   const tierTimeoutSeconds = $derived(() => {
-    const tier = ($page.data?.workspace?.billing_tier ?? "explorer") as string;
-    const map: Record<string, number> = {
-      explorer: 60,
-      builder: 180,
-      team: 300,
-      mega_team: 600,
-      enterprise: 1200,
-    };
-    return map[tier] ?? 60;
+    const tier = (routePage.data?.workspace?.billing_tier ?? "explorer") as string;
+    return TIER_TIMEOUTS[tier] ?? 60;
   });
 
   const resultRows = $derived(
@@ -127,11 +449,53 @@
   const explainEligibility = $derived(api.engine.query.getExplainEligibility(sql));
   const canRunDbExplain = $derived(explainEligibility.isDmlExplainable);
 
-  // ── Run SQL ───────────────────────────────────────────────────────────────
-  async function runSQL() {
-    const query = sql.trim();
-    if (!query || running || streaming) return;
-    runError = "";
+  // ── Chart axis eligibility (derived from describe()'s column `kind`) ──────
+  const chartXOptions = $derived(
+    describeColumns.filter((c) => c.kind === "temporal" || c.kind === "categorical" || c.kind === "numeric")
+  );
+  const chartYOptions = $derived(describeColumns.filter((c) => c.kind === "numeric"));
+  const chartGroupOptions = $derived(describeColumns.filter((c) => c.kind === "categorical"));
+  const canChart = $derived(chartYOptions.length > 0 && chartXOptions.length > 0);
+
+  async function loadDescribe() {
+    const targetSql = lastExecutedSql;
+    if (!targetSql || describedForSql === targetSql) return;
+    describeLoading = true;
+    describeError = "";
+    try {
+      const res = await api.engine.query.describe(connId, { sql: targetSql });
+      if (res.ok) {
+        if (res.data.error) {
+          describeError = res.data.error;
+          describeColumns = [];
+        } else {
+          describeColumns = res.data.columns;
+          describedForSql = targetSql;
+          if (describeColumns.length > 0) {
+            const x = describeColumns.find((c) => c.kind === "temporal") ?? describeColumns.find((c) => c.kind === "categorical") ?? describeColumns[0];
+            const y = describeColumns.find((c) => c.kind === "numeric");
+            chartSpec = x && y ? { type: "bar", x: x.name, y: y.name } : null;
+          }
+        }
+      } else {
+        describeError = queryFailureMessage(res, "Couldn't load chart metadata.");
+        describeColumns = [];
+      }
+    } catch {
+      describeError = "Network error.";
+      describeColumns = [];
+    } finally {
+      describeLoading = false;
+    }
+  }
+
+  function selectChartTab() {
+    resultTab = "chart";
+    loadDescribe();
+  }
+
+  // Clears the results pane only — never touches the `sql` editor state.
+  function resetResultState() {
     result = null;
     explainResult = null;
     explainAiResult = null;
@@ -141,9 +505,40 @@
     streamDone = false;
     streamCount = 0;
     duration = null;
+    describeColumns = [];
+    describeError = "";
+    describedForSql = null;
+    chartSpec = null;
+  }
+
+  function clearResults() {
+    resetResultState();
+    runError = "";
+    resultTab = "table";
+  }
+
+  // ── Run SQL ───────────────────────────────────────────────────────────────
+  async function runSQL() {
+    const query = sql.trim();
+    if (!query || running || streaming) return;
+    // Defense in depth for Ctrl+Enter (SqlEditor's onrun) — the Run button is
+    // already disabled via blockRun, but EXPLAIN itself is always side-effect
+    // free (rolled back, query.md:386) so only execute/stream are gated.
+    if (blockRun && runMode !== "explain") {
+      runError = "This connection is read-only — write statements are blocked.";
+      return;
+    }
+    // EXPLAIN is side-effect free (query.md:386) so it's exempt, same as blockRun above.
+    if (lintHasError && runMode !== "explain") {
+      runError = "Fix the SQL syntax error before running.";
+      return;
+    }
+    runError = "";
+    resetResultState();
 
     if (runMode === "execute") {
       running = true;
+      lastExecutedSql = query;
       const start = Date.now();
       try {
         const res = await api.engine.query.execute(connId, {
@@ -160,7 +555,7 @@
             toast.warning("Results truncated", `Showing first ${res.data.row_count} rows. Add LIMIT to control this.`);
           }
         } else {
-          runError = res.error.error ?? "Query failed.";
+          runError = queryFailureMessage(res, "Query failed.");
           if (res.meta.status === 429) {
             scopedToast(res.meta.status, "Rate limited", "Slow down a bit.");
           }
@@ -189,7 +584,7 @@
           explainResult = res.data;
           resultTab = "explain";
         } else {
-          runError = res.error.error ?? "EXPLAIN failed.";
+          runError = queryFailureMessage(res, "EXPLAIN failed.");
         }
       } catch {
         runError = "Network error.";
@@ -210,7 +605,7 @@
         }, { signal: abort.signal });
 
         if (!streamResult.ok) {
-          runError = streamResult.error.error ?? "Stream failed.";
+          runError = queryFailureMessage(streamResult, "Stream failed.");
           streaming = false;
           streamAbort = null;
           return;
@@ -219,25 +614,18 @@
         for await (const event of streamResult.stream) {
           if (abort.signal.aborted) break;
 
-          if ("type" in event) {
-            if (event.type === "meta" && "pid" in event) {
-              currentPid = event.pid as number;
-            } else if (event.type === "chunk") {
-              if (event.columns && streamColumns.length === 0) streamColumns = event.columns;
-              if (event.rows) {
-                streamRows = [...streamRows, ...event.rows];
-                streamCount += event.rows.length;
-              }
-            } else if (event.type === "done") {
-              streamDone = true;
-            } else if (event.type === "error") {
-              runError = event.error ?? "Stream error.";
+          if (event.type === "meta") {
+            currentPid = event.pid;
+          } else if (event.type === "chunk") {
+            if (event.columns && streamColumns.length === 0) streamColumns = event.columns;
+            if (event.rows) {
+              streamRows = [...streamRows, ...event.rows];
+              streamCount += event.rows.length;
             }
-          } else if ("chunk" in event && "rows" in event) {
-            streamRows = [...streamRows, ...(event.rows as Record<string, unknown>[])];
-            streamCount += (event.rows as unknown[]).length;
-          } else if ("done" in event && event.done) {
+          } else if (event.type === "done") {
             streamDone = true;
+          } else if (event.type === "error") {
+            runError = event.error ?? "Stream error.";
           }
         }
       } catch (err) {
@@ -254,12 +642,27 @@
 
   async function runExplainWithAi() {
     const query = sql.trim();
-    if (!query || running || streaming) return;
+    if (!query || running || streaming || aiUnavailable) return;
     runError = "";
     result = null;
     explainResult = null;
     explainAiResult = null;
     duration = null;
+
+    // Same pre-flight quota guard as the Ask-AI panel (aiAsk) — the doc warns
+    // quota is debited even on a provider error, so don't fire a call we know
+    // will be wasted (query.md:461). Thinking model costs 3x (query.md:428).
+    if (aiQuota && !aiQuota.unlimited) {
+      const cost = explainAiThinking ? 3 : 1;
+      if (aiQuota.remaining < cost) {
+        toast.error(
+          "Quota exhausted",
+          `Resets at ${new Date(aiQuota.resets_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`
+        );
+        return;
+      }
+    }
+
     running = true;
     activeExplainAction = "ai";
     const start = Date.now();
@@ -283,9 +686,19 @@
         resultTab = "explain_ai";
         aiUnavailable = false;
         explainAiExpanded = false;
+        await loadAiStatus();
       } else {
-        runError = res.error.error ?? "AI explain failed.";
-        aiUnavailable = res.meta.status === 503;
+        const kind = api.engine.query.classifyFailure(res);
+        if (kind === "forbidden") {
+          // A plain 403 here (not the workspace-context variant) means the
+          // user is flagged/penalty-boxed — the doc blocks AI entirely for
+          // them (query.md:38, 419, 457-458).
+          aiUnavailable = true;
+          runError = "AI features are disabled for your account.";
+        } else {
+          runError = queryFailureMessage(res, "AI explain failed.");
+          aiUnavailable = kind === "service_unavailable";
+        }
       }
     } catch {
       runError = "Network error.";
@@ -301,36 +714,23 @@
     }
     if (currentPid) {
       try {
-        await api.engine.query.cancel(connId, currentPid);
-        toast.info("Query cancelled");
+        const res = await api.engine.query.cancel(connId, currentPid);
+        if (res.ok) {
+          // Doc: message is always safe to display regardless of cancelled outcome (query.md:306).
+          toast.info(res.data.message);
+        } else if (api.engine.query.classifyFailure(res) === "forbidden") {
+          toast.error("Couldn't cancel", "You can only cancel your own queries.");
+        } else {
+          toast.error("Couldn't cancel", queryFailureMessage(res, "Cancellation failed."));
+        }
       } catch {
-        // silent
+        toast.error("Network error");
       }
     }
     streaming = false;
     running = false;
     currentPid = null;
     activeExplainAction = null;
-  }
-
-  // ── Keyboard shortcut ─────────────────────────────────────────────────────
-  function handleEditorKey(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      runSQL();
-    }
-    // Tab inserts spaces
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const el = e.target as HTMLTextAreaElement;
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      sql = sql.slice(0, start) + "  " + sql.slice(end);
-      // Need to wait for DOM update
-      setTimeout(() => {
-        el.selectionStart = el.selectionEnd = start + 2;
-      }, 0);
-    }
   }
 
   // ── Save query ────────────────────────────────────────────────────────────
@@ -342,15 +742,20 @@
         name: saveName.trim(),
         sql: sql.trim(),
         description: saveDesc.trim() || undefined,
+        tags: saveTags.length ? saveTags : undefined,
+        is_public: saveIsPublic,
       });
       if (res.ok) {
         toast.success("Query saved", saveName.trim());
         showSaveDialog = false;
         saveName = "";
         saveDesc = "";
+        saveTags = [];
+        saveTagInput = "";
+        saveIsPublic = false;
         if (savedPanel) loadSaved();
       } else {
-        scopedToast(res.meta.status, "Couldn't save query", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't save query", queryFailureMessage(res, "Save failed."));
       }
     } catch {
       toast.error("Network error");
@@ -379,8 +784,13 @@
       if (res.ok) {
         savedQueries = savedQueries.filter((q) => q.id !== id);
         toast.success("Query deleted");
+      } else if (api.engine.query.classifyFailure(res) === "not_found") {
+        // 2026-06-27: delete now enforces created_by ownership; a 404 here may
+        // mean "belongs to another member," not "already gone" (query.md:838-844).
+        toast.error("Saved query not found", "It may belong to another member or was already removed.");
+        savedQueries = savedQueries.filter((q) => q.id !== id);
       } else {
-        scopedToast(res.meta.status, "Couldn't delete", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't delete", queryFailureMessage(res, "Delete failed."));
       }
     } catch {
       toast.error("Network error");
@@ -392,13 +802,43 @@
   // ── Load history ──────────────────────────────────────────────────────────
   async function loadHistory() {
     loadingHistory = true;
+    historyOffset = 0;
     try {
-      const res = await api.engine.query.history(connId, { limit: 50 });
-      if (res.ok) historyItems = res.data.history ?? [];
+      const res = await api.engine.query.history(connId, { limit: HISTORY_PAGE_SIZE, offset: 0 });
+      if (res.ok) {
+        historyItems = res.data.history ?? [];
+        historyHasMore = historyItems.length === HISTORY_PAGE_SIZE;
+        historyOffset = historyItems.length;
+      } else {
+        scopedToast(res.meta.status, "Couldn't load history", queryFailureMessage(res, "History unavailable."));
+      }
     } catch {
-      // silent
+      toast.error("Network error");
     } finally {
       loadingHistory = false;
+    }
+  }
+
+  async function loadMoreHistory() {
+    if (loadingMoreHistory || !historyHasMore) return;
+    loadingMoreHistory = true;
+    try {
+      const res = await api.engine.query.history(connId, {
+        limit: HISTORY_PAGE_SIZE,
+        offset: historyOffset,
+      });
+      if (res.ok) {
+        const page = res.data.history ?? [];
+        historyItems = [...historyItems, ...page];
+        historyHasMore = page.length === HISTORY_PAGE_SIZE;
+        historyOffset += page.length;
+      } else {
+        scopedToast(res.meta.status, "Couldn't load more history", queryFailureMessage(res, "History unavailable."));
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      loadingMoreHistory = false;
     }
   }
 
@@ -408,10 +848,12 @@
       const res = await api.engine.query.clearHistory(connId);
       if (res.ok) {
         historyItems = [];
+        historyOffset = 0;
+        historyHasMore = false;
         confirmClearHistory = false;
         toast.success("History cleared");
       } else {
-        scopedToast(res.meta.status, "Couldn't clear history", res.error.error ?? "");
+        scopedToast(res.meta.status, "Couldn't clear history", queryFailureMessage(res, "Clear failed."));
       }
     } catch {
       toast.error("Network error");
@@ -454,12 +896,14 @@
   // ── Toggle panels ─────────────────────────────────────────────────────────
   function toggleSaved() {
     if (historyPanel) historyPanel = false;
+    if (aiPanelOpen) aiPanelOpen = false;
     savedPanel = !savedPanel;
     if (savedPanel) loadSaved();
   }
 
   function toggleHistory() {
     if (savedPanel) savedPanel = false;
+    if (aiPanelOpen) aiPanelOpen = false;
     historyPanel = !historyPanel;
     if (historyPanel) loadHistory();
   }
@@ -501,17 +945,34 @@
   // ── Cleanup ───────────────────────────────────────────────────────────────
   onDestroy(() => {
     if (streamAbort) streamAbort.abort();
+    aiAskAbort?.abort();
+    aiSchemaAbort?.abort();
   });
 
   onMount(() => {
-    // Focus editor
-    editorEl?.focus();
+    loadAiStatus();
   });
 </script>
 
 <svelte:head>
   <title>Queries — {conn?.name ?? "Connection"}{slug ? ` · ${slug}` : ""}</title>
 </svelte:head>
+
+<!-- ── AI quota modal ── -->
+{#if aiQuotaModalOpen}
+  <AiQuotaModal workspaceSlug={slug ?? ""} onclose={() => (aiQuotaModalOpen = false)} />
+{/if}
+
+<!-- ── Accept-as-migration modal (task 29) ── -->
+{#if saveChangeRequest}
+  {@const request = saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={closeSaveChangeRequest}
+  />
+{/if}
 
 <!-- ── Append/Replace dialog ── -->
 {#if appendDialog}
@@ -526,7 +987,7 @@
         </p>
       </div>
       <div class="dialog__footer">
-        <button class="btn btn-danger-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
+        <button class="btn btn-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
         <button class="btn btn-secondary" onclick={doAppend}>Append to bottom</button>
         <button class="btn btn-primary" onclick={doReplace}>Replace editor</button>
       </div>
@@ -569,18 +1030,119 @@
             rows="2"
           ></textarea>
         </div>
+        <div class="field" style="margin-top: 0.875rem;">
+          <label class="field__label" for="save-tags">Tags (optional)</label>
+          <div class="tag-input-row">
+            {#each saveTags as tag (tag)}
+              <span class="tag-chip">
+                {tag}
+                <button
+                  type="button"
+                  class="tag-chip__remove"
+                  aria-label="Remove tag {tag}"
+                  onclick={() => removeSaveTag(tag)}
+                >×</button>
+              </span>
+            {/each}
+            <input
+              id="save-tags"
+              type="text"
+              bind:value={saveTagInput}
+              placeholder={saveTags.length ? "" : "e.g. users, analytics"}
+              class="tag-input"
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addSaveTag(); }
+                else if (e.key === "Backspace" && !saveTagInput && saveTags.length) removeSaveTag(saveTags[saveTags.length - 1]);
+              }}
+              onblur={addSaveTag}
+            />
+          </div>
+        </div>
+        <div class="field field--row" style="margin-top: 0.875rem;">
+          <label class="visibility-toggle">
+            <input type="radio" name="save-visibility" checked={!saveIsPublic} onchange={() => (saveIsPublic = false)} />
+            Private
+          </label>
+          <label class="visibility-toggle">
+            <input type="radio" name="save-visibility" checked={saveIsPublic} onchange={() => (saveIsPublic = true)} />
+            Public to workspace
+          </label>
+        </div>
         <div class="sql-preview">
           <code>{truncateSQL(sql, 160)}</code>
         </div>
       </div>
       <div class="dialog__footer">
-        <button class="btn btn-ghost-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
+        <button class="btn btn-ghost btn-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
         <button class="btn btn-primary" onclick={saveQuery} disabled={saving || !saveName.trim()}>
           {saving ? "Saving…" : "Save query"}
         </button>
       </div>
     </div>
   </div>
+{/if}
+
+{#snippet resultTableSnippet(rows: Record<string, unknown>[], columns: string[])}
+  <div class="result-table-wrap">
+    <table class="result-table">
+      <thead>
+        <tr>
+          <th class="row-num-head">#</th>
+          {#each columns as col (col)}
+            <th>{col}</th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each rows as row, rowIdx (rowIdx)}
+          <tr>
+            <td class="row-num">{rowIdx + 1}</td>
+            {#each columns as col (col)}
+              <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if rows.length === 0 && !running}
+      <div class="table-empty">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect x="3" y="3" width="22" height="22" rx="2" stroke="var(--border-strong)" stroke-width="1.3"/>
+          <path d="M3 9h22" stroke="var(--border-strong)" stroke-width="1.3"/>
+        </svg>
+        <p>No rows returned.</p>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#if resultModalOpen}
+  <Modal title="Query result" size="lg" onclose={() => (resultModalOpen = false)}>
+    {#snippet body()}
+      <div class="result-modal-body">
+        <div class="result-modal-meta">
+          {#if duration !== null}
+            <span class="meta-chip">{fmtMs(duration)}</span>
+          {/if}
+          <span class="meta-chip">{resultRows.length} rows</span>
+          <span class="meta-chip">{resultColumns.length} cols</span>
+        </div>
+        {@render resultTableSnippet(resultRows, resultColumns)}
+      </div>
+    {/snippet}
+    {#snippet footer()}
+      <button
+        class="btn btn-secondary btn-sm"
+        onclick={() => {
+          navigator.clipboard.writeText(JSON.stringify(resultRows, null, 2));
+          toast.success("Copied JSON");
+        }}
+      >
+        Copy JSON
+      </button>
+      <button class="btn btn-primary btn-sm" onclick={() => (resultModalOpen = false)}>Close</button>
+    {/snippet}
+  </Modal>
 {/if}
 
 <!-- ── Main layout ── -->
@@ -668,6 +1230,8 @@
             <option value={1000}>1,000</option>
             <option value={5000}>5,000</option>
             <option value={10000}>10,000</option>
+            <option value={25000}>25,000</option>
+            <option value={50000}>50,000</option>
           </select>
           <span class="limit-label">rows</span>
         </div>
@@ -721,17 +1285,36 @@
         Saved
       </button>
 
+      <button
+        class="panel-toggle panel-toggle--ai {aiPanelOpen ? 'panel-toggle--active' : ''}"
+        onclick={() => (aiPanelOpen ? (aiPanelOpen = false) : openAiPanel())}
+        disabled={aiUnavailable}
+        title={aiUnavailable ? "AI features are disabled for your account." : "AI assistant"}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M7 1.5l1.2 2.3 2.6.4-1.9 1.8.5 2.5L7 7.3 4.6 8.5l.5-2.5L3.2 4.2l2.6-.4L7 1.5z" fill="currentColor"/>
+        </svg>
+        Ask AI
+      </button>
+
       <!-- Quick name + Save button -->
       <input
         type="text"
-        class="quick-name-input"
+        class="input quick-name-input"
         bind:value={saveQueryName}
         placeholder="Query name…"
         aria-label="Query name for saving"
       />
       <button
         class="btn btn-secondary btn-sm"
-        onclick={() => { showSaveDialog = true; saveName = saveQueryName; saveDesc = ""; }}
+        onclick={() => {
+          showSaveDialog = true;
+          saveName = saveQueryName;
+          saveDesc = "";
+          saveTags = [];
+          saveTagInput = "";
+          saveIsPublic = false;
+        }}
         disabled={!sql.trim()}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -742,7 +1325,7 @@
 
       <!-- Run / Cancel -->
       {#if running || streaming}
-        <button class="btn btn-danger btn-sm" onclick={cancelQuery}>
+        <button class="btn btn-danger-soft btn-sm" onclick={cancelQuery}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor"/>
           </svg>
@@ -754,7 +1337,7 @@
           Deeper reasoning mode
         </label>
         <button
-          class="btn btn-run btn-sm"
+          class="btn btn-primary btn-sm"
           onclick={runSQL}
           disabled={!sql.trim() || !canRunDbExplain}
           title={!canRunDbExplain ? (explainEligibility.reason ?? "Only DML can be explained natively.") : "Database EXPLAIN"}
@@ -778,10 +1361,14 @@
         </button>
       {:else}
         <button
-          class="btn btn-run btn-sm"
+          class="btn btn-primary btn-sm"
           onclick={runSQL}
-          disabled={!sql.trim()}
-          title="Ctrl+Enter"
+          disabled={!sql.trim() || blockRun || lintHasError}
+          title={blockRun
+            ? "This connection is read-only — write statements are blocked."
+            : lintHasError
+              ? "Fix the SQL syntax error before running."
+              : "Ctrl+Enter"}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <path d="M2 2l8 4-8 4V2z" fill="currentColor"/>
@@ -794,29 +1381,20 @@
   </div>
 
   <!-- ── MAIN BODY: editor + results + panels ── -->
-  <div class="qp__body" class:qp__body--with-panel={savedPanel || historyPanel}>
+  <div class="qp__body">
 
     <!-- ── EDITOR + RESULTS ── -->
     <div class="qp__editor-area">
 
       <!-- Editor -->
       <div class="editor-wrap">
-        <div class="editor-gutter" aria-hidden="true">
-          {#each sql.split("\n") as _, i (i)}
-            <span class="gutter-num">{i + 1}</span>
-          {/each}
-        </div>
-        <textarea
-          bind:this={editorEl}
+        <SqlEditor
           bind:value={sql}
-          class="editor-ta"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          onkeydown={handleEditorKey}
-          placeholder="-- Write your SQL here&#10;-- Ctrl+Enter or Cmd+Enter to run"
-          aria-label="SQL editor"
-        ></textarea>
+          placeholder="-- Write your SQL here
+-- Ctrl+Enter or Cmd+Enter to run"
+          onrun={runSQL}
+          onlint={(hasError) => (lintHasError = hasError)}
+        />
       </div>
 
       <!-- ── RESULTS AREA ── -->
@@ -855,6 +1433,14 @@
               >
                 JSON
               </button>
+              {#if result && !result.error}
+                <button
+                  class="result-tab {resultTab === 'chart' ? 'result-tab--active' : ''}"
+                  onclick={selectChartTab}
+                >
+                  Chart
+                </button>
+              {/if}
             {/if}
             {#if runMode === "explain" && (explainResult || explainAiResult)}
               {#if explainResult}
@@ -916,6 +1502,9 @@
               <span class="meta-chip">
                 {resultColumns.length} col{resultColumns.length !== 1 ? "s" : ""}
               </span>
+              <button class="meta-btn" onclick={() => (resultModalOpen = true)} title="Expand to full-screen table">
+                Expand
+              </button>
             {/if}
 
             <!-- Copy JSON -->
@@ -930,47 +1519,94 @@
                 Copy JSON
               </button>
             {/if}
+
+            <button class="meta-btn" onclick={clearResults} disabled={running || streaming} title="Clear results (keeps the editor)">
+              Clear
+            </button>
           </div>
         </div>
 
         <!-- Result content -->
         <div class="result-content">
           {#if resultTab === "table" && resultColumns.length > 0}
-            <div class="result-table-wrap">
-              <table class="result-table">
-                <thead>
-                  <tr>
-                    <th class="row-num-head">#</th>
-                    {#each resultColumns as col (col)}
-                      <th>{col}</th>
-                    {/each}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each resultRows as row, rowIdx (rowIdx)}
-                    <tr>
-                      <td class="row-num">{rowIdx + 1}</td>
-                      {#each resultColumns as col (col)}
-                        <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
-                      {/each}
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-              {#if resultRows.length === 0 && !running}
-                <div class="table-empty">
-                  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                    <rect x="3" y="3" width="22" height="22" rx="2" stroke="var(--border-strong)" stroke-width="1.3"/>
-                    <path d="M3 9h22" stroke="var(--border-strong)" stroke-width="1.3"/>
-                  </svg>
-                  <p>No rows returned.</p>
-                </div>
-              {/if}
-            </div>
+            {@render resultTableSnippet(resultRows, resultColumns)}
 
           {:else if resultTab === "json" && result}
             <div class="json-wrap">
               <pre class="json-block">{JSON.stringify(result.rows, null, 2)}</pre>
+            </div>
+
+          {:else if resultTab === "chart" && result}
+            <div class="chart-wrap">
+              {#if describeLoading}
+                <div class="chart-status">
+                  <div class="stream-waiting__pulse"></div>
+                  <p>Reading column types…</p>
+                </div>
+              {:else if describeError}
+                <div class="chart-status chart-status--error">
+                  <p>{describeError}</p>
+                </div>
+              {:else if !canChart}
+                <div class="chart-status">
+                  <p>No numeric column to plot.</p>
+                </div>
+              {:else if chartSpec}
+                <div class="chart-builder">
+                  <div class="chart-controls">
+                    <div class="chart-type-tabs">
+                      {#each (["bar", "line", "area", "scatter"] as ChartType[]) as t (t)}
+                        <button
+                          class="chart-type-tab {chartSpec.type === t ? 'chart-type-tab--active' : ''}"
+                          onclick={() => chartSpec && (chartSpec = { ...chartSpec, type: t })}
+                        >
+                          {t[0].toUpperCase() + t.slice(1)}
+                        </button>
+                      {/each}
+                    </div>
+                    <label class="chart-axis-field">
+                      <span class="limit-label">X</span>
+                      <select
+                        class="limit-select"
+                        value={chartSpec.x}
+                        onchange={(e) => chartSpec && (chartSpec = { ...chartSpec, x: e.currentTarget.value })}
+                      >
+                        {#each chartXOptions as c (c.name)}
+                          <option value={c.name}>{c.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    <label class="chart-axis-field">
+                      <span class="limit-label">Y</span>
+                      <select
+                        class="limit-select"
+                        value={chartSpec.y}
+                        onchange={(e) => chartSpec && (chartSpec = { ...chartSpec, y: e.currentTarget.value })}
+                      >
+                        {#each chartYOptions as c (c.name)}
+                          <option value={c.name}>{c.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    {#if chartGroupOptions.length > 0}
+                      <label class="chart-axis-field">
+                        <span class="limit-label">Group</span>
+                        <select
+                          class="limit-select"
+                          value={chartSpec.group ?? ""}
+                          onchange={(e) => chartSpec && (chartSpec = { ...chartSpec, group: e.currentTarget.value || undefined })}
+                        >
+                          <option value="">None</option>
+                          {#each chartGroupOptions as c (c.name)}
+                            <option value={c.name}>{c.name}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    {/if}
+                  </div>
+                  <QueryChart rows={result.rows} columns={describeColumns} spec={chartSpec} />
+                </div>
+              {/if}
             </div>
 
           {:else if resultTab === "explain" && runMode === "explain" && explainResult}
@@ -997,9 +1633,9 @@
                   </button>
                 {/if}
               </div>
-              <p class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
-                {explainAiResult.explanation}
-              </p>
+              <div class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
+                <MarkdownRenderer source={explainAiResult.explanation} />
+              </div>
               {#if showAiPayload && explainAiResult.payload}
                 <pre class="json-block">{JSON.stringify(explainAiResult.payload, null, 2)}</pre>
               {/if}
@@ -1007,28 +1643,7 @@
 
           {:else if runMode === "stream"}
             {#if streamColumns.length > 0}
-              <div class="result-table-wrap">
-                <table class="result-table">
-                  <thead>
-                    <tr>
-                      <th class="row-num-head">#</th>
-                      {#each streamColumns as col (col)}
-                        <th>{col}</th>
-                      {/each}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {#each streamRows as row, rowIdx (rowIdx)}
-                      <tr>
-                        <td class="row-num">{rowIdx + 1}</td>
-                        {#each streamColumns as col (col)}
-                          <td class:null-cell={isNull(row[col])}>{cellDisplay(row[col])}</td>
-                        {/each}
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
+              {@render resultTableSnippet(streamRows, streamColumns)}
             {:else if streaming}
               <div class="stream-waiting">
                 <div class="stream-waiting__pulse"></div>
@@ -1112,17 +1727,47 @@
               <p class="panel-empty__sub">Hit "Save" after writing a query you like.</p>
             </div>
           {:else}
+            {#if allSavedTags.length > 0}
+              <div class="tag-filter-row">
+                <button
+                  class="tag-filter-chip {savedTagFilter === null ? 'tag-filter-chip--active' : ''}"
+                  onclick={() => (savedTagFilter = null)}
+                >
+                  All
+                </button>
+                {#each allSavedTags as tag (tag)}
+                  <button
+                    class="tag-filter-chip {savedTagFilter === tag ? 'tag-filter-chip--active' : ''}"
+                    onclick={() => (savedTagFilter = savedTagFilter === tag ? null : tag)}
+                  >
+                    {tag}
+                  </button>
+                {/each}
+              </div>
+            {/if}
             <div class="panel-list">
-              {#each savedQueries as q (q.id)}
+              {#each filteredSaved as q (q.id)}
                 <div class="panel-item">
                   <button
                     class="panel-item__body"
                     onclick={() => importSQL(q.sql, q.name, "saved")}
                     title="Load into editor"
                   >
-                    <span class="panel-item__name">{q.name}</span>
+                    <span class="panel-item__name-row">
+                      <span class="panel-item__name">{q.name}</span>
+                      <span class="visibility-badge {q.is_public ? 'visibility-badge--public' : ''}">
+                        {q.is_public ? "Public" : "Private"}
+                      </span>
+                    </span>
                     {#if q.description}
                       <span class="panel-item__desc">{q.description}</span>
+                    {/if}
+                    {#if q.tags && q.tags.length > 0}
+                      <span class="panel-item__tags">
+                        {#each q.tags as tag (tag)}
+                          <span class="tag-chip tag-chip--readonly">{tag}</span>
+                        {/each}
+                      </span>
                     {/if}
                     <span class="panel-item__sql">{truncateSQL(q.sql, 60)}</span>
                     <span class="panel-item__date">{fmtDate(q.created_at)}</span>
@@ -1164,12 +1809,12 @@
           <div class="side-panel__head-actions">
             {#if historyItems.length > 0}
               {#if confirmClearHistory}
-                <button class="btn-danger-xs" onclick={clearHistory} disabled={clearingHistory}>
+                <button class="btn btn-danger btn-sm" onclick={clearHistory} disabled={clearingHistory}>
                   {clearingHistory ? "…" : "Clear all"}
                 </button>
-                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = false)}>Cancel</button>
+                <button class="btn btn-ghost btn-sm" onclick={() => (confirmClearHistory = false)}>Cancel</button>
               {:else}
-                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = true)}>Clear</button>
+                <button class="btn btn-ghost btn-sm" onclick={() => (confirmClearHistory = true)}>Clear</button>
               {/if}
             {/if}
             <button class="side-panel__close" aria-label="Close" onclick={() => (historyPanel = false)}>
@@ -1210,10 +1855,10 @@
                   <span class="panel-item__sql">{truncateSQL(h.sql, 70)}</span>
                   <div class="history-meta">
                     <span class="history-meta__date">{fmtDate(h.executed_at)}</span>
-                    {#if h.duration_ms !== undefined}
+                    {#if h.duration_ms != null}
                       <span class="history-meta__dur">{fmtMs(h.duration_ms)}</span>
                     {/if}
-                    {#if h.row_count !== undefined}
+                    {#if h.row_count != null}
                       <span class="history-meta__rows">{h.row_count} rows</span>
                     {/if}
                     {#if h.error}
@@ -1222,7 +1867,201 @@
                   </div>
                 </button>
               {/each}
+              {#if historyHasMore}
+                <button
+                  class="btn btn-ghost btn-sm history-load-more"
+                  onclick={loadMoreHistory}
+                  disabled={loadingMoreHistory}
+                >
+                  {loadingMoreHistory ? "Loading…" : "Load more"}
+                </button>
+              {/if}
             </div>
+          {/if}
+        </div>
+      </aside>
+    {/if}
+
+    <!-- ── AI PANEL ── -->
+    {#if aiPanelOpen}
+      <aside class="side-panel side-panel--ai" aria-label="AI assistant">
+        <div class="side-panel__head">
+          <h2 class="side-panel__title">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M7 1.5l1.2 2.3 2.6.4-1.9 1.8.5 2.5L7 7.3 4.6 8.5l.5-2.5L3.2 4.2l2.6-.4L7 1.5z" fill="currentColor"/>
+            </svg>
+            AI assistant
+          </h2>
+          <button class="side-panel__close" aria-label="Close" onclick={() => (aiPanelOpen = false)}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="ai-panel-tabs">
+          <button
+            class="ai-panel-tab {aiPanelTab === 'ask' ? 'ai-panel-tab--active' : ''}"
+            onclick={() => (aiPanelTab = "ask")}
+          >
+            Ask → SQL
+          </button>
+          <button
+            class="ai-panel-tab {aiPanelTab === 'schema' ? 'ai-panel-tab--active' : ''}"
+            onclick={() => { aiPanelTab = "schema"; loadAiSchemas(); }}
+          >
+            Ask about schema
+          </button>
+        </div>
+
+        {#if !aiAssistantAvailable}
+          <div class="ai-panel-banner ai-panel-banner--error">
+            AI is temporarily unavailable. Check back soon.
+          </div>
+        {/if}
+
+        <div class="side-panel__body ai-panel-body">
+          {#if aiPanelTab === "ask"}
+            <!-- Ask → SQL: streams straight into the editor. AI never runs it. -->
+            <p class="ai-panel-hint">
+              Describe what you want — the generated SQL lands in the editor above.
+              Review it, then hit Run yourself.
+            </p>
+            <textarea
+              bind:value={aiPrompt}
+              disabled={aiAsking || !aiAssistantAvailable}
+              placeholder="e.g. Top 10 customers by revenue this quarter"
+              class="ai-prompt-input"
+              rows={3}
+              onkeydown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); aiAsk(); }
+              }}
+            ></textarea>
+
+            <label class="ai-thinking-check" title={aiThinking ? "Deep reasoning uses 3× quota" : "Enable deep reasoning (3× quota)"}>
+              <input
+                type="checkbox"
+                bind:checked={aiThinking}
+                onchange={() => {
+                  if (aiThinking && !aiThinkingWarned) {
+                    toast.info("Deep reasoning uses 3× your daily quota.", "Think before you toggle!");
+                    aiThinkingWarned = true;
+                  }
+                }}
+              />
+              Deep reasoning {#if aiThinking}<span class="ai-think-badge">3× quota</span>{/if}
+            </label>
+
+            <div class="ai-panel-actions">
+              {#if aiAsking}
+                <button class="btn btn-danger-ghost btn-sm" onclick={cancelAiAsk}>Stop</button>
+              {:else}
+                <button
+                  class="btn btn-ai btn-sm"
+                  onclick={aiAsk}
+                  disabled={!aiPrompt.trim() || !aiAssistantAvailable || aiUnavailable || (aiQuota ? aiQuota.remaining <= 0 && !aiQuota.unlimited : false)}
+                >
+                  Ask
+                  <span class="kbd">⌘↵</span>
+                </button>
+              {/if}
+            </div>
+
+            {#if aiAskError}
+              <div class="ai-panel-error">{aiAskError}</div>
+            {/if}
+
+            <!--
+              Save-as-migration entry point for AI-generated SQL (surface
+              map § 4.5 "AI SQL", task 29). Only exposed while the editor
+              still holds the unmodified AI stream output — the moment the
+              user hand-edits, the SQL is no longer "AI SQL" and
+              `generated_by: "ai"` would misclassify the source.
+            -->
+            {#if aiGeneratedSqlAvailable && !aiAsking}
+              <div class="ai-panel-accept">
+                <p class="ai-panel-accept__hint">
+                  Turn this AI-generated SQL into a reviewable migration.
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-ai btn-sm"
+                  onclick={openAcceptAsMigration}
+                >
+                  Accept as migration
+                </button>
+              </div>
+            {/if}
+
+            {#if aiQuota && !aiQuota.unlimited}
+              <div class="ai-quota-inline">
+                <div class="ai-quota-bar">
+                  <div
+                    class="ai-quota-bar__fill {aiQuotaPct >= 90 ? 'ai-quota-bar__fill--critical' : aiQuotaPct >= 70 ? 'ai-quota-bar__fill--warn' : ''}"
+                    style="width: {aiQuotaPct}%"
+                  ></div>
+                </div>
+                <span class="ai-quota-text">
+                  {aiQuota.remaining} / {aiQuota.daily_limit} left today
+                </span>
+                <button type="button" class="ai-quota-link" onclick={() => (aiQuotaModalOpen = true)}>View quota</button>
+              </div>
+            {/if}
+
+          {:else}
+            <!-- Ask about schema: read-only Q&A, never touches `sql`, never runs. -->
+            <p class="ai-panel-hint">
+              Pick a schema, ask a question about it. AI answers in place — nothing runs.
+            </p>
+
+            <div class="field">
+              <label class="field__label" for="ai-schema-select">Schema</label>
+              {#if aiSchemasLoading}
+                <div class="ai-schema-loading">Loading schemas…</div>
+              {:else}
+                <select id="ai-schema-select" class="limit-select ai-schema-select" bind:value={aiSelectedSchema}>
+                  {#each aiSchemas as s (s)}
+                    <option value={s}>{s}</option>
+                  {/each}
+                </select>
+              {/if}
+            </div>
+
+            <textarea
+              bind:value={aiSchemaQuestion}
+              disabled={aiSchemaAsking || !aiAssistantAvailable || !aiSelectedSchema}
+              placeholder="e.g. What tables reference the orders table, and how?"
+              class="ai-prompt-input"
+              rows={3}
+              onkeydown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); aiAskSchema(); }
+              }}
+            ></textarea>
+
+            <div class="ai-panel-actions">
+              {#if aiSchemaAsking}
+                <button class="btn btn-danger-ghost btn-sm" onclick={cancelAiAskSchema}>Stop</button>
+              {:else}
+                <button
+                  class="btn btn-ai btn-sm"
+                  onclick={aiAskSchema}
+                  disabled={!aiSchemaQuestion.trim() || !aiSelectedSchema || !aiAssistantAvailable || aiUnavailable}
+                >
+                  Ask about schema
+                  <span class="kbd">⌘↵</span>
+                </button>
+              {/if}
+            </div>
+
+            {#if aiSchemaError}
+              <div class="ai-panel-error">{aiSchemaError}</div>
+            {/if}
+
+            {#if aiSchemaAnswer}
+              <div class="ai-schema-answer">
+                <MarkdownRenderer source={aiSchemaAnswer} />
+              </div>
+            {/if}
           {/if}
         </div>
       </aside>
@@ -1268,9 +2107,14 @@
   .qp {
     display: flex;
     flex-direction: column;
+    /* % height, not a viewport unit — .qp isn't guaranteed to start at the
+       top of the viewport (workspace sidebar chrome, mobile topbar), so a
+       hardcoded 100dvh can push its bottom edge past the real fold. Sized
+       against whatever .ws-content actually hands it instead. */
     height: 100%;
     min-height: 0;
     flex: 1;
+    overflow: hidden;
     background: var(--bg);
     font-family: var(--font-sans);
   }
@@ -1487,18 +2331,9 @@
     font-weight: 600;
   }
 
-  /* Quick-name input (topbar save field) */
+  /* Layout hook only — visuals from canonical .input (src/app.css). */
   .quick-name-input {
-    padding: 4px 8px;
-    font-size: 0.75rem;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    outline: none;
     width: 140px;
-    transition: border-color 0.15s;
   }
 
   .quick-name-input::placeholder { color: var(--text-muted); }
@@ -1523,80 +2358,7 @@
 
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  .btn-sm { font-size: 0.75rem; padding: 4px 10px; }
-
-  .btn-primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-
-  .btn-secondary {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-ghost-sm {
-    padding: 4px 10px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-  .btn-danger:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
-
-  .btn-danger-xs {
-    padding: 3px 8px;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-ghost-xs {
-    padding: 3px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger-ghost {
-    background: none;
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-  }
-  .btn-danger-ghost:hover { color: var(--error); border-color: var(--error-border); }
-
-  .btn-run {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-    font-weight: 600;
-    box-shadow: 0 2px 8px color-mix(in oklab, var(--brand) 30%, transparent);
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
-
-  .btn-ai {
+.btn-ai {
     background: var(--info-subtle);
     color: var(--info);
     border-color: var(--info-border);
@@ -1630,13 +2392,10 @@
   /* ── Body ── */
   .qp__body {
     display: flex;
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow: hidden;
-  }
-
-  .qp__body--with-panel .qp__editor-area {
-    border-right: 1px solid var(--border);
   }
 
   /* ── Editor area ── */
@@ -1660,47 +2419,6 @@
     overflow: hidden;
     resize: vertical;
   }
-
-  .editor-gutter {
-    display: flex;
-    flex-direction: column;
-    padding: 0.75rem 0.5rem 0.75rem 0.625rem;
-    background: var(--surface-subtle);
-    border-right: 1px solid var(--border);
-    min-width: 36px;
-    user-select: none;
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-
-  .gutter-num {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    line-height: 1.6;
-    text-align: right;
-    display: block;
-  }
-
-  .editor-ta {
-    flex: 1;
-    padding: 0.75rem 1rem;
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.6;
-    color: var(--text-primary);
-    background: var(--surface);
-    border: none;
-    outline: none;
-    resize: none;
-    tab-size: 2;
-    white-space: pre;
-    overflow-x: auto;
-    caret-color: var(--brand);
-  }
-
-  .editor-ta::placeholder { color: var(--text-muted); }
-  .editor-ta::selection { background: color-mix(in oklab, var(--brand) 20%, transparent); }
 
   /* ── Result bar ── */
   .result-bar {
@@ -1829,6 +2547,28 @@
     overflow: auto;
     max-height: 100%;
     height: 100%;
+  }
+
+  .result-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    height: 100%;
+    min-height: 60vh;
+  }
+
+  .result-modal-meta {
+    display: flex;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .result-modal-body .result-table-wrap {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
   }
 
   .result-table {
@@ -1990,6 +2730,82 @@
     50% { transform: scale(1.3); opacity: 0.3; }
   }
 
+  /* Chart */
+  .chart-wrap {
+    height: 100%;
+    overflow: auto;
+    padding: 1rem;
+  }
+
+  .chart-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 3rem;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  .chart-status--error { color: var(--error); }
+
+  .chart-builder {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: 100%;
+  }
+
+  .chart-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .chart-type-tabs {
+    display: flex;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .chart-type-tab {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .chart-type-tab:hover { color: var(--text-primary); }
+
+  .chart-type-tab--active {
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    font-weight: 600;
+  }
+
+  .chart-axis-field {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
   /* Empty result */
   .empty-result {
     display: flex;
@@ -2087,14 +2903,24 @@
     word-break: break-word;
   }
 
-  /* ── Side panels ── */
+  /* ── Side panels ──
+     Self-contained slide-in overlays: absolutely positioned against
+     .qp__body (top:0/bottom:0 pins their height to the viewport slice),
+     so their content can never push .qp__body — and therefore the
+     page — taller. They float over the editor/results instead of
+     sharing row space with it. */
   .side-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
     width: 300px;
-    flex-shrink: 0;
+    z-index: 20;
     background: var(--surface);
     display: flex;
     flex-direction: column;
     border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-xl);
     animation: slide-in-right 0.18s var(--ease-out) both;
     overflow: hidden;
   }
@@ -2147,13 +2973,218 @@
 
   .side-panel__body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+  }
+
+  /* ── AI panel ── */
+  .panel-toggle--ai.panel-toggle--active {
+    background: var(--info-subtle);
+    color: var(--info);
+    border-color: var(--info-border);
+  }
+
+  .side-panel--ai { width: 340px; }
+
+  .ai-panel-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0.5rem 0.625rem 0;
+    flex-shrink: 0;
+  }
+
+  .ai-panel-tab {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .ai-panel-tab:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); border-right: none; }
+  .ai-panel-tab:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+
+  .ai-panel-tab--active {
+    background: var(--info-subtle);
+    color: var(--info);
+    border-color: var(--info-border);
+    font-weight: 600;
+    z-index: 1;
+    position: relative;
+  }
+
+  .ai-panel-banner {
+    margin: 0.625rem 0.625rem 0;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.75rem;
+    border-radius: var(--radius-sm);
+    flex-shrink: 0;
+  }
+
+  .ai-panel-banner--error {
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    color: var(--error);
+  }
+
+  .ai-panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.75rem 0.625rem;
+  }
+
+  .ai-panel-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .ai-prompt-input {
+    padding: 0.5rem 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    outline: none;
+    resize: vertical;
+    min-height: 64px;
+    transition: border-color 0.15s;
+  }
+  .ai-prompt-input:focus { border-color: var(--info-border); }
+  .ai-prompt-input::placeholder { color: var(--text-muted); }
+
+  .ai-thinking-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .ai-thinking-check input { accent-color: var(--info); }
+
+  .ai-think-badge {
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: var(--info);
+    background: var(--info-subtle);
+    border: 1px solid var(--info-border);
+    padding: 1px 5px;
+    border-radius: 999px;
+  }
+
+  .ai-panel-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .ai-panel-error {
+    font-size: 0.75rem;
+    color: var(--error);
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.625rem;
+  }
+
+  .ai-panel-accept {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--info) 5%, transparent);
+    border-radius: var(--radius-sm);
+  }
+
+  .ai-panel-accept__hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+
+  .ai-quota-inline {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .ai-quota-bar {
+    flex: 1;
+    min-width: 60px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+  }
+
+  .ai-quota-bar__fill {
+    height: 100%;
+    background: var(--info);
+    border-radius: 999px;
+    transition: width 0.2s;
+  }
+  .ai-quota-bar__fill--warn { background: var(--warning); }
+  .ai-quota-bar__fill--critical { background: var(--error); }
+
+  .ai-quota-text {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .ai-quota-link {
+    font-size: 0.6875rem;
+    font-family: var(--font-sans);
+    color: var(--brand);
+    text-decoration: none;
+    white-space: nowrap;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .ai-quota-link:hover { text-decoration: underline; }
+
+  .ai-schema-select { width: 100%; }
+
+  .ai-schema-loading {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    padding: 0.375rem 0;
+  }
+
+  .ai-schema-answer {
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    line-height: 1.5;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
   }
 
   /* Panel items */
   .panel-list {
     display: flex;
     flex-direction: column;
+  }
+
+  .history-load-more {
+    margin: 0.625rem auto;
   }
 
   .panel-item {
@@ -2231,6 +3262,63 @@
     color: var(--text-muted);
     display: block;
     margin-top: 2px;
+  }
+
+  .panel-item__name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .panel-item__name-row .panel-item__name { min-width: 0; flex: 1; }
+
+  .visibility-badge {
+    flex-shrink: 0;
+    font-size: 0.5625rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    padding: 0.0625rem 0.375rem;
+    border-radius: var(--radius-full, 999px);
+    color: var(--text-muted);
+    background: var(--surface-hover);
+  }
+  .visibility-badge--public {
+    color: var(--brand);
+    background: color-mix(in oklab, var(--brand) 12%, transparent);
+  }
+
+  .panel-item__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0.1875rem 0;
+  }
+
+  .tag-chip--readonly {
+    font-size: 0.625rem;
+    padding: 0.0625rem 0.375rem;
+  }
+
+  .tag-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0.625rem 0.75rem 0;
+  }
+
+  .tag-filter-chip {
+    font-size: 0.6875rem;
+    padding: 0.1875rem 0.5rem;
+    border-radius: var(--radius-full, 999px);
+    color: var(--text-secondary);
+    background: var(--surface-hover);
+    border: 1px solid transparent;
+  }
+  .tag-filter-chip:hover { border-color: var(--border); }
+  .tag-filter-chip--active {
+    color: var(--brand);
+    background: color-mix(in oklab, var(--brand) 12%, transparent);
+    border-color: color-mix(in oklab, var(--brand) 30%, transparent);
   }
 
   .panel-item__del {
@@ -2333,6 +3421,9 @@
     background: var(--surface-subtle);
     border-top: 1px solid var(--border);
     flex-shrink: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
   }
 
   .status-left,
@@ -2480,6 +3571,62 @@
     transition: border-color 0.15s;
   }
   .field__textarea:focus { border-color: var(--brand); }
+
+  .field--row {
+    flex-direction: row;
+    gap: 1.25rem;
+    align-items: center;
+  }
+
+  .tag-input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .tag-input-row:focus-within { border-color: var(--brand); }
+
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    background: var(--surface-hover);
+    border-radius: var(--radius-full, 999px);
+  }
+
+  .tag-chip__remove {
+    color: var(--text-muted);
+    line-height: 1;
+    font-size: 0.9375rem;
+  }
+  .tag-chip__remove:hover { color: var(--error); }
+
+  .tag-input {
+    flex: 1;
+    min-width: 6rem;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+
+  .visibility-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
 
   .sql-preview {
     margin-top: 0.875rem;

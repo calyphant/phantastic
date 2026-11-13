@@ -11,21 +11,52 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  getRestoreJobStatus\(/);
 
-assert.match(method, /this\.client\.request<BackupsRestoreJobStatusResponse>\(/, "getRestoreJobStatus delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/restore\/\$\{jobId\}\/status`/, "getRestoreJobStatus uses expected path template (not nested under a connection id)");
-assert.doesNotMatch(method, /method:\s*"(POST|PUT|PATCH|DELETE)"/, "getRestoreJobStatus does not override the default GET verb");
-assert.match(method, /expectedStatuses:\s*\[200\]/, "getRestoreJobStatus treats 200 as the only success status");
-assert.doesNotMatch(method, /,\s*body\s*[,}]/, "getRestoreJobStatus does not send a body it has no business sending");
+assert.match(
+  method,
+  /this\.client\.request<BackupsRestoreJobStatusResponse>\(/,
+  "getRestoreJobStatus delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/restore\/\$\{jobId\}\/status`/,
+  "getRestoreJobStatus uses expected path template (not nested under a connection id)"
+);
+assert.doesNotMatch(
+  method,
+  /method:\s*"(POST|PUT|PATCH|DELETE)"/,
+  "getRestoreJobStatus does not override the default GET verb"
+);
+assert.match(
+  method,
+  /expectedStatuses:\s*\[200\]/,
+  "getRestoreJobStatus treats 200 as the only success status"
+);
+assert.doesNotMatch(
+  method,
+  /,\s*body\s*[,}]/,
+  "getRestoreJobStatus does not send a body it has no business sending"
+);
 
 const signature = matchDeclaration(backupsApi, /\n {2}getRestoreJobStatus\(/);
-assert.match(signature, /jobId: string/, "getRestoreJobStatus takes jobId, not a connectionId + backupId pair");
-assert.doesNotMatch(signature, /connectionId/, "getRestoreJobStatus is workspace/connection agnostic on the wire (job id alone identifies the job)");
+assert.match(
+  signature,
+  /jobId: string/,
+  "getRestoreJobStatus takes jobId, not a connectionId + backupId pair"
+);
+assert.doesNotMatch(
+  signature,
+  /connectionId/,
+  "getRestoreJobStatus is workspace/connection agnostic on the wire (job id alone identifies the job)"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-get-restore-job-status"],
   "package.json registers test:backups-get-restore-job-status"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-get-restore-job-status"),
   "test:backups runs test:backups-get-restore-job-status"

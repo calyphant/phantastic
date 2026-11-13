@@ -16,7 +16,7 @@ const method = matchMethodBlock(tablesApi, /\n {2}bulkDeleteRows\(/);
 assert.match(method, /body:\s*TableBulkDeleteRequest/, "bulkDeleteRows requires a TableBulkDeleteRequest body (no default -- pk_column/pk_values are mandatory)");
 assert.match(method, /this\.request<TableBulkDeleteResponse>\(/, "bulkDeleteRows routes through the shared request() helper and returns a TableBulkDeleteResponse");
 assert.match(method, /this\.tablePath\(connectionId,\s*tableName\)/, "bulkDeleteRows builds its path via the shared tablePath() helper");
-assert.match(method, /\/rows\/bulk-delete`/, "bulkDeleteRows targets the /rows/bulk-delete sub-path");
+assert.match(method, /\/rows\/bulk-delete\$\{query\(/, "bulkDeleteRows targets the /rows/bulk-delete sub-path and passes schema_name as a query parameter");
 assert.match(method, /"POST"/, "bulkDeleteRows issues POST");
 assert.match(method, /\[200\]/, "bulkDeleteRows expects 200 for both preview and executed responses");
 

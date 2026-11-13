@@ -5,10 +5,14 @@ import { getActiveWorkspaceId } from "./auth-active-workspace";
 
 /**
  * Default `onAuthFailure` installed by `createCalyphantApi` for any page that
- * does not supply its own handler. Recovers the session in place:
- *   1. refresh the account token (covers account-scope endpoints)
- *   2. if that fails and a workspace is being viewed, refresh that workspace's
- *      token (covers workspace-scope endpoints)
+ * does not supply its own handler. Recovers the session in place.
+ *
+ * When a workspace is being viewed, the workspace token is refreshed FIRST:
+ * workspace-scoped endpoints (connections, schema, migrations, …) require the
+ * workspace cookie, and an account-token refresh would succeed yet leave the
+ * retry sending the same stale workspace token — a persistent 401 that only a
+ * full re-entry via /workspaces healed. Account endpoints fall back to the
+ * account refresh below.
  *
  * Returns the new access token on success, or `null` when recovery is
  * impossible (no refresh token, or both refreshes failed). It does NOT
@@ -19,14 +23,14 @@ export function createDefaultOnAuthFailure(): () => Promise<string | null> {
   return async () => {
     if (!readRefreshToken()) return null;
 
-    const account = await refreshAccountSession();
-    if (account.ok) return account.accessToken;
-
     const workspaceId = getActiveWorkspaceId();
     if (workspaceId) {
       const workspace = await refreshWorkspaceSession(workspaceId);
       if (workspace.ok) return workspace.accessToken;
     }
+
+    const account = await refreshAccountSession();
+    if (account.ok) return account.accessToken;
 
     return null;
   };

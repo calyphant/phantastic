@@ -20,8 +20,8 @@ const routeMethods = [
   "listApplyWindows", "createApplyWindow", "updateApplyWindow", "deleteApplyWindow",
   "listForceAudits", "updateForceAuditRetention", "listEvents", "updateEventRetention",
   "getGovernancePolicy", "updateGovernancePolicy",
-  "listNotifications", "dispatchNotifications", "claimNotification", "markNotificationSent",
-  "markNotificationFailed", "retryNotification", "deadLetterNotification", "cancelNotification",
+  "listNotifications", "dispatchNotifications",
+  "retryNotification", "deadLetterNotification", "cancelNotification",
   "listEnvironments", "createEnvironment", "updateEnvironment", "createPromotionRun",
   "runDriftCheck", "getPromotionRun", "importPromotionRun", "applyPromotionRun",
   "cancelPromotionRun", "getPromotionBundle",
@@ -29,6 +29,7 @@ const routeMethods = [
   "activateSeries", "archiveSeries", "restoreSeries", "compareSeries", "rebaseSeries",
   "mergeSeries", "simulateSeries",
   "diagnostics", "conflictDiff", "explainConflicts", "split", "suggestRenameResolution",
+  "deleteEnvironment",
 ];
 const classifierMethods = ["classifyFailure"];
 const privateHelperMethods = [
@@ -40,7 +41,7 @@ for (const name of routeMethods) {
   const occurrences = migrationsApi.match(new RegExp(`\\n {2}${name}\\(`, "g")) ?? [];
   assert.equal(occurrences.length, 1, `MigrationsApi#${name} is defined exactly once`);
 }
-assert.equal(routeMethods.length, 64, "sanity: the domain contract tracks exactly 64 route methods");
+assert.equal(routeMethods.length, 62, "sanity: the domain contract tracks exactly 62 route methods");
 
 // 2. No public methods exist beyond the ones this contract knows about
 // (routes + classifier) -- catches a silent addition that never got a
@@ -145,17 +146,22 @@ for (const name of otherSeriesMethods) {
 }
 
 // 8. classifyFailure is correctly typed, checks validation (422) first,
-// consults MIGRATION_ERROR_CODES before falling back, and disambiguates a
-// generic 404 into connection_not_found vs not_found using the domain code.
+// consults MIGRATION_ERROR_CODES before falling back, disambiguates a
+// generic 404 into connection_not_found vs a per-route hint vs bare
+// not_found, and honors an optional per-route MigrationNotFoundDomain hint
+// so a bare 404 (no domain code in the body) still maps to the correct
+// *_not_found instead of collapsing to the generic bucket.
 const classifier = matchMethodBlock(migrationsApi, /\n {2}classifyFailure\(/);
-assert.match(classifier, /classifyFailure\(failure: ApiFailure\): MigrationFailureType/, "classifyFailure is typed to return MigrationFailureType");
+assert.match(classifier, /classifyFailure\(failure: ApiFailure, expectedNotFound\?: MigrationNotFoundDomain\): MigrationFailureType/, "classifyFailure is typed to return MigrationFailureType and accept an optional MigrationNotFoundDomain hint");
 const status422Index = classifier.search(/failure\.meta\.status === 422/);
 const codeSetIndex = classifier.search(/MIGRATION_ERROR_CODES\.has/);
 const status404Index = classifier.search(/failure\.meta\.status === 404/);
 assert.ok(status422Index !== -1 && codeSetIndex !== -1 && status404Index !== -1, "classifyFailure has all three branch checks");
 assert.ok(status422Index < codeSetIndex && codeSetIndex < status404Index, "classifyFailure checks 422 validation, then the domain code set, then the generic 404 fallback, in that order");
 assert.match(classifier, /return "validation";/, "classifyFailure returns \"validation\" for 422");
-assert.match(classifier, /code === "connection_not_found" \? "connection_not_found" : "not_found"/, "classifyFailure disambiguates 404s via the domain code");
+assert.match(classifier, /if \(code === "connection_not_found"\) return "connection_not_found";/, "classifyFailure returns connection_not_found first inside the 404 branch");
+assert.match(classifier, /if \(expectedNotFound\) return `\$\{expectedNotFound\}_not_found`/, "classifyFailure falls back to the caller's per-route hint when the 404 body has no domain code");
+assert.match(classifier, /return "not_found";/, "classifyFailure falls back to the generic not_found bucket when no hint is provided");
 assert.match(classifier, /return "unknown";\s*\n\s*\}$/, "classifyFailure ends with an explicit unknown fallback");
 
 // 9. Every string literal MIGRATION_ERROR_CODES can contain is actually
@@ -219,7 +225,10 @@ assert.match(listEnvironmentsBody, /this\.getObject</, "listEnvironments uses th
 function kebab(name) {
   return name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
-for (const name of routeMethods) {
+// Covered by behaviour tests in src/lib/api/route-paths.test.ts (verb, path, query and body through a
+// fake fetch) instead of a source-matching script of their own.
+const routeTestMethods = ["deleteEnvironment"];
+for (const name of routeMethods.filter((n) => !routeTestMethods.includes(n))) {
   const slug = `migrations-${kebab(name)}`;
   assert.ok(packageJson.scripts[`test:${slug}`], `package.json registers test:${slug}`);
   assert.ok(

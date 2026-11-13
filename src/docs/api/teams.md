@@ -393,6 +393,213 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
+#### GET /workspaces/{workspace_id}/security-policy
+
+Read the current workspace-level security-policy state. Owner-only.
+
+**Behavior Contract**
+
+- Owner-only. Admins and below receive 403.
+- Never returns the PEM of the workspace CA bundle — only its SHA-256 fingerprint.
+
+**Response — `200 OK`**
+
+```json
+{
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "require_verify_full_on_connections": true,
+  "require_ca_bundle_pinned": true,
+  "ca_bundle_fingerprint": "a1b2c3…"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | UUID string | Echo of the path parameter. |
+| `require_verify_full_on_connections` | boolean | Current value. |
+| `require_ca_bundle_pinned` | boolean | Current value. |
+| `ca_bundle_fingerprint` | string or `null` | SHA-256 hex digest of the pinned workspace CA bundle, or `null` when no override is set. |
+
+---
+
+#### PATCH /workspaces/{workspace_id}/security-policy
+
+Toggle workspace-level security-policy fields. Each field is an independent hard-enforcement gate applied at the corresponding domain's mutation surfaces — flipping a field affects future writes, not existing state retroactively.
+
+**Behavior Contract**
+
+- Owner-only. Admins and below receive 403.
+- Every field on the body is optional. Fields set to `null` (or omitted) mean "leave as-is." Only fields with an explicit `true`/`false` are considered a change.
+- A no-op call (all fields `null` or values already match) returns 200 without committing.
+- On every actual field change the endpoint commits and emits a structured log line `workspace.security_policy_updated` with `{workspace_id, actor_id, field, before, after}` for audit trail.
+
+**Path Parameters**
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `workspace_id` | UUID string | Yes | Must match the credential's workspace scope. |
+
+**Request**
+
+| Field | Type | Required | Default when omitted | Notes |
+| --- | --- | --- | --- | --- |
+| `require_verify_full_on_connections` | boolean or `null` | No | Leaves current value unchanged | When `true`, every connection in this workspace must connect with `sslmode=verify-full`. Enables the Layer-3 hard-enforcement gate in the connections domain — see below for the downstream reject code. |
+| `require_ca_bundle_pinned` | boolean or `null` | No | Leaves current value unchanged | Stage 3 companion. When `true`, every `verify-full` connection in this workspace must carry a pinned per-connection CA bundle. Removing the bundle from a `verify-full` connection or switching a connection to `verify-full` without a pinned CA is refused (`WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED`). Trust never silently falls back to the OS store. |
+
+```json
+{
+  "require_verify_full_on_connections": true,
+  "require_ca_bundle_pinned": true
+}
+```
+
+**Response — `200 OK`**
+
+```json
+{
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "require_verify_full_on_connections": true,
+  "require_ca_bundle_pinned": true,
+  "ca_bundle_fingerprint": "a1b2c3…",
+  "changed_fields": ["require_verify_full_on_connections", "require_ca_bundle_pinned"]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | UUID string | Echo of the path parameter. |
+| `require_verify_full_on_connections` | boolean | Current persisted value AFTER the call. |
+| `require_ca_bundle_pinned` | boolean | Current persisted value AFTER the call. |
+| `ca_bundle_fingerprint` | string or `null` | SHA-256 hex digest of the pinned workspace CA bundle. Echoed unchanged (PATCH does not touch the workspace bundle — use `POST/DELETE /workspaces/{id}/ca-bundle` for that). |
+| `changed_fields` | array of strings | Field names that actually changed on this call. Empty on no-op. |
+
+**Downstream reject code — WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED**
+
+Once `require_verify_full_on_connections=true` is committed, any call in the connections domain that would leave the workspace with a non-verify-full sslmode is refused with:
+
+```json
+{
+  "detail": {
+    "code": "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+    "message": "This workspace requires sslmode=verify-full on every connection. Re-submit with ?sslmode=verify-full."
+  }
+}
+```
+
+Surfaces returning this code:
+
+- `POST /api/v1/connections` (create) — see `connections.md`.
+- `POST /api/v1/connections/{id}/ssl-mode` (switch) — see `connections.md`.
+
+Existing connections are NOT retroactively re-tested when the policy is enabled — an owner enabling this policy sees the change apply to future writes only. A follow-up sweep (out of v1 scope) would let owners audit existing connections against the new policy.
+
+**Downstream reject code — WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED**
+
+Once `require_ca_bundle_pinned=true` is committed, any call in the connections domain that would leave a `verify-full` connection with no pinned CA bundle is refused with:
+
+```json
+{
+  "detail": {
+    "code": "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
+    "message": "This workspace requires a pinned CA on every verify-full connection. Upload a CA bundle to the connection before switching to verify-full."
+  }
+}
+```
+
+Surfaces returning this code:
+
+- `DELETE /api/v1/connections/{id}/ca-bundle` — refuses to remove a bundle from a `verify-full` connection while pinning is on.
+- `POST /api/v1/connections/{id}/ssl-mode` — refuses a switch to `verify-full` when no CA is pinned yet.
+
+Existing connections are NOT retroactively re-verified when the policy is enabled — the enforcement kicks in on future mutations only. Owners flipping this on should first upload CA bundles to every existing `verify-full` connection, or plan to migrate those connections to a weaker sslmode.
+
+**Status Codes**
+
+| Code | When |
+| --- | --- |
+| `200` | Owner is valid, workspace is active, and any changes committed (or no fields changed). |
+| `401` | Auth header missing/expired/invalid. |
+| `403` | Not owner, or share-link guest, or not a member of this active workspace. |
+| `404` | Workspace does not exist or is inactive. |
+| `409` | Commit failed at the DB layer (should not happen for a simple boolean flip). |
+| `422` | `workspace_id` is not a valid UUID, or the body fails Pydantic validation. |
+
+**Frontend Contract**
+
+- Show this control only to workspace owners.
+- Render as a security-settings toggle labeled "Require sslmode=verify-full on every connection." Include an explanatory tooltip citing the MITM/data-integrity rationale (see `connections.md` § `capabilities.ssl_advisory`).
+- On enabling, warn the user that new connections and future SSL-mode switches will refuse anything else — existing connections keep working until they are switched.
+- After a successful toggle, refresh any open connection detail views since the `WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED` code now applies to their mutation buttons.
+
+---
+
+#### POST /workspaces/{workspace_id}/ca-bundle
+
+Attach or replace the workspace-wide CA bundle (Stage 4). Owner-only.
+
+**Behavior Contract**
+
+- Owner-only. Admins and below receive 403.
+- Validates the PEM parses as one or more X.509 certificates; caps size at 32 KiB.
+- Does NOT run a live `test_connection` — a workspace bundle has no single connection to prove against. Operators verify by running `POST /connections/{id}/refresh` on affected connections after upload; the fingerprint on the security-policy view is the ack that persistence succeeded.
+- On success: encrypts, stores `ca_bundle_encrypted` + `ca_bundle_fingerprint`, and logs `workspace.ca_bundle_uploaded` with the fingerprint (never the PEM).
+
+**Request**
+
+```json
+{ "pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n" }
+```
+
+**Response — `200 OK`**
+
+```json
+{
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "ca_bundle_fingerprint": "a1b2c3…"
+}
+```
+
+**Status Codes**
+
+| Code | When |
+| --- | --- |
+| `200` | CA validated and persisted. |
+| `403` | Not owner, or share-link guest. |
+| `404` | Workspace not found or inactive. |
+| `413` | PEM exceeds 32 KiB. |
+| `422` | `CA_BUNDLE_INVALID_PEM` (bytes don't parse as X.509). |
+
+---
+
+#### DELETE /workspaces/{workspace_id}/ca-bundle
+
+Remove the workspace-wide CA override. Owner-only.
+
+**Behavior Contract**
+
+- Owner-only. Admins and below receive 403.
+- Idempotent — a workspace with no override returns `200` with `ca_bundle_fingerprint: null` and no audit line.
+- NOT gated by `require_ca_bundle_pinned`. The pinning policy asks "every verify-full connection has SOME pinned CA" — a per-connection bundle satisfies that on its own. Removing the workspace layer only widens the operator's task; enforcing here would require a live scan of every connection's bundle.
+
+**Response — `200 OK`**
+
+```json
+{
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "ca_bundle_fingerprint": null
+}
+```
+
+**Status Codes**
+
+| Code | When |
+| --- | --- |
+| `200` | Bundle removed (or already absent). |
+| `403` | Not owner, or share-link guest. |
+| `404` | Workspace not found or inactive. |
+
+---
+
 #### DELETE /workspaces/{workspace_id}
 
 Soft-delete an active workspace. This is an owner-only workspace lifecycle mutation; authorization is based on the caller's current workspace role, not the historical `created_by` value.

@@ -1,16 +1,21 @@
 <!-- src/routes/(app)/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import type { Snippet } from "svelte";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import PaymentStatusModal from "$lib/components/PaymentStatusModal.svelte";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
-  import logo from "$lib/assets/logo.svg";
-  import { notificationsStore } from "$lib/stores/notifications.svelte";
-  import { clearAuthTokens } from "$lib/utils/auth-cookies";
-  import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
+  import Toaster from "#lib/components/ui/Toaster.svelte";
+  import PaymentStatusModal from "#lib/components/PaymentStatusModal.svelte";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import logo from "#lib/assets/logo.svg";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
+  import {
+    clearAuthTokens,
+    readAccessToken,
+    readAccountAccessToken,
+  } from "#lib/utils/auth-cookies.ts";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { startRefreshTimer, stopRefreshTimer } from "#lib/utils/auth-refresh-timer.ts";
 
   let {
     children,
@@ -29,9 +34,32 @@
 
   const unreadCount = $derived(notificationsStore.unreadCount);
 
+  // Server layout data carries JWT claims only (no avatar, name often null),
+  // so hydrate the display identity client-side. Best-effort: initials stay
+  // until the profile loads, and a broken avatar URL falls back to initials.
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+  });
+  let displayAvatar = $state("");
+  let avatarBroken = $state(false);
+  let profileName = $state<string | null>(null);
+  const displayName = $derived(
+    profileName ?? data.user.full_name ?? data.user.email.split("@")[0] ?? "You"
+  );
+
   onMount(() => {
     startRefreshTimer();
     const stopNotifications = notificationsStore.init();
+    api.iam.users
+      .getMe()
+      .then((result) => {
+        if (result.ok) {
+          displayAvatar = result.data.avatar?.url ?? result.data.avatar_url ?? "";
+          avatarBroken = false;
+          if (result.data.full_name?.trim()) profileName = result.data.full_name;
+        }
+      })
+      .catch(() => {});
 
     return () => {
       stopRefreshTimer();
@@ -40,7 +68,7 @@
   });
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
-  const isWorkspaceRoute = $derived($page.url.pathname.startsWith("/w/"));
+  const isWorkspaceRoute = $derived(page.url.pathname.startsWith("/w/"));
 
   const navItems = [
     {
@@ -57,29 +85,14 @@
 
   const settingsItems = [
     {
-      href: "/settings/profile",
-      label: "Profile",
-      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6" r="2.75" stroke="currentColor" stroke-width="1.4"/><path d="M3.75 14.5C4.45 12.2 6.4 10.8 9 10.8c2.6 0 4.55 1.4 5.25 3.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
-    },
-    {
-      href: "/settings/preferences",
-      label: "Preferences",
+      href: "/settings",
+      label: "Settings",
       icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 3.2l1.2.7 1.4-.3.8 1.2 1.1.9-.3 1.3.7 1.2-.7 1.2.3 1.3-1.1.9-.8 1.2-1.4-.3-1.2.7-1.2-.7-1.4.3-.8-1.2-1.1-.9.3-1.3-.7-1.2.7-1.2-.3-1.3 1.1-.9.8-1.2 1.4.3 1.2-.7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.1" stroke="currentColor" stroke-width="1.3"/></svg>`,
-    },
-    {
-      href: "/settings/api-keys",
-      label: "API Keys",
-      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="6.2" cy="9" r="2.8" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9h6M12.4 9v2.2M14.9 9v1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
-    },
-    {
-      href: "/settings/workspace-slots",
-      label: "Workspace Slots",
-      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="3" y="3" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="3" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="9.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.4"/><path d="M12.25 9.5v5.5M9.5 12.25h5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
   ];
 
   const isActive = (href: string) => {
-    const path = $page.url.pathname;
+    const path = page.url.pathname;
     return path === href || path.startsWith(href + "/");
   };
 
@@ -93,9 +106,16 @@
       .toUpperCase();
   });
 
-  async function handleLogout() {
+  let showLogoutConfirm = $state(false);
+
+  function requestLogout() {
+    showLogoutConfirm = true;
+  }
+
+  async function confirmLogout() {
+    showLogoutConfirm = false;
     clearAuthTokens();
-    goto("/login");
+    await goto("/login");
   }
 </script>
 
@@ -213,19 +233,27 @@
           <ThemeToggle size="sm" />
         </div>
         <div class="user-card" data-user-id={data.user.id}>
-          <div class="user-avatar">
-            {initials()}
-          </div>
-          <div class="user-info">
-            <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
-            <div class="user-meta">
-              <span class="user-email">{data.user.email}</span>
-            </div>
-          </div>
+          <a href="/settings" class="user-identity" aria-label="Open settings">
+            <span class="user-avatar">
+              {#if displayAvatar && !avatarBroken}
+                <img
+                  src={displayAvatar}
+                  alt=""
+                  class="user-avatar__img"
+                  onerror={() => (avatarBroken = true)}
+                />
+              {:else}
+                {initials()}
+              {/if}
+            </span>
+            <span class="user-info">
+              <span class="user-name">{displayName}</span>
+            </span>
+          </a>
           <button
             type="button"
             class="logout-btn"
-            onclick={handleLogout}
+            onclick={requestLogout}
             data-tooltip="Sign out"
             aria-label="Sign out"
           >
@@ -295,6 +323,38 @@
   </div>
 </div>
 
+{#if showLogoutConfirm}
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    onclick={() => (showLogoutConfirm = false)}
+    onkeydown={(e) => {
+      if (e.key === "Escape") showLogoutConfirm = false;
+    }}
+  >
+    <div
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-title"
+      tabindex={-1}
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
+    >
+      <h2 id="logout-title" class="modal-card__title">Sign out?</h2>
+      <p class="modal-card__body">
+        You'll need your email and password to get back in. Unsaved work on this page will be lost.
+      </p>
+      <div class="modal-card__actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (showLogoutConfirm = false)}>
+          Stay signed in
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmLogout}> Sign out </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <Toaster />
 <PaymentStatusModal />
 
@@ -307,7 +367,7 @@
   }
 
   .app-shell--workspace {
-    display: block;
+    display: flex;
   }
 
   /* ── Sidebar ── */
@@ -450,6 +510,24 @@
     color: #fff;
     background: #6b7280;
     flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .user-avatar__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .user-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    border-radius: var(--radius-sm);
   }
 
   .user-info {
@@ -467,19 +545,8 @@
     text-overflow: ellipsis;
   }
 
-  .user-meta {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 2px;
-  }
-
-  .user-email {
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .user-identity:hover .user-name {
+    color: var(--brand);
   }
 
   .logout-btn {
@@ -503,7 +570,48 @@
     background: var(--error-subtle);
   }
 
-  /* ── Main wrap ── */
+  /* ── Confirm modal ── */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .modal-card {
+    width: min(380px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  }
+
+  .modal-card__title {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 0.5rem;
+  }
+
+  .modal-card__body {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+  }
+
+  .modal-card__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+
+/* ── Main wrap ── */
   .main-wrap {
     flex: 1;
     min-width: 0;

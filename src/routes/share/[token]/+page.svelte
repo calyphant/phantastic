@@ -1,13 +1,13 @@
 <!-- src/routes/share/[token]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
-  import logo from "$lib/assets/logo.svg";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { persistAuthTokens, readRefreshToken } from "#lib/utils/auth-cookies.ts";
+  import logo from "#lib/assets/logo.svg";
 
-  const token = $derived($page.params.token);
+  const token = $derived(page.params.token);
   const api = createCalyphantApi();
 
   type State = "loading" | "success" | "invalid" | "expired" | "auth_required";
@@ -35,13 +35,17 @@
         viewState = "success";
 
         // Refresh token with new workspace context
-        const refreshResult = await api.iam.auth.refresh({
-          refresh_token: null,
-          workspace_id: data.workspace_id,
-        });
-
-        if (refreshResult.ok) {
-          persistAuthTokens(refreshResult.data);
+        // The refresh needs the stored refresh token. Without one there is nothing to exchange,
+        // and the visitor signs in again on the workspace page.
+        const refreshToken = readRefreshToken();
+        if (refreshToken) {
+          const refreshResult = await api.iam.auth.refresh({
+            refresh_token: refreshToken,
+            workspace_id: data.workspace_id,
+          });
+          if (refreshResult.ok) {
+            persistAuthTokens(refreshResult.data);
+          }
         }
 
         setTimeout(() => goto(`/w/${workspaceSlug}`), 2000);
@@ -139,8 +143,8 @@
           invite will be waiting.
         </p>
         <div class="actions">
-          <a href="/login?redirect=/share/{token}" class="btn-primary">Sign in</a>
-          <a href="/register?redirect=/share/{token}" class="btn-outline">Create account</a>
+          <a href="/login?redirect=/share/{token}" class="btn btn-primary">Sign in</a>
+          <a href="/register?redirect=/share/{token}" class="btn btn-secondary">Create account</a>
         </div>
       </div>
     {:else if viewState === "expired"}
@@ -160,7 +164,7 @@
         <p class="state__sub">
           This invite has expired or already been used. Ask the workspace owner to send a fresh one.
         </p>
-        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
+        <a href="/workspaces" class="btn btn-secondary">Go to my workspaces</a>
       </div>
     {:else}
       <div class="state">
@@ -179,7 +183,7 @@
         <p class="state__sub">
           {error || "This link doesn't look right. It may have been revoked."}
         </p>
-        <a href="/workspaces" class="btn-outline">Go to my workspaces</a>
+        <a href="/workspaces" class="btn btn-secondary">Go to my workspaces</a>
       </div>
     {/if}
 
@@ -384,51 +388,7 @@
     width: 100%;
   }
 
-  .btn-primary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.75rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    text-decoration: none;
-    font-family: var(--font-sans);
-    transition:
-      background 0.15s,
-      transform 0.12s;
-  }
-
-  .btn-primary:hover {
-    background: var(--brand-hover);
-    transform: translateY(-1px);
-  }
-
-  .btn-outline {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.6875rem 1.5rem;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    font-weight: 500;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    text-decoration: none;
-    font-family: var(--font-sans);
-    transition:
-      border-color 0.15s,
-      color 0.15s;
-  }
-
-  .btn-outline:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
+  /* Share CTAs use canonical .btn-primary / .btn-secondary (src/app.css). */
 
   .card__brand {
     border-top: 1px solid var(--border);

@@ -1,13 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { setContext } from "svelte";
+  import { page } from "$app/state";
+  import { setContext, untrack } from "svelte";
   import type { Snippet } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import AiExplainPanel from "$lib/components/ai/AiExplainPanel.svelte";
-  import type { SchemaTableSummary } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import AiExplainPanel from "#lib/components/ai/AiExplainPanel.svelte";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
+  import type { SchemaTableSummary } from "#lib/api/index.ts";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "./context";
 
   let { children }: { children: Snippet } = $props();
@@ -16,12 +17,12 @@
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived(($page.data?.workspaceSlug as string) ?? "");
-  const connId = $derived(($page.data?.connectionId as string) ?? "");
-  const tableName = $derived(($page.params.tableName as string) ?? "");
+  const conn = $derived(page.data?.connection);
+  const slug = $derived((page.data?.workspaceSlug as string) ?? "");
+  const connId = $derived((page.data?.connectionId as string) ?? "");
+  const tableName = $derived((page.params.tableName as string) ?? "");
   const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
-  const schemaName = $derived(($page.url.searchParams.get("schema") as string) ?? "public");
+  const schemaName = $derived((page.url.searchParams.get("schema") as string) ?? "public");
 
   let details = $state<SchemaTableContext["details"]>(null);
   let loading = $state(false);
@@ -55,6 +56,18 @@
     }
   });
 
+  // A migration applying/rolling back changes this table's structure — refetch when it changes.
+  // invalidate("app:connection") alone doesn't reach here: this layout has no +page.ts/depends()
+  // of its own, so it never re-subscribes to page.data once mounted.
+  let lastSchemaDirty = untrack(() => schemaEpoch.dirtyFor(connId));
+  $effect(() => {
+    const dirty = schemaEpoch.dirtyFor(connId);
+    if (dirty === lastSchemaDirty) return;
+    lastSchemaDirty = dirty;
+    refresh();
+    loadTableSummary();
+  });
+
   setContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY, {
     get details() {
       return details;
@@ -81,7 +94,7 @@
   });
 
   const base = $derived(`/w/${slug}/connections/${connId}/tables/${tableName}/schema`);
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
   const schemaSuffix = $derived(`?schema=${encodeURIComponent(schemaName)}`);
 
   // pending_count is the reliable signal — the banner object itself can be present with nothing

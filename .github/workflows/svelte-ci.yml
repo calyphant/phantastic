@@ -9,6 +9,8 @@ on:
     paths:
       - ".github/workflows/**"
       - "src/lib/api/**"
+      - "openapi.json"
+      - "openapi-ts.config.ts"
       - "src/docs/api/**"
       - "scripts/**"
       - "vitest.config.ts"
@@ -20,6 +22,8 @@ on:
     paths:
       - ".github/workflows/**"
       - "src/lib/api/**"
+      - "openapi.json"
+      - "openapi-ts.config.ts"
       - "src/docs/api/**"
       - "scripts/**"
       - "vitest.config.ts"
@@ -32,7 +36,7 @@ concurrency:
 jobs:
   svelte:
     name: Svelte checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository
@@ -57,6 +61,9 @@ jobs:
       - name: Generate SvelteKit types
         run: pnpm exec svelte-kit sync
 
+      - name: Check the generated API client is current
+        run: pnpm api:check
+
       - name: Run svelte-check
         run: pnpm exec svelte-check --tsconfig ./tsconfig.json
 
@@ -65,7 +72,7 @@ jobs:
 
   contract-tests:
     name: API contract tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository

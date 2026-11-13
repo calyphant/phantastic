@@ -124,6 +124,19 @@ export function isAiUnavailableFailure(failure: ApiFailure): boolean {
   return failure.meta.status === 503;
 }
 
+// 402 on a credit-gated AI task/chat turn — the workspace AI credit balance is
+// zero. Surface an "add AI credits" prompt (added 2026-07-17). query_explain and
+// table_explain are free and never return 402.
+export function isAiCreditExhaustedFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 402;
+}
+
+// 409 on POST /{connection_id}/chat/sessions — the caller already holds the
+// maximum concurrent chat sessions (AI_CHAT_MAX_SESSIONS_PER_USER).
+export function isAiChatSessionLimitFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 409;
+}
+
 export function isQueryWorkspaceRequiredFailure(failure: ApiFailure): boolean {
   return (
     failure.error.status === 403 &&
@@ -184,4 +197,52 @@ export function isConnectionDuplicateFailure(failure: ApiFailure): boolean {
 
 export function isConnectionNotFoundFailure(failure: ApiFailure): boolean {
   return failure.meta.status === 404;
+}
+
+/** Reads `detail.code` off a structured (Domain/StructuredApiErrorDetail-shaped) error detail. */
+export function detailCode(detail: ApiErrorDetail): string | null {
+  if (!detail || typeof detail !== "object" || Array.isArray(detail)) return null;
+  const code = (detail as { code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
+// POST /connections — no sslmode on the URL and no acknowledged_sslmode sent.
+export function isConnectionSslModeUnspecifiedFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 422 && detailCode(failure.error.detail) === "SSL_MODE_UNSPECIFIED";
+}
+
+// POST /connections — acknowledged_sslmode isn't a valid SSLMode enum value.
+export function isConnectionSslModeInvalidAcknowledgmentFailure(failure: ApiFailure): boolean {
+  return (
+    failure.meta.status === 422 &&
+    detailCode(failure.error.detail) === "SSL_MODE_INVALID_ACKNOWLEDGMENT"
+  );
+}
+
+// POST /connections, POST /{id}/ssl-mode — workspace requires sslmode=verify-full.
+export function isConnectionWorkspacePolicyVerifyFullRequiredFailure(failure: ApiFailure): boolean {
+  return (
+    failure.meta.status === 422 &&
+    detailCode(failure.error.detail) === "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED"
+  );
+}
+
+// POST /{id}/ssl-mode, DELETE /{id}/ca-bundle — workspace requires a pinned CA on verify-full.
+export function isConnectionWorkspacePolicyCaBundlePinningRequiredFailure(
+  failure: ApiFailure
+): boolean {
+  return (
+    failure.meta.status === 422 &&
+    detailCode(failure.error.detail) === "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED"
+  );
+}
+
+// POST /{id}/ca-bundle — the PEM did not parse as X.509.
+export function isConnectionCaBundleInvalidPemFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 422 && detailCode(failure.error.detail) === "CA_BUNDLE_INVALID_PEM";
+}
+
+// POST /{id}/ca-bundle — PEM exceeds the 32 KiB limit.
+export function isConnectionCaBundleTooLargeFailure(failure: ApiFailure): boolean {
+  return failure.meta.status === 413;
 }

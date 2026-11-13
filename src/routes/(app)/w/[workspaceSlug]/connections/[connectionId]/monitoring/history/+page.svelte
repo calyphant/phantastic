@@ -1,25 +1,25 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/monitoring/history/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { isBusinessPlusTier } from "$lib/utils/monitoring-tier";
-  import { Card, CardContent, CardHeader, CardTitle } from "$lib/components/ui/card";
-  import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "$lib/components/ui/table";
-  import { Skeleton } from "$lib/components/ui/skeleton";
-  import TierGateNotice from "$lib/components/monitoring/TierGateNotice.svelte";
-  import StatusBadge from "$lib/components/monitoring/StatusBadge.svelte";
-  import TrendChart from "$lib/components/charts/TrendChart.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { isBusinessPlusTier } from "#lib/utils/monitoring-tier.ts";
+  import { Card, CardContent, CardHeader, CardTitle } from "#lib/components/ui/card/index.ts";
+  import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "#lib/components/ui/table/index.ts";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
+  import TierGateNotice from "#lib/components/monitoring/TierGateNotice.svelte";
+  import StatusBadge from "#lib/components/monitoring/StatusBadge.svelte";
+  import TrendChart from "#lib/components/charts/TrendChart.svelte";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
-  import type { MonitoringHistory } from "$lib/api/types";
+  import type { MonitoringHistory } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
-  const slug = $derived(($page.data?.workspaceSlug as string | undefined) ?? "");
-  const connId = $derived(($page.data?.connectionId as string | undefined) ?? "");
-  const billingTier = $derived($page.data?.workspace?.billing_tier as string | undefined);
+  const slug = $derived((page.data?.workspaceSlug as string | undefined) ?? "");
+  const connId = $derived((page.data?.connectionId as string | undefined) ?? "");
+  const billingTier = $derived(page.data?.workspace?.billing_tier as string | undefined);
   const isBusinessPlus = $derived(isBusinessPlusTier(billingTier));
 
   let hours = $state(24);

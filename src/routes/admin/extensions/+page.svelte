@@ -1,8 +1,8 @@
 <!-- src/routes/admin/extensions/+page.svelte -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import type { AdminExtensionsRecalculateResponse } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { AdminRecalculateExtensionsResponse } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 
@@ -172,10 +172,10 @@
   let forceRefreshExternal = $state(false);
   let recalculating = $state(false);
   let recalcError = $state("");
-  let recalcResult = $state<AdminExtensionsRecalculateResponse | null>(null);
+  let recalcResult = $state<AdminRecalculateExtensionsResponse | null>(null);
 
   async function loadAdminStatsSummary() {
-    const res = await api.platform.admin.stats();
+    const res = await api.platform.admin.getStats();
     if (res.ok) {
       statsSummary = {
         users: res.data.users.total,
@@ -193,7 +193,7 @@
   async function recalculateCatalogue() {
     recalculating = true;
     recalcError = "";
-    const res = await api.platform.admin.recalculateExtensionsCatalogue({
+    const res = await api.platform.admin.recalculateExtensions({
       force_refresh_external: forceRefreshExternal,
     });
     if (res.ok) {

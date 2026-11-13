@@ -1,0 +1,7 @@
+packages:
+  - .
+
+onlyBuiltDependencies:
+  - "@sentry/cli"
+  - esbuild
+  - workerd

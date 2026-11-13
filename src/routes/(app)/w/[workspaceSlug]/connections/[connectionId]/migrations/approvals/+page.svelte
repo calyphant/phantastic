@@ -1,516 +1,1010 @@
-<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/approvals/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import { page } from "$app/state";
+  import { onDestroy, onMount, untrack } from "svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
-    MigrationApprovalCommentResponse,
+    ConnectionResponse,
+    ListApprovalRequestsParams,
     MigrationApprovalPolicyRiskLevel,
     MigrationApprovalRequestResponse,
     MigrationApprovalRequestStatus,
-  } from "$lib/api";
-  import { fmtDate, fmtDateLong, failureMessage, newIdempotencyKey } from "../shared";
+    MigrationApprovalStatusResponse,
+    TeamsWorkspaceMember,
+    TeamsWorkspace,
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import MigrationDetailPanel from "#lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApprovalReviewModal from "#lib/components/migrations/MigrationApprovalReviewModal.svelte";
+  import MigrationApprovalCancelModal from "#lib/components/migrations/MigrationApprovalCancelModal.svelte";
+  import { createDetailFetchersFromApi } from "#lib/stores/migrations/detail-state.svelte.ts";
+  import { createMigrationEventRefreshDispatcher } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
+  import { createApprovalPollRegistry } from "#lib/stores/migrations/approval-poll-registry.svelte.ts";
+  import {
+    createApprovalQueueState,
+    createApprovalQueueFetchersFromApi,
+    createApprovalStatusFetcherFromApi,
+    reviewerDisplayName,
+    statusFilterLabel,
+    APPROVAL_QUEUE_STATUS_FILTERS,
+  } from "#lib/stores/migrations/approval-queue-state.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
-  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const workspace = $derived(page.data?.workspace as TeamsWorkspace | undefined);
+  const currentUserId = $derived((page.data?.user?.id as string | undefined) ?? "");
+  const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
-  function scopedToast(status: number | undefined, title: string, msg?: string) {
-    const s = workspaceScopedStatusMessage(status);
-    if (s) toast.error(s.title, s.message);
-    else toast.error(title, msg);
+  // svelte-ignore state_referenced_locally
+  const initialConnId = connId;
+
+  const dispatcher = createMigrationEventRefreshDispatcher();
+  const pollRegistry = createApprovalPollRegistry({
+    connectionId: initialConnId,
+    fetch: createApprovalStatusFetcherFromApi(api.engine.migrations),
+  });
+
+  const queue = createApprovalQueueState({
+    connectionId: initialConnId,
+    fetchers: createApprovalQueueFetchersFromApi(api.engine.migrations),
+    pollRegistry,
+    eventDispatcher: dispatcher,
+    filters: { limit: 25, offset: 0 },
+  });
+
+  const detailFetchers = createDetailFetchersFromApi(api.engine.migrations);
+
+  // Approval-widget fetchers hand the widget the exact seams it needs — the
+  // detail panel receives them via `approvalWidget` context so the request
+  // modal is reachable inside the approvals tab too.
+  const approvalWidgetFetchers = {
+    approvalStatus: (id: string, migId: string) => api.engine.migrations.approvalStatus(id, migId),
+    createApprovalRequest: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.createApprovalRequest>[2]
+    ) => api.engine.migrations.createApprovalRequest(id, migId, body),
+    reviewApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.reviewApproval>[2]
+    ) => api.engine.migrations.reviewApproval(id, migId, body),
+    cancelApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.cancelApproval>[2]
+    ) => api.engine.migrations.cancelApproval(id, migId, body),
+    listApprovalComments: (
+      id: string,
+      migId: string,
+      params: Parameters<typeof api.engine.migrations.listApprovalComments>[2]
+    ) => api.engine.migrations.listApprovalComments(id, migId, params),
+    addApprovalComment: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.addApprovalComment>[2]
+    ) => api.engine.migrations.addApprovalComment(id, migId, body),
+  };
+
+  // Workspace members feed § 4.7.6 reviewer display resolution: current names for
+  // known reviewers, "Former member" fallback for ids that left the workspace.
+  let members = $state<TeamsWorkspaceMember[]>([]);
+  let membersError = $state<string | null>(null);
+
+  onMount(async () => {
+    if (!workspace?.id) return;
+    const result = await api.iam.teams.listWorkspaceMembers(workspace.id);
+    if (result.ok) {
+      members = result.data.members ?? [];
+    } else {
+      membersError = "Reviewer names may show as ids — couldn't load workspace members.";
+    }
+  });
+
+  onDestroy(() => {
+    queue.dispose();
+    pollRegistry.dispose();
+    dispatcher.dispose();
+  });
+
+  const listStatus = $derived(queue.snapshot.list);
+  const rows = $derived(listStatus.status === "loaded" ? listStatus.data.items : []);
+  const total = $derived(listStatus.status === "loaded" ? listStatus.data.total : 0);
+  const limit = $derived(queue.snapshot.filters.limit ?? 25);
+  const offset = $derived(queue.snapshot.filters.offset ?? 0);
+  const pageIndex = $derived(Math.floor(offset / Math.max(1, limit)));
+  const pageCount = $derived(Math.max(1, Math.ceil(total / Math.max(1, limit))));
+
+  // Filter selectors — controlled inputs bind here, then push through setFilters
+  // so filter changes trigger a fresh fetch. Kept in local state so the visible
+  // select values survive a background refresh.
+  let statusFilter = $state<MigrationApprovalRequestStatus | "">("");
+  let riskLevelFilter = $state<MigrationApprovalPolicyRiskLevel | "">("");
+  let migrationIdFilter = $state("");
+  let requesterFilter = $state("");
+  let expiresBeforeFilter = $state("");
+  let expiresAfterFilter = $state("");
+  let sortByFilter = $state<NonNullable<ListApprovalRequestsParams["sort_by"]> | "">("");
+  let sortDirectionFilter = $state<"asc" | "desc" | "">("");
+
+  const RISK_LEVEL_FILTERS: readonly MigrationApprovalPolicyRiskLevel[] = [
+    "safe",
+    "normal",
+    "risky",
+    "destructive",
+    "security_sensitive",
+  ];
+  const SORT_BY_FILTERS: readonly NonNullable<ListApprovalRequestsParams["sort_by"]>[] = [
+    "created_at",
+    "updated_at",
+    "expires_at",
+    "status",
+    "risk_level",
+  ];
+
+  function applyFilters() {
+    queue.setFilters({
+      status: statusFilter === "" ? null : statusFilter,
+      riskLevel: riskLevelFilter === "" ? null : riskLevelFilter,
+      migrationId: migrationIdFilter.trim() === "" ? null : migrationIdFilter.trim(),
+      createdBy: requesterFilter === "" ? null : requesterFilter,
+      expiresBefore: expiresBeforeFilter === "" ? null : new Date(expiresBeforeFilter).toISOString(),
+      expiresAfter: expiresAfterFilter === "" ? null : new Date(expiresAfterFilter).toISOString(),
+      sortBy: sortByFilter === "" ? null : sortByFilter,
+      sortDirection: sortDirectionFilter === "" ? null : sortDirectionFilter,
+      offset: 0,
+    });
   }
 
-  function migrationUrl(migId: string): string {
-    return `/w/${slug}/connections/${connId}/migrations/${migId}`;
+  function clearFilters() {
+    statusFilter = "";
+    riskLevelFilter = "";
+    migrationIdFilter = "";
+    requesterFilter = "";
+    expiresBeforeFilter = "";
+    expiresAfterFilter = "";
+    sortByFilter = "";
+    sortDirectionFilter = "";
+    queue.setFilters({
+      status: null,
+      riskLevel: null,
+      migrationId: null,
+      createdBy: null,
+      expiresBefore: null,
+      expiresAfter: null,
+      sortBy: null,
+      sortDirection: null,
+      offset: 0,
+    });
   }
 
-  // ─── State ───────────────────────────────────────────────────────────
-  const PAGE_SIZE = 50;
-  let requests = $state<MigrationApprovalRequestResponse[]>([]);
-  let total = $state(0);
-  let loading = $state(true);
-  let loadingMore = $state(false);
+  function gotoPage(nextPageIndex: number) {
+    const nextOffset = Math.max(0, nextPageIndex) * limit;
+    queue.setFilters({ offset: nextOffset });
+  }
 
-  const STATUSES: MigrationApprovalRequestStatus[] = ["pending", "approved", "rejected", "cancelled", "expired"];
-  const RISK_LEVELS: MigrationApprovalPolicyRiskLevel[] = ["safe", "normal", "risky", "destructive", "security_sensitive"];
-  let statusFilter = $state<MigrationApprovalRequestStatus | "all">("pending");
-  let riskFilter = $state<MigrationApprovalPolicyRiskLevel | "all">("all");
-
-  let selected = $state<MigrationApprovalRequestResponse | null>(null);
-  let comments = $state<MigrationApprovalCommentResponse[]>([]);
-  let commentsLoading = $state(false);
-  let newComment = $state("");
-  let submittingComment = $state(false);
-
-  let reviewBusy = $state(false);
-  let rejectComment = $state("");
-  let showRejectField = $state(false);
-  let cancelling = $state(false);
-  let cancelReason = $state("");
-  let confirmCancel = $state(false);
-
-  // ─── Load ─────────────────────────────────────────────────────────────
-  async function load(reset = true) {
-    if (reset) { loading = true; } else { loadingMore = true; }
-    try {
-      const params: Record<string, unknown> = { limit: PAGE_SIZE, offset: reset ? 0 : requests.length };
-      if (statusFilter !== "all") params.status = statusFilter;
-      if (riskFilter !== "all") params.risk_level = riskFilter;
-      const r = await api.engine.migrations.listConnectionApprovalRequests(connId, params);
-      if (r.ok) {
-        requests = reset ? r.data.items : [...requests, ...r.data.items];
-        total = r.data.total;
-      } else {
-        scopedToast(r.meta.status, "Couldn't load approvals", failureMessage(r));
-      }
-    } catch {
-      toast.error("Network error");
-    } finally {
-      loading = false;
-      loadingMore = false;
+  function toggleRow(request: MigrationApprovalRequestResponse) {
+    if (queue.snapshot.expandedRequestId === request.id) {
+      queue.collapseRequest();
+    } else {
+      queue.expandRequest(request.id);
     }
   }
 
-  function refilter() {
-    void load(true);
+  function displayName(id: string): string {
+    return reviewerDisplayName(id, members);
   }
 
-  // ─── Detail drawer ──────────────────────────────────────────────────────
-  async function openDetail(req: MigrationApprovalRequestResponse) {
-    selected = req;
-    showRejectField = false;
-    rejectComment = "";
-    cancelReason = "";
-    confirmCancel = false;
-    comments = [];
-    commentsLoading = true;
-    try {
-      const r = await api.engine.migrations.listApprovalComments(connId, req.migration_id, { limit: 100 });
-      if (r.ok) comments = r.data.items;
-    } finally {
-      commentsLoading = false;
-    }
+  function statusChipClass(status: MigrationApprovalRequestStatus): string {
+    return `chip chip--${status}`;
   }
 
-  function closeDetail() {
-    selected = null;
+  function relativeTime(iso: string): string {
+    const then = new Date(iso).getTime();
+    const diff = Date.now() - then;
+    const minutes = Math.round(diff / 60_000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.round(hours / 24);
+    return `${days}d ago`;
   }
 
-  // ─── Review ───────────────────────────────────────────────────────────
-  async function approve() {
-    if (!selected) return;
-    reviewBusy = true;
-    try {
-      const r = await api.engine.migrations.reviewApproval(connId, selected.migration_id, {
-        idempotency_key: newIdempotencyKey(),
-        decision: "approved",
-      });
-      if (r.ok) {
-        toast.success("Approved");
-        await load(true);
-        closeDetail();
-      } else {
-        scopedToast(r.meta.status, "Approve failed", failureMessage(r));
+  // Live status for a row, preferring the poller's fresh value over the
+  // list-embedded snapshot (which may be stale by the time a review arrives).
+  function liveStatus(
+    request: MigrationApprovalRequestResponse
+  ): MigrationApprovalStatusResponse | null {
+    const row = queue.snapshot.rows[request.id];
+    if (row?.status.status === "loaded") return row.status.data;
+    return null;
+  }
+
+  // Any request the queue lists for a resolved status is one the queue page
+  // can no longer act on beyond viewing history — surface map § 4.1.3 names
+  // this as the `approval_already_resolved` branch.
+  function isResolved(request: MigrationApprovalRequestResponse): boolean {
+    return request.status !== "pending";
+  }
+
+  // Row-scoped modal state — one review/cancel modal open at a time. Kept
+  // outside the queue snapshot so re-fetches don't collapse an in-flight modal.
+  let reviewModalRequest = $state<MigrationApprovalRequestResponse | null>(null);
+  let cancelModalRequest = $state<MigrationApprovalRequestResponse | null>(null);
+
+  function openReview(request: MigrationApprovalRequestResponse) {
+    reviewModalRequest = request;
+  }
+
+  function openCancel(request: MigrationApprovalRequestResponse) {
+    cancelModalRequest = request;
+  }
+
+  function handleStatusMutation(migrationId: string, status: MigrationApprovalStatusResponse) {
+    // Merge the fresh status into the queue so the row chip and counts update
+    // without waiting on the next poll tick; the event refresh will still fire
+    // and reconcile any race.
+    queue.applyStatusUpdate(migrationId, status);
+  }
+
+  // Deep-link support: `?request={id}` opens the given request's detail on load.
+  $effect(() => {
+    const wanted = page.url.searchParams.get("request");
+    untrack(() => {
+      if (wanted && queue.snapshot.rows[wanted] && queue.snapshot.expandedRequestId !== wanted) {
+        queue.expandRequest(wanted);
       }
-    } catch { toast.error("Network error"); }
-    finally { reviewBusy = false; }
-  }
-
-  async function reject() {
-    if (!selected || !rejectComment.trim()) return;
-    reviewBusy = true;
-    try {
-      const r = await api.engine.migrations.reviewApproval(connId, selected.migration_id, {
-        idempotency_key: newIdempotencyKey(),
-        decision: "rejected",
-        comment: rejectComment.trim(),
-      });
-      if (r.ok) {
-        toast.success("Rejected");
-        await load(true);
-        closeDetail();
-      } else {
-        scopedToast(r.meta.status, "Reject failed", failureMessage(r));
-      }
-    } catch { toast.error("Network error"); }
-    finally { reviewBusy = false; }
-  }
-
-  // ─── Cancel ───────────────────────────────────────────────────────────
-  async function cancelRequest() {
-    if (!selected || !cancelReason.trim()) return;
-    cancelling = true;
-    try {
-      const r = await api.engine.migrations.cancelApproval(connId, selected.migration_id, {
-        idempotency_key: newIdempotencyKey(),
-        reason: cancelReason.trim(),
-      });
-      if (r.ok) {
-        toast.success("Request cancelled");
-        await load(true);
-        closeDetail();
-      } else {
-        scopedToast(r.meta.status, "Cancel failed", failureMessage(r));
-      }
-    } catch { toast.error("Network error"); }
-    finally { cancelling = false; }
-  }
-
-  // ─── Comments ─────────────────────────────────────────────────────────
-  async function submitComment() {
-    if (!selected || !newComment.trim()) return;
-    submittingComment = true;
-    try {
-      const r = await api.engine.migrations.addApprovalComment(connId, selected.migration_id, {
-        idempotency_key: newIdempotencyKey(),
-        comment: newComment.trim(),
-      });
-      if (r.ok) {
-        comments = [r.data, ...comments];
-        newComment = "";
-      } else {
-        scopedToast(r.meta.status, "Comment failed", failureMessage(r));
-      }
-    } catch { toast.error("Network error"); }
-    finally { submittingComment = false; }
-  }
-
-  onMount(() => load(true));
+    });
+  });
 </script>
 
 <svelte:head>
   <title>Approvals — {conn?.name ?? "Connection"}</title>
 </svelte:head>
 
-<div class="pg">
-  <header class="pg__header">
-    <div>
-      <h1 class="pg__title">Approvals</h1>
-      <p class="pg__subtitle">{#if loading}Loading…{:else}{total} request{total !== 1 ? "s" : ""}{/if}</p>
+<div class="queue-page">
+  <header class="queue-page__header">
+    <nav class="queue-page__breadcrumbs" aria-label="Breadcrumbs">
+      <a href={timelineHref}>← Back to timeline</a>
+    </nav>
+    <div class="queue-page__title-row">
+      <h1>Approval queue</h1>
+      {#if queue.snapshot.refreshing}
+        <span class="queue-page__refreshing" aria-live="polite">Refreshing…</span>
+      {/if}
     </div>
-    <button class="btn btn--ghost btn--icon" onclick={() => load(true)} disabled={loading} aria-label="Refresh">
-      <svg width="15" height="15" viewBox="0 0 15 15" fill="none" class:spinning={loading}>
-        <path d="M13 7.5A5.5 5.5 0 1 1 7.5 2M13 2v4H9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
+    <p class="queue-page__hint">
+      Requests awaiting review on <code>{conn?.name ?? connId}</code>. Open a request to see the
+      migration behind it and its review thread.
+    </p>
+    {#if membersError}
+      <p class="queue-page__notice" role="status">{membersError}</p>
+    {/if}
   </header>
 
-  <p class="section-hint">
-    Governance-gated migrations wait here for reviewer sign-off. Rejections require a comment;
-    self-approval is blocked server-side.
-  </p>
+  <section class="queue-page__filters" aria-label="Queue filters">
+    <label class="filter">
+      <span class="filter__label">Status</span>
+      <select class="filter__control" bind:value={statusFilter} onchange={applyFilters}>
+        <option value="">{statusFilterLabel(null)}</option>
+        {#each APPROVAL_QUEUE_STATUS_FILTERS as status (status)}
+          <option value={status}>{statusFilterLabel(status)}</option>
+        {/each}
+      </select>
+    </label>
 
-  <!-- ─── Filters ─── -->
-  <div class="filters">
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={statusFilter === "all"} class="tab {statusFilter === 'all' ? 'tab--active' : ''}" onclick={() => { statusFilter = "all"; refilter(); }}>All</button>
-      {#each STATUSES as st (st)}
-        <button role="tab" aria-selected={statusFilter === st} class="tab {statusFilter === st ? 'tab--active' : ''}" onclick={() => { statusFilter = st; refilter(); }}>
-          {st[0].toUpperCase()}{st.slice(1)}
-        </button>
+    <label class="filter">
+      <span class="filter__label">Risk level</span>
+      <select class="filter__control" bind:value={riskLevelFilter} onchange={applyFilters}>
+        <option value="">Any risk level</option>
+        {#each RISK_LEVEL_FILTERS as risk (risk)}
+          <option value={risk}>{risk}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Requester</span>
+      <select class="filter__control" bind:value={requesterFilter} onchange={applyFilters}>
+        <option value="">Anyone</option>
+        {#each members as member (member.user_id)}
+          <option value={member.user_id}>{member.name}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Migration ID</span>
+      <input
+        class="filter__control"
+        type="text"
+        placeholder="UUID"
+        bind:value={migrationIdFilter}
+        onchange={applyFilters}
+      />
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Expires after</span>
+      <input
+        class="filter__control"
+        type="datetime-local"
+        bind:value={expiresAfterFilter}
+        onchange={applyFilters}
+      />
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Expires before</span>
+      <input
+        class="filter__control"
+        type="datetime-local"
+        bind:value={expiresBeforeFilter}
+        onchange={applyFilters}
+      />
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Sort by</span>
+      <select class="filter__control" bind:value={sortByFilter} onchange={applyFilters}>
+        <option value="">Created (default)</option>
+        {#each SORT_BY_FILTERS as field (field)}
+          <option value={field}>{field}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="filter">
+      <span class="filter__label">Sort direction</span>
+      <select class="filter__control" bind:value={sortDirectionFilter} onchange={applyFilters}>
+        <option value="">Descending (default)</option>
+        <option value="asc">Ascending</option>
+        <option value="desc">Descending</option>
+      </select>
+    </label>
+
+    <button type="button" class="btn btn-ghost" onclick={clearFilters}>Clear filters</button>
+  </section>
+
+  {#if listStatus.status === "loading"}
+    <div class="queue-page__skeleton" aria-hidden="true">
+      {#each Array(3) as _, i (i)}
+        <div class="queue-page__skeleton-row"></div>
       {/each}
     </div>
-    <select class="risk-select" bind:value={riskFilter} onchange={refilter}>
-      <option value="all">All risk levels</option>
-      {#each RISK_LEVELS as r (r)}<option value={r}>{r.replace("_", " ")}</option>{/each}
-    </select>
-  </div>
-
-  <!-- ─── List ─── -->
-  {#if loading}
-    <div class="list">
-      {#each { length: 5 } as _, i (i)}
-        <div class="skel-card" style="animation-delay:{i * 60}ms">
-          <div class="skel skel--sm"></div>
-          <div class="skel skel--md" style="margin-top:6px"></div>
-        </div>
-      {/each}
+  {:else if listStatus.status === "error" && listStatus.failureType === "insufficient_role"}
+    <div class="queue-page__banner queue-page__banner--error" role="alert">
+      You don't have access to view approvals on this connection.
     </div>
-  {:else if requests.length === 0}
-    <div class="empty">
-      <h2 class="empty__title">No {statusFilter === "all" ? "" : statusFilter + " "}approval requests</h2>
-      <p class="empty__body">Requests appear here when a migration's risk level requires reviewer sign-off under the connection's governance policy.</p>
+  {:else if listStatus.status === "error"}
+    <div class="queue-page__banner queue-page__banner--error" role="alert">
+      Failed to load approvals: {listStatus.message}
+    </div>
+  {:else if rows.length === 0}
+    <div class="queue-page__empty">
+      <h2>No approval requests</h2>
+      <p>
+        {#if statusFilter || riskLevelFilter || migrationIdFilter || requesterFilter || expiresBeforeFilter || expiresAfterFilter}
+          No requests match the current filters. Clear a filter to widen the results.
+        {:else}
+          Nothing is waiting on review right now.
+        {/if}
+      </p>
     </div>
   {:else}
-    <div class="list" role="list">
-      {#each requests as req (req.id)}
-        <button class="card" onclick={() => openDetail(req)}>
-          <div class="card__body">
-            <div class="card__meta-row">
-              <span class="pill pill--{req.status}">{req.status}</span>
-              <span class="pill pill--risk-{req.risk_level}">{req.risk_level.replace("_", " ")}</span>
-              <span class="approvals-count">{req.received_approvals}/{req.required_approvals} approvals</span>
+    <ol class="queue-page__list">
+      {#each rows as request (request.id)}
+        {@const rowState = queue.snapshot.rows[request.id]}
+        {@const expanded = queue.snapshot.expandedRequestId === request.id}
+        {@const live = liveStatus(request)}
+        {@const effectiveStatus = live?.status ?? request.status}
+        <li class="queue-row" class:queue-row--expanded={expanded}>
+          <button
+            type="button"
+            class="queue-row__summary"
+            aria-expanded={expanded}
+            aria-controls={`queue-row-body-${request.id}`}
+            onclick={() => toggleRow(request)}
+          >
+            <span
+              class={statusChipClass(effectiveStatus as MigrationApprovalRequestStatus)}
+              aria-label={`Status ${effectiveStatus}`}
+            >
+              {effectiveStatus}
+            </span>
+            <span class="queue-row__reason" title={request.reason}>{request.reason}</span>
+            <span class="queue-row__requester">
+              Requested by <strong>{displayName(request.created_by)}</strong>
+            </span>
+            <span class="queue-row__age" title={request.created_at}>
+              {relativeTime(request.created_at)}
+            </span>
+            <span class="queue-row__risk chip chip--{request.risk_level}">
+              {request.risk_level}
+            </span>
+            <span class="queue-row__approvals">
+              {live?.received_approvals ?? request.received_approvals}/{live?.required_approvals ??
+                request.required_approvals}
+            </span>
+          </button>
+
+          {#if request.reviewers.length > 0}
+            <ul class="queue-row__reviewers" aria-label="Reviewer decisions">
+              {#each request.reviewers as reviewer (reviewer.id)}
+                <li class="queue-row__reviewer">
+                  <span class="chip chip--{reviewer.decision}">{reviewer.decision}</span>
+                  <span class="queue-row__reviewer-name">{displayName(reviewer.reviewer_id)}</span>
+                  {#if reviewer.comment}
+                    <span class="queue-row__reviewer-comment">"{reviewer.comment}"</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+
+          {#if expanded}
+            <div class="queue-row__body" id={`queue-row-body-${request.id}`}>
+              {#if isResolved(request)}
+                <p class="queue-row__resolved-notice" role="status">
+                  This request is <strong>{effectiveStatus}</strong>. It's shown here for history —
+                  no further review actions apply.
+                </p>
+              {/if}
+
+              <section class="queue-row__panel" aria-label="Migration detail">
+                <MigrationDetailPanel
+                  connectionId={connId}
+                  migrationId={request.migration_id}
+                  fetchers={detailFetchers}
+                  approvalWidget={{
+                    currentUserId,
+                    riskLevel: request.risk_level,
+                    members,
+                    fetchers: approvalWidgetFetchers,
+                    classifyFailure: (f) => api.engine.migrations.classifyFailure(f),
+                    migrationLabel: request.reason,
+                    migrationVersion: request.migration_id,
+                  }}
+                />
+              </section>
+
+              <section class="queue-row__comments" aria-label="Approval comments">
+                <h3 class="queue-row__section-heading">Comments</h3>
+                {#if rowState?.comments.status === "loading"}
+                  <p class="queue-row__muted">Loading comments…</p>
+                {:else if rowState?.comments.status === "error"}
+                  {#if rowState.comments.failureType === "approval_request_not_found"}
+                    <p class="queue-row__muted">
+                      This approval request no longer exists — it may have been cancelled or the
+                      migration deleted. Refresh the queue to reconcile.
+                    </p>
+                  {:else}
+                    <p class="queue-row__error">
+                      Couldn't load comments: {rowState.comments.message}
+                    </p>
+                  {/if}
+                {:else if rowState?.comments.status === "loaded"}
+                  {#if rowState.comments.data.length === 0}
+                    <p class="queue-row__muted">No comments yet.</p>
+                  {:else}
+                    <ul class="queue-row__comment-list">
+                      {#each rowState.comments.data as comment (comment.id)}
+                        <li class="queue-row__comment">
+                          <span class="queue-row__comment-author">
+                            {comment.author_id ? displayName(comment.author_id) : "System"}
+                          </span>
+                          <time class="queue-row__comment-time" datetime={comment.created_at}>
+                            {relativeTime(comment.created_at)}
+                          </time>
+                          <p class="queue-row__comment-body">{comment.comment}</p>
+                        </li>
+                      {/each}
+                    </ul>
+                    {#if rowState.commentsTotal !== null && rowState.comments.data.length < rowState.commentsTotal}
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        disabled={rowState.commentsLoadingMore}
+                        onclick={() => queue.loadMoreComments(request.id)}
+                      >
+                        {rowState.commentsLoadingMore ? "Loading…" : "Load more comments"}
+                      </button>
+                    {/if}
+                  {/if}
+                {/if}
+                {#if request.status === "pending"}
+                  <div class="queue-row__actions" role="group" aria-label="Request actions">
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm"
+                      onclick={() => openReview(request)}
+                    >
+                      Submit review
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      onclick={() => openCancel(request)}
+                    >
+                      Cancel request
+                    </button>
+                  </div>
+                {/if}
+              </section>
             </div>
-            <p class="card__reason">{req.reason}</p>
-            <div class="card__meta">
-              <span>Requested {fmtDate(req.created_at)}</span>
-              {#if req.expires_at}<span>· expires {fmtDate(req.expires_at)}</span>{/if}
-              {#if req.reviewers.length > 0}<span>· {req.reviewers.length} review{req.reviewers.length !== 1 ? "s" : ""}</span>{/if}
-            </div>
-          </div>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="chevron"><path d="M5 2l5 5-5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+          {/if}
+        </li>
       {/each}
-    </div>
-    {#if requests.length < total}
-      <button class="btn btn--ghost load-more" onclick={() => load(false)} disabled={loadingMore}>
-        {#if loadingMore}<span class="spin"></span>Loading…{:else}Load more{/if}
+    </ol>
+
+    <nav class="queue-page__pagination" aria-label="Pagination">
+      <button
+        type="button"
+        class="btn btn-ghost"
+        disabled={pageIndex === 0}
+        onclick={() => gotoPage(pageIndex - 1)}
+      >
+        ← Previous
       </button>
-    {/if}
+      <span class="queue-page__page-info">
+        Page {pageIndex + 1} of {pageCount} · {total} request{total === 1 ? "" : "s"}
+      </span>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        disabled={pageIndex >= pageCount - 1}
+        onclick={() => gotoPage(pageIndex + 1)}
+      >
+        Next →
+      </button>
+    </nav>
   {/if}
+
+  {#if reviewModalRequest}
+    {@const target = reviewModalRequest}
+    {#key target.id}
+      <MigrationApprovalReviewModal
+        connectionId={connId}
+        migrationId={target.migration_id}
+        {currentUserId}
+        request={target}
+        fetch={async (id, migId, body, signal) => {
+          const result = await api.engine.migrations.reviewApproval(id, migId, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        onSuccess={(status) => handleStatusMutation(target.migration_id, status)}
+        onClose={() => (reviewModalRequest = null)}
+      />
+    {/key}
+  {/if}
+
+  {#if cancelModalRequest}
+    {@const target = cancelModalRequest}
+    {#key target.id}
+      <MigrationApprovalCancelModal
+        connectionId={connId}
+        migrationId={target.migration_id}
+        request={target}
+        fetch={async (id, migId, body, signal) => {
+          const result = await api.engine.migrations.cancelApproval(id, migId, body);
+          if (signal.aborted) throw new DOMException("aborted", "AbortError");
+          return result;
+        }}
+        classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+        onSuccess={(status) => handleStatusMutation(target.migration_id, status)}
+        onClose={() => (cancelModalRequest = null)}
+      />
+    {/key}
+  {/if}
+
+  <p class="queue-page__current-user" hidden={!currentUserId}>
+    Signed in as <code>{currentUserId}</code>
+  </p>
 </div>
 
-<!-- ─── Detail drawer ─── -->
-{#if selected}
-  <div class="modal-backdrop" role="presentation" tabindex="-1" onclick={closeDetail} onkeydown={(e) => e.key === "Escape" && closeDetail()}>
-    <div class="drawer" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-      <div class="drawer__head">
-        <div>
-          <h2 class="drawer__title">Approval request</h2>
-          <a class="drawer__mig-link" href={migrationUrl(selected.migration_id)}>View migration →</a>
-        </div>
-        <button class="btn btn--ghost btn--icon" onclick={closeDetail} aria-label="Close">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-
-      <div class="drawer__body">
-        <div class="drawer__meta-row">
-          <span class="pill pill--{selected.status}">{selected.status}</span>
-          <span class="pill pill--risk-{selected.risk_level}">{selected.risk_level.replace("_", " ")}</span>
-          <span class="approvals-count">{selected.received_approvals}/{selected.required_approvals} approvals</span>
-        </div>
-
-        <div class="field-block">
-          <span class="field-label">Reason</span>
-          <p class="field-text">{selected.reason}</p>
-        </div>
-
-        <div class="meta-grid">
-          <div class="meta-item"><span class="meta-label">Requested</span><span class="meta-val">{fmtDateLong(selected.created_at)}</span></div>
-          {#if selected.expires_at}<div class="meta-item"><span class="meta-label">Expires</span><span class="meta-val">{fmtDateLong(selected.expires_at)}</span></div>{/if}
-          <div class="meta-item"><span class="meta-label">Updated</span><span class="meta-val">{fmtDateLong(selected.updated_at)}</span></div>
-        </div>
-
-        {#if selected.reviewers.length > 0}
-          <div class="field-block">
-            <span class="field-label">Reviewer decisions</span>
-            <div class="reviewers">
-              {#each selected.reviewers as rev (rev.id)}
-                <div class="reviewer-row">
-                  <span class="pill pill--{rev.decision === 'approved' ? 'approved' : 'rejected'}">{rev.decision}</span>
-                  {#if rev.comment}<span class="reviewer-comment">{rev.comment}</span>{/if}
-                  <span class="reviewer-date">{fmtDate(rev.created_at)}</span>
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        {#if !isReadOnly && selected.status === "pending"}
-          <div class="review-actions">
-            {#if !showRejectField}
-              <button class="btn btn--primary" onclick={approve} disabled={reviewBusy}>
-                {#if reviewBusy}<span class="spin"></span>Approving…{:else}Approve{/if}
-              </button>
-              <button class="btn btn--danger" onclick={() => (showRejectField = true)} disabled={reviewBusy}>Reject</button>
-            {:else}
-              <div class="reject-field">
-                <textarea class="field__textarea" bind:value={rejectComment} placeholder="Reason for rejection (required)…" rows={3}></textarea>
-                <div class="reject-field__actions">
-                  <button class="btn btn--ghost" onclick={() => (showRejectField = false)}>Cancel</button>
-                  <button class="btn btn--danger" onclick={reject} disabled={reviewBusy || !rejectComment.trim()}>
-                    {#if reviewBusy}<span class="spin"></span>Rejecting…{:else}Confirm reject{/if}
-                  </button>
-                </div>
-              </div>
-            {/if}
-          </div>
-
-          <button class="link-btn link-btn--danger" onclick={() => (confirmCancel = true)}>Withdraw this request</button>
-
-          {#if confirmCancel}
-            <div class="cancel-panel">
-              <div class="field">
-                <label class="field__label" for="cancel-reason">Cancellation reason <span class="field__required">required</span></label>
-                <input id="cancel-reason" class="field__input" bind:value={cancelReason} placeholder="Why withdraw this…" maxlength="500" />
-              </div>
-              <div class="cancel-panel__actions">
-                <button class="btn btn--ghost" onclick={() => (confirmCancel = false)}>Never mind</button>
-                <button class="btn btn--danger" onclick={cancelRequest} disabled={cancelling || !cancelReason.trim()}>
-                  {#if cancelling}<span class="spin"></span>Withdrawing…{:else}Withdraw{/if}
-                </button>
-              </div>
-            </div>
-          {/if}
-        {/if}
-
-        <!-- ─── Comments thread ─── -->
-        <div class="field-block">
-          <span class="field-label">Discussion</span>
-          {#if commentsLoading}
-            <p class="empty-note">Loading comments…</p>
-          {:else if comments.length === 0}
-            <p class="empty-note">No comments yet.</p>
-          {:else}
-            <div class="comments">
-              {#each comments as c (c.id)}
-                <div class="comment">
-                  <p class="comment__body">{c.comment}</p>
-                  <span class="comment__date">{fmtDate(c.created_at)}</span>
-                </div>
-              {/each}
-            </div>
-          {/if}
-          {#if !isReadOnly}
-            <div class="comment-form">
-              <input class="field__input" bind:value={newComment} placeholder="Add a comment…" maxlength="4000"
-                onkeydown={(e) => e.key === "Enter" && submitComment()} />
-              <button class="btn btn--sm btn--primary" onclick={submitComment} disabled={submittingComment || !newComment.trim()}>
-                {#if submittingComment}<span class="spin"></span>{:else}Post{/if}
-              </button>
-            </div>
-          {/if}
-        </div>
-      </div>
-    </div>
-  </div>
-{/if}
-
 <style>
-  .pg { max-width: 900px; margin: 0 auto; padding: 1.75rem 1.75rem 5rem; display: flex; flex-direction: column; gap: 1rem; }
-
-  .pg__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
-  .pg__title { font-family: var(--font-mono); font-size: 1.375rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.025em; margin: 0 0 3px; }
-  .pg__subtitle { font-size: 0.8125rem; color: var(--text-muted); margin: 0; }
-
-  .section-hint { font-size: 0.8125rem; color: var(--text-muted); line-height: 1.6; margin: -0.5rem 0 0; max-width: 70ch; }
-
-  .filters { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; border-bottom: 2px solid var(--border); }
-  .tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tab { display: inline-flex; align-items: center; gap: 7px; padding: .5rem 1rem; font-size: 0.8125rem; font-weight: 500; color: var(--text-muted); background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; cursor: pointer; white-space: nowrap; font-family: var(--font-sans); transition: color .15s, border-color .15s; }
-  .tab:hover { color: var(--text-primary); }
-  .tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
-  .risk-select { font-size: 0.75rem; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-subtle); color: var(--text-secondary); font-family: var(--font-sans); margin-bottom: 4px; }
-
-  .list { display: flex; flex-direction: column; }
-  .card {
-    display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left;
-    background: var(--surface); border: 1px solid var(--border); margin-top: -1px;
-    padding: 0.875rem 1rem; cursor: pointer; font-family: var(--font-sans); transition: border-color .15s;
+  .queue-page {
+    display: grid;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem 2rem;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
   }
-  .list .card:first-child { border-radius: 12px 12px 0 0; margin-top: 0; }
-  .list .card:last-child { border-radius: 0 0 12px 12px; }
-  .list .card:only-child { border-radius: 12px; }
-  .card:hover { z-index: 1; border-color: var(--border-strong); background: var(--surface-subtle); }
-  .card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-  .card__meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .card__reason { font-size: 0.875rem; color: var(--text-primary); margin: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card__meta { display: flex; gap: 4px; font-size: 0.75rem; color: var(--text-muted); }
-  .chevron { color: var(--text-muted); flex-shrink: 0; }
 
-  .approvals-count { font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); }
+  .queue-page__header {
+    display: grid;
+    gap: 0.375rem;
+  }
 
-  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; border: 1px solid; text-transform: capitalize; }
-  .pill--pending { color: var(--brand); background: var(--brand-subtle); border-color: var(--brand-border); }
-  .pill--approved { color: var(--success); background: var(--success-subtle); border-color: var(--success-border); }
-  .pill--rejected { color: var(--error); background: var(--error-subtle); border-color: var(--error-border); }
-  .pill--cancelled { color: var(--text-muted); background: var(--surface-subtle); border-color: var(--border); }
-  .pill--expired { color: var(--warning); background: var(--warning-subtle); border-color: var(--warning-border); }
-  .pill--risk-safe { color: var(--success); background: var(--success-subtle); border-color: var(--success-border); }
-  .pill--risk-normal { color: var(--text-muted); background: var(--surface-subtle); border-color: var(--border); }
-  .pill--risk-risky { color: var(--warning); background: var(--warning-subtle); border-color: var(--warning-border); }
-  .pill--risk-destructive, .pill--risk-security_sensitive { color: var(--error); background: var(--error-subtle); border-color: var(--error-border); }
+  .queue-page__breadcrumbs a {
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    text-decoration: none;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+  }
 
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 0.4375rem 0.875rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; cursor: pointer; font-family: var(--font-sans); border: 1px solid transparent; transition: all .15s; white-space: nowrap; }
-  .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .btn--icon { padding: 0.4375rem; }
-  .btn--sm { padding: 0.3125rem 0.625rem; font-size: 0.75rem; }
-  .btn--primary { background: var(--brand); color: #fff; border-color: var(--brand); }
-  .btn--primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
-  .btn--ghost { background: transparent; color: var(--text-secondary); border-color: var(--border); }
-  .btn--ghost:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--border-strong); }
-  .btn--danger { background: var(--error-subtle); color: var(--error); border-color: var(--error-border); }
-  .btn--danger:hover:not(:disabled) { background: color-mix(in oklab, var(--error) 15%, transparent); }
+  .queue-page__breadcrumbs a:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+    border-color: var(--border);
+  }
 
-  .link-btn { background: none; border: none; padding: 0; font-size: 0.75rem; cursor: pointer; font-family: var(--font-sans); text-decoration: underline; text-underline-offset: 2px; align-self: flex-start; }
-  .link-btn--danger { color: var(--error); }
+  .queue-page__title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
 
-  .load-more { align-self: center; margin-top: 0.5rem; }
+  .queue-page__title-row h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
 
-  .empty { display: flex; flex-direction: column; align-items: center; gap: 0.875rem; padding: 4.5rem 2rem; text-align: center; }
-  .empty__title { font-size: 1.0625rem; font-weight: 700; color: var(--text-primary); margin: 0; font-family: var(--font-mono); }
-  .empty__body { font-size: 0.875rem; color: var(--text-muted); margin: 0; max-width: 44ch; line-height: 1.6; }
-  .empty-note { font-size: 0.8125rem; color: var(--text-muted); margin: 0; }
+  .queue-page__refreshing {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
 
-  .skel-card { padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; }
-  .skel { border-radius: 4px; background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%); background-size: 200% 100%; animation: shimmer 1.6s ease-in-out infinite; }
-  .skel--sm { height: 12px; width: 40%; }
-  .skel--md { height: 16px; width: 65%; }
+  .queue-page__hint {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
 
-  /* ─── Drawer ─── */
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.48); z-index: var(--z-modal); display: flex; align-items: stretch; justify-content: flex-end; backdrop-filter: blur(3px); }
-  .drawer { background: var(--surface); border-left: 1px solid var(--border); width: 100%; max-width: 480px; display: flex; flex-direction: column; box-shadow: var(--shadow-xl); }
-  .drawer__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); }
-  .drawer__title { font-size: 1rem; font-weight: 700; color: var(--text-primary); margin: 0 0 2px; font-family: var(--font-mono); }
-  .drawer__mig-link { font-size: 0.75rem; color: var(--brand); text-decoration: none; }
-  .drawer__body { flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1.125rem; }
-  .drawer__meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .queue-page__notice {
+    margin: 0;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.8125rem;
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+    border: 1px solid var(--warning-border, var(--border));
+    color: var(--warning);
+    border-radius: 6px;
+  }
 
-  .field-block { display: flex; flex-direction: column; gap: 6px; }
-  .field-label { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
-  .field-text { font-size: 0.875rem; color: var(--text-primary); margin: 0; line-height: 1.6; }
+  .queue-page__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+  }
 
-  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-  .meta-item { display: flex; flex-direction: column; gap: 2px; }
-  .meta-label { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-  .meta-val { font-size: 0.8125rem; color: var(--text-primary); }
+  .filter {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    min-width: 10rem;
+  }
 
-  .reviewers { display: flex; flex-direction: column; gap: 6px; }
-  .reviewer-row { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; flex-wrap: wrap; }
-  .reviewer-comment { color: var(--text-secondary); flex: 1; min-width: 0; }
-  .reviewer-date { color: var(--text-muted); font-size: 0.75rem; margin-left: auto; }
+  .filter__label {
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
 
-  .review-actions { display: flex; gap: 8px; }
-  .reject-field { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-  .reject-field__actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .filter__control {
+    font: inherit;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    border-radius: 6px;
+  }
 
-  .cancel-panel { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.875rem; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; }
-  .cancel-panel__actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .queue-page__banner {
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-md, 8px);
+    font-size: 0.875rem;
+    border: 1px solid var(--border);
+  }
 
-  .comments { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
-  .comment { padding: 0.625rem 0.75rem; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; }
-  .comment__body { font-size: 0.8125rem; color: var(--text-primary); margin: 0 0 4px; line-height: 1.5; }
-  .comment__date { font-size: 0.6875rem; color: var(--text-muted); }
-  .comment-form { display: flex; gap: 6px; margin-top: 4px; }
-  .comment-form .field__input { flex: 1; }
+  .queue-page__banner--error {
+    background: color-mix(in oklab, var(--error) 8%, var(--surface));
+    border-color: var(--error);
+    color: var(--error);
+  }
 
-  .field { display: flex; flex-direction: column; gap: 5px; }
-  .field__label { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; gap: 5px; }
-  .field__required { font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 1px 5px; border-radius: 3px; border: 1px solid; color: var(--brand); background: var(--brand-subtle); border-color: var(--brand-border); }
-  .field__input { padding: 0.4375rem 0.75rem; font-family: var(--font-sans); font-size: 0.875rem; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; outline: none; }
-  .field__input:focus { border-color: var(--brand); background: var(--surface); }
-  .field__textarea { padding: 0.5rem 0.75rem; font-family: var(--font-sans); font-size: 0.8125rem; line-height: 1.5; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; outline: none; resize: vertical; }
-  .field__textarea:focus { border-color: var(--error-border); background: var(--surface); }
+  .queue-page__empty {
+    padding: 2.5rem 1rem;
+    text-align: center;
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg, 12px);
+    color: var(--text-secondary);
+  }
 
-  .spin { width: 13px; height: 13px; border: 1.5px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: rotate .6s linear infinite; flex-shrink: 0; }
-  .spinning { animation: rotate .8s linear infinite; }
-  @keyframes rotate { to { transform: rotate(360deg); } }
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  .queue-page__empty h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    color: var(--text-primary);
+  }
 
-  @media (max-width: 640px) {
-    .pg { padding: 1rem 1rem 3rem; }
-    .drawer { max-width: 100%; }
-    .meta-grid { grid-template-columns: 1fr; }
+  .queue-page__skeleton {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .queue-page__skeleton-row {
+    height: 56px;
+    border-radius: 8px;
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 0%,
+      var(--border) 50%,
+      var(--surface-subtle) 100%
+    );
+    background-size: 200% 100%;
+    animation: queue-shimmer 1.4s infinite;
+  }
+
+  @keyframes queue-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .queue-page__list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .queue-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+    padding: 0.5rem;
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .queue-row--expanded {
+    border-color: var(--brand, var(--border-strong, var(--border)));
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--brand, var(--border-strong)) 30%, transparent);
+  }
+
+  .queue-row__summary {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto auto auto;
+    align-items: center;
+    gap: 0.5rem;
+    background: none;
+    border: none;
+    text-align: left;
+    padding: 0.375rem 0.5rem;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border-radius: 6px;
+  }
+
+  .queue-row__summary:hover {
+    background: var(--surface-subtle);
+  }
+
+  .queue-row__reason {
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-row__requester,
+  .queue-row__age,
+  .queue-row__approvals {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+
+  .queue-row__approvals {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chip {
+    display: inline-flex;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+  }
+
+  .chip--pending {
+    color: var(--warning);
+    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+  }
+
+  .chip--approved {
+    color: var(--success);
+    border-color: color-mix(in oklab, var(--success) 40%, transparent);
+    background: color-mix(in oklab, var(--success) 8%, var(--surface));
+  }
+
+  .chip--rejected,
+  .chip--destructive {
+    color: var(--error);
+    border-color: color-mix(in oklab, var(--error) 40%, transparent);
+    background: color-mix(in oklab, var(--error) 8%, var(--surface));
+  }
+
+  .chip--cancelled,
+  .chip--expired {
+    color: var(--text-muted);
+  }
+
+  .chip--risky,
+  .chip--security_sensitive {
+    color: var(--warning);
+    border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+    background: color-mix(in oklab, var(--warning) 8%, var(--surface));
+  }
+
+  .queue-row__reviewers {
+    list-style: none;
+    padding: 0 0.5rem;
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .queue-row__reviewer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 2px 6px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.75rem;
+  }
+
+  .queue-row__reviewer-name {
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .queue-row__reviewer-comment {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .queue-row__body {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .queue-row__resolved-notice {
+    margin: 0;
+    padding: 0.5rem 0.625rem;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--info, var(--text-muted)) 8%, var(--surface));
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    border-left: 3px solid var(--info, var(--border-strong, var(--border)));
+  }
+
+  .queue-row__panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 8px);
+    padding: 0.75rem;
+  }
+
+  .queue-row__comments {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .queue-row__section-heading {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .queue-row__muted {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+
+  .queue-row__deferred {
+    font-style: italic;
+  }
+
+  .queue-row__error {
+    margin: 0;
+    color: var(--error);
+    font-size: 0.8125rem;
+  }
+
+  .queue-row__comment-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .queue-row__comment {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 0.5rem;
+    padding: 0.5rem 0.625rem;
+    background: var(--surface-subtle);
+    border-radius: 6px;
+  }
+
+  .queue-row__comment-author {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .queue-row__comment-time {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    text-align: right;
+  }
+
+  .queue-row__actions {
+    display: flex;
+    gap: 0.5rem;
+    padding-top: 0.25rem;
+  }
+
+  .queue-row__comment-body {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+  }
+
+  .queue-page__pagination {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    justify-content: center;
+    padding: 0.5rem 0;
+  }
+
+  .queue-page__page-info {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .queue-page__current-user {
+    margin: 0.5rem 0 0;
+    text-align: right;
+    font-size: 0.6875rem;
+    color: var(--text-muted);
   }
 </style>

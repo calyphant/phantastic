@@ -56,6 +56,17 @@
   --dv-index: #a855f7;
   --dv-relation: #14b8a6;
 
+  /* ── Migration Series Status ── */
+  --series-active: #4f7cff;
+  --series-archived: #8a93a3;
+  --series-merged: #14b8a6;
+  --series-abandoned: #8a93a3;
+  /* Aliases so series-tree components can style retention-hold + failed_count
+     from a stable token surface without pulling the base state tokens
+     directly. */
+  --series-warning: var(--warning);
+  --series-error: var(--error);
+
   /* ── AI / Smart Feature Accent ── */
   --pulse: #a855f7;
   --pulse-subtle: #a855f71a;
@@ -75,16 +86,23 @@
 
   /* ── Elevation / Shadows ── */
   --shadow-xs: 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-sm:
-    0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-md:
-    0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
-  --shadow-lg:
-    0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
-  --shadow-xl:
-    0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
+  --shadow-sm: 0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
+  --shadow-md: 0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
+  --shadow-lg: 0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
+  --shadow-xl: 0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
 
   /* ── Typography ── */
+  /* Scale contract:
+     - App content h1: 1.25rem/700/-0.01em, sans (migrations title-rows).
+     - App chrome h1 (workspace/connection identifiers): mono 1–1.375rem/700.
+     - Card titles (info-card/panel): 0.875rem/600. Empty states: h2 1rem,
+       h3 0.9375rem. Pills/chips: 0.625–0.6875rem/700 uppercase 0.05–0.06em.
+     - Mono is reserved for identifiers, code, hashes, numbers.
+     - Intentional exceptions: marketing display (Tailwind 3xl–7xl mono),
+       auth cards (1.5–1.625rem sans), inline link-buttons (font:inherit
+       underline: detail-panel__link-action, insp-link, series-selector__link,
+       lanes-rail__retry), filter chips (kind/filter/sort-btn pills),
+       AST pill toggles (ast-action-btn). */
   --font-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
   --font-mono: "Geist Mono", "DM Mono", "Fira Code", monospace;
   --font-display: "DM Mono", monospace;
@@ -225,6 +243,12 @@
   --dv-column: #38bdf8;
   --dv-index: #c084fc;
   --dv-relation: #2dd4bf;
+
+  /* ── Migration Series Status (dark) ── */
+  --series-active: #5b8cff;
+  --series-archived: #6b7280;
+  --series-merged: #2dd4bf;
+  --series-abandoned: #4b5563;
   --brand-border: #5b8cff4d;
   --error-border: #f8717140;
   --warning-border: #fbbf2440;
@@ -489,6 +513,8 @@ strong {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
+  --color-surface-raised: var(--surface-subtle);
+  --color-input-bg: var(--surface);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
 
@@ -715,6 +741,32 @@ strong {
     background: var(--error-subtle);
   }
 
+  /* Danger soft — tinted trigger (error-subtle bg + error border). Use for
+     destructive triggers that open a confirm step; the confirm itself uses
+     solid .btn-danger. Replaces the old per-page .btn-danger-outline,
+     tinted .btn-danger-ghost copies, .btn-remove, and tinted .btn-danger. */
+  .btn-danger-soft {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .btn-danger-soft:hover {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+  }
+
+  /* Warning soft — tinted trigger (warning-subtle bg + warning border).
+     Replaces the old per-page .btn-warn copy. */
+  .btn-warning-soft {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
+
+  .btn-warning-soft:hover {
+    background: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+
   .btn-sm {
     padding: 4px 10px;
     font-size: 0.75rem;
@@ -725,6 +777,16 @@ strong {
     padding: 9px 20px;
     font-size: 0.875rem;
     border-radius: var(--radius-lg);
+  }
+
+  /* Hero — landing-page CTA scale (1rem / 44px). Intentional exception for
+     marketing hero + final-CTA sections only; app UI uses .btn-lg max. */
+  .btn-hero {
+    padding: 0 2rem;
+    height: 2.75rem;
+    font-size: 1rem;
+    border-radius: var(--radius-lg);
+    gap: 0.5rem;
   }
 
   .btn-icon {
@@ -1428,17 +1490,22 @@ strong {
 }
 
 .modal {
+  /* Anchored to the bottom-right corner with a small gap. The box grows
+     toward the top-left as its content needs more room — the bottom-right
+     corner never moves. Callers that need a wider dialog can override
+     --modal-max-width instead of redeclaring the whole rule. */
+  --modal-max-width: 560px;
   position: fixed;
   z-index: var(--z-modal);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  right: 1.25rem;
+  bottom: 1.25rem;
+  transform-origin: bottom right;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-xl);
-  width: min(560px, calc(100dvw - 32px));
-  max-height: calc(100dvh - 64px);
+  width: min(var(--modal-max-width), calc(100dvw - 2.5rem));
+  max-height: calc(100dvh - 2.5rem);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1579,7 +1646,6 @@ strong {
   }
 }
 
-
 /* ============================================================
    MARKETING LANDING SURFACE
    ============================================================ */
@@ -1619,4 +1685,81 @@ strong {
   box-shadow: var(--shadow-sm);
   background: color-mix(in oklab, var(--surface) 88%, transparent);
   border: 1px solid color-mix(in oklab, var(--border-strong) 45%, transparent);
+}
+
+/* ============================================================
+   BACKUP DOMAIN — tokens and motion
+   Direction: clinical operations-console. Dense monospace data,
+   severity as the only color language, staggered step reveals
+   for the restore wizard. Colors derive from the theme vars
+   above — aliases and motion only, never a parallel palette.
+   ============================================================ */
+
+:root {
+  /* Severity language: safe / lossy / destructive map onto the theme's
+     success / warning / error ramps so backup UI reads consistently. */
+  --bk-sev-safe: var(--success);
+  --bk-sev-safe-subtle: var(--success-subtle);
+  --bk-sev-safe-border: var(--success-border);
+  --bk-sev-lossy: var(--warning);
+  --bk-sev-lossy-subtle: var(--warning-subtle);
+  --bk-sev-lossy-border: var(--warning-border);
+  --bk-sev-destructive: var(--error);
+  --bk-sev-destructive-subtle: var(--error-subtle);
+  --bk-sev-destructive-border: var(--error-border);
+
+  /* Health surfaces: lite checks are informational, drills are authoritative. */
+  --bk-lite-badge: var(--info);
+  --bk-drill-badge: var(--success);
+
+  /* Wizard cadence. */
+  --bk-step-reveal-duration: 0.22s;
+  --bk-step-reveal-stagger: 0.05s;
+  --bk-poll-pulse-duration: 1.8s;
+}
+
+/* Staggered wizard step reveal: apply .bk-reveal to step blocks in order,
+   with --bk-step-index set inline (0, 1, 2, ...) for the stagger. */
+@keyframes bk-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bk-reveal {
+  animation: bk-step-in var(--bk-step-reveal-duration) ease both;
+  animation-delay: calc(var(--bk-step-index, 0) * var(--bk-step-reveal-stagger));
+}
+
+/* Respect users who asked for reduced motion: steps appear instantly. */
+@media (prefers-reduced-motion: reduce) {
+  .bk-reveal {
+    animation: none;
+  }
+}
+
+/* Polling pulse for in-progress status dots. */
+@keyframes bk-poll-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.bk-poll-pulse {
+  animation: bk-poll-pulse var(--bk-poll-pulse-duration) ease-in-out infinite;
+}
+
+/* Monospace data readouts shared by backup tables, health rows, and diffs. */
+.bk-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }

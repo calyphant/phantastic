@@ -1,14 +1,24 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/columns/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { ApiResult, SchemaColumnDefinition, SchemaColumnTypeDefinition, SchemaSqlPreviewResponse } from "$lib/api";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import AddColumnDrawer from "$lib/components/schema/AddColumnDrawer.svelte";
-  import type { NewColumnForm } from "$lib/components/schema/add-column-form";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { ApiResult, SchemaColumnDefinition, SchemaColumnTypeDefinition, SchemaSqlPreviewResponse } from "#lib/api/index.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import AddColumnDrawer from "#lib/components/schema/AddColumnDrawer.svelte";
+  import type { NewColumnForm } from "#lib/components/schema/add-column-form.ts";
+  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "#lib/stores/schema-mutation.svelte.ts";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildSchemaSaveChangePayload } from "#lib/stores/migrations/schema-save-change-payload.ts";
+  import type { ApiFailure } from "#lib/api/index.ts";
+  import type {
+    MigrationSaveChangePayload,
+    MigrationSaveRefreshTarget,
+    SaveChangeFetchers,
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import { columnDependencies, fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -19,6 +29,53 @@
   });
 
   const mutation = createSchemaMutationFlow();
+
+  // Save-change wiring for `MigrationSaveChangeModal` (surface map § 4.5 + § 5).
+  // Task 27 routes AddColumnDrawer's save-as-migration through the shared
+  // modal — the drawer no longer owns a migration label field or a "Save as
+  // migration" button. `classifyFailure` returns `MigrationFailureType`, a
+  // subset of the modal's `MigrationRecoveryKey | "not_found"` union; the
+  // save-change state maps `not_found` onto `migration_not_found` itself.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  // Column DDL invalidates the table schema and its overview; timeline picks
+  // up `migration_created` on its own page via `event-refresh-dispatcher`.
+  const COLUMN_SAVE_REFRESH: readonly MigrationSaveRefreshTarget[] = [
+    "table_schema",
+    "table_overview",
+    "timeline",
+  ];
+
+  function buildColumnAddSaveChange(
+    preview: SchemaSqlPreviewResponse,
+    columnName: string,
+  ): MigrationSaveChangePayload {
+    return buildSchemaSaveChangePayload(preview, {
+      source: "schema_editor",
+      workspaceSlug: ctx.slug,
+      connectionId: ctx.connId,
+      tableName: ctx.tableName,
+      title: "Add column",
+      changeSummary: `${ctx.schemaName}.${ctx.tableName} · ADD ${columnName}`,
+      callerRefresh: [...COLUMN_SAVE_REFRESH],
+    });
+  }
+
+  function handleSaveChangeSuccess() {
+    // `table_schema` + `table_overview` — the layout's schema fetch covers
+    // both. Timeline runs on its own page via `event-refresh-dispatcher`.
+    ctx.refresh();
+    mutation.closeSaveChangeRequest();
+    addColumnDrawerOpen = false;
+    toast.success("Migration saved");
+  }
 
   const details = $derived(ctx.details);
 
@@ -145,6 +202,81 @@
   let schemaInlineMigrationLabel = $state("");
   let addColumnDrawerOpen = $state(false);
   let addingColumnFromDrawer = $state(false);
+
+  // GET returns the whole per-connection map; PUT replaces this table's full
+  // list. Role check is server-side — 403 for viewer/editor — but we also
+  // gate the config affordance client-side so viewers/editors never see it.
+  const workspaceRole = $derived(page.data?.workspace?.role as string | undefined);
+  const canManageSensitive = $derived(
+    !ctx.isReadOnly && (workspaceRole === "owner" || workspaceRole === "admin"),
+  );
+
+  let sensitiveSet = $state<Set<string>>(new Set());
+  let sensitiveLoaded = $state(false);
+
+  let sensitiveModalOpen = $state(false);
+  let sensitiveModalDraft = $state<Set<string>>(new Set());
+  let sensitiveModalSaving = $state(false);
+
+  async function loadSensitiveColumns() {
+    const res = await api.engine.tables.getSensitiveColumns(ctx.connId);
+    if (res.ok) {
+      const key = `${ctx.schemaName}.${ctx.tableName}`;
+      sensitiveSet = new Set(res.data.sensitive_columns[key] ?? []);
+    }
+    sensitiveLoaded = true;
+  }
+
+  function openSensitiveModal() {
+    if (!canManageSensitive) return;
+    sensitiveModalDraft = new Set(sensitiveSet);
+    sensitiveModalOpen = true;
+  }
+
+  function closeSensitiveModal() {
+    if (sensitiveModalSaving) return;
+    sensitiveModalOpen = false;
+  }
+
+  function toggleSensitiveDraft(colName: string) {
+    const next = new Set(sensitiveModalDraft);
+    if (next.has(colName)) next.delete(colName);
+    else next.add(colName);
+    sensitiveModalDraft = next;
+  }
+
+  async function saveSensitiveColumns() {
+    if (!canManageSensitive || sensitiveModalSaving) return;
+    sensitiveModalSaving = true;
+    try {
+      const res = await api.engine.tables.setSensitiveColumns(ctx.connId, {
+        schema_name: ctx.schemaName,
+        table_name: ctx.tableName,
+        columns: [...sensitiveModalDraft],
+      });
+      if (!res.ok) {
+        if (res.error.status === 403) {
+          toast.error("Admin access required", "Only workspace admins or owners can mark sensitive columns.");
+        } else {
+          toast.error("Failed to update sensitive columns", res.error.error);
+        }
+        return;
+      }
+      sensitiveSet = new Set(res.data.sensitive_columns);
+      sensitiveModalOpen = false;
+      toast.success("Sensitive columns updated");
+    } finally {
+      sensitiveModalSaving = false;
+    }
+  }
+
+  $effect(() => {
+    if (!ctx.connId || !ctx.tableName) return;
+    void `${ctx.connId}::${ctx.schemaName}::${ctx.tableName}`;
+    sensitiveLoaded = false;
+    sensitiveSet = new Set();
+    loadSensitiveColumns();
+  });
 
   interface ColForm {
     name: string;
@@ -316,17 +448,25 @@
         ...mutation.mutationOptions(mode, migrationLabel),
       });
       if (!res.ok) {
+        // MIGRATION_REGISTRATION_REQUIRED on apply → route via preview so the
+        // save-change modal handles migration creation (§ 4.5). The removed
+        // `apply_mode: "pending"` retry is intentionally not resurrected.
         handleSchemaMutationFailure(api.engine.schema, res, () =>
-          addColumnFromDrawer(form, "migration", migrationLabel)
+          addColumnFromDrawer(form, "preview", migrationLabel)
         );
         return;
       }
       if (mode === "preview") {
+        // Task 27: register a save-change builder alongside the apply hook so
+        // the preview modal's "Save as migration" button opens
+        // `MigrationSaveChangeModal`. Drawer no longer owns an inline
+        // save-as-migration affordance.
         mutation.showSqlPreview(
           res.data,
           "Add column",
           () => addColumnFromDrawer(form, "apply"),
-          (label) => addColumnFromDrawer(form, "migration", label)
+          null,
+          { saveChangeBuilder: () => buildColumnAddSaveChange(res.data, form.name) },
         );
         return;
       }
@@ -531,7 +671,7 @@
   {:else if !details}
     <div class="schema-empty">
       <p>No schema data. Click refresh to load.</p>
-      <button class="btn btn--ghost" onclick={() => ctx.refresh()}>Refresh</button>
+      <button class="btn btn-secondary" onclick={() => ctx.refresh()}>Refresh</button>
     </div>
   {:else}
     <div class="section-head">
@@ -541,6 +681,28 @@
       </div>
       {#if !ctx.isReadOnly}
         <div class="section-head__actions">
+          {#if canManageSensitive}
+            <button
+              class="section-head__manage"
+              type="button"
+              onclick={openSensitiveModal}
+              disabled={!sensitiveLoaded}
+              title="Manage sensitive columns"
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"
+                ><rect x="2" y="5" width="8" height="5" rx="0.9" stroke="currentColor" stroke-width="1.1" /><path
+                  d="M3.7 5V3.5a2.3 2.3 0 0 1 4.6 0V5"
+                  stroke="currentColor"
+                  stroke-width="1.1"
+                  stroke-linecap="round"
+                /></svg
+              >
+              Sensitive columns
+              {#if sensitiveLoaded && sensitiveSet.size > 0}
+                <span class="section-head__manage-count">{sensitiveSet.size}</span>
+              {/if}
+            </button>
+          {/if}
           <button class="section-head__add" type="button" onclick={openAddColumn} title="Add column">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
               ><path
@@ -886,6 +1048,7 @@
             {#if !col.nullable}<span class="entity-tag entity-tag--nn">NOT NULL</span>{/if}
             {#if col.default}<span class="entity-tag entity-tag--default">DEFAULT</span>{/if}
             {#if col.comment}<span class="entity-tag entity-tag--comment" title={col.comment}>note</span>{/if}
+            {#if sensitiveSet.has(col.name)}<span class="entity-tag entity-tag--sensitive" title="Values are masked in reads, streams, and exports">SENSITIVE</span>{/if}
             <span class="entity-row__chevron" class:rotated={isExpanded}>
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none"
                 ><path
@@ -903,8 +1066,8 @@
             <div class="entity-editor">
               {@render columnForm(colFieldPrefix, col)}
               <div class="editor-actions">
-                <button class="btn btn--ghost btn--sm" onclick={closeColEdit}>Cancel</button>
-                <button class="btn btn--ghost btn--sm" onclick={() => saveColumn("preview")} disabled={savingCol}
+                <button class="btn btn-secondary btn-sm" onclick={closeColEdit}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => saveColumn("preview")} disabled={savingCol}
                   >Preview SQL</button
                 >
                 <input
@@ -915,15 +1078,15 @@
                   aria-label="Migration label"
                 />
                 <button
-                  class="btn btn--ghost btn--sm"
+                  class="btn btn-secondary btn-sm"
                   onclick={() => saveColumn("migration", schemaInlineMigrationLabel)}
                   disabled={savingCol}>Save as migration</button
                 >
-                <button class="btn btn--primary btn--sm" onclick={() => saveColumn("apply")} disabled={savingCol}>
+                <button class="btn btn-primary btn-sm" onclick={() => saveColumn("apply")} disabled={savingCol}>
                   {savingCol ? "Applying…" : "Apply now"}
                 </button>
                 <button
-                  class="btn btn--danger-soft btn--sm"
+                  class="btn btn-danger-soft btn-sm"
                   onclick={() => dropColumn(col.name)}
                   disabled={droppingCol === col.name}
                 >
@@ -954,9 +1117,65 @@
   onLoadFkColumns={loadFkColumns}
   onPreview={(form) => addColumnFromDrawer(form, "preview")}
   onApply={(form) => addColumnFromDrawer(form, "apply")}
-  onSaveMigration={(form, label) => addColumnFromDrawer(form, "migration", label)}
   saving={addingColumnFromDrawer}
 />
+
+{#if sensitiveModalOpen && details}
+  <Modal title="Sensitive columns" onclose={closeSensitiveModal} size="md">
+    {#snippet body()}
+      <p class="sensitive-modal__intro">
+        Masked columns hide their values in fetch, stream, and export responses for
+        every viewer. The change applies immediately and doesn't require a migration.
+      </p>
+      <p class="sensitive-modal__scope mono">
+        {ctx.schemaName}.{ctx.tableName}
+      </p>
+      {#if details.columns.length === 0}
+        <p class="sensitive-modal__empty">This table has no columns.</p>
+      {:else}
+        <ul class="sensitive-modal__list">
+          {#each details.columns as col (col.name)}
+            {@const checked = sensitiveModalDraft.has(col.name)}
+            <li class="sensitive-modal__item">
+              <label class="sensitive-modal__row">
+                <input
+                  type="checkbox"
+                  class="sensitive-modal__checkbox"
+                  {checked}
+                  disabled={sensitiveModalSaving}
+                  onchange={() => toggleSensitiveDraft(col.name)}
+                />
+                <span class="sensitive-modal__name mono">{col.name}</span>
+                <span class="sensitive-modal__type">{col.data_type}</span>
+                {#if col.primary_key}<span class="entity-tag entity-tag--pk">PK</span>{/if}
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/snippet}
+    {#snippet footer()}
+      <button class="btn btn-secondary" onclick={closeSensitiveModal} disabled={sensitiveModalSaving}>Cancel</button>
+      <button
+        class="btn btn-primary"
+        onclick={saveSensitiveColumns}
+        disabled={sensitiveModalSaving}
+      >
+        {sensitiveModalSaving ? "Saving…" : "Save"}
+      </button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if mutation.saveChangeRequest}
+  {@const request = mutation.saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={mutation.closeSaveChangeRequest}
+  />
+{/if}
 
 {#if mutation.schemaOperationChoice}
   {@const choice = mutation.schemaOperationChoice}
@@ -977,23 +1196,23 @@
       </div>
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("preview")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("migration")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
-        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        class={choice.danger ? "btn btn-danger" : "btn btn-primary"}
         onclick={() => mutation.runSchemaOperationChoice("apply")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
@@ -1060,10 +1279,10 @@
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSqlPreview}>Cancel</button>
       {#if mutation.canSaveMigration && !preview.error}
         <button
-          class="btn btn--ghost"
+          class="btn btn-secondary"
           onclick={mutation.saveSqlPreviewAsMigration}
           disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
         >
@@ -1072,7 +1291,7 @@
       {/if}
       {#if mutation.canApplyPreview && !preview.error}
         <button
-          class="btn btn--primary"
+          class="btn btn-primary"
           onclick={mutation.applySqlPreview}
           disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
         >
@@ -1283,6 +1502,114 @@
     background: var(--pulse-subtle);
     color: var(--pulse);
     border-color: var(--pulse-border);
+  }
+  .entity-tag--sensitive {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .section-head__manage {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all 0.12s;
+  }
+  .section-head__manage:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+  .section-head__manage:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .section-head__manage-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    padding: 0 4px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--error-subtle);
+    color: var(--error);
+    font-size: 0.625rem;
+    font-weight: 700;
+  }
+
+  .sensitive-modal__intro {
+    margin: 0 0 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .sensitive-modal__scope {
+    margin: 0 0 0.75rem;
+    padding: 0.375rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .sensitive-modal__empty {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .sensitive-modal__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 360px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .sensitive-modal__item + .sensitive-modal__item {
+    border-top: 1px solid var(--border);
+  }
+  .sensitive-modal__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+  }
+  .sensitive-modal__row:hover {
+    background: var(--surface-subtle);
+  }
+  .sensitive-modal__checkbox {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    accent-color: var(--brand);
+    cursor: pointer;
+  }
+  .sensitive-modal__name {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .sensitive-modal__type {
+    flex: 1;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .entity-editor {
@@ -1636,44 +1963,20 @@
     white-space: nowrap;
     transition: all 0.12s;
   }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
+.btn--ghost:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn--danger-soft {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-  .btn--danger-soft:hover {
+.btn--danger-soft:hover {
     background: color-mix(in oklab, var(--error) 15%, transparent);
   }
-  .btn--danger {
-    background: var(--error);
-    color: #fff;
-    border-color: var(--error);
-  }
-  .btn--danger:hover:not(:disabled) {
+.btn--danger:hover:not(:disabled) {
     filter: brightness(1.1);
   }
-  .btn--sm {
-    padding: 0.1875rem 0.5rem;
-    font-size: 0.75rem;
-  }
-  .btn:disabled {
+.btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

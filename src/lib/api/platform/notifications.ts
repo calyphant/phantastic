@@ -51,11 +51,8 @@ export class NotificationsApi {
     token?: string | null,
     signal?: AbortSignal
   ): Promise<ApiResult<NotificationMarkAllReadResponse>> {
-    const search = new URLSearchParams();
-    if (params.workspace_id !== undefined) search.set("workspace_id", params.workspace_id);
-    const suffix = search.toString();
     return this.authed<NotificationMarkAllReadResponse>(
-      `/read-all${suffix ? `?${suffix}` : ""}`,
+      `/read-all${query(params)}`,
       "PATCH",
       token,
       signal

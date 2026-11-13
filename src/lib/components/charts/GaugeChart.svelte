@@ -2,8 +2,8 @@
 <script lang="ts">
   import { Chart, Svg, Arc, Text } from "layerchart";
   import { scaleLinear } from "d3-scale";
-  import type { MonitoringHealthStatus } from "$lib/api/types";
-  import { statusColor } from "$lib/components/monitoring/StatusBadge.svelte";
+  import type { MonitoringHealthStatus } from "#lib/api/types.ts";
+  import { statusColor } from "#lib/components/monitoring/StatusBadge.svelte";
 
   interface Props {
     value: number;

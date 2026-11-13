@@ -12,8 +12,6 @@ import type {
   TableImportCompleteResponse,
   TableImportInitRequest,
   TableImportInitResponse,
-  TableColumnDefinition,
-  TablePostImportIndex,
   TableInsertRowRequest,
   TableListLocksResponse,
   TableListParams,
@@ -29,11 +27,9 @@ import type {
   TableRowDeleteParams,
   TableRowDeleteResponse,
   TableRowOperationParams,
-  TableSchemaColumnRequest,
-  TableSchemaConstraintRequest,
-  TableSchemaIndexRequest,
-  TableSchemaPolicyRequest,
-  TableSchemaShortcutBaseRequest,
+  TableSchemaImportAddMissingColumnsRequest,
+  TableSchemaImportCreateTableRequest,
+  TableSchemaImportPostImportIndexesRequest,
   TableSchemaShortcutResponse,
   TableSensitiveColumnsListResponse,
   TableSensitiveColumnsSetRequest,
@@ -350,45 +346,9 @@ export class TablesApi {
     );
   }
 
-  addColumn(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaColumnRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "columns", body, signal);
-  }
-
-  addIndex(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaIndexRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "indexes", body, signal);
-  }
-
-  addUniqueConstraint(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaConstraintRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "constraints/unique", body, signal);
-  }
-
-  addPolicy(
-    connectionId: string,
-    tableName: string,
-    body: TableSchemaPolicyRequest,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.schemaShortcut(connectionId, tableName, "policies", body, signal);
-  }
-
   addImportMissingColumns(
     connectionId: string,
-    body: TableSchemaColumnRequest,
+    body: TableSchemaImportAddMissingColumnsRequest,
     signal?: AbortSignal
   ): Promise<ApiResult<TableSchemaShortcutResponse>> {
     return this.request<TableSchemaShortcutResponse>(
@@ -402,7 +362,7 @@ export class TablesApi {
 
   createImportTable(
     connectionId: string,
-    body: TableSchemaShortcutBaseRequest & { table_name: string; columns: TableColumnDefinition[] },
+    body: TableSchemaImportCreateTableRequest,
     signal?: AbortSignal
   ): Promise<ApiResult<TableSchemaShortcutResponse>> {
     return this.request<TableSchemaShortcutResponse>(
@@ -416,7 +376,7 @@ export class TablesApi {
 
   addPostImportIndexes(
     connectionId: string,
-    body: TableSchemaShortcutBaseRequest & { table_name: string; indexes: TablePostImportIndex[] },
+    body: TableSchemaImportPostImportIndexesRequest,
     signal?: AbortSignal
   ): Promise<ApiResult<TableSchemaShortcutResponse>> {
     return this.request<TableSchemaShortcutResponse>(
@@ -450,22 +410,6 @@ export class TablesApi {
       `${TABLES_BASE}/${encodeURIComponent(connectionId)}/sensitive-columns`,
       "GET",
       undefined,
-      [200],
-      signal
-    );
-  }
-
-  private schemaShortcut(
-    connectionId: string,
-    tableName: string,
-    suffix: string,
-    body: unknown,
-    signal?: AbortSignal
-  ): Promise<ApiResult<TableSchemaShortcutResponse>> {
-    return this.request<TableSchemaShortcutResponse>(
-      `${this.tablePath(connectionId, tableName)}/schema/${suffix}`,
-      "POST",
-      body,
       [200],
       signal
     );

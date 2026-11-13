@@ -15,11 +15,11 @@ assert.equal(occurrences.length, 1, "SchemaApi#columnTypes is defined exactly on
 
 const method = matchMethodBlock(schemaApi, /\n {2}columnTypes\(/);
 
-assert.match(method, /this\.client\.request</, "columnTypes routes through this.client.request");
-assert.ok(method.includes("`${SCHEMA_BASE}/column-types`"), "columnTypes builds its path exactly as \`\${SCHEMA_BASE}/column-types\`");
-assert.doesNotMatch(method, /method:\s*"(POST|PUT|PATCH|DELETE)"/, "columnTypes issues a plain GET (no method override)");
-assert.match(method, /token,\s*auth:\s*true/, "columnTypes forwards token and sets auth: true");
-assert.doesNotMatch(method, /connectionId/, "columnTypes does not take a connectionId (it is a static catalogue route)");
+// schema-editor.md: the frontend does not call GET /schema/column-types. The catalogue is the static
+// COLUMN_TYPES constant, so the method answers locally and sends no request.
+assert.match(method, /column_types:\s*COLUMN_TYPES/, "columnTypes returns the static COLUMN_TYPES catalogue");
+assert.doesNotMatch(method, /this\.client\.request/, "columnTypes sends no request (the catalogue is static, per schema-editor.md)");
+assert.doesNotMatch(method, /connectionId/, "columnTypes does not take a connectionId (it is a static catalogue)");
 
 assert.ok(packageJson.scripts["test:schema-column-types"], "package.json registers test:schema-column-types");
 assert.ok(

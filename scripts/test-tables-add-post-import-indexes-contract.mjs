@@ -13,7 +13,7 @@ assert.equal(occurrences.length, 1, "TablesApi#addPostImportIndexes is defined e
 
 const method = matchMethodBlock(tablesApi, /\n {2}addPostImportIndexes\(/);
 
-assert.match(method, /body:\s*TableSchemaShortcutBaseRequest\s*&\s*\{\s*table_name:\s*string;\s*indexes:\s*TablePostImportIndex\[\]\s*\}/, "addPostImportIndexes requires a body extending TableSchemaShortcutBaseRequest with table_name and indexes");
+assert.match(method, /body:\s*TableSchemaImportPostImportIndexesRequest\b/, "addPostImportIndexes requires a TableSchemaImportPostImportIndexesRequest body (extends the shortcut base request with table_name and an indexes array)");
 assert.match(method, /this\.request<TableSchemaShortcutResponse>\(/, "addPostImportIndexes routes through the shared request() helper directly");
 assert.match(method, /\$\{TABLES_BASE\}\/\$\{encodeURIComponent\(connectionId\)\}\/import\/schema\/add-post-import-indexes`/, "addPostImportIndexes targets TABLES_BASE plus an encoded connectionId plus /import/schema/add-post-import-indexes");
 assert.match(method, /"POST"/, "addPostImportIndexes issues POST");

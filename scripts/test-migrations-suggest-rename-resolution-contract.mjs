@@ -14,12 +14,11 @@ assert.equal(occurrences.length, 1, "MigrationsApi#suggestRenameResolution is de
 
 const method = matchMethodBlock(migrationsApi, /\n {2}suggestRenameResolution\(/);
 
-assert.match(method, /this\.postObject</, "suggestRenameResolution routes through the private postObject helper");
+assert.match(method, /this\.getPostPath</, "suggestRenameResolution routes through the private getPostPath helper (bodyless POST — the documented route takes no request body)");
 assert.ok(method.includes("`${connectionId}/${migrationId}/suggest-rename-resolution`"), "suggestRenameResolution builds its path exactly as `${connectionId}/${migrationId}/suggest-rename-resolution`");
-// suggestRenameResolution issues POST because it routes through the postObject helper, which is pinned to POST by the domain-level contract test.
-assert.doesNotMatch(method, /\[\d+\]\s*\)\s*;\s*\n\s*\}/, "suggestRenameResolution calls postObject without a trailing status-override argument, so it defaults to [200]");
-assert.match(method, /body\b/, "suggestRenameResolution forwards a request body");
-assert.match(method, /,\s*token\)|,\s*token,/, "suggestRenameResolution passes its token argument through to postObject");
+// suggestRenameResolution issues POST because it routes through the getPostPath helper, which is pinned to POST by the domain-level contract test.
+assert.doesNotMatch(method, /\bbody\b/, "suggestRenameResolution sends no request body");
+assert.match(method, /,\s*token\)|,\s*token,/, "suggestRenameResolution passes its token argument through to getPostPath");
 
 assert.ok(packageJson.scripts["test:migrations-suggest-rename-resolution"], "package.json registers test:migrations-suggest-rename-resolution");
 assert.ok(

@@ -1,16 +1,16 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/limits/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi, numericPlanLimits } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   type Tier = "explorer" | "team" | "business" | "enterprise";
 
@@ -39,7 +39,7 @@
       const plan = plansResult.data.find((p) => p.tier === tier);
       limitsData = {
         tier: tier as Tier,
-        limits: plan?.limits ?? {},
+        limits: numericPlanLimits(plan?.limits),
         features: plan?.features ?? [],
       };
     }
@@ -176,16 +176,10 @@
   <title>Usage & Limits — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="limits-page">
+<div class="limits-content">
   <!-- Header -->
   <div class="page-head">
     <div class="page-head__left">
-      <a href="/w/{slug}/settings/billing" class="back-link">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        Billing
-      </a>
       <h1 class="page-title">Usage & Limits</h1>
       <p class="page-desc">Here's how much of your {meta.label} plan you're using right now.</p>
     </div>
@@ -193,7 +187,12 @@
     {#if !loading && hasUpgrade}
       <a href="/w/{slug}/settings/billing" class="btn-upgrade">
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-          <path d="M6.5 1L8.5 5.5H12.5L9.3 8 10.5 12.5 6.5 10l-4 2.5 1.2-4.5L.5 5.5H4.5L6.5 1z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+          <path
+            d="M6.5 1L8.5 5.5H12.5L9.3 8 10.5 12.5 6.5 10l-4 2.5 1.2-4.5L.5 5.5H4.5L6.5 1z"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
         </svg>
         Upgrade plan
       </a>
@@ -231,7 +230,10 @@
         <div class="usage-skeleton">
           <div class="skeleton" style="width: 32px; height: 32px; border-radius: 8px;"></div>
           <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
-            <div class="skeleton" style="width: {50 + i * 8}%; height: 12px; border-radius: 4px;"></div>
+            <div
+              class="skeleton"
+              style="width: {50 + i * 8}%; height: 12px; border-radius: 4px;"
+            ></div>
             <div class="skeleton" style="width: 100%; height: 6px; border-radius: 999px;"></div>
             <div class="skeleton" style="width: 30%; height: 10px; border-radius: 4px;"></div>
           </div>
@@ -246,7 +248,9 @@
         {#each usageStats() as stat (stat.key)}
           {@const p = pct(stat.used, stat.max)}
           {@const isUnlimited = stat.max === -1}
-          {@const status = isUnlimited ? { text: "Unlimited", color: "var(--success)" } : statusLabel(p)}
+          {@const status = isUnlimited
+            ? { text: "Unlimited", color: "var(--success)" }
+            : statusLabel(p)}
 
           <div class="usage-card" class:usage-card--alert={!isUnlimited && p >= 90}>
             <div class="usage-card__top">
@@ -279,8 +283,18 @@
                 {#if p >= 80}
                   <div class="usage-warn">
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                      <path d="M6 1.5L10.5 10H1.5L6 1.5z" stroke="var(--warning)" stroke-width="1.1" stroke-linejoin="round"/>
-                      <path d="M6 5v2.5M6 9v.5" stroke="var(--warning)" stroke-width="1.1" stroke-linecap="round"/>
+                      <path
+                        d="M6 1.5L10.5 10H1.5L6 1.5z"
+                        stroke="var(--warning)"
+                        stroke-width="1.1"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M6 5v2.5M6 9v.5"
+                        stroke="var(--warning)"
+                        stroke-width="1.1"
+                        stroke-linecap="round"
+                      />
                     </svg>
                     <span>
                       {p >= 90
@@ -306,7 +320,10 @@
       <div class="features-grid">
         {#each features() as feat (feat.key)}
           <div class="feat-card {feat.enabled ? 'feat-card--on' : 'feat-card--off'}">
-            <div class="feat-card__icon" style="color: {feat.enabled ? 'var(--brand)' : 'var(--text-muted)'}">
+            <div
+              class="feat-card__icon"
+              style="color: {feat.enabled ? 'var(--brand)' : 'var(--text-muted)'}"
+            >
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
               {@html feat.icon}
             </div>
@@ -316,14 +333,33 @@
                 {#if feat.enabled}
                   <span class="feat-check">
                     <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                      <path d="M2 5.5l2.5 2.5L9 3" stroke="var(--success)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                      <path
+                        d="M2 5.5l2.5 2.5L9 3"
+                        stroke="var(--success)"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
                     </svg>
                   </span>
                 {:else}
                   <span class="feat-lock">
                     <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                      <rect x="1.5" y="4.5" width="8" height="6" rx="1.2" stroke="currentColor" stroke-width="1.1"/>
-                      <path d="M3 4.5V3.5a2.5 2.5 0 0 1 5 0v1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                      <rect
+                        x="1.5"
+                        y="4.5"
+                        width="8"
+                        height="6"
+                        rx="1.2"
+                        stroke="currentColor"
+                        stroke-width="1.1"
+                      />
+                      <path
+                        d="M3 4.5V3.5a2.5 2.5 0 0 1 5 0v1"
+                        stroke="currentColor"
+                        stroke-width="1.1"
+                        stroke-linecap="round"
+                      />
                     </svg>
                   </span>
                 {/if}
@@ -341,13 +377,19 @@
         <div class="upgrade-nudge__left">
           <div class="upgrade-nudge__icon">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path d="M10 2L13 8.5H19L14 12.5 16 19 10 15.5 4 19 6 12.5 1 8.5H7L10 2z" stroke="var(--brand)" stroke-width="1.4" stroke-linejoin="round"/>
+              <path
+                d="M10 2L13 8.5H19L14 12.5 16 19 10 15.5 4 19 6 12.5 1 8.5H7L10 2z"
+                stroke="var(--brand)"
+                stroke-width="1.4"
+                stroke-linejoin="round"
+              />
             </svg>
           </div>
           <div>
             <p class="upgrade-nudge__title">Want more?</p>
             <p class="upgrade-nudge__sub">
-              Upgrade to unlock more connections, team seats, AI quota, automated backups, and advanced features. Plans start affordable.
+              Upgrade to unlock more connections, team seats, AI quota, automated backups, and
+              advanced features. Plans start affordable.
             </p>
           </div>
         </div>
@@ -358,10 +400,7 @@
 </div>
 
 <style>
-  .limits-page {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .limits-content {
     display: flex;
     flex-direction: column;
     gap: 2rem;
@@ -381,20 +420,6 @@
     flex-direction: column;
     gap: 0.375rem;
   }
-
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    text-decoration: none;
-    transition: color 0.15s;
-    margin-bottom: 0.25rem;
-  }
-
-  .back-link:hover { color: var(--text-secondary); }
 
   .page-title {
     font-size: 1.375rem;
@@ -428,7 +453,9 @@
     flex-shrink: 0;
   }
 
-  .btn-upgrade:hover { background: var(--brand-hover); }
+  .btn-upgrade:hover {
+    background: var(--brand-hover);
+  }
 
   /* ── Tier banner ── */
   .tier-banner {
@@ -489,7 +516,11 @@
   }
 
   /* ── Section ── */
-  .section { display: flex; flex-direction: column; gap: 0.875rem; }
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
 
   .section-label {
     font-size: 0.6875rem;
@@ -613,8 +644,13 @@
   }
 
   @keyframes pulse-bar {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.6; }
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.6;
+    }
   }
 
   .usage-unlimited-bar {
@@ -638,7 +674,10 @@
     line-height: 1.45;
   }
 
-  .usage-warn svg { flex-shrink: 0; margin-top: 1px; }
+  .usage-warn svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 
   /* ── Features grid ── */
   .features-grid {
@@ -786,7 +825,9 @@
     flex-shrink: 0;
   }
 
-  .btn-upgrade-lg:hover { background: var(--brand-hover); }
+  .btn-upgrade-lg:hover {
+    background: var(--brand-hover);
+  }
 
   /* ── Skeleton ── */
   .skeleton-grid {
@@ -806,16 +847,34 @@
   }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 
   @media (max-width: 640px) {
-    .features-grid { grid-template-columns: 1fr; }
-    .usage-card__top { flex-wrap: wrap; }
-    .upgrade-nudge { flex-direction: column; }
+    .features-grid {
+      grid-template-columns: 1fr;
+    }
+    .usage-card__top {
+      flex-wrap: wrap;
+    }
+    .upgrade-nudge {
+      flex-direction: column;
+    }
   }
 </style>

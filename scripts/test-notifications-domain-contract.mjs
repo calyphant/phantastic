@@ -23,6 +23,9 @@ const routeMethods = [
   "archive",
   "restore",
   "hardDelete",
+  "emptyTrash",
+  "markAllRead",
+  "markUnread",
 ];
 
 const wrapperMethods = ["pin"];
@@ -100,6 +103,8 @@ const pathBuilders = routeMethodBodies.flatMap((body) => [
 ]);
 assert.ok(pathBuilders.length >= 4, "sanity: found path templates with interpolated segments");
 for (const [template] of pathBuilders) {
+  // `${query(...)}` is the shared query-string helper, not a caller-supplied path segment.
+  if (!template.replace(/\$\{query\([^}]*\)\}/g, "").includes("${")) continue;
   assert.match(
     template,
     /encodeURIComponent\(/,
@@ -122,7 +127,16 @@ assert.match(queryFn, /!== undefined/, "query() skips undefined values so unset 
 // read route (GET) never overrides the default. Catches a copy-paste where a
 // write route keeps a read route's verb, or vice versa.
 const readRoutes = ["list", "getUnreadCount"];
-const writeRoutes = ["markRead", "setPin", "archive", "restore", "hardDelete"];
+const writeRoutes = [
+  "markRead",
+  "markUnread",
+  "markAllRead",
+  "setPin",
+  "archive",
+  "restore",
+  "hardDelete",
+  "emptyTrash",
+];
 assert.deepEqual(
   [...readRoutes, ...writeRoutes].sort(),
   [...routeMethods].sort(),
@@ -217,7 +231,10 @@ for (const typeName of responseTypeNames) {
 // 17. Package.json wires up a script for every route plus the wrapper and
 // domain script, and the aggregate test:notifications script runs all of
 // them.
-for (const name of [...routeMethods, ...wrapperMethods]) {
+// Covered by behaviour tests in src/lib/api/route-paths.test.ts (verb, path, query and body through a
+// fake fetch) instead of a source-matching script of their own.
+const routeTestMethods = ["markUnread", "markAllRead", "emptyTrash"];
+for (const name of [...routeMethods, ...wrapperMethods].filter((n) => !routeTestMethods.includes(n))) {
   const slug = `notifications-${kebab(name)}`;
   assert.ok(packageJson.scripts[`test:${slug}`], `package.json registers test:${slug}`);
   assert.ok(

@@ -20,12 +20,12 @@ assert.match(
 );
 assert.match(routeDoc, /Rejects account-scoped tokens and credentials scoped to another workspace/);
 assert.match(routeDoc, /Verifies the workspace is still active before returning members/);
-assert.match(routeDoc, /Does not expose member emails, names, avatars, profile fields/);
+assert.match(routeDoc, /Does not expose member emails, avatars, profile fields/);
 assert.match(routeDoc, /Does not mutate workspace state, membership state, auth versions/);
 assert.match(routeDoc, /\| `workspace_id` \| UUID string \| Yes \|/);
 assert.match(routeDoc, /\*\*Request\*\*\n\nNo request body\./);
 
-for (const field of ["members", "members[].user_id", "members[].role", "members[].joined_at"]) {
+for (const field of ["members", "members[].user_id", "members[].name", "members[].role", "members[].joined_at"]) {
   assert.ok(routeDoc.includes(`\`${field}\``), `doc includes ${field}`);
 }
 for (const status of ["200", "401", "403", "404", "422", "500", "503"]) {
@@ -41,10 +41,10 @@ for (const detail of [
 }
 
 const member = matchBlock(types, /export interface TeamsWorkspaceMember \{/);
-for (const field of ["user_id: string;", "role: TeamsWorkspaceRole;", "joined_at: string;"]) {
+for (const field of ["user_id: string;", "name: string;", "role: TeamsWorkspaceRole;", "joined_at: string;"]) {
   assert.ok(member.includes(field), `member includes ${field}`);
 }
-assert.doesNotMatch(member, /email|name|avatar|profile|invite|api_key/);
+assert.doesNotMatch(member, /email|avatar|profile|invite|api_key/);
 
 const response = matchBlock(types, /export interface TeamsListWorkspaceMembersResponse \{/);
 assert.match(response, /members: TeamsWorkspaceMember\[\];/);

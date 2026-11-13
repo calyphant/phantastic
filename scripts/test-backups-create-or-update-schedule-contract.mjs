@@ -12,20 +12,39 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  createOrUpdateSchedule\(/);
 
-assert.match(method, /this\.client\.request<BackupsScheduleSummaryResponse>\(/, "createOrUpdateSchedule delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/schedule`/, "createOrUpdateSchedule uses expected path template");
+assert.match(
+  method,
+  /this\.client\.request<BackupsScheduleSummaryResponse>\(/,
+  "createOrUpdateSchedule delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/schedule`/,
+  "createOrUpdateSchedule uses expected path template"
+);
 assert.match(method, /method:\s*"POST"/, "createOrUpdateSchedule issues POST");
 assert.match(method, /\bbody,/, "createOrUpdateSchedule forwards the request body");
-assert.match(method, /expectedStatuses:\s*\[201\]/, "createOrUpdateSchedule treats 201 as the only success status");
+assert.match(
+  method,
+  /expectedStatuses:\s*\[201\]/,
+  "createOrUpdateSchedule treats 201 as the only success status"
+);
 
 const signature = matchDeclaration(backupsApi, /\n {2}createOrUpdateSchedule\(/);
-assert.match(signature, /body: BackupsScheduleRequest/, "createOrUpdateSchedule requires a body param (no default)");
+assert.match(
+  signature,
+  /body: BackupsScheduleRequest/,
+  "createOrUpdateSchedule requires a body param (no default)"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-create-or-update-schedule"],
   "package.json registers test:backups-create-or-update-schedule"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-create-or-update-schedule"),
   "test:backups runs test:backups-create-or-update-schedule"

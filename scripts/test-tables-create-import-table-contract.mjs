@@ -13,7 +13,7 @@ assert.equal(occurrences.length, 1, "TablesApi#createImportTable is defined exac
 
 const method = matchMethodBlock(tablesApi, /\n {2}createImportTable\(/);
 
-assert.match(method, /body:\s*TableSchemaShortcutBaseRequest\s*&\s*\{\s*table_name:\s*string;\s*columns:\s*TableColumnDefinition\[\]\s*\}/, "createImportTable requires a body extending TableSchemaShortcutBaseRequest with table_name and columns");
+assert.match(method, /body:\s*TableSchemaImportCreateTableRequest\b/, "createImportTable requires a TableSchemaImportCreateTableRequest body (extends the shortcut base request with table_name and a columns array)");
 assert.match(method, /this\.request<TableSchemaShortcutResponse>\(/, "createImportTable routes through the shared request() helper directly");
 assert.match(method, /\$\{TABLES_BASE\}\/\$\{encodeURIComponent\(connectionId\)\}\/import\/schema\/create-table`/, "createImportTable targets TABLES_BASE plus an encoded connectionId plus /import/schema/create-table");
 assert.match(method, /"POST"/, "createImportTable issues POST");

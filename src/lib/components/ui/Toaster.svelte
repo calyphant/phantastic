@@ -1,6 +1,6 @@
 <!-- src/lib/components/ui/Toaster.svelte -->
 <script lang="ts">
-  import { toast } from '$lib/stores/toast.svelte';
+  import { toast } from '#lib/stores/toast.svelte.ts';
   import { CheckCircle2, XCircle, AlertTriangle, Info, X } from '@lucide/svelte';
 
   const icons = {
@@ -82,25 +82,25 @@
 
   /* Type colors */
   .toast--success {
-    background: color-mix(in srgb, #10b981 8%, var(--color-surface, #1a1a2e));
+    background: color-mix(in srgb, #10b981 8%, var(--surface, #1a1a2e));
     border-color: color-mix(in srgb, #10b981 30%, transparent);
   }
   .toast--success .toast__icon { color: #10b981; }
 
   .toast--error {
-    background: color-mix(in srgb, #ef4444 8%, var(--color-surface, #1a1a2e));
+    background: color-mix(in srgb, #ef4444 8%, var(--surface, #1a1a2e));
     border-color: color-mix(in srgb, #ef4444 30%, transparent);
   }
   .toast--error .toast__icon { color: #ef4444; }
 
   .toast--warning {
-    background: color-mix(in srgb, #f59e0b 8%, var(--color-surface, #1a1a2e));
+    background: color-mix(in srgb, #f59e0b 8%, var(--surface, #1a1a2e));
     border-color: color-mix(in srgb, #f59e0b 30%, transparent);
   }
   .toast--warning .toast__icon { color: #f59e0b; }
 
   .toast--info {
-    background: color-mix(in srgb, #3b82f6 8%, var(--color-surface, #1a1a2e));
+    background: color-mix(in srgb, #3b82f6 8%, var(--surface, #1a1a2e));
     border-color: color-mix(in srgb, #3b82f6 30%, transparent);
   }
   .toast--info .toast__icon { color: #3b82f6; }
@@ -119,13 +119,13 @@
     font-size: 0.8125rem;
     font-weight: 600;
     line-height: 1.3;
-    color: var(--color-text-primary, #f1f5f9);
+    color: var(--text-primary, #f1f5f9);
     margin: 0;
   }
 
   .toast__message {
     font-size: 0.75rem;
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--text-secondary, #94a3b8);
     margin: 0.2rem 0 0;
     line-height: 1.4;
   }
@@ -140,7 +140,7 @@
     border-radius: 4px;
     border: none;
     background: transparent;
-    color: var(--color-text-secondary, #64748b);
+    color: var(--text-secondary, #64748b);
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
     margin-top: 1px;
@@ -148,7 +148,7 @@
 
   .toast__close:hover {
     background: rgba(255,255,255,0.08);
-    color: var(--color-text-primary, #f1f5f9);
+    color: var(--text-primary, #f1f5f9);
   }
 
   /* Shrinking progress bar */

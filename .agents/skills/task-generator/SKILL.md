@@ -46,6 +46,10 @@ Before generating a single task, read every problem in full. Understand:
 - What the problem actually is — not the category, the specific flaw
 - What a fix looks like in concrete code terms
 - Whether fixing problem A affects problem B (dependency ordering matters)
+- Whether the problem matches a catalogued pattern in the solution archive
+  (`.agents/resources/solution/`) — grep it by symptom/mechanism first; if it
+  matches, the fix task should name that file's documented fix, not a
+  re-derived one
 
 Do not start writing tasks until you have read everything.
 
@@ -231,3 +235,10 @@ Total: [N] fixes + [V] verifications + [T] validations = [N+V+T] tasks
 - **If a problem is ambiguous, make it specific before writing the task.** Do
   not propagate vagueness into the task list. You have enough context from the
   problem description to name the exact location and action.
+
+- **If a fix task resolves a problem whose root cause was non-obvious, or the
+  same root-cause shape appears in more than one problem, append one more
+  task**: document it as a new entry in the solution archive
+  (`.agents/resources/solution/`) per the format in that folder's `AGENTS.md`.
+  Skip this for routine/one-off fixes — it's for patterns worth a future grep
+  hit, not every task list.

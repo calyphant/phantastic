@@ -14,7 +14,7 @@
     - Manual retry with preserved in-flight state
 -->
 <script lang="ts">
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { onMount, onDestroy } from 'svelte';
   import type { Snippet } from 'svelte';
 

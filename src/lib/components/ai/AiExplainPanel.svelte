@@ -8,11 +8,11 @@
   rendered as plain streamed prose, not structured sections.
 -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { SchemaTableDetail, SchemaTableSummary } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { SchemaTableDetail, SchemaTableSummary } from "#lib/api/index.ts";
   import { SvelteSet } from "svelte/reactivity";
-  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
+  import MarkdownRenderer from "#lib/components/ui/MarkdownRenderer.svelte";
 
   interface Props {
     open: boolean;

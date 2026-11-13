@@ -1,4 +1,9 @@
 <!-- src/lib/components/ui/Modal.svelte -->
+<!-- Box/backdrop/animation come from the global .modal / .modal-header /
+     .modal-body / .modal-footer classes in app.css (the single source of
+     truth for modal styling, also used directly by ~10 other pages). This
+     component only adds the backdrop dimmer, the close button, and the
+     size variant. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
 
@@ -6,11 +11,12 @@
     title: string;
     onclose: () => void;
     danger?: boolean;
+    size?: "md" | "lg" | "xl";
     body: Snippet;
     footer?: Snippet;
   }
 
-  let { title, onclose, danger = false, body, footer }: Props = $props();
+  let { title, onclose, danger = false, size = "md", body, footer }: Props = $props();
 </script>
 
 <div
@@ -21,7 +27,7 @@
   onkeydown={(e) => e.key === "Escape" && onclose()}
 >
   <div
-    class="modal"
+    class="modal modal--{size}"
     class:modal--danger={danger}
     role="dialog"
     aria-modal="true"
@@ -29,7 +35,7 @@
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => e.stopPropagation()}
   >
-    <div class="modal__header">
+    <div class="modal-header">
       <h2 class="modal__title">{title}</h2>
       <button class="icon-btn" onclick={onclose} type="button" aria-label="Close" title="Close">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
@@ -42,11 +48,11 @@
         >
       </button>
     </div>
-    <div class="modal__body">
+    <div class="modal-body">
       {@render body()}
     </div>
     {#if footer}
-      <div class="modal__footer">
+      <div class="modal-footer">
         {@render footer()}
       </div>
     {/if}
@@ -59,45 +65,17 @@
     inset: 0;
     background: rgba(0, 0, 0, 0.4);
     z-index: var(--z-modal);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem;
     backdrop-filter: blur(2px);
   }
 
-  .modal {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    width: 100%;
-    max-width: 640px;
-    max-height: calc(100dvh - 3rem);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-shadow: var(--shadow-xl);
-    animation: modal-in 0.18s ease both;
+  .modal--md {
+    --modal-max-width: 640px;
   }
-
-  @keyframes modal-in {
-    from {
-      transform: scale(0.96);
-      opacity: 0;
-    }
-    to {
-      transform: scale(1);
-      opacity: 1;
-    }
+  .modal--lg {
+    --modal-max-width: 960px;
   }
-
-  .modal__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
+  .modal--xl {
+    --modal-max-width: 1200px;
   }
 
   .modal__title {
@@ -111,24 +89,10 @@
     color: var(--danger, var(--text-primary));
   }
 
-  .modal__body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 1.25rem;
+  .modal-body {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-  }
-
-  .modal__footer {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 0.875rem 1.25rem;
-    border-top: 1px solid var(--border);
-    background: var(--surface-subtle);
-    flex-shrink: 0;
   }
 
   .icon-btn {
