@@ -2,7 +2,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { createCalyphantApi, type PlanResponse } from "#lib/api/index.ts";
   import { readAccessToken } from "#lib/utils/auth-cookies.ts";
   import { toast } from "#lib/stores/toast.svelte.ts";
   import { newIdempotencyKey, stashPendingCheckout } from "#lib/utils/idempotency.ts";
@@ -18,7 +18,6 @@
     BillingInvoice,
     BillingInvoicePdfStatus,
     BillingPendingAuthorization,
-    BillingPlan,
     BillingSubscription,
   } from "#lib/api/types.ts";
   import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
@@ -39,7 +38,7 @@
   let pendingCheckoutTier = $state<"team" | "business" | null>(null);
 
   let subscription = $state<BillingSubscription | null>(null);
-  let plans = $state<BillingPlan[]>([]);
+  let plans = $state<PlanResponse[]>([]);
   let invoices = $state<BillingInvoice[]>([]);
   let loadingInvoices = $state(false);
   let invoiceModal = $state<BillingInvoice | null>(null);
@@ -832,7 +831,9 @@
         {/if}
       </div>
       <div class="modal__actions">
-        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}> Close </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}>
+          Close
+        </button>
         {#if billingProfileIncomplete}
           <a class="btn-download" href={billingProfileHref}>Complete billing profile</a>
         {:else}
@@ -1022,7 +1023,7 @@
     flex-shrink: 0;
   }
 
-.btn-outline-sm:disabled,
+  .btn-outline-sm:disabled,
 /* Skeleton */
   .skeleton-wrap {
     display: grid;

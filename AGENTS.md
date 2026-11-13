@@ -27,12 +27,12 @@ Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
 - Prettier formatting (double quotes, semicolons). Tailwind classes are auto-sorted.
 - One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/app.css`. See `design-system`.
 - Comments explain why, not what (`code-comments-and-docstrings`).
-- The wire contract is `openapi.json`. Behaviour the schema cannot say lives in `src/docs/api/*.md` (read `src/docs/api/README.md` first). When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
+- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, and routes move to it one at a time (see `api-client` and `plan/api/openapi-coverage.md`). Behaviour the schema cannot say lives in `src/docs/api/*.md` (read `src/docs/api/README.md` first). When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
 - Commits follow the `commits` skill. They carry no `Co-Authored-By` and no `Claude-Session` footer, and no AI attribution in PR text. Author and committer are set in `.agents/settings.json`.
 
 ## Skills
 
-Project skills live in `.agents/skills` (also reachable as `.claude/skills`, which is a symlink to `.agents`): `code-review-pro` (a review is judged against `principles.md`), `schema-mutations`, `migrations-ux`, `realtime-streams`, `auth-session`, `design-system`, `shadcn`, `testing`, `ui-testing`, `performance-a11y`, `commits`, `task-generator`, `code-comments-and-docstrings`, `ask`, `human-writing`, `writing-great-skills`, plus Svelte and SvelteKit guidance.
+Project skills live in `.agents/skills` (also reachable as `.claude/skills`, which is a symlink to `.agents`): `code-review-pro` (a review is judged against `principles.md`), `api-client`, `schema-mutations`, `migrations-ux`, `realtime-streams`, `auth-session`, `design-system`, `shadcn`, `testing`, `ui-testing`, `performance-a11y`, `commits`, `task-generator`, `code-comments-and-docstrings`, `ask`, `human-writing`, `writing-great-skills`, plus Svelte and SvelteKit guidance.
 
 ## Prime Directive: No Half Implementation
 

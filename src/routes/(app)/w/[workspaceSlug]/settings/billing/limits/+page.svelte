@@ -2,7 +2,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { createCalyphantApi, numericPlanLimits } from "#lib/api/index.ts";
   import { readAccessToken } from "#lib/utils/auth-cookies.ts";
   import { toast } from "#lib/stores/toast.svelte.ts";
 
@@ -39,7 +39,7 @@
       const plan = plansResult.data.find((p) => p.tier === tier);
       limitsData = {
         tier: tier as Tier,
-        limits: plan?.limits ?? {},
+        limits: numericPlanLimits(plan?.limits),
         features: plan?.features ?? [],
       };
     }

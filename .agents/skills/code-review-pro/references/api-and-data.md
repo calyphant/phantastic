@@ -1,6 +1,6 @@
 # Lens: API and data
 
-Rules: C2 to C4, C14, C34, A2, A10, A12. Skill: `api-client` once present, until then `frontend-api-alignment`.
+Rules: C2 to C4, C14, C34, A2, A10, A12. Skill: `api-client`.
 
 Check:
 - A new or changed wire type is generated from `openapi.json` (or, until generation lands, matches it field for field). Compare against the schema, not the doc, when they disagree (C2).

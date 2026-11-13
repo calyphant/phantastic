@@ -9,6 +9,8 @@ on:
     paths:
       - ".github/workflows/**"
       - "src/lib/api/**"
+      - "openapi.json"
+      - "openapi-ts.config.ts"
       - "src/docs/api/**"
       - "scripts/**"
       - "vitest.config.ts"
@@ -20,6 +22,8 @@ on:
     paths:
       - ".github/workflows/**"
       - "src/lib/api/**"
+      - "openapi.json"
+      - "openapi-ts.config.ts"
       - "src/docs/api/**"
       - "scripts/**"
       - "vitest.config.ts"
@@ -56,6 +60,9 @@ jobs:
 
       - name: Generate SvelteKit types
         run: pnpm exec svelte-kit sync
+
+      - name: Check the generated API client is current
+        run: pnpm api:check
 
       - name: Run svelte-check
         run: pnpm exec svelte-check --tsconfig ./tsconfig.json

@@ -105,3 +105,5 @@ export {
 };
 export type { ApiClientOptions };
 export * from "./types";
+export type { PlanResponse, ProductResponse } from "./generated";
+export { numericPlanLimits } from "./platform/billing";
