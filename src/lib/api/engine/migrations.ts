@@ -7,6 +7,8 @@ import type {
   CreateMigrationRequest,
   ExportMigrationResponse,
   GetGovernancePolicyParams,
+  ListApprovalCommentsParams,
+  ListApprovalRequestsParams,
   ListMigrationSeriesParams,
   ListMigrationsParams,
   MigrationApprovalCancelRequest,
@@ -33,6 +35,7 @@ import type {
   MigrationExplainConflictsRequest,
   MigrationExplainConflictsResponse,
   MigrationFailureType,
+  MigrationNotFoundDomain,
   MigrationForceAuditResponse,
   MigrationGovernancePolicyGetResponse,
   MigrationGovernancePolicyRequest,
@@ -66,7 +69,6 @@ import type {
   MigrationSeriesSimulationResponse,
   MigrationSplitRequest,
   MigrationSplitResponse,
-  MigrationSuggestRenameResolutionRequest,
   MigrationSuggestRenameResolutionResponse,
   ResolveMigrationRequest,
   ResolveMigrationResponse,
@@ -88,40 +90,40 @@ export class MigrationsApi {
     return this.client.request<MigrationApplyStatusResponse>(`${MIGRATIONS_BASE}/${connectionId}/apply-status`, { token, auth: true });
   }
 
-  validate(connectionId: string, body: ValidateMigrationRequest, token?: string | null) {
-    return this.client.request<ValidateMigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/validate`, { method: "POST", body, token, auth: true });
+  validate(connectionId: string, body: ValidateMigrationRequest, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<ValidateMigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/validate`, { method: "POST", body, token, auth: true, signal });
   }
 
   conflicts(connectionId: string, token?: string | null) {
     return this.client.request<MigrationConflictsResponse>(`${MIGRATIONS_BASE}/${connectionId}/conflicts`, { token, auth: true });
   }
 
-  create(connectionId: string, body: CreateMigrationRequest, token?: string | null) {
-    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}`, { method: "POST", body, token, auth: true, expectedStatuses: [201] });
+  create(connectionId: string, body: CreateMigrationRequest, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}`, { method: "POST", body, token, auth: true, expectedStatuses: [201], signal });
   }
 
   get(connectionId: string, migrationId: string, token?: string | null) {
     return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`, { token, auth: true });
   }
 
-  delete(connectionId: string, migrationId: string, token?: string | null) {
-    return this.client.request<void>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204] });
+  delete(connectionId: string, migrationId: string, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<void>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204], signal });
   }
 
-  apply(connectionId: string, migrationId: string, body: ApplyMigrationRequest = {}, token?: string | null) {
-    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/apply`, { method: "POST", body, token, auth: true });
+  apply(connectionId: string, migrationId: string, body: ApplyMigrationRequest = {}, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/apply`, { method: "POST", body, token, auth: true, signal });
   }
 
-  rollback(connectionId: string, migrationId: string, token?: string | null) {
-    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/rollback`, { method: "POST", token, auth: true });
+  rollback(connectionId: string, migrationId: string, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/rollback`, { method: "POST", token, auth: true, signal });
   }
 
   resolve(connectionId: string, migrationId: string, body: ResolveMigrationRequest, token?: string | null) {
     return this.client.request<ResolveMigrationResponse>(`${MIGRATIONS_BASE}/${connectionId}/${migrationId}/resolve`, { method: "POST", body, token, auth: true });
   }
 
-  applyAll(connectionId: string, body: ApplyAllMigrationsRequest = {}, token?: string | null) {
-    return this.client.request<MigrationResponse[]>(`${MIGRATIONS_BASE}/${connectionId}/apply-all`, { method: "POST", body, token, auth: true });
+  applyAll(connectionId: string, body: ApplyAllMigrationsRequest = {}, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<MigrationResponse[]>(`${MIGRATIONS_BASE}/${connectionId}/apply-all`, { method: "POST", body, token, auth: true, signal });
   }
 
   export(connectionId: string, migrationId: string, token?: string | null) {
@@ -145,10 +147,10 @@ export class MigrationsApi {
   addApprovalComment(connectionId: string, migrationId: string, body: MigrationApprovalCommentRequest, token?: string | null) {
     return this.postObject<MigrationApprovalCommentResponse>(`${connectionId}/${migrationId}/approval-comments`, body, token, [201]);
   }
-  listApprovalComments(connectionId: string, migrationId: string, params: Record<string, unknown> = {}, token?: string | null) {
+  listApprovalComments(connectionId: string, migrationId: string, params: ListApprovalCommentsParams = {}, token?: string | null) {
     return this.getPaginatedList<MigrationApprovalCommentResponse>(`${connectionId}/${migrationId}/approval-comments${query(params)}`, token);
   }
-  listConnectionApprovalRequests(connectionId: string, params: Record<string, unknown> = {}, token?: string | null) {
+  listConnectionApprovalRequests(connectionId: string, params: ListApprovalRequestsParams = {}, token?: string | null) {
     return this.getPaginatedList<MigrationApprovalRequestResponse>(`${connectionId}/approval-requests${query(params)}`, token);
   }
 
@@ -192,12 +194,12 @@ export class MigrationsApi {
   }
 
   // ─── Notifications outbox ─────────────────────────────────────────────
-  // Admin ops plane only (list/retry/dead-letter/cancel/dispatch) — kept for a future admin
-  // delivery dashboard, not yet built (no user has asked for one; see plan/migrations/
-  // remediation-tasks.md #12). `claim`/`sent`/`failed` are worker-internal state transitions the
-  // doc itself says aren't frontend-called ("used by external notification workers") — removed
-  // from this browser client. End-user migration notifications are read via the platform
-  // notifications system (src/lib/api/platform/notifications.ts, /notifications page), not here.
+  // Admin ops plane only (list/retry/dead-letter/cancel/dispatch) — backs the admin delivery
+  // dashboard at migrations/notifications/+page.svelte. `claim`/`sent`/`failed` are worker-internal
+  // state transitions the doc itself says aren't frontend-called ("used by external notification
+  // workers") — removed from this browser client. End-user migration notifications are read via
+  // the platform notifications system (src/lib/api/platform/notifications.ts, /notifications page),
+  // not here.
 
   listNotifications(connectionId: string, params: Record<string, unknown> = {}, token?: string | null) {
     return this.getPaginatedList<MigrationNotificationResponse>(`${connectionId}/notifications${query(params)}`, token);
@@ -226,6 +228,9 @@ export class MigrationsApi {
   updateEnvironment(environmentId: string, body: MigrationEnvironmentPatchRequest, token?: string | null) {
     return this.patchObject<MigrationEnvironmentResponse>(`environments/${environmentId}`, body, token);
   }
+  deleteEnvironment(environmentId: string, token?: string | null, signal?: AbortSignal) {
+    return this.client.request<void>(`${MIGRATIONS_BASE}/environments/${environmentId}`, { method: "DELETE", token, auth: true, expectedStatuses: [204], signal });
+  }
   createPromotionRun(sourceConnectionId: string, seriesId: string, body: MigrationPromotionRunRequest, token?: string | null) {
     return this.postObject<MigrationPromotionRunResponse>(`${sourceConnectionId}/series/${seriesId}/promotion-runs`, body, token, [201]);
   }
@@ -242,7 +247,7 @@ export class MigrationsApi {
     return this.postObject<MigrationPromotionRunResponse>(`promotion-runs/${promotionRunId}/apply`, body, token);
   }
   cancelPromotionRun(promotionRunId: string, token?: string | null) {
-    return this.postObject<MigrationPromotionRunResponse>(`promotion-runs/${promotionRunId}/cancel`, {}, token);
+    return this.getPostPath<MigrationPromotionRunResponse>(`promotion-runs/${promotionRunId}/cancel`, token);
   }
   getPromotionBundle(promotionRunId: string, token?: string | null) {
     return this.getObject<MigrationPromotionBundleResponse>(`promotion-runs/${promotionRunId}/bundle`, token);
@@ -301,15 +306,19 @@ export class MigrationsApi {
   split(connectionId: string, migrationId: string, body: MigrationSplitRequest, token?: string | null) {
     return this.postObject<MigrationSplitResponse>(`${connectionId}/${migrationId}/split`, body, token);
   }
-  suggestRenameResolution(connectionId: string, migrationId: string, body: MigrationSuggestRenameResolutionRequest = {}, token?: string | null) {
-    return this.postObject<MigrationSuggestRenameResolutionResponse>(`${connectionId}/${migrationId}/suggest-rename-resolution`, body, token);
+  suggestRenameResolution(connectionId: string, migrationId: string, token?: string | null) {
+    return this.getPostPath<MigrationSuggestRenameResolutionResponse>(`${connectionId}/${migrationId}/suggest-rename-resolution`, token);
   }
 
-  classifyFailure(failure: ApiFailure): MigrationFailureType {
+  classifyFailure(failure: ApiFailure, expectedNotFound?: MigrationNotFoundDomain): MigrationFailureType {
     const code = domainCode(failure)?.toLowerCase();
     if (failure.meta.status === 422) return "validation";
     if (code && MIGRATION_ERROR_CODES.has(code as MigrationFailureType)) return code as MigrationFailureType;
-    if (failure.meta.status === 404) return code === "connection_not_found" ? "connection_not_found" : "not_found";
+    if (failure.meta.status === 404) {
+      if (code === "connection_not_found") return "connection_not_found";
+      if (expectedNotFound) return `${expectedNotFound}_not_found` as MigrationFailureType;
+      return "not_found";
+    }
     return "unknown";
   }
 

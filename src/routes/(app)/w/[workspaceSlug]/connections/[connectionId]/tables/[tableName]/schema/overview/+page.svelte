@@ -1,10 +1,10 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/overview/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaTableSummary, SchemaPendingMigrationSummary } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { SchemaTableSummary, SchemaPendingMigrationSummary } from "#lib/api/index.ts";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);
@@ -77,7 +77,7 @@
   {:else if !details}
     <div class="overview-empty">
       <p>No schema data. Click refresh to load.</p>
-      <button class="btn btn--ghost" onclick={() => ctx.refresh()}>Refresh</button>
+      <button class="btn btn-secondary" onclick={() => ctx.refresh()}>Refresh</button>
     </div>
   {:else}
     <div class="overview-head">
@@ -333,8 +333,4 @@
     cursor: pointer;
   }
 
-  .btn--ghost:hover {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
 </style>

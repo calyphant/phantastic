@@ -75,7 +75,7 @@
   .field__label {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--text-secondary, #94a3b8);
     letter-spacing: 0.01em;
   }
 
@@ -84,8 +84,8 @@
     align-items: center;
     gap: 0;
     border-radius: 8px;
-    border: 1.5px solid var(--color-border, #1e2d4a);
-    background: var(--color-input-bg, rgba(15,23,42,0.6));
+    border: 1.5px solid var(--border, #1e2d4a);
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
     transition: border-color 0.18s ease, box-shadow 0.18s ease;
     overflow: hidden;
   }
@@ -103,7 +103,7 @@
     display: flex;
     align-items: center;
     padding: 0 10px 0 12px;
-    color: var(--color-text-muted, #475569);
+    color: var(--text-muted, #475569);
     flex-shrink: 0;
     transition: color 0.18s ease;
   }
@@ -117,11 +117,11 @@
     background: transparent;
     border: none;
     outline: none;
-    color: var(--color-text-primary, #f1f5f9);
+    color: var(--text-primary, #f1f5f9);
     line-height: 1.4;
     width: 100%;
   }
-  .field__input::placeholder { color: var(--color-text-muted, #475569); }
+  .field__input::placeholder { color: var(--text-muted, #475569); }
 
   .field__error {
     font-size: 0.75rem;

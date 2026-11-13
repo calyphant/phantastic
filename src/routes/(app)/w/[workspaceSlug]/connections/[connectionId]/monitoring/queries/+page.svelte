@@ -1,26 +1,26 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/monitoring/queries/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { isTeamPlusTier } from "$lib/utils/monitoring-tier";
-  import { Tabs, TabsList, TabsTrigger, TabsContent } from "$lib/components/ui/tabs";
-  import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "$lib/components/ui/table";
-  import { Badge } from "$lib/components/ui/badge";
-  import MetricPanel from "$lib/components/monitoring/MetricPanel.svelte";
-  import TierGateNotice from "$lib/components/monitoring/TierGateNotice.svelte";
-  import Drawer from "$lib/components/ui/Drawer.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { isTeamPlusTier } from "#lib/utils/monitoring-tier.ts";
+  import { Tabs, TabsList, TabsTrigger, TabsContent } from "#lib/components/ui/tabs/index.ts";
+  import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "#lib/components/ui/table/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import MetricPanel from "#lib/components/monitoring/MetricPanel.svelte";
+  import TierGateNotice from "#lib/components/monitoring/TierGateNotice.svelte";
+  import Drawer from "#lib/components/ui/Drawer.svelte";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import CopyIcon from "@lucide/svelte/icons/copy";
-  import type { MonitoringQueryMetric, MonitoringLockMetric } from "$lib/api/types";
+  import type { MonitoringQueryMetric, MonitoringLockMetric } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
-  const slug = $derived(($page.data?.workspaceSlug as string | undefined) ?? "");
-  const connId = $derived(($page.data?.connectionId as string | undefined) ?? "");
-  const billingTier = $derived($page.data?.workspace?.billing_tier as string | undefined);
+  const slug = $derived((page.data?.workspaceSlug as string | undefined) ?? "");
+  const connId = $derived((page.data?.connectionId as string | undefined) ?? "");
+  const billingTier = $derived(page.data?.workspace?.billing_tier as string | undefined);
   const isTeamPlus = $derived(isTeamPlusTier(billingTier));
 
   let activeTab = $state<"slow" | "locks">("slow");

@@ -1,3 +1,4 @@
+import { fetchWithAuthRetry } from "../transport";
 import type { ApiClient } from "../client";
 import { COLUMN_TYPES } from "./column-types";
 import type {
@@ -30,7 +31,6 @@ import type {
   SchemaDeleteColumnRequest,
   SchemaDiffJobResponse,
   SchemaDiffRequest,
-  SchemaDiffStatusResponse,
   SchemaEditorDiffJobResponse,
   SchemaEditorDiffRequest,
   SchemaDiffAgainstSqlRequest,
@@ -118,10 +118,10 @@ export class SchemaApi {
     );
   }
   schemas(connectionId: string, token?: string | null) {
-    return this.client.request<SchemaSchemasResponse>(
-      `${SCHEMA_BASE}/${connectionId}/schemas`,
-      { token, auth: true }
-    );
+    return this.client.request<SchemaSchemasResponse>(`${SCHEMA_BASE}/${connectionId}/schemas`, {
+      token,
+      auth: true,
+    });
   }
   table(
     connectionId: string,
@@ -369,11 +369,7 @@ export class SchemaApi {
   ) {
     return this.mutate(`${connectionId}/constraints/unique`, "POST", body, token);
   }
-  createPrimaryKey(
-    connectionId: string,
-    body: SchemaAddPrimaryKeyRequest,
-    token?: string | null
-  ) {
+  createPrimaryKey(connectionId: string, body: SchemaAddPrimaryKeyRequest, token?: string | null) {
     return this.mutate(`${connectionId}/constraints/pk`, "POST", body, token);
   }
   grant(connectionId: string, body: SchemaGrantRequest, token?: string | null) {
@@ -658,10 +654,15 @@ export class SchemaApi {
     const headers = new Headers();
     const token = this.client.accessToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(this.client.url(`${SCHEMA_BASE}/${connectionId}/export${query(params)}`), {
-      method: "GET",
-      headers,
-    });
+    // The body is SQL text, so the caller gets the raw Response. It still goes through the shared
+    // 401 recovery (C6) instead of a bare fetch that would surface an expired token as a failure.
+    return fetchWithAuthRetry(
+      this.client,
+      new Request(this.client.url(`${SCHEMA_BASE}/${connectionId}/export${query(params)}`), {
+        method: "GET",
+        headers,
+      })
+    );
   }
   exportTable(
     connectionId: string,
@@ -720,10 +721,11 @@ export class SchemaApi {
     // parameters per the API contract, not a JSON body — a DELETE body is
     // otherwise silently dropped, which defaults dry_run to false server-side.
     if (method === "DELETE") {
-      return this.client.request<SchemaSqlPreviewResponse>(
-        `${SCHEMA_BASE}/${path}${query(body)}`,
-        { method, token, auth: true }
-      );
+      return this.client.request<SchemaSqlPreviewResponse>(`${SCHEMA_BASE}/${path}${query(body)}`, {
+        method,
+        token,
+        auth: true,
+      });
     }
     return this.client.request<SchemaSqlPreviewResponse>(`${SCHEMA_BASE}/${path}`, {
       method,

@@ -1,16 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount, onDestroy } from "svelte";
+  import { page } from "$app/state";
+  import { browser } from "$app/env";
+  import { onMount, onDestroy, setContext } from "svelte";
   import type { Snippet } from "svelte";
-  import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
-  import RestoredBanner from "$lib/components/ui/RestoredBanner.svelte";
+  import NetworkGuard from "#lib/components/ui/NetworkGuard.svelte";
+  import RestoredBanner from "#lib/components/ui/RestoredBanner.svelte";
   import { invalidate } from "$app/navigation";
-  import { createCalyphantApi, type ApiResult } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi, type ApiResult } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
   import { connectionStatusColor, connectionStatusLabel } from "./shared";
   import type { LayoutData } from "./$types";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "#lib/api/types.ts";
+  import { WORKSPACE_SECURITY_POLICY_CONTEXT_KEY } from "./shared";
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
@@ -30,7 +33,33 @@
   );
   const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
 
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
+
+  // Workspace security policy — best-effort (owner-only route; 403 for everyone else is
+  // expected and silently ignored). Shared via context for the overview page's trust display.
+  let workspaceSecurityPolicy = $state<TeamsWorkspaceSecurityPolicyResponse | null>(null);
+  setContext(WORKSPACE_SECURITY_POLICY_CONTEXT_KEY, {
+    get current() {
+      return workspaceSecurityPolicy;
+    },
+  });
+
+  $effect(() => {
+    // Client-only: reads cookies via fetch and touches no SSR-safe state.
+    if (!browser) return;
+    const workspaceId = conn?.workspace_id;
+    workspaceSecurityPolicy = null;
+    if (!workspaceId) return;
+    api.iam.teams.getWorkspaceSecurityPolicy(workspaceId).then((result) => {
+      if (result.ok) workspaceSecurityPolicy = result.data;
+    });
+  });
+
+  // True when this connection's trust story depends on a pinned CA (workspace policy requires
+  // one, or this connection already carries one) — see onVisibilityChange below.
+  const pinnedCaTrustStory = $derived(
+    (workspaceSecurityPolicy?.require_ca_bundle_pinned ?? false) || conn?.ca_bundle_fingerprint != null
+  );
 
   type NetworkGuardRef = {
     reportServerError: () => void;
@@ -70,14 +99,27 @@
   }
 
   function startHeartbeat() {
+    if (!browser) return;
     if (heartbeatInterval) return;
     heartbeatInterval = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
       const now = Date.now();
       if (now - lastHeartbeat < 230_000) return; // 3m50s guard
       lastHeartbeat = now;
       await guardedApiCall(() => api.engine.connections.heartbeat(connId));
     }, 60_000); // check every minute, send every ~4min
+  }
+
+  // Heartbeat doesn't thread either CA bundle (fire-and-forget pulse), so it can silently
+  // fail to keep a pinned-CA workspace's database awake even though /ping still succeeds.
+  // Nudge with a real /ping — which does thread both bundles — whenever the tab regains
+  // visibility, since that's exactly when a heartbeat-starved database would have gone to
+  // sleep. Falls back silently if /ping is forbidden (share-link guests can heartbeat but
+  // not ping).
+  function onVisibilityChange() {
+    if (typeof document === "undefined") return;
+    if (document.visibilityState !== "visible" || !pinnedCaTrustStory) return;
+    guardedApiCall(() => api.engine.connections.ping(connId));
   }
 
   function stopHeartbeat() {
@@ -113,7 +155,7 @@
     baselinePollTimedOut = false;
     baselinePollElapsedMs = 0;
     baselinePollInterval = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
       baselinePollElapsedMs += 3_000;
       if (baselinePollElapsedMs >= 60_000) {
         stopBaselinePolling();
@@ -136,12 +178,18 @@
   }
 
   $effect(() => {
+    // Client-only: arms timers that read document.visibilityState.
+    if (!browser) return;
     if (baselineRequired) startBaselinePolling();
     else stopBaselinePolling();
   });
 
   onMount(() => {
     startHeartbeat();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   });
 
   // Watch for status changes to notify user
@@ -161,6 +209,12 @@
 
   onDestroy(() => {
     stopHeartbeat();
+    stopBaselinePolling();
+    // onDestroy also runs on the server after SSR render, where `document`
+    // does not exist — guard so a hard refresh can't 500 here.
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
   });
 
   // Nav items — write-restricted ones are dimmed when read-only

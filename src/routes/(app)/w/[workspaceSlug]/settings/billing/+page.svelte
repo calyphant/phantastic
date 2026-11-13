@@ -1,15 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
-  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
-  import { formatMoney } from "$lib/utils/money";
-  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
+  import { createCalyphantApi, type PlanResponse } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { newIdempotencyKey, stashPendingCheckout } from "#lib/utils/idempotency.ts";
+  import { createRateLimitCooldown } from "#lib/utils/rate-limit-cooldown.svelte.ts";
+  import { formatMoney } from "#lib/utils/money.ts";
+  import CardCheckoutModal from "#lib/components/CardCheckoutModal.svelte";
   import type {
     ApiFailure,
     BillingCardFields,
@@ -19,17 +18,15 @@
     BillingInvoice,
     BillingInvoicePdfStatus,
     BillingPendingAuthorization,
-    BillingPlan,
     BillingSubscription,
-  } from "$lib/api/types";
-  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
+  } from "#lib/api/types.ts";
+  import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const currentPath = $derived($page.url.pathname);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   let currency = $state<BillingCurrency>("NGN");
   let loading = $state(true);
@@ -41,7 +38,7 @@
   let pendingCheckoutTier = $state<"team" | "business" | null>(null);
 
   let subscription = $state<BillingSubscription | null>(null);
-  let plans = $state<BillingPlan[]>([]);
+  let plans = $state<PlanResponse[]>([]);
   let invoices = $state<BillingInvoice[]>([]);
   let loadingInvoices = $state(false);
   let invoiceModal = $state<BillingInvoice | null>(null);
@@ -72,13 +69,6 @@
   const currentTier = $derived(subscription?.plan_code ?? "explorer");
   const currentTierIndex = $derived(tierOrder.indexOf(currentTier));
   const currentStatus = $derived(subscription?.status ?? "explorer");
-
-  const settingsLinks = $derived(
-    workspaceSettingsNav.map((item) => ({
-      href: workspaceSettingsHref(slug, item.segment),
-      label: item.label,
-    }))
-  );
 
   async function loadBilling() {
     loading = true;
@@ -370,7 +360,7 @@
   <title>Billing — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="billing-page">
+<div class="billing-content">
   <!-- Page header -->
   <div class="page-head">
     <div>
@@ -389,32 +379,6 @@
       >
     </div>
   </div>
-
-  <nav class="settings-tabs" aria-label="Workspace settings sections">
-    {#each settingsLinks as item (item.href)}
-      <a
-        href={item.href}
-        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/')
-          ? 'settings-tab--active'
-          : ''}"
-      >
-        {item.label}
-      </a>
-    {/each}
-  </nav>
-
-  <nav class="sub-tabs" aria-label="Billing sections">
-    <a
-      href={workspaceSettingsHref(slug, "billing")}
-      class="sub-tab {!currentPath.startsWith(billingProfileHref) ? 'sub-tab--active' : ''}"
-      >Overview</a
-    >
-    <a
-      href={billingProfileHref}
-      class="sub-tab {currentPath.startsWith(billingProfileHref) ? 'sub-tab--active' : ''}"
-      >Billing profile</a
-    >
-  </nav>
 
   {#if loading}
     <!-- Skeleton -->
@@ -494,14 +458,14 @@
         </p>
         <div class="cancel-confirm__actions">
           <button
-            class="btn-outline-sm"
+            class="btn btn-secondary btn-sm"
             onclick={() => (showCancelConfirm = false)}
             disabled={cancelling}
           >
             Keep plan
           </button>
           <button
-            class="btn-danger-sm"
+            class="btn btn-danger btn-sm"
             onclick={() => cancelSubscription(false)}
             disabled={cancelling}
           >
@@ -867,7 +831,9 @@
         {/if}
       </div>
       <div class="modal__actions">
-        <button type="button" class="btn-outline-sm" onclick={closeInvoiceModal}> Close </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick={closeInvoiceModal}>
+          Close
+        </button>
         {#if billingProfileIncomplete}
           <a class="btn-download" href={billingProfileHref}>Complete billing profile</a>
         {:else}
@@ -886,10 +852,7 @@
 {/if}
 
 <style>
-  .billing-page {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .billing-content {
     display: flex;
     flex-direction: column;
     gap: 2rem;
@@ -949,72 +912,6 @@
     background: var(--surface);
     color: var(--text-primary);
     box-shadow: var(--shadow-xs);
-  }
-
-  /* Settings nav */
-  .settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-bottom: 0.25rem;
-    margin-top: -1rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .settings-tab {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast),
-      background var(--duration-fast);
-  }
-
-  .settings-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .settings-tab--active {
-    color: var(--brand);
-    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
-    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
-  }
-
-  .sub-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-  }
-
-  .sub-tab {
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    padding: 0.3rem 0.6rem;
-    border-radius: var(--radius-md);
-    transition:
-      color var(--duration-fast),
-      background var(--duration-fast);
-  }
-
-  .sub-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .sub-tab--active {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-    font-weight: 600;
   }
 
   /* Current plan card */
@@ -1126,35 +1023,8 @@
     flex-shrink: 0;
   }
 
-  .btn-outline-sm,
-  .btn-danger-sm {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-outline-sm {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-  }
-
-  .btn-danger-sm {
-    background: var(--error);
-    border: none;
-    color: #fff;
-  }
-
   .btn-outline-sm:disabled,
-  .btn-danger-sm:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  /* Skeleton */
+/* Skeleton */
   .skeleton-wrap {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

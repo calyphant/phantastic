@@ -1,14 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/ai-credits/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { newIdempotencyKey, stashPendingCheckout } from "$lib/utils/idempotency";
-  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
-  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { newIdempotencyKey, stashPendingCheckout } from "#lib/utils/idempotency.ts";
+  import { createRateLimitCooldown } from "#lib/utils/rate-limit-cooldown.svelte.ts";
+  import CardCheckoutModal from "#lib/components/CardCheckoutModal.svelte";
+  import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
   import type {
     ApiFailure,
     BillingAiCreditGrant,
@@ -20,14 +20,14 @@
     BillingCheckoutResponse,
     BillingCurrency,
     BillingPendingAuthorization,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
   const myRole = $derived(workspace?.role ?? "viewer");
   const canManageCredits = $derived(["owner", "admin"].includes(myRole));
 
@@ -249,20 +249,8 @@
   <title>AI Credits — {workspace?.name ?? "Workspace"}</title>
 </svelte:head>
 
-<div class="credits-page">
+<div class="credits-content">
   <div class="page-head">
-    <a href="/w/{slug}/settings/billing" class="back-link">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path
-          d="M9 2L4 7l5 5"
-          stroke="currentColor"
-          stroke-width="1.3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      Back to Billing
-    </a>
     <div class="page-head__row">
       <div>
         <h1 class="page-title">AI Credits</h1>
@@ -481,27 +469,10 @@
 />
 
 <style>
-  .credits-page {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 2rem 1.5rem 4rem;
+  .credits-content {
     display: flex;
     flex-direction: column;
     gap: 1.75rem;
-  }
-
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    text-decoration: none;
-    margin-bottom: 0.75rem;
-    transition: color 0.15s;
-  }
-  .back-link:hover {
-    color: var(--text-secondary);
   }
 
   .page-head__row {

@@ -1,4 +1,4 @@
-import type { MigrationApplyLeaseState, TeamsWorkspaceSignalEvent } from "$lib/api";
+import type { MigrationApplyLeaseState, TeamsWorkspaceSignalEvent } from "#lib/api/index.ts";
 
 type ApplyLeaseState = MigrationApplyLeaseState;
 type SignalEvent = TeamsWorkspaceSignalEvent;

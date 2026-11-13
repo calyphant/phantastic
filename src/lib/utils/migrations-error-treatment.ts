@@ -11,7 +11,7 @@
 // pages sit outside that route subtree and need the same classifier without a relative import across
 // route trees. shared.ts re-exports everything below unchanged so existing call sites don't move.
 
-import type { ApiFailure, MigrationFailureType } from "$lib/api";
+import type { ApiFailure, MigrationFailureType } from "#lib/api/index.ts";
 
 // ─── Failure envelope helpers ──────────────────────────────────────────────
 

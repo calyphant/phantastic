@@ -1,12 +1,12 @@
 <!-- src/routes/(auth)/verify-email/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { persistAuthTokens } from "#lib/utils/auth-cookies.ts";
 
-  const token = $derived($page.url.searchParams.get("token"));
+  const token = $derived(page.url.searchParams.get("token"));
   const api = createCalyphantApi();
 
   type State =
@@ -193,8 +193,8 @@
   .card {
     width: 100%;
     max-width: 400px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.5rem 2rem;
     box-shadow:
@@ -296,18 +296,18 @@
   }
 
   .state__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
     line-height: 1.15;
   }
 
   .state__body {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.6;
     max-width: 30ch;
@@ -319,11 +319,11 @@
     justify-content: center;
     gap: 6px;
     padding: 0.6875rem 1.375rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
     font-size: 0.9rem;
     font-weight: 600;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     border: none;
     border-radius: 8px;
     cursor: pointer;
@@ -335,17 +335,17 @@
     width: 100%;
   }
   .btn-primary:hover {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     transform: translateY(-1px);
   }
 
   .btn-ghost {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
     transition: color 0.15s;
   }
   .btn-ghost:hover {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 </style>

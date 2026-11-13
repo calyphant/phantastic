@@ -1,12 +1,12 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/permissions/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { SchemaGrantPrivilege, SchemaTableGrant } from "$lib/api";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { SchemaGrantPrivilege, SchemaTableGrant } from "#lib/api/index.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "#lib/stores/schema-mutation.svelte.ts";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);
@@ -16,7 +16,7 @@
   });
 
   const mutation = createSchemaMutationFlow();
-  const conn = $derived($page.data?.connection);
+  const conn = $derived(page.data?.connection);
 
   const PRIVILEGES: SchemaGrantPrivilege[] = [
     "SELECT",
@@ -261,8 +261,8 @@
             </div>
           </div>
           <div class="editor-actions">
-            <button class="btn btn--ghost btn--sm" onclick={closeAddGrant}>Cancel</button>
-            <button class="btn btn--ghost btn--sm" onclick={() => saveGrant("preview")} disabled={savingGrant}>Preview SQL</button>
+            <button class="btn btn-secondary btn-sm" onclick={closeAddGrant}>Cancel</button>
+            <button class="btn btn-secondary btn-sm" onclick={() => saveGrant("preview")} disabled={savingGrant}>Preview SQL</button>
             <input
               class="editor-input editor-input--migration-label"
               type="text"
@@ -270,10 +270,10 @@
               placeholder="Migration label"
               aria-label="Migration label"
             />
-            <button class="btn btn--ghost btn--sm" onclick={() => saveGrant("migration", schemaInlineMigrationLabel)} disabled={savingGrant}
+            <button class="btn btn-secondary btn-sm" onclick={() => saveGrant("migration", schemaInlineMigrationLabel)} disabled={savingGrant}
               >Save as migration</button
             >
-            <button class="btn btn--primary btn--sm" onclick={() => saveGrant("apply")} disabled={savingGrant}>
+            <button class="btn btn-primary btn-sm" onclick={() => saveGrant("apply")} disabled={savingGrant}>
               {savingGrant ? "Applying…" : "Apply now"}
             </button>
           </div>
@@ -306,23 +306,23 @@
       </div>
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSchemaOperationChoice}>Cancel</button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("preview")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "preview" ? "Previewing…" : "Preview SQL"}
       </button>
       <button
-        class="btn btn--ghost"
+        class="btn btn-secondary"
         onclick={() => mutation.runSchemaOperationChoice("migration")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
         {mutation.schemaOperationChoiceBusy === "migration" ? "Saving…" : "Save as migration"}
       </button>
       <button
-        class={choice.danger ? "btn btn--danger" : "btn btn--primary"}
+        class={choice.danger ? "btn btn-danger" : "btn btn-primary"}
         onclick={() => mutation.runSchemaOperationChoice("apply")}
         disabled={mutation.schemaOperationChoiceBusy !== null}
       >
@@ -389,10 +389,10 @@
       {/if}
     {/snippet}
     {#snippet footer()}
-      <button class="btn btn--ghost" onclick={mutation.closeSqlPreview}>Cancel</button>
+      <button class="btn btn-secondary" onclick={mutation.closeSqlPreview}>Cancel</button>
       {#if mutation.canSaveMigration && !preview.error}
         <button
-          class="btn btn--ghost"
+          class="btn btn-secondary"
           onclick={mutation.saveSqlPreviewAsMigration}
           disabled={mutation.savingSqlMigration || mutation.applyingSqlPreview}
         >
@@ -401,7 +401,7 @@
       {/if}
       {#if mutation.canApplyPreview && !preview.error}
         <button
-          class="btn btn--primary"
+          class="btn btn-primary"
           onclick={mutation.applySqlPreview}
           disabled={mutation.applyingSqlPreview || mutation.savingSqlMigration}
         >
@@ -729,29 +729,14 @@
     white-space: nowrap;
     transition: all 0.12s;
   }
-  .btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn--primary:hover:not(:disabled) {
+.btn--primary:hover:not(:disabled) {
     background: var(--brand-hover);
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
+.btn--ghost:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }
-  .btn--danger {
-    background: var(--error);
-    color: #fff;
-    border-color: var(--error);
-  }
-  .btn--sm {
+.btn--sm {
     padding: 0.1875rem 0.5rem;
     font-size: 0.75rem;
   }

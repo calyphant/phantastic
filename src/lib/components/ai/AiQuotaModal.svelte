@@ -1,8 +1,8 @@
 <!-- src/lib/components/ai/AiQuotaModal.svelte -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import Modal from "$lib/components/ui/Modal.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
 
   interface Props {
     onclose: () => void;

@@ -26,19 +26,23 @@ All routes require `Authorization: Bearer <access_token>`. Unauthenticated reque
 
 | Route Group | Minimum Role | Share-Link |
 | --- | --- | --- |
-| List migrations, get migration, apply-status, conflicts, validate, export, conflict-diff, suggest-rename | Viewer | Blocked |
-| Create migration, delete migration, resolve conflict, approval-requests, approval-comments, explain-conflicts, split | Editor | Blocked |
-| Apply, apply-all, rollback, series activate/archive/restore/rebase/merge, apply-windows, force-audits, notifications, diagnostics, environments, promotion runs | Admin | Blocked |
+| List migrations, get migration, apply-status, conflicts, validate, export, conflict-diff, suggest-rename, apply-windows (GET), environments (GET), promotion-runs (GET)/bundle, series list/get/tree/compare, simulate, events (GET), governance-policy (GET), approval-status, approval-requests (GET list), approval-comments (GET list) | Viewer | Blocked |
+| Create migration, delete migration, apply, apply-all, resolve conflict, series create, approval-requests (POST), approval-comments (POST), explain-conflicts, split | Editor | Blocked |
+| Rollback, series activate/archive/restore/rebase/merge/update, apply-windows (POST/PATCH/DELETE), force-audits, events retention, notifications, diagnostics, environments (POST/PATCH/DELETE), promotion-runs (POST mutations), approval-reviews, approval-cancel | Admin | Blocked |
 | Governance policy (PUT) | Owner | Blocked |
+
+Note: this matrix is a summary grouping — the Authentication line in each route's own section below is authoritative if it ever appears to differ from this table.
 
 ### Migration Lifecycle States
 
-| State | Meaning |
+The `execution_status` field on a migration response is one of the five values below. There is no `rolled_back` value: after a rollback, `applied` becomes `false` and `execution_status` returns to `pending` — use the separate `rolled_back_at` timestamp field to detect that a migration was rolled back rather than never applied.
+
+| State (`execution_status`) | Meaning |
 | --- | --- |
-| `pending` | Created but not yet applied. Ready for review, conflict resolution, or apply. |
+| `pending` | Created but not yet applied (including migrations that were previously applied and have since been rolled back). Ready for review, conflict resolution, or apply. |
 | `applied` | SQL executed against the target database successfully. |
 | `failed` | Apply was attempted but SQL execution failed. Error stored on the record. |
-| `rolled_back` | Previously applied, then rolled back. Returns to pending-like state. |
+| `skipped` | Marked applied without executing SQL, via the `skip` conflict-resolution strategy. |
 | `superseded` | Replaced by a split or squash operation. No longer directly applicable. |
 
 ### Conflict Resolution Strategies
@@ -83,6 +87,24 @@ Or for simple errors:
 }
 ```
 
+### Request Validation Errors
+
+FastAPI rejects malformed UUID path parameters, invalid query values, and invalid request bodies with `422 Unprocessable Entity`. These responses intentionally use FastAPI's validation envelope rather than the domain error envelope:
+
+```json
+{
+  "detail": [
+    {
+      "loc": ["body", "field_name"],
+      "msg": "Validation message.",
+      "type": "validation_error_type"
+    }
+  ]
+}
+```
+
+`loc` identifies the failing input location, `msg` is display-safe validation text, and `type` identifies the validation rule. The frontend must handle `422` separately and map `loc` to the relevant form field; it must not expect a migration-domain `code` field for this response.
+
 ### Domain-Wide Error Codes
 
 | Code | HTTP | When |
@@ -118,7 +140,7 @@ Query parameters:
 | `applied` | boolean | No | — | Filter by applied state. Omit to return all. |
 | `limit` | integer | No | 1–500, default 100 | Page size. |
 | `offset` | integer | No | >= 0, default 0 | Pagination offset. |
-| `table_name` | string | No | — | Filter to migrations that affect this table. Matched against each migration's structured `affected_objects` metadata (`meta.schema_change.affected_objects`) using an indexed JSONB containment query, fully pushed into the database with `limit`/`offset`. Only records with structured metadata match — records that describe no table change (e.g. baselines) are not returned. Matching is case-insensitive. |
+| `table_name` | string | No | — | Filter to migrations that affect this table. Matched against each migration's structured `affected_objects` metadata, with a best-effort SQL-scan fallback for legacy records that predate structured metadata. **`limit`/`offset` are applied after this filter**, not pushed into the underlying query — pagination is over the filtered result set. |
 
 ```
 GET /migrations/{connection_id}?applied=false&limit=50&offset=0
@@ -188,10 +210,10 @@ Returns a JSON array of `MigrationResponse` objects.
 | `down_sql` | string or null | Rollback SQL. Null if no rollback defined. |
 | `applied` | boolean | Whether the migration has been applied. |
 | `order_index` | integer | Backend-assigned execution order. |
-| `generated_by` | string | How created: `manual`, `diff`, `ai`, `auto_migration`, `restore`. |
+| `generated_by` | string | How created: `manual`, `diff`, `ai`, `auto`, `restore`, `promotion`, `baseline`. |
 | `syntax_valid` | boolean or null | SQL syntax validation result. Null if not yet validated. |
 | `has_conflict` | boolean | Whether the migration has unresolved conflicts. |
-| `risk_level` | string or null | Risk assessment: `normal`, `elevated`, `high`, `critical`. |
+| `risk_level` | string or null | Risk assessment: `safe`, `normal`, `risky`, `destructive`, `security_sensitive`, in ascending order of severity. |
 | `requires_confirmation` | boolean | Whether explicit confirmation is required before apply. |
 | `approval_status` | string or null | Governance approval status. |
 | `force_apply_allowed` | boolean | Whether force-apply is permitted per governance policy. |
@@ -200,7 +222,7 @@ Returns a JSON array of `MigrationResponse` objects.
 
 - Validates connection ownership within the workspace.
 - Loads migrations with optional `applied` filter.
-- When `table_name` is supplied: matches against each record's structured `affected_objects` metadata (persisted canonically in `meta.schema_change.affected_objects` at registration) using an indexed JSONB containment (`@>`) query backed by the `ix_migration_records_affected_objects` GIN index, so only matching rows are read and `limit`/`offset` are pushed into the query. Records without structured metadata (e.g. baselines, which describe no table change) do not match — there is no `up_sql` scan fallback.
+- When `table_name` is supplied: filters against each record's structured `affected_objects` metadata (falling back to a SQL-scan of `up_sql` for legacy records without structured metadata), then applies `limit`/`offset` to the filtered set.
 - When `table_name` is omitted: applies `limit`/`offset` directly in the query, as before.
 - Enriches each record with derived status, apply-lease awareness, pending predecessor counts, series context, and governance summaries.
 
@@ -218,6 +240,11 @@ Returns a JSON array of `MigrationResponse` objects.
 | `200` | Success. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection not found in this workspace. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+This route defines no route-specific machine-readable error code. On `403`, handle the domain-wide `INSUFFICIENT_ROLE` code when it is present; on `404`, branch on the HTTP status because this route returns a simple FastAPI `detail` string for an unknown connection.
 
 ---
 
@@ -276,6 +303,11 @@ Status: `200`
 | `200` | Success. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection not found in this workspace. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+This route defines no route-specific machine-readable error code. On `403`, handle the domain-wide `INSUFFICIENT_ROLE` code when it is present; on `404`, branch on the HTTP status because this route returns a simple FastAPI `detail` string for a missing scoped resource.
 
 ---
 
@@ -338,6 +370,11 @@ Status: `200`
 | `200` | Validation completed (check `syntax_valid` for result). |
 | `403` | Insufficient workspace role. |
 | `404` | Connection not found in this workspace. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+This route defines no route-specific machine-readable error code. On `403`, handle the domain-wide `INSUFFICIENT_ROLE` code when it is present; on `404`, branch on the HTTP status because this route returns a simple FastAPI `detail` string for a missing scoped resource.
 
 ---
 
@@ -409,6 +446,11 @@ Status: `200`
 | `200` | Success. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection not found in this workspace. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+This route defines no route-specific machine-readable error code. On `403`, handle the domain-wide `INSUFFICIENT_ROLE` code when it is present; on `404`, branch on the HTTP status because this route returns a simple FastAPI `detail` string for a missing scoped resource.
 
 ---
 
@@ -434,6 +476,8 @@ Body: `application/json`
 | `up_sql` | string | Yes | Min 1 char | Forward migration SQL. |
 | `down_sql` | string or null | No | — | Rollback SQL. Omitting disables rollback. |
 | `generated_by` | string | No | One of: `manual`, `diff`, `ai`. Default: `manual` | Other values reserved for internal services. |
+| `skip_validation` | boolean | No | Default: `false` | Deprecated compatibility field. Sending `true` is rejected with `MIGRATION_SAFETY_CHECKS_REQUIRED` — HTTP-created migrations must always validate SQL. |
+| `skip_conflict_check` | boolean | No | Default: `false` | Deprecated compatibility field. Sending `true` is rejected with `MIGRATION_SAFETY_CHECKS_REQUIRED` — HTTP-created migrations must always run conflict detection. |
 
 ```json
 {
@@ -544,6 +588,11 @@ Returns a single `MigrationResponse` object (same shape as items in `GET /{conne
 | `200` | Success. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection or migration not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+This route defines no route-specific machine-readable error code. On `403`, handle the domain-wide `INSUFFICIENT_ROLE` code when it is present; on `404`, branch on the HTTP status because this route returns a simple FastAPI `detail` string for a missing scoped resource.
 
 ---
 
@@ -587,6 +636,7 @@ No response body.
 | `400` | Migration is applied — must be rolled back before deletion. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection or migration not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -660,6 +710,7 @@ Returns a `MigrationResponse` with `applied: true`.
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or migration not found. |
 | `409` | Apply blocked. See `detail.code`. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 | `500` | Unexpected failure. |
 
 ### Error Codes
@@ -724,6 +775,7 @@ Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populat
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or migration not found. |
 | `409` | Rollback blocked. See `detail.code`. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 | `500` | Unexpected failure. |
 
 ### Error Codes
@@ -799,6 +851,17 @@ For `split`: returns a `SplitMigrationResponse` with `contract: "migration_split
 | `403` | Insufficient workspace role. |
 | `404` | Connection or migration not found. |
 | `409` | Governance block prevents resolution. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet the editor workspace-role requirement. |
+| `SERIES_OPERATION_LOCK_CONTENTION` | 409 | — | — | A concurrent rebase, squash, or rename-resolution operation holds the series-operation lease. |
+| `IDEMPOTENCY_REPLAY_UNAVAILABLE` | 409 | — | — | A split request replay was found but its prior child migrations cannot be loaded. |
+
+For malformed or invalid resolution inputs that return `400`, branch on the HTTP status because those failures use a simple FastAPI `detail` string. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -864,6 +927,7 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection not found. |
 | `409` | Apply blocked. See `detail.code`. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 | `500` | Unexpected failure. |
 
 ### Error Codes
@@ -928,6 +992,11 @@ Status: `200`
 | `200` | Export generated. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection or migration not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+This route defines no route-specific machine-readable error code. On `403`, handle the domain-wide `INSUFFICIENT_ROLE` code when it is present; on `404`, branch on the HTTP status because this route returns a simple FastAPI `detail` string for a missing scoped resource.
 
 ---
 
@@ -1022,6 +1091,7 @@ Returns an `ApprovalRequestResponse` with the newly created request, including r
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or migration not found. |
 | `409` | Migration state conflict (e.g. already has an active approval request). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -1126,6 +1196,7 @@ Status: `200`
 | `403` | Insufficient role or share-link guest (for non-viewer access). |
 | `404` | Connection or migration not found. |
 | `409` | Migration state conflict. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -1157,7 +1228,7 @@ Body: `application/json`
 | --- | --- | --- | --- | --- |
 | `idempotency_key` | string | Yes | 8-160 characters | Durable idempotency key. |
 | `decision` | string | Yes | `approved` or `rejected` | The reviewer's decision. |
-| `comment` | string | Conditional | 1-4000 characters | Required when `decision` is `rejected`. Optional for approvals. |
+| `comment` | string | Conditional | 1-4000 characters | Required when `decision` is `rejected`. Optional for approvals. Enforced by request-body validation — an omitted comment on a rejection never reaches the handler; it fails with `422` (see Status Codes), not a `409` governance error. |
 
 ```json
 {
@@ -1221,6 +1292,7 @@ Returns the updated `ApprovalStatusResponse` reflecting the new review state.
 | `403` | Insufficient role, share-link guest, or self-approval forbidden. |
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Approval already resolved, duplicate reviewer decision, or expired request. |
+| `422` | Request body failed validation — most commonly a `rejected` decision submitted without `comment`. Uses FastAPI's default validation-error envelope (`{"detail": [{"type": "value_error", "msg": "Value error, comment is required when decision is rejected", ...}]}`), not the domain-wide error envelope. |
 
 ### Error Codes
 
@@ -1232,8 +1304,9 @@ Returns the updated `ApprovalStatusResponse` reflecting the new review state.
 | `DUPLICATE_REVIEWER_DECISION` | 409 | This reviewer has already submitted a decision. |
 | `EXPIRED_APPROVAL_REQUEST` | 409 | The approval request has expired. |
 | `REVIEWER_REQUIRED` | 409 | A reviewer identity is required to submit a review. |
-| `REJECTION_COMMENT_REQUIRED` | 409 | Rejection requires a comment. |
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+
+`REJECTION_COMMENT_REQUIRED` does not appear on this route: a rejection without a comment is rejected by Pydantic request validation before the handler runs, so it always surfaces as `422` (see Status Codes), never as this `409` code. The code exists only for internal (non-HTTP) callers of the governance service.
 
 ---
 
@@ -1305,6 +1378,7 @@ Returns the updated `ApprovalStatusResponse` with `status: "cancelled"`.
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Migration state conflict (e.g. already resolved). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -1388,6 +1462,7 @@ Status: `201`
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Migration state conflict. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -1472,6 +1547,16 @@ Status: `200`
 | `200` | Comments returned. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -1569,6 +1654,16 @@ Status: `200`
 | `200` | Approval requests returned. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -1657,6 +1752,16 @@ Status: `200`
 | `200` | Apply windows returned. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -1988,6 +2093,16 @@ Status: `200`
 | `200` | Audit records returned. |
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -2061,6 +2176,7 @@ Status: `200`
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or audit record not found. |
 | `409` | State conflict. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -2156,6 +2272,16 @@ Status: `200`
 | `200` | Events returned. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -2221,6 +2347,7 @@ Status: `200`
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or event not found. |
 | `409` | State conflict. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -2291,6 +2418,19 @@ Status: `200`
     "bundle_retention_days": 90,
     "ai_advisory_retention_days": 30,
     "sql_preview_redaction_policy": {},
+    "rewind_allowed": false,
+    "rewind_max_hops": null,
+    "rewind_requires_reversible_only": true,
+    "pre_restore_local_only": true,
+    "pre_restore_snapshot_required": true,
+    "pre_restore_retention_days": null,
+    "pre_restore_retention_hold_days": null,
+    "restore_reconcile_max_severity": "safe",
+    "handpick_max_tables": null,
+    "rewind_approval_role_min": "admin",
+    "rewind_backup_freshness_minutes": null,
+    "restore_notification_channels": [],
+    "emergency_force_rewind_allowed": false,
     "created_by": "UUID",
     "created_at": "2026-06-01T12:00:00+00:00",
     "updated_at": "2026-06-15T12:00:00+00:00"
@@ -2322,18 +2462,31 @@ Status: `200`
 | `bundle_retention_days` | integer or null | How long promotion bundles are retained. |
 | `ai_advisory_retention_days` | integer or null | How long AI advisory records are retained. |
 | `sql_preview_redaction_policy` | object | Redaction rules for SQL previews in governance responses. |
+| `rewind_allowed` | boolean | Whether time-travel rewind is permitted for this connection. Defaults to `false`. |
+| `rewind_max_hops` | integer or null | Maximum number of migrations a single rewind can traverse. |
+| `rewind_requires_reversible_only` | boolean | Whether rewind is restricted to migrations that have rollback SQL. Defaults to `true`. |
+| `pre_restore_local_only` | boolean | Whether pre-restore snapshots may only be stored locally. Defaults to `true`. |
+| `pre_restore_snapshot_required` | boolean | Whether a pre-restore snapshot must be taken before a restore proceeds. Defaults to `true`. |
+| `pre_restore_retention_days` | integer or null | How long pre-restore snapshots are retained. |
+| `pre_restore_retention_hold_days` | integer or null | Additional legal-hold retention period for pre-restore snapshots. |
+| `restore_reconcile_max_severity` | string | One of `safe`, `lossy`, `destructive`. Defaults to `safe`. |
+| `handpick_max_tables` | integer or null | Maximum number of tables selectable in a hand-picked (partial) restore. |
+| `rewind_approval_role_min` | string | One of `editor`, `admin`, `owner`. Defaults to `admin`. |
+| `rewind_backup_freshness_minutes` | integer or null | Maximum backup age in minutes for a rewind to proceed. |
+| `restore_notification_channels` | list of string | Channels notified on restore lifecycle events. Defaults to `[]`. |
+| `emergency_force_rewind_allowed` | boolean | Whether emergency force-rewind is permitted. Defaults to `false`. |
+
+### Scope note — workspace policy has no direct HTTP route
+
+All policy routes are connection-scoped: `GET /{connection_id}/governance-policy` and `PUT /{connection_id}/governance-policy` both require `connection_id`. The service supports a workspace default (null `connection_id` / `environment_id`, `scope_kind: workspace` in `requested_scope`/`effective_policy`), but that scope is only observable as the merged `effective_policy` fallback — it cannot be read or mutated directly via HTTP. To edit a workspace-wide default, a `GET/PUT /governance-policy` (no `connection_id`) route is needed.
+
+**Frontend implication:** the workspace hub's Migrations section should expose Environments CRUD (workspace-level routes exist) plus links to per-connection governance at `/{connection_id}/governance-policy`. A true workspace policy editor is not available until the backend adds the workspace-scoped route.
 
 ### Backend behavior
 
 - Validates connection ownership and caller role.
 - Looks up the policy at the requested scope (connection, optionally narrowed by environment).
-- If `include_effective` is true, resolves the full scope hierarchy (workspace -> connection -> environment) and merges to produce the effective policy.
-
-### Frontend behavior
-
-- Use `effective_policy` for all governance gate decisions (approval requirements, window enforcement, etc.).
-- Use `policy` to populate the settings form showing what was explicitly configured.
-- Show `version` to the user and pass it back on updates for optimistic concurrency.
+- If `include_effective` is true, resolves the full scope hierarchy (workspace -> connection -> environment) and merges to produce the effective policy. A null `connection_id` row represents the workspace default, but no current HTTP route exposes `connection_id=null`; workspace scope is only visible inside `effective_policy`.
 
 ### Status Codes
 
@@ -2342,12 +2495,22 @@ Status: `200`
 | `200` | Policy returned. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
 ## PUT /{connection_id}/governance-policy
 
-Create or update the governance policy for a connection. Uses optimistic concurrency via `expected_version` to prevent lost updates. The idempotency key and expected version together define retry and concurrency boundaries. Emits a governance event on change.
+Create or update the governance policy for a connection. Uses optimistic concurrency via `expected_version` to prevent lost updates. The idempotency key and expected version together define retry and concurrency boundaries. Emits a governance event on change. Like `GET`, this route is connection-scoped only — there is no workspace-scoped `PUT /governance-policy`; a workspace default (`scope_kind: workspace`) requires a new route.
 
 ### Frontend intent
 
@@ -2379,6 +2542,19 @@ Body: `application/json`
 | `bundle_retention_days` | integer | No | 1-3650 | Promotion bundle retention period. |
 | `ai_advisory_retention_days` | integer | No | 1-3650 | AI advisory retention period. |
 | `sql_preview_redaction_policy` | object | No | Max 50 rules | Redaction rules for SQL previews. |
+| `rewind_allowed` | boolean | No | — | Whether time-travel rewind is permitted for this connection. |
+| `rewind_max_hops` | integer | No | 1-10000 | Maximum number of migrations a single rewind can traverse. |
+| `rewind_requires_reversible_only` | boolean | No | — | Whether rewind is restricted to migrations that have rollback SQL. |
+| `pre_restore_local_only` | boolean | No | — | Whether pre-restore snapshots may only be stored locally (not exported). |
+| `pre_restore_snapshot_required` | boolean | No | — | Whether a pre-restore snapshot must be taken before a restore proceeds. |
+| `pre_restore_retention_days` | integer | No | 1-3650 | How long pre-restore snapshots are retained. |
+| `pre_restore_retention_hold_days` | integer | No | 1-3650 | Additional legal-hold retention period for pre-restore snapshots. |
+| `restore_reconcile_max_severity` | string | No | One of: `safe`, `lossy`, `destructive` | Maximum reconciliation severity a restore may apply without additional review. |
+| `handpick_max_tables` | integer | No | 1-100000 | Maximum number of tables selectable in a hand-picked (partial) restore. |
+| `rewind_approval_role_min` | string | No | One of: `editor`, `admin`, `owner` | Minimum workspace role required to approve a rewind. |
+| `rewind_backup_freshness_minutes` | integer | No | 1-525600 | Maximum backup age in minutes for a rewind to proceed. |
+| `restore_notification_channels` | list of string | No | No blanks, no duplicates | Channels notified on restore lifecycle events. |
+| `emergency_force_rewind_allowed` | boolean | No | — | Whether emergency force-rewind (bypassing normal rewind gates) is permitted. |
 
 At least one policy field besides `idempotency_key` and `expected_version` must be provided.
 
@@ -2431,6 +2607,19 @@ Returns the updated `GovernancePolicyResponse` with incremented `version`.
   "bundle_retention_days": 90,
   "ai_advisory_retention_days": 30,
   "sql_preview_redaction_policy": {},
+  "rewind_allowed": false,
+  "rewind_max_hops": null,
+  "rewind_requires_reversible_only": true,
+  "pre_restore_local_only": true,
+  "pre_restore_snapshot_required": true,
+  "pre_restore_retention_days": null,
+  "pre_restore_retention_hold_days": null,
+  "restore_reconcile_max_severity": "safe",
+  "handpick_max_tables": null,
+  "rewind_approval_role_min": "admin",
+  "rewind_backup_freshness_minutes": null,
+  "restore_notification_channels": [],
+  "emergency_force_rewind_allowed": false,
   "created_by": "UUID",
   "created_at": "2026-06-01T12:00:00+00:00",
   "updated_at": "2026-06-28T14:00:00+00:00"
@@ -2568,6 +2757,16 @@ Status: `200`
 | `200` | Notifications returned. |
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -2648,6 +2847,16 @@ Status: `200`
 | `200` | Dispatch completed. |
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -2719,6 +2928,16 @@ Status: `200`
 | `200` | Notifications claimed. |
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | — | — | The caller does not meet this route's workspace-role requirement. |
+| `CONNECTION_NOT_FOUND` | 404 | — | — | The connection is not in the active workspace. |
+
+No additional route-specific machine-readable error code is emitted. Handle `422` with the FastAPI validation envelope documented above.
 
 ---
 
@@ -2773,6 +2992,7 @@ Returns the updated `NotificationOutboxResponse` with `status: "sent"`.
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or notification not found. |
 | `409` | Dispatch token mismatch or notification already completed. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -2841,6 +3061,7 @@ Returns the updated `NotificationOutboxResponse` with `status: "failed"` and inc
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or notification not found. |
 | `409` | Dispatch token mismatch or notification already completed. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -2905,6 +3126,7 @@ Returns the updated `NotificationOutboxResponse` with `status: "pending"` and ne
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or notification not found. |
 | `409` | State conflict (e.g. notification already sent or dead-lettered). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -2968,6 +3190,7 @@ Returns the updated `NotificationOutboxResponse` with `status: "dead_lettered"`.
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or notification not found. |
 | `409` | State conflict. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3029,6 +3252,7 @@ Returns the updated `NotificationOutboxResponse` with `status: "cancelled"`.
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or notification not found. |
 | `409` | State conflict (e.g. notification already sent). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3198,7 +3422,8 @@ Returns a single `MigrationEnvironmentResponse` object (same shape as items in t
 - Validates that `connection_id` exists in the workspace.
 - Creates the environment row.
 - On `IntegrityError` (duplicate name), rolls back and returns 409.
-- Refreshes and returns the created row.
+- Refreshes the row and emits a governance event `migration_promotion_environment_created` (workspace audit, same transaction, `get_db` commits).
+- Returns the created row.
 
 ### Frontend behavior
 
@@ -3277,7 +3502,8 @@ Returns the updated `MigrationEnvironmentResponse`.
 - Looks up the environment by ID scoped to the workspace. Returns 404 if not found.
 - Applies only the fields included in the request (`exclude_unset=True`).
 - On `IntegrityError`, rolls back and returns 409.
-- Refreshes and returns the updated row.
+- Refreshes the row and emits a governance event `migration_promotion_environment_updated` with the `updates` payload (same transaction).
+- Returns the updated row.
 
 ### Frontend behavior
 
@@ -3302,6 +3528,63 @@ Returns the updated `MigrationEnvironmentResponse`.
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
 | `PROMOTION_ENVIRONMENT_NOT_FOUND` | 404 | Environment does not exist in the workspace. |
 | `PROMOTION_ENVIRONMENT_CONFLICT` | 409 | Update conflicts with an existing environment. |
+
+---
+
+## DELETE /environments/{environment_id}
+
+Hard-delete a promotion environment. Environments are mutable pipeline config (not durable lineage like series), so deletion is immediate with no soft-delete or blocking on active promotion runs. Historical `MigrationRecord.meta.environment_id` retains the UUID for audit, but future `_assert_promotion_environment_policy` lookups fall back to the next environment for the connection (or no environment) — same outcome as toggling `requires_approval`/`requires_backup` to false.
+
+### Frontend intent
+
+Call this route from the environments management page when the user confirms deletion. On 204, remove the environment from the local list. On 404, it was already deleted by another user.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**. Share-link guests are blocked.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `environment_id` | UUID | Yes | Valid UUID | The environment to delete. |
+
+No request body.
+
+### Response
+
+Status: `204` — no body.
+
+### Backend behavior
+
+- Validates admin role and workspace scoping (`workspace_id` + `id`).
+- Hard-deletes the `MigrationEnvironment` row via `service.delete_promotion_environment`; flush only (`get_db` commits).
+- Emits a governance event `migration_promotion_environment_deleted` (same transaction, auditable in `GET /{connection_id}/events`).
+- Returns 404 if the environment does not exist in the workspace.
+- No blocking on non-terminal promotion runs (prevents immortal config). If retention of policy history is needed later, add a soft-delete column — not a `409` here.
+
+### Frontend behavior
+
+- On 204, remove the environment from the UI and show a success toast.
+- On 404, remove it from the UI (already gone).
+- On 403, show insufficient-role message.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `204` | Environment deleted. |
+| `403` | Insufficient role. |
+| `404` | Environment not found in the workspace. |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `PROMOTION_ENVIRONMENT_NOT_FOUND` | 404 | Environment does not exist in the workspace. |
 
 ---
 
@@ -3415,6 +3698,7 @@ Status: `201`
 | `400` | Bundle creation failed (invalid migrations, empty series, etc.). |
 | `403` | Insufficient role. |
 | `404` | Source or target connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3496,6 +3780,7 @@ Returns the updated `PromotionRunResponse` with `drift_report` populated and `st
 | `200` | Drift check completed. |
 | `403` | Insufficient role. |
 | `404` | Promotion run or connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3552,6 +3837,7 @@ Returns a `PromotionRunResponse` (same shape as the create response).
 | `200` | Promotion run returned. |
 | `403` | Insufficient role. |
 | `404` | Promotion run not found in this workspace. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3624,6 +3910,7 @@ Returns the updated `PromotionRunResponse` with items now containing `target_mig
 | `400` | Import failed (bundle invalid, schema mismatch, etc.). |
 | `403` | Insufficient role. |
 | `404` | Promotion run, connection, or bundle not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3708,6 +3995,7 @@ Returns the updated `PromotionRunResponse` with `status` reflecting the apply ou
 | `403` | Insufficient role. |
 | `404` | Promotion run or connection not found. |
 | `409` | Drift detected since last check, or governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3766,6 +4054,7 @@ Returns the updated `PromotionRunResponse` with `status: "cancelled"`.
 | `403` | Insufficient role. |
 | `404` | Promotion run not found. |
 | `409` | Cancellation blocked (run already applied or in a non-cancellable state). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3844,6 +4133,7 @@ Status: `200`
 | `200` | Bundle returned. |
 | `403` | Insufficient role. |
 | `404` | Promotion run or bundle not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3962,6 +4252,7 @@ Status: `200`
 | `200` | Series list returned. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -3986,7 +4277,7 @@ Bearer token required. Minimum workspace role: **viewer**.
 
 ### Request
 
-Query parameters: same as `GET /{connection_id}/series`. Default `limit` is 100 instead of 50.
+Query parameters: same as `GET /{connection_id}/series`. Default `limit` is 100. Max is `500` to support canvas-style visualizations that need every branch in one page.
 
 ### Response
 
@@ -3999,6 +4290,7 @@ Status: `200`
   "limit": 100,
   "offset": 0,
   "active_series_id": "uuid | null",
+  "conflict_edges": [],
   "contract": "migration_series_tree.v1"
 }
 ```
@@ -4006,7 +4298,15 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `active_series_id` | UUID or null | The ID of the currently active series, or null if none is active. |
-| `contract` | string | Always `"migration_series_tree.v1"`. Use for response type discrimination. |
+| `conflict_edges` | array of ConflictEdge | Cross-connection, unordered-pair de-duplicated conflict edges. Each entry is `{migration_id, blocker_migration_id, severity, code, conflict_type}`. Derived from each migration's `meta.conflict_report`; the same underlying half-edges surfaced flat in `GET /{connection_id}/conflicts`. Bounded to 5000 entries. Order is not part of the contract. |
+| `contract` | string | Always `"migration_series_tree.v1"`. Additive fields may be added under this version; existing keys and types stay stable. Use for response type discrimination. |
+
+Each series item now also carries:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `merged_into_series_id` | UUID or null | Populated only when `status == "merged"`. The target series this branch merged into. Sourced from the latest completed `MigrationSeriesOperationAudit` for this source series. |
+| `merged_into_migration_id` | UUID or null | The target migration id when recoverable (squashed migration id, else the last moved migration id). May be null for legacy merges predating the audit payload. |
 
 All other fields are identical to the list response.
 
@@ -4014,15 +4314,18 @@ All other fields are identical to the list response.
 
 - Same as the list endpoint.
 - Additionally scans the returned items to find the active series ID.
+- Batches one extra query per call to load merge-audit targets keyed by source series id — no per-series N+1.
+- Computes `conflict_edges` in-process from the migration records already loaded for the series response. No new tables or columns.
 
 ### Frontend behavior
 
 - Use `active_series_id` to highlight the active branch in the tree.
 - Use `contract` for type-safe response handling.
+- For a spatial (canvas) view: draw fork edges from each series' `base_migration_id`, merge arcs from `merged_into_series_id` (and `merged_into_migration_id` when non-null), and conflict edges from the top-level `conflict_edges` array.
 
 ### Status Codes
 
-Same as `GET /{connection_id}/series`.
+Same as `GET /{connection_id}/series`. This includes `422` for invalid typed path or query parameters.
 
 ### Error Codes
 
@@ -4095,6 +4398,7 @@ Returns a `MigrationSeriesResponse` object.
 | `403` | Insufficient role. |
 | `404` | Connection or base migration not found. |
 | `409` | Governance block (e.g., series name conflict). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4150,6 +4454,7 @@ Returns a `MigrationSeriesResponse` object (same shape as items in the list resp
 | `200` | Series returned. |
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4221,6 +4526,7 @@ Returns the updated `MigrationSeriesResponse`.
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4306,6 +4612,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4374,6 +4681,7 @@ Returns the updated `MigrationSeriesResponse` with `status: "archived"` and `arc
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block (e.g., series is active). |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4440,6 +4748,7 @@ Returns the updated `MigrationSeriesResponse` with `status` restored to its pre-
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4534,6 +4843,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4628,6 +4938,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4712,6 +5023,7 @@ Returns a `MigrationSeriesOperationResponse` (same shape as the rebase response)
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -4784,7 +5096,7 @@ Status: `200`
   "unsupported_or_uncertain_state": false,
   "base_schema_epoch_used": 5,
   "pending_head_migration_used": null,
-  "projected_schema_epoch_marker": 6,
+  "projected_schema_epoch_marker": "base:5:tail:none",
   "ordered_migrations_included": []
 }
 ```
@@ -4805,7 +5117,7 @@ Status: `200`
 | `projection_completeness` | object | Detailed completeness breakdown. |
 | `unsupported_or_uncertain_state` | boolean | True if any SQL could not be projected. |
 | `base_schema_epoch_used` | integer | The schema epoch used as the simulation base. |
-| `projected_schema_epoch_marker` | integer | The schema epoch marker after simulation. |
+| `projected_schema_epoch_marker` | string | Opaque epoch marker after simulation (e.g. `base:5:tail:none`). Render verbatim, never parse. |
 | `ordered_migrations_included` | array | The migrations included in the simulation, in order. |
 
 ### Backend behavior
@@ -4832,6 +5144,7 @@ Status: `200`
 | `200` | Simulation completed. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 | `500` | Simulation engine failure. |
 
 ### Error Codes
@@ -4911,6 +5224,7 @@ Status: `200`
 | `400` | Diagnostics collection failed. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -5013,6 +5327,7 @@ Status: `200`
 | `400` | Migration not found or not conflicted. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -5118,6 +5433,7 @@ Status: `200`
 | `404` | Connection not found. |
 | `409` | Governance block. |
 | `413` | AI context payload too large. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 | `429` | AI quota exhausted. |
 | `502` | AI provider error. |
 | `503` | AI quota service unavailable or AI features disabled. |
@@ -5225,6 +5541,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection or migration not found. |
 | `409` | Governance block. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -5315,6 +5632,7 @@ Status: `200`
 | `400` | Migration not found, not conflicted, or no rename conflicts. |
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
+| `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -5328,27 +5646,43 @@ Status: `200`
 
 ## Changelog
 
-### 2026-07-17 — NON-BREAKING
-
-**Changed**
-
-- `GET /{connection_id}` (`table_name` filter): the filter now runs entirely in the database as an indexed JSONB containment (`@>`) query over `meta.schema_change.affected_objects` (new GIN index `ix_migration_records_affected_objects`), with `limit`/`offset` pushed into the query — replacing the previous in-memory scan of every row for the connection. Affected-object identifiers are now stored canonically (lowercased, dequoted) at registration, so matching is exact and case-insensitive. The `up_sql` scan fallback for records without structured metadata has been removed: such records (e.g. baselines, which describe no table change) no longer appear in a `table_name` filter. For migrations registered through the normal schema-change flow this makes no observable difference; only records that never had structured metadata are affected.
-- `GET /{connection_id}/series/tree`: the `limit` query parameter's maximum and default are now `MAX_SERIES_PER_CONNECTION` (default 200) instead of a fixed 100, so the full series lineage graph is fetchable in one request without orphaned edges across pages.
-
-**Added**
-
-- `POST /{connection_id}/series`: a hard cap of `MAX_SERIES_PER_CONNECTION` (default 200) live series (status `active` or `archived`) per connection. Creating a series past the cap returns `409 Conflict` with code `SERIES_LIMIT_REACHED`. Merged/abandoned series do not count toward the cap.
+### 2026-09-13 — BREAKING
 
 **Fixed**
 
-- Documented that `affected_objects` and `risk_level` are persisted in `meta.schema_change` at registration (they were always written there; the list route's `risk_level` and `affected_objects` are read from this location, not recomputed).
-- Affected-object identifiers (`schema_name`, `table_name`, `name`) are now stored canonically (stripped, dequoted, lowercased) — enforced at the `AffectedObject` write boundary. This makes the indexed `table_name` filter exact.
+- `POST /{connection_id}/apply-all`: the route was missing its workspace-role check entirely — any authenticated workspace member, including a viewer, could call it. Now enforces **editor** minimum role, matching `POST /{connection_id}/{migration_id}/apply`. This was a code fix (`domains/migrations/router.py`), not just a documentation correction.
+- Authorization Matrix: corrected several route groupings that contradicted their own per-route Authentication sections — `apply` and `apply-all` are **editor**, not admin; `apply-windows` (GET), `environments` (GET), and `promotion-runs` (GET, including `/bundle`) are **viewer**, not admin; `approval-reviews` and `approval-cancel` are **admin**, not editor. The matrix also now lists series/simulate/events/governance-policy(GET)/approval-status routes it previously omitted.
+- Migration Lifecycle States: removed `rolled_back` as a listed `execution_status` value — it is never returned by the API. After a rollback, `execution_status` returns to `pending`; use `rolled_back_at` to detect that case. Added the real `skipped` value, which the table previously omitted.
+- `GET /{connection_id}` response field `risk_level`: corrected enum list from `normal`/`elevated`/`high`/`critical` (none of which are real values) to the actual `safe`/`normal`/`risky`/`destructive`/`security_sensitive`.
+- `GET /{connection_id}` response field `generated_by`: corrected enum list — `auto_migration` does not exist (the real value is `auto`); added missing `promotion` and `baseline` values.
+- `POST /{connection_id}` request table: added `skip_validation` and `skip_conflict_check` fields — both accepted by the request model and already described under "Backend behavior," but missing from the field table itself.
+- `GET /{connection_id}/governance-policy` and `PUT /{connection_id}/governance-policy`: added 13 undocumented request/response fields covering rewind and pre-restore governance (`rewind_allowed`, `rewind_max_hops`, `rewind_requires_reversible_only`, `pre_restore_local_only`, `pre_restore_snapshot_required`, `pre_restore_retention_days`, `pre_restore_retention_hold_days`, `restore_reconcile_max_severity`, `handpick_max_tables`, `rewind_approval_role_min`, `rewind_backup_freshness_minutes`, `restore_notification_channels`, `emergency_force_rewind_allowed`). These fields were always accepted and returned by the API; only the documentation was incomplete.
+- `POST /{connection_id}/{migration_id}/approval-reviews`: clarified that a `rejected` decision without `comment` fails Pydantic request validation and returns `422` with FastAPI's default validation-error envelope — it never reaches the handler, so the previously-documented `REJECTION_COMMENT_REQUIRED` (409) code is unreachable from this route.
 
 **Impact**
 
-- No request/response field was added, removed, or retyped for the list or tree routes — no frontend action needed for those. The `table_name` filter and `series/tree` responses are unchanged in shape.
-- **Series creation**: handle `409 SERIES_LIMIT_REACHED` on `POST /{connection_id}/series` — surface a "branch limit reached, archive or merge first" message. Previously series creation had no cap.
-- Frontends rendering the series graph should pin the `series/tree` `limit` to the cap (or omit it to accept the new default of 200) rather than the old 100.
+- Any frontend or integration calling `POST /{connection_id}/apply-all` as a viewer-role user will now correctly receive `403 INSUFFICIENT_ROLE` instead of having the call proceed.
+- Do not branch on the Authorization Matrix summary table alone for role checks — the per-route Authentication section is authoritative.
+- Any UI that special-cased `risk_level` or `generated_by` string values per the old (incorrect) lists should switch to the real enum values above.
+- Any status-derivation logic keyed on `execution_status === "rolled_back"` was never reachable — check `rolled_back_at` instead.
+- Governance policy settings UIs can now read/write the rewind and pre-restore fields listed above; they were already live on the API.
+- A rejection-reason form should treat a `422` on this route the same as "comment required," in addition to any `409` handling already in place.
+
+---
+
+### 2026-09-12 — NON-BREAKING
+
+**Fixed**
+
+- Audited all 64 currently registered Migrations routes against `domains/migrations/router.py`; route methods and paths remain aligned with this document, with no route additions, removals, or URL changes. Completed each route’s `Error Codes` section: routes with no route-specific machine-readable failure now say so explicitly, and governance read/dispatch routes enumerate their scoped authorization and connection codes.
+- Added the previously omitted `422 Unprocessable Entity` contract to every route that accepts typed path/query input or a request body. These validation failures occur before route execution and use FastAPI's `detail` array—not the migration-domain error envelope.
+- Added the complete validation-error shape and frontend handling rule so form and path-parameter failures are not incorrectly parsed as migration-domain error codes.
+- Re-sorted the `Status Codes` table into ascending numeric order on every route where the new `422` row had been inserted out of sequence.
+
+**Frontend Migration**
+
+- For every documented route that can receive typed client input, handle `422` by reading `detail[]` and mapping each entry's `loc` to the affected path, query, or body field.
+- Continue handling migration-domain business failures from `detail.code`; do not branch on `detail.code` for a `422` response.
 
 ---
 

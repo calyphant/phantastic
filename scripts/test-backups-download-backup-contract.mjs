@@ -11,19 +11,42 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 
 const method = matchMethodBlock(backupsApi, /\n  downloadBackup\(/);
 
-assert.match(method, /this\.client\.request<BackupsDownloadResponse>\(/, "downloadBackup delegates to client.request()");
-assert.match(method, /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/\$\{backupId\}\/download\$\{queryString\(\{ part \}\)\}`/, "downloadBackup uses expected path template with connectionId, backupId, and part query param");
-assert.doesNotMatch(method, /method:\s*"(POST|PUT|PATCH|DELETE)"/, "downloadBackup does not override the default GET verb");
-assert.match(method, /expectedStatuses:\s*\[200\]/, "downloadBackup treats 200 as the only success status");
+assert.match(
+  method,
+  /this\.client\.request<BackupsDownloadResponse>\(/,
+  "downloadBackup delegates to client.request()"
+);
+assert.match(
+  method,
+  /`\$\{BACKUPS_BASE\}\/\$\{connectionId\}\/\$\{backupId\}\/download\$\{queryString\(\{ part \}\)\}`/,
+  "downloadBackup uses expected path template with connectionId, backupId, and part query param"
+);
+assert.doesNotMatch(
+  method,
+  /method:\s*"(POST|PUT|PATCH|DELETE)"/,
+  "downloadBackup does not override the default GET verb"
+);
+assert.match(
+  method,
+  /expectedStatuses:\s*\[200\]/,
+  "downloadBackup treats 200 as the only success status"
+);
 
 const signature = matchDeclaration(backupsApi, /\n {2}downloadBackup\(/);
-assert.match(signature, /part = 1/, "downloadBackup defaults part to 1 (first part of multi-part backups)");
+assert.match(
+  signature,
+  /part = 1/,
+  "downloadBackup defaults part to 1 (first part of multi-part backups)"
+);
 
 assert.ok(
   packageJson.scripts["test:backups-download-backup"],
   "package.json registers test:backups-download-backup"
 );
-assert.ok(packageJson.scripts["test:backups"], "package.json includes aggregate test:backups script");
+assert.ok(
+  packageJson.scripts["test:backups"],
+  "package.json includes aggregate test:backups script"
+);
 assert.ok(
   packageJson.scripts["test:backups"].includes("npm run test:backups-download-backup"),
   "test:backups runs test:backups-download-backup"

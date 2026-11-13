@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import TreeNode from "$lib/components/ui/TreeNode.svelte";
+  import TreeNode from "#lib/components/ui/TreeNode.svelte";
 
   // ─── Types ────────────────────────────────────────────────────────────────
   interface ThemeTokens {

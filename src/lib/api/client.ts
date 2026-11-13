@@ -1,7 +1,9 @@
-import { env } from "$env/dynamic/public";
+import { PUBLIC_API_BASE_URL } from "$app/env/public";
 import { normalizeApiError } from "./errors";
 import { isAuthFailureStatus } from "../utils/auth-failure";
 import type { ApiResult, RequestOptions, ResponseMeta } from "./types";
+import type { Client as GeneratedClient } from "./generated/client";
+import { createGeneratedClient } from "./transport";
 
 const API_VERSION_PREFIX = "/api/v1";
 
@@ -30,7 +32,7 @@ export class ApiClient {
   private readonly onUnauthorized?: () => Promise<string | null>;
 
   constructor(options: ApiClientOptions = {}) {
-    this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? env.PUBLIC_API_BASE_URL ?? "");
+    this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? PUBLIC_API_BASE_URL);
     this.fetcher = options.fetch ?? options.fetchImpl ?? fetch;
     this.getAccessToken = options.getAccessToken;
     this.onAuthFailure = options.onAuthFailure;
@@ -39,6 +41,36 @@ export class ApiClient {
 
   accessToken(): string | null | undefined {
     return this.getAccessToken?.();
+  }
+
+  private generatedClient?: GeneratedClient;
+
+  /**
+   * The generated SDK client. It shares this client's fetch, base URL and single token-refresh
+   * retry, so a generated call and a hand-written one behave the same on a 401.
+   */
+  get generated(): GeneratedClient {
+    return (this.generatedClient ??= createGeneratedClient(this));
+  }
+
+  /** The base URL without `/api/v1`: generated paths already start with it. */
+  get rootUrl(): string {
+    return this.baseUrl.endsWith(API_VERSION_PREFIX)
+      ? this.baseUrl.slice(0, -API_VERSION_PREFIX.length)
+      : this.baseUrl;
+  }
+
+  rawFetch(request: Request): Promise<Response> {
+    return this.fetcher(request);
+  }
+
+  /**
+   * Refreshes the token that failed and returns the new access token, or null when recovery is
+   * not possible. Null also when no handler is wired, so a retry is never attempted blind.
+   */
+  recoverAuth(): Promise<string | null> {
+    const handler = this.onAuthFailure ?? this.onUnauthorized;
+    return handler ? handler() : Promise.resolve(null);
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
@@ -71,13 +103,18 @@ export class ApiClient {
     ) {
       const newToken = await authHandler();
       if (newToken) {
-        // Tokens are persisted to cookies by the refresh helpers, so the retry
-        // reads the fresh token via `getAccessToken()` rather than the stale
-        // explicit `token` option. This keeps the retry scope-correct (account
-        // vs workspace) regardless of which token was refreshed.
-        const retryOptions = { ...options } as RequestOptions & { token?: string };
-        delete retryOptions.token;
-        return this.request<T>(path, { ...retryOptions, _retried: true } as RequestOptions);
+        // Retry with the freshly minted token explicitly. Re-reading via
+        // `getAccessToken()` is scope-fragile: the default handler may refresh
+        // the account cookie while this request needs the workspace cookie
+        // (or vice versa), so the retry would resend the same stale token and
+        // surface a persistent 401. Passing `token` pins the retry to the
+        // token the handler actually refreshed.
+        return this.request<T>(path, {
+          ...options,
+          token: newToken,
+          auth: false,
+          _retried: true,
+        } as RequestOptions);
       }
     }
 

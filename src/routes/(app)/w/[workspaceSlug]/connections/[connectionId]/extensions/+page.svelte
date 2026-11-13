@@ -1,23 +1,23 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/extensions/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, untrack } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
-  import type { ExtensionInfo } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
+  import type { ExtensionInfo } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn   = $derived($page.data?.connection);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn   = $derived(page.data?.connection);
+  const connId = $derived(page.data?.connectionId as string);
 
   // A migration applying/rolling back can enable/disable extensions — refetch when it changes.
   // invalidate("app:connection") alone doesn't reach this page: it has no +page.ts/depends()
-  // of its own, so it never re-subscribes to $page.data once mounted.
+  // of its own, so it never re-subscribes to page.data once mounted.
   let lastSchemaDirty = untrack(() => schemaEpoch.dirtyFor(connId));
   $effect(() => {
     const dirty = schemaEpoch.dirtyFor(connId);
@@ -165,10 +165,12 @@
       await load();
     } else {
       const kind = api.engine.extensions.classifyFailure(r);
-      if (kind === "requires_superuser") {
-        toast.error("Superuser required", "Your role can't install this extension.");
-      } else if (kind === "not_available") {
+      if (kind === "extension_not_found") {
         toast.error("Not available", "This extension isn't available on your Postgres instance.");
+      } else if (kind === "unknown" && enableTarget.requires_superuser) {
+        // The API has no code for this. The catalogue says up front that the extension needs a
+        // superuser, so say so when an otherwise unexplained failure comes back for it.
+        toast.error("Install failed", "This extension needs a superuser role, which yours may not have.");
       } else {
         scopedToast(r.meta.status, "Enable failed", r.error.error ?? "");
       }
@@ -193,11 +195,11 @@
       await load();
     } else {
       const kind = api.engine.extensions.classifyFailure(r);
-      if (kind === "dependent_objects") {
-        toast.error("Has dependents", "Objects depend on this extension. Try disabling with cascade.");
+      if (kind === "unknown" && !disableCascade) {
+        // A RESTRICT drop that the database rejects is almost always a dependents error, and the API
+        // has no code for it (extensions.md). Ask before anything is dropped with CASCADE.
+        toast.error("Has dependents", "Objects may depend on this extension. Try disabling with cascade.");
         disableCascade = true;
-      } else if (kind === "requires_superuser") {
-        toast.error("Superuser required", "Your role can't remove this extension.");
       } else {
         scopedToast(r.meta.status, "Disable failed", r.error.error ?? "");
       }
@@ -317,7 +319,7 @@
       </div>
       <p class="empty-state__title">Couldn't load extensions</p>
       <p class="empty-state__sub">{error}</p>
-      <button class="btn-retry" onclick={load} type="button">Try again</button>
+      <button class="btn btn-secondary btn-sm" onclick={load} type="button">Try again</button>
     </div>
   {:else if filtered().length === 0}
     <div class="empty-state">
@@ -597,8 +599,8 @@
         If install fails, you'll need to reconnect as a superuser or ask your DBA.
       </p>
       <div class="modal__actions">
-        <button class="btn-outline-sm" onclick={() => (superuserWarning = null)} type="button">Cancel</button>
-        <button class="btn-warning" onclick={() => proceedEnable(superuserWarning!)} type="button">
+        <button class="btn btn-secondary btn-sm" onclick={() => (superuserWarning = null)} type="button">Cancel</button>
+        <button class="btn btn-danger" onclick={() => proceedEnable(superuserWarning!)} type="button">
           Try anyway
         </button>
       </div>
@@ -644,8 +646,8 @@
         </div>
       {/if}
       <div class="modal__actions">
-        <button class="btn-outline-sm" onclick={() => (enableTarget = null)} type="button">Cancel</button>
-        <button class="btn-brand" onclick={confirmEnable} disabled={enabling} type="button">
+        <button class="btn btn-secondary btn-sm" onclick={() => (enableTarget = null)} type="button">Cancel</button>
+        <button class="btn btn-primary" onclick={confirmEnable} disabled={enabling} type="button">
           {#if enabling}
             <span class="spinner-xs"></span> Installing…
           {:else}
@@ -685,9 +687,9 @@
         </div>
       {/if}
       <div class="modal__actions">
-        <button class="btn-outline-sm" onclick={() => (disableTarget = null)} type="button">Cancel</button>
+        <button class="btn btn-secondary btn-sm" onclick={() => (disableTarget = null)} type="button">Cancel</button>
         <button
-          class="btn-danger"
+          class="btn btn-danger"
           onclick={confirmDisable}
           disabled={disabling}
           type="button"
@@ -1179,21 +1181,7 @@
     margin: 0;
   }
 
-  .btn-retry {
-    padding: 6px 18px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color 0.12s;
-  }
-
-  .btn-retry:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* ── Modals ── */
+/* ── Modals ── */
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1343,59 +1331,7 @@
 
   .cascade-check { cursor: pointer; }
 
-  .btn-outline-sm {
-    padding: 6px 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.12s;
-  }
-
-  .btn-outline-sm:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-brand {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 7px 16px;
-    background: var(--brand); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: background 0.12s;
-  }
-
-  .btn-brand:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-brand:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-warning {
-    padding: 7px 16px;
-    background: var(--warning); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: opacity 0.12s;
-  }
-
-  .btn-warning:hover { opacity: 0.88; }
-
-  .btn-danger {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 7px 16px;
-    background: var(--error); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: opacity 0.12s;
-  }
-
-  .btn-danger:hover:not(:disabled) { opacity: 0.88; }
-  .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .spinner-xs {
+.spinner-xs {
     width: 12px; height: 12px;
     border: 1.5px solid rgba(255,255,255,0.3);
     border-top-color: #fff;

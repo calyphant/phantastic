@@ -13,7 +13,7 @@ assert.match(authDoc, /Do not send an `Authorization` header for this route\./);
 const registerType = matchBlock(types, /export interface AuthRegisterRequest \{/);
 assert.match(registerType, /email: string;/);
 assert.match(registerType, /password: string;/);
-assert.match(registerType, /full_name\?: string \| null;/);
+assert.match(registerType, /full_name: string;/);
 
 const registerMethod = matchBlock(
   authApi,
@@ -33,7 +33,7 @@ const registerValidation = matchBlock(
 );
 assert.match(registerValidation, /validateEmail\(body\.email\)/);
 assert.match(registerValidation, /validatePassword\(body\.password\)/);
-assert.match(registerValidation, /validateOptionalFullName\(body\.full_name\)/);
+assert.match(registerValidation, /validateFullName\(body\.full_name\)/);
 assert.match(authApi, /EMAIL_MAX_LENGTH = 255/);
 assert.match(authApi, /NAME_MAX_LENGTH = 120/);
 assert.match(authApi, /PASSWORD_MIN_LENGTH = 8/);

@@ -1,12 +1,12 @@
 <!-- src/lib/components/PaymentStatusModal.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto, replaceState } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { consumePendingCheckout } from "$lib/utils/idempotency";
-  import type { BillingProductType } from "$lib/api/types";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import { consumePendingCheckout } from "#lib/utils/idempotency.ts";
+  import type { BillingProductType } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -29,11 +29,11 @@
   const POLL_TIMEOUT_MS = 30000;
 
   function stripQueryParams() {
-    const url = new URL($page.url);
+    const url = new URL(page.url.href);
     url.searchParams.delete("tx_ref");
     url.searchParams.delete("status");
     url.searchParams.delete("transaction_id");
-    replaceState(url, $page.state);
+    replaceState(url, page.state);
   }
 
   function stopPolling() {
@@ -99,7 +99,7 @@
     if (productType === "workspace_slot") {
       pollWorkspaceSlots();
     } else if (productType === "ai_refill") {
-      const workspaceId = ($page.data?.workspace as { id?: string } | undefined)?.id;
+      const workspaceId = (page.data?.workspace as { id?: string } | undefined)?.id;
       if (!workspaceId) {
         // Redirected somewhere outside the workspace context — fall back to
         // single-signal confirmation; the AI credits page refetches on mount.
@@ -116,7 +116,7 @@
   }
 
   $effect(() => {
-    const params = $page.url.searchParams;
+    const params = new URLSearchParams(page.url.search);
     if (params.has("tx_ref") || params.has("transaction_id")) {
       handleReturn(params);
       stripQueryParams();
@@ -207,10 +207,10 @@
 
       <div class="modal-actions">
         {#if phase === "confirmed" && productType === "workspace_slot"}
-          <button class="btn-secondary" onclick={close}>Close</button>
-          <button class="btn-primary" onclick={createWorkspaceNow}>Create workspace now</button>
+          <button class="btn btn-secondary" onclick={close}>Close</button>
+          <button class="btn btn-primary" onclick={createWorkspaceNow}>Create workspace now</button>
         {:else}
-          <button class="btn-primary" onclick={close} disabled={phase === "verifying"}>
+          <button class="btn btn-primary" onclick={close} disabled={phase === "verifying"}>
             {phase === "verifying" ? "Please wait…" : "Close"}
           </button>
         {/if}
@@ -317,29 +317,6 @@
     width: 100%;
   }
 
-  .btn-primary, .btn-secondary {
-    flex: 1;
-    padding: 0.625rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    border: none;
-    transition: background 0.15s, opacity 0.15s;
-  }
-
-  .btn-primary {
-    background: var(--brand);
-    color: #fff;
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
-
-  .btn-secondary {
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-  }
-  .btn-secondary:hover { border-color: var(--border-strong); }
+  /* Layout hook only — buttons use canonical .btn (src/app.css). */
+  .modal-actions .btn { flex: 1; }
 </style>

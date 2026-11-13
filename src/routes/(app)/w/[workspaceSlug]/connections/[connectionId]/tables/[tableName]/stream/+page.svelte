@@ -1,21 +1,21 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/stream/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
-  const tableName = $derived($page.params.tableName);
-  const schemaName = $derived($page.url.searchParams.get("schema") ?? "public");
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
+  const tableName = $derived(page.params.tableName);
+  const schemaName = $derived(page.url.searchParams.get("schema") ?? "public");
 
   // ── Stream state ──
   type StreamPhase = "idle" | "connecting" | "streaming" | "done" | "error" | "cancelled";
@@ -69,9 +69,9 @@
     abortController = abort;
 
     try {
-      // The stream carries no column names, so pre-fetch them from a single row.
+      // The stream carries no column names; /pk returns the column list without a row scan.
       try {
-        const head = await api.engine.tables.queryRows(connId!, tableName!, { limit: 1 }, schemaName);
+        const head = await api.engine.tables.getPrimaryKey(connId!, tableName!, schemaName);
         if (head.ok && head.data.columns.length) columns = head.data.columns;
       } catch {
         /* column header is best-effort; rows still render if missing */

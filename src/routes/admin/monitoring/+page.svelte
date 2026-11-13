@@ -1,7 +1,8 @@
 <!-- src/routes/admin/monitoring/+page.svelte -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { AdminStatsResponse, AdminTier, SystemReadinessResponse } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 
@@ -22,14 +23,7 @@
     checks: DiagCheck[];
   }
 
-  interface PlatformStats {
-    users: { total: number; new_last_30_days: number; by_tier: Record<string, number> };
-    connections: number;
-    backups: number;
-    migrations_applied: number;
-  }
-
-  let stats = $state<PlatformStats | null>(null);
+  let stats = $state<AdminStatsResponse | null>(null);
   let diag = $state<DiagOverview | null>(null);
   let statsLoading = $state(true);
   let diagLoading = $state(true);
@@ -39,20 +33,14 @@
   let lastRefreshed = $state<Date | null>(null);
 
   // readiness
-  interface ReadinessData {
-    status: "ok" | "degraded";
-    checks: { database: string; redis: string };
-    version: string;
-    environment: string;
-  }
-  let readiness = $state<ReadinessData | null>(null);
+  let readiness = $state<SystemReadinessResponse | null>(null);
   let readinessLoading = $state(true);
 
   // ── Load ───────────────────────────────────────────────────────────────────
   async function loadStats() {
     statsLoading = true;
     statsError = null;
-    const res = await api.platform.admin.stats();
+    const res = await api.platform.admin.getStats();
     if (res.ok) {
       stats = res.data;
     } else {
@@ -63,7 +51,7 @@
 
   async function loadReadiness() {
     readinessLoading = true;
-    const res = await api.platform.system.readiness();
+    const res = await api.platform.system.getReadiness();
     if (res.ok) readiness = res.data;
     readinessLoading = false;
   }
@@ -72,7 +60,7 @@
     if (!silent) diagLoading = true;
     diagRefreshing = true;
     diagError = null;
-    const res = await api.platform.admin.diagnosticsOverview();
+    const res = await api.platform.admin.runDiagnostics();
     if (res.ok) {
       diag = res.data as DiagOverview;
       lastRefreshed = new Date();
@@ -139,7 +127,7 @@
       : []
   );
 
-  const tierOrder = ["explorer", "builder", "team", "mega_team", "enterprise"];
+  const tierOrder: AdminTier[] = ["explorer", "team", "business", "enterprise"];
 </script>
 
 <svelte:head>
@@ -223,18 +211,18 @@
           <thead>
             <tr>
               <th>Tier</th>
-              <th>Users</th>
+              <th>Workspaces</th>
               <th>Share</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {#each tierOrder as tier (tier)}
-              {@const count = stats!.users.by_tier[tier] ?? 0}
-              {@const pct = stats!.users.total > 0 ? ((count / stats!.users.total) * 100).toFixed(1) : "0.0"}
+              {@const count = stats!.workspaces.by_tier[tier] ?? 0}
+              {@const pct = stats!.workspaces.total > 0 ? ((count / stats!.workspaces.total) * 100).toFixed(1) : "0.0"}
               <tr>
                 <td>
-                  <span class="tier-pill tier-pill--{tier}">{tier.replace("_", " ")}</span>
+                  <span class="tier-pill tier-pill--{tier}">{tier}</span>
                 </td>
                 <td class="td-mono">{count.toLocaleString()}</td>
                 <td class="td-mono">{pct}%</td>
@@ -497,9 +485,8 @@
   }
 
   .bar-fill--explorer { background: var(--text-muted); }
-  .bar-fill--builder { background: var(--brand); }
+  .bar-fill--business { background: var(--brand); }
   .bar-fill--team { background: var(--info); }
-  .bar-fill--mega_team { background: var(--pulse); }
   .bar-fill--enterprise { background: var(--success); }
 
   .tier-pill {
@@ -514,9 +501,8 @@
   }
 
   .tier-pill--explorer  { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
-  .tier-pill--builder   { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
+  .tier-pill--business  { background: var(--brand-subtle); color: var(--brand); border-color: var(--brand-border); }
   .tier-pill--team      { background: var(--info-subtle); color: var(--info); border-color: var(--info-border); }
-  .tier-pill--mega_team { background: var(--pulse-subtle); color: var(--pulse); border-color: var(--pulse-border); }
   .tier-pill--enterprise{ background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
 
   /* ── Diag ── */

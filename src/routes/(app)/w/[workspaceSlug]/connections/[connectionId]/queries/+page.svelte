@@ -1,16 +1,26 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/queries/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page as routePage } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
-  import AiQuotaModal from "$lib/components/ai/AiQuotaModal.svelte";
-  import SqlEditor from "$lib/components/ui/SqlEditor.svelte";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import QueryChart, { type ChartSpec, type ChartType } from "$lib/components/charts/QueryChart.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import MarkdownRenderer from "#lib/components/ui/MarkdownRenderer.svelte";
+  import AiQuotaModal from "#lib/components/ai/AiQuotaModal.svelte";
+  import SqlEditor from "#lib/components/ui/SqlEditor.svelte";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import QueryChart, { type ChartSpec, type ChartType } from "#lib/components/charts/QueryChart.svelte";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import {
+    buildAiSqlSaveChangePayload,
+    suggestLabelFromPrompt,
+  } from "#lib/stores/migrations/ai-sql-save-change-payload.ts";
+  import type {
+    MigrationSaveChangePayload,
+    SaveChangeFetchers,
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import type {
     QueryExecutionResult,
     SavedQuery,
@@ -21,15 +31,15 @@
     AiQuotaResponse,
     ApiFailure,
     QueryColumnDescription,
-  } from "$lib/api";
+  } from "#lib/api/index.ts";
 
   // ── API + page context ────────────────────────────────────────────────────
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const slug = $derived($page.data?.workspaceSlug as string | undefined);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(routePage.data?.connection as ConnectionResponse | undefined);
+  const slug = $derived(routePage.data?.workspaceSlug as string | undefined);
+  const connId = $derived(routePage.data?.connectionId as string);
 
   // ── Editor state ──────────────────────────────────────────────────────────
   let sql = $state("-- Write your SQL here.\n-- Ctrl+Enter to run.\n\nSELECT * FROM ");
@@ -96,6 +106,70 @@
   let aiAskError = $state("");
   let aiAskAbort: AbortController | null = null;
 
+  // AI turn metadata captured at the moment `aiAsk` succeeded (task 29).
+  // Snapshotted here rather than read live off `aiPrompt` / `aiThinking` so
+  // the user can start typing a new prompt without disturbing the "Accept as
+  // migration" affordance that belongs to the SQL currently in the editor.
+  let aiSqlPrompt = $state<string | null>(null);
+  let aiSqlUsedThinking = $state(false);
+  let aiSqlAt = $state<string | null>(null); // ISO timestamp of the ask
+  // The AI stream's raw output snapshot. Used to detect when the user has
+  // hand-edited the editor: `aiGeneratedSqlAvailable` compares `sql` to this
+  // and drops the "Accept as migration" affordance the moment they diverge —
+  // once edited, the SQL is no longer AI SQL and `generated_by: "ai"` would
+  // misclassify the source.
+  let lastAiGeneratedSql = $state<string | null>(null);
+  const aiGeneratedSqlAvailable = $derived(
+    !!lastAiGeneratedSql && sql === lastAiGeneratedSql && !!aiSqlPrompt,
+  );
+
+  // Save-as-migration wiring (surface map § 4.5 "AI SQL", § 5). Fetchers
+  // hand `MigrationSaveChangeModal` a direct wire to the migrations API.
+  // classifyFailure returns `MigrationFailureType`, a subset of the modal's
+  // `MigrationRecoveryKey | "not_found"` union; the save-change state maps
+  // `not_found` onto `migration_not_found` itself.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  let saveChangeRequest = $state<MigrationSaveChangePayload | null>(null);
+
+  function openAcceptAsMigration() {
+    if (!aiGeneratedSqlAvailable) return;
+    saveChangeRequest = buildAiSqlSaveChangePayload(sql, {
+      workspaceSlug: slug ?? "",
+      connectionId: connId,
+      suggestedLabel: suggestLabelFromPrompt(aiSqlPrompt),
+      callerMetadata: {
+        aiPrompt: aiSqlPrompt,
+        useThinkingModel: aiSqlUsedThinking,
+        generatedAt: aiSqlAt,
+      },
+    });
+  }
+
+  function closeSaveChangeRequest() {
+    saveChangeRequest = null;
+  }
+
+  function handleSaveChangeSuccess() {
+    // § 4.5 refresh targets are `["timeline","ai_task"]`. Timeline runs on
+    // its own page via `event-refresh-dispatcher`. For `ai_task` we mark
+    // the current AI-generated SQL as registered by clearing
+    // `lastAiGeneratedSql` — `aiGeneratedSqlAvailable` derives to false and
+    // the "Accept as migration" button disappears until the user asks the
+    // AI again, so the same SQL cannot be registered twice.
+    closeSaveChangeRequest();
+    lastAiGeneratedSql = null;
+    aiSqlPrompt = null;
+    toast.success("Migration saved");
+  }
+
   // Ask about a schema (read-only Q&A; never touches `sql`)
   let aiSchemas = $state<string[]>([]);
   let aiSchemasLoading = $state(false);
@@ -146,10 +220,20 @@
     aiAsking = true;
     aiAskError = "";
     sql = "";
+    // The previous AI-generated SQL (if any) is no longer in the editor —
+    // clear the "Accept as migration" affordance before the new stream lands.
+    lastAiGeneratedSql = null;
+    aiSqlPrompt = null;
+
+    // Snapshot the ask so `openAcceptAsMigration` uses the prompt that
+    // produced the SQL — not whatever the user is typing next.
+    const askedPrompt = aiPrompt.trim();
+    const askedThinking = aiThinking;
+    const askedAt = new Date().toISOString();
 
     const result = await api.ai.ai.generateSqlStream(
       connId,
-      { natural_language: aiPrompt.trim(), use_thinking_model: aiThinking },
+      { natural_language: askedPrompt, use_thinking_model: askedThinking },
       {
         signal: aiAskAbort.signal,
         onError: (ev) => { aiAskError = ev.error ?? "Stream error"; },
@@ -176,7 +260,15 @@
 
     aiAsking = false;
     aiAskAbort = null;
-    if (sql.trim() && !aiAskError) await loadAiStatus();
+    if (sql.trim() && !aiAskError) {
+      // Record the AI stream's output so `aiGeneratedSqlAvailable` reads
+      // true until the user hand-edits the editor.
+      lastAiGeneratedSql = sql;
+      aiSqlPrompt = askedPrompt;
+      aiSqlUsedThinking = askedThinking;
+      aiSqlAt = askedAt;
+      await loadAiStatus();
+    }
   }
 
   function cancelAiAsk() {
@@ -341,7 +433,7 @@
     enterprise: 1200,
   };
   const tierTimeoutSeconds = $derived(() => {
-    const tier = ($page.data?.workspace?.billing_tier ?? "explorer") as string;
+    const tier = (routePage.data?.workspace?.billing_tier ?? "explorer") as string;
     return TIER_TIMEOUTS[tier] ?? 60;
   });
 
@@ -871,6 +963,17 @@
   <AiQuotaModal workspaceSlug={slug ?? ""} onclose={() => (aiQuotaModalOpen = false)} />
 {/if}
 
+<!-- ── Accept-as-migration modal (task 29) ── -->
+{#if saveChangeRequest}
+  {@const request = saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={closeSaveChangeRequest}
+  />
+{/if}
+
 <!-- ── Append/Replace dialog ── -->
 {#if appendDialog}
   <div class="overlay" role="dialog" aria-modal="true" aria-label="Import query">
@@ -884,7 +987,7 @@
         </p>
       </div>
       <div class="dialog__footer">
-        <button class="btn btn-danger-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
+        <button class="btn btn-ghost" onclick={() => (appendDialog = null)}>Cancel</button>
         <button class="btn btn-secondary" onclick={doAppend}>Append to bottom</button>
         <button class="btn btn-primary" onclick={doReplace}>Replace editor</button>
       </div>
@@ -970,7 +1073,7 @@
         </div>
       </div>
       <div class="dialog__footer">
-        <button class="btn btn-ghost-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
+        <button class="btn btn-ghost btn-sm" onclick={() => (showSaveDialog = false)}>Cancel</button>
         <button class="btn btn-primary" onclick={saveQuery} disabled={saving || !saveName.trim()}>
           {saving ? "Saving…" : "Save query"}
         </button>
@@ -1197,7 +1300,7 @@
       <!-- Quick name + Save button -->
       <input
         type="text"
-        class="quick-name-input"
+        class="input quick-name-input"
         bind:value={saveQueryName}
         placeholder="Query name…"
         aria-label="Query name for saving"
@@ -1222,7 +1325,7 @@
 
       <!-- Run / Cancel -->
       {#if running || streaming}
-        <button class="btn btn-danger btn-sm" onclick={cancelQuery}>
+        <button class="btn btn-danger-soft btn-sm" onclick={cancelQuery}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor"/>
           </svg>
@@ -1234,7 +1337,7 @@
           Deeper reasoning mode
         </label>
         <button
-          class="btn btn-run btn-sm"
+          class="btn btn-primary btn-sm"
           onclick={runSQL}
           disabled={!sql.trim() || !canRunDbExplain}
           title={!canRunDbExplain ? (explainEligibility.reason ?? "Only DML can be explained natively.") : "Database EXPLAIN"}
@@ -1258,7 +1361,7 @@
         </button>
       {:else}
         <button
-          class="btn btn-run btn-sm"
+          class="btn btn-primary btn-sm"
           onclick={runSQL}
           disabled={!sql.trim() || blockRun || lintHasError}
           title={blockRun
@@ -1530,9 +1633,9 @@
                   </button>
                 {/if}
               </div>
-              <p class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
-                {explainAiResult.explanation}
-              </p>
+              <div class="explain-ai__text {explainAiExpanded ? 'explain-ai__text--expanded' : ''}">
+                <MarkdownRenderer source={explainAiResult.explanation} />
+              </div>
               {#if showAiPayload && explainAiResult.payload}
                 <pre class="json-block">{JSON.stringify(explainAiResult.payload, null, 2)}</pre>
               {/if}
@@ -1706,12 +1809,12 @@
           <div class="side-panel__head-actions">
             {#if historyItems.length > 0}
               {#if confirmClearHistory}
-                <button class="btn-danger-xs" onclick={clearHistory} disabled={clearingHistory}>
+                <button class="btn btn-danger btn-sm" onclick={clearHistory} disabled={clearingHistory}>
                   {clearingHistory ? "…" : "Clear all"}
                 </button>
-                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = false)}>Cancel</button>
+                <button class="btn btn-ghost btn-sm" onclick={() => (confirmClearHistory = false)}>Cancel</button>
               {:else}
-                <button class="btn-ghost-xs" onclick={() => (confirmClearHistory = true)}>Clear</button>
+                <button class="btn btn-ghost btn-sm" onclick={() => (confirmClearHistory = true)}>Clear</button>
               {/if}
             {/if}
             <button class="side-panel__close" aria-label="Close" onclick={() => (historyPanel = false)}>
@@ -1766,7 +1869,7 @@
               {/each}
               {#if historyHasMore}
                 <button
-                  class="btn-ghost-xs history-load-more"
+                  class="btn btn-ghost btn-sm history-load-more"
                   onclick={loadMoreHistory}
                   disabled={loadingMoreHistory}
                 >
@@ -1866,6 +1969,28 @@
 
             {#if aiAskError}
               <div class="ai-panel-error">{aiAskError}</div>
+            {/if}
+
+            <!--
+              Save-as-migration entry point for AI-generated SQL (surface
+              map § 4.5 "AI SQL", task 29). Only exposed while the editor
+              still holds the unmodified AI stream output — the moment the
+              user hand-edits, the SQL is no longer "AI SQL" and
+              `generated_by: "ai"` would misclassify the source.
+            -->
+            {#if aiGeneratedSqlAvailable && !aiAsking}
+              <div class="ai-panel-accept">
+                <p class="ai-panel-accept__hint">
+                  Turn this AI-generated SQL into a reviewable migration.
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-ai btn-sm"
+                  onclick={openAcceptAsMigration}
+                >
+                  Accept as migration
+                </button>
+              </div>
             {/if}
 
             {#if aiQuota && !aiQuota.unlimited}
@@ -2206,18 +2331,9 @@
     font-weight: 600;
   }
 
-  /* Quick-name input (topbar save field) */
+  /* Layout hook only — visuals from canonical .input (src/app.css). */
   .quick-name-input {
-    padding: 4px 8px;
-    font-size: 0.75rem;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    outline: none;
     width: 140px;
-    transition: border-color 0.15s;
   }
 
   .quick-name-input::placeholder { color: var(--text-muted); }
@@ -2242,80 +2358,7 @@
 
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  .btn-sm { font-size: 0.75rem; padding: 4px 10px; }
-
-  .btn-primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-
-  .btn-secondary {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-ghost-sm {
-    padding: 4px 10px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-  .btn-danger:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
-
-  .btn-danger-xs {
-    padding: 3px 8px;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-ghost-xs {
-    padding: 3px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xs);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .btn-danger-ghost {
-    background: none;
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-  }
-  .btn-danger-ghost:hover { color: var(--error); border-color: var(--error-border); }
-
-  .btn-run {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-    font-weight: 600;
-    box-shadow: 0 2px 8px color-mix(in oklab, var(--brand) 30%, transparent);
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
-
-  .btn-ai {
+.btn-ai {
     background: var(--info-subtle);
     color: var(--info);
     border-color: var(--info-border);
@@ -3053,6 +3096,23 @@
     border: 1px solid var(--error-border);
     border-radius: var(--radius-sm);
     padding: 0.5rem 0.625rem;
+  }
+
+  .ai-panel-accept {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--info) 5%, transparent);
+    border-radius: var(--radius-sm);
+  }
+
+  .ai-panel-accept__hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
   }
 
   .ai-quota-inline {

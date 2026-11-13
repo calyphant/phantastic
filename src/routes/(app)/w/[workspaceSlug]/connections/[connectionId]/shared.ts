@@ -6,7 +6,15 @@ import type {
   ConnectionReonboardBaselineFailureType,
   ConnectionRetryBaselineFailureType,
   ConnectionStatus,
-} from "$lib/api";
+} from "#lib/api/index.ts";
+
+// ─── Cross-component context ───────────────────────────────────────────────
+// The layout fetches the workspace security policy once (best-effort — GET is
+// owner-only, so non-owners simply never populate this) and shares it via
+// context so the overview page can render the combined trust-chain display
+// without a second fetch.
+
+export const WORKSPACE_SECURITY_POLICY_CONTEXT_KEY = "connection:workspace-security-policy";
 
 // ─── Status display ────────────────────────────────────────────────────────
 

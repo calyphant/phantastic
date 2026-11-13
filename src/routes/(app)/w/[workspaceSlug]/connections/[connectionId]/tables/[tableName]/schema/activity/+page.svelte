@@ -1,11 +1,24 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/activity/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { MigrationResponse, TableActiveLock } from "$lib/api";
-  import { displayState, STATE_LABELS, fmtDate } from "../../../../migrations/shared";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { MigrationResponse, TableActiveLock } from "#lib/api/index.ts";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
+
+  // Inlined here since the former `migrations/shared` helpers were removed
+  // when the timeline was rewritten around execution_status; this page keeps
+  // a minimal projection just for the read-only activity row.
+  function displayStatus(m: MigrationResponse): string {
+    return (m.derived_status ?? m.execution_status ?? m.status).replace(/_/g, " ");
+  }
+  function fmtDate(iso: string | null | undefined): string {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime())
+      ? iso
+      : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
 
   const ctx = getContext<SchemaTableContext>(SCHEMA_TABLE_CONTEXT_KEY);
 
@@ -69,9 +82,12 @@
               <strong>{m.label}</strong>
               <span class="mono">{m.version}</span>
             </div>
-            <span class="entity-tag">{STATE_LABELS[displayState(m)]}</span>
+            <span class="entity-tag">{displayStatus(m)}</span>
             <span class="activity-row__meta">{fmtDate(m.applied_at)}</span>
-            <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations/{m.id}">Details</a>
+            <a
+              class="btn btn-secondary btn-sm"
+              href="/w/{ctx.slug}/connections/{ctx.connId}/migrations/{m.id}">Details</a
+            >
           </div>
         {/each}
       </div>
@@ -80,8 +96,13 @@
     {/if}
 
     <div class="activity-links">
-      <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations">Open migrations</a>
-      <a class="btn btn--ghost btn--sm" href="/w/{ctx.slug}/connections/{ctx.connId}/schema/history-diff">Schema history diff</a>
+      <a class="btn btn-secondary btn-sm" href="/w/{ctx.slug}/connections/{ctx.connId}/migrations"
+        >Open migrations</a
+      >
+      <a
+        class="btn btn-secondary btn-sm"
+        href="/w/{ctx.slug}/connections/{ctx.connId}/schema/history-diff">Schema history diff</a
+      >
     </div>
 
     <div class="locks-section">
@@ -201,12 +222,7 @@
     white-space: nowrap;
     text-decoration: none;
   }
-  .btn--ghost {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border-color: var(--border);
-  }
-  .btn--ghost:hover {
+.btn--ghost:hover {
     border-color: var(--border-strong);
     color: var(--text-primary);
   }

@@ -28,6 +28,9 @@ const routeMethods = [
   "refreshConnection",
   "retryBaseline",
   "reonboardBaseline",
+  "deleteCaBundle",
+  "switchSslMode",
+  "uploadCaBundle",
 ];
 
 const aliasMethods = ["test", "create", "list", "get", "update", "delete", "ping", "heartbeat", "refresh"];
@@ -46,6 +49,9 @@ const classifierMethods = [
   "classifyRefreshFailure",
   "classifyRetryBaselineFailure",
   "classifyReonboardBaselineFailure",
+  "classifyCaBundleDeleteFailure",
+  "classifyCaBundleUploadFailure",
+  "classifySslModeFailure",
 ];
 
 // 1. Every route method actually exists on the class, exactly once.

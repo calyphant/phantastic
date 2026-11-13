@@ -1,6 +1,6 @@
 <!-- src/lib/components/ui/ThemeToggle.svelte -->
 <script lang="ts">
-  import { themeStore } from '$lib/stores/theme.svelte';
+  import { themeStore } from '#lib/stores/theme.svelte.ts';
 
   interface Props {
     class?: string;

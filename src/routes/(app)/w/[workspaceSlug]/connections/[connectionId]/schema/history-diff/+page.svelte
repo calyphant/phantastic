@@ -19,21 +19,28 @@
   - Semantic diff toggle burns quota — label it clearly
 -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type { ApiFailure, MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "#lib/api/index.ts";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildHistoryDiffSaveChangePayload } from "#lib/stores/migrations/history-diff-save-change-payload.ts";
+  import type {
+    MigrationSaveChangePayload,
+    SaveChangeFetchers,
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn   = $derived($page.data?.connection);
-  const slug   = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn   = $derived(page.data?.connection);
+  const slug   = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   const backHref = $derived(`/w/${slug}/connections/${connId}/schema`);
 
@@ -169,6 +176,42 @@
     runError  = "";
     copiedUp  = false;
     copiedDown = false;
+  }
+
+  // ── Save-as-migration (surface map § 4.5 "Schema history diff", task 28)
+  // The diff response already carries backend-authored up/down SQL and a typed
+  // change list — everything `MigrationSaveChangeModal` needs. `generated_by`
+  // is fixed at "diff" in the builder.
+  const migrationSaveChangeFetchers: SaveChangeFetchers = {
+    validate: (connectionId, body, signal) =>
+      api.engine.migrations.validate(connectionId, body, undefined, signal),
+    create: (connectionId, body, signal) =>
+      api.engine.migrations.create(connectionId, body, undefined, signal),
+    classifyFailure: (failure: ApiFailure) =>
+      api.engine.migrations.classifyFailure(failure) as MigrationRecoveryKey | "not_found",
+  };
+
+  let saveChangeRequest = $state<MigrationSaveChangePayload | null>(null);
+
+  function openCreateMigrationFromDiff() {
+    if (!result) return;
+    saveChangeRequest = buildHistoryDiffSaveChangePayload(result, {
+      workspaceSlug: slug,
+      connectionId: connId,
+    });
+  }
+
+  function closeSaveChangeRequest() {
+    saveChangeRequest = null;
+  }
+
+  function handleSaveChangeSuccess() {
+    // § 4.5 refresh target for this surface is `timeline`, which lives on a
+    // sibling page and picks up `migration_created` via `event-refresh-
+    // dispatcher`. Nothing local to invalidate — the diff result stays valid
+    // as a historical view.
+    closeSaveChangeRequest();
+    toast.success("Migration saved");
   }
 
   // ── Change helpers ────────────────────────────────────────────────────────
@@ -321,7 +364,7 @@
     </div>
 
     {#if result}
-      <button class="btn-reset" onclick={reset}>
+      <button class="btn btn-secondary" onclick={reset}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path d="M11 6.5A4.5 4.5 0 1 1 6.5 2M11 2v3H8"
                 stroke="currentColor" stroke-width="1.3"
@@ -359,7 +402,7 @@
         <p class="error-card__title">Couldn't load migrations</p>
         <p class="error-card__msg">{loadError}</p>
       </div>
-      <button class="btn-retry" onclick={loadMigrations}>Try again</button>
+      <button class="btn btn-danger-ghost btn-sm btn-retry" onclick={loadMigrations}>Try again</button>
     </div>
 
   <!-- ── No applied migrations ── -->
@@ -379,7 +422,7 @@
         {appliedMigs.length === 0 ? "none" : "just one"}.
         Apply a few migrations, then come back.
       </p>
-      <a href="/w/{slug}/connections/{connId}/migrations" class="btn-go-migs">
+      <a href="/w/{slug}/connections/{connId}/migrations" class="btn btn-primary">
         Go to Migrations →
       </a>
     </div>
@@ -521,7 +564,7 @@
 
           <div class="config-actions">
             <button
-              class="btn-run"
+              class="btn btn-primary btn-lg"
               onclick={runDiff}
               disabled={!canRun}
             >
@@ -775,18 +818,27 @@
             {/if}
           </div>
 
-          <!-- Apply to migrations hint -->
+          <!--
+            Save-as-migration entry point (surface map § 4.5, task 28).
+            Opens `MigrationSaveChangeModal` with the diff's up/down SQL and
+            change list. The old "Go to Migrations →" hint pointed the user
+            away without carrying the SQL over; the modal replaces it with
+            an in-place validate → create flow.
+          -->
           <div class="sql-hint">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <circle cx="6" cy="6" r="4.5" stroke="var(--brand)" stroke-width="1"/>
               <path d="M6 5v3M6 3.5v.5" stroke="var(--brand)" stroke-width="1" stroke-linecap="round"/>
             </svg>
-            <p>
-              Want to create a new migration from this SQL?
-              <a href="/w/{slug}/connections/{connId}/migrations" class="sql-hint__link">
-                Go to Migrations →
-              </a>
-            </p>
+            <p>Turn this range into a reviewable migration.</p>
+            <button
+              type="button"
+              class="sql-hint__cta"
+              onclick={openCreateMigrationFromDiff}
+              disabled={!result.up_sql}
+            >
+              Create migration from this diff
+            </button>
           </div>
         </div>
       </div>
@@ -839,6 +891,16 @@
   {/if}
 
 </div>
+
+{#if saveChangeRequest}
+  {@const request = saveChangeRequest}
+  <MigrationSaveChangeModal
+    payload={request}
+    fetchers={migrationSaveChangeFetchers}
+    onSuccess={handleSaveChangeSuccess}
+    onClose={closeSaveChangeRequest}
+  />
+{/if}
 
 <style>
   /* ── Breadcrumb ── */
@@ -920,25 +982,7 @@
     max-width: 52ch;
   }
 
-  .btn-reset {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: border-color 0.15s, color 0.15s;
-    flex-shrink: 0;
-  }
-  .btn-reset:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* ── Loading card ── */
+/* ── Loading card ── */
   .loading-card {
     display: flex;
     align-items: center;
@@ -987,15 +1031,8 @@
     margin: 0;
   }
 
+  /* Layout hook only — visuals from canonical .btn-danger-ghost .btn-sm (src/app.css). */
   .btn-retry {
-    padding: 0.375rem 0.875rem;
-    background: none;
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--error);
-    cursor: pointer;
-    font-family: var(--font-sans);
     margin-left: auto;
   }
 
@@ -1311,26 +1348,7 @@
     flex-wrap: wrap;
   }
 
-  .btn-run {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0.5625rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.9375rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s, transform 0.12s;
-    box-shadow: 0 2px 12px color-mix(in oklab, var(--brand) 35%, transparent);
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); transform: translateY(-1px); }
-  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
-
-  .btn-run__badge {
+.btn-run__badge {
     font-size: 0.625rem;
     font-weight: 700;
     background: rgba(255,255,255,0.2);
@@ -1797,13 +1815,21 @@
   .sql-hint svg { flex-shrink: 0; margin-top: 1px; }
   .sql-hint p { margin: 0; line-height: 1.5; }
 
-  .sql-hint__link {
-    color: var(--brand);
-    text-decoration: none;
-    font-weight: 500;
-    transition: color 0.12s;
+  .sql-hint__cta {
+    margin-left: auto;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand);
+    border: 1px solid var(--brand);
+    border-radius: var(--radius-md, 6px);
+    cursor: pointer;
+    transition: background 0.12s;
+    white-space: nowrap;
   }
-  .sql-hint__link:hover { color: var(--brand-hover); }
+  .sql-hint__cta:hover:not(:disabled) { background: var(--brand-hover); }
+  .sql-hint__cta:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* ── Timeline strip ── */
   .timeline-strip {

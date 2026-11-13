@@ -48,6 +48,8 @@ export interface DomainErrorDetail {
   missing_privileges?: string[];
   field?: string | null;
   meta?: Record<string, unknown>;
+  /** POST /connections SSL_MODE_UNSPECIFIED — the sslmode the backend recommends re-submitting with. */
+  recommended_sslmode?: string;
 }
 
 export interface StructuredApiErrorDetail {
@@ -360,6 +362,62 @@ export type TeamsUpdateWorkspaceSubdomainFailureType =
   | "workspace_not_found"
   | "subdomain_unavailable"
   | "validation"
+  | "unknown";
+
+export interface TeamsWorkspaceSecurityPolicyResponse {
+  workspace_id: string;
+  require_verify_full_on_connections: boolean;
+  require_ca_bundle_pinned: boolean;
+  ca_bundle_fingerprint: string | null;
+}
+
+export interface TeamsUpdateWorkspaceSecurityPolicyRequest {
+  require_verify_full_on_connections?: boolean | null;
+  require_ca_bundle_pinned?: boolean | null;
+}
+
+export interface TeamsUpdateWorkspaceSecurityPolicyResponse
+  extends TeamsWorkspaceSecurityPolicyResponse {
+  changed_fields: string[];
+}
+
+export interface TeamsWorkspaceCaBundleUploadRequest {
+  pem: string;
+}
+
+export interface TeamsWorkspaceCaBundleResponse {
+  workspace_id: string;
+  ca_bundle_fingerprint: string | null;
+}
+
+export type TeamsGetWorkspaceSecurityPolicyFailureType =
+  | TeamsAccountAuthFailureType
+  | "workspace_scope_mismatch"
+  | "share_guest_workspace_forbidden"
+  | "workspace_membership_missing"
+  | "owner_role_required"
+  | "workspace_not_found"
+  | "validation"
+  | "unknown";
+
+export type TeamsUpdateWorkspaceSecurityPolicyFailureType =
+  | TeamsGetWorkspaceSecurityPolicyFailureType
+  | "commit_conflict";
+
+export type TeamsWorkspaceCaBundleUploadFailureType =
+  | TeamsAccountAuthFailureType
+  | "share_guest_workspace_forbidden"
+  | "owner_role_required"
+  | "workspace_not_found"
+  | "ca_bundle_invalid_pem"
+  | "ca_bundle_too_large"
+  | "unknown";
+
+export type TeamsWorkspaceCaBundleDeleteFailureType =
+  | TeamsAccountAuthFailureType
+  | "share_guest_workspace_forbidden"
+  | "owner_role_required"
+  | "workspace_not_found"
   | "unknown";
 
 export type TeamsDeleteWorkspaceFailureType =
@@ -791,6 +849,10 @@ export type AuthFailureType =
 
 export type MigrationLifecycleState =
   "pending" | "applied" | "failed" | "rolled_back" | "superseded";
+// `rolled_back` is a lifecycle state in the API doc but NOT a value the backend
+// puts on this enum — rollback is signalled by `rolled_back_at` (timestamp) on
+// `MigrationResponse`. Row-status logic that needs `rolled_back` as a first-class
+// state derives it from that timestamp (see `timelineRowStatus`).
 export type MigrationExecutionStatus = "pending" | "applied" | "failed" | "skipped" | "superseded";
 export type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto_migration" | "restore";
 export type MigrationCreateGeneratedBy = "manual" | "diff" | "ai";
@@ -904,14 +966,10 @@ export interface ResolveMigrationRequest {
   strategy: MigrationConflictStrategy;
   target_migration_id?: string | null;
   comment?: string | null;
-  split_groups?: number[][] | null;
+  split_groups?: MigrationSplitGroup[] | null;
   rename_suggestion_index?: number;
 }
-export interface SplitMigrationResponse {
-  contract: "migration_split.v1";
-  migrations: MigrationResponse[];
-}
-export type ResolveMigrationResponse = MigrationResponse | SplitMigrationResponse;
+export type ResolveMigrationResponse = MigrationResponse | MigrationSplitDetail;
 export type ApplyAllMigrationsRequest = ApplyMigrationRequest;
 export interface ExportMigrationResponse {
   filename: string;
@@ -1011,6 +1069,28 @@ export type MigrationApprovalCommentListResponse =
   MigrationPaginatedList<MigrationApprovalCommentResponse>;
 export type MigrationApprovalRequestListResponse =
   MigrationPaginatedList<MigrationApprovalRequestResponse>;
+
+export interface ListApprovalRequestsParams {
+  status?: MigrationApprovalRequestStatus;
+  risk_level?: MigrationApprovalPolicyRiskLevel;
+  migration_id?: string;
+  created_by?: string;
+  expires_before?: string;
+  expires_after?: string;
+  sort_by?: "created_at" | "updated_at" | "expires_at" | "status" | "risk_level";
+  sort_direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
+
+export interface ListApprovalCommentsParams {
+  approval_request_id?: string;
+  author_id?: string;
+  sort_by?: "created_at";
+  sort_direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
 
 // ─── Migration: apply windows ──────────────────────────────────────────────
 
@@ -1363,6 +1443,17 @@ export interface MigrationSeriesResponse {
   approval_summary: Record<string, unknown>;
   last_activity_at: string | null;
   migrations: MigrationResponse[];
+  /**
+   * Populated only when `status === "merged"`. The target series this
+   * branch merged into, per `migrations.md` §GET /series/tree.
+   */
+  merged_into_series_id: string | null;
+  /**
+   * The target migration id when recoverable (squashed migration id, else
+   * the last moved migration id). May be null for legacy merges predating
+   * the audit payload.
+   */
+  merged_into_migration_id: string | null;
 }
 export interface ListMigrationSeriesParams {
   status?: MigrationSeriesStatus;
@@ -1374,12 +1465,47 @@ export interface ListMigrationSeriesParams {
 }
 export type MigrationSeriesListResponse = MigrationPaginatedList<MigrationSeriesResponse>;
 
+/**
+ * Severity scale for `MigrationConflictEdge`. Ordered by weight, highest first,
+ * per `migrations-frontend-guide.md` §6.2.
+ *
+ * Exhaustive on purpose: an unknown severity from the backend must not
+ * silently downgrade to a generic "info" render. `toSeriesTreeViewModel`
+ * relies on this union being complete via an exhaustive switch — add a new
+ * severity here and the switch fails to compile until every render site
+ * decides how to draw it.
+ */
+export type MigrationConflictEdgeSeverity =
+  | "hard_block"
+  | "review_required"
+  | "ordering"
+  | "info";
+
+/**
+ * One unordered, cross-migration conflict edge from `GET /series/tree`.
+ * Pairs are already deduped server-side — a single edge represents both
+ * sides of the collision regardless of which migration reported it.
+ */
+export interface MigrationConflictEdge {
+  migration_id: string;
+  blocker_migration_id: string;
+  severity: MigrationConflictEdgeSeverity;
+  code: string;
+  conflict_type: string;
+}
+
 export interface MigrationSeriesTreeResponse {
   items: MigrationSeriesResponse[];
   total: number;
   limit: number;
   offset: number;
   active_series_id: string | null;
+  /**
+   * Top-level array of conflict edges across every migration in `items`.
+   * Bounded to 5000 entries server-side. Order is not part of the
+   * contract — sort in the view model if display order matters.
+   */
+  conflict_edges: MigrationConflictEdge[];
   contract: "migration_series_tree.v1";
 }
 
@@ -1454,13 +1580,15 @@ export interface MigrationSimulationRequest {
 export interface MigrationExplainConflictsRequest {
   use_thinking_model?: boolean;
 }
+export interface MigrationSplitGroup {
+  label: string;
+  statement_indexes: number[];
+}
 export interface MigrationSplitRequest {
-  groups: Array<{ label: string; statement_indexes: number[] }>;
+  groups: MigrationSplitGroup[];
   idempotency_key?: string;
   comment?: string;
 }
-export type MigrationSuggestRenameResolutionRequest = Record<string, never>;
-
 export type MigrationSeriesSimulationResponse = MigrationSeriesSimulationDetail;
 export type MigrationDiagnosticsResponse = MigrationDiagnosticsDetail;
 export type MigrationConflictDiffResponse = MigrationConflictDiffDetail;
@@ -1487,7 +1615,7 @@ export interface MigrationSeriesSimulationDetail {
   unsupported_or_uncertain_state: boolean;
   base_schema_epoch_used: number;
   pending_head_migration_used: string | null;
-  projected_schema_epoch_marker: number;
+  projected_schema_epoch_marker: string;
   ordered_migrations_included: unknown[];
 }
 
@@ -1607,6 +1735,22 @@ export type MigrationFailureType =
   // 409 on POST /{connection_id}/series — MAX_SERIES_PER_CONNECTION reached (added 2026-07-17).
   | "series_limit_reached"
   | "unknown";
+
+// Optional hint for MigrationsApi.classifyFailure: when a 404 arrives without
+// a domain code in `detail.code` (doc allows the bare `{"detail": "..."}`
+// envelope, § Domain-Wide Error Envelope), the classifier collapses to
+// `"not_found"`. A caller that knows the route it hit passes one of these
+// values so the classifier can return the specific `*_not_found` failure
+// type instead. Never overrides an explicit `detail.code`.
+export type MigrationNotFoundDomain =
+  | "migration"
+  | "approval_request"
+  | "apply_window"
+  | "force_audit"
+  | "migration_event"
+  | "notification"
+  | "promotion_environment"
+  | "promotion_bundle";
 
 // ─── AI ─────────────────────────────────────────────────────────────────
 
@@ -2090,6 +2234,20 @@ export interface ConnectionPrivilegeReport {
   privilege_warnings: string[];
 }
 
+export type ConnectionSslAdvisoryCode =
+  | "SSL_REQUIRE_NO_CA_VERIFY"
+  | "SSL_VERIFY_CA_NO_HOSTNAME_CHECK";
+
+export interface ConnectionSslAdvisory {
+  code: ConnectionSslAdvisoryCode;
+  severity: "warning" | "info" | "critical";
+  sslmode: string;
+  // Display only — not a stable string, do not parse.
+  message: string;
+  // Display only — not a stable string, do not parse.
+  recommended_action: string;
+}
+
 export interface ConnectionCapabilities {
   has_pgvector?: boolean;
   has_postgis?: boolean;
@@ -2098,6 +2256,7 @@ export interface ConnectionCapabilities {
   has_pg_stat_statements?: boolean;
   extensions?: ConnectionExtensionCapability[];
   privileges?: ConnectionPrivilegeReport;
+  ssl_advisory?: ConnectionSslAdvisory;
   [key: string]: unknown;
 }
 
@@ -2137,8 +2296,10 @@ export interface ConnectionResponse {
   last_connected_at: string | null;
   keep_alive_enabled: boolean;
   keep_alive_interval_seconds: number;
+  default_schema: string;
   capabilities: ConnectionCapabilities;
   baseline_state: ConnectionBaselineState;
+  ca_bundle_fingerprint: string | null;
   created_at: string;
 }
 
@@ -2147,6 +2308,19 @@ export interface ConnectionTestRequest {
 }
 
 export type ConnectionTestResult = ConnectionTestResponse;
+
+// Values reachable via POST /{connection_id}/ssl-mode. disable/allow/prefer exist in the
+// backend SSLMode enum but are only reachable by recreating the connection with an explicit URL.
+export type ConnectionSwitchableSslMode = "verify-full" | "verify-ca" | "require";
+
+// Full backend SSLMode enum — used for acknowledged_sslmode on POST /connections.
+export type ConnectionSslMode =
+  | "disable"
+  | "allow"
+  | "prefer"
+  | "require"
+  | "verify-ca"
+  | "verify-full";
 
 export interface ConnectionTestResponse {
   success: boolean;
@@ -2159,6 +2333,10 @@ export interface ConnectionTestResponse {
   capabilities: ConnectionCapabilities | null;
   was_sleeping: boolean;
   error: string | null;
+  effective_sslmode: string | null;
+  error_code: "SSL_VERIFY_FULL_FAILED" | null;
+  available_fallbacks: ConnectionSwitchableSslMode[] | null;
+  ca_bundle_upload_supported: boolean | null;
 }
 
 export interface ConnectionCreateRequest {
@@ -2166,6 +2344,8 @@ export interface ConnectionCreateRequest {
   name: string;
   keep_alive_enabled?: boolean;
   keep_alive_interval_seconds?: number;
+  acknowledged_sslmode?: ConnectionSslMode | null;
+  default_schema?: string | null;
 }
 
 export interface ConnectionListParams {
@@ -2184,6 +2364,8 @@ export interface ConnectionUpdateRequest {
   name?: string;
   keep_alive_enabled?: boolean;
   keep_alive_interval_seconds?: number;
+  // Never null — omit the field to leave it unchanged; the backend rejects an explicit null.
+  default_schema?: string;
 }
 
 export interface ConnectionPingResponse {
@@ -2199,6 +2381,19 @@ export interface ConnectionReonboardBaselineRequest {
   reason: string;
 }
 
+export interface ConnectionSslModeUpdateRequest {
+  sslmode: ConnectionSwitchableSslMode;
+}
+
+export interface ConnectionCaBundleUploadRequest {
+  pem: string;
+}
+
+export interface ConnectionCaBundleResponse {
+  connection_id: string;
+  ca_bundle_fingerprint: string | null;
+}
+
 export type ConnectionAuthFailureType =
   "auth_missing" | "token_expired" | "auth_invalid" | "share_guest_forbidden";
 
@@ -2208,6 +2403,9 @@ export type ConnectionCreateFailureType =
   | "keep_alive_tier_required"
   | "duplicate_connection"
   | "connection_test_failed"
+  | "ssl_mode_unspecified"
+  | "ssl_mode_invalid_acknowledgment"
+  | "workspace_policy_verify_full_required"
   | "validation"
   | "unknown";
 export type ConnectionListFailureType =
@@ -2234,6 +2432,29 @@ export type ConnectionHeartbeatFailureType =
 export type ConnectionRefreshFailureType = ConnectionPingFailureType;
 export type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
 export type ConnectionReonboardBaselineFailureType = ConnectionDeleteFailureType | "validation";
+export type ConnectionSslModeFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "workspace_policy_verify_full_required"
+  | "workspace_policy_ca_bundle_pinning_required"
+  | "connection_test_failed"
+  | "invariant_violation"
+  | "unknown";
+export type ConnectionCaBundleUploadFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "ca_bundle_too_large"
+  | "ca_bundle_invalid_pem"
+  | "connection_test_failed"
+  | "unknown";
+export type ConnectionCaBundleDeleteFailureType =
+  | ConnectionAuthFailureType
+  | "insufficient_role"
+  | "connection_not_found"
+  | "workspace_policy_ca_bundle_pinning_required"
+  | "unknown";
 export type ConnectionFailureType =
   | ConnectionTestFailureType
   | ConnectionCreateFailureType
@@ -2245,7 +2466,10 @@ export type ConnectionFailureType =
   | ConnectionHeartbeatFailureType
   | ConnectionRefreshFailureType
   | ConnectionRetryBaselineFailureType
-  | ConnectionReonboardBaselineFailureType;
+  | ConnectionReonboardBaselineFailureType
+  | ConnectionSslModeFailureType
+  | ConnectionCaBundleUploadFailureType
+  | ConnectionCaBundleDeleteFailureType;
 
 // ─── Backups ─────────────────────────────────────────────────────────────────
 
@@ -2271,7 +2495,15 @@ export interface BackupsBackupRecord {
   part_count: number;
   total_rows: number | null;
   schema_version: string | null;
+  // Non-null, defaults to 0 (BackupRecord.schema_order_index nullable=False).
   schema_order_index: number;
+  // Anchor migration / series at backup time; null when unanchored.
+  head_migration_id: string | null;
+  series_id: string | null;
+  // Canonical hash of the embedded schema block; null when absent.
+  schema_fingerprint: string | null;
+  // Set on completion; immutable — sealed backups reject all other mutation.
+  sealed_at: string | null;
   error: string | null;
   created_at: string;
   completed_at: string | null;
@@ -2297,6 +2529,8 @@ export interface BackupsCreateBackupResponse {
   part_count: number;
   schema_version: string | null;
   schema_order_index: number;
+  head_migration_id: string | null;
+  series_id: string | null;
 }
 
 export type BackupsPerRowOverrides = Record<string, Record<string, BackupsRestoreStrategy>>;
@@ -2419,7 +2653,429 @@ export interface BackupsScheduleResponse {
 
 export type BackupsDeleteScheduleResponse = void;
 
-export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 422 | 429;
+// ─── Backups: create preflight admission payload (POST /{connection_id} 409) ──
+// Doc § Backup Admission Payload. Only the fields relevant to the refusal are
+// populated: physical gate sets estimated_size_bytes + max_object_size_bytes;
+// policy gate sets current_usage_bytes + limit_bytes + suggested_deletions +
+// recovery_window_after. Never auto-accept suggestions on the user's behalf.
+export interface BackupsSuggestedDeletion {
+  backup_id: string;
+  label: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface BackupsRecoveryWindowAfter {
+  oldest: string;
+  newest: string;
+}
+
+export interface BackupsAdmissionPayload {
+  message: string;
+  estimated_size_bytes?: number;
+  max_object_size_bytes?: number;
+  current_usage_bytes?: number;
+  limit_bytes?: number;
+  suggested_deletions?: BackupsSuggestedDeletion[];
+  recovery_window_after?: BackupsRecoveryWindowAfter;
+}
+
+// ─── Backups: restore proposal (POST /{connection_id}/{backup_id}/restore-proposal) ──
+// Read-only preflight. Forward schema_delta.fingerprint_sha256 verbatim as the
+// proposal_fingerprint on session creation — never recompute it client-side.
+export type BackupsRestoreProposalActionName =
+  "handpick" | "diff_and_reconcile" | "rewind_then_restore";
+
+export type BackupsRestoreProposalActionStatus =
+  "ready" | "requires_reconciliation" | "blocked" | "blocked_by_plan";
+
+export type BackupsSchemaDeltaSeverity = "safe" | "lossy" | "destructive";
+
+export type BackupsSchemaDeltaOperation =
+  | "add_column"
+  | "drop_column"
+  | "change_type"
+  | "add_table"
+  | "drop_table"
+  | "add_constraint"
+  | "drop_constraint";
+
+export interface BackupsSchemaDeltaOperationEntry {
+  op: BackupsSchemaDeltaOperation;
+  table: string;
+  // Shape varies per op (e.g. { column: { name, data_type?, nullable?, default? } }).
+  // preview_sql is human-readable only — some ops render as a comment, not runnable SQL.
+  target: Record<string, unknown>;
+  severity: BackupsSchemaDeltaSeverity;
+  reversible: boolean;
+  preview_sql: string;
+  // Non-empty entries require a matching key in the reconciliation body on start.
+  requires_input: string[];
+}
+
+export interface BackupsSchemaDeltaSummary {
+  added_tables: string[];
+  dropped_tables: string[];
+  changed_tables: string[];
+  unchanged_tables: string[];
+  table_fingerprints: Record<string, { backup: string; live: string }>;
+}
+
+export interface BackupsSchemaDelta {
+  version: number;
+  fingerprint_sha256: string;
+  summary: BackupsSchemaDeltaSummary;
+  operations: BackupsSchemaDeltaOperationEntry[];
+}
+
+export interface BackupsRestoreProposalAction {
+  action: BackupsRestoreProposalActionName;
+  status: BackupsRestoreProposalActionStatus;
+  reason: string | null;
+  code: string | null;
+  // Always null on rewind_then_restore (severity does not apply to rewind).
+  max_severity: BackupsSchemaDeltaSeverity | null;
+}
+
+export interface BackupsRestoreProposalResponse {
+  schema_delta: BackupsSchemaDelta;
+  // Always exactly [handpick, diff_and_reconcile, rewind_then_restore], in order.
+  actions: BackupsRestoreProposalAction[];
+}
+
+// ─── Backups: restore sessions (durable FSM, no GET-by-id — track state from ──
+// the response of the last mutating call against a restore_session_id) ─────────
+
+export type BackupsRestoreSessionStrategy =
+  "handpick" | "diff_and_reconcile" | "rewind_then_restore";
+
+export type BackupsRestoreSessionState =
+  | "proposed"
+  | "preflighted"
+  | "snapshot_staged"
+  | "snapshot_downloaded"
+  | "applying"
+  | "applied"
+  | "needs_decision"
+  | "committed"
+  | "aborted"
+  | "aborted_snapshot_expired"
+  | "recovery_required";
+
+export interface BackupsCreateRestoreSessionRequest {
+  strategy: BackupsRestoreSessionStrategy;
+  // Must equal the live schema_delta.fingerprint_sha256 from restore-proposal.
+  proposal_fingerprint: string;
+  // Generate client-side once per restore attempt (e.g. a UUID); reuse the same
+  // value on retry after a network failure for idempotent return (still 201).
+  idempotency_key: string;
+}
+
+// requires_input value → bucket: default_value → defaults; cast_expression →
+// casts; every other delta value currently resolves into renames. Keys are
+// "{table}.{column_or_target_name}".
+export interface BackupsSessionReconciliation {
+  defaults?: Record<string, string>;
+  casts?: Record<string, string>;
+  renames?: Record<string, string>;
+}
+
+export interface BackupsRestoreSessionChoices {
+  selected_tables?: string[];
+  reconciliation?: BackupsSessionReconciliation;
+  per_row_overrides?: BackupsPerRowOverrides;
+}
+
+export interface BackupsRestoreSessionResponse {
+  id: string;
+  source_backup_id: string;
+  strategy: BackupsRestoreSessionStrategy;
+  state: BackupsRestoreSessionState;
+  proposal_fingerprint: string;
+  // Empty until POST .../start persists the caller's choices.
+  choices: BackupsRestoreSessionChoices;
+  failure_code: string | null;
+  failure_detail: string | null;
+  created_at: string;
+  updated_at: string;
+  // Set only once the session reaches a terminal state.
+  completed_at: string | null;
+}
+
+// Shared polling envelope for preflight and start (both 202). Poll
+// GET /restore/{job_id}/status every 3-5s; job state has a 1-hour Redis TTL.
+export interface BackupsRestoreSessionJobResponse {
+  job_id: string;
+}
+
+export interface BackupsStartRestoreSessionRequest {
+  // Required for every strategy, including rewind_then_restore.
+  conflict_strategy: BackupsRestoreStrategy;
+  // Only meaningful with conflict_strategy "review".
+  per_row_overrides?: BackupsPerRowOverrides | null;
+  // handpick only: required and non-empty; rejected on any other strategy.
+  selected_tables?: string[];
+  // Required whenever the proposal has an operation with non-empty
+  // requires_input. Ignored for rewind_then_restore.
+  reconciliation?: BackupsSessionReconciliation;
+}
+
+export interface BackupsAcknowledgeRestoreSnapshotRequest {
+  // SHA-256 computed over the downloaded snapshot bytes (proof-of-download:
+  // the server compares against what it uploaded; the checksum is never
+  // exposed by the API, so it cannot be fetched — it must be computed).
+  sha256: string;
+  size_bytes: number;
+  downloaded_at: string;
+}
+
+// ─── Backups: rewind simulation (POST /restore-sessions/{id}/simulate-rewind) ──
+// Pure schema-projection simulation, read-only, no session state transition.
+// A 500 here means the compensating plan itself is invalid — fall back to
+// diff_and_reconcile or handpick rather than retrying.
+export type BackupsRewindDataLossRisk = "none" | "lossy";
+
+export interface BackupsRewindDataLossEstimate {
+  risk: BackupsRewindDataLossRisk;
+  snapshot_required_hops: number;
+  // Always null today — row-level estimation is not implemented.
+  estimated_rows_at_risk: null;
+  reason: string | null;
+}
+
+export interface BackupsSimulateRewindResponse {
+  // Diffs the target backup's schema against the simulated post-rewind schema.
+  schema_delta: BackupsSchemaDelta;
+  rewind_hops: number;
+  data_loss_estimate: BackupsRewindDataLossEstimate;
+  projection_complete: boolean;
+  reason_codes: string[];
+}
+
+// ─── Backups: import (POST /import, multipart, ≤ 5 MiB .calyph) ───────────────
+
+export interface BackupsImportBackupParams {
+  // The connection the imported backup is attributed to (form field, UUID).
+  connection_id: string;
+  // Raw .calyph bytes, exactly as downloaded (file upload).
+  file: Blob;
+}
+
+export interface BackupsImportBackupResponse {
+  backup_id: string;
+}
+
+// ─── Backups: workspace storage configuration / BYO-S3 ───────────────────────
+// Each backup pins its storage location at creation (BackupRecord.storage_id)
+// and never re-derives it. Quota, retention, and egress limits apply only to
+// the Calyphant-managed pool; the external pool is capped only by the
+// workspace's self-imposed storage_limit_bytes.
+
+export type BackupsStorageProvider = "aws" | "r2" | "b2" | "minio" | "wasabi" | "self_hosted";
+
+export interface BackupsStorageCapabilities {
+  checksum_mode: string;
+  multipart_supported: boolean;
+  non_uniform_middle_parts_supported: boolean;
+  multipart_min_part_bytes: number;
+  max_parts: number;
+  // Measured ceiling from the on-save probe — not a per-provider constant.
+  // presigned_downloads_supported=false tells the frontend that downloads for
+  // this target stream through the backend (see downloadBackupBytes).
+  max_object_size_bytes: number;
+  presigned_downloads_supported: boolean;
+  download_must_proxy_through_backend: boolean;
+}
+
+export interface BackupsStorageConfig {
+  id: string;
+  provider: BackupsStorageProvider;
+  region: string | null;
+  endpoint: string | null;
+  bucket: string;
+  force_path_style: boolean;
+  verify_ssl: boolean;
+  // True iff a storage row exists. Neither access_key_id nor secret_access_key
+  // is ever returned on any route — including the initial PUT — only this flag.
+  access_key_configured: boolean;
+  capabilities: BackupsStorageCapabilities;
+  validated_at: string;
+  created_at: string;
+  retired_at: string | null;
+}
+
+export interface BackupsGetStorageResponse {
+  // True iff a current storage row is pointed at; false means new backups go
+  // to the Calyphant-managed pool.
+  enabled: boolean;
+  current_storage: BackupsStorageConfig | null;
+  storage_limit_bytes: number | null;
+}
+
+export interface BackupsPutStorageRequest {
+  provider: BackupsStorageProvider;
+  // Required for aws/b2/wasabi; required for r2 via account_id instead;
+  // optional (defaults to "auto") for minio/self_hosted.
+  region?: string | null;
+  // Required for r2 only.
+  account_id?: string | null;
+  // Required for minio/self_hosted (http[s]://…); ignored otherwise.
+  endpoint?: string | null;
+  bucket: string;
+  access_key_id: string;
+  // Encrypted at rest. Never returned in any response.
+  secret_access_key: string;
+  force_path_style?: boolean | null;
+  // Only settable to false for minio/self_hosted; false routes downloads
+  // through the backend as a proxied stream.
+  verify_ssl?: boolean;
+}
+
+export interface BackupsRotateStorageCredentialsRequest {
+  access_key_id: string;
+  secret_access_key: string;
+}
+
+export interface BackupsDisableStorageResponse {
+  enabled: false;
+}
+
+export interface BackupsSetStorageLimitRequest {
+  // Null clears the cap. Lowering below current usage is allowed —
+  // being over the limit is a legal, non-destructive state.
+  storage_limit_bytes: number | null;
+}
+
+export interface BackupsSetStorageLimitResponse {
+  storage_limit_bytes: number | null;
+  over_limit: boolean;
+  // Present only when over_limit is true.
+  message?: string;
+  // Present when no BYO-S3 storage is configured ("No BYO-S3 storage is
+  // configured...").
+  warning?: string;
+}
+
+export interface BackupsStoragePoolSummary {
+  backup_count: number;
+  total_bytes: number;
+  oldest: string | null;
+  newest: string | null;
+}
+
+export interface BackupsStorageSummaryResponse {
+  calyphant: BackupsStoragePoolSummary;
+  external: BackupsStoragePoolSummary;
+  storage_limit_bytes: number | null;
+  over_limit: boolean;
+}
+
+// ─── Backups: health & restore drill ─────────────────────────────────────────
+// The lite check proves present + correctly sized + header-authentic — never
+// render a green badge from a lite outcome without its caveat. Only a
+// full_drill row proves a backup restores. Drills are sql-format only in v1.
+
+export type BackupsHealthCheckKind = "lite" | "full_drill";
+
+// Lite success is `present_verified`; `healthy` is a legacy alias the backend
+// maps to the same meaning at read time — accept both on the wire.
+export type BackupsHealthCheckOutcome =
+  | "present_verified"
+  | "healthy"
+  | "unreachable"
+  | "size_mismatch"
+  | "header_invalid"
+  | "restore_succeeded"
+  | "restore_failed";
+
+export interface BackupsHealthCheck {
+  kind: BackupsHealthCheckKind;
+  outcome: BackupsHealthCheckOutcome;
+  // lite: {missing_part, total_parts} | {recorded_size_bytes, actual_size_bytes} |
+  // {reason}; full_drill: {return_code, stderr} | {error}.
+  details: Record<string, unknown>;
+  // Present and non-null only for lite.
+  caveat: string | null;
+  created_at: string;
+}
+
+export interface BackupsHealthResponse {
+  // Newest-first, capped at 20 rows.
+  checks: BackupsHealthCheck[];
+  // True iff record.format == "sql".
+  drill_supported: boolean;
+  drill_reason: string | null;
+  // Mirrors BackupRecord.unreachable_since. Set when the latest lite check was
+  // unreachable/size_mismatch/header_invalid, cleared on present_verified —
+  // badge a backup as unreachable without scanning checks[].
+  unreachable_since: string | null;
+}
+
+export interface BackupsTriggerDrillResponse {
+  status: string;
+  backup_id: string;
+}
+
+// ─── Backups: legacy restore reconciliation gate ────────────────────────────
+// POST /{connection_id}/{backup_id}/restore with format "calyph" refuses with
+// 409 + this structured detail when the live schema differs from the sealed
+// backup. The UI handoff is the RestoreSession flow (restore-proposal → …);
+// detail.proposal's exact shape is not pinned by the doc, so it stays unknown.
+export interface BackupsSchemaReconciliationRequiredDetail {
+  code: "SCHEMA_RECONCILIATION_REQUIRED";
+  message: string;
+  proposal: unknown;
+}
+
+// ─── Backups: restore-session error codes (structured {code, message} detail) ─
+// Branch on detail.code, not HTTP status alone. Codes below are the exact
+// UPPER_SNAKE values from the doc; the classifier lowercases them.
+export type BackupsRestoreSessionErrorCode =
+  | "RESTORE_PROPOSAL_STALE"
+  | "REWIND_ANCHOR_REQUIRED"
+  | "ENTITLEMENT_EXCEEDED"
+  | "IDEMPOTENCY_KEY_REUSED"
+  | "RESTORE_SESSION_TRANSITION_INVALID"
+  | "RESTORE_LOCK_CONTENTION"
+  | "CONFLICT_STRATEGY_REQUIRED"
+  | "TABLE_FILTER_NOT_ALLOWED"
+  | "TABLE_SELECTION_REQUIRED"
+  | "RECONCILIATION_INPUT_REQUIRED"
+  | "INVALID_CAST_TYPE"
+  | "PRE_REWIND_SNAPSHOT_REQUIRED"
+  | "REWIND_SIMULATION_UNAVAILABLE"
+  | "INTERNAL_ERROR";
+
+export type BackupsFailureType =
+  | "restore_proposal_stale"
+  | "rewind_anchor_required"
+  | "entitlement_exceeded"
+  | "idempotency_key_reused"
+  | "restore_session_transition_invalid"
+  | "restore_lock_contention"
+  | "conflict_strategy_required"
+  | "table_filter_not_allowed"
+  | "table_selection_required"
+  | "reconciliation_input_required"
+  | "invalid_cast_type"
+  | "pre_rewind_snapshot_required"
+  | "rewind_simulation_unavailable"
+  | "schema_reconciliation_required"
+  | "internal_error"
+  | "storage_limit"
+  | "tier_forbidden"
+  | "concurrent_backup"
+  | "admission_refused"
+  | "not_found"
+  | "rate_limited"
+  | "storage_delete_failed"
+  | "service_unavailable"
+  | "bad_request"
+  | "import_too_large"
+  | "validation"
+  | "unknown";
+
+export type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 503;
 
 // ─── Billing ─────────────────────────────────────────────────────────────────
 
@@ -4131,19 +4787,31 @@ export interface TableListLocksResponse {
   locks: TableActiveLock[];
 }
 
+// Doc does not detail the AST shape; kept as an opaque object per the
+// "Validated ColumnCheckConstraint AST" note in tables.md § create-table.
+export type TableColumnCheckConstraint = Record<string, unknown>;
+
 export interface TableColumnDefinition {
   name: string;
-  type: string;
+  data_type: string;
   nullable?: boolean;
-  default?: TableCellValue;
-  enum_values?: string[];
-  array_element_type?: string;
+  default?: string | null;
+  primary_key?: boolean;
+  unique?: boolean;
+  check?: TableColumnCheckConstraint | null;
+  comment?: string | null;
+  vector_dimensions?: number | null;
 }
 export interface TablePostImportIndex {
-  name?: string;
+  name: string;
   columns: string[];
   unique?: boolean;
   method?: string;
+  predicate?: string | null;
+  concurrently?: boolean;
+  vector_lists?: number | null;
+  vector_m?: number | null;
+  vector_ef_construction?: number | null;
 }
 export interface TableImportInitRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
   table_name: string;
@@ -4186,26 +4854,75 @@ export interface TableExportParams {
   schema_name?: string;
   limit?: number;
 }
-export interface TableSchemaShortcutBaseRequest extends Pick<TableEpochGuard, "base_schema_epoch"> {
+// Contract: src/docs/api/tables.md § "Import schema migrations". The three
+// import shortcut endpoints share this envelope; the tables.md apply_mode
+// enum is narrower than schema-editor.md's SchemaApplyMode and is the
+// authoritative shape for these routes.
+export type TableImportSchemaApplyMode = "now" | "pending" | "manual";
+
+export interface TableSchemaShortcutBaseRequest {
+  schema_name?: string;
   dry_run?: boolean;
-  apply_mode?: "now" | "pending" | "manual";
+  apply_mode?: TableImportSchemaApplyMode;
+  base_schema_epoch?: number;
   confirmed?: boolean;
   confirm_token?: string;
-  schema_name?: string;
 }
-export interface TableSchemaColumnRequest extends TableSchemaShortcutBaseRequest {
-  column: TableColumnDefinition;
+// Import schema shortcuts are connection-scoped (not table-scoped) — the
+// target table name travels inside the body.
+export interface TableSchemaImportCreateTableRequest extends TableSchemaShortcutBaseRequest {
+  table_name: string;
+  columns: TableColumnDefinition[];
+  if_not_exists?: boolean;
 }
-export interface TableSchemaIndexRequest extends TableSchemaShortcutBaseRequest {
-  index: TablePostImportIndex;
+export interface TableSchemaImportAddMissingColumnsRequest extends TableSchemaShortcutBaseRequest {
+  table_name: string;
+  columns: TableColumnDefinition[];
 }
-export interface TableSchemaConstraintRequest extends TableSchemaShortcutBaseRequest {
-  constraint: Record<string, unknown>;
+export interface TableSchemaImportPostImportIndexesRequest extends TableSchemaShortcutBaseRequest {
+  table_name: string;
+  indexes: TablePostImportIndex[];
 }
-export interface TableSchemaPolicyRequest extends TableSchemaShortcutBaseRequest {
-  policy: Record<string, unknown>;
+
+// Per-object schema-epoch row inside SchemaChangeResult.object_schema_epochs.
+// tables.md does not detail the shape; kept as an opaque record until the
+// doc names concrete fields.
+export type TableSchemaObjectEpoch = Record<string, unknown>;
+
+// Response envelope for the three POST /{connection_id}/import/schema/*
+// shortcuts. Matches src/docs/api/tables.md § "Import schema migrations"
+// (SchemaChangeResult) exactly — one field per doc row, nothing extra.
+export interface TableSchemaChangeResult {
+  status: SchemaPreviewStatus | null;
+  code: string | null;
+  message: string | null;
+  migration_id: string | null;
+  migration_version: string | null;
+  migration_label: string | null;
+  parent_id: string | null;
+  series_id: string | null;
+  sql: string[];
+  affected_objects: SchemaAffectedObject[];
+  risk_level: SchemaRiskLevel | null;
+  risk_reasons: string[];
+  conflicts: SchemaDiagnostic[];
+  warnings: SchemaDiagnostic[];
+  next_actions: SchemaDiagnostic[];
+  requires_confirmation: boolean;
+  // The doc enumerates confirm_token only on the request side (Fields table)
+  // and references it under requires_confirmation's description on the
+  // response side — "blocks apply until the client resends with confirmed:
+  // true and confirm_token". Kept here so the confirm-flow round-trip can
+  // read the server-issued token.
+  confirm_token: string | null;
+  extensions_required: string[];
+  applied: boolean;
+  schema_epoch: number | null;
+  object_schema_epochs: TableSchemaObjectEpoch[];
+  current_schema_epoch: number | null;
+  client_schema_epoch: number | null;
 }
-export type TableSchemaShortcutResponse = Record<string, unknown>;
+export type TableSchemaShortcutResponse = TableSchemaChangeResult;
 
 export interface TableSensitiveColumnsSetRequest {
   schema_name?: string;

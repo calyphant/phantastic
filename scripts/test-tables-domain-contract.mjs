@@ -32,17 +32,13 @@ const routeMethods = [
   "completeImport",
   "exportCsv",
   "exportJson",
-  "addColumn",
-  "addIndex",
-  "addUniqueConstraint",
-  "addPolicy",
   "addImportMissingColumns",
   "createImportTable",
   "addPostImportIndexes",
   "setSensitiveColumns",
   "getSensitiveColumns",
 ];
-const privateHelperMethods = ["schemaShortcut", "tablePath", "request", "raw"];
+const privateHelperMethods = ["tablePath", "request", "raw"];
 
 // 1. Every route/helper method actually exists on the class, exactly once.
 for (const name of [...routeMethods, ...privateHelperMethods]) {
@@ -74,21 +70,15 @@ assert.deepEqual(
 
 // 3. Every network-calling route (excluding streamRows/exportCsv/exportJson,
 // which use the raw() fetch helper for their streamed bodies) routes through
-// either the shared request() helper or the schemaShortcut() helper that
-// itself wraps request() -- catches a route silently bypassing the shared
+// the shared request() helper -- catches a route silently bypassing the shared
 // client plumbing (auth, expectedStatuses, etc).
 const rawRouteMethods = ["streamRows", "exportCsv", "exportJson"];
-const schemaShortcutRouteMethods = ["addColumn", "addIndex", "addUniqueConstraint", "addPolicy"];
 const directRequestRouteMethods = routeMethods.filter(
-  (name) => !rawRouteMethods.includes(name) && !schemaShortcutRouteMethods.includes(name)
+  (name) => !rawRouteMethods.includes(name)
 );
 for (const name of directRequestRouteMethods) {
   const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}${name}\\(`));
   assert.match(body, /this\.request</, `${name} routes through the shared request() helper`);
-}
-for (const name of schemaShortcutRouteMethods) {
-  const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}${name}\\(`));
-  assert.match(body, /this\.schemaShortcut\(/, `${name} routes through the shared schemaShortcut() helper`);
 }
 for (const name of rawRouteMethods) {
   const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}(?:async )?${name}\\(`));
@@ -127,21 +117,12 @@ const connectionScopedRouteMethods = [
   "getSensitiveColumns",
 ];
 const tableScopedRouteMethods = routeMethods.filter(
-  (name) => !connectionScopedRouteMethods.includes(name) && !schemaShortcutRouteMethods.includes(name)
+  (name) => !connectionScopedRouteMethods.includes(name)
 );
 for (const name of tableScopedRouteMethods) {
   const body = matchMethodBlock(tablesApi, new RegExp(`\\n {2}(?:async )?${name}\\(`));
   assert.match(body, /this\.tablePath\(connectionId,\s*tableName\)/, `${name} builds its path via the shared tablePath() helper`);
 }
-// The schema-shortcut routes (addColumn/addIndex/addUniqueConstraint/addPolicy)
-// are table-scoped too, but indirectly -- they delegate to schemaShortcut(),
-// which is the one that actually calls tablePath(). Verified separately in
-// check 3 (schemaShortcut() routing) and here directly on the helper.
-assert.match(
-  matchMethodBlock(tablesApi, /private schemaShortcut\(/),
-  /this\.tablePath\(connectionId,\s*tableName\)/,
-  "schemaShortcut() builds its path via the shared tablePath() helper"
-);
 const tablePathHelper = matchMethodBlock(tablesApi, /private tablePath\(/);
 assert.match(tablePathHelper, /encodeURIComponent\(connectionId\)/, "tablePath() encodes connectionId");
 assert.match(tablePathHelper, /encodeURIComponent\(tableName\)/, "tablePath() encodes tableName");
@@ -227,10 +208,6 @@ const routeScriptSlugs = [
   "tables-complete-import",
   "tables-export-csv",
   "tables-export-json",
-  "tables-add-column",
-  "tables-add-index",
-  "tables-add-unique-constraint",
-  "tables-add-policy",
   "tables-add-import-missing-columns",
   "tables-create-import-table",
   "tables-add-post-import-indexes",

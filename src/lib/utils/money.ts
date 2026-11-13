@@ -1,4 +1,4 @@
-import type { BillingCurrency } from "$lib/api/types";
+import type { BillingCurrency } from "#lib/api/types.ts";
 
 export function formatMoney(minorUnits: number, currency: BillingCurrency): string {
   const amount = minorUnits / 100;

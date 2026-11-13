@@ -1,17 +1,17 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/export/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   type ExportState = "idle" | "exporting" | "done" | "error";
 
@@ -289,7 +289,7 @@
               </svg>
               <p>{errorMsg}</p>
             </div>
-            <button class="btn-retry" onclick={runExport}>
+            <button class="btn btn-danger" onclick={runExport}>
               Try again
             </button>
           {/if}
@@ -810,21 +810,7 @@
   }
   .error-state p { font-size: 0.8125rem; color: var(--error); margin: 0; line-height: 1.5; }
 
-  .btn-retry {
-    padding: 0.4375rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-  .btn-retry:hover { opacity: 0.88; }
-
-  /* Stats card */
+/* Stats card */
   .stats-card {
     background: var(--surface);
     border: 1px solid var(--success-border);

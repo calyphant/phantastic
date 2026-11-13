@@ -1,27 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/share-links/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { TeamsWorkspaceShareLink } from "$lib/api/types";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import type { TeamsWorkspaceShareLink } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const workspace = $derived($page.data?.workspace);
-  const currentUser = $derived($page.data?.user);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
-  const currentPath = $derived($page.url.pathname);
-
-  const settingsLinks = $derived(
-    workspaceSettingsNav.map((item) => ({
-      href: workspaceSettingsHref(slug, item.segment),
-      label: item.label,
-    }))
-  );
+  const workspace = $derived(page.data?.workspace);
+  const currentUser = $derived(page.data?.user);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
   // Role gate — admin+ only can manage share links
   const myRole = $derived(workspace?.role ?? "viewer");
@@ -185,44 +177,55 @@
 </svelte:head>
 
 <div class="page">
+  <BackLink href="/w/{slug}/settings" label="Settings" />
   <!-- Header -->
   <div class="page-header">
     <div>
       <h1 class="page-title">Share Links</h1>
       <p class="page-desc">
-        Share links give anyone read-only access to this workspace — no account needed.
-        Great for clients or stakeholders who just need to see the data.
+        Share links give anyone read-only access to this workspace — no account needed. Great for
+        clients or stakeholders who just need to see the data.
       </p>
     </div>
     {#if canManage && !showCreateForm}
       <button class="btn-create" onclick={() => (showCreateForm = true)}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-          <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <path
+            d="M6.5 1v11M1 6.5h11"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
         New link
       </button>
     {/if}
   </div>
 
-  <nav class="settings-tabs" aria-label="Workspace settings sections">
-    {#each settingsLinks as item (item.href)}
-      <a
-        href={item.href}
-        class="settings-tab {currentPath === item.href || currentPath.startsWith(item.href + '/') ? 'settings-tab--active' : ''}"
-      >
-        {item.label}
-      </a>
-    {/each}
-  </nav>
-
   <!-- Role gate notice -->
   {#if !canManage}
     <div class="role-notice">
       <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-        <rect x="1.5" y="6" width="12" height="8" rx="1.5" stroke="var(--text-muted)" stroke-width="1.2"/>
-        <path d="M4 6V4.5a3.5 3.5 0 0 1 7 0V6" stroke="var(--text-muted)" stroke-width="1.2" stroke-linecap="round"/>
+        <rect
+          x="1.5"
+          y="6"
+          width="12"
+          height="8"
+          rx="1.5"
+          stroke="var(--text-muted)"
+          stroke-width="1.2"
+        />
+        <path
+          d="M4 6V4.5a3.5 3.5 0 0 1 7 0V6"
+          stroke="var(--text-muted)"
+          stroke-width="1.2"
+          stroke-linecap="round"
+        />
       </svg>
-      <p>Only admins and owners can create or revoke share links. You can see them but can't change them.</p>
+      <p>
+        Only admins and owners can create or revoke share links. You can see them but can't change
+        them.
+      </p>
     </div>
   {/if}
 
@@ -233,11 +236,20 @@
         <h2 class="create-card__title">Create a share link</h2>
         <button
           class="close-btn"
-          onclick={() => { showCreateForm = false; label = ""; labelError = ""; }}
+          onclick={() => {
+            showCreateForm = false;
+            label = "";
+            labelError = "";
+          }}
           aria-label="Close"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            <path
+              d="M2 2l10 10M12 2L2 12"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
           </svg>
         </button>
       </div>
@@ -252,7 +264,9 @@
               type="text"
               bind:value={label}
               class="field-input {labelError ? 'field-input--error' : ''}"
-              placeholder="e.g. {currentUser?.full_name?.split(' ')[0] ? `${currentUser.full_name.split(' ')[0]}'s review` : 'Client review'}, Q4 board access"
+              placeholder="e.g. {currentUser?.full_name?.split(' ')[0]
+                ? `${currentUser.full_name.split(' ')[0]}'s review`
+                : 'Client review'}, Q4 board access"
               maxlength="80"
               onkeydown={(e) => e.key === "Enter" && create()}
             />
@@ -284,18 +298,33 @@
         <!-- What they'll see -->
         <div class="preview-notice">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <circle cx="7" cy="7" r="5.5" stroke="var(--info)" stroke-width="1.2"/>
-            <path d="M7 6.5v3.5M7 5V5" stroke="var(--info)" stroke-width="1.4" stroke-linecap="round"/>
+            <circle cx="7" cy="7" r="5.5" stroke="var(--info)" stroke-width="1.2" />
+            <path
+              d="M7 6.5v3.5M7 5V5"
+              stroke="var(--info)"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
           </svg>
-          <p>People with this link get <strong>read-only viewer access</strong> — they can browse tables and schema but can't change anything. No sign-up required.</p>
+          <p>
+            People with this link get <strong>read-only viewer access</strong> — they can browse tables
+            and schema but can't change anything. No sign-up required.
+          </p>
         </div>
       </div>
 
       <div class="create-card__footer">
-        <button class="btn-cancel" onclick={() => { showCreateForm = false; label = ""; labelError = ""; }}>
+        <button
+          class="btn-cancel"
+          onclick={() => {
+            showCreateForm = false;
+            label = "";
+            labelError = "";
+          }}
+        >
           Cancel
         </button>
-        <button class="btn-save" onclick={create} disabled={creating}>
+        <button class="btn btn-primary" onclick={create} disabled={creating}>
           {#if creating}
             <span class="spinner-sm"></span>
             Creating…
@@ -312,7 +341,10 @@
     {#if loading}
       {#each { length: 3 } as _, i (i)}
         <div class="link-skeleton">
-          <div class="skeleton" style="width: {120 + i * 30}px; height: 13px; border-radius: 4px;"></div>
+          <div
+            class="skeleton"
+            style="width: {120 + i * 30}px; height: 13px; border-radius: 4px;"
+          ></div>
           <div class="skeleton" style="width: 200px; height: 11px; border-radius: 4px;"></div>
         </div>
       {/each}
@@ -320,15 +352,38 @@
       <div class="empty-state">
         <div class="empty-icon">
           <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-            <path d="M20 8.5H24a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h4" stroke="var(--border-strong)" stroke-width="1.5" stroke-linecap="round"/>
-            <rect x="11" y="5.5" width="10" height="6" rx="2" stroke="var(--border-strong)" stroke-width="1.5"/>
-            <path d="M12 17l2.5 2.5L21 13" stroke="var(--border-strong)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M20 8.5H24a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h4"
+              stroke="var(--border-strong)"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+            <rect
+              x="11"
+              y="5.5"
+              width="10"
+              height="6"
+              rx="2"
+              stroke="var(--border-strong)"
+              stroke-width="1.5"
+            />
+            <path
+              d="M12 17l2.5 2.5L21 13"
+              stroke="var(--border-strong)"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </div>
         <p class="empty-title">No share links yet</p>
-        <p class="empty-sub">Create a link to give clients or external users read-only access — no login needed.</p>
+        <p class="empty-sub">
+          Create a link to give clients or external users read-only access — no login needed.
+        </p>
         {#if canManage}
-          <button class="btn-create" onclick={() => (showCreateForm = true)}>Create your first link</button>
+          <button class="btn-create" onclick={() => (showCreateForm = true)}
+            >Create your first link</button
+          >
         {/if}
       </div>
     {:else}
@@ -338,13 +393,22 @@
             <!-- Top row -->
             <div class="link-card__top">
               <div class="link-meta">
-                <div class="link-status-dot {isExpired(link.expires_at) ? 'dot--expired' : 'dot--active'}"></div>
+                <div
+                  class="link-status-dot {isExpired(link.expires_at)
+                    ? 'dot--expired'
+                    : 'dot--active'}"
+                ></div>
                 <div>
                   <p class="link-label-text">{link.label}</p>
                   <p class="link-role-pill">
                     <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                      <path d="M1 9.5a4.5 4.5 0 0 1 9 0" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-                      <circle cx="5.5" cy="4" r="2" stroke="currentColor" stroke-width="1.1"/>
+                      <path
+                        d="M1 9.5a4.5 4.5 0 0 1 9 0"
+                        stroke="currentColor"
+                        stroke-width="1.1"
+                        stroke-linecap="round"
+                      />
+                      <circle cx="5.5" cy="4" r="2" stroke="currentColor" stroke-width="1.1" />
                     </svg>
                     Viewer (read-only)
                   </p>
@@ -360,13 +424,33 @@
                   >
                     {#if copyStates[link.token]}
                       <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                        <path d="M2 6.5l2.5 2.5L11 3" stroke="var(--success)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path
+                          d="M2 6.5l2.5 2.5L11 3"
+                          stroke="var(--success)"
+                          stroke-width="1.4"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
                       </svg>
                       Copied!
                     {:else}
                       <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                        <rect x="3" y="3" width="7.5" height="7.5" rx="1" stroke="currentColor" stroke-width="1.2"/>
-                        <path d="M2 9V2h7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect
+                          x="3"
+                          y="3"
+                          width="7.5"
+                          height="7.5"
+                          rx="1"
+                          stroke="currentColor"
+                          stroke-width="1.2"
+                        />
+                        <path
+                          d="M2 9V2h7"
+                          stroke="currentColor"
+                          stroke-width="1.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
                       </svg>
                       Copy link
                     {/if}
@@ -393,7 +477,12 @@
                       title="Revoke link"
                     >
                       <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                        <path d="M2 2l9 9M11 2L2 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                        <path
+                          d="M2 2l9 9M11 2L2 11"
+                          stroke="currentColor"
+                          stroke-width="1.3"
+                          stroke-linecap="round"
+                        />
                       </svg>
                       Revoke
                     </button>
@@ -411,10 +500,15 @@
             <div class="link-stats">
               <div class="stat-item">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.1"/>
-                  <path d="M6 3v3l2 1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                  <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.1" />
+                  <path
+                    d="M6 3v3l2 1.5"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                    stroke-linecap="round"
+                  />
                 </svg>
-                <span class="{isExpired(link.expires_at) ? 'stat-expired' : ''}">
+                <span class={isExpired(link.expires_at) ? "stat-expired" : ""}>
                   {relTime(link.expires_at)}
                 </span>
               </div>
@@ -423,11 +517,17 @@
 
               <div class="stat-item">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <circle cx="4.5" cy="4" r="2" stroke="currentColor" stroke-width="1.1"/>
-                  <path d="M0.5 10.5a4 4 0 0 1 8 0" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                  <circle cx="4.5" cy="4" r="2" stroke="currentColor" stroke-width="1.1" />
+                  <path
+                    d="M0.5 10.5a4 4 0 0 1 8 0"
+                    stroke="currentColor"
+                    stroke-width="1.1"
+                    stroke-linecap="round"
+                  />
                 </svg>
                 <span>
-                  {link.use_count} {link.use_count === 1 ? "use" : "uses"}
+                  {link.use_count}
+                  {link.use_count === 1 ? "use" : "uses"}
                   {#if link.max_uses}
                     <span class="stat-max">/ {link.max_uses} max</span>
                   {/if}
@@ -440,7 +540,11 @@
                 <div class="usage-bar-wrap">
                   <div class="usage-bar">
                     <div
-                      class="usage-bar__fill {pct && pct >= 90 ? 'usage-bar__fill--danger' : pct && pct >= 60 ? 'usage-bar__fill--warn' : ''}"
+                      class="usage-bar__fill {pct && pct >= 90
+                        ? 'usage-bar__fill--danger'
+                        : pct && pct >= 60
+                          ? 'usage-bar__fill--warn'
+                          : ''}"
                       style="width: {pct}%"
                     ></div>
                   </div>
@@ -457,9 +561,17 @@
   <!-- Security note -->
   <div class="security-note">
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M7 1.5L2 4v3.5c0 2.7 2.2 5.2 5 5.8 2.8-.7 5-3.1 5-5.8V4L7 1.5z" stroke="var(--text-muted)" stroke-width="1.2" stroke-linejoin="round"/>
+      <path
+        d="M7 1.5L2 4v3.5c0 2.7 2.2 5.2 5 5.8 2.8-.7 5-3.1 5-5.8V4L7 1.5z"
+        stroke="var(--text-muted)"
+        stroke-width="1.2"
+        stroke-linejoin="round"
+      />
     </svg>
-    <p>Share links give viewer-only access. If a link is compromised, revoke it immediately. Revoked links stop working for everyone instantly.</p>
+    <p>
+      Share links give viewer-only access. If a link is compromised, revoke it immediately. Revoked
+      links stop working for everyone instantly.
+    </p>
   </div>
 </div>
 
@@ -517,40 +629,8 @@
     flex-shrink: 0;
   }
 
-  .btn-create:hover { background: var(--brand-hover); }
-
-  /* Settings nav */
-  .settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-bottom: 0.25rem;
-    margin-top: -0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .settings-tab {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition: color var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
-  }
-
-  .settings-tab:hover {
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-  }
-
-  .settings-tab--active {
-    color: var(--brand);
-    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
-    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  .btn-create:hover {
+    background: var(--brand-hover);
   }
 
   .role-notice {
@@ -563,7 +643,10 @@
     border-radius: var(--radius-md);
   }
 
-  .role-notice svg { flex-shrink: 0; margin-top: 1px; }
+  .role-notice svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 
   .role-notice p {
     font-size: 0.8125rem;
@@ -604,10 +687,15 @@
     padding: 4px;
     border-radius: var(--radius-sm);
     display: flex;
-    transition: color var(--duration-fast), background var(--duration-fast);
+    transition:
+      color var(--duration-fast),
+      background var(--duration-fast);
   }
 
-  .close-btn:hover { color: var(--text-primary); background: var(--surface-subtle); }
+  .close-btn:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
 
   .create-card__body {
     padding: 1.25rem;
@@ -623,8 +711,14 @@
     align-items: start;
   }
 
-  .field { display: flex; flex-direction: column; gap: 6px; }
-  .field--wide { grid-column: 1; }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field--wide {
+    grid-column: 1;
+  }
 
   .field-label {
     font-size: 0.8125rem;
@@ -632,7 +726,9 @@
     color: var(--text-secondary);
   }
 
-  .req { color: var(--error); }
+  .req {
+    color: var(--error);
+  }
 
   .field-input {
     padding: 0.5rem 0.75rem;
@@ -645,11 +741,18 @@
     outline: none;
     width: 100%;
     box-sizing: border-box;
-    transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
 
-  .field-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--focus-ring); }
-  .field-input--error { border-color: var(--error); }
+  .field-input:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .field-input--error {
+    border-color: var(--error);
+  }
 
   .field-select {
     padding: 0.5rem 0.75rem;
@@ -665,7 +768,9 @@
     white-space: nowrap;
   }
 
-  .field-select:focus { border-color: var(--brand); }
+  .field-select:focus {
+    border-color: var(--brand);
+  }
 
   .field-error {
     font-size: 0.75rem;
@@ -693,8 +798,13 @@
     line-height: 1.5;
   }
 
-  .preview-notice svg { flex-shrink: 0; margin-top: 1px; }
-  .preview-notice strong { color: var(--text-primary); }
+  .preview-notice svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .preview-notice strong {
+    color: var(--text-primary);
+  }
 
   .create-card__footer {
     display: flex;
@@ -716,32 +826,21 @@
     font-weight: 500;
     cursor: pointer;
     font-family: var(--font-sans);
-    transition: border-color var(--duration-fast), color var(--duration-fast);
+    transition:
+      border-color var(--duration-fast),
+      color var(--duration-fast);
   }
 
-  .btn-cancel:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-save {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    border: none;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: background var(--duration-fast);
+  .btn-cancel:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
   }
 
-  .btn-save:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-save:disabled { opacity: 0.65; cursor: not-allowed; }
-
-  /* Links section */
-  .links-section { display: flex; flex-direction: column; }
+/* Links section */
+  .links-section {
+    display: flex;
+    flex-direction: column;
+  }
 
   .link-skeleton {
     display: flex;
@@ -752,16 +851,36 @@
     background: var(--surface);
   }
 
-  .link-skeleton:first-child { border-radius: var(--radius-lg) var(--radius-lg) 0 0; border: 1px solid var(--border); border-bottom: none; }
-  .link-skeleton:last-child { border-radius: 0 0 var(--radius-lg) var(--radius-lg); border: 1px solid var(--border); border-top: none; }
+  .link-skeleton:first-child {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border: 1px solid var(--border);
+    border-bottom: none;
+  }
+  .link-skeleton:last-child {
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    border: 1px solid var(--border);
+    border-top: none;
+  }
 
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 
   .empty-state {
     display: flex;
@@ -775,7 +894,9 @@
     text-align: center;
   }
 
-  .empty-icon { opacity: 0.5; }
+  .empty-icon {
+    opacity: 0.5;
+  }
 
   .empty-title {
     font-size: 0.9375rem;
@@ -810,8 +931,12 @@
     transition: border-color var(--duration-fast);
   }
 
-  .link-card:hover { border-color: var(--border-strong); }
-  .link-card--expired { opacity: 0.6; }
+  .link-card:hover {
+    border-color: var(--border-strong);
+  }
+  .link-card--expired {
+    opacity: 0.6;
+  }
 
   .link-card__top {
     display: flex;
@@ -834,8 +959,13 @@
     margin-top: 5px;
   }
 
-  .dot--active { background: var(--success); box-shadow: 0 0 0 2px var(--success-subtle); }
-  .dot--expired { background: var(--text-muted); }
+  .dot--active {
+    background: var(--success);
+    box-shadow: 0 0 0 2px var(--success-subtle);
+  }
+  .dot--expired {
+    background: var(--text-muted);
+  }
 
   .link-label-text {
     font-size: 0.9375rem;
@@ -878,27 +1008,21 @@
     transition: all var(--duration-fast);
   }
 
-  .copy-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
-  .copy-btn--done { color: var(--success); border-color: var(--success-border); background: var(--success-subtle); }
-
-  .revoke-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0.3125rem 0.75rem;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-    transition: all var(--duration-fast);
+  .copy-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+  .copy-btn--done {
+    color: var(--success);
+    border-color: var(--success-border);
+    background: var(--success-subtle);
   }
 
-  .revoke-btn:hover { background: var(--error-subtle); color: var(--error); border-color: var(--error-border); }
+.revoke-btn:hover {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
 
   .revoke-confirm {
     display: flex;
@@ -965,8 +1089,12 @@
     color: var(--text-secondary);
   }
 
-  .stat-expired { color: var(--error); }
-  .stat-max { color: var(--text-muted); }
+  .stat-expired {
+    color: var(--error);
+  }
+  .stat-max {
+    color: var(--text-muted);
+  }
 
   .stat-divider {
     width: 3px;
@@ -997,8 +1125,12 @@
     transition: width 0.3s ease;
   }
 
-  .usage-bar__fill--warn { background: var(--warning); }
-  .usage-bar__fill--danger { background: var(--error); }
+  .usage-bar__fill--warn {
+    background: var(--warning);
+  }
+  .usage-bar__fill--danger {
+    background: var(--error);
+  }
 
   .usage-pct {
     font-size: 0.6875rem;
@@ -1018,7 +1150,10 @@
     border-radius: var(--radius-md);
   }
 
-  .security-note svg { flex-shrink: 0; margin-top: 1px; }
+  .security-note svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 
   .security-note p {
     font-size: 0.75rem;
@@ -1030,18 +1165,31 @@
   .spinner-sm {
     width: 13px;
     height: 13px;
-    border: 2px solid rgba(255,255,255,0.3);
+    border: 2px solid rgba(255, 255, 255, 0.3);
     border-top-color: #fff;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
   }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   @media (max-width: 640px) {
-    .fields-row { grid-template-columns: 1fr; }
-    .link-card__top { flex-direction: column; gap: 0.75rem; }
-    .link-actions { flex-wrap: wrap; }
-    .usage-bar-wrap { margin-left: 0; }
+    .fields-row {
+      grid-template-columns: 1fr;
+    }
+    .link-card__top {
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .link-actions {
+      flex-wrap: wrap;
+    }
+    .usage-bar-wrap {
+      margin-left: 0;
+    }
   }
 </style>

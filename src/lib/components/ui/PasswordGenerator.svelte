@@ -1,7 +1,7 @@
 <!-- src/lib/components/ui/PasswordGenerator.svelte -->
 <script lang="ts">
   import { KeyRound, RefreshCw, Copy, Check } from '@lucide/svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
 
   interface Props {
     onapply?: (pwd: string) => void;
@@ -144,7 +144,7 @@
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     letter-spacing: 0.04em;
     user-select: all;
     word-break: break-all;

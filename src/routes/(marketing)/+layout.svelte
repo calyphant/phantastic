@@ -1,9 +1,9 @@
 <!-- src/routes/(marketing)/+layout.svelte -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { page } from "$app/stores";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
-  import logo from "$lib/assets/logo.svg";
+  import { page } from "$app/state";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import logo from "#lib/assets/logo.svg";
 
   let { children }: { children: Snippet } = $props();
 
@@ -40,7 +40,7 @@
         {#each navLinks as link (link.href)}
           <a
             href={link.href}
-            class="px-3 py-1.5 text-sm rounded-md transition-colors no-underline {$page.url.pathname === link.href
+            class="px-3 py-1.5 text-sm rounded-md transition-colors no-underline {page.url.pathname === link.href
               ? 'text-text-primary bg-surface-subtle font-medium'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-subtle/80'}"
           >
@@ -53,7 +53,7 @@
       <div class="hidden md:flex items-center gap-2 shrink-0">
         <ThemeToggle size="sm" />
         <a href="/login" class="btn btn-ghost btn-sm text-text-secondary hover:text-text-primary">Sign in</a>
-        <a href="/register" class="btn btn-primary btn-sm px-4">Start free →</a>
+        <a href="/register" class="btn btn-primary btn-sm">Start free →</a>
       </div>
 
       <!-- Mobile toggle -->
@@ -81,7 +81,7 @@
           <a
             href={link.href}
             onclick={closeMobile}
-            class="px-3 py-2.5 text-sm rounded-md no-underline transition-colors {$page.url.pathname === link.href
+            class="px-3 py-2.5 text-sm rounded-md no-underline transition-colors {page.url.pathname === link.href
               ? 'text-text-primary bg-surface-subtle font-medium'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-subtle/80'}"
           >

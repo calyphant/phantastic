@@ -40,6 +40,15 @@ import type {
   TeamsUpdateWorkspaceSubdomainFailureType,
   TeamsUpdateWorkspaceSubdomainRequest,
   TeamsUpdateWorkspaceSubdomainResponse,
+  TeamsGetWorkspaceSecurityPolicyFailureType,
+  TeamsUpdateWorkspaceSecurityPolicyFailureType,
+  TeamsUpdateWorkspaceSecurityPolicyRequest,
+  TeamsUpdateWorkspaceSecurityPolicyResponse,
+  TeamsWorkspaceCaBundleDeleteFailureType,
+  TeamsWorkspaceCaBundleResponse,
+  TeamsWorkspaceCaBundleUploadFailureType,
+  TeamsWorkspaceCaBundleUploadRequest,
+  TeamsWorkspaceSecurityPolicyResponse,
   ValidationResult,
 } from "../types";
 import type { ApiClient } from "../client";
@@ -140,6 +149,108 @@ export class TeamsApi {
       {
         method: "PATCH",
         body,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  getWorkspaceSecurityPolicy(
+    workspaceId: string,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<TeamsWorkspaceSecurityPolicyResponse>> {
+    const validation = this.validateWorkspaceIdInput(workspaceId);
+    if (!validation.valid) {
+      return Promise.resolve(
+        validationFailure<TeamsWorkspaceSecurityPolicyResponse>(validation.errors)
+      );
+    }
+
+    return this.client.request<TeamsWorkspaceSecurityPolicyResponse>(
+      `${TEAMS_BASE}/workspaces/${encodeURIComponent(workspaceId)}/security-policy`,
+      {
+        method: "GET",
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  updateWorkspaceSecurityPolicy(
+    workspaceId: string,
+    body: TeamsUpdateWorkspaceSecurityPolicyRequest,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<TeamsUpdateWorkspaceSecurityPolicyResponse>> {
+    const validation = mergeValidationResults(
+      this.validateWorkspaceIdInput(workspaceId),
+      this.validateUpdateWorkspaceSecurityPolicyInput(body)
+    );
+    if (!validation.valid) {
+      return Promise.resolve(
+        validationFailure<TeamsUpdateWorkspaceSecurityPolicyResponse>(validation.errors)
+      );
+    }
+
+    return this.client.request<TeamsUpdateWorkspaceSecurityPolicyResponse>(
+      `${TEAMS_BASE}/workspaces/${encodeURIComponent(workspaceId)}/security-policy`,
+      {
+        method: "PATCH",
+        body,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  uploadWorkspaceCaBundle(
+    workspaceId: string,
+    body: TeamsWorkspaceCaBundleUploadRequest,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<TeamsWorkspaceCaBundleResponse>> {
+    const validation = mergeValidationResults(
+      this.validateWorkspaceIdInput(workspaceId),
+      this.validateWorkspaceCaBundleUploadInput(body)
+    );
+    if (!validation.valid) {
+      return Promise.resolve(validationFailure<TeamsWorkspaceCaBundleResponse>(validation.errors));
+    }
+
+    return this.client.request<TeamsWorkspaceCaBundleResponse>(
+      `${TEAMS_BASE}/workspaces/${encodeURIComponent(workspaceId)}/ca-bundle`,
+      {
+        method: "POST",
+        body,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  deleteWorkspaceCaBundle(
+    workspaceId: string,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<TeamsWorkspaceCaBundleResponse>> {
+    const validation = this.validateWorkspaceIdInput(workspaceId);
+    if (!validation.valid) {
+      return Promise.resolve(validationFailure<TeamsWorkspaceCaBundleResponse>(validation.errors));
+    }
+
+    return this.client.request<TeamsWorkspaceCaBundleResponse>(
+      `${TEAMS_BASE}/workspaces/${encodeURIComponent(workspaceId)}/ca-bundle`,
+      {
+        method: "DELETE",
         token: credential,
         auth: credential === undefined,
         signal,
@@ -655,6 +766,92 @@ export class TeamsApi {
     return "unknown";
   }
 
+  classifyGetWorkspaceSecurityPolicyFailure(
+    failure: ApiFailure
+  ): TeamsGetWorkspaceSecurityPolicyFailureType {
+    const accountAuthFailure = classifyTeamsAccountAuthFailure(failure);
+    if (accountAuthFailure) return accountAuthFailure;
+
+    const detail = detailText(failure.error.detail);
+    if (failure.meta.status === 403 && detail === "Token is not scoped to this workspace.") {
+      return "workspace_scope_mismatch";
+    }
+    if (
+      failure.meta.status === 403 &&
+      detail === "Share-link guests have viewer-only workspace access."
+    ) {
+      return "share_guest_workspace_forbidden";
+    }
+    if (failure.meta.status === 403 && detail === "Not a member of this active workspace.") {
+      return "workspace_membership_missing";
+    }
+    if (failure.meta.status === 403 && detail === "Requires owner role.") {
+      return "owner_role_required";
+    }
+    if (failure.meta.status === 404 && detail === "Workspace not found.") {
+      return "workspace_not_found";
+    }
+    if (failure.meta.status === 422) return "validation";
+
+    return "unknown";
+  }
+
+  classifyUpdateWorkspaceSecurityPolicyFailure(
+    failure: ApiFailure
+  ): TeamsUpdateWorkspaceSecurityPolicyFailureType {
+    if (failure.meta.status === 409) return "commit_conflict";
+    return this.classifyGetWorkspaceSecurityPolicyFailure(failure);
+  }
+
+  classifyWorkspaceCaBundleUploadFailure(
+    failure: ApiFailure
+  ): TeamsWorkspaceCaBundleUploadFailureType {
+    const accountAuthFailure = classifyTeamsAccountAuthFailure(failure);
+    if (accountAuthFailure) return accountAuthFailure;
+
+    if (failure.meta.status === 413) return "ca_bundle_too_large";
+
+    const detail = detailText(failure.error.detail);
+    if (
+      failure.meta.status === 403 &&
+      detail === "Share-link guests have viewer-only workspace access."
+    ) {
+      return "share_guest_workspace_forbidden";
+    }
+    if (failure.meta.status === 403 && detail === "Requires owner role.") {
+      return "owner_role_required";
+    }
+    if (failure.meta.status === 404 && detail === "Workspace not found.") {
+      return "workspace_not_found";
+    }
+    if (failure.meta.status === 422) return "ca_bundle_invalid_pem";
+
+    return "unknown";
+  }
+
+  classifyWorkspaceCaBundleDeleteFailure(
+    failure: ApiFailure
+  ): TeamsWorkspaceCaBundleDeleteFailureType {
+    const accountAuthFailure = classifyTeamsAccountAuthFailure(failure);
+    if (accountAuthFailure) return accountAuthFailure;
+
+    const detail = detailText(failure.error.detail);
+    if (
+      failure.meta.status === 403 &&
+      detail === "Share-link guests have viewer-only workspace access."
+    ) {
+      return "share_guest_workspace_forbidden";
+    }
+    if (failure.meta.status === 403 && detail === "Requires owner role.") {
+      return "owner_role_required";
+    }
+    if (failure.meta.status === 404 && detail === "Workspace not found.") {
+      return "workspace_not_found";
+    }
+
+    return "unknown";
+  }
+
   classifyDeleteWorkspaceFailure(failure: ApiFailure): TeamsDeleteWorkspaceFailureType {
     const accountAuthFailure = classifyTeamsAccountAuthFailure(failure);
     if (accountAuthFailure) return accountAuthFailure;
@@ -1086,6 +1283,18 @@ export class TeamsApi {
     return validateUpdateWorkspaceSubdomainInput(body);
   }
 
+  validateUpdateWorkspaceSecurityPolicyInput(
+    body: TeamsUpdateWorkspaceSecurityPolicyRequest
+  ): ValidationResult {
+    return validateUpdateWorkspaceSecurityPolicyInput(body);
+  }
+
+  validateWorkspaceCaBundleUploadInput(
+    body: TeamsWorkspaceCaBundleUploadRequest
+  ): ValidationResult {
+    return validateWorkspaceCaBundleUploadInput(body);
+  }
+
   validateInviteWorkspaceMemberInput(body: TeamsInviteWorkspaceMemberRequest): ValidationResult {
     return validateInviteWorkspaceMemberInput(body);
   }
@@ -1402,6 +1611,44 @@ function validateUpdateWorkspaceSubdomainInput(
     }
   }
 
+  return { valid: errors.length === 0, errors };
+}
+
+const WORKSPACE_CA_BUNDLE_MAX_PEM_LENGTH = 32768;
+
+function validateUpdateWorkspaceSecurityPolicyInput(
+  body: TeamsUpdateWorkspaceSecurityPolicyRequest
+): ValidationResult {
+  const errors: string[] = [];
+  const recordBody = body as unknown as Record<string, unknown>;
+  const supportedFields = new Set([
+    "require_verify_full_on_connections",
+    "require_ca_bundle_pinned",
+  ]);
+
+  for (const field of Object.keys(recordBody)) {
+    if (!supportedFields.has(field)) errors.push(`${field} is not supported`);
+  }
+
+  for (const field of supportedFields) {
+    if (!Object.prototype.hasOwnProperty.call(recordBody, field)) continue;
+    const value = recordBody[field];
+    if (value !== null && typeof value !== "boolean") {
+      errors.push(`${field} must be a boolean or null`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+function validateWorkspaceCaBundleUploadInput(
+  body: TeamsWorkspaceCaBundleUploadRequest
+): ValidationResult {
+  const errors: string[] = [];
+  const length = body?.pem?.length ?? 0;
+  if (typeof body?.pem !== "string" || length < 1 || length > WORKSPACE_CA_BUNDLE_MAX_PEM_LENGTH) {
+    errors.push(`pem must be 1-${WORKSPACE_CA_BUNDLE_MAX_PEM_LENGTH} characters`);
+  }
   return { valid: errors.length === 0, errors };
 }
 

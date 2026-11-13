@@ -2,7 +2,7 @@
 <script lang="ts">
   import { Chart, Svg, Axis, Grid, Bars, Area, Circle } from "layerchart";
   import { scaleUtc, scaleLinear, scaleBand } from "d3-scale";
-  import type { QueryRow, QueryColumnDescription } from "$lib/api/types";
+  import type { QueryRow, QueryColumnDescription } from "#lib/api/types.ts";
 
   export type ChartType = "bar" | "line" | "area" | "scatter";
 

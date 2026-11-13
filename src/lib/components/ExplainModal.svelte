@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ErrorTreatment } from "$lib/utils/migrations-error-treatment";
+  import type { ErrorTreatment } from "#lib/utils/migrations-error-treatment.ts";
 
   type Props = {
     treatment: Extract<ErrorTreatment, { kind: "explain_modal" }> | null;
@@ -26,7 +26,7 @@
         {/if}
       </div>
       <div class="modal__footer">
-        <button class="btn btn--primary" onclick={onClose}>Understood</button>
+        <button class="btn btn-primary" onclick={onClose}>Understood</button>
       </div>
     </div>
   </div>

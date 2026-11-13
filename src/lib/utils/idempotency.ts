@@ -1,4 +1,4 @@
-import type { BillingProductType } from "$lib/api/types";
+import type { BillingProductType } from "#lib/api/types.ts";
 
 export function newIdempotencyKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto

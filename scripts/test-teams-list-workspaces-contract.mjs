@@ -102,7 +102,7 @@ assert.match(classifier, /return "unknown"/);
 assert.doesNotMatch(classifier, /422|validation|404|not_found/);
 
 assert.match(client, /const API_VERSION_PREFIX = "\/api\/v1";/);
-assert.match(client, /normalizeVersionedBaseUrl\(options\.baseUrl \?\? env\.PUBLIC_API_BASE_URL \?\? ""\)/);
+assert.match(client, /normalizeVersionedBaseUrl\(options\.baseUrl \?\? PUBLIC_API_BASE_URL\)/);
 assert.match(client, /if \(trimmed\.endsWith\(API_VERSION_PREFIX\)\) return trimmed;/);
 assert.match(client, /return `\$\{trimmed\}\$\{API_VERSION_PREFIX\}`;/);
 assert.match(teamsApi, /const TEAMS_BASE = "\/teams";/);

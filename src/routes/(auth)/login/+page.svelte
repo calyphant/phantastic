@@ -1,20 +1,20 @@
 <!-- src/routes/(auth)/login/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { persistAuthTokens } from "#lib/utils/auth-cookies.ts";
 
   const api = createCalyphantApi();
 
   // Read URL flags
-  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
-  const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
-  const justVerified = $derived($page.url.searchParams.get("verified") === "1");
-  const justReset = $derived($page.url.searchParams.get("reset") === "1");
+  const redirectTo = $derived(page.url.searchParams.get("redirect") ?? "/workspaces");
+  const needsVerify = $derived(page.url.searchParams.get("requires_verification") === "1");
+  const justVerified = $derived(page.url.searchParams.get("verified") === "1");
+  const justReset = $derived(page.url.searchParams.get("reset") === "1");
 
   let email = $state("");
   let password = $state("");
@@ -171,8 +171,8 @@
   .card {
     width: 100%;
     max-width: 420px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -201,18 +201,18 @@
   }
 
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.625rem;
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 0 0 0.25rem;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     line-height: 1.15;
   }
 
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
 
@@ -281,14 +281,14 @@
 
   .forgot-link {
     font-size: 0.75rem;
-    color: var(--color-accent);
+    color: var(--brand);
     text-decoration: none;
     align-self: flex-end;
     transition: color 0.15s;
     font-weight: 500;
   }
   .forgot-link:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 
   .remember-row {
@@ -296,7 +296,7 @@
     align-items: center;
     gap: 8px;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     cursor: pointer;
     user-select: none;
     margin-top: -0.25rem;
@@ -305,7 +305,7 @@
   .remember-checkbox {
     width: 15px;
     height: 15px;
-    accent-color: var(--color-accent);
+    accent-color: var(--brand);
     cursor: pointer;
   }
 
@@ -316,9 +316,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -332,7 +332,7 @@
     margin-top: 0.25rem;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4);
     transform: translateY(-1px);
   }
@@ -362,17 +362,17 @@
   .card__switch {
     text-align: center;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
     margin-left: 4px;
     transition: color 0.15s;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 </style>

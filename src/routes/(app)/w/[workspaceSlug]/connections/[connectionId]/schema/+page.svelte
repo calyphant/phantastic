@@ -194,32 +194,7 @@
     border-color: var(--brand);
   }
 
-  .icon-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast);
-    flex-shrink: 0;
-  }
-
-  .icon-btn:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-  .icon-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
+  /* Refresh uses canonical .btn-ghost .btn-icon (src/app.css); spin hook kept. */
   .icon-btn--spin svg {
     animation: spin 1s linear infinite;
   }
@@ -583,27 +558,27 @@
 
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
   import type {
     SchemaTableSummary,
     SchemaPendingMigrationSummary,
     SchemaProjectionBanner,
     SchemaSnapshotResponse,
-  } from "$lib/api";
+  } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   type TableKind = "table" | "view" | "materialized_view";
 
@@ -615,7 +590,7 @@
   let tables = $state<SchemaTableSummary[]>([]);
   let total = $state(0);
   let loading = $state(true);
-  const initialSchemaName = $page.url.searchParams.get("schema") ?? "public";
+  const initialSchemaName = page.url.searchParams.get("schema") ?? "public";
   let schemaName = $state(initialSchemaName);
   let availableSchemas = $state<string[]>([initialSchemaName]);
   let search = $state("");
@@ -680,9 +655,9 @@
   function changeSchema(name: string) {
     if (name === schemaName) return;
     schemaName = name;
-    const url = new URL($page.url);
+    const url = new URL(page.url.href);
     url.searchParams.set("schema", name);
-    goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+    goto(url, { replace: true, reset: false });
     loadTables();
     loadSchemaEpoch();
   }
@@ -873,7 +848,7 @@
 
       <!-- Refresh -->
       <button
-        class="icon-btn {refreshing ? 'icon-btn--spin' : ''}"
+        class="btn btn-ghost btn-icon {refreshing ? 'icon-btn--spin' : ''}"
         onclick={() => loadTables(true)}
         title="Refresh schema"
         disabled={refreshing}

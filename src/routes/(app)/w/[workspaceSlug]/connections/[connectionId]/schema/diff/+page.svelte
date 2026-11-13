@@ -1,19 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/diff/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaDiffChange, SchemaChangeKind, ConnectionResponse } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { SchemaDiffChange, SchemaChangeKind, ConnectionResponse } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
   const backHref = $derived(`/w/${slug}/connections/${connId}`);
 
   type DiffSource = "live" | "sql" | "calyph";
@@ -319,7 +319,7 @@
     </div>
 
     {#if jobStatus === "COMPLETED" || jobStatus === "FAILED" || jobStatus === "TIMEOUT"}
-      <button class="btn-reset" onclick={reset}>
+      <button class="btn btn-secondary" onclick={reset}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path d="M11 6.5A4.5 4.5 0 1 1 6.5 2M11 2v3H8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
@@ -472,7 +472,7 @@
 
         <div class="config-actions">
           <button
-            class="btn-run"
+            class="btn btn-primary btn-lg"
             onclick={runDiff}
             disabled={isRunning}
           >
@@ -717,24 +717,7 @@
     margin: 0;
   }
 
-  .btn-reset {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.15s;
-  }
-  .btn-reset:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* Config card */
+/* Config card */
   .config-card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -915,25 +898,7 @@
     padding-top: 0.25rem;
   }
 
-  .btn-run {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5625rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.9375rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .config-actions__note {
+.config-actions__note {
     font-size: 0.75rem;
     color: var(--text-muted);
     margin: 0;

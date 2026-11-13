@@ -11,7 +11,7 @@
     title: string;
     onclose: () => void;
     danger?: boolean;
-    size?: "md" | "lg";
+    size?: "md" | "lg" | "xl";
     body: Snippet;
     footer?: Snippet;
   }
@@ -68,8 +68,15 @@
     backdrop-filter: blur(2px);
   }
 
-  .modal--md { --modal-max-width: 640px; }
-  .modal--lg { --modal-max-width: 960px; }
+  .modal--md {
+    --modal-max-width: 640px;
+  }
+  .modal--lg {
+    --modal-max-width: 960px;
+  }
+  .modal--xl {
+    --modal-max-width: 1200px;
+  }
 
   .modal__title {
     font-size: 0.9375rem;

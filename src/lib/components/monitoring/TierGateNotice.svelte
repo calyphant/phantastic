@@ -1,6 +1,6 @@
 <!-- src/lib/components/monitoring/TierGateNotice.svelte -->
 <script lang="ts">
-  import { Card, CardContent } from "$lib/components/ui/card";
+  import { Card, CardContent } from "#lib/components/ui/card/index.ts";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
 
   interface Props {

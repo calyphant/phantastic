@@ -1,0 +1,21 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "app_name": "Calyphant",
+  "locale_switcher_label": "Language",
+  "home_title": "Build from here",
+  "home_lead": "A SvelteKit 3 starter with the rules, skills and tooling the console grew into.",
+  "home_greeting": "Hello, {name}.",
+  "home_items_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} item",
+        "countPlural=other": "{count} items"
+      }
+    }
+  ],
+  "home_cta_docs": "Read the principles",
+  "not_found_title": "Page not found",
+  "not_found_body": "The page you asked for does not exist or has moved."
+}

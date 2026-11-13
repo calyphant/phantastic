@@ -1,7 +1,7 @@
 <!-- src/lib/components/monitoring/MetricPanel.svelte -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { Skeleton } from "$lib/components/ui/skeleton";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import RestrictedNotice from "./RestrictedNotice.svelte";
   import AlertTriangleIcon from "@lucide/svelte/icons/alert-triangle";
   import InboxIcon from "@lucide/svelte/icons/inbox";
