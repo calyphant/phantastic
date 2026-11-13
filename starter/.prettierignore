@@ -1,0 +1,7 @@
+src/paraglide
+src/lib/api/generated
+worker-configuration.d.ts
+pnpm-lock.yaml
+.svelte-kit
+build
+project.inlang/cache
