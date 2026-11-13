@@ -1,1078 +1,785 @@
-<!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/migrations/[migrationId]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { Migration } from "$lib/api";
+  import { page } from "$app/state";
+  import { onDestroy, onMount, untrack } from "svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type {
+    ConnectionResponse,
+    MigrationConflictStrategy,
+    MigrationForceAuditResponse,
+    MigrationResponse,
+    TeamsWorkspace,
+    TeamsWorkspaceMember,
+    ValidateMigrationResponse,
+  } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { goto, invalidateAll } from "$app/navigation";
+  import MigrationDetailPanel from "#lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApplyConfirmationModal from "#lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import MigrationRollbackConfirmationModal from "#lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
+  import MigrationDeleteConfirmationModal from "#lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
+  import {
+    DETAIL_PANEL_TABS,
+    createDetailFetchersFromApi,
+    type DetailPanelTab,
+    type MigrationDetailSnapshot,
+  } from "#lib/stores/migrations/detail-state.svelte.ts";
+  import { createConflictPanelFetchersFromApi } from "#lib/stores/migrations/conflict-panel-state.svelte.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-
-  const conn       = $derived($page.data?.connection);
-  const slug       = $derived($page.data?.workspaceSlug as string);
-  const connId     = $derived($page.data?.connectionId as string);
-  const migId      = $derived(($page.params as Record<string, string>).migrationId);
-  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
-
-  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
-    const scoped = workspaceScopedStatusMessage(status);
-    if (scoped) toast.error(scoped.title, scoped.message);
-    else toast.error(fallbackTitle, fallbackMessage);
-  }
-
-  // ── State ──
-  let migration = $state<Migration | null>(null);
-  let loading   = $state(true);
-  let notFound  = $state(false);
-
-  // ── Actions ──
-  let applying    = $state(false);
-  let rollingBack = $state(false);
-  let exporting   = $state(false);
-  let deleting    = $state(false);
-  let confirmDelete = $state(false);
-
-  // ── Tab ──
-  type Tab = "up" | "down";
-  let activeTab = $state<Tab>("up");
-
-  // ── Copy state ──
-  let copiedUp   = $state(false);
-  let copiedDown = $state(false);
-
-  async function load() {
-    loading = true;
-    const r = await api.engine.migrations.get(connId, migId);
-    if (r.ok) {
-      migration = r.data;
-    } else if (r.meta.status === 404) {
-      notFound = true;
-    } else {
-      scopedToast(r.meta.status, "Couldn't load migration", r.error.error ?? "");
-    }
-    loading = false;
-  }
-
-  async function apply() {
-    if (!migration) return;
-    applying = true;
-    const r = await api.engine.migrations.apply(connId, migId);
-    if (r.ok) {
-      toast.success("Migration applied", migration.label);
-      migration = r.data;
-    } else {
-      const kind = api.engine.migrations.classifyFailure(r);
-      const msgs: Record<string, string> = {
-        insufficient_privileges: "No write privileges on this connection.",
-        conflict_blocking: "Resolve the conflict before applying.",
-        syntax_invalid: "Fix the SQL — it failed validation.",
-        already_applied: "This migration is already applied.",
-        execution_failed: r.error.error ?? "Execution failed on the database.",
-      };
-      toast.error("Apply failed", msgs[kind] ?? r.error.error ?? "");
-    }
-    applying = false;
-  }
-
-  async function rollback() {
-    if (!migration) return;
-    rollingBack = true;
-    const r = await api.engine.migrations.rollback(connId, migId);
-    if (r.ok) {
-      toast.success("Rolled back", migration.label);
-      migration = r.data;
-    } else {
-      const kind = api.engine.migrations.classifyFailure(r);
-      const msgs: Record<string, string> = {
-        rollback_not_allowed: "Only the most recently applied migration can be rolled back.",
-        insufficient_privileges: "No write privileges on this connection.",
-      };
-      toast.error("Rollback failed", msgs[kind] ?? r.error.error ?? "");
-    }
-    rollingBack = false;
-  }
-
-  async function exportAlembic() {
-    exporting = true;
-    const r = await api.engine.migrations.export(connId, migId);
-    if (r.ok) {
-      const blob = new Blob([r.data.content], { type: "text/x-python" });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement("a");
-      a.href     = url;
-      a.download = r.data.filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
-      toast.success("Exported", r.data.filename);
-    } else {
-      scopedToast(r.meta.status, "Export failed", r.error.error ?? "");
-    }
-    exporting = false;
-  }
-
-  async function deleteMigration() {
-    if (!migration || migration.applied) return;
-    deleting = true;
-    const r = await api.engine.migrations.delete(connId, migId);
-    if (r.ok) {
-      toast.success("Migration deleted");
-      goto(`/w/${slug}/connections/${connId}/migrations`);
-    } else {
-      scopedToast(r.meta.status, "Delete failed", r.error.error ?? "");
-      deleting = false;
-      confirmDelete = false;
-    }
-  }
-
-  async function copyCode(code: string, which: "up" | "down") {
-    await navigator.clipboard.writeText(code).catch(() => {});
-    if (which === "up") {
-      copiedUp = true;
-      setTimeout(() => (copiedUp = false), 2000);
-    } else {
-      copiedDown = true;
-      setTimeout(() => (copiedDown = false), 2000);
-    }
-  }
-
-  function fmtDate(iso: string | null): string {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleString("en-US", {
-      month: "short", day: "numeric", year: "numeric",
-      hour: "2-digit", minute: "2-digit",
-    });
-  }
-
-  function fmtVersion(v: string): string {
-    const m = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(v);
-    if (m) return `${m[1]}-${m[2]}-${m[3]} at ${m[4]}:${m[5]}:${m[6]}`;
-    return v;
-  }
-
-  const statusInfo = $derived(() => {
-    if (!migration) return null;
-    if (!migration.syntax_valid)
-      return { label: "Invalid SQL",   color: "var(--text-muted)", bg: "var(--surface-subtle)", border: "var(--border)" };
-    if (migration.has_conflict)
-      return { label: "Conflicted",    color: "var(--error)",      bg: "var(--error-subtle)",   border: "var(--error-border)" };
-    if (migration.applied)
-      return { label: "Applied",       color: "var(--success)",    bg: "var(--success-subtle)", border: "var(--success-border)" };
-    return   { label: "Pending",       color: "var(--text-secondary)", bg: "var(--surface-subtle)", border: "var(--border)" };
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
   });
 
-  const generatedByLabel: Record<string, string> = {
-    manual: "Written by hand",
-    diff:   "Schema diff",
-    ai:     "AI-generated",
-    auto:   "Auto-generated",
-    restore:"From restore",
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const workspace = $derived(page.data?.workspace as TeamsWorkspace | undefined);
+  const currentUserId = $derived((page.data?.user?.id as string | undefined) ?? "");
+  const migrationId = $derived(page.params.migrationId as string);
+  const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
+  const governanceSettingsHref = $derived(
+    `/w/${slug}/settings/migrations?tab=governance&connection=${connId}`
+  );
+
+  // Deep-linkable tab (?tab=sql). The panel snapshots its initial tab at
+  // construction, so the panel is keyed on this below — in-page tab clicks
+  // don't touch the URL and won't remount.
+  const tabParam = $derived(page.url.searchParams.get("tab"));
+  const initialTab: DetailPanelTab = $derived(
+    tabParam && (DETAIL_PANEL_TABS as readonly string[]).includes(tabParam)
+      ? (tabParam as DetailPanelTab)
+      : "overview"
+  );
+
+  const detailFetchers = {
+    ...createDetailFetchersFromApi(api.engine.migrations),
+    // Audit-page endpoint, scoped to this migration — same override the
+    // timeline modal wires, without which the events tab never loads.
+    listEvents: (id: string, migId: string) =>
+      api.engine.migrations.listEvents(id, { migration_id: migId }),
+  };
+  const conflictPanelFetchers = createConflictPanelFetchersFromApi(api.engine.migrations);
+
+  const isReadOnly = $derived(conn?.capabilities?.privileges?.is_read_only === true);
+  const viewerIsAdmin = $derived(["owner", "admin"].includes(workspace?.role ?? ""));
+
+  // Members for the approval widget's reviewer names; the widget falls back
+  // to the status headline until they load.
+  let members = $state<TeamsWorkspaceMember[]>([]);
+  let membersAborter: AbortController | null = null;
+
+  // Live `/conflicts` resolution union for the resolve tab — the timeline
+  // passes its own snapshot; this route fetches it once per connection.
+  let resolutionOptions = $state<readonly MigrationConflictStrategy[] | undefined>(undefined);
+  let conflictsAborter: AbortController | null = null;
+
+  const approvalWidgetFetchers = {
+    approvalStatus: (id: string, migId: string) => api.engine.migrations.approvalStatus(id, migId),
+    createApprovalRequest: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.createApprovalRequest>[2]
+    ) => api.engine.migrations.createApprovalRequest(id, migId, body),
+    reviewApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.reviewApproval>[2]
+    ) => api.engine.migrations.reviewApproval(id, migId, body),
+    cancelApproval: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.cancelApproval>[2]
+    ) => api.engine.migrations.cancelApproval(id, migId, body),
+    listApprovalComments: (
+      id: string,
+      migId: string,
+      params: Parameters<typeof api.engine.migrations.listApprovalComments>[2]
+    ) => api.engine.migrations.listApprovalComments(id, migId, params),
+    addApprovalComment: (
+      id: string,
+      migId: string,
+      body: Parameters<typeof api.engine.migrations.addApprovalComment>[2]
+    ) => api.engine.migrations.addApprovalComment(id, migId, body),
   };
 
-  const canApply    = $derived(migration && !migration.applied && migration.syntax_valid && !migration.has_conflict && !isReadOnly);
-  const canRollback = $derived(migration && migration.applied && !!migration.down_sql && !isReadOnly);
-  const canDelete   = $derived(migration && !migration.applied && !isReadOnly);
+  // Doc: resolve / rename → "clear conflict indicators, enable Apply. Refetch
+  // migration list and conflict report after resolution." On this standalone
+  // route the migration list lives on the timeline page — we bump the schema
+  // epoch and invalidate SvelteKit load functions so the timeline is fresh
+  // when the user navigates back. panelEpoch remounts the panel itself so the
+  // data on THIS page is fresh too (the panel has no external refresh handle).
+  let panelEpoch = $state(0);
+  function refreshAfterConflictMutation() {
+    schemaEpoch.bump(connId);
+    panelEpoch += 1;
+    void invalidateAll();
+  }
+  function handleConflictResolved() {
+    refreshAfterConflictMutation();
+  }
+  function handleConflictRenameApplied() {
+    refreshAfterConflictMutation();
+  }
+  function handleConflictSplit() {
+    // Doc: "On success, remove the original migration from the list and add
+    // the new migrations." The original migration id is now superseded — this
+    // detail page becomes stale, so redirect to the timeline.
+    refreshAfterConflictMutation();
+    void goto(timelineHref);
+  }
 
-  onMount(load);
+  // Route-level not-found: the detail panel already tracks the not_found
+  // state; this page mirrors it into a full-page treatment (per § 4.1.2
+  // acceptance: "adds route-level not-found handling and back-to-timeline
+  // link") instead of only the panel's inline "Not found" header.
+  let panelSnapshot = $state<MigrationDetailSnapshot | null>(null);
+  const isNotFound = $derived(panelSnapshot?.migration.status === "not_found");
+  const isLoading = $derived(
+    panelSnapshot?.migration.status === "loading" || panelSnapshot?.migration.status === "idle"
+  );
+  const loadedMigration = $derived<MigrationResponse | null>(
+    panelSnapshot?.migration.status === "loaded" ? panelSnapshot.migration.data : null
+  );
+
+  function onSnapshot(snapshot: MigrationDetailSnapshot) {
+    panelSnapshot = snapshot;
+  }
+
+  // Approval-widget context — mirrors the timeline modal so this route gets
+  // the full request/review/cancel/comments UI instead of the headline
+  // fallback. Write actions need a writable connection; on read-only the tab
+  // falls back to the headline rather than offering buttons that only 403.
+  const detailApprovalWidget = $derived(
+    currentUserId && loadedMigration && !isReadOnly
+      ? {
+          currentUserId,
+          riskLevel: null,
+          members,
+          fetchers: approvalWidgetFetchers,
+          classifyFailure: (f: Parameters<typeof api.engine.migrations.classifyFailure>[0]) =>
+            api.engine.migrations.classifyFailure(f),
+          migrationLabel: loadedMigration.label,
+          migrationVersion: loadedMigration.version,
+        }
+      : undefined
+  );
+
+  // ── Apply / Rollback / Delete ──────────────────────────────────────────
+  // The timeline gates these per row; here the loaded snapshot drives the
+  // same gates and the modals re-check via the API response.
+  let applyOpen = $state(false);
+  let rollbackOpen = $state(false);
+  let deleteOpen = $state(false);
+  const applyDisabled = $derived(
+    !loadedMigration || isReadOnly || loadedMigration.applied
+  );
+  const applyDisabledReason = $derived(
+    !loadedMigration
+      ? null
+      : isReadOnly
+        ? "Read-only connection — apply needs a role with write access."
+        : loadedMigration.applied
+          ? "Already applied — rollback first to re-apply."
+          : null
+  );
+  const rollbackDisabled = $derived(
+    !loadedMigration || isReadOnly || !loadedMigration.applied
+  );
+  const rollbackDisabledReason = $derived(
+    !loadedMigration
+      ? null
+      : isReadOnly
+        ? "Read-only connection."
+        : !loadedMigration.applied
+          ? "Nothing to roll back — this migration isn't applied."
+          : null
+  );
+  const deleteDisabled = $derived(
+    !loadedMigration || isReadOnly || loadedMigration.applied
+  );
+  const deleteDisabledReason = $derived(
+    !loadedMigration
+      ? null
+      : isReadOnly
+        ? "Read-only connection."
+        : loadedMigration.applied
+          ? "Applied — roll it back before deleting."
+          : null
+  );
+
+  function handleApplySuccess() {
+    applyOpen = false;
+    refreshAfterConflictMutation();
+  }
+  function handleRollbackSuccess() {
+    rollbackOpen = false;
+    refreshAfterConflictMutation();
+  }
+  function handleDeleteSuccess() {
+    deleteOpen = false;
+    void goto(timelineHref);
+  }
+
+  // ── Prev / next within the connection's migration order ────────────────
+  let siblings = $state<MigrationResponse[]>([]);
+  let siblingsLoading = $state(true);
+  let siblingsAborter: AbortController | null = null;
+  const siblingIndex = $derived(siblings.findIndex((m) => m.id === migrationId));
+  const prevMigration = $derived(siblingIndex > 0 ? siblings[siblingIndex - 1] : null);
+  const nextMigration = $derived(
+    siblingIndex >= 0 && siblingIndex < siblings.length - 1 ? siblings[siblingIndex + 1] : null
+  );
+  async function loadSiblings(signal: AbortSignal): Promise<void> {
+    siblingsLoading = true;
+    try {
+      const result = await api.engine.migrations.list(connId);
+      if (signal.aborted) return;
+      siblings = result.ok ? (result.data ?? []) : [];
+    } catch {
+      if (!signal.aborted) siblings = [];
+    } finally {
+      if (!signal.aborted) siblingsLoading = false;
+    }
+  }
+
+  // ── Validate syntax (POST /{id}/validate on the loaded up_sql) ─────────
+  let validating = $state(false);
+  let validation = $state<ValidateMigrationResponse | null>(null);
+  let validationAborter: AbortController | null = null;
+  async function validateSyntax(): Promise<void> {
+    const upSql = loadedMigration?.up_sql;
+    if (!upSql || validating) return;
+    validationAborter?.abort();
+    const current = new AbortController();
+    validationAborter = current;
+    validating = true;
+    validation = null;
+    try {
+      const result = await api.engine.migrations.validate(
+        connId,
+        { up_sql: upSql },
+        undefined,
+        current.signal
+      );
+      if (current.signal.aborted) return;
+      if (result.ok) validation = result.data;
+    } catch {
+      // Network/abort — the inline area simply stays empty; no toast from a
+      // read-only diagnostic action.
+    } finally {
+      if (validationAborter === current) validating = false;
+    }
+  }
+
+  // ── Force-apply history for this migration ─────────────────────────────
+  let forceAudits = $state<MigrationForceAuditResponse[]>([]);
+  let forceAuditsLoading = $state(true);
+  let forceAuditsError = $state<string | null>(null);
+  let forceAuditsAborter: AbortController | null = null;
+  async function loadForceAudits(migId: string, signal: AbortSignal): Promise<void> {
+    forceAuditsLoading = true;
+    forceAuditsError = null;
+    try {
+      const result = await api.engine.migrations.listForceAudits(connId, {
+        migration_id: migId,
+        limit: 20,
+      });
+      if (signal.aborted) return;
+      if (result.ok) {
+        const list = result.data as { items?: MigrationForceAuditResponse[] };
+        forceAudits = list.items ?? [];
+      } else {
+        forceAuditsError = result.error.error ?? "Couldn't load force-apply history.";
+      }
+    } catch {
+      if (!signal.aborted) forceAuditsError = "Network error loading force-apply history.";
+    } finally {
+      if (!signal.aborted) forceAuditsLoading = false;
+    }
+  }
+
+  onMount(() => {
+    const membersController = new AbortController();
+    membersAborter = membersController;
+    if (workspace?.id) {
+      api.iam.teams
+        .listWorkspaceMembers(workspace.id)
+        .then((result) => {
+          if (membersController.signal.aborted) return;
+          if (result.ok) members = result.data.members ?? [];
+        })
+        .catch(() => {});
+    }
+    const conflictsController = new AbortController();
+    conflictsAborter = conflictsController;
+    api.engine.migrations
+      .conflicts(connId)
+      .then((result) => {
+        if (conflictsController.signal.aborted) return;
+        if (result.ok) resolutionOptions = result.data.resolution_options;
+      })
+      .catch(() => {});
+    const siblingsController = new AbortController();
+    siblingsAborter = siblingsController;
+    void loadSiblings(siblingsController.signal);
+  });
+
+  // Migration-scoped reloads when navigating prev/next (same component
+  // instance — onMount does not re-run).
+  $effect(() => {
+    const migId = migrationId;
+    untrack(() => {
+      validation = null;
+      forceAuditsAborter?.abort();
+      const current = new AbortController();
+      forceAuditsAborter = current;
+      void loadForceAudits(migId, current.signal);
+    });
+  });
+
+  onDestroy(() => {
+    // Panel owns its own state disposal; this hook is only here so any future
+    // per-page workers (e.g., a page-scoped event registration) get a home.
+    untrack(() => (panelSnapshot = null));
+    membersAborter?.abort();
+    conflictsAborter?.abort();
+    siblingsAborter?.abort();
+    validationAborter?.abort();
+    forceAuditsAborter?.abort();
+  });
 </script>
 
 <svelte:head>
-  <title>{migration?.label ?? "Migration"} — {conn?.name ?? "Connection"}</title>
+  <title>
+    {panelSnapshot?.migration.status === "loaded"
+      ? `${panelSnapshot.migration.data.version} — Migration`
+      : isNotFound
+        ? "Migration not found"
+        : "Migration"}
+    — {conn?.name ?? "Connection"}
+  </title>
 </svelte:head>
 
-<div class="mig-page">
-
-  <!-- ── Back + breadcrumb ── -->
-  <div class="breadcrumb">
-    <a href="/w/{slug}/connections/{connId}/migrations" class="back-link">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      Migrations
-    </a>
-    <span class="breadcrumb__sep">/</span>
-    <span class="breadcrumb__cur">
-      {#if loading}Loading…{:else}{migration?.label ?? "Not found"}{/if}
+<div class="mig-detail-page">
+  <nav class="mig-detail-page__breadcrumbs" aria-label="Breadcrumbs">
+    <a href={timelineHref}>← Back to timeline</a>
+    <span class="mig-detail-page__sibling-nav">
+      {#if siblingsLoading}
+        <span class="mig-detail-page__hint">…</span>
+      {:else if siblingIndex >= 0}
+        {#if prevMigration}
+          <a
+            href={`/w/${slug}/connections/${connId}/migrations/${prevMigration.id}`}
+            title={`${prevMigration.version} · ${prevMigration.label}`}
+            >← Prev</a
+          >
+        {:else}
+          <span class="mig-detail-page__sibling-nav--off" aria-hidden="true">← Prev</span>
+        {/if}
+        {#if nextMigration}
+          <a
+            href={`/w/${slug}/connections/${connId}/migrations/${nextMigration.id}`}
+            title={`${nextMigration.version} · ${nextMigration.label}`}
+            >Next →</a
+          >
+        {:else}
+          <span class="mig-detail-page__sibling-nav--off" aria-hidden="true">Next →</span>
+        {/if}
+      {/if}
     </span>
-  </div>
+  </nav>
 
-  {#if loading}
-    <!-- ── Skeleton ── -->
-    <div class="skeleton-wrap">
-      <div class="skel skel--title"></div>
-      <div class="skel skel--sub"></div>
-      <div class="skel skel--block"></div>
+  {#if loadedMigration}
+    <div class="mig-detail-page__actions" role="group" aria-label="Migration actions">
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        disabled={applyDisabled}
+        title={applyDisabledReason ?? "Apply this migration"}
+        onclick={() => (applyOpen = true)}
+      >
+        {loadedMigration.applied ? "Applied" : "Apply"}
+      </button>
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        disabled={rollbackDisabled}
+        title={rollbackDisabledReason ?? "Roll back this migration"}
+        onclick={() => (rollbackOpen = true)}
+      >
+        Rollback
+      </button>
+      <button
+        type="button"
+        class="btn btn-danger-ghost btn-sm"
+        disabled={deleteDisabled}
+        title={deleteDisabledReason ?? "Delete this migration"}
+        onclick={() => (deleteOpen = true)}
+      >
+        Delete
+      </button>
+      {#if loadedMigration.up_sql}
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          disabled={validating}
+          onclick={validateSyntax}
+        >
+          {validating ? "Validating…" : "Validate syntax"}
+        </button>
+      {/if}
+      {#if isReadOnly}
+        <span class="mig-detail-page__hint">Read-only connection — mutations disabled.</span>
+      {/if}
     </div>
+    {#if validation}
+      <p
+        class="mig-detail-page__validation"
+        class:mig-detail-page__validation--ok={validation.syntax_valid}
+        class:mig-detail-page__validation--bad={!validation.syntax_valid}
+        role="status"
+      >
+        {validation.syntax_valid
+          ? "SQL syntax valid."
+          : (validation.validation_error ?? "SQL syntax invalid.")}
+      </p>
+    {/if}
+  {/if}
 
-  {:else if notFound}
-    <div class="not-found">
-      <div class="not-found__icon">
-        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="17" stroke="var(--border-strong)" stroke-width="1.5"/>
-          <path d="M20 13v8M20 25.5v.5" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-      </div>
-      <h1 class="not-found__title">Migration not found</h1>
-      <p class="not-found__sub">It may have been deleted, or you don't have access to it.</p>
-      <a href="/w/{slug}/connections/{connId}/migrations" class="btn-outline">
-        Back to migrations
-      </a>
-    </div>
-
-  {:else if migration}
-    {@const si = statusInfo()}
-
-    <!-- ── Header ── -->
-    <div class="mig-header">
-      <div class="mig-header__top">
-        <div class="mig-title-row">
-          <h1 class="mig-title">{migration.label}</h1>
-          {#if si}
-            <span class="status-pill" style="color:{si.color}; background:{si.bg}; border-color:{si.border};">
-              {si.label}
-            </span>
-          {/if}
-        </div>
-        <div class="mig-actions">
-          {#if canApply}
-            <button class="btn-apply" onclick={apply} disabled={applying}>
-              {#if applying}
-                <span class="spinner-xs"></span> Applying…
-              {:else}
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M2 7h10M7 3l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Apply
-              {/if}
-            </button>
-          {/if}
-          {#if canRollback}
-            <button class="btn-rollback" onclick={rollback} disabled={rollingBack}>
-              {#if rollingBack}
-                <span class="spinner-xs"></span> Rolling back…
-              {:else}
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M12 7H4M7 3l-4 4 4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Roll back
-              {/if}
-            </button>
-          {/if}
-          <button class="btn-export" onclick={exportAlembic} disabled={exporting}>
-            {#if exporting}
-              <span class="spinner-xs spinner-xs--dark"></span> Exporting…
-            {:else}
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M7 2v7M4 6l3 3 3-3M2 11h10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              Export Alembic
-            {/if}
+  {#if isNotFound}
+    <section class="mig-detail-page__not-found" role="alert">
+      <h1>Migration not found</h1>
+      <p>
+        The migration you tried to open no longer exists on this connection. It may have been
+        deleted, superseded by a split or squash, or the link is stale.
+      </p>
+      <a href={timelineHref} class="mig-detail-page__cta">Return to migrations timeline</a>
+    </section>
+  {:else}
+    {#key `${migrationId}|${initialTab}|${panelEpoch}`}
+      <MigrationDetailPanel
+        connectionId={connId}
+        {migrationId}
+        fetchers={detailFetchers}
+        {conflictPanelFetchers}
+        {onSnapshot}
+        initialTab={initialTab}
+        approvalWidget={detailApprovalWidget}
+        conflictResolutionOptions={resolutionOptions}
+        onConflictResolved={handleConflictResolved}
+        onConflictSplit={handleConflictSplit}
+        onConflictRenameApplied={handleConflictRenameApplied}
+      />
+    {/key}
+    {#if isLoading}
+      <p class="mig-detail-page__hint" aria-live="polite">Loading migration…</p>
+    {/if}
+    <section class="mig-detail-page__history" aria-label="Force-apply history">
+      <h2 class="mig-detail-page__history-title">Force-apply history</h2>
+      {#if forceAuditsLoading}
+        <p class="mig-detail-page__hint" aria-live="polite">Loading history…</p>
+      {:else if forceAuditsError}
+        <p class="mig-detail-page__error" role="alert">
+          {forceAuditsError}
+          <button
+            type="button"
+            class="mig-detail-page__link-action"
+            onclick={() => {
+              forceAuditsAborter?.abort();
+              const current = new AbortController();
+              forceAuditsAborter = current;
+              void loadForceAudits(migrationId, current.signal);
+            }}
+          >
+            Retry
           </button>
-          {#if canDelete}
-            <button class="btn-delete" onclick={() => (confirmDelete = true)} disabled={deleting}>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M2 3h10l-.8 7.5a1 1 0 0 1-1 .9H3.8a1 1 0 0 1-1-.9L2 3z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
-                <path d="M1 3h12M4.5 3V2h5v1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-              </svg>
-              Delete
-            </button>
-          {/if}
-        </div>
-      </div>
-
-      <!-- ── Meta grid ── -->
-      <div class="meta-grid">
-        <div class="meta-item">
-          <span class="meta-label">Version</span>
-          <span class="meta-val mono">{fmtVersion(migration.version)}</span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Order</span>
-          <span class="meta-val mono">#{migration.order_index}</span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Source</span>
-          <span class="meta-val">{generatedByLabel[migration.generated_by] ?? migration.generated_by}</span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Created</span>
-          <span class="meta-val">{fmtDate(migration.created_at)}</span>
-        </div>
-        {#if migration.applied_at}
-          <div class="meta-item">
-            <span class="meta-label">Applied</span>
-            <span class="meta-val" style="color: var(--success);">{fmtDate(migration.applied_at)}</span>
-          </div>
-        {/if}
-        {#if migration.rolled_back_at}
-          <div class="meta-item">
-            <span class="meta-label">Rolled back</span>
-            <span class="meta-val" style="color: var(--warning);">{fmtDate(migration.rolled_back_at)}</span>
-          </div>
-        {/if}
-        <div class="meta-item">
-          <span class="meta-label">Syntax</span>
-          <span class="meta-val" style="color: {migration.syntax_valid ? 'var(--success)' : 'var(--error)'};">
-            {migration.syntax_valid ? "Valid" : "Invalid"}
-          </span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Has rollback</span>
-          <span class="meta-val">{migration.down_sql ? "Yes" : "No"}</span>
-        </div>
-      </div>
-
-      <!-- ── Error ── -->
-      {#if migration.error}
-        <div class="mig-error">
-          <div class="mig-error__head">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.2"/>
-              <path d="M7 4.5v3M7 9v.5" stroke="var(--error)" stroke-width="1.3" stroke-linecap="round"/>
-            </svg>
-            Last execution error
-          </div>
-          <pre class="mig-error__text">{migration.error}</pre>
-        </div>
+        </p>
+      {:else if forceAudits.length === 0}
+        <p class="mig-detail-page__hint">No force-applies recorded for this migration.</p>
+      {:else}
+        <ul class="mig-detail-page__history-list">
+          {#each forceAudits as audit (audit.id)}
+            <li class="mig-detail-page__history-item">
+              <span
+                class="mig-detail-page__risk"
+                data-risk={audit.risk_level ?? "unknown"}
+                >{audit.risk_level ?? "unknown"}</span
+              >
+              <span class="mig-detail-page__history-reason">{audit.reason}</span>
+              <span class="mig-detail-page__history-meta">
+                {audit.forced_by ?? "system"} ·
+                {Number.isNaN(new Date(audit.created_at).getTime())
+                  ? audit.created_at
+                  : new Date(audit.created_at).toLocaleString(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+              </span>
+            </li>
+          {/each}
+        </ul>
       {/if}
-
-      <!-- ── Conflict report ── -->
-      {#if migration.has_conflict && migration.conflict_report}
-        <div class="conflict-box">
-          <div class="conflict-box__head">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M7 1.5L12.5 12H1.5L7 1.5z" fill="var(--error-subtle)" stroke="var(--error)" stroke-width="1.1" stroke-linejoin="round"/>
-              <path d="M7 5.5v3M7 10v.4" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/>
-            </svg>
-            Conflict detected
-          </div>
-          <p class="conflict-box__summary">{migration.conflict_report.summary}</p>
-          {#if migration.conflict_report.conflicts.length > 0}
-            <div class="conflict-list">
-              {#each migration.conflict_report.conflicts as c (c.migration_id)}
-                <div class="conflict-item">
-                  <span class="conflict-type">{c.conflict_type}</span>
-                  <span class="conflict-desc">{c.description}</span>
-                  {#if c.affected_objects.length > 0}
-                    <div class="conflict-objects">
-                      {#each c.affected_objects as obj (obj)}
-                        <code class="obj-chip">{obj}</code>
-                      {/each}
-                    </div>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {/if}
-          <p class="conflict-hint">
-            Go back to the <a href="/w/{slug}/connections/{connId}/migrations">migrations list</a> to resolve this conflict.
-          </p>
-        </div>
-      {/if}
-    </div>
-
-    <!-- ── SQL Panel ── -->
-    <div class="sql-panel">
-      <div class="sql-tabs">
-        <button
-          class="sql-tab {activeTab === 'up' ? 'sql-tab--active' : ''}"
-          onclick={() => (activeTab = 'up')}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Up SQL
-          <span class="tab-badge tab-badge--up">apply</span>
-        </button>
-        <button
-          class="sql-tab {activeTab === 'down' ? 'sql-tab--active' : ''} {!migration!.down_sql ? 'sql-tab--disabled' : ''}"
-          onclick={() => migration!.down_sql && (activeTab = 'down')}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <path d="M10 6H2M6 2L2 6l4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Down SQL
-          {#if migration.down_sql}
-            <span class="tab-badge tab-badge--down">rollback</span>
-          {:else}
-            <span class="tab-badge tab-badge--none">none</span>
-          {/if}
-        </button>
-      </div>
-
-      <div class="sql-body">
-        {#if activeTab === 'up'}
-          <div class="sql-toolbar">
-            <span class="sql-lines">{migration.up_sql.split('\n').length} lines</span>
-            <button class="copy-btn" onclick={() => copyCode(migration!.up_sql, 'up')}>
-              {#if copiedUp}
-                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                  <path d="M2.5 6.5l3 3 5-5" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Copied!
-              {:else}
-                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                  <rect x="4.5" y="1.5" width="7" height="8.5" rx="1" stroke="currentColor" stroke-width="1.1"/>
-                  <path d="M2.5 4H2a1 1 0 0 0-1 1v6.5A1 1 0 0 0 2 12.5h6a1 1 0 0 0 1-1v-.5" stroke="currentColor" stroke-width="1.1"/>
-                </svg>
-                Copy
-              {/if}
-            </button>
-          </div>
-          <pre class="sql-code"><code>{migration.up_sql}</code></pre>
-        {:else if migration.down_sql}
-          <div class="sql-toolbar">
-            <span class="sql-lines">{migration.down_sql.split('\n').length} lines</span>
-            <button class="copy-btn" onclick={() => copyCode(migration!.down_sql!, 'down')}>
-              {#if copiedDown}
-                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                  <path d="M2.5 6.5l3 3 5-5" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Copied!
-              {:else}
-                <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                  <rect x="4.5" y="1.5" width="7" height="8.5" rx="1" stroke="currentColor" stroke-width="1.1"/>
-                  <path d="M2.5 4H2a1 1 0 0 0-1 1v6.5A1 1 0 0 0 2 12.5h6a1 1 0 0 0 1-1v-.5" stroke="currentColor" stroke-width="1.1"/>
-                </svg>
-                Copy
-              {/if}
-            </button>
-          </div>
-          <pre class="sql-code"><code>{migration.down_sql}</code></pre>
-        {/if}
-      </div>
-    </div>
-
-    <!-- ── Checksum ── -->
-    <div class="checksum-row">
-      <span class="checksum-label">Checksum</span>
-      <code class="checksum-val">{migration.checksum}</code>
-    </div>
-
+    </section>
   {/if}
 </div>
 
-<!-- ── Delete confirm modal ── -->
-{#if confirmDelete && migration}
-  <div
-    class="modal-backdrop"
-    role="presentation"
-    tabindex="-1"
-    onclick={() => (confirmDelete = false)}
-    onkeydown={(e) => e.key === 'Escape' && (confirmDelete = false)}
-  >
-    <div
-      class="modal"
-      role="dialog"
-      aria-modal="true"
-      tabindex="-1"
-      onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
-    >
-      <div class="modal__head">
-        <div class="modal__icon">
-          <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-            <path d="M2 5h18l-1.4 13.5a1.5 1.5 0 0 1-1.5 1.3H4.9a1.5 1.5 0 0 1-1.5-1.3L2 5z" stroke="var(--error)" stroke-width="1.4" stroke-linejoin="round"/>
-            <path d="M1 5h20M7.5 5V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1V5" stroke="var(--error)" stroke-width="1.4" stroke-linecap="round"/>
-          </svg>
-        </div>
-        <h2 class="modal__title">Delete this migration?</h2>
-      </div>
-      <div class="modal__body">
-        <p class="modal__text">
-          You're about to permanently delete <strong>"{migration.label}"</strong>.
-          This can't be undone. Only unapplied migrations can be deleted.
-        </p>
-      </div>
-      <div class="modal__footer">
-        <button class="btn-ghost-sm" onclick={() => (confirmDelete = false)}>Cancel</button>
-        <button class="btn-danger" onclick={deleteMigration} disabled={deleting}>
-          {deleting ? "Deleting…" : "Yes, delete it"}
-        </button>
-      </div>
-    </div>
-  </div>
+{#if applyOpen && loadedMigration}
+  {@const target = loadedMigration}
+  {#key target.id}
+    <MigrationApplyConfirmationModal
+      connectionId={connId}
+      migration={target}
+      fetch={(id, migId, body, signal) =>
+        api.engine.migrations.apply(id, migId, body, undefined, signal)}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      viewerIsAdmin={viewerIsAdmin}
+      applyLeaseState={target.apply_lease_state ?? null}
+      {governanceSettingsHref}
+      onSuccess={handleApplySuccess}
+      onClose={() => (applyOpen = false)}
+    />
+  {/key}
+{/if}
+
+{#if rollbackOpen && loadedMigration}
+  {@const target = loadedMigration}
+  {#key target.id}
+    <MigrationRollbackConfirmationModal
+      connectionId={connId}
+      migration={target}
+      fetch={(id, migId, signal) => api.engine.migrations.rollback(id, migId, undefined, signal)}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      applyLeaseState={target.apply_lease_state ?? null}
+      onSuccess={handleRollbackSuccess}
+      onClose={() => (rollbackOpen = false)}
+    />
+  {/key}
+{/if}
+
+{#if deleteOpen && loadedMigration}
+  {@const target = loadedMigration}
+  {#key target.id}
+    <MigrationDeleteConfirmationModal
+      connectionId={connId}
+      migration={target}
+      fetch={(id, migId, signal) => api.engine.migrations.delete(id, migId, undefined, signal)}
+      classifyFailure={(f) => api.engine.migrations.classifyFailure(f)}
+      onSuccess={handleDeleteSuccess}
+      onClose={() => (deleteOpen = false)}
+    />
+  {/key}
 {/if}
 
 <style>
-  .mig-page {
-    max-width: 900px;
+  .mig-detail-page {
+    display: grid;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem 2rem;
+    max-width: 1000px;
     margin: 0 auto;
-    padding: 1.5rem 1.5rem 4rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
+    width: 100%;
   }
 
-  /* ── Breadcrumb ── */
-  .breadcrumb {
+  .mig-detail-page__breadcrumbs a {
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    text-decoration: none;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+  }
+
+  .mig-detail-page__breadcrumbs a:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+    border-color: var(--border);
+  }
+
+  .mig-detail-page__breadcrumbs {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
+  }
+
+  .mig-detail-page__sibling-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .mig-detail-page__sibling-nav--off {
     font-size: 0.8125rem;
     color: var(--text-muted);
+    opacity: 0.45;
+    padding: 3px 8px;
   }
 
-  .back-link {
-    display: inline-flex;
+  .mig-detail-page__actions {
+    display: flex;
     align-items: center;
-    gap: 5px;
-    color: var(--brand);
-    text-decoration: none;
-    font-weight: 500;
-    transition: color 0.15s;
-  }
-  .back-link:hover { color: var(--brand-hover); }
-
-  .breadcrumb__sep { opacity: 0.4; }
-  .breadcrumb__cur {
-    color: var(--text-secondary);
-    max-width: 40ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* ── Skeleton ── */
-  .skeleton-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 1.5rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-  }
-
-  .skel {
-    border-radius: 4px;
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.5s ease-in-out infinite;
-  }
-  .skel--title  { height: 28px; width: 55%; }
-  .skel--sub    { height: 14px; width: 35%; }
-  .skel--block  { height: 200px; width: 100%; margin-top: 8px; }
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-  /* ── Not found ── */
-  .not-found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    padding: 4rem 2rem;
-    text-align: center;
-  }
-  .not-found__icon { opacity: 0.5; }
-  .not-found__title { font-size: 1.25rem; font-weight: 700; color: var(--text-primary); margin: 0; }
-  .not-found__sub   { font-size: 0.875rem; color: var(--text-muted); margin: 0; }
-
-  /* ── Header ── */
-  .mig-header {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-    animation: fade-up 0.2s ease both;
-  }
-
-  @keyframes fade-up {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-
-  .mig-header__top {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
     flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
-  .mig-title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    min-width: 0;
-    flex: 1;
+  .mig-detail-page__validation {
+    margin: 0;
+    font-size: 0.8125rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: var(--radius-md, 8px);
+    border: 1px solid;
   }
 
-  .mig-title {
-    font-size: 1.375rem;
+  .mig-detail-page__validation--ok {
+    background: var(--success-subtle);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+
+  .mig-detail-page__validation--bad {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .mig-detail-page__history {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .mig-detail-page__history-title {
+    margin: 0;
+    font-size: 0.875rem;
     font-weight: 700;
     color: var(--text-primary);
+  }
+
+  .mig-detail-page__history-list {
+    list-style: none;
     margin: 0;
-    letter-spacing: -0.025em;
-    font-family: var(--font-mono);
-    min-width: 0;
-  }
-
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border: 1px solid;
-    flex-shrink: 0;
-  }
-
-  .mig-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-  }
-
-  /* ── Meta grid ── */
-  .meta-grid {
+    padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
+    gap: 0.375rem;
   }
 
-  .meta-item {
+  .mig-detail-page__history-item {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 0.75rem 1rem;
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-subtle);
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 8px);
+    background: var(--surface);
+    font-size: 0.8125rem;
   }
 
-  .meta-item:last-child { border-right: none; }
-
-  .meta-label {
+  .mig-detail-page__risk {
     font-size: 0.625rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.06em;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
     color: var(--text-muted);
+    flex-shrink: 0;
   }
 
-  .meta-val {
-    font-size: 0.8125rem;
-    font-weight: 500;
+  .mig-detail-page__risk[data-risk="destructive"],
+  .mig-detail-page__risk[data-risk="critical"] {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .mig-detail-page__risk[data-risk="risky"],
+  .mig-detail-page__risk[data-risk="high"],
+  .mig-detail-page__risk[data-risk="elevated"] {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
+
+  .mig-detail-page__history-reason {
     color: var(--text-primary);
+    flex: 1;
+    min-width: 12ch;
   }
 
-  .mono { font-family: var(--font-mono); }
-
-  /* ── Error box ── */
-  .mig-error {
-    background: color-mix(in oklab, var(--error) 6%, var(--surface-subtle));
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-lg);
-    padding: 0.875rem 1rem;
-  }
-
-  .mig-error__head {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--error);
-    margin-bottom: 0.5rem;
-  }
-
-  .mig-error__text {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    margin: 0;
-    white-space: pre-wrap;
-    line-height: 1.6;
-  }
-
-  /* ── Conflict box ── */
-  .conflict-box {
-    background: color-mix(in oklab, var(--error) 5%, var(--surface-subtle));
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-lg);
-    padding: 1rem;
-  }
-
-  .conflict-box__head {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--error);
-    margin-bottom: 0.5rem;
-  }
-
-  .conflict-box__summary {
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    margin: 0 0 0.75rem;
-    line-height: 1.5;
-  }
-
-  .conflict-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .conflict-item {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 0.625rem 0.875rem;
-    background: var(--surface);
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-  }
-
-  .conflict-type {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--error);
-  }
-
-  .conflict-desc {
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    line-height: 1.4;
-  }
-
-  .conflict-objects {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-    margin-top: 4px;
-  }
-
-  .obj-chip {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    padding: 2px 6px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 3px;
+  .mig-detail-page__history-meta {
     color: var(--text-muted);
+    font-size: 0.75rem;
   }
 
-  .conflict-hint {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
+  .mig-detail-page__error {
     margin: 0;
-  }
-
-  .conflict-hint a {
-    color: var(--brand);
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  /* ── SQL panel ── */
-  .sql-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    overflow: hidden;
-    animation: fade-up 0.25s ease 0.05s both;
-  }
-
-  .sql-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--border);
-    padding: 0 1.25rem;
-    background: var(--surface-subtle);
-  }
-
-  .sql-tab {
+    color: var(--error);
+    font-size: 0.8125rem;
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.75rem 1rem;
+    align-items: baseline;
+    gap: 0.375rem;
+  }
+
+  .mig-detail-page__link-action {
     background: none;
     border: none;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-muted);
+    padding: 0;
+    color: inherit;
+    text-decoration: underline;
     cursor: pointer;
-    font-family: var(--font-sans);
-    transition: color 0.15s, border-color 0.15s;
-    white-space: nowrap;
+    font: inherit;
   }
-  .sql-tab:hover:not(.sql-tab--disabled) { color: var(--text-primary); }
-  .sql-tab--active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
-  .sql-tab--disabled { opacity: 0.45; cursor: not-allowed; }
 
-  .tab-badge {
-    font-size: 0.5625rem;
+  .mig-detail-page__not-found {
+    padding: 2.5rem 1.75rem;
+    text-align: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px);
+    background: var(--surface);
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+  }
+
+  .mig-detail-page__not-found h1 {
+    margin: 0;
+    font-size: 1.25rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid;
-  }
-  .tab-badge--up   { background: var(--success-subtle); color: var(--success); border-color: var(--success-border); }
-  .tab-badge--down { background: var(--warning-subtle); color: var(--warning); border-color: var(--warning-border); }
-  .tab-badge--none { background: var(--surface); color: var(--text-muted); border-color: var(--border); }
-
-  .sql-body { position: relative; }
-
-  .sql-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem 1.25rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-subtle);
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
   }
 
-  .sql-lines {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    color: var(--text-muted);
+  .mig-detail-page__not-found p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    max-width: 42ch;
+    line-height: 1.55;
   }
 
-  .copy-btn {
+  .mig-detail-page__cta {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.12s;
-  }
-  .copy-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .sql-code {
-    margin: 0;
-    padding: 1.25rem 1.5rem;
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.7;
-    color: var(--text-primary);
-    overflow-x: auto;
-    white-space: pre;
-    tab-size: 2;
-    background: var(--surface);
-    max-height: 520px;
-    overflow-y: auto;
-  }
-
-  /* ── Checksum ── */
-  .checksum-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.625rem 0;
-  }
-
-  .checksum-label {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    flex-shrink: 0;
-  }
-
-  .checksum-val {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    word-break: break-all;
-  }
-
-  /* ── Action buttons ── */
-  .btn-apply {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--success); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-    font-family: var(--font-sans); transition: opacity 0.15s;
-  }
-  .btn-apply:hover:not(:disabled) { opacity: 0.88; }
-  .btn-apply:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-rollback {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: color-mix(in oklab, var(--warning) 12%, var(--surface));
-    color: var(--warning); border: 1px solid var(--warning-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-    font-family: var(--font-sans); transition: background 0.15s;
-  }
-  .btn-rollback:hover:not(:disabled) { background: color-mix(in oklab, var(--warning) 18%, var(--surface)); }
-  .btn-rollback:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-export {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface); color: var(--text-secondary);
-    border: 1px solid var(--border); border-radius: var(--radius-md);
-    font-size: 0.8125rem; font-weight: 500; cursor: pointer;
-    font-family: var(--font-sans); transition: border-color 0.15s;
-  }
-  .btn-export:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
-  .btn-export:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-delete {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--error-subtle); color: var(--error);
-    border: 1px solid var(--error-border); border-radius: var(--radius-md);
-    font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-    font-family: var(--font-sans); transition: background 0.15s;
-  }
-  .btn-delete:hover:not(:disabled) { background: color-mix(in oklab, var(--error) 15%, transparent); }
-  .btn-delete:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .btn-outline {
-    display: inline-flex; align-items: center; gap: 6px;
     padding: 0.5rem 1rem;
-    background: transparent; color: var(--text-secondary);
-    border: 1px solid var(--border); border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 500; text-decoration: none;
-    transition: border-color 0.15s;
-  }
-  .btn-outline:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* ── Spinners ── */
-  .spinner-xs {
-    width: 12px; height: 12px;
-    border: 1.5px solid rgba(255,255,255,0.3);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin 0.6s linear infinite;
-    flex-shrink: 0;
-  }
-  .spinner-xs--dark {
-    border-color: rgba(0,0,0,0.15);
-    border-top-color: var(--text-secondary);
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  /* ── Modal ── */
-  .modal-backdrop {
-    position: fixed; inset: 0;
-    background: rgba(0,0,0,0.45);
-    z-index: var(--z-modal);
-    display: flex; align-items: center; justify-content: center;
-    padding: 1.5rem;
-    backdrop-filter: blur(3px);
-    animation: fade-in 0.15s ease both;
-  }
-  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-
-  .modal {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    width: 100%;
-    max-width: 420px;
-    overflow: hidden;
-    box-shadow: var(--shadow-xl);
-    animation: scale-in 0.18s ease both;
-  }
-  @keyframes scale-in { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-
-  .modal__head {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    padding: 1.25rem 1.5rem;
-    border-bottom: 1px solid var(--border);
+    border-radius: var(--radius-md, 8px);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    background: var(--brand);
+    color: #fff;
+    border: 1px solid var(--brand);
   }
 
-  .modal__icon {
-    width: 44px; height: 44px;
-    border-radius: 50%;
-    background: var(--error-subtle);
-    border: 2px solid var(--error-border);
-    display: flex; align-items: center; justify-content: center;
-    flex-shrink: 0;
+  .mig-detail-page__cta:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
   }
 
-  .modal__title {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--text-primary);
+  .mig-detail-page__hint {
     margin: 0;
-  }
-
-  .modal__body { padding: 1.25rem 1.5rem; }
-
-  .modal__text {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    margin: 0;
-  }
-  .modal__text strong { color: var(--text-primary); }
-
-  .modal__footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    padding: 1rem 1.5rem;
-    border-top: 1px solid var(--border);
-    background: var(--surface-subtle);
-  }
-
-  .btn-ghost-sm {
-    padding: 0.4375rem 0.875rem;
-    background: none; border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem; color: var(--text-secondary);
-    cursor: pointer; font-family: var(--font-sans);
-    transition: border-color 0.15s;
-  }
-  .btn-ghost-sm:hover { border-color: var(--border-strong); }
-
-  .btn-danger {
-    padding: 0.4375rem 0.875rem;
-    background: var(--error); color: #fff;
-    border: none; border-radius: var(--radius-md);
-    font-size: 0.875rem; font-weight: 600;
-    cursor: pointer; font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-  .btn-danger:hover:not(:disabled) { opacity: 0.88; }
-  .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  @media (max-width: 640px) {
-    .mig-page { padding: 1rem 1rem 3rem; }
-    .mig-header__top { flex-direction: column; }
-    .mig-actions { width: 100%; }
-    .meta-grid { grid-template-columns: 1fr 1fr; }
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    text-align: center;
   }
 </style>

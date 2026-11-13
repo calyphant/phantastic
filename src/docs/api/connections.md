@@ -1,0 +1,1255 @@
+# Connections Documentation
+
+## Overview
+
+The connections domain manages the full lifecycle of persisted PostgreSQL database connections within a workspace. It handles URL validation, SSRF protection, live connectivity testing, cloud provider detection, privilege introspection, encrypted credential storage, keep-alive pings, baseline initialization, and connection metadata refresh.
+
+### Base URL
+
+```txt
+/api/v1/connections
+```
+
+### Authentication
+
+All routes require `Authorization: Bearer <access_token>`. Share-link guest tokens are rejected on all non-GET routes with HTTP 403.
+
+### Headers
+
+| Header          | Required        | Description        |
+| --------------- | --------------- | ------------------ |
+| `Authorization` | Yes             | `Bearer <token>`   |
+| `Content-Type`  | Yes (mutations) | `application/json` |
+
+### Authorization Matrix
+
+| Route | Minimum Role | Share-Link |
+| --- | --- | --- |
+| `POST /test` | Any authenticated user | Blocked |
+| `POST /` | Any workspace member | Blocked |
+| `GET /` | Any workspace member | Allowed |
+| `GET /{id}` | Any workspace member | Allowed |
+| `PATCH /{id}` | Editor | Blocked |
+| `DELETE /{id}` | Owner / Admin | Blocked |
+| `POST /{id}/ping` | Any workspace member | Blocked |
+| `POST /{id}/heartbeat` | Any workspace member | Allowed |
+| `POST /{id}/refresh` | Any workspace member | Blocked |
+| `POST /{id}/ssl-mode` | Editor / Admin / Owner | Blocked |
+| `POST /{id}/baseline/retry` | Owner / Admin | Blocked |
+| `POST /{id}/baseline/reonboard` | Owner / Admin | Blocked |
+| `POST /{id}/ca-bundle` | Owner | Blocked |
+| `DELETE /{id}/ca-bundle` | Owner | Blocked |
+
+### Connection Lifecycle
+
+Connections follow a two-state lifecycle controlled by the `lifecycle_state` field:
+
+| State | Meaning |
+| --- | --- |
+| `baseline_required` | Connection exists but baseline schema introspection has not succeeded yet. Migration operations are blocked. |
+| `ready` | Baseline initialization completed. Connection is available for migrations, schema editing, and all operations. |
+
+The transition from `ready` back to `baseline_required` is forbidden without an explicit operator re-onboard override.
+
+### Connection Status
+
+| Status | Meaning |
+| --- | --- |
+| `active` | Last connectivity check succeeded. |
+| `sleeping` | Cloud provider database is in a suspended state. |
+| `unreachable` | Last connectivity check failed. |
+| `degraded` | Connection is reachable but baseline initialization failed or privileges are insufficient. |
+
+### Cloud Providers
+
+Detected automatically from the connection hostname:
+
+`neon`, `supabase`, `railway`, `render`, `aws_rds`, `google_cloud_sql`, `azure`, `aiven`, `local`, `unknown`
+
+---
+
+## POST /test
+
+Test a PostgreSQL connection URL without persisting anything. Returns connectivity result, version info, detected cloud provider, installed extensions, and privilege report.
+
+### Frontend intent
+
+Call this route when the user enters a connection URL in the "Add Connection" form and clicks "Test". On success, show the detected provider badge, database version, and privilege warnings. On failure, show the error message. Do not persist anything — the user must explicitly click "Save" to create the connection.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `url` | string | Yes | Valid PostgreSQL DSN (RFC-3986 via Pydantic `PostgresDsn`) | Validated for scheme, host, and port. SSRF-protected: private/internal IPs are blocked in production. |
+
+```json
+{
+  "url": "postgresql://user:password@ep-cool-name.us-east-2.aws.neon.tech/mydb?sslmode=require"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "success": true,
+  "host": "ep-cool-name.us-east-2.aws.neon.tech",
+  "port": 5432,
+  "database": "mydb",
+  "pg_version": "PostgreSQL 16.1",
+  "pg_version_num": 160001,
+  "cloud_provider": "neon",
+  "capabilities": {
+    "has_pgvector": false,
+    "has_postgis": false,
+    "has_pg_trgm": true,
+    "has_uuid_ossp": true,
+    "has_pg_stat_statements": true,
+    "extensions": [
+      {"name": "plpgsql", "default_version": "1.0", "installed_version": "1.0"}
+    ],
+    "privileges": {
+      "is_read_only": false,
+      "can_create_schema": true,
+      "can_manage_extensions": true,
+      "can_read_stats": true,
+      "current_role": "neondb_owner",
+      "missing_roles": [],
+      "privilege_warnings": []
+    },
+    "ssl_advisory": {
+      "code": "SSL_REQUIRE_NO_CA_VERIFY",
+      "severity": "warning",
+      "sslmode": "require",
+      "message": "This connection uses sslmode=require, which encrypts traffic but does not verify the server certificate chain or hostname. A network attacker able to intercept traffic could present any TLS certificate and be accepted. Prefer sslmode=verify-full when your provider ships a public CA (Neon, Supabase, Aiven, and most managed providers do).",
+      "recommended_action": "Change sslmode=require to sslmode=verify-full in the connection URL."
+    }
+  },
+  "was_sleeping": false,
+  "error": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `success` | boolean | Whether the connection test succeeded. |
+| `host` | string or null | Resolved hostname. |
+| `port` | integer or null | Port number, defaults to 5432. |
+| `database` | string or null | Database name. |
+| `pg_version` | string or null | Human-readable PostgreSQL version string. |
+| `pg_version_num` | integer or null | Numeric version for comparison (e.g. 160001). |
+| `cloud_provider` | string or null | Detected provider from hostname patterns. |
+| `capabilities` | object or null | Installed extensions, feature flags, privilege report, and (when applicable) an `ssl_advisory` block — see below. |
+| `was_sleeping` | boolean | True if the provider is known to suspend idle databases and the connection exhibited sleep-like behavior. |
+| `error` | string or null | Human-readable error message on failure. |
+| `effective_sslmode` | string or null | The `sslmode` value that actually connected — `"verify-full"` when the backend picked it because the caller's URL had no sslmode, or the caller's own value verbatim. Present on both success and failure so the SPA can display it and, on failure, know what to fall back from. |
+| `error_code` | string or null | Machine-readable failure code. Only populated on structured failures. Currently only `"SSL_VERIFY_FULL_FAILED"` — see below. Absent on success. |
+| `available_fallbacks` | array of strings or null | Present only with `error_code = "SSL_VERIFY_FULL_FAILED"`. The set of sslmodes the SPA may offer as retry options. Today: `["verify-ca", "require"]`. |
+| `ca_bundle_upload_supported` | boolean or null | Present only with `error_code = "SSL_VERIFY_FULL_FAILED"`. Since Stage 3 this is `true` — the SPA should render the "Upload CA bundle" affordance and, after the user saves a connection, POST the PEM to `POST /connections/{id}/ca-bundle` (see below). |
+
+#### capabilities.privileges fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `is_read_only` | boolean | `true` if the role cannot `CREATE` in the `public` schema. Gates the schema editor, migration apply, and data import UI. |
+| `can_create_schema` | boolean | `true` if the role has `CREATE` on the current database. |
+| `can_manage_extensions` | boolean | `true` if the role can install extensions. Determined by an actual `CREATE EXTENSION` attempt (rolled back), not role membership — see backend behavior above. Superuser roles always report `true` without running the probe. |
+| `can_read_stats` | boolean | `true` if the role is a member of `pg_monitor`. Gates access to `pg_stat_statements`/`pg_locks`-backed monitoring views. |
+| `current_role` | string | The role name used for this connection (`current_user`). |
+| `missing_roles` | array of strings | Human-readable list of missing capabilities for UI display. **Not a stable enum** — do not switch on these strings; use the boolean fields above instead. |
+| `privilege_warnings` | array of strings | Human-readable warning messages for UI display. **Not a stable enum** — do not switch on these strings. |
+
+If privilege introspection itself fails (e.g. the connection drops mid-check), `capabilities.privileges` is a conservative default: `is_read_only: true`, all other booleans `false`, `current_role: "unknown"`, with one warning noting privileges could not be determined. `capabilities` may also omit the `privileges` key entirely if introspection raised before producing a report — treat an absent key the same as the conservative default.
+
+#### capabilities.ssl_advisory (optional)
+
+Emitted only when the connection URL uses `sslmode=require`. Absent otherwise. Non-blocking — the connection test still succeeds; this exists so the UI can explain the trade-off and offer a safer choice.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `code` | string enum | Stable machine identifier. Currently only `"SSL_REQUIRE_NO_CA_VERIFY"`. Safe to switch on. |
+| `severity` | string enum | `"warning"` or `"info"` today. `"critical"` is reserved for future levels. Safe to switch on. |
+| `sslmode` | string | The `sslmode` value the user supplied that triggered the advisory (currently always `"require"`). |
+| `message` | string | Human-readable explanation. Not a stable string — display, don't parse. |
+| `recommended_action` | string | Human-readable remediation suggestion. Not a stable string — display, don't parse. |
+
+##### Advisory codes (stable enum)
+
+| Code | Fires when | Severity | Meaning |
+| --- | --- | --- | --- |
+| `SSL_REQUIRE_NO_CA_VERIFY` | `sslmode=require` | `warning` | Encrypted transport, no CA verification, no hostname check. MITM-vulnerable. Prefer verify-full. |
+| `SSL_VERIFY_CA_NO_HOSTNAME_CHECK` | `sslmode=verify-ca` | `info` | CA chain verified, hostname not checked. A valid cert for a different host under the same CA would be accepted. Prefer verify-full. |
+
+Why the whole surface exists: `sslmode=require` matches libpq semantics — the connection is encrypted but the server certificate chain and hostname are not verified. A network-position attacker presenting any TLS certificate would be accepted. `verify-ca` closes the CA gap but not the hostname gap. `verify-full` closes both. Use `verify-full` when the provider certificate and trust chain support it. A verification failure is a real setup outcome: retain the explicit fallback or CA-bundle workflow rather than assuming a provider has a universally suitable public trust chain.
+
+##### Operator note — extending the trust store
+
+Shipped provider bundles under `shared/ca_bundles/` auto-attach when the target host matches a known provider — AWS RDS today. No env var, no per-connection setup. Load order on every `verify-ca` / `verify-full` connect: system store → `EXTRA_CA_BUNDLE_PATH` bundles → shipped provider bundle. Every layer is additive; a later layer can add trust anchors but never replaces the earlier ones, so a compromised provider bundle can't shadow a legitimate root the OS ships.
+
+For deploys that also need to trust an internal CA, a per-instance Cloud SQL server CA, or a per-service Aiven CA, set `EXTRA_CA_BUNDLE_PATH` to one or more PEM paths, colon-separated:
+
+```bash
+# Internal CA only — RDS already auto-attaches, no need to list it here
+EXTRA_CA_BUNDLE_PATH=/etc/ssl/internal-root.pem
+
+# Multiple non-shippable roots
+EXTRA_CA_BUNDLE_PATH=/etc/ssl/internal-root.pem:/etc/ssl/cloud-sql-instance.pem
+```
+
+Every path's certificates are added to the system trust store used by every `verify-ca` / `verify-full` connection — no code change, no per-connection upload. Boot refuses to start if any path is missing (a silent fallback would mask the intent). See `docs/api-doc/CA-BUNDLES.md` for the per-provider matrix (which providers need a bundle, where each comes from, how to refresh) and `plan/connection/CA.md` for the Stage 3+ roadmap (per-connection uploaded CA, workspace-level bundle).
+
+##### Frontend rendering
+
+- Show as a non-blocking banner on the connection detail and edit views whenever `capabilities.ssl_advisory` is present. Color by severity: `warning` → amber; `info` → blue.
+- Offer a one-click "Switch to sslmode=verify-full" action that calls `POST /connections/{id}/ssl-mode` (see below).
+- Do not block Save/Test — this is explainability, not enforcement.
+- Switch on `code`, not on `message` / `recommended_action`. Future advisories may add new codes — an unknown `code` should render `message` verbatim with a neutral banner.
+
+### Backend behavior
+
+- Parses the URL and resolves DNS asynchronously.
+- Blocks private/loopback/link-local IPs in production (SSRF protection).
+- Resolves and rejects private, loopback, and link-local targets before connecting. The connection is then made by hostname because some managed providers require hostname/SNI routing; DNS may be resolved again by the driver.
+- Applies Neon DSN patching for asyncpg SNI compatibility.
+- Strips libpq-only query parameters (`channel_binding`, `gssencmode`, `target_session_attrs`, `sslsni`).
+- Translates `sslmode` to Python `ssl.SSLContext`.
+- Retries transient failures (OSError, PostgresConnectionError) up to 3 times with exponential backoff.
+- Extends timeout to 20s for providers known to suspend idle databases (Neon, Supabase, Railway, Render).
+- Runs privilege introspection and includes the result in `capabilities.privileges`. Introspection failures are swallowed — the test still succeeds.
+  - Most checks are read-only, O(1) queries (`current_user`, `usesuper`, `has_database_privilege`, `has_schema_privilege`, `pg_monitor` membership).
+  - `can_manage_extensions` is determined by an actual transactional probe — `CREATE EXTENSION IF NOT EXISTS pg_trgm` inside `BEGIN`/`ROLLBACK` — rather than a role-membership check. Static signals (`pg_extension_owner` membership, the `superuser` column in `pg_available_extension_versions`) do not reliably predict this on managed providers: Aiven and Neon both permit non-superuser roles to install extensions their own catalogs mark as superuser-only. The probe always rolls back, so it never persists an extension the role didn't already have installed.
+
+### Frontend behavior
+
+- Show `cloud_provider` as a visual badge next to the connection name.
+- Show `capabilities.privileges.privilege_warnings` as amber warnings if the role is restricted.
+- Show `capabilities.ssl_advisory` (when present) as a non-blocking amber banner — see `capabilities.ssl_advisory` above for the render/switch-on-`code` contract.
+- Show `was_sleeping` as an informational note ("Database was waking up — first connection may be slow").
+- On `success: false`, show `error` in the form and do not enable the "Save" button.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Test completed (check `success` field for result). |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest attempted to test. |
+| `422` | URL failed Pydantic validation (not a valid PostgreSQL DSN). |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Share guests cannot test connections."
+}
+```
+
+### Layer-2 verify-full-first behavior
+
+When the caller's URL has no `sslmode` query parameter, the backend attempts `verify-full` on the caller's behalf and records it in `effective_sslmode`. The URL you gave us is not silently rewritten — this only affects the probe itself. If verify-full fails at TLS handshake, the response comes back with:
+
+```json
+{
+  "success": false,
+  "error": "TLS verification failed: certificate verify failed: self-signed certificate",
+  "error_code": "SSL_VERIFY_FULL_FAILED",
+  "available_fallbacks": ["verify-ca", "require"],
+  "ca_bundle_upload_supported": true,
+  "effective_sslmode": "verify-full",
+  "cloud_provider": "unknown"
+}
+```
+
+The SPA should render the three explicit choices below and re-submit `/test` with the user-selected sslmode set explicitly in the URL:
+
+1. **Retry with `verify-ca`** — closes the CA gap but keeps hostname off. Emits the `SSL_VERIFY_CA_NO_HOSTNAME_CHECK` advisory.
+2. **Retry with `require`** — encrypts only. Emits the `SSL_REQUIRE_NO_CA_VERIFY` advisory. This is the last-resort choice and should be visually de-emphasized.
+3. **Upload a CA bundle** — enabled since Stage 3. Save the connection with the failing sslmode still applied, then `POST /connections/{id}/ca-bundle` with the operator's PEM and re-run `/refresh` — the trust store now includes the pinned CA.
+
+Every choice above is a fresh explicit action by the user. The backend never silently downgrades between attempts.
+
+---
+
+## POST /
+
+Create a new persisted connection in the workspace. Tests the URL first, then persists it with encrypted credentials and triggers automatic baseline initialization.
+
+### Frontend intent
+
+Call this route when the user clicks "Save" after a successful test. On 201, navigate to the connection detail page and poll `baseline_state` to show baseline initialization progress. On 409, show the conflict message. On 422, show the test failure reason. On 403, show the tier upgrade prompt for keep-alive or the share-link rejection.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `url` | string | Yes | Valid PostgreSQL DSN | Same validation as `/test`. |
+| `name` | string | Yes | 1-120 characters | Display name. Must be unique within the workspace. |
+| `keep_alive_enabled` | boolean | No | Defaults to `false` | Enables background Celery keep-alive pings. Premium-only: free tier users are rejected with 403. |
+| `keep_alive_interval_seconds` | integer | No | 60-3600, defaults to 300 | Interval between background pings. |
+| `acknowledged_sslmode` | string or null | No | One of `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` | Explicit acknowledgment used only when `url` has no `sslmode` query parameter. See "Layer-1 no-silent-coercion" below. |
+| `default_schema` | string or null | No | 1–63 ASCII letters, digits, or underscores (`^[a-zA-Z0-9_]+$`) | Schema used for baseline and downstream connection-scoped workflows. If omitted, the backend uses the workspace default, then `public`. |
+
+```json
+{
+  "url": "postgresql://user:password@host/db?sslmode=verify-full",
+  "name": "Production DB",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public"
+}
+```
+
+### Layer-1 no-silent-coercion (SSL_MODE_UNSPECIFIED)
+
+When the caller submits a URL with no `sslmode` query parameter and no `acknowledged_sslmode` field, the endpoint returns 422 with a structured body — the backend does NOT pick an sslmode on the caller's behalf at persistence time (unlike `/test`, which probes with verify-full):
+
+```json
+{
+  "detail": {
+    "code": "SSL_MODE_UNSPECIFIED",
+    "recommended_sslmode": "verify-full",
+    "message": "Your connection URL has no sslmode set. Calyphant does not pick one for you. Re-submit the URL with ?sslmode=verify-full (recommended — strongest security) or another explicit value and set acknowledged_sslmode on the request to confirm."
+  }
+}
+```
+
+Frontend contract:
+
+1. Read `recommended_sslmode` from the error body to render the "recommended" label (do not hardcode the string — the backend is the source of truth).
+2. Prompt the user: "Your URL has no sslmode set. We recommend `verify-full`. [Accept recommendation] [Choose a different mode]"
+3. Re-submit with the URL rewritten client-side to include `?sslmode=<chosen>` AND `acknowledged_sslmode: "<chosen>"` set on the body. Both must match.
+
+If `acknowledged_sslmode` is set to a value not in `SSLMode` the endpoint returns 422 with `code: "SSL_MODE_INVALID_ACKNOWLEDGMENT"`.
+
+### Layer-3 workspace-policy enforcement (WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED)
+
+If the workspace's `require_verify_full_on_connections` policy is on (see `PATCH /workspaces/{id}/security-policy` in `teams.md`) and the caller's sslmode is anything other than `verify-full`, the endpoint returns 422 BEFORE the TLS handshake is attempted:
+
+```json
+{
+  "detail": {
+    "code": "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+    "message": "This workspace requires sslmode=verify-full on every connection. Re-submit with ?sslmode=verify-full."
+  }
+}
+```
+
+The SPA should render this as a blocking error banner explaining the workspace policy and offering to switch the URL to verify-full.
+
+### Response
+
+Status: `201`
+
+Returns a full `ConnectionResponse` with `baseline_state` reflecting the automatic baseline attempt.
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "baseline_required",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "baseline_required",
+    "is_ready": false,
+    "retry_available": true,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | Durable connection id. |
+| `workspace_id` | UUID | Owning workspace. |
+| `name` | string | Display name. |
+| `slug` | string | URL-safe slug derived from name. |
+| `host` | string or null | Resolved hostname. |
+| `port` | integer or null | Port number. |
+| `database` | string or null | Database name. |
+| `pg_version` | string or null | PostgreSQL version. |
+| `cloud_provider` | string | Detected cloud provider. |
+| `status` | string | `active`, `sleeping`, `unreachable`, or `degraded`. |
+| `lifecycle_state` | string | `baseline_required` or `ready`. |
+| `last_connected_at` | string or null | ISO timestamp of last successful connection. |
+| `keep_alive_enabled` | boolean | Whether background pings are enabled. |
+| `keep_alive_interval_seconds` | integer | Ping interval. |
+| `default_schema` | string | Resolved schema used for baseline and other connection-scoped work. It is never null in a response. |
+| `capabilities` | object | Extensions, privileges, baseline introspection data. |
+| `baseline_state` | object | Structured baseline lifecycle summary. |
+| `ca_bundle_fingerprint` | string or null | SHA-256 hex digest of the pinned per-connection CA bundle, or `null` when no override is set. See `ConnectionResponse Shape Reference` for rendering guidance. |
+| `created_at` | string | ISO timestamp. |
+
+### Backend behavior
+
+- Rejects share-link users before any mutation.
+- Rejects `keep_alive_enabled` for free tier (`explorer`) users.
+- Runs `test_connection()` first. If the test fails, returns 422 without persisting.
+- Encrypts the URL with Fernet before persisting. The plaintext URL is never stored.
+- Enforces workspace-level uniqueness on name, slug, and physical endpoint tuple (host, port, database).
+- Triggers automatic baseline initialization after creation.
+- Dispatches workspace notifications for baseline success or failure.
+
+### Frontend behavior
+
+- On 201, navigate to the connection detail page.
+- Poll `baseline_state.is_ready` to show initialization progress.
+- If `baseline_state.last_error` is present, show a retry button.
+- On 403 with keep-alive tier message, show the upgrade prompt.
+- On 409, show "A connection with the same name or endpoint already exists."
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Connection created and baseline attempted. |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest, or free tier user attempting keep-alive. |
+| `409` | Duplicate name, slug, or endpoint in the workspace. |
+| `422` | Connection test failed, or URL validation failed. Detail includes the test error reason (e.g. `"Connection test failed: Authentication failed."`). |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "A connection with the same name or database endpoint already exists in this workspace."
+}
+```
+
+Or for test failures:
+
+```json
+{
+  "detail": "Connection test failed: Authentication failed. Check your username and password."
+}
+```
+
+---
+
+## GET /
+
+List all active connections in the workspace with pagination.
+
+### Frontend intent
+
+Call this route to render the connections list page. Results are ordered newest first by `created_at`.
+
+### Authentication
+
+Bearer token required. Share-link guests are allowed (read-only).
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | No | 1-100, defaults to 50 | Maximum connections per page. |
+| `offset` | integer | No | ≥0, defaults to 0 | Number of connections to skip. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    { "id": "...", "name": "Production DB", "status": "active", "...": "..." }
+  ],
+  "total": 3,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items` | array | List of `ConnectionResponse` objects. |
+| `total` | integer | Total active connections in the workspace. |
+| `limit` | integer | Applied limit. |
+| `offset` | integer | Applied offset. |
+
+### Backend behavior
+
+- Filters on `workspace_id` and `is_active == True`.
+- Orders by `created_at` descending for deterministic pagination.
+- Counts total before applying offset/limit.
+
+### Frontend behavior
+
+- Use `total`, `limit`, and `offset` for pagination controls.
+- Refresh the list after creating, updating, or deleting a connection.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Connections returned. |
+| `401` | Missing, expired, or invalid token. |
+| `403` | No workspace context (user has no active workspace). |
+| `422` | `limit` or `offset` out of range. |
+
+---
+
+## GET /{connection_id}
+
+Get a single connection by ID.
+
+### Frontend intent
+
+Call this route to render the connection detail page.
+
+### Authentication
+
+Bearer token required. Share-link guests are allowed (read-only).
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection to retrieve. |
+
+### Response
+
+Status: `200`
+
+Returns a full `ConnectionResponse` (same shape as the create response).
+
+### Backend behavior
+
+- Scoped by `workspace_id` and `is_active == True`. Returns 404 for connections outside the workspace or soft-deleted connections.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Connection returned. |
+| `401` | Missing, expired, or invalid token. |
+| `404` | Connection not found or not in the caller's workspace. |
+
+---
+
+## PATCH /{connection_id}
+
+Update connection display name or keep-alive settings. Requires editor role or above.
+
+### Frontend intent
+
+Call this route from the connection settings panel when the user renames a connection or toggles keep-alive. On success, refresh the connection detail. On 409, show the name conflict message.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires editor, admin, or owner role.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | No | 1-120 characters | New display name. Must be unique in workspace. Slug is recomputed automatically. |
+| `keep_alive_enabled` | boolean | No | — | Toggle background pings. Free tier users are rejected with 403 when enabling. |
+| `keep_alive_interval_seconds` | integer | No | 60-3600 | New ping interval. |
+| `default_schema` | string | No | 1–63 ASCII letters, digits, or underscores (`^[a-zA-Z0-9_]+$`) | Replaces the stored default schema. `null` is invalid; omit the field to leave it unchanged. |
+
+```json
+{
+  "name": "Staging DB"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns the updated `ConnectionResponse`.
+
+### Backend behavior
+
+- Rejects share-link users and viewers.
+- Rejects `keep_alive_enabled: true` for free tier users.
+- Recomputes `slug` when `name` changes and checks both name and slug uniqueness.
+- Only updates fields included in the request (partial update).
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Connection updated. |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest, insufficient role, or free tier keep-alive attempt. |
+| `404` | Connection not found. |
+| `409` | Name or slug conflict with another connection in the workspace. |
+| `422` | Request body validation failed (e.g. `name` empty, `keep_alive_interval_seconds` out of range). Also fires with the plain-string detail `"default_schema cannot be set to null; omit the field to leave it unchanged."` when the caller sends `default_schema: null`. Standard Pydantic validation on `default_schema` (empty string, over 63 chars, non-identifier characters) surfaces through FastAPI's `422` validation-detail array. |
+
+### Error Codes
+
+No structured `detail.code` values on this route. The `default_schema: null` case above returns a plain-string `detail`. See the domain-level Error Codes table for the shared code surface.
+
+---
+
+## DELETE /{connection_id}
+
+Soft-delete a connection. Requires owner or admin role. Scrubs encrypted credentials on delete.
+
+### Frontend intent
+
+Call this route when the user confirms connection deletion. On 204, navigate back to the connections list. On 403, show a permission error. On 404, the connection was already deleted.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires owner or admin role.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection to delete. |
+
+### Response
+
+Status: `204`
+
+No response body.
+
+### Backend behavior
+
+- Rejects share-link users and non-owner/admin roles.
+- Sets `is_active = False` and replaces `encrypted_url` with a scrubbed ciphertext to prevent credential hoarding.
+- Only deletes connections with `is_active == True` — re-deleting an already-deleted connection returns 404.
+- Invalidates the Redis URL cache for this connection immediately.
+
+### Frontend behavior
+
+- Confirm deletion with the user before sending.
+- On 204, remove the connection from local state and navigate to the list.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `204` | Connection deleted. |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest or insufficient role. |
+| `404` | Connection not found or already deleted. |
+
+---
+
+## POST /{connection_id}/ping
+
+Manual keep-alive ping. Decrypts the stored URL, fires `SELECT 1` against the target database, and updates the connection status.
+
+### Frontend intent
+
+Call this route when the user clicks a "Ping" or "Wake Up" button on a sleeping or unreachable connection. Show a loading spinner during the request and refresh the connection status on completion.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403.
+
+### Request
+
+No request body.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "success": true,
+  "message": "Database is alive."
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `success` | boolean | Whether the ping succeeded. |
+| `message` | string | Human-readable result. |
+
+### Backend behavior
+
+- Decrypts the stored URL and, when present, the per-connection CA bundle (Stage 3) and the workspace-level CA bundle (Stage 4). Both are threaded into the ping so keep-alive traffic goes through the same trust story the persisted `/refresh` / `/test` paths use.
+- Resolves DNS before connecting and pins the resolved IP as the host on `asyncpg.connect` (TOCTOU protection). Unlike `/test`, this route does not fall back to hostname-based routing; providers that require SNI on keep-alive traffic will therefore fail this route and should be pinged via `/refresh` or `/test` instead.
+- Fires a raw asyncpg `SELECT 1` with a 15-second timeout.
+- Updates the connection status to `active` (on success) or `unreachable` (on failure).
+- Updates `last_connected_at` on success.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Ping completed (check `success` field). |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest. |
+| `404` | Connection not found. |
+
+### Error Codes
+
+No structured `detail.code` values. See the domain-level Error Codes table for the shared code surface.
+
+---
+
+## POST /{connection_id}/heartbeat
+
+Ephemeral UI heartbeat for keeping cloud databases awake while the Calyphant tab is open. Returns 202 instantly and fires the network pulse in the background.
+
+### Frontend intent
+
+Call this route on a 4-minute polling cycle from the frontend visibility API when the user has a connection detail page open. Do not show any UI feedback — this is a silent background pulse. Stop polling when the tab loses focus or the user navigates away.
+
+### Authentication
+
+Bearer token required. Share-link guests are allowed (heartbeats keep databases awake for read-only viewers too).
+
+### Request
+
+No request body.
+
+### Response
+
+Status: `202`
+
+```json
+{
+  "status": "acknowledged"
+}
+```
+
+### Backend behavior
+
+- Checks Redis for a cached encrypted URL (5-minute TTL, matching the 4-minute frontend poll).
+- On cache miss, fetches from DB, caches the encrypted ciphertext in Redis. Plaintext never touches Redis.
+- Decrypts in-process and fires `SELECT 1` in a background task with a 3-second timeout.
+- Deliberately does NOT thread the per-connection or workspace CA bundle. The heartbeat is a fire-and-forget pulse and threading a CA read would either add a DB hop on every cache-hit pulse (defeating the URL cache) or require an extra Redis entry. Consequence for pinned-CA workspaces (`require_ca_bundle_pinned = true`) whose leaf cannot be validated by the system store: the heartbeat can silently fail even when `/ping`, `/refresh`, and `/test` succeed. The other three routes still keep the database awake.
+- Resolves DNS before connecting and pins the resolved IP as the host on `asyncpg.connect` (TOCTOU protection). This is the same shape `/ping` uses and differs from `/test`, which connects by hostname.
+- Exceptions in the background task are silently swallowed — heartbeats are best-effort.
+
+### Frontend behavior
+
+- Poll every 4 minutes while the tab is visible.
+- Stop polling on tab blur or navigation away.
+- Do not retry on failure — the next poll cycle handles it.
+- Do not show loading states or error messages.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `202` | Heartbeat acknowledged. |
+| `401` | Missing, expired, or invalid token. |
+| `404` | Connection not found (on cache miss fallback). |
+
+---
+
+## POST /{connection_id}/refresh
+
+Re-test the connection and update stored metadata (version, capabilities, cloud provider). Useful after enabling extensions, upgrading the database, or changing provider settings.
+
+### Frontend intent
+
+Call this route when the user clicks "Refresh" on a connection detail page. On completion, refresh the connection detail to show updated version and capabilities.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403.
+
+### Request
+
+No request body.
+
+### Response
+
+Status: `200`
+
+Returns the updated `ConnectionResponse` with fresh metadata. If the refresh test fails, the connection status is set to `unreachable` but the response is still 200 — inspect `status` to determine the outcome.
+
+### Backend behavior
+
+- Split into two discrete DB transactions to avoid holding a connection pool slot during the network test.
+- Transaction 1: fetch encrypted URL, encrypted per-connection CA bundle (Stage 3), and the workspace CA bundle (Stage 4).
+- Network: decrypt and run `test_connection()` with both CA bundles threaded, so the refresh probe walks the same trust story as `/test`. This route connects by hostname (like `/test`), not by pre-resolved IP.
+- Transaction 2: apply metadata updates via the service layer.
+- On success: updates `pg_version`, `pg_version_num`, `capabilities`, `cloud_provider`, and sets status to `active`.
+- On failure: sets status to `unreachable` with the error message.
+
+### Frontend behavior
+
+- Show a loading spinner during the refresh.
+- On completion, re-render capabilities, version badge, and provider badge.
+- Check `status` field — if `unreachable`, show a warning that the database could not be reached.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Refresh completed (check `status` field for result). |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/ssl-mode
+
+Rewrite the stored URL's `sslmode` query parameter and re-test. Layer-1 one-click switch. Preserves host, port, database, and username — baseline lineage stays glued to the same physical database.
+
+### Frontend intent
+
+Call this route when the user clicks the "Switch to sslmode=verify-full" button on the `capabilities.ssl_advisory` banner, or when accepting one of the Layer-2 fallback options after a `SSL_VERIFY_FULL_FAILED` result.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires editor role or above.
+
+### Request
+
+Path: `/api/v1/connections/{connection_id}/ssl-mode`
+
+Body: `application/json`
+
+| Field | Type | Required | Values |
+| --- | --- | --- | --- |
+| `sslmode` | string | Yes | One of `"verify-full"`, `"verify-ca"`, `"require"`. |
+
+```json
+{ "sslmode": "verify-full" }
+```
+
+Other sslmode values (`disable`, `allow`, `prefer`) exist in the SSLMode enum but are not reachable via this endpoint — a user with a genuine need for them recreates the connection with an explicit URL.
+
+### Response
+
+Status: `200`
+
+Returns the updated `ConnectionResponse`. When the requested sslmode already matches the stored one, the endpoint is a no-op and returns the current connection unchanged.
+
+### Backend behavior
+
+- Decrypts the stored URL, rewrites ONLY the sslmode query parameter, and asserts host/port/database/username are byte-identical before/after (invariant guard).
+- Runs `test_connection()` against the new URL. On failure the stored URL is untouched.
+- Enforces the workspace TLS policy (Layer 3) BEFORE the TLS attempt. When `require_verify_full_on_connections=true`, non-verify-full switches are refused with `WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED`.
+- On success: re-encrypts and persists, invalidates the URL cache (`calyphant:conn_url:{workspace_id}:{connection_id}`), and emits a structured log line `connection.ssl_mode_switched` with `{connection_id, workspace_id, actor_id, before, after}`.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Switch succeeded, or the requested sslmode already matched (no-op). |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest, or role below editor. |
+| `404` | Connection not found in this workspace. |
+| `422` | TLS/connection test on the new URL failed; or workspace policy refuses this sslmode. Detail body carries a `code` when the reason is structured. |
+| `500` | Internal invariant violated (host/port/db/username drift). Should never happen; report as a bug. |
+
+### Error Response Shape
+
+Workspace-policy refusal (weaker mode blocked):
+
+```json
+{
+  "detail": {
+    "code": "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+    "message": "This workspace requires sslmode=verify-full. Switching to a weaker mode is refused."
+  }
+}
+```
+
+Workspace-policy refusal (verify-full without a pinned CA):
+
+```json
+{
+  "detail": {
+    "code": "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
+    "message": "This workspace requires a pinned CA on every verify-full connection. Upload a CA bundle to the connection before switching to verify-full."
+  }
+}
+```
+
+Fires when the workspace has `require_ca_bundle_pinned = true` and the caller is switching to `verify-full` on a connection that does not yet carry a per-connection CA bundle. Upload a bundle via `POST /{connection_id}/ca-bundle` first, then retry the switch.
+
+TLS test failure on the new URL:
+
+```json
+{ "detail": "SSL mode switch refused: TLS verification failed: certificate verify failed" }
+```
+
+### Frontend behavior
+
+- On 200, refresh the connection detail view. The `capabilities.ssl_advisory` will disappear if the new sslmode is verify-full.
+- On 422 with a `code`, render the specific reason (policy vs. TLS failure).
+- On 500, treat as an internal bug — surface a generic error and report it.
+
+---
+
+## POST /{connection_id}/baseline/retry
+
+Retry baseline schema introspection for a connection stuck in `baseline_required` state. Requires owner or admin role.
+
+### Frontend intent
+
+Call this route when the user clicks "Retry Baseline" on a connection that failed initial baseline setup. On success, the connection transitions to `ready` and migration operations become available. On failure, show the error from `baseline_state`.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires owner or admin role.
+
+### Request
+
+No request body.
+
+### Response
+
+Status: `200`
+
+Returns the updated `ConnectionResponse` with `baseline_state` reflecting the retry outcome.
+
+### Backend behavior
+
+- Validates role (owner/admin only).
+- Decrypts the stored URL and runs baseline introspection with a 20-second timeout.
+- On success: creates or returns existing baseline migration, sets status to `active`, clears `last_error`.
+- On failure: sets status to `degraded`, records the error in `capabilities.baseline_introspection`.
+- Dispatches workspace notifications for both success and failure outcomes.
+- Idempotent: retrying an already-ready connection returns the existing baseline.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Retry completed (check `baseline_state` for outcome). |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest or insufficient role. |
+| `404` | Connection not found. |
+
+---
+
+## POST /{connection_id}/baseline/reonboard
+
+Destructive operator-level baseline re-onboard. Destroys the existing migration lineage and creates a fresh baseline from the current database state. Requires owner or admin role and a written reason.
+
+### Frontend intent
+
+Call this route from an admin-only "Re-onboard" modal that requires the user to type a reason (minimum 8 characters). Show a destructive action confirmation before calling. On success, the connection returns to `ready` with a new baseline. On 409, show the failure reason from `baseline_state`.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires owner or admin role.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `reason` | string | Yes | 8-2000 characters, must contain non-whitespace | Audit trail for why the re-onboard was requested. |
+
+```json
+{
+  "reason": "Database was migrated externally by the DBA team and needs fresh baseline."
+}
+```
+
+### Response
+
+Status: `200` (success) or `409` (failure)
+
+Returns the updated `ConnectionResponse` in both cases. On failure, HTTP status is 409 but the body still contains the connection state for UI rendering.
+
+### Backend behavior
+
+- Validates role (owner/admin only).
+- Acquires a `SELECT ... FOR UPDATE` lock on the connection to prevent concurrent re-onboards.
+- Fingerprints the existing migration lineage (SHA-256 hash) before destruction for audit trail.
+- Runs baseline introspection validation on the current database state.
+- On validation failure: preserves existing lineage, records failure in capabilities, returns 409.
+- On validation success: resets lifecycle to `baseline_required`, deletes all existing migration records and series for this connection, creates a new baseline migration, then transitions to `ready`.
+- Records full audit metadata in `capabilities.baseline_reonboard_request` including actor, reason, old lineage fingerprint, and outcome.
+- Dispatches workspace notifications at each stage (started, succeeded/failed).
+
+### Frontend behavior
+
+- Show a destructive action confirmation dialog before calling.
+- The reason field should be a textarea with a minimum length indicator.
+- On 200, refresh the connection detail and show a success banner.
+- On 409, show `baseline_state.last_error` and offer a retry.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Re-onboard succeeded. Connection is ready. |
+| `401` | Missing, expired, or invalid token. |
+| `403` | Share-link guest or insufficient role. |
+| `404` | Connection not found. |
+| `409` | Baseline introspection or initialization failed. Response body still contains the connection state for UI rendering. |
+| `422` | Request body validation failed (e.g. `reason` too short or blank). |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Baseline re-onboard requires owner/admin role."
+}
+```
+
+---
+
+## POST /{connection_id}/ca-bundle
+
+Attach or replace this connection's per-connection CA bundle (Stage 3). Owner-only.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires workspace owner role.
+
+### Frontend intent
+
+Two triggers:
+
+1. A `POST /test` came back with `error_code: "SSL_VERIFY_FULL_FAILED"` and `ca_bundle_upload_supported: true`. The user picks "Upload CA bundle", the SPA reads a `.pem` / `.crt` file as text, and POSTs it here after the connection exists.
+2. The connection detail view exposes an "Update CA bundle" affordance for owners so an operator can rotate the pinned CA when the upstream root changes.
+
+### Request
+
+```http
+POST /connections/{connection_id}/ca-bundle
+Content-Type: application/json
+```
+
+```json
+{ "pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n" }
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `pem` | string | Yes | One or more PEM-encoded X.509 certificates concatenated. 27–32,768 chars. |
+
+### Backend behavior
+
+1. Length + PEM parse validation (short-circuits before any handshake).
+2. `test_connection` against the stored URL with the new CA loaded — the exact same load order used at runtime.
+3. On success: encrypt, persist `ca_bundle_encrypted` + `ca_bundle_fingerprint`, invalidate the workspace URL cache, log `connection.ca_bundle_uploaded` with the fingerprint (never the PEM).
+4. On failure: the stored bundle is untouched, no audit line, and the underlying TLS/parse error surfaces on the 422 body.
+
+### Response — `200 OK`
+
+```json
+{
+  "connection_id": "UUID",
+  "ca_bundle_fingerprint": "sha256-hex-digest"
+}
+```
+
+### Status codes
+
+| Code | When |
+| --- | --- |
+| `200` | CA validated, tested, and persisted. |
+| `403` | Not owner, or share-link guest. |
+| `404` | Connection not found or belongs to a different workspace. |
+| `413` | PEM exceeds 32 KiB. |
+| `422` | `CA_BUNDLE_INVALID_PEM` (bytes don't parse as X.509) or the TLS handshake with the new CA failed. |
+
+---
+
+## DELETE /{connection_id}/ca-bundle
+
+Remove this connection's per-connection CA override. Owner-only.
+
+### Authentication
+
+Bearer token required. Share-link guests are rejected with 403. Requires workspace owner role.
+
+### Frontend intent
+
+Show a "Remove pinned CA" affordance in the connection detail view when `ca_bundle_fingerprint` is populated and the current user is the workspace owner. Confirm before firing — trust falls back to system + `EXTRA_CA_BUNDLE_PATH` + shipped provider bundle after this call.
+
+### Backend behavior
+
+- No-op when the connection has no bundle — returns `200` with `ca_bundle_fingerprint: null`, no audit line.
+- Refuses (`422 WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED`) when the workspace has `require_ca_bundle_pinned = true` and the connection is on `sslmode=verify-full`.
+- On success: clears `ca_bundle_encrypted` and `ca_bundle_fingerprint`, invalidates the workspace URL cache, logs `connection.ca_bundle_removed` with the prior fingerprint.
+
+### Response — `200 OK`
+
+```json
+{
+  "connection_id": "UUID",
+  "ca_bundle_fingerprint": null
+}
+```
+
+### Status codes
+
+| Code | When |
+| --- | --- |
+| `200` | Bundle removed (or already absent). |
+| `403` | Not owner, or share-link guest. |
+| `404` | Connection not found or belongs to a different workspace. |
+| `422` | `WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED` — see `teams.md` § security-policy for the cross-domain contract. |
+
+---
+
+
+## Error Codes
+
+The router primarily returns FastAPI `detail` responses rather than one universal machine-error envelope. Frontends must switch on `detail.code` **only** where documented below; plain-string `detail` values are display text, not stable identifiers. Standard request validation uses FastAPI's `422` validation-detail array.
+
+Routes that do not carry their own "Error Codes" subsection emit no structured `detail.code`; only HTTP status and plain-string details. Frontends on those routes must branch on HTTP status alone. Routes with their own subsection either repeat the relevant rows from the table below or point back here.
+
+| Code | Routes | HTTP | Meaning and frontend action |
+| --- | --- | --- | --- |
+| `SSL_MODE_UNSPECIFIED` | `POST /` | 422 | No `sslmode` in the URL and no acknowledgement. Read `recommended_sslmode`; add the chosen mode to the URL and re-send `acknowledged_sslmode`. |
+| `SSL_MODE_INVALID_ACKNOWLEDGMENT` | `POST /` | 422 | `acknowledged_sslmode` is not a PostgreSQL SSL-mode enum value. Do not retry unchanged. |
+| `WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED` | `POST /`, `POST /{connection_id}/ssl-mode` | 422 | Workspace policy forbids a weaker mode. Switch to `verify-full`; do not offer a bypass. |
+| `WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED` | `POST /{connection_id}/ssl-mode`, `DELETE /{connection_id}/ca-bundle` | 422 | A policy-protected verify-full connection needs a pinned CA. Upload a bundle before switching, or change the workspace policy before removal. |
+| `CA_BUNDLE_INVALID_PEM` | `POST /{connection_id}/ca-bundle` | 422 | The PEM did not parse as one or more X.509 certificates. Correct the selected file. |
+| `CA_BUNDLE_TOO_LARGE` | `POST /{connection_id}/ca-bundle` | 413 | UTF-8 PEM bytes exceed 32 KiB. Provide a smaller CA chain. |
+
+No 500-class code short-circuits `success: false`. `test_connection` (used by `/test`, `POST /`, `POST /{connection_id}/refresh`, `POST /{connection_id}/ssl-mode`, and `POST /{connection_id}/ca-bundle`) catches every exception raised inside its connect + probe block and returns a `ConnectionTestResult` with `success: false` and an error message. The only exception that escapes is a `ValueError` from the pre-connect URL parse or SSRF check (an invalid or SSRF-blocked host), which surfaces through the app's unhandled-exception handler as `500 Internal Server Error`, not `503`. Any `503` a frontend sees on these routes came from upstream infrastructure (proxy, gateway, health probe), not from the connections domain itself.
+
+## ConnectionResponse Shape Reference
+
+All routes that return connection data use this shape:
+
+```json
+{
+  "id": "UUID",
+  "workspace_id": "UUID",
+  "name": "string",
+  "slug": "string",
+  "host": "string | null",
+  "port": "integer | null",
+  "database": "string | null",
+  "pg_version": "string | null",
+  "cloud_provider": "string",
+  "status": "active | sleeping | unreachable | degraded",
+  "lifecycle_state": "baseline_required | ready",
+  "last_connected_at": "ISO timestamp | null",
+  "keep_alive_enabled": "boolean",
+  "keep_alive_interval_seconds": "integer",
+  "default_schema": "string",
+  "capabilities": "object",
+  "baseline_state": {
+    "lifecycle_state": "string",
+    "is_ready": "boolean",
+    "retry_available": "boolean",
+    "last_attempt_status": "string | null",
+    "last_error_code": "string | null",
+    "last_error": "string | null",
+    "migration_id": "string | null",
+    "migration_version": "string | null"
+  },
+  "ca_bundle_fingerprint": "string | null",
+  "created_at": "ISO timestamp"
+}
+```
+
+### ca_bundle_fingerprint
+
+SHA-256 hex digest (64 lowercase hex chars) of the pinned per-connection CA bundle, or `null` when no override is set. Never the PEM itself. Use the fingerprint only for display and audit — trust decisions come from the CA content the backend loads.
+
+Render on the connection detail view alongside the workspace-level fingerprint (from `GET /workspaces/{id}/security-policy` in `teams.md`):
+
+- Neither set → **Trust: system + provider**.
+- Workspace set only → **Trust: system + workspace `sha256:w1w2…`**.
+- Connection set only → **Trust: system + connection `sha256:c3c4…`**.
+- Both set → **Trust: system + workspace `sha256:w1w2…` + connection `sha256:c3c4…`**.
+
+The backend layers them additively in that same order — system → `EXTRA_CA_BUNDLE_PATH` → shipped provider bundle → workspace bundle → per-connection bundle. Later layers add anchors, never replace earlier ones.
+
+### baseline_state fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `lifecycle_state` | string | Current lifecycle state value. |
+| `is_ready` | boolean | `true` when `lifecycle_state == "ready"`. |
+| `retry_available` | boolean | `true` when baseline can be retried (i.e. not yet ready). |
+| `last_attempt_status` | string or null | `"valid_snapshot"` on success, `"failed"` on failure. |
+| `last_error_code` | string or null | Machine-readable error code: `INTROSPECTION_TIMEOUT`, `INTROSPECTION_UNAVAILABLE`, `TARGET_SCHEMA_MISSING`, `INTROSPECTION_INCOMPLETE`, `INTROSPECTION_INCONSISTENT`, `MISSING_EXPLICIT_BASELINE_MARKER`, `LINEAGE_BASELINE_INVARIANT_VIOLATION`, `CONNECTION_NOT_FOUND`, `CONNECTION_BASELINE_REQUIRED`. |
+| `last_error` | string or null | Human-readable error message. |
+| `migration_id` | string or null | ID of the baseline migration if one was created. |
+| `migration_version` | string or null | Version string of the baseline migration. |
+
+---
+
+## Background: Keep-Alive Worker
+
+Connections with `keep_alive_enabled: true` are pinged at the configured `keep_alive_interval_seconds` (default 300s / 5 minutes, range 60–3600) by a Celery Beat task on the `keep_alive` queue. Each ping decrypts the URL, fires `SELECT 1`, and updates the connection status. Keep-alive is a premium feature — free tier (`explorer`) users are rejected at the API boundary.
+
+---
+
+## Changelog
+
+### 2026-09-12 — NON-BREAKING
+
+#### Fixed
+
+- Reconciled this document against every route mounted from `domains.connections.router`: all 14 mounted routes are documented, including the SSL-mode and per-connection CA-bundle routes that were missing from the authorization matrix.
+- `POST /` now documents `default_schema`: its request validation, workspace-default-then-`public` resolution, and its non-null response field. `PATCH /{connection_id}` now documents that `default_schema: null` is rejected (returning `422` with the plain-string detail from `ConnectionUpdateValidationError`) and omission leaves it unchanged. The shared `ConnectionResponse` reference also includes the field.
+- `POST /` response example and per-route field table now include `ca_bundle_fingerprint`, matching `ConnectionResponse` and the shared shape reference. Other routes that return a `ConnectionResponse` inherit the shared shape without repetition.
+- Documented Stage 3 / Stage 4 CA-bundle threading on `POST /{connection_id}/ping` and `POST /{connection_id}/refresh`: both now decrypt and pass the per-connection and workspace-level PEMs alongside the URL, matching the persisted trust story.
+- Documented the deliberate design gap on `POST /{connection_id}/heartbeat`: the pulse does NOT thread either CA bundle, so a `require_ca_bundle_pinned` workspace whose leaf cannot be validated by the system store will see silent heartbeat failure. `/ping`, `/refresh`, and `/test` still keep the database awake for those workspaces.
+- Recorded the hostname vs pre-resolved-IP split on `asyncpg.connect`: `/test`, `POST /`, `POST /{connection_id}/refresh`, `POST /{connection_id}/ssl-mode`, and `POST /{connection_id}/ca-bundle` connect by hostname; `POST /{connection_id}/ping` and `POST /{connection_id}/heartbeat` connect by resolved IP.
+- Added a per-route error example on `POST /{connection_id}/ssl-mode` for `WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED`, which fires when switching to `verify-full` on a policy-on workspace whose connection has no pinned CA.
+- Corrected the earlier reconciliation's `503` propagation note: `service.test_connection` catches every exception in its probe block, so no `503` reaches these routes from the connections domain. A pre-connect `ValueError` (URL parse or SSRF check) surfaces as `500`, not `503`.
+- Corrected `capabilities.ssl_advisory.severity`: `warning` and `info` are both live enum values today (`SSL_REQUIRE_NO_CA_VERIFY` and `SSL_VERIFY_CA_NO_HOSTNAME_CHECK` respectively); only `critical` remains reserved.
+- Established the domain-level Error Codes convention: routes without their own `Error Codes` subsection emit no structured `detail.code`, and frontends must branch on HTTP status alone.
+- Corrected the TLS guidance so it does not promise that every detected managed-provider endpoint can use a public trust chain with `verify-full`.
+
+#### Frontend Migration
+
+- No breaking wire change. Consume `default_schema` and `ca_bundle_fingerprint` from all `ConnectionResponse` payloads and include `default_schema` on `POST /` and `PATCH /{connection_id}` when a user intentionally selects a per-connection schema.
+- Use only the listed `detail.code` values for control flow; display other `detail` strings without parsing them.
+- Do not present `503` on these routes as a "connection attempt failed exceptionally" case. Treat a `500` from these routes as a real bug and a `503` as upstream infrastructure (proxy, gateway).
+- On pinned-CA workspaces, treat `/heartbeat` as best-effort even more strictly than before: if a user reports the DB going to sleep despite the tab being open, fall back to `/ping` from a visibility-change handler.
+
+### 2026-07-11 — NON-BREAKING
+
+#### Fixed
+
+- `POST /test` and `POST /{id}/refresh`: `capabilities.privileges.can_manage_extensions` was previously computed from `pg_has_role(current_user, 'pg_extension_owner', 'MEMBER')`, a role that does not exist on any stock PostgreSQL version (13–17 all lack it) — the check always failed and fell through to a Neon-only heuristic fallback. It now runs an actual capability probe (`CREATE EXTENSION IF NOT EXISTS pg_trgm` inside `BEGIN`/`ROLLBACK`, no persisted effect) that works identically across all providers. Field name and type are unchanged; the value is now accurate. Aiven connections (and any other provider previously misdetected or falling outside the Neon-only fallback) will now correctly report `can_manage_extensions: true` where the role actually has that capability.
+- `missing_roles` / `privilege_warnings` text changed for the extensions-related entry (was: `"superuser or pg_extension_owner (for extension management)"` / referenced "pg_extension_owner"; now: `"permission to install extensions"` and generic install-permission wording). These fields are documented as non-stable display strings — no contract impact for consumers following that guidance.
+- Cloud Providers list: added `aiven`, which was already a valid `cloud_provider` enum value but missing from this document.
+
+#### Frontend Migration
+
+- None required. No field added, removed, or retyped. If any frontend code was pattern-matching on the literal warning string mentioning `pg_extension_owner` (against the documented guidance not to), update it to check the `can_manage_extensions` boolean instead.
+
+The frontend heartbeat (`POST /{id}/heartbeat`) is a separate mechanism for free-tier users: it keeps the database awake only while the Calyphant tab is open, without requiring a paid plan.

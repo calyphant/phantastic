@@ -1,24 +1,32 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/backups/[backupId]/diff/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { BackupRecord, SchemaDiffChange, Connection } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type {
+    BackupsBackupRecord,
+    BackupsDiffBackupsResponse,
+    BackupsSchemaChange,
+    ConnectionResponse,
+  } from "#lib/api/index.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-  const conn = $derived($page.data?.connection as Connection | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const backupId = $derived(($page.params as Record<string, string>).backupId);
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
+  const backupsApi = api.engine.backups;
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const backupId = $derived((page.params as Record<string, string>).backupId);
 
   // ── State ──
-  let backups = $state<BackupRecord[]>([]);
+  let backups = $state<BackupsBackupRecord[]>([]);
   let loadingBackups = $state(true);
   let selectedTargetId = $state<string>("");
-  type DiffResult = { changes: SchemaDiffChange[]; sql: string; has_destructive_changes: boolean; summary: string };
-  let diffResult = $state<DiffResult | null>(null);
+  let diffResult = $state<BackupsDiffBackupsResponse | null>(null);
   let running = $state(false);
   let runError = $state("");
 
@@ -27,24 +35,34 @@
   let filter = $state<FilterKind>("all");
   let searchQuery = $state("");
 
+  function changeKind(change: BackupsSchemaChange): string {
+    return change.kind.toLowerCase();
+  }
+
+  function changeLabel(change: BackupsSchemaChange): string {
+    const column = change.column ? `.${change.column}` : "";
+    return `${change.table}${column}`;
+  }
+
   // ── Derived ──
-  const sourceBackup = $derived(backups.find(b => b.id === backupId));
+  const sourceBackup = $derived(backups.find((b) => b.id === backupId));
 
   const eligibleTargets = $derived(
-    backups.filter(b => b.id !== backupId && b.status === "completed")
+    backups.filter((b) => b.id !== backupId && b.status === "completed")
   );
 
   const filteredChanges = $derived(() => {
     if (!diffResult) return [];
     let changes = diffResult.changes;
-    if (filter === "destructive") changes = changes.filter(c => c.is_destructive);
-    else if (filter !== "all") changes = changes.filter(c => c.kind.toLowerCase() === filter);
+    if (filter === "destructive") changes = changes.filter((c) => c.is_destructive);
+    else if (filter !== "all") changes = changes.filter((c) => changeKind(c) === filter);
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      changes = changes.filter(c =>
-        c.object_name.toLowerCase().includes(q) ||
-        c.object_type.toLowerCase().includes(q) ||
-        (c.table_name ?? "").toLowerCase().includes(q)
+      changes = changes.filter(
+        (c) =>
+          changeLabel(c).toLowerCase().includes(q) ||
+          changeKind(c).includes(q) ||
+          (c.data_type ?? "").toLowerCase().includes(q)
       );
     }
     return changes;
@@ -64,15 +82,17 @@
   });
 
   const changeKindColor: Record<string, string> = {
-    add:    "var(--success)",
+    add: "var(--success)",
     create: "var(--success)",
-    drop:   "var(--error)",
+    drop: "var(--error)",
     remove: "var(--error)",
-    alter:  "var(--warning)",
+    alter: "var(--warning)",
     modify: "var(--warning)",
     rename: "var(--info)",
   };
-  const changeCounterItems: Array<[value: FilterKind, label: string, count: number, color: string]> = $derived.by(() => {
+  const changeCounterItems: Array<
+    [value: FilterKind, label: string, count: number, color: string]
+  > = $derived.by(() => {
     const cs = changeSummary();
     if (!diffResult || !cs) return [];
     return [
@@ -101,7 +121,11 @@
     return "·";
   }
 
-  function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
+  function scopedToast(
+    status: number | undefined,
+    fallbackTitle: string,
+    fallbackMessage?: string
+  ) {
     const scoped = workspaceScopedStatusMessage(status);
     if (scoped) toast.error(scoped.title, scoped.message);
     else toast.error(fallbackTitle, fallbackMessage);
@@ -111,12 +135,12 @@
   async function loadBackups() {
     loadingBackups = true;
     try {
-      const res = await api.engine.backups.list(connId);
+      const res = await backupsApi.listBackups(connId);
       if (res.ok) {
         backups = res.data.backups ?? [];
         // Default target: most recent completed backup that isn't this one
         const eligible = (res.data.backups ?? []).filter(
-          b => b.id !== backupId && b.status === "completed"
+          (b) => b.id !== backupId && b.status === "completed"
         );
         if (eligible.length > 0) {
           selectedTargetId = eligible[0].id;
@@ -139,13 +163,13 @@
     diffResult = null;
 
     try {
-      const res = await api.engine.backups.diff(connId, {
+      const res = await backupsApi.diffBackups(connId, {
         backup_a_id: backupId,
         backup_b_id: selectedTargetId,
       });
 
       if (res.ok) {
-        diffResult = res.data as DiffResult;
+        diffResult = res.data;
         if (!diffResult?.changes?.length) {
           toast.info("No changes", "These two backups have identical schemas.");
         } else if (diffResult.has_destructive_changes) {
@@ -163,18 +187,21 @@
     }
   }
 
-  // ── Copy SQL ──
+  // ── Copy SQL (up migration; the response also carries down_sql) ──
   function copySql() {
-    if (!diffResult?.sql) return;
-    navigator.clipboard.writeText(diffResult.sql);
+    if (!diffResult?.up_sql) return;
+    navigator.clipboard.writeText(diffResult.up_sql);
     toast.success("SQL copied to clipboard");
   }
 
   function fmtDate(iso: string | null): string {
     if (!iso) return "—";
     return new Date(iso).toLocaleDateString("en-US", {
-      month: "short", day: "numeric", year: "numeric",
-      hour: "2-digit", minute: "2-digit",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
   }
 
@@ -199,7 +226,13 @@
   <div class="breadcrumb">
     <a href="/w/{slug}/connections/{connId}/backups" class="breadcrumb__link">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <path d="M9 2L4 7l5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path
+          d="M9 2L4 7l5 5"
+          stroke="currentColor"
+          stroke-width="1.3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
       Backups
     </a>
@@ -216,8 +249,19 @@
     <div class="diff-header__left">
       <div class="diff-icon">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path d="M3 4h14M3 9h8M3 14h5" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M13 10l4 4-4 4" stroke="var(--brand)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path
+            d="M3 4h14M3 9h8M3 14h5"
+            stroke="var(--brand)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+          <path
+            d="M13 10l4 4-4 4"
+            stroke="var(--brand)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
       </div>
       <div>
@@ -233,14 +277,16 @@
     <div class="compare-side compare-side--source">
       <p class="compare-side__label">
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <circle cx="5" cy="5" r="4" fill="var(--brand)"/>
+          <circle cx="5" cy="5" r="4" fill="var(--brand)" />
         </svg>
         Source (this backup)
       </p>
       {#if sourceBackup}
         <div class="backup-chip backup-chip--active">
           <p class="backup-chip__name">{sourceBackup.label}</p>
-          <p class="backup-chip__meta">{fmtDate(sourceBackup.created_at)} · {fmtBytes(sourceBackup.size_bytes)}</p>
+          <p class="backup-chip__meta">
+            {fmtDate(sourceBackup.created_at)} · {fmtBytes(sourceBackup.size_bytes)}
+          </p>
         </div>
       {:else if loadingBackups}
         <div class="skel" style="height: 58px; border-radius: 8px;"></div>
@@ -252,7 +298,13 @@
     <!-- Arrow -->
     <div class="compare-arrow" aria-hidden="true">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-        <path d="M4 10h12M12 5l5 5-5 5" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path
+          d="M4 10h12M12 5l5 5-5 5"
+          stroke="var(--text-muted)"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
       <span>diff</span>
     </div>
@@ -261,7 +313,7 @@
     <div class="compare-side compare-side--target">
       <p class="compare-side__label">
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <circle cx="5" cy="5" r="4" fill="var(--info)"/>
+          <circle cx="5" cy="5" r="4" fill="var(--info)" />
         </svg>
         Target (compare against)
       </p>
@@ -270,8 +322,13 @@
       {:else if eligibleTargets.length === 0}
         <div class="no-targets">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <circle cx="8" cy="8" r="6.5" stroke="var(--text-muted)" stroke-width="1.2"/>
-            <path d="M8 5v3.5M8 10.5v.5" stroke="var(--text-muted)" stroke-width="1.3" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="6.5" stroke="var(--text-muted)" stroke-width="1.2" />
+            <path
+              d="M8 5v3.5M8 10.5v.5"
+              stroke="var(--text-muted)"
+              stroke-width="1.3"
+              stroke-linecap="round"
+            />
           </svg>
           <p>No other completed backups to compare against.</p>
         </div>
@@ -279,7 +336,7 @@
         <div class="target-list">
           {#each eligibleTargets as bk (bk.id)}
             <label class="backup-chip {selectedTargetId === bk.id ? 'backup-chip--active' : ''}">
-              <input type="radio" bind:group={selectedTargetId} value={bk.id} class="sr-only"/>
+              <input type="radio" bind:group={selectedTargetId} value={bk.id} class="sr-only" />
               <p class="backup-chip__name">{bk.label}</p>
               <p class="backup-chip__meta">{fmtDate(bk.created_at)} · {fmtBytes(bk.size_bytes)}</p>
             </label>
@@ -291,20 +348,36 @@
     <!-- Run button -->
     <div class="compare-run">
       <button
-        class="btn-primary btn-run-diff"
+        class="btn btn-primary btn-run-diff"
         onclick={runDiff}
         disabled={running || !selectedTargetId || loadingBackups}
       >
         {#if running}
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="spin">
-            <circle cx="7" cy="7" r="5.5" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
-            <path d="M7 1.5a5.5 5.5 0 0 1 5.5 5.5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="7" cy="7" r="5.5" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" />
+            <path
+              d="M7 1.5a5.5 5.5 0 0 1 5.5 5.5"
+              stroke="#fff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
           </svg>
           Comparing…
         {:else}
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 4h10M2 7.5h6M2 11h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-            <path d="M10 9.5l2 2-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path
+              d="M2 4h10M2 7.5h6M2 11h4"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            />
+            <path
+              d="M10 9.5l2 2-2 2"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
           Run diff
         {/if}
@@ -315,8 +388,13 @@
   {#if runError}
     <div class="run-error">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.1"/>
-        <path d="M7 4.5v2.5M7 9v.3" stroke="var(--error)" stroke-width="1.2" stroke-linecap="round"/>
+        <circle cx="7" cy="7" r="5.5" stroke="var(--error)" stroke-width="1.1" />
+        <path
+          d="M7 4.5v2.5M7 9v.3"
+          stroke="var(--error)"
+          stroke-width="1.2"
+          stroke-linecap="round"
+        />
       </svg>
       <span>{runError}</span>
     </div>
@@ -330,49 +408,88 @@
         {#if diffResult.has_destructive_changes}
           <span class="destructive-badge">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path d="M6 1L11 10H1L6 1z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
-              <path d="M6 5v2M6 8.5v.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+              <path
+                d="M6 1L11 10H1L6 1z"
+                stroke="currentColor"
+                stroke-width="1.1"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M6 5v2M6 8.5v.5"
+                stroke="currentColor"
+                stroke-width="1.1"
+                stroke-linecap="round"
+              />
             </svg>
             Destructive changes
           </span>
         {:else}
           <span class="safe-badge">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path
+                d="M2 6l3 3 5-5"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
             No destructive changes
           </span>
         {/if}
-        <span class="summary-text">{diffResult.changes.length} change{diffResult.changes.length !== 1 ? "s" : ""} total</span>
+        <span class="summary-text"
+          >{diffResult.changes.length} change{diffResult.changes.length !== 1 ? "s" : ""} total</span
+        >
         {#if diffResult.summary}
           <span class="summary-desc">· {diffResult.summary}</span>
         {/if}
       </div>
       <div class="summary-bar__right">
-        <button class="btn-outline btn-sm" onclick={() => (showSql = !showSql)}>
+        <button class="btn btn-secondary btn-sm" onclick={() => (showSql = !showSql)}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <path d="M2 3.5h8M4 6h6M2 8.5h5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+            <path
+              d="M2 3.5h8M4 6h6M2 8.5h5"
+              stroke="currentColor"
+              stroke-width="1.1"
+              stroke-linecap="round"
+            />
           </svg>
           {showSql ? "Hide SQL" : "View SQL"}
         </button>
-        <button class="btn-outline btn-sm" onclick={copySql}>
+        <button class="btn btn-secondary btn-sm" onclick={copySql}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <rect x="3.5" y="3.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1"/>
-            <path d="M3.5 3.5V2a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8.5" stroke="currentColor" stroke-width="1"/>
+            <rect
+              x="3.5"
+              y="3.5"
+              width="7"
+              height="7"
+              rx="1"
+              stroke="currentColor"
+              stroke-width="1"
+            />
+            <path
+              d="M3.5 3.5V2a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8.5"
+              stroke="currentColor"
+              stroke-width="1"
+            />
           </svg>
           Copy SQL
         </button>
       </div>
     </div>
 
-    <!-- SQL view -->
+    <!-- SQL view: up migration with down migration below -->
     {#if showSql}
       <div class="sql-panel">
         <div class="sql-panel__head">
-          <span class="sql-panel__title">Migration SQL</span>
+          <span class="sql-panel__title">Up SQL</span>
           <button class="sql-panel__copy" onclick={copySql}>Copy</button>
         </div>
-        <pre class="sql-panel__code">{diffResult.sql || "-- No SQL generated"}</pre>
+        <pre class="sql-panel__code">{diffResult.up_sql || "-- No SQL generated"}</pre>
+        <div class="sql-panel__head">
+          <span class="sql-panel__title">Down SQL</span>
+        </div>
+        <pre class="sql-panel__code">{diffResult.down_sql || "-- No SQL generated"}</pre>
       </div>
     {/if}
 
@@ -396,8 +513,13 @@
     <div class="diff-toolbar">
       <div class="search-wrap">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="search-icon">
-          <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2"/>
-          <path d="M9.5 9.5L12 12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2" />
+          <path
+            d="M9.5 9.5L12 12"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
         </svg>
         <input
           type="text"
@@ -406,9 +528,19 @@
           class="search-input"
         />
         {#if searchQuery}
-          <button class="search-clear" onclick={() => (searchQuery = "")} aria-label="Clear search" title="Clear search">
+          <button
+            class="search-clear"
+            onclick={() => (searchQuery = "")}
+            aria-label="Clear search"
+            title="Clear search"
+          >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path d="M2 2l8 8M10 2L2 10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              <path
+                d="M2 2l8 8M10 2L2 10"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              />
             </svg>
           </button>
         {/if}
@@ -422,10 +554,19 @@
     {#if filteredChanges().length === 0}
       <div class="no-changes">
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-          <circle cx="16" cy="16" r="13" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <path d="M10 16h12M16 10v12" stroke="var(--border-strong)" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="16" cy="16" r="13" stroke="var(--border-strong)" stroke-width="1.3" />
+          <path
+            d="M10 16h12M16 10v12"
+            stroke="var(--border-strong)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
-        <p>{diffResult.changes.length === 0 ? "These backups have identical schemas." : "No changes match your filter."}</p>
+        <p>
+          {diffResult.changes.length === 0
+            ? "These backups have identical schemas."
+            : "No changes match your filter."}
+        </p>
       </div>
     {:else}
       <div class="changes-list">
@@ -433,33 +574,35 @@
           {@const kColor = getKindColor(change.kind)}
           {@const kPrefix = getKindPrefix(change.kind)}
           <div class="change-row" class:change-row--destructive={change.is_destructive}>
-            <div class="change-row__prefix" style="color: {kColor}; border-color: color-mix(in oklab, {kColor} 30%, transparent); background: color-mix(in oklab, {kColor} 8%, transparent);">
+            <div
+              class="change-row__prefix"
+              style="color: {kColor}; border-color: color-mix(in oklab, {kColor} 30%, transparent); background: color-mix(in oklab, {kColor} 8%, transparent);"
+            >
               {kPrefix}
             </div>
             <div class="change-row__body">
               <div class="change-row__top">
-                <span class="change-row__object" class:mono={true}>{change.object_name}</span>
-                {#if change.table_name && change.table_name !== change.object_name}
-                  <span class="change-row__table">on <span class="mono">{change.table_name}</span></span>
-                {/if}
+                <span class="change-row__object" class:mono={true}>{changeLabel(change)}</span>
                 <span class="change-kind-pill" style="--kc:{kColor}">
-                  {change.object_type} · {change.kind}
+                  {change.table} · {change.kind}
                 </span>
+                {#if change.data_type}
+                  <span class="change-row__table mono">{change.data_type}</span>
+                {/if}
                 {#if change.is_destructive}
                   <span class="destructive-chip">
                     <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
-                      <path d="M4.5 1L8 8H1L4.5 1z" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>
+                      <path
+                        d="M4.5 1L8 8H1L4.5 1z"
+                        stroke="currentColor"
+                        stroke-width="0.9"
+                        stroke-linejoin="round"
+                      />
                     </svg>
                     destructive
                   </span>
                 {/if}
               </div>
-              {#if change.detail}
-                <p class="change-row__detail">{change.detail}</p>
-              {/if}
-              {#if change.sql}
-                <pre class="change-row__sql">{change.sql}</pre>
-              {/if}
             </div>
           </div>
         {/each}
@@ -495,9 +638,16 @@
     text-decoration: none;
     transition: color 0.15s;
   }
-  .breadcrumb__link:hover { color: var(--brand); }
-  .breadcrumb__sep { opacity: 0.4; }
-  .breadcrumb__current { color: var(--text-primary); font-weight: 500; }
+  .breadcrumb__link:hover {
+    color: var(--brand);
+  }
+  .breadcrumb__sep {
+    opacity: 0.4;
+  }
+  .breadcrumb__current {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
 
   /* Header */
   .diff-header {
@@ -513,7 +663,8 @@
   }
 
   .diff-icon {
-    width: 44px; height: 44px;
+    width: 44px;
+    height: 44px;
     border-radius: 11px;
     background: var(--brand-subtle);
     border: 1px solid var(--brand-border);
@@ -532,7 +683,11 @@
     letter-spacing: -0.02em;
   }
 
-  .diff-header__sub { font-size: 0.875rem; color: var(--text-muted); margin: 0; }
+  .diff-header__sub {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
 
   /* Compare panel */
   .compare-panel {
@@ -566,7 +721,9 @@
     border: 1.5px solid var(--border);
     border-radius: var(--radius-md);
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
   }
 
   .backup-chip--active {
@@ -625,7 +782,9 @@
     border-radius: var(--radius-md);
   }
 
-  .no-targets p { margin: 0; }
+  .no-targets p {
+    margin: 0;
+  }
 
   .compare-run {
     grid-column: 1 / -1;
@@ -725,8 +884,14 @@
   }
 
   @keyframes slide-down {
-    from { opacity: 0; max-height: 0; }
-    to { opacity: 1; max-height: 600px; }
+    from {
+      opacity: 0;
+      max-height: 0;
+    }
+    to {
+      opacity: 1;
+      max-height: 600px;
+    }
   }
 
   .sql-panel__head {
@@ -756,7 +921,9 @@
     font-family: var(--font-sans);
     transition: color 0.12s;
   }
-  .sql-panel__copy:hover { color: var(--text-primary); }
+  .sql-panel__copy:hover {
+    color: var(--text-primary);
+  }
 
   .sql-panel__code {
     font-family: var(--font-mono);
@@ -791,8 +958,13 @@
     transition: all 0.15s;
   }
 
-  .change-counter:hover { border-color: var(--cc); }
-  .change-counter--active { background: color-mix(in oklab, var(--cc) 8%, var(--surface)); border-color: color-mix(in oklab, var(--cc) 40%, transparent); }
+  .change-counter:hover {
+    border-color: var(--cc);
+  }
+  .change-counter--active {
+    background: color-mix(in oklab, var(--cc) 8%, var(--surface));
+    border-color: color-mix(in oklab, var(--cc) 40%, transparent);
+  }
 
   .change-counter__count {
     font-family: var(--font-mono);
@@ -839,8 +1011,12 @@
     outline: none;
     transition: border-color 0.15s;
   }
-  .search-input:focus { border-color: var(--brand); }
-  .search-input::placeholder { color: var(--text-muted); }
+  .search-input:focus {
+    border-color: var(--brand);
+  }
+  .search-input::placeholder {
+    color: var(--text-muted);
+  }
 
   .search-clear {
     position: absolute;
@@ -853,7 +1029,9 @@
     align-items: center;
     transition: color 0.12s;
   }
-  .search-clear:hover { color: var(--text-primary); }
+  .search-clear:hover {
+    color: var(--text-primary);
+  }
 
   .result-count {
     font-size: 0.75rem;
@@ -874,7 +1052,9 @@
     font-size: 0.875rem;
   }
 
-  .no-changes p { margin: 0; }
+  .no-changes p {
+    margin: 0;
+  }
 
   .changes-list {
     display: flex;
@@ -894,8 +1074,12 @@
     transition: background 0.12s;
   }
 
-  .change-row:last-child { border-bottom: none; }
-  .change-row:hover { background: var(--surface-subtle); }
+  .change-row:last-child {
+    border-bottom: none;
+  }
+  .change-row:hover {
+    background: var(--surface-subtle);
+  }
 
   .change-row--destructive {
     border-left: 3px solid var(--error);
@@ -903,7 +1087,8 @@
   }
 
   .change-row__prefix {
-    width: 22px; height: 22px;
+    width: 22px;
+    height: 22px;
     border-radius: 5px;
     border: 1px solid;
     display: flex;
@@ -970,89 +1155,56 @@
     border-radius: 4px;
   }
 
-  .change-row__detail {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin: 0;
-    line-height: 1.4;
-  }
-
-  .change-row__sql {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    line-height: 1.6;
-    color: var(--text-secondary);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 0.375rem 0.625rem;
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-
   /* Buttons */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-    white-space: nowrap;
+.btn-outline:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
   }
-  .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  .btn-outline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    text-decoration: none;
-    transition: border-color 0.15s, color 0.15s;
-    white-space: nowrap;
-  }
-  .btn-outline:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  .btn-sm { font-size: 0.75rem; padding: 4px 10px; }
-
-  /* Skeleton */
+/* Skeleton */
   .skel {
-    background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--surface-subtle) 25%,
+      var(--border) 50%,
+      var(--surface-subtle) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
 
   @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
   }
 
-  .spin { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
-  .mono { font-family: var(--font-mono); }
+  .mono {
+    font-family: var(--font-mono);
+  }
 
   .sr-only {
-    position: absolute; width: 1px; height: 1px;
-    padding: 0; margin: -1px; overflow: hidden;
-    clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   @media (max-width: 768px) {
@@ -1064,7 +1216,12 @@
       justify-content: center;
       padding-top: 0;
     }
-    .diff-page { padding: 1rem; }
-    .summary-bar { flex-direction: column; align-items: flex-start; }
+    .diff-page {
+      padding: 1rem;
+    }
+    .summary-bar {
+      flex-direction: column;
+      align-items: flex-start;
+    }
   }
 </style>

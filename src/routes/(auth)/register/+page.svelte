@@ -1,17 +1,17 @@
 <!-- src/routes/(auth)/register/+page.svelte -->
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import PasswordGenerator from "#lib/components/ui/PasswordGenerator.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
-  // Silent plan capture from ?plan= param
-  const plan = $derived($page.url.searchParams.get("plan") ?? null);
+  // Display-only: shapes the headline/CTA copy. Not sent to the backend —
+  // AuthRegisterRequest has no plan field.
+  const plan = $derived(page.url.searchParams.get("plan") ?? null);
 
   let name = $state("");
   let email = $state("");
@@ -32,6 +32,12 @@
 
   const isStrongPassword = $derived(Object.values(pwdValid).every(Boolean));
 
+  const REGISTER_FAILURE_MESSAGES: Record<string, string> = {
+    validation: "Check your details and try again.",
+    rate_limited: "Too many attempts. Wait a bit before trying again.",
+    temporarily_unavailable: "We're having trouble on our end. Try again in a moment.",
+  };
+
   function validate(): boolean {
     const e = { name: "", email: "", password: "", form: "" };
     let ok = true;
@@ -39,8 +45,8 @@
     if (!name.trim()) {
       e.name = "What should we call you?";
       ok = false;
-    } else if (name.trim().length < 2) {
-      e.name = "Name needs at least 2 characters.";
+    } else if (name.trim().length > 120) {
+      e.name = "Name must be at most 120 characters.";
       ok = false;
     }
 
@@ -70,34 +76,27 @@
 
     loading = true;
     try {
-      const body: { full_name: string; email: string; password: string; plan?: string } = {
+      const result = await api.iam.auth.register({
         full_name: name.trim(),
         email: email.trim(),
         password,
-      };
-      if (plan) body.plan = plan;
-
-      const result = await api.iam.auth.register(body);
-      if (result.ok && result.meta.status === 202) {
-        done = true; // "check your inbox" view
-        toast.success("Registration successful", "Please check your email to verify your account.");
-        return;
-      }
+      });
 
       if (!result.ok) {
-        if (result.meta.status === 409) {
-          errors.email = "That email is already registered. Try signing in.";
-          toast.error("Email already registered", "Taking you to sign in...");
-          setTimeout(() => goto("/login"), 2500);
-        } else {
-          errors.form = result.error.error ?? "Something went wrong. Try again.";
-          toast.error("Registration failed", errors.form);
-        }
+        const failureType = api.iam.auth.classifyRegisterFailure(result);
+        errors.form =
+          REGISTER_FAILURE_MESSAGES[failureType] ??
+          result.error.error ??
+          "Something went wrong. Try again.";
+        toast.error("Registration failed", errors.form);
         return;
       }
 
+      // Registration is anti-enumeration: this response is identical whether
+      // the email is new or already has an account, so we can't and shouldn't
+      // branch on it — always show the generic "check inbox" state.
       done = true;
-      toast.success("Registration successful", "Please check your email to verify your account.");
+      toast.success("Almost there", "Check your inbox for a verification link.");
     } catch {
       errors.form = "Couldn't reach the server. Check your connection and try again.";
     } finally {
@@ -116,38 +115,37 @@
 
 {#if done}
   <!-- ─── Check inbox state ─── -->
-  <div class="card card--inbox">
-    <div class="inbox-icon" aria-hidden="true">
+  <div class="card card--state">
+    <div class="icon-circle icon-circle--blue">
       <svg
-        width="40"
-        height="40"
+        width="26"
+        height="26"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        stroke-width="1.5"
+        stroke-width="2"
       >
         <rect x="2" y="4" width="20" height="16" rx="2" />
         <path d="m2 7 10 7 10-7" />
       </svg>
     </div>
-    <div class="card__head">
-      <h1 class="card__title">Check your inbox</h1>
-      <p class="card__sub">
-        We just sent a verification link to
-        <strong class="email-highlight">{email}</strong>. Click it to activate your account — it's
-        good for 24 hours.
-      </p>
-    </div>
-    <div class="inbox-tips">
-      <p>No email? Check your spam folder, or:</p>
-      <a href="/resend-verification?email={encodeURIComponent(email)}" class="btn-secondary">
-        Resend verification email
-      </a>
-    </div>
-    <p class="card__switch">
-      Already verified?
-      <a href="/login">Sign in</a>
+    <h1 class="state__title">Check your inbox</h1>
+    <p class="state__body">
+      If <strong class="em">{email}</strong> isn't already in use, we've sent a verification link. Click
+      it to activate your account — it's good for 24 hours.
     </p>
+    <div class="state__tips">
+      <p>No email?</p>
+      <ul>
+        <li>Check your spam or junk folder</li>
+        <li>Make sure you used the right email</li>
+        <li>Wait a minute and try again</li>
+      </ul>
+    </div>
+    <a href="/resend-verification?email={encodeURIComponent(email)}" class="btn-ghost-small">
+      Resend verification email
+    </a>
+    <a href="/login" class="btn-ghost">Back to sign in</a>
   </div>
 {:else}
   <!-- ─── Registration form ─── -->
@@ -245,12 +243,13 @@
     </p>
   </div>
 {/if}
+
 <style>
   .card {
     width: 100%;
     max-width: 440px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -262,10 +261,10 @@
       0 4px 12px rgba(0, 0, 0, 0.2);
     animation: card-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
-  .card--inbox {
-    text-align: center;
+  .card--state {
     align-items: center;
-    max-width: 420px;
+    text-align: center;
+    max-width: 400px;
   }
 
   @keyframes card-in {
@@ -283,68 +282,106 @@
     text-align: center;
   }
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5625rem;
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 0 0 0.3rem;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     line-height: 1.15;
   }
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.5;
   }
 
-  /* Inbox */
-  .inbox-icon {
-    width: 72px;
-    height: 72px;
+  /* Check-inbox / state view (matches forgot-password & resend-verification) */
+  .icon-circle {
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
-    background: rgba(59, 130, 246, 0.1);
-    border: 1px solid rgba(59, 130, 246, 0.2);
     display: flex;
     align-items: center;
     justify-content: center;
+    border: 1px solid;
+    flex-shrink: 0;
+  }
+  .icon-circle--blue {
+    background: rgba(59, 130, 246, 0.1);
+    border-color: rgba(59, 130, 246, 0.2);
     color: #60a5fa;
   }
-  .email-highlight {
-    color: var(--color-text-primary);
+  .state__title {
+    font-family: var(--font-sans);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  .state__body {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.6;
+  }
+  .em {
+    color: var(--text-primary);
     font-style: normal;
     font-weight: 600;
   }
-  .inbox-tips {
+  .state__tips {
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.875rem 1rem;
+    text-align: left;
+    width: 100%;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+  .state__tips p {
+    margin: 0 0 0.5rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+  .state__tips ul {
+    margin: 0;
+    padding-left: 1.125rem;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    gap: 4px;
   }
-  .inbox-tips p {
-    margin: 0;
+  .state__tips li {
+    line-height: 1.4;
   }
 
-  .btn-secondary {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.5625rem 1rem;
-    border-radius: 8px;
-    border: 1.5px solid var(--color-border);
-    background: transparent;
-    color: var(--color-text-primary);
+  .btn-ghost-small {
+    background: none;
+    border: none;
+    cursor: pointer;
     font-size: 0.8125rem;
-    font-weight: 600;
+    color: var(--brand);
+    font-weight: 500;
+    padding: 0;
     text-decoration: none;
-    transition:
-      border-color 0.15s,
-      background 0.15s;
+    transition: color 0.15s;
+    font-family: var(--font-sans);
   }
-  .btn-secondary:hover {
-    border-color: var(--color-accent);
-    background: var(--color-accent-subtle);
+  .btn-ghost-small:hover {
+    color: var(--brand-hover);
+  }
+
+  .btn-ghost {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  .btn-ghost:hover {
+    color: var(--text-primary);
   }
 
   /* Plan badge */
@@ -388,15 +425,15 @@
   .field__label {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     letter-spacing: 0.01em;
   }
   .field__wrap {
     display: flex;
     align-items: center;
     border-radius: 8px;
-    border: 1.5px solid var(--color-border);
-    background: var(--color-input-bg);
+    border: 1.5px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
     transition:
       border-color 0.18s ease,
       box-shadow 0.18s ease;
@@ -413,22 +450,22 @@
     display: flex;
     align-items: center;
     padding: 0 10px 0 12px;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     flex-shrink: 0;
   }
   .field__input {
     flex: 1;
     padding: 0.6875rem 0.875rem 0.6875rem 0;
     font-size: 0.875rem;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     background: transparent;
     border: none;
     outline: none;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     width: 100%;
   }
   .field__input::placeholder {
-    color: var(--color-text-muted);
+    color: var(--text-muted);
   }
   .field__error {
     font-size: 0.75rem;
@@ -449,9 +486,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -465,7 +502,7 @@
     margin-top: 0.25rem;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4);
     transform: translateY(-1px);
   }
@@ -493,33 +530,33 @@
 
   .legal {
     font-size: 0.75rem;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     text-align: center;
     margin: 0;
     line-height: 1.5;
   }
   .legal a {
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
   }
   .legal a:hover {
-    color: var(--color-accent);
+    color: var(--brand);
   }
 
   .card__switch {
     text-align: center;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
     margin-left: 4px;
     transition: color 0.15s;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 </style>

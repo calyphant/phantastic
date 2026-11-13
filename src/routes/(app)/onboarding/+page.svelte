@@ -1,11 +1,12 @@
 <!-- src/routes/(app)/onboarding/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import logo from "#lib/assets/logo.svg";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // Steps
   const STEPS = [
@@ -21,7 +22,18 @@
   let loading = $state(false);
 
   // Workspace form
-  let workspaceName = $state("");
+  const user = $derived(page.data?.user);
+
+  // The workspace name is derived from the user's full_name on account creation
+  // (see API contract: auth.md — full_name is the source for the default workspace name).
+  function deriveDefaultWorkspaceName(): string {
+    const name = (user?.full_name ?? "").trim();
+    if (!name) return "";
+    const first = name.split(/\s+/)[0];
+    return `${first}'s Workspace`;
+  }
+
+  let workspaceName = $state(deriveDefaultWorkspaceName());
   let workspaceError = $state("");
   let createdWorkspaceSlug = $state<string | null>(null);
 
@@ -50,7 +62,7 @@
     workspaceError = "";
     loading = true;
     try {
-      const result = await api.iam.teams.createWorkspace(workspaceName.trim());
+      const result = await api.iam.teams.createWorkspace({ name: workspaceName.trim() });
       if (!result.ok) {
         workspaceError = result.error.error ?? "Something went wrong. Try again.";
         return;
@@ -75,7 +87,7 @@
         testResult = {
           success: true,
           message: `Connected to PostgreSQL ${result.data.pg_version ?? ""}`,
-          pg_version: result.data.pg_version,
+          pg_version: result.data.pg_version ?? undefined,
         };
       } else {
         const message = result.ok
@@ -121,7 +133,6 @@
     }
   }
 
-  const user = $derived($page.data?.user);
   const firstName = $derived(() => {
     const name = user?.full_name ?? user?.email ?? "";
     return name.split(" ")[0] || name.split("@")[0] || "there";
@@ -137,21 +148,7 @@
   <aside class="onboarding-sidebar">
     <div class="sidebar-brand">
       <div class="brand-icon">
-        <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
-          <path
-            d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-          <circle cx="14" cy="14" r="2.5" fill="white" />
-          <path
-            d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-            stroke="white"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-        </svg>
+        <img src={logo} alt="" width="18" height="18" />
       </div>
       <span class="brand-name">Calyphant</span>
     </div>
@@ -533,12 +530,16 @@
   .brand-icon {
     width: 28px;
     height: 28px;
-    border-radius: 7px;
-    background: var(--brand);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+  }
+
+  .brand-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 
   .brand-name {

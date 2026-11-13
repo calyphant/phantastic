@@ -1,17 +1,21 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { Connection } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { ConnectionResponse } from "#lib/api/index.ts";
+  import { connectionStatusColor, connectionStatusLabel } from "./[connectionId]/shared";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
 
-  let connections = $state<Connection[]>([]);
+  let connections = $state<ConnectionResponse[]>([]);
   let total = $state(0);
   let loading = $state(true);
   let deleting = $state<string | null>(null);
@@ -87,25 +91,8 @@
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
-  function statusColor(status: string): string {
-    switch (status) {
-      case "active": return "var(--success)";
-      case "sleeping": return "var(--warning)";
-      case "unreachable":
-      case "error": return "var(--error)";
-      default: return "var(--text-muted)";
-    }
-  }
-
-  function statusLabel(status: string): string {
-    switch (status) {
-      case "active": return "Active";
-      case "sleeping": return "Sleeping";
-      case "unreachable": return "Unreachable";
-      case "error": return "Error";
-      default: return "Unknown";
-    }
-  }
+  const statusColor = connectionStatusColor;
+  const statusLabel = connectionStatusLabel;
 
   function cloudIcon(provider: string): string {
     const icons: Record<string, string> = {
@@ -114,6 +101,7 @@
       railway: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="var(--pulse)" opacity="0.2"/><circle cx="12" cy="12" r="5" fill="var(--pulse)"/></svg>`,
       render: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="4" fill="var(--info)" opacity="0.2"/><path d="M7 12l5-5 5 5-5 5z" fill="var(--info)"/></svg>`,
       aws_rds: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" fill="var(--warning)" opacity="0.2"/><path d="M7 8h10M7 12h10M7 16h6" stroke="var(--warning)" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      aiven: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="var(--danger)" opacity="0.2"/><circle cx="12" cy="12" r="4" fill="var(--danger)"/></svg>`,
       local: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" stroke="var(--text-secondary)" stroke-width="1.5"/><path d="M8 21h8M12 17v4" stroke="var(--text-secondary)" stroke-width="1.5" stroke-linecap="round"/></svg>`,
     };
     return icons[provider] ?? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="var(--text-muted)" stroke-width="1.5"/><circle cx="12" cy="12" r="3" fill="var(--text-muted)"/></svg>`;
@@ -122,13 +110,14 @@
   function cloudLabel(provider: string): string {
     const labels: Record<string, string> = {
       neon: "Neon", supabase: "Supabase", railway: "Railway", render: "Render",
-      aws_rds: "AWS RDS", google_cloud_sql: "Cloud SQL", azure: "Azure",
+      aws_rds: "AWS RDS", google_cloud_sql: "Cloud SQL", azure: "Azure", aiven: "Aiven",
       local: "Local", unknown: "Managed / Custom PostgreSQL",
     };
     return labels[provider] ?? "Managed / Custom PostgreSQL";
   }
 
-  function pgShort(version: string): string {
+  function pgShort(version: string | null): string {
+    if (!version) return "PostgreSQL";
     const match = /(\d+)\.(\d+)/.exec(version);
     return match ? `PG ${match[1]}` : version.replace("PostgreSQL ", "").split(" ")[0];
   }
@@ -141,7 +130,7 @@
   });
 
   // Read-only flag
-  const isReadOnly = (conn: Connection) => conn.capabilities?.privileges?.is_read_only === true;
+  const isReadOnly = (conn: ConnectionResponse) => conn.capabilities?.privileges?.is_read_only === true;
 
   // Sort: active first, then sleeping, then others
   const sorted = $derived(
@@ -257,13 +246,13 @@
               </div>
               <div class="conn-card__confirm-actions">
                 <button
-                  class="btn-danger-sm"
+                  class="btn btn-danger btn-sm"
                   onclick={() => deleteConnection(conn.id)}
                   disabled={deleting === conn.id}
                 >
                   {deleting === conn.id ? "Removing…" : "Yes, remove"}
                 </button>
-                <button class="btn-cancel-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
               </div>
             </div>
           {:else}
@@ -324,6 +313,9 @@
                 <span class="status-text" style="color: {statusColor(conn.status)}">
                   {statusLabel(conn.status)}
                 </span>
+                {#if conn.lifecycle_state === "baseline_required"}
+                  <span class="baseline-chip">Baseline required</span>
+                {/if}
               </div>
 
               <!-- Arrow -->
@@ -335,7 +327,7 @@
             <!-- Action tray (shown on hover) -->
             <div class="conn-actions">
               <button
-                class="conn-action-btn"
+                class="btn btn-ghost btn-icon"
                 onclick={(e) => { e.preventDefault(); pingConnection(conn.id); }}
                 title="Ping database"
                 disabled={pinging === conn.id}
@@ -351,7 +343,7 @@
                 {/if}
               </button>
               <button
-                class="conn-action-btn conn-action-btn--danger"
+                class="btn btn-danger-ghost btn-icon"
                 onclick={(e) => { e.preventDefault(); confirmDelete = conn.id; }}
                 title="Remove connection"
               >
@@ -786,6 +778,19 @@
     white-space: nowrap;
   }
 
+  .baseline-chip {
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+    white-space: nowrap;
+  }
+
   .conn-arrow {
     color: var(--text-muted);
     opacity: 0;
@@ -811,33 +816,13 @@
     z-index: 2;
   }
 
-  .conn-action-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    color: var(--text-muted);
-    transition: background 0.12s, color 0.12s, border-color 0.12s;
-  }
-
-  .conn-action-btn:hover {
+.conn-action-btn:hover {
     background: var(--surface-subtle);
     color: var(--text-primary);
     border-color: var(--border-strong);
   }
 
-  .conn-action-btn--danger:hover {
-    background: var(--error-subtle);
-    color: var(--error);
-    border-color: var(--error-border);
-  }
-
-  .conn-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.conn-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* Confirm state */
   .conn-card__confirm {
@@ -876,34 +861,7 @@
     flex-shrink: 0;
   }
 
-  .btn-danger-sm {
-    padding: 0.375rem 0.875rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    white-space: nowrap;
-  }
-
-  .btn-danger-sm:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .btn-cancel-sm {
-    padding: 0.375rem 0.75rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .conn-footer-hint {
+.conn-footer-hint {
     font-size: 0.8125rem;
     color: var(--text-muted);
     text-align: center;

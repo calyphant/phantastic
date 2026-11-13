@@ -1,42 +1,115 @@
 // src/hooks.server.ts
 import * as Sentry from "@sentry/sveltekit";
-import { sequence } from "@sveltejs/kit/hooks";
-import type { Handle } from "@sveltejs/kit";
-import { decodeJwtClaims, isTokenExpired } from "$lib/utils/jwt.js";
+import { sequence, type Handle } from "@sveltejs/kit/hooks";
+import { PUBLIC_API_BASE_URL, PUBLIC_APP_ENV, PUBLIC_SENTRY_DSN } from "$app/env/public";
+import { decodeJwtClaims, isTokenExpired } from "#lib/utils/jwt.ts";
+import type { AuthTokens } from "#lib/api/index.ts";
 
-const dsn = import.meta.env.PUBLIC_SENTRY_DSN;
-
-if (dsn) {
+if (PUBLIC_SENTRY_DSN) {
   Sentry.init({
-    dsn,
-    environment: import.meta.env.PUBLIC_APP_ENV ?? "development",
+    dsn: PUBLIC_SENTRY_DSN,
+    environment: PUBLIC_APP_ENV,
     tracesSampleRate: 0.1,
-    enabled: import.meta.env.PUBLIC_APP_ENV === "production",
+    enabled: PUBLIC_APP_ENV === "production",
   });
+}
+
+const API_BASE = (PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "") || "/api/v1";
+
+function userFromClaims(claims: ReturnType<typeof decodeJwtClaims>) {
+  if (!claims) return null;
+  return {
+    id: claims.sub,
+    email: claims.email ?? "",
+    full_name: null,
+    is_superadmin: claims.is_superadmin ?? false,
+  };
+}
+
+function setCookieFromTokens(
+  event: Parameters<Handle>[0]["event"],
+  tokens: AuthTokens,
+  remember: boolean,
+  scope: "account" | "current"
+) {
+  const accessCookie = scope === "account" ? "caly_account_access" : "caly_access";
+  const accessMaxAge = remember ? 60 * 60 : undefined;
+  const refreshMaxAge = remember ? 60 * 60 * 24 * 30 : undefined;
+
+  event.cookies.set(accessCookie, tokens.access_token, {
+    path: "/",
+    sameSite: "lax",
+    secure: event.url.protocol === "https:",
+    httpOnly: false,
+    ...(accessMaxAge !== undefined && { maxAge: accessMaxAge }),
+  });
+  event.cookies.set("caly_refresh", tokens.refresh_token, {
+    path: "/",
+    sameSite: "lax",
+    secure: event.url.protocol === "https:",
+    httpOnly: false,
+    ...(refreshMaxAge !== undefined && { maxAge: refreshMaxAge }),
+  });
+}
+
+async function serverRefresh(
+  event: Parameters<Handle>[0]["event"],
+  refreshToken: string,
+  workspaceId?: string
+): Promise<AuthTokens | null> {
+  const apiBase = API_BASE.startsWith("http") ? API_BASE : `${event.url.origin}${API_BASE}`;
+  const url = apiBase.endsWith("/api/v1")
+    ? `${apiBase}/auth/refresh`
+    : `${apiBase}/api/v1/auth/refresh`;
+
+  try {
+    const body: Record<string, string> = { refresh_token: refreshToken };
+    if (workspaceId) body.workspace_id = workspaceId;
+
+    const res = await event.fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    if (res.ok) return (await res.json()) as AuthTokens;
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 const sessionHandle: Handle = async ({ event, resolve }) => {
   const accessToken = event.cookies.get("caly_access") ?? null;
+  const accountAccessToken = event.cookies.get("caly_account_access") ?? null;
   const refreshToken = event.cookies.get("caly_refresh") ?? null;
+  const remember = event.cookies.get("caly_remember") !== "0";
 
   event.locals.accessToken = accessToken;
+  event.locals.accountAccessToken = accountAccessToken;
   event.locals.refreshToken = refreshToken;
   event.locals.user = null;
 
-  if (accessToken) {
-    const claims = decodeJwtClaims(accessToken);
-
-    // Only populate locals if the token is valid AND not expired.
-    // If expired, locals.user remains null, forcing a redirect to login,
-    // where the client or a dedicated route can attempt a refresh token exchange.
+  const tokenCandidates = [accessToken, accountAccessToken];
+  for (const token of tokenCandidates) {
+    if (!token) continue;
+    const claims = decodeJwtClaims(token);
     if (claims && !isTokenExpired(claims)) {
-      event.locals.user = {
-        id: claims.sub,
-        email: claims.email ?? "",
-        full_name: null, // JWT claims typically omit this; fetch on-demand if needed
-        tier: claims.tier ?? "explorer",
-        is_superadmin: claims.is_superadmin ?? false,
-      };
+      event.locals.user = userFromClaims(claims);
+      break;
+    }
+  }
+
+  if (!event.locals.user && refreshToken) {
+    const tokens = await serverRefresh(event, refreshToken);
+    if (tokens) {
+      setCookieFromTokens(event, tokens, remember, "account");
+      event.locals.accessToken = tokens.access_token;
+      event.locals.accountAccessToken = tokens.access_token;
+      event.locals.refreshToken = tokens.refresh_token;
+
+      const claims = decodeJwtClaims(tokens.access_token);
+      event.locals.user = userFromClaims(claims);
     }
   }
 

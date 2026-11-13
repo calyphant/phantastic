@@ -1,8 +1,9 @@
 <!-- src/routes/(auth)/+layout.svelte -->
 <script lang="ts">
-  import { page } from '$app/stores';
-  import ThemeToggle from '$lib/components/ui/ThemeToggle.svelte';
-  import Toaster from '$lib/components/ui/Toaster.svelte';
+  import { page } from '$app/state';
+  import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
+  import Toaster from '#lib/components/ui/Toaster.svelte';
+  import logo from '#lib/assets/logo.svg';
 
   let { children } = $props();
 </script>
@@ -10,7 +11,7 @@
 <svelte:head>
 </svelte:head>
 
-<div class="auth-shell" data-path={$page.url.pathname}>
+<div class="auth-shell" data-path={page.url.pathname}>
   <!-- Ambient background -->
   <div class="auth-shell__bg" aria-hidden="true">
     <div class="blob blob--1"></div>
@@ -22,12 +23,7 @@
   <!-- Header strip -->
   <header class="auth-header">
     <a href="/" class="auth-header__brand" aria-label="Calyphant home">
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <rect width="28" height="28" rx="7" fill="var(--brand)"/>
-        <path d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667" stroke="white" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="14" cy="14" r="2.5" fill="white"/>
-        <path d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333" stroke="white" stroke-width="2" stroke-linecap="round"/>
-      </svg>
+      <img src={logo} alt="" width="28" height="28" />
       <span class="auth-header__wordmark">Calyphant</span>
     </a>
     <ThemeToggle size="sm" />
@@ -53,28 +49,11 @@
 <style>
   :global(*, *::before, *::after) { box-sizing: border-box; }
 
-  :global(:root) {
-    --color-bg: var(--bg);
-    --color-surface: var(--surface);
-    --color-surface-raised: color-mix(in srgb, var(--surface) 88%, transparent);
-    --color-border: var(--border);
-    --color-border-muted: color-mix(in srgb, var(--border) 70%, transparent);
-    --color-text-primary: var(--text-primary);
-    --color-text-secondary: var(--text-secondary);
-    --color-text-muted: var(--text-muted);
-    --color-input-bg: color-mix(in srgb, var(--surface) 92%, var(--bg));
-    --color-accent: var(--brand);
-    --color-accent-hover: var(--brand-hover);
-    --color-accent-subtle: var(--brand-subtle);
-    --font-display: var(--font-sans);
-    --font-body: var(--font-sans);
-  }
-
   :global(body) {
     margin: 0;
-    font-family: var(--font-body);
-    background: var(--color-bg);
-    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     transition: background 0.25s ease, color 0.25s ease;
   }
@@ -93,7 +72,7 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: var(--color-bg);
+    background: var(--bg);
   }
   .blob {
     position: absolute;
@@ -141,8 +120,8 @@
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(color-mix(in srgb, var(--color-border) 45%, transparent) 1px, transparent 1px),
-      linear-gradient(90deg, color-mix(in srgb, var(--color-border) 45%, transparent) 1px, transparent 1px);
+      linear-gradient(color-mix(in srgb, var(--border) 45%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--border) 45%, transparent) 1px, transparent 1px);
     background-size: 32px 32px;
   }
 
@@ -161,7 +140,7 @@
     align-items: center;
     gap: 0.5rem;
     text-decoration: none;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   .auth-header__wordmark {
@@ -169,7 +148,7 @@
     font-size: 1.0625rem;
     font-weight: 700;
     letter-spacing: -0.02em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   /* Main */
@@ -193,14 +172,14 @@
     gap: 0.5rem;
     padding: 1.25rem;
     font-size: 0.75rem;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
   }
 
   .auth-footer a {
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     text-decoration: none;
     transition: color 0.15s;
   }
-  .auth-footer a:hover { color: var(--color-text-secondary); }
+  .auth-footer a:hover { color: var(--text-secondary); }
   .auth-footer__sep { opacity: 0.4; }
 </style>

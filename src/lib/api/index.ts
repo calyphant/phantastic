@@ -1,80 +1,109 @@
-export * from "./types";
-export * from "./client";
-
-export * from "./iam/auth";
-export * from "./iam/users";
-export * from "./iam/teams";
-
-export * from "./engine/connection";
-export * from "./engine/schema";
-export * from "./engine/migrations";
-export * from "./engine/query";
-export * from "./engine/tables";
-export * from "./engine/extension";
-export * from "./engine/backups";
-export * from "./engine/pubsub";
-export * from "./engine/export";
-
-export * from "./platform/system";
-export * from "./platform/monitoring";
-export * from "./platform/billing";
-export * from "./platform/notifications";
-export * from "./platform/admin";
-
-export * from "./ai/ai";
-export * from "./ai/stream";
-
-import { ApiClient, type ApiClientConfig } from "./client";
-import { AiApi } from "./ai/ai";
 import { AuthApi } from "./iam/auth";
-import { UsersApi } from "./iam/users";
 import { TeamsApi } from "./iam/teams";
-import { ConnectionApi } from "./engine/connection";
-import { SchemaApi } from "./engine/schema";
-import { MigrationsApi } from "./engine/migrations";
-import { QueryApi } from "./engine/query";
-import { TablesApi } from "./engine/tables";
+import { UsersApi } from "./iam/users";
+import { AiApi } from "./ai/ai";
 import { ExtensionApi } from "./engine/extension";
 import { BackupsApi } from "./engine/backups";
-import { WorkspacePubSub } from "./engine/pubsub";
-import { SystemApi } from "./platform/system";
-import { MonitoringApi } from "./platform/monitoring";
+import { ApiClient, type ApiClientOptions } from "./client";
+import { MigrationsApi } from "./engine/migrations";
+import { ConnectionApi } from "./engine/connection";
+import { TablesApi } from "./engine/tables";
 import { BillingApi } from "./platform/billing";
 import { NotificationsApi } from "./platform/notifications";
+import { MonitoringApi } from "./platform/monitoring";
+import { QueryApi } from "./engine/query";
 import { AdminApi } from "./platform/admin";
-import { analyzeBlobDownload, downloadBlob } from "./engine/export";
+import { PubSubApi } from "./engine/pubsub";
+import { SchemaApi } from "./engine/schema";
+import { SystemApi } from "./platform/system";
+import { createDefaultOnAuthFailure } from "../utils/api-auth-failure";
 
-export function createCalyphantApi(config: ApiClientConfig) {
-  const client = new ApiClient(config);
-
-  return {
-    client,
-    iam: {
-      auth: new AuthApi(client),
-      users: new UsersApi(client),
-      teams: new TeamsApi(client),
-    },
-    engine: {
-      connections: new ConnectionApi(client),
-      schema: new SchemaApi(client),
-      migrations: new MigrationsApi(client),
-      query: new QueryApi(client),
-      tables: new TablesApi(client),
-      extensions: new ExtensionApi(client),
-      backups: new BackupsApi(client),
-      pubsub: new WorkspacePubSub(),
-      export: {
-        analyzeBlobDownload,
-        downloadBlob,
-      },
-    },
-    platform: {
-      system: new SystemApi(new ApiClient({ ...config, baseUrl: "/" })),
-      monitoring: new MonitoringApi(client),
-      billing: new BillingApi(client),
-      notifications: new NotificationsApi(client),
-      admin: new AdminApi(client),
-    },
-    ai: new AiApi(client),
+export interface CalyphantApi {
+  ai: {
+    ai: AiApi;
+  };
+  iam: {
+    auth: AuthApi;
+    teams: TeamsApi;
+    users: UsersApi;
+  };
+  engine: {
+    migrations: MigrationsApi;
+    extensions: ExtensionApi;
+    connections: ConnectionApi;
+    backups: BackupsApi;
+    query: QueryApi;
+    pubsub: PubSubApi;
+    schema: SchemaApi;
+    tables: TablesApi;
+  };
+  platform: {
+    billing: BillingApi;
+    notifications: NotificationsApi;
+    monitoring: MonitoringApi;
+    admin: AdminApi;
+    system: SystemApi;
   };
 }
+
+export function createCalyphantApi(options: ApiClientOptions = {}): CalyphantApi {
+  const clientOptions: ApiClientOptions = { ...options };
+  // Pages that don't wire their own handler get in-place 401/account-403
+  // recovery for free, so they no longer go numb waiting for a navigation.
+  if (!clientOptions.onAuthFailure && !clientOptions.onUnauthorized) {
+    clientOptions.onAuthFailure = createDefaultOnAuthFailure();
+  }
+  const client = new ApiClient(clientOptions);
+  return {
+    ai: {
+      ai: new AiApi(client),
+    },
+    iam: {
+      auth: new AuthApi(client),
+      teams: new TeamsApi(client),
+      users: new UsersApi(client),
+    },
+    engine: {
+      migrations: new MigrationsApi(client),
+      extensions: new ExtensionApi(client),
+      connections: new ConnectionApi(client),
+      backups: new BackupsApi(client),
+      query: new QueryApi(client),
+      pubsub: new PubSubApi(client),
+      schema: new SchemaApi(client),
+      tables: new TablesApi(client),
+    },
+    platform: {
+      billing: new BillingApi(client),
+      notifications: new NotificationsApi(client),
+      monitoring: new MonitoringApi(client),
+      admin: new AdminApi(client),
+      system: new SystemApi(client),
+    },
+  };
+}
+
+export {
+  ApiClient,
+  AuthApi,
+  AiApi,
+  AdminApi,
+  BillingApi,
+  BackupsApi,
+  ConnectionApi,
+  ExtensionApi,
+  MigrationsApi,
+  MonitoringApi,
+  NotificationsApi,
+  QueryApi,
+  PubSubApi,
+  SchemaApi,
+  SystemApi,
+  TablesApi,
+  TeamsApi,
+  UsersApi,
+};
+export type { ApiClientOptions };
+export * from "./types";
+export type { PlanResponse, ProductResponse } from "./generated";
+export { numericPlanLimits } from "./platform/billing";

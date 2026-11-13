@@ -1,20 +1,47 @@
 <!-- src/routes/(auth)/resend-verification/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
 
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
+
+  const COOLDOWN_SECONDS = 60;
+
+  const RESEND_FAILURE_MESSAGES: Record<string, string> = {
+    validation: "That doesn't look like a valid email.",
+    rate_limited: "Too many requests. Wait a moment before trying again.",
+    temporarily_unavailable: "We're having trouble on our end. Try again shortly.",
+    unknown: "Couldn't send the email. Try again in a moment.",
+  };
 
   // Pre-fill from URL param if coming from login or register
-  let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
+  let email = $state(untrack(() => page.url.searchParams.get("email") ?? ""));
   let loading = $state(false);
   let done = $state(false);
   let error = $state("");
+  let cooldown = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
 
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function startCooldown() {
+    cooldown = COOLDOWN_SECONDS;
+    clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      cooldown -= 1;
+      if (cooldown <= 0) clearInterval(cooldownTimer);
+    }, 1000);
+  }
+
+  onDestroy(() => clearInterval(cooldownTimer));
+
+  function resetForm() {
+    done = false;
+    error = "";
+  }
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -33,12 +60,35 @@
     try {
       const result = await api.iam.auth.resendVerification(email.trim());
       if (!result.ok) {
-        error = result.error.error ?? "Couldn't send the email. Try again in a moment.";
+        const failureType = api.iam.auth.classifyResendVerificationFailure(result);
+        error = RESEND_FAILURE_MESSAGES[failureType] ?? RESEND_FAILURE_MESSAGES.unknown;
+        if (failureType === "rate_limited") startCooldown();
         return;
       }
       done = true;
+      startCooldown();
     } catch {
-      error = "Couldn't send the email. Try again in a moment.";
+      error = RESEND_FAILURE_MESSAGES.unknown;
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleResend() {
+    if (cooldown > 0 || loading) return;
+    error = "";
+    loading = true;
+    try {
+      const result = await api.iam.auth.resendVerification(email.trim());
+      if (!result.ok) {
+        const failureType = api.iam.auth.classifyResendVerificationFailure(result);
+        error = RESEND_FAILURE_MESSAGES[failureType] ?? RESEND_FAILURE_MESSAGES.unknown;
+        if (failureType === "rate_limited") startCooldown();
+        return;
+      }
+      startCooldown();
+    } catch {
+      error = RESEND_FAILURE_MESSAGES.unknown;
     } finally {
       loading = false;
     }
@@ -68,9 +118,43 @@
       <h1 class="state__title">Email on its way</h1>
       <p class="state__body">
         If <strong class="em">{email}</strong> has an account, you'll get the link in the next minute
-        or two. Don't forget to check your spam folder.
+        or two.
       </p>
-      <a href="/login" class="btn-ghost">← Back to sign in</a>
+
+      <div class="state__tips">
+        <p>No email?</p>
+        <ul>
+          <li>Check your spam or junk folder</li>
+          <li>If you have several verification emails, use the newest one</li>
+        </ul>
+      </div>
+
+      {#if error}
+        <p class="form-error" role="alert">{error}</p>
+      {/if}
+
+      <button
+        type="button"
+        class="btn-primary"
+        disabled={cooldown > 0 || loading}
+        onclick={handleResend}
+      >
+        {#if loading}
+          <span class="spinner"></span>
+          Sending…
+        {:else if cooldown > 0}
+          Resend in {cooldown}s
+        {:else}
+          Resend email
+        {/if}
+      </button>
+
+      <div class="state__actions">
+        <button type="button" class="btn-ghost-small" onclick={resetForm}>
+          Try a different email
+        </button>
+        <a href="/login" class="btn-ghost">← Back to sign in</a>
+      </div>
     </div>
   {:else}
     <div class="card__head">
@@ -110,14 +194,18 @@
       Already verified?
       <a href="/login">Sign in</a>
     </p>
+    <p class="card__switch">
+      Never signed up?
+      <a href="/register">Create an account</a>
+    </p>
   {/if}
 </div>
 <style>
   .card {
     width: 100%;
     max-width: 400px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -170,38 +258,92 @@
     width: 100%;
   }
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.55;
   }
 
   .state__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .state__body {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.6;
     max-width: 30ch;
   }
   .em {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     font-style: normal;
+  }
+
+  .state__tips {
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.875rem 1rem;
+    text-align: left;
+    width: 100%;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+  .state__tips p {
+    margin: 0 0 0.5rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+  .state__tips ul {
+    margin: 0;
+    padding-left: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .state__tips li {
+    line-height: 1.4;
+  }
+
+  .form-error {
+    font-size: 0.8125rem;
+    color: #f87171;
+    margin: 0;
+  }
+
+  .state__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .btn-ghost-small {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.8125rem;
+    color: var(--brand);
+    font-weight: 500;
+    padding: 0;
+    transition: color 0.15s;
+    font-family: var(--font-sans);
+  }
+  .btn-ghost-small:hover {
+    color: var(--brand-hover);
   }
 
   .form {
@@ -219,9 +361,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -233,7 +375,7 @@
     box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     transform: translateY(-1px);
   }
   .btn-primary:disabled {
@@ -257,26 +399,26 @@
 
   .btn-ghost {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
     transition: color 0.15s;
   }
   .btn-ghost:hover {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   .card__switch {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
     margin-left: 4px;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 </style>

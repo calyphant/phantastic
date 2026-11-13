@@ -1,223 +1,279 @@
 import type { ApiClient } from "../client";
-import type { ApiFailure } from "../types";
+import type {
+  ApiResult,
+  MonitoringApplyRecommendationRequest,
+  MonitoringApplyRecommendationResponse,
+  MonitoringBloatMetric,
+  MonitoringCacheMetric,
+  MonitoringCheckpointsMetric,
+  MonitoringConnectionsMetric,
+  MonitoringHealthReport,
+  MonitoringHistory,
+  MonitoringHistoryParams,
+  MonitoringIndexMetric,
+  MonitoringLockMetric,
+  MonitoringOverview,
+  MonitoringQueriesParams,
+  MonitoringQueryMetric,
+  MonitoringRecommendationParams,
+  MonitoringRecommendationsResponse,
+  MonitoringReplicationMetric,
+  MonitoringRestrictedEnvelope,
+  MonitoringSchemaParams,
+  MonitoringSeqScanMetric,
+  MonitoringTableMetric,
+  MonitoringTempFilesMetric,
+  MonitoringTransactionMetric,
+  MonitoringVacuumMetric,
+  MonitoringXidMetric,
+} from "../types";
+
+const MONITORING_BASE = "/monitoring";
 
 export class MonitoringApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  overview(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      total_size: string;
-      total_bytes?: number;
-      active_connections?: number;
-      max_connections?: number;
-      tables?: number;
-      indexes?: number;
-      cache_hit_ratio?: number;
-      database_name?: string;
-      pg_version?: string;
-      monitoring_available: boolean;
-      restricted_features?: string[];
-      restriction_message?: string;
-    }>(`/monitoring/${connectionId}/overview`, { query: { schema_name } });
+  getOverview(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringOverview>(connectionId, "/overview", token, signal);
   }
 
-  tables(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      tables: Array<{
-        table_name: string;
-        total_size: string;
-        table_size: string;
-        index_size: string;
-        total_bytes: number;
-        row_estimate: number;
-        has_indexes: boolean;
-        xid_age: number;
-      }>;
-      restricted: boolean;
-      restriction_message?: string;
-    }>(`/monitoring/${connectionId}/tables`, { query: { schema_name } });
+  listTables(
+    connectionId: string,
+    params: MonitoringSchemaParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringTableMetric[]>>(
+      connectionId,
+      `/tables${query(params)}`,
+      token,
+      signal
+    );
   }
 
-  indexes(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      indexes: Array<{
-        index_name: string;
-        table_name: string;
-        size: string;
-        size_bytes: number;
-        scans: number;
-        tuples_read: number;
-        tuples_fetched: number;
-        is_unique: boolean;
-        is_primary: boolean;
-        is_unused: boolean;
-      }>;
-      restricted: boolean;
-      restriction_message?: string;
-    }>(`/monitoring/${connectionId}/indexes`, { query: { schema_name } });
+  listIndexes(
+    connectionId: string,
+    params: MonitoringSchemaParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringIndexMetric[]>>(
+      connectionId,
+      `/indexes${query(params)}`,
+      token,
+      signal
+    );
   }
 
-  queries(connectionId: string, query?: { min_ms?: number; limit?: number }) {
-    return this.client.request<{
-      queries: Array<{
-        query: string;
-        calls: number;
-        avg_ms: number;
-        total_ms: number;
-        min_ms: number;
-        max_ms: number;
-        rows: number;
-        cache_hit_pct: number;
-      }>;
-      restricted: boolean;
-      restriction_message?: string;
-    }>(`/monitoring/${connectionId}/queries`, { query });
+  listQueries(
+    connectionId: string,
+    params: MonitoringQueriesParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringQueryMetric[]>>(
+      connectionId,
+      `/queries${query(params)}`,
+      token,
+      signal
+    );
   }
 
-  locks(connectionId: string) {
-    return this.client.request<{
-      locks: Array<{
-        pid: number;
-        mode: string;
-        granted: boolean;
-        locktype: string;
-        table_name: string | null;
-        query: string | null;
-        state: string | null;
-        duration: string;
-        wait_event_type: string | null;
-        wait_event: string | null;
-      }>;
-      restricted?: boolean;
-      restriction_message?: string;
-    }>(`/monitoring/${connectionId}/locks`);
+  listLocks(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringLockMetric[]>>(
+      connectionId,
+      "/locks",
+      token,
+      signal
+    );
   }
 
-  connections(connectionId: string) {
-    return this.client.request<{
-      active: number;
-      idle: number;
-      idle_in_transaction: number;
-      waiting_on_lock: number;
-      total: number;
-      max_connections: number;
-    }>(`/monitoring/${connectionId}/connections`);
+  getConnections(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringConnectionsMetric>>(
+      connectionId,
+      "/connections",
+      token,
+      signal
+    );
   }
 
-  cache(connectionId: string) {
-    return this.client.request<{
-      heap_read: number;
-      heap_hit: number;
-      table_cache_hit_ratio: number;
-      idx_read: number;
-      idx_hit: number;
-      index_cache_hit_ratio: number;
-    }>(`/monitoring/${connectionId}/cache`);
+  getCache(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringCacheMetric>>(
+      connectionId,
+      "/cache",
+      token,
+      signal
+    );
   }
 
-  bloat(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      bloat: Array<{
-        schemaname: string;
-        tablename: string;
-        real_size: string;
-        bloat_size: string;
-        bloat_ratio_pct: number;
-      }>;
-      restricted: boolean;
-      restriction_message?: string;
-    }>(`/monitoring/${connectionId}/bloat`, { query: { schema_name } });
+  listBloat(
+    connectionId: string,
+    params: MonitoringSchemaParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringBloatMetric[]>>(
+      connectionId,
+      `/bloat${query(params)}`,
+      token,
+      signal
+    );
   }
 
-  recommendations(connectionId: string, query?: { schema_name?: string; min_ms?: number }) {
-    return this.client.request<{
-      connection_id: string;
-      schema: string;
-      recommendation_count: number;
-      recommendations: Array<{
-        title: string;
-        reason: string;
-        impact: "low" | "medium" | "high";
-        sql: string;
-        table: string;
-        affected_queries: string[];
-      }>;
-      note: string;
-    }>(`/monitoring/${connectionId}/recommendations`, {
-      method: "POST",
-      query,
-    });
+  listReplication(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringReplicationMetric[]>>(
+      connectionId,
+      "/replication",
+      token,
+      signal
+    );
+  }
+
+  getXid(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringXidMetric>>(connectionId, "/xid", token, signal);
+  }
+
+  listVacuum(
+    connectionId: string,
+    params: MonitoringSchemaParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringVacuumMetric[]>>(
+      connectionId,
+      `/vacuum${query(params)}`,
+      token,
+      signal
+    );
+  }
+
+  listTransactions(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringTransactionMetric[]>>(
+      connectionId,
+      "/transactions",
+      token,
+      signal
+    );
+  }
+
+  listSeqScans(
+    connectionId: string,
+    params: MonitoringSchemaParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringSeqScanMetric[]>>(
+      connectionId,
+      `/seq-scans${query(params)}`,
+      token,
+      signal
+    );
+  }
+
+  getCheckpoints(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringCheckpointsMetric>>(
+      connectionId,
+      "/checkpoints",
+      token,
+      signal
+    );
+  }
+
+  getTempFiles(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.get<MonitoringRestrictedEnvelope<MonitoringTempFilesMetric>>(
+      connectionId,
+      "/temp-files",
+      token,
+      signal
+    );
+  }
+
+  getHealthReport(
+    connectionId: string,
+    params: MonitoringSchemaParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringHealthReport>(connectionId, `/health-report${query(params)}`, token, signal);
+  }
+
+  getHistory(
+    connectionId: string,
+    params: MonitoringHistoryParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.get<MonitoringHistory>(connectionId, `/history${query(params)}`, token, signal);
+  }
+
+  createRecommendations(
+    connectionId: string,
+    params: MonitoringRecommendationParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.post<MonitoringRecommendationsResponse>(
+      connectionId,
+      `/recommendations${query(params)}`,
+      undefined,
+      token,
+      signal
+    );
   }
 
   applyRecommendation(
     connectionId: string,
-    body: { sql: string; label: string; apply_immediately?: boolean }
+    body: MonitoringApplyRecommendationRequest,
+    token?: string | null,
+    signal?: AbortSignal
   ) {
-    return this.client.request<{
-      migration_id: string;
-      version: string;
-      label: string;
-      sql: string;
-      syntax_valid: boolean;
-      applied: boolean;
-      apply_error: string | null;
-      message: string;
-    }>(`/monitoring/${connectionId}/recommendations/apply`, {
-      method: "POST",
+    return this.post<MonitoringApplyRecommendationResponse>(
+      connectionId,
+      "/recommendations/apply",
       body,
+      token,
+      signal
+    );
+  }
+
+  private get<T>(
+    connectionId: string,
+    path: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<T>> {
+    return this.client.request<T>(`${MONITORING_BASE}/${encodeURIComponent(connectionId)}${path}`, {
+      method: "GET",
+      token,
+      auth: token === undefined,
+      signal,
+      expectedStatuses: [200],
     });
   }
 
-  classifyMonitoringAvailability(input: {
-    restricted?: boolean;
-    monitoring_available?: boolean;
-  }): "success" | "warning" {
-    if (input.restricted === true) return "warning";
-    if (input.monitoring_available === false) return "warning";
-    return "success";
+  private post<T>(
+    connectionId: string,
+    path: string,
+    body: unknown,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<T>> {
+    return this.client.request<T>(`${MONITORING_BASE}/${encodeURIComponent(connectionId)}${path}`, {
+      method: "POST",
+      body,
+      token,
+      auth: token === undefined,
+      signal,
+      expectedStatuses: [200],
+    });
   }
+}
 
-  validateQueriesInput(query?: { min_ms?: number; limit?: number }): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (!query) return { valid: true, errors };
-    if (query.min_ms != null && query.min_ms < 0) {
-      errors.push("min_ms must be zero or greater.");
-    }
-    if (query.limit != null && (query.limit < 1 || query.limit > 100)) {
-      errors.push("limit must be between 1 and 100.");
-    }
-    return { valid: errors.length === 0, errors };
+function query(params: object): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params) as Array<[string, string | number | boolean | null | undefined]>) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
   }
-
-  validateRecommendationsQuery(query?: { schema_name?: string; min_ms?: number }): {
-    valid: boolean;
-    errors: string[];
-  } {
-    const errors: string[] = [];
-    if (!query) return { valid: true, errors };
-    if (query.min_ms != null && query.min_ms < 0) {
-      errors.push("min_ms must be zero or greater.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  validateApplyRecommendationInput(input: { sql: string; label: string }): {
-    valid: boolean;
-    errors: string[];
-  } {
-    const errors: string[] = [];
-    if (!input.sql.trim()) errors.push("sql is required.");
-    if (!input.label.trim()) errors.push("label is required.");
-    return { valid: errors.length === 0, errors };
-  }
-
-  classifyFailure(
-    failure: ApiFailure
-  ): "rate_limited" | "validation_error" | "insufficient_privileges" | "not_found" | "unknown" {
-    if (failure.meta.status === 429) return "rate_limited";
-    if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 403) return "insufficient_privileges";
-    if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
-    return "unknown";
-  }
+  const value = search.toString();
+  return value ? `?${value}` : "";
 }

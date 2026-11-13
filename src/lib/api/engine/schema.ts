@@ -1,816 +1,784 @@
+import { fetchWithAuthRetry } from "../transport";
 import type { ApiClient } from "../client";
+import { COLUMN_TYPES } from "./column-types";
 import type {
   ApiFailure,
   ApiResult,
-  AsyncJob,
-  CreateTableRequest,
-  PendingSchemaChangesResponse,
-  SchemaChangeCompatibilityFields,
-  SchemaChangeResult,
+  SchemaAddColumnRequest,
+  SchemaAddEnumValueRequest,
+  SchemaAddForeignKeyRequest,
+  SchemaAddPrimaryKeyRequest,
+  SchemaAlterColumnRequest,
+  SchemaAlterColumnAtomicRequest,
+  SchemaAlterForeignKeyRequest,
+  SchemaAlterPolicyRequest,
+  SchemaAlterSequenceRequest,
+  SchemaApplyModeRequest,
+  SchemaRlsToggleRequest,
+  SchemaAutoMigrateRequest,
+  SchemaAutoMigrateResponse,
+  SchemaColumnTypesResponse,
+  SchemaCommentRequest,
+  SchemaConstraintDetail,
+  SchemaConstraintsResponse,
+  SchemaCreateCheckConstraintRequest,
+  SchemaCreateEnumRequest,
+  SchemaCreateIndexRequest,
+  SchemaCreatePolicyRequest,
+  SchemaCreateSequenceRequest,
+  SchemaCreateTableRequest,
+  SchemaCreateUniqueConstraintRequest,
+  SchemaDeleteColumnRequest,
+  SchemaDiffJobResponse,
+  SchemaDiffRequest,
+  SchemaEditorDiffJobResponse,
+  SchemaEditorDiffRequest,
+  SchemaDiffAgainstSqlRequest,
+  SchemaDiffMigrationRequest,
+  SchemaDiffMigrationResponse,
+  SchemaDiffResponse,
+  SchemaDropConstraintRequest,
+  SchemaDropEnumRequest,
+  SchemaDropEnumValueRequest,
+  SchemaDropIndexRequest,
+  SchemaDropPolicyRequest,
+  SchemaDropSequenceRequest,
+  SchemaDropTableRequest,
+  SchemaEditorErrorCode,
+  SchemaEnumsResponse,
+  SchemaEpochParams,
   SchemaEpochsResponse,
-  SchemaMutationUiState,
+  SchemaExportParams,
+  SchemaFullExportResponse,
+  SchemaGrantRequest,
+  SchemaHistoryDiffRequest,
+  SchemaHistoryDiffResponse,
+  SchemaIndexMethodsResponse,
+  SchemaIntelligenceErrorCode,
+  SchemaListParams,
+  SchemaPendingChangesParams,
+  SchemaPendingChangesResponse,
   SchemaPoliciesResponse,
-  SchemaPolicyAlterRequest,
-  SchemaPolicyCapabilities,
-  SchemaPolicyCreateRequest,
-  SchemaPolicyDropRequest,
-  SchemaSnapshot,
-  SchemaDiffResult,
-  SchemaTableDetails,
-  SchemaTableSummary,
-  SchemaRlsOperationRequest,
-  SqlPreviewResponse,
+  SchemaPolicyCapabilitiesResponse,
+  SchemaProjectedParams,
+  SchemaProjectedResponse,
+  SchemaReferencingForeignKeysResponse,
+  SchemaSchemasResponse,
+  SchemaRenameEnumValueRequest,
+  SchemaRenameIndexRequest,
+  SchemaRenameTableRequest,
+  SchemaRenameForeignKeyRequest,
+  SchemaRevokeRequest,
+  SchemaSequenceDetail,
+  SchemaSequencesResponse,
+  SchemaSqlPreviewResponse,
+  SchemaSnapshotResponse,
+  SchemaTableDetail,
+  SchemaTableExportParams,
+  SchemaTableExportResponse,
+  SchemaTableGrantsResponse,
+  SchemaTableListResponse,
 } from "../types";
 
-export type SchemaOperationFields = SchemaChangeCompatibilityFields & {
-  migration_label?: string | null;
-};
-
-type ConfirmableQuery = SchemaOperationFields & {
-  schema_name?: string;
-  confirm_token?: string | null;
-};
-
-export interface RenameTableRequest extends SchemaOperationFields {
-  new_name: string;
-  schema_name?: string;
-}
-
-export interface AddColumnRequest extends SchemaOperationFields {
-  table_name: string;
-  schema_name?: string;
-  column: CreateTableRequest["columns"][number];
-}
-
-export interface CreateIndexRequest extends SchemaOperationFields {
-  table_name: string;
-  schema_name?: string;
-  index: NonNullable<CreateTableRequest["indexes"]>[number];
-  concurrently?: boolean;
-}
-
-export interface AddForeignKeyRequest extends SchemaOperationFields {
-  table: string;
-  name: string;
-  columns: string[];
-  ref_table: string;
-  ref_columns: string[];
-  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-  schema_name?: string;
-  ref_schema?: string | null;
-}
-
-export interface AddCheckConstraintRequest extends SchemaOperationFields {
-  table: string;
-  name: string;
-  column_name: string;
-  constraint: { operator: string; value?: unknown };
-  schema_name?: string;
-}
-
-export interface AddUniqueConstraintRequest extends SchemaOperationFields {
-  table: string;
-  name: string;
-  columns: string[];
-  schema_name?: string;
-}
-
-export interface AddPrimaryKeyRequest extends SchemaOperationFields {
-  table: string;
-  name?: string | null;
-  columns: string[];
-  schema_name?: string;
-}
-
-export interface AlterForeignKeyRequest extends SchemaOperationFields {
-  table: string;
-  schema_name?: string;
-  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
-}
-
-export interface DropConstraintRequest extends SchemaOperationFields {
-  table: string;
-  schema_name?: string;
-  cascade?: boolean;
-}
-
-export interface CreateEnumRequest extends SchemaOperationFields {
-  name: string;
-  values: string[];
-  schema_name?: string;
-}
-
-export interface AddEnumValueRequest extends SchemaOperationFields {
-  value: string;
-  schema_name?: string;
-  before?: string | null;
-  after?: string | null;
-}
-
-export interface RenameEnumValueRequest extends SchemaOperationFields {
-  new_value: string;
-  schema_name?: string;
-}
-
-export interface LegacyRenameEnumValueRequest extends RenameEnumValueRequest {
-  old_value: string;
-}
-
-export interface DropEnumValueRequest extends SchemaOperationFields {
-  schema_name?: string;
-}
-
-export interface DropEnumRequest extends SchemaOperationFields {
-  schema_name?: string;
-  cascade?: boolean;
-}
-
-export interface SetTableCommentRequest extends SchemaOperationFields {
-  comment: string | null;
-  schema_name?: string;
-}
-
-export interface SetColumnCommentRequest extends SchemaOperationFields {
-  comment: string | null;
-  schema_name?: string;
-}
-
-export interface SchemaExportStatsHeaders {
-  database?: string;
-  tables?: number;
-  views?: number;
-  matViews?: number;
-  enums?: number;
-}
-
-export interface SchemaExportAnalysis {
-  ok: boolean;
-  filename: string;
-  usedFallbackFilename: boolean;
-  contentType?: string | null;
-  expectedContentTypes: string[];
-  warnings: string[];
-  stats?: SchemaExportStatsHeaders;
-  requestId?: string;
-}
-
-function extractFilenameFromContentDisposition(
-  contentDisposition: string | null | undefined
-): string | undefined {
-  if (!contentDisposition) return undefined;
-
-  const filenameStar = /filename\*\s*=\s*([^;]+)/i.exec(contentDisposition)?.[1]?.trim();
-  if (filenameStar) {
-    const withoutQuotes = filenameStar.replace(/^"|"$/g, "");
-    const encoded = withoutQuotes.split("''").pop() ?? withoutQuotes;
-    try {
-      return decodeURIComponent(encoded);
-    } catch {
-      return encoded;
-    }
-  }
-
-  const filename = /filename\s*=\s*("?)([^";]+)\1/i.exec(contentDisposition)?.[2];
-  if (filename) return filename.trim();
-  return undefined;
-}
-
-function parseSchemaExportStats(headers: Headers): SchemaExportStatsHeaders | undefined {
-  const parseNumber = (value: string | null): number | undefined => {
-    if (!value) return undefined;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  };
-
-  const stats: SchemaExportStatsHeaders = {
-    database: headers.get("X-Export-Database") ?? undefined,
-    tables: parseNumber(headers.get("X-Export-Stats-Tables")),
-    views: parseNumber(headers.get("X-Export-Stats-Views")),
-    matViews: parseNumber(headers.get("X-Export-Stats-MatViews")),
-    enums: parseNumber(headers.get("X-Export-Stats-Enums")),
-  };
-
-  const hasValue = Object.values(stats).some((value) => value !== undefined);
-  return hasValue ? stats : undefined;
-}
-
-export interface AlterColumnRequest extends SchemaOperationFields {
-  table_name: string;
-  column_name: string;
-  schema_name?: string;
-  new_name?: string;
-  new_type?: string;
-  set_nullable?: boolean;
-  set_default?: string | null;
-  drop_default?: boolean;
-}
-
-export interface DropColumnRequest extends SchemaOperationFields {
-  table_name: string;
-  column_name: string;
-  schema_name?: string;
-  cascade?: boolean;
-}
-
-function pathPart(value: string): string {
-  return encodeURIComponent(value);
-}
-
-function mutationUiState(response: SqlPreviewResponse): SchemaMutationUiState {
-  if (response.error) return "error";
-  if (response.requires_confirmation || (response.extensions_required?.length ?? 0) > 0)
-    return "warning";
-  if (response.dry_run) return "info";
-  return "success";
-}
+const SCHEMA_BASE = "/schema";
 
 export class SchemaApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  columnTypes() {
-    return this.client.request<{
-      column_types: Array<{
-        type: string;
-        name: string;
-        requires_extension: string | null;
-        smart_defaults?: Array<{ label: string; value: string }>;
-        vector_dimension_presets?: Record<string, number>;
-        vector_dimensions_min?: number;
-        vector_dimensions_max?: number;
-      }>;
-    }>("/schema/column-types");
+  columnTypes(): ApiResult<SchemaColumnTypesResponse> {
+    return {
+      ok: true,
+      data: { column_types: COLUMN_TYPES },
+      meta: { status: 200, headers: new Headers(), contentType: "application/json" },
+    };
   }
-
-  indexMethods() {
-    return this.client.request<{
-      index_methods: Array<{
-        method: string;
-        requires_extension: string | null;
-        description: string;
-        with_options: string[];
-      }>;
-    }>("/schema/index-methods");
-  }
-
-  get(connectionId: string, schema_name = "public") {
-    return this.client.request<SchemaSnapshot>(`/schema/${connectionId}`, {
-      query: { schema_name },
+  indexMethods(token?: string | null) {
+    return this.client.request<SchemaIndexMethodsResponse>(`${SCHEMA_BASE}/index-methods`, {
+      token,
+      auth: true,
     });
   }
-
-  listTables(connectionId: string, schema_name = "public") {
-    return this.client.request<{ tables: SchemaTableSummary[]; total: number }>(
-      `/schema/${connectionId}/tables`,
-      {
-        query: { schema_name },
-      }
+  policyCapabilities(token?: string | null) {
+    return this.client.request<SchemaPolicyCapabilitiesResponse>(
+      `${SCHEMA_BASE}/policy-capabilities`,
+      { token, auth: true }
     );
   }
 
-  table(connectionId: string, tableName: string, schema_name = "public") {
-    return this.client.request<SchemaTableDetails>(`/schema/${connectionId}/tables/${tableName}`, {
-      query: { schema_name },
+  snapshot(connectionId: string, params: SchemaListParams = {}, token?: string | null) {
+    return this.client.request<SchemaFullExportResponse>(
+      `${SCHEMA_BASE}/${connectionId}${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  tables(connectionId: string, params: SchemaListParams = {}, token?: string | null) {
+    return this.client.request<SchemaTableListResponse>(
+      `${SCHEMA_BASE}/${connectionId}/tables${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  schemas(connectionId: string, token?: string | null) {
+    return this.client.request<SchemaSchemasResponse>(`${SCHEMA_BASE}/${connectionId}/schemas`, {
+      token,
+      auth: true,
     });
   }
-
-  schemaEpochs(connectionId: string, schema_name = "public") {
-    return this.client.request<SchemaEpochsResponse>(`/schema/${connectionId}/schema-epochs`, {
-      query: { schema_name },
-    });
+  table(
+    connectionId: string,
+    tableName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaTableDetail>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}${query(params)}`,
+      { token, auth: true }
+    );
   }
-
+  schemaEpochs(connectionId: string, params: SchemaEpochParams = {}, token?: string | null) {
+    return this.client.request<SchemaEpochsResponse>(
+      `${SCHEMA_BASE}/${connectionId}/schema-epochs${query(params)}`,
+      { token, auth: true }
+    );
+  }
   pendingChanges(
     connectionId: string,
-    query?: {
-      schema_name?: string;
-      table_name?: string;
-      object_type?: string;
-      object_name?: string;
-    }
+    params: SchemaPendingChangesParams = {},
+    token?: string | null
   ) {
-    return this.client.request<PendingSchemaChangesResponse>(
-      `/schema/${connectionId}/pending-changes`,
-      { query }
+    return this.client.request<SchemaPendingChangesResponse>(
+      `${SCHEMA_BASE}/${connectionId}/pending-changes${query(params)}`,
+      { token, auth: true }
     );
   }
-
-  policyCapabilities() {
-    return this.client.request<SchemaPolicyCapabilities>("/schema/policy-capabilities");
+  projected(connectionId: string, params: SchemaProjectedParams = {}, token?: string | null) {
+    return this.client.request<SchemaProjectedResponse>(
+      `${SCHEMA_BASE}/${connectionId}/projected${query(params)}`,
+      { token, auth: true }
+    );
   }
-
-  createTable(
+  projectedTable(
     connectionId: string,
-    body: CreateTableRequest
-  ): Promise<ApiResult<SqlPreviewResponse>> {
-    return this.client.request(`/schema/${pathPart(connectionId)}/tables`, {
-      method: "POST",
-      body,
-    });
+    tableName: string,
+    params: SchemaProjectedParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaTableDetail>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/projected${query(params)}`,
+      { token, auth: true }
+    );
   }
-
-  listPolicies(connectionId: string, tableName: string, schema_name = "public") {
+  constraints(
+    connectionId: string,
+    params: SchemaPendingChangesParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaConstraintsResponse>(
+      `${SCHEMA_BASE}/${connectionId}/constraints${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  constraint(
+    connectionId: string,
+    constraintName: string,
+    params: SchemaPendingChangesParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaConstraintDetail>(
+      `${SCHEMA_BASE}/${connectionId}/constraints/${encodeURIComponent(constraintName)}${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  sequences(connectionId: string, params: SchemaListParams = {}, token?: string | null) {
+    return this.client.request<SchemaSequencesResponse>(
+      `${SCHEMA_BASE}/${connectionId}/sequences${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  sequence(
+    connectionId: string,
+    sequenceName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaSequenceDetail>(
+      `${SCHEMA_BASE}/${connectionId}/sequences/${encodeURIComponent(sequenceName)}${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  enums(connectionId: string, params: SchemaListParams = {}, token?: string | null) {
+    return this.client.request<SchemaEnumsResponse>(
+      `${SCHEMA_BASE}/${connectionId}/enums${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  policies(
+    connectionId: string,
+    tableName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
     return this.client.request<SchemaPoliciesResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies`,
-      { query: { schema_name } }
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/policies${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  grants(
+    connectionId: string,
+    tableName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaTableGrantsResponse>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/grants${query(params)}`,
+      { token, auth: true }
+    );
+  }
+  referencingForeignKeys(
+    connectionId: string,
+    tableName: string,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.client.request<SchemaReferencingForeignKeysResponse>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/referencing-foreign-keys${query(params)}`,
+      { token, auth: true }
     );
   }
 
-  createPolicy(connectionId: string, tableName: string, body: SchemaPolicyCreateRequest) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies`,
-      { method: "POST", body }
+  createTable(connectionId: string, body: SchemaCreateTableRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/tables`, "POST", body, token);
+  }
+  renameTable(
+    connectionId: string,
+    tableName: string,
+    body: SchemaRenameTableRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/rename`,
+      "PATCH",
+      body,
+      token
     );
   }
-
+  dropTable(
+    connectionId: string,
+    tableName: string,
+    body: SchemaDropTableRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}`,
+      "DELETE",
+      body,
+      token
+    );
+  }
+  addColumn(connectionId: string, body: SchemaAddColumnRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/columns`, "POST", body, token);
+  }
+  alterColumn(connectionId: string, body: SchemaAlterColumnRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/columns`, "PATCH", body, token);
+  }
+  alterColumnAtomic(
+    connectionId: string,
+    tableName: string,
+    columnName: string,
+    body: SchemaAlterColumnAtomicRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/columns/${encodeURIComponent(columnName)}`,
+      "PUT",
+      body,
+      token
+    );
+  }
+  dropColumn(connectionId: string, body: SchemaDeleteColumnRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/columns`, "DELETE", body, token);
+  }
+  createIndex(connectionId: string, body: SchemaCreateIndexRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/indexes`, "POST", body, token);
+  }
+  dropIndex(
+    connectionId: string,
+    indexName: string,
+    body: SchemaDropIndexRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/indexes/${encodeURIComponent(indexName)}`,
+      "DELETE",
+      body,
+      token
+    );
+  }
+  renameIndex(
+    connectionId: string,
+    indexName: string,
+    body: SchemaRenameIndexRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/indexes/${encodeURIComponent(indexName)}/rename`,
+      "PATCH",
+      body,
+      token
+    );
+  }
+  createForeignKey(connectionId: string, body: SchemaAddForeignKeyRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/constraints/fk`, "POST", body, token);
+  }
+  alterForeignKey(
+    connectionId: string,
+    constraintName: string,
+    body: SchemaAlterForeignKeyRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/constraints/fk/${encodeURIComponent(constraintName)}`,
+      "PUT",
+      body,
+      token
+    );
+  }
+  renameForeignKey(
+    connectionId: string,
+    constraintName: string,
+    body: SchemaRenameForeignKeyRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/constraints/fk/${encodeURIComponent(constraintName)}/rename`,
+      "PATCH",
+      body,
+      token
+    );
+  }
+  createCheckConstraint(
+    connectionId: string,
+    body: SchemaCreateCheckConstraintRequest,
+    token?: string | null
+  ) {
+    return this.mutate(`${connectionId}/constraints/check`, "POST", body, token);
+  }
+  createUniqueConstraint(
+    connectionId: string,
+    body: SchemaCreateUniqueConstraintRequest,
+    token?: string | null
+  ) {
+    return this.mutate(`${connectionId}/constraints/unique`, "POST", body, token);
+  }
+  createPrimaryKey(connectionId: string, body: SchemaAddPrimaryKeyRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/constraints/pk`, "POST", body, token);
+  }
+  grant(connectionId: string, body: SchemaGrantRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/grants`, "POST", body, token);
+  }
+  revoke(connectionId: string, body: SchemaRevokeRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/grants`, "DELETE", body, token);
+  }
+  dropConstraint(
+    connectionId: string,
+    constraintName: string,
+    body: SchemaDropConstraintRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/constraints/${encodeURIComponent(constraintName)}`,
+      "DELETE",
+      body,
+      token
+    );
+  }
+  createSequence(connectionId: string, body: SchemaCreateSequenceRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/sequences`, "POST", body, token);
+  }
+  alterSequence(
+    connectionId: string,
+    sequenceName: string,
+    body: SchemaAlterSequenceRequest,
+    params: SchemaListParams = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/sequences/${encodeURIComponent(sequenceName)}${query(params)}`,
+      "PATCH",
+      body,
+      token
+    );
+  }
+  dropSequence(
+    connectionId: string,
+    sequenceName: string,
+    body: SchemaDropSequenceRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/sequences/${encodeURIComponent(sequenceName)}`,
+      "DELETE",
+      body,
+      token
+    );
+  }
+  enableRls(
+    connectionId: string,
+    tableName: string,
+    body: SchemaRlsToggleRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/rls/enable`,
+      "POST",
+      body,
+      token
+    );
+  }
+  disableRls(
+    connectionId: string,
+    tableName: string,
+    body: SchemaRlsToggleRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/rls/disable`,
+      "POST",
+      body,
+      token
+    );
+  }
+  forceRls(
+    connectionId: string,
+    tableName: string,
+    body: SchemaRlsToggleRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/rls/force`,
+      "POST",
+      body,
+      token
+    );
+  }
+  noForceRls(
+    connectionId: string,
+    tableName: string,
+    body: SchemaRlsToggleRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/rls/no-force`,
+      "POST",
+      body,
+      token
+    );
+  }
+  createPolicy(
+    connectionId: string,
+    tableName: string,
+    body: SchemaCreatePolicyRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/policies`,
+      "POST",
+      body,
+      token
+    );
+  }
   alterPolicy(
     connectionId: string,
     tableName: string,
     policyName: string,
-    body: SchemaPolicyAlterRequest
+    body: SchemaAlterPolicyRequest,
+    token?: string | null
   ) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
-      { method: "PATCH", body }
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/policies/${encodeURIComponent(policyName)}`,
+      "PATCH",
+      body,
+      token
     );
   }
-
   dropPolicy(
     connectionId: string,
     tableName: string,
     policyName: string,
-    body: SchemaPolicyDropRequest
+    body: SchemaDropPolicyRequest = {},
+    token?: string | null
   ) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/policies/${pathPart(policyName)}`,
-      { method: "DELETE", body }
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/policies/${encodeURIComponent(policyName)}`,
+      "DELETE",
+      body,
+      token
     );
   }
-
-  enableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/enable`,
-      { method: "POST", body }
-    );
+  createEnum(connectionId: string, body: SchemaCreateEnumRequest, token?: string | null) {
+    return this.mutate(`${connectionId}/enums`, "POST", body, token);
   }
-
-  disableRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/disable`,
-      { method: "POST", body }
-    );
-  }
-
-  forceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/force`,
-      { method: "POST", body }
-    );
-  }
-
-  noForceRls(connectionId: string, tableName: string, body: SchemaRlsOperationRequest = {}) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${pathPart(connectionId)}/tables/${pathPart(tableName)}/rls/no-force`,
-      { method: "POST", body }
-    );
-  }
-
-  renameTable(connectionId: string, tableName: string, body: RenameTableRequest) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/tables/${tableName}/rename`,
-      { method: "PATCH", body }
-    );
-  }
-
-  dropTable(
+  addEnumValue(
     connectionId: string,
-    tableName: string,
-    query: ConfirmableQuery & { cascade?: boolean }
+    enumName: string,
+    body: SchemaAddEnumValueRequest,
+    token?: string | null
   ) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/tables/${tableName}`, {
-      method: "DELETE",
-      query: query as Record<
-        string,
-        string | number | boolean | Array<string | number | boolean> | null | undefined
-      >,
-    });
-  }
-
-  addColumn(connectionId: string, body: AddColumnRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
-      method: "POST",
+    return this.mutate(
+      `${connectionId}/enums/${encodeURIComponent(enumName)}/values`,
+      "POST",
       body,
-    });
-  }
-
-  alterColumn(connectionId: string, body: AlterColumnRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
-      method: "PATCH",
-      body,
-    });
-  }
-
-  dropColumn(connectionId: string, body: DropColumnRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/columns`, {
-      method: "DELETE",
-      body,
-    });
-  }
-
-  createIndex(connectionId: string, body: CreateIndexRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  dropIndex(connectionId: string, indexName: string, query: ConfirmableQuery) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/indexes/${indexName}`, {
-      method: "DELETE",
-      query: query as Record<
-        string,
-        string | number | boolean | Array<string | number | boolean> | null | undefined
-      >,
-    });
-  }
-
-  addForeignKey(connectionId: string, body: AddForeignKeyRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/fk`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  addCheckConstraint(connectionId: string, body: AddCheckConstraintRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/check`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  addUniqueConstraint(connectionId: string, body: AddUniqueConstraintRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/unique`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  addPrimaryKey(connectionId: string, body: AddPrimaryKeyRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/constraints/pk`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  alterForeignKey(connectionId: string, constraintName: string, body: AlterForeignKeyRequest) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/constraints/fk/${constraintName}`,
-      { method: "PATCH", body }
+      token
     );
   }
-
-  dropConstraint(connectionId: string, constraintName: string, body: DropConstraintRequest) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/constraints/${constraintName}`,
-      { method: "DELETE", body }
-    );
-  }
-
-  listEnums(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      enums: Array<{ name: string; schema: string; values: string[] }>;
-      total: number;
-    }>(`/schema/${connectionId}/enums`, {
-      query: { schema_name },
-    });
-  }
-
-  createEnum(connectionId: string, body: CreateEnumRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums`, {
-      method: "POST",
-      body,
-    });
-  }
-
-  addEnumValue(connectionId: string, enumName: string, body: AddEnumValueRequest) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/enums/${enumName}/values`,
-      { method: "POST", body }
-    );
-  }
-
   renameEnumValue(
     connectionId: string,
     enumName: string,
-    value: string,
-    body: RenameEnumValueRequest
-  ): Promise<ApiResult<SqlPreviewResponse>>;
-  renameEnumValue(
-    connectionId: string,
-    enumName: string,
-    body: LegacyRenameEnumValueRequest
-  ): Promise<ApiResult<SqlPreviewResponse>>;
-  renameEnumValue(
-    connectionId: string,
-    enumName: string,
-    valueOrBody: string | LegacyRenameEnumValueRequest,
-    maybeBody?: RenameEnumValueRequest
+    body: SchemaRenameEnumValueRequest,
+    token?: string | null
   ) {
-    const value = typeof valueOrBody === "string" ? valueOrBody : valueOrBody.old_value;
-    const body =
-      typeof valueOrBody === "string"
-        ? maybeBody
-        : (({ old_value: _oldValue, ...rest }) => rest)(valueOrBody);
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/enums/${pathPart(enumName)}/values/${pathPart(value)}`,
-      { method: "PATCH", body }
+    return this.mutate(
+      `${connectionId}/enums/${encodeURIComponent(enumName)}/values`,
+      "PATCH",
+      body,
+      token
     );
   }
-
   dropEnumValue(
     connectionId: string,
     enumName: string,
     value: string,
-    body: DropEnumValueRequest = {}
+    body: SchemaDropEnumValueRequest = {},
+    token?: string | null
   ) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/enums/${pathPart(enumName)}/values/${pathPart(value)}`,
-      { method: "DELETE", body }
-    );
-  }
-
-  dropEnum(connectionId: string, enumName: string, body: DropEnumRequest) {
-    return this.client.request<SqlPreviewResponse>(`/schema/${connectionId}/enums/${enumName}`, {
-      method: "DELETE",
+    return this.mutate(
+      `${connectionId}/enums/${encodeURIComponent(enumName)}/values/${encodeURIComponent(value)}`,
+      "DELETE",
       body,
-    });
-  }
-
-  setTableComment(connectionId: string, tableName: string, body: SetTableCommentRequest) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/tables/${tableName}/comment`,
-      { method: "PUT", body }
+      token
     );
   }
-
-  setColumnComment(
+  dropEnum(
+    connectionId: string,
+    enumName: string,
+    body: SchemaDropEnumRequest = {},
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/enums/${encodeURIComponent(enumName)}`,
+      "DELETE",
+      body,
+      token
+    );
+  }
+  commentTable(
+    connectionId: string,
+    tableName: string,
+    body: SchemaCommentRequest,
+    token?: string | null
+  ) {
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/comment`,
+      "PUT",
+      body,
+      token
+    );
+  }
+  commentColumn(
     connectionId: string,
     tableName: string,
     columnName: string,
-    body: SetColumnCommentRequest
+    body: SchemaCommentRequest,
+    token?: string | null
   ) {
-    return this.client.request<SqlPreviewResponse>(
-      `/schema/${connectionId}/tables/${tableName}/columns/${columnName}/comment`,
-      { method: "PUT", body }
+    return this.mutate(
+      `${connectionId}/tables/${encodeURIComponent(tableName)}/columns/${encodeURIComponent(columnName)}/comment`,
+      "PUT",
+      body,
+      token
     );
   }
 
-  diff(body: { source_connection_id: string; target_connection_id: string; schema_name?: string }) {
-    return this.client.request<AsyncJob<SchemaDiffResult>>("/schema/diff", {
+  queueEditorDiff(body: SchemaEditorDiffRequest, token?: string | null) {
+    return this.client.request<SchemaEditorDiffJobResponse>(`${SCHEMA_BASE}/diff`, {
       method: "POST",
       body,
+      token,
+      auth: true,
       expectedStatuses: [202],
-      successLevelByStatus: { 202: "info" },
     });
   }
+  editorDiffStatus(jobId: string, token?: string | null) {
+    return this.client.request<SchemaEditorDiffJobResponse>(
+      `${SCHEMA_BASE}/diff/${encodeURIComponent(jobId)}/status`,
+      { token, auth: true }
+    );
+  }
 
-  diffLive(
-    connectionId: string,
-    body: {
-      target_connection_id: string;
-      source_label?: string;
-      target_label?: string;
-      schema_name?: string;
-    }
-  ) {
-    return this.client.request<SchemaDiffResult>(`/schema/${connectionId}/diff`, {
+  diff(connectionId: string, body: SchemaDiffRequest, token?: string | null) {
+    return this.client.request<SchemaDiffResponse>(`${SCHEMA_BASE}/${connectionId}/diff`, {
       method: "POST",
       body,
+      token,
+      auth: true,
     });
   }
-
-  diffStatus(jobId: string) {
-    return this.client.request<AsyncJob<SchemaDiffResult>>(`/schema/diff/${jobId}/status`);
+  diffAgainstSql(connectionId: string, body: SchemaDiffAgainstSqlRequest, token?: string | null) {
+    return this.client.request<SchemaDiffJobResponse>(
+      `${SCHEMA_BASE}/${connectionId}/diff-against-sql`,
+      { method: "POST", body, token, auth: true, expectedStatuses: [202] }
+    );
   }
-
-  diffMigration(
+  diffAgainstCalyph(
     connectionId: string,
-    body: {
-      label: string;
-      up_sql: string;
-      down_sql?: string;
-      source?: string | null;
-      schema_name?: string;
-    }
+    params: { backup_file: Blob; live_label?: string; calyph_label?: string; schema_name?: string },
+    token?: string | null
   ) {
-    return this.client.request<SchemaChangeResult>(`/schema/${connectionId}/diff-migration`, {
-      method: "POST",
-      body,
-      expectedStatuses: [201, 200],
-    });
+    return this.client.request<SchemaDiffJobResponse>(
+      `${SCHEMA_BASE}/${connectionId}/diff-against-calyph`,
+      { method: "POST", body: formData(params), token, auth: true, expectedStatuses: [202] }
+    );
   }
-
-  diffAgainstSql(
+  createDiffMigration(
     connectionId: string,
-    body: { schema_sql: string; live_label?: string; sql_label?: string; schema_name?: string }
+    body: SchemaDiffMigrationRequest,
+    token?: string | null
   ) {
-    return this.client.request<AsyncJob<SchemaDiffResult>>(
-      `/schema/${connectionId}/diff-against-sql`,
-      {
-        method: "POST",
-        body,
-        expectedStatuses: [202],
-        successLevelByStatus: { 202: "info" },
-      }
+    return this.client.request<SchemaDiffMigrationResponse>(
+      `${SCHEMA_BASE}/${connectionId}/diff-migration`,
+      { method: "POST", body, token, auth: true, expectedStatuses: [201] }
     );
   }
-
-  diffAgainstCalyph(connectionId: string, formData: FormData) {
-    return this.client.request<AsyncJob<SchemaDiffResult>>(
-      `/schema/${connectionId}/diff-against-calyph`,
-      {
-        method: "POST",
-        body: formData,
-        headers: { Accept: "application/json" },
-        expectedStatuses: [202],
-        successLevelByStatus: { 202: "info" },
-      }
+  // Streams a raw `application/sql` file with export stats in headers — not JSON.
+  // Use response.blob()/.text() directly; do not route through client.request().
+  exportSchema(connectionId: string, params: SchemaExportParams = {}): Promise<Response> {
+    const headers = new Headers();
+    const token = this.client.accessToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    // The body is SQL text, so the caller gets the raw Response. It still goes through the shared
+    // 401 recovery (C6) instead of a bare fetch that would surface an expired token as a failure.
+    return fetchWithAuthRetry(
+      this.client,
+      new Request(this.client.url(`${SCHEMA_BASE}/${connectionId}/export${query(params)}`), {
+        method: "GET",
+        headers,
+      })
     );
   }
-
-  exportSchema(connectionId: string, schema_name = "public") {
-    return this.client.request<Blob>(`/schema/${connectionId}/export`, {
-      responseType: "blob",
-      query: { schema_name },
-    });
-  }
-
-  analyzeSchemaExport(
-    result: ApiResult<Blob>,
-    fallbackFilename = "schema.sql",
-    expectedContentTypes = ["application/sql", "text/plain", "application/octet-stream"]
-  ): SchemaExportAnalysis {
-    const contentType = result.meta.contentType;
-    const filename = extractFilenameFromContentDisposition(
-      result.meta.headers.get("Content-Disposition")
-    );
-    const warnings: string[] = [];
-
-    if (result.ok && !filename) {
-      warnings.push("Missing Content-Disposition filename; fallback filename used.");
-    }
-
-    if (result.ok && expectedContentTypes.length > 0) {
-      const normalized = (contentType ?? "").toLowerCase();
-      const matchesExpected = expectedContentTypes.some((candidate) =>
-        normalized.includes(candidate.toLowerCase())
-      );
-      if (!matchesExpected) {
-        warnings.push(
-          `Unexpected content type '${contentType ?? "unknown"}'; expected one of: ${expectedContentTypes.join(", ")}.`
-        );
-      }
-    }
-
-    return {
-      ok: result.ok,
-      filename: filename ?? fallbackFilename,
-      usedFallbackFilename: !filename,
-      contentType,
-      expectedContentTypes,
-      warnings,
-      stats: parseSchemaExportStats(result.meta.headers),
-      requestId: result.meta.requestId,
-    };
-  }
-
   exportTable(
     connectionId: string,
     tableName: string,
-    query?: {
-      schema_name?: string;
-      include_indexes?: boolean;
-      include_constraints?: boolean;
-      include_drop?: boolean;
-    }
+    params: SchemaTableExportParams = {},
+    token?: string | null
   ) {
-    return this.client.request<SchemaTableDetails & { sql: string }>(
-      `/schema/${connectionId}/tables/${tableName}/export`,
-      { query }
+    return this.client.request<SchemaTableExportResponse>(
+      `${SCHEMA_BASE}/${connectionId}/tables/${encodeURIComponent(tableName)}/export${query(params)}`,
+      { token, auth: true }
     );
   }
-
-  snapshot(connectionId: string, schema_name = "public") {
-    return this.client.request<{
-      snapshot_id: string;
-      captured_at: string;
-      table_count: number;
-      redis_available: boolean;
-    }>(`/schema/${connectionId}/snapshot`, {
+  createSnapshot(connectionId: string, body: SchemaExportParams = {}, token?: string | null) {
+    return this.client.request<SchemaSnapshotResponse>(`${SCHEMA_BASE}/${connectionId}/snapshot`, {
       method: "POST",
-      query: { schema_name },
+      body,
+      token,
+      auth: true,
     });
   }
-
-  autoMigrate(
-    connectionId: string,
-    body: { snapshot_id: string; label: string; schema_name?: string }
-  ) {
-    return this.client.request<{
-      created: boolean;
-      migration_id?: string;
-      version?: string;
-      label?: string;
-      up_sql?: string;
-      down_sql?: string;
-      changes?: Array<{
-        kind: string;
-        object_type: string;
-        object_name: string;
-        is_destructive: boolean;
-      }>;
-      message: string;
-    }>(`/schema/${connectionId}/auto-migrate`, { method: "POST", body });
+  autoMigrate(connectionId: string, body: SchemaAutoMigrateRequest, token?: string | null) {
+    return this.client.request<SchemaAutoMigrateResponse>(
+      `${SCHEMA_BASE}/${connectionId}/auto-migrate`,
+      { method: "POST", body, token, auth: true }
+    );
   }
-
-  historyDiff(
-    connectionId: string,
-    body: {
-      from_order_index: number;
-      to_order_index: number;
-      semantic?: boolean;
-      scratch_url?: string | null;
-    }
-  ) {
-    return this.client.request<{
-      from_version: string;
-      to_version: string;
-      migration_count: number;
-      changes: Array<Record<string, unknown>>;
-      up_sql: string;
-      down_sql: string;
-      has_destructive_changes: boolean;
-      summary: string;
-    }>(`/schema/${connectionId}/history-diff`, { method: "POST", body });
-  }
-
-  validateConfirmableInput(input: ConfirmableQuery): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (input.confirmed && !input.confirm_token) {
-      errors.push("confirm_token is required when confirmed is true.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  validateSchemaOperationMode(input: { dry_run?: boolean; save_as_migration?: boolean }): {
-    valid: boolean;
-    errors: string[];
-  } {
-    const errors: string[] = [];
-    if (input.dry_run && input.save_as_migration) {
-      errors.push("dry_run and save_as_migration are mutually exclusive.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  mutationUiState(response: SqlPreviewResponse): SchemaMutationUiState {
-    return mutationUiState(response);
-  }
-
-  validateEnumValuePosition(input: { before?: string | null; after?: string | null }): {
-    valid: boolean;
-    errors: string[];
-  } {
-    const errors: string[] = [];
-    if (input.before && input.after) {
-      errors.push("before and after are mutually exclusive.");
-    }
-    return { valid: errors.length === 0, errors };
+  historyDiff(connectionId: string, body: SchemaHistoryDiffRequest, token?: string | null) {
+    return this.client.request<SchemaHistoryDiffResponse>(
+      `${SCHEMA_BASE}/${connectionId}/history-diff`,
+      { method: "POST", body, token, auth: true }
+    );
   }
 
   classifyFailure(
     failure: ApiFailure
-  ):
-    | "validation_error"
-    | "read_only"
-    | "tier_limit"
-    | "requires_confirmation"
-    | "rate_limited"
-    | "unknown" {
-    if (failure.meta.status === 429) return "rate_limited";
-    if (failure.meta.status === 400 || failure.meta.status === 422) return "validation_error";
-
-    const code = failure.error.code.toUpperCase();
-    if (code === "READ_ONLY_CONNECTION") return "read_only";
-    if (code === "TIER_LIMIT_EXCEEDED") return "tier_limit";
-
-    const message =
-      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
-    if (message.includes("confirm_token") || message.includes("requires confirmation")) {
-      return "requires_confirmation";
-    }
-
+  ): SchemaEditorErrorCode | SchemaIntelligenceErrorCode | "validation" | "not_found" | "unknown" {
+    const code = domainCode(failure);
+    if (
+      code &&
+      (SCHEMA_EDITOR_ERROR_CODES.has(code as SchemaEditorErrorCode) ||
+        SCHEMA_INTELLIGENCE_ERROR_CODES.has(code as SchemaIntelligenceErrorCode))
+    )
+      return code as SchemaEditorErrorCode | SchemaIntelligenceErrorCode;
+    if (failure.meta.status === 422) return "validation";
+    if (failure.meta.status === 404) return "not_found";
     return "unknown";
   }
+
+  private mutate(
+    path: string,
+    method: "POST" | "PUT" | "PATCH" | "DELETE",
+    body: SchemaApplyModeRequest,
+    token?: string | null
+  ) {
+    // DELETE endpoints take dry_run/confirmed/confirm_token/etc. as query
+    // parameters per the API contract, not a JSON body — a DELETE body is
+    // otherwise silently dropped, which defaults dry_run to false server-side.
+    if (method === "DELETE") {
+      return this.client.request<SchemaSqlPreviewResponse>(`${SCHEMA_BASE}/${path}${query(body)}`, {
+        method,
+        token,
+        auth: true,
+      });
+    }
+    return this.client.request<SchemaSqlPreviewResponse>(`${SCHEMA_BASE}/${path}`, {
+      method,
+      body,
+      token,
+      auth: true,
+    });
+  }
 }
+
+function query(params: object): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+function formData(params: {
+  backup_file: Blob;
+  live_label?: string;
+  calyph_label?: string;
+  schema_name?: string;
+}): FormData {
+  const data = new FormData();
+  data.set("backup_file", params.backup_file);
+  if (params.live_label) data.set("live_label", params.live_label);
+  if (params.calyph_label) data.set("calyph_label", params.calyph_label);
+  if (params.schema_name) data.set("schema_name", params.schema_name);
+  return data;
+}
+
+function domainCode(failure: ApiFailure): string | null {
+  const detail = failure.error.detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail) && "code" in detail)
+    return typeof detail.code === "string" ? detail.code : null;
+  return failure.error.code ?? null;
+}
+
+const SCHEMA_EDITOR_ERROR_CODES = new Set<SchemaEditorErrorCode>([
+  "READ_ONLY_CONNECTION",
+  "MIGRATION_REGISTRATION_REQUIRED",
+  "STALE_SCHEMA",
+  "ENUM_VALUE_DROP_UNSUPPORTED",
+  "USER_REQUIRED",
+]);
+const SCHEMA_INTELLIGENCE_ERROR_CODES = new Set<SchemaIntelligenceErrorCode>([
+  "connection_not_found",
+  "workspace_required",
+  "invalid_snapshot",
+  "scratch_url_required",
+  "invalid_calyph_file",
+  "redis_unavailable",
+  "export_metadata_failed",
+]);

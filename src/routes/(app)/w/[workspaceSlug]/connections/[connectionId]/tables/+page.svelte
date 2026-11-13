@@ -1,24 +1,42 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { TableInfo } from "$lib/api";
+  import { page } from "$app/state";
+  import { goto } from "$app/navigation";
+  import { onMount, untrack } from "svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
+  import type { TableSummary } from "#lib/api/index.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
-  let tables = $state<TableInfo[]>([]);
+  // A migration applying/rolling back bumps this counter — refetch tables when it changes.
+  // invalidate("app:connection") alone doesn't reach this page: it has no +page.ts/depends()
+  // of its own, so it never re-subscribes to page.data once mounted.
+  let lastSchemaDirty = untrack(() => schemaEpoch.dirtyFor(connId));
+  $effect(() => {
+    const dirty = schemaEpoch.dirtyFor(connId);
+    if (dirty === lastSchemaDirty) return;
+    lastSchemaDirty = dirty;
+    void load();
+  });
+
+  let tables = $state<TableSummary[]>([]);
   let loading = $state(true);
   let search = $state("");
   let sortBy = $state<"name" | "rows" | "size">("rows");
   let sortDir = $state<"asc" | "desc">("desc");
-  let schemaName = $state("public");
+  const initialSchemaName = page.url.searchParams.get("schema") ?? "public";
+  let schemaName = $state(initialSchemaName);
+  let availableSchemas = $state<string[]>([initialSchemaName]);
 
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
@@ -29,7 +47,7 @@
   async function load() {
     loading = true;
     try {
-      const result = await api.engine.tables.list(connId, schemaName);
+      const result = await api.engine.tables.listTables(connId, { schema_name: schemaName });
       if (result.ok) {
         tables = result.data.tables ?? [];
       } else {
@@ -40,6 +58,29 @@
     } finally {
       loading = false;
     }
+  }
+
+  async function loadSchemas() {
+    try {
+      const result = await api.engine.schema.schemas(connId);
+      if (result.ok && result.data.schemas.length) {
+        availableSchemas = result.data.schemas;
+        if (!availableSchemas.includes(schemaName)) {
+          schemaName = availableSchemas[0];
+        }
+      }
+    } catch {
+      // fall back to whatever schemaName is already set — non-fatal
+    }
+  }
+
+  function changeSchema(name: string) {
+    if (name === schemaName) return;
+    schemaName = name;
+    const url = new URL(page.url.href);
+    url.searchParams.set("schema", name);
+    goto(url, { replace: true, reset: false });
+    load();
   }
 
   function parseBytes(sizeStr: string): number {
@@ -94,7 +135,10 @@
   // Bar width for row count visualization
   const maxRows = $derived(() => Math.max(...tables.map((t) => t.row_estimate), 1));
 
-  onMount(load);
+  onMount(() => {
+    loadSchemas();
+    load();
+  });
 </script>
 
 <svelte:head>
@@ -125,10 +169,14 @@
 
     <div class="page-header__actions">
       <!-- Schema switcher -->
-      <select class="schema-select" bind:value={schemaName} onchange={load}>
-        <option value="public">public</option>
-        <option value="pg_catalog">pg_catalog</option>
-        <option value="information_schema">information_schema</option>
+      <select
+        class="schema-select"
+        value={schemaName}
+        onchange={(e) => changeSchema((e.currentTarget as HTMLSelectElement).value)}
+      >
+        {#each availableSchemas as s (s)}
+          <option value={s}>{s}</option>
+        {/each}
       </select>
 
       <button class="icon-btn" onclick={load} title="Refresh" disabled={loading}>
@@ -202,13 +250,15 @@
         </svg>
       </div>
       <h2 class="empty-title">
-        {search ? `No tables match "${search}"` : "No tables here"}
+        {search ? `No tables match "${search}"` : `${schemaName} is... empty`}
       </h2>
       <p class="empty-sub">
-        {search ? "Try a different search." : `The ${schemaName} schema doesn't have any tables yet.`}
+        {search
+          ? "Try a different search."
+          : `Not a single table in sight. A blank canvas, if you're feeling generous — or just an empty schema, if you're not. Either way, this is where ${schemaName} starts becoming something.`}
       </p>
       {#if search}
-        <button class="btn-ghost" onclick={() => (search = "")}>Clear search</button>
+        <button class="btn btn-ghost" onclick={() => (search = "")}>Clear search</button>
       {/if}
     </div>
 
@@ -217,7 +267,7 @@
       {#each filtered() as table (table.table_name)}
         {@const rowPct = maxRows() > 0 ? (table.row_estimate / maxRows()) * 100 : 0}
         <a
-          href="/w/{slug}/connections/{connId}/tables/{table.table_name}"
+          href="/w/{slug}/connections/{connId}/tables/{table.table_name}?schema={encodeURIComponent(schemaName)}"
           class="table-card"
         >
           <div class="table-card__header">
@@ -648,18 +698,7 @@
   .empty-title { font-size: 1.0625rem; font-weight: 600; color: var(--text-primary); margin: 0; }
   .empty-sub { font-size: 0.875rem; color: var(--text-muted); margin: 0; max-width: 34ch; }
 
-  .btn-ghost {
-    padding: 0.4375rem 1rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .list-footer {
+.list-footer {
     font-size: 0.75rem;
     color: var(--text-muted);
     text-align: center;

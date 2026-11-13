@@ -1,15 +1,15 @@
 <!-- src/routes/admin/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import type { Snippet } from "svelte";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
+  import Toaster from "#lib/components/ui/Toaster.svelte";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
   import type { LayoutData } from "./$types";
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
   const user = $derived(data.user);
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
 
   function isActive(href: string) {
     return currentPath === href || currentPath.startsWith(href + "/");

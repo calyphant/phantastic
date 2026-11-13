@@ -1,321 +1,194 @@
-import { env } from "$env/dynamic/public";
-import type {
-  ApiError,
-  ApiResult,
-  ApiSuccess,
-  HttpMethod,
-  MessageLevel,
-  RetryPolicy,
-  ResponseMeta,
-} from "./types";
+import { PUBLIC_API_BASE_URL } from "$app/env/public";
+import { normalizeApiError } from "./errors";
+import { isAuthFailureStatus } from "../utils/auth-failure";
+import type { ApiResult, RequestOptions, ResponseMeta } from "./types";
+import type { Client as GeneratedClient } from "./generated/client";
+import { createGeneratedClient } from "./transport";
 
-export interface ApiClientConfig {
+const API_VERSION_PREFIX = "/api/v1";
+
+export interface ApiClientOptions {
   baseUrl?: string;
-  getAccessToken?: () => string | null | undefined;
-  defaultHeaders?: HeadersInit;
+  fetch?: typeof fetch;
   fetchImpl?: typeof fetch;
-  timeoutMs?: number;
-  retryPolicy?: RetryPolicy;
-}
-
-export interface RequestOptions {
-  method?: HttpMethod;
-  query?: Record<
-    string,
-    string | number | boolean | Array<string | number | boolean> | null | undefined
-  >;
-  body?: unknown;
-  headers?: HeadersInit;
-  signal?: AbortSignal;
-  responseType?: "json" | "text" | "blob" | "void";
-  expectedStatuses?: number[];
-  successLevelByStatus?: Partial<Record<number, Exclude<MessageLevel, "error">>>;
-  timeoutMs?: number;
-  retryPolicy?: RetryPolicy;
+  getAccessToken?: () => string | null | undefined;
+  /**
+   * Called when a response is a recoverable auth/session failure (401, or the
+   * account-scope 403). Should refresh the appropriate token and return the new
+   * access token, or `null` if recovery is impossible. Tried once, before the
+   * request is surfaced as a failure. Falls back to `onUnauthorized` for 401
+   * when not provided, for backwards compatibility.
+   */
+  onAuthFailure?: () => Promise<string | null>;
+  /** @deprecated prefer `onAuthFailure` (also covers account-scope 403). */
+  onUnauthorized?: () => Promise<string | null>;
 }
 
 export class ApiClient {
-  private baseUrl: string;
-  private getAccessToken?: ApiClientConfig["getAccessToken"];
-  private fetchImpl: typeof fetch;
-  private defaultHeaders?: HeadersInit;
-  private timeoutMs?: number;
-  private retryPolicy?: RetryPolicy;
+  readonly baseUrl: string;
+  private readonly fetcher: typeof fetch;
+  private readonly getAccessToken?: () => string | null | undefined;
+  private readonly onAuthFailure?: () => Promise<string | null>;
+  private readonly onUnauthorized?: () => Promise<string | null>;
 
-  constructor(config: ApiClientConfig = {}) {
-    let base = (config.baseUrl ?? "/api/v1").replace(/\/$/, "");
-    const publicApiBaseUrl = (env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
-    if (base.startsWith("/")) {
-      base = publicApiBaseUrl ? `${publicApiBaseUrl}${base}` : base;
-    } else if (!base.startsWith("http")) {
-      base = publicApiBaseUrl ? `${publicApiBaseUrl}/${base}` : `/${base}`;
-    }
-    this.baseUrl = base;
-    this.getAccessToken = config.getAccessToken;
-    this.defaultHeaders = config.defaultHeaders;
-    this.fetchImpl = config.fetchImpl ?? fetch;
-    this.timeoutMs = config.timeoutMs;
-    this.retryPolicy = config.retryPolicy;
+  constructor(options: ApiClientOptions = {}) {
+    this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? PUBLIC_API_BASE_URL);
+    this.fetcher = options.fetch ?? options.fetchImpl ?? fetch;
+    this.getAccessToken = options.getAccessToken;
+    this.onAuthFailure = options.onAuthFailure;
+    this.onUnauthorized = options.onUnauthorized;
   }
 
-  getBaseUrl(): string {
-    return this.baseUrl;
+  accessToken(): string | null | undefined {
+    return this.getAccessToken?.();
   }
 
-  async requestRaw(path: string, options: RequestOptions = {}): Promise<Response> {
-    const { url, headers } = this.buildRequest(path, options);
-    return this.fetchWithPolicy(
-      url,
-      {
-        method: options.method ?? "GET",
-        headers,
-        body: this.serializeBody(options.body),
-        signal: options.signal,
-        credentials: "include",
-      },
-      options
-    );
+  private generatedClient?: GeneratedClient;
+
+  /**
+   * The generated SDK client. It shares this client's fetch, base URL and single token-refresh
+   * retry, so a generated call and a hand-written one behave the same on a 401.
+   */
+  get generated(): GeneratedClient {
+    return (this.generatedClient ??= createGeneratedClient(this));
+  }
+
+  /** The base URL without `/api/v1`: generated paths already start with it. */
+  get rootUrl(): string {
+    return this.baseUrl.endsWith(API_VERSION_PREFIX)
+      ? this.baseUrl.slice(0, -API_VERSION_PREFIX.length)
+      : this.baseUrl;
+  }
+
+  rawFetch(request: Request): Promise<Response> {
+    return this.fetcher(request);
+  }
+
+  /**
+   * Refreshes the token that failed and returns the new access token, or null when recovery is
+   * not possible. Null also when no handler is wired, so a retry is never attempted blind.
+   */
+  recoverAuth(): Promise<string | null> {
+    const handler = this.onAuthFailure ?? this.onUnauthorized;
+    return handler ? handler() : Promise.resolve(null);
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
-    const { url, headers } = this.buildRequest(path, options);
+    const response = await this.fetcher(this.url(path), {
+      method: options.method ?? "GET",
+      headers: this.headers(options),
+      body: serializeRequestBody(options.body),
+      signal: options.signal,
+    });
 
-    let response: Response;
-    try {
-      response = await this.fetchWithPolicy(
-        url,
-        {
-          method: options.method ?? "GET",
-          headers,
-          body: this.serializeBody(options.body),
-          signal: options.signal,
-          credentials: "include",
-        },
-        options
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Transport failed";
-      const isAbort =
-        options.signal?.aborted ||
-        (error instanceof DOMException && error.name === "AbortError") ||
-        /abort/i.test(message);
-      return {
-        ok: false,
-        level: "error",
-        error: {
-          error: message,
-          code: isAbort ? "ABORTED" : "TRANSPORT_ERROR",
-          detail: { cause: isAbort ? "aborted" : "network_or_timeout" },
-        },
-        meta: {
-          status: 0,
-          contentType: null,
-          headers: new Headers(),
-        },
-      };
-    }
+    const meta = responseMeta(response);
+    const expectedStatuses = options.expectedStatuses ?? [200];
 
-    const meta: ResponseMeta = {
-      status: response.status,
-      requestId: response.headers.get("X-Request-ID") ?? undefined,
-      processTimeMs: response.headers.get("X-Process-Time") ?? undefined,
-      contentType: response.headers.get("content-type"),
-      headers: response.headers,
-    };
-
-    const statusOk = options.expectedStatuses
-      ? options.expectedStatuses.includes(response.status)
-      : response.ok;
-
-    if (statusOk) {
-      if (options.responseType === "void" || response.status === 204) {
-        return {
-          ok: true,
-          level: this.resolveSuccessLevel(response.status, options),
-          data: undefined as T,
-          meta,
-        };
+    if (expectedStatuses.includes(response.status)) {
+      if (response.status === 204) {
+        return { ok: true, data: undefined as T, meta };
       }
 
-      if (options.responseType === "text") {
-        return {
-          ok: true,
-          level: this.resolveSuccessLevel(response.status, options),
-          data: (await response.text()) as T,
-          meta,
-        };
-      }
-
-      if (options.responseType === "blob") {
-        return {
-          ok: true,
-          level: this.resolveSuccessLevel(response.status, options),
-          data: (await response.blob()) as T,
-          meta,
-        };
-      }
-
-      let data: T;
-      try {
-        data = await this.parseSuccessBody<T>(response, options.responseType ?? "json");
-      } catch {
-        return {
-          ok: false,
-          level: "error",
-          error: {
-            error: "Response body was not valid JSON.",
-            code: "HTTP_ERROR",
-          },
-          meta,
-        };
-      }
-      return { ok: true, level: this.resolveSuccessLevel(response.status, options), data, meta };
+      return { ok: true, data: (await readJson(response)) as T, meta };
     }
 
-    let error: ApiError;
-    try {
-      error = (await response.json()) as ApiError;
-    } catch {
-      error = { error: response.statusText || "Request failed", code: "HTTP_ERROR" };
-    }
+    const apiError = normalizeApiError(response.status, await readJson(response));
 
-    return { ok: false, level: "error", error, meta };
-  }
-
-  private resolveSuccessLevel(
-    status: number,
-    options: RequestOptions
-  ): ApiSuccess<unknown>["level"] {
-    const mapped = options.successLevelByStatus?.[status];
-    if (mapped) return mapped;
-    if (status === 202) return "info";
-    if (status === 206 || status === 207) return "warning";
-    return "success";
-  }
-
-  private serializeBody(body: unknown): BodyInit | undefined {
-    if (body == null) return undefined;
-    if (body instanceof FormData) return body;
-    if (body instanceof Blob) return body;
-    if (typeof body === "string") return body;
-    return JSON.stringify(body);
-  }
-
-  private async parseSuccessBody<T>(
-    response: Response,
-    responseType: NonNullable<RequestOptions["responseType"]>
-  ): Promise<T> {
-    if (responseType !== "json") {
-      return undefined as T;
-    }
-    const text = await response.text();
-    if (!text.trim()) return undefined as T;
-    return JSON.parse(text) as T;
-  }
-
-  private async fetchWithPolicy(
-    url: string,
-    init: RequestInit,
-    options: RequestOptions
-  ): Promise<Response> {
-    const policy = { ...this.retryPolicy, ...options.retryPolicy };
-    const attempts = Math.max(policy.attempts ?? 1, 1);
-    const retryOnStatuses = policy.retryOnStatuses ?? [408, 425, 429, 500, 502, 503, 504];
-    const retryOnMethods = policy.retryOnMethods ?? ["GET", "HEAD", "OPTIONS", "DELETE"];
-    const baseDelayMs = Math.max(policy.baseDelayMs ?? 250, 0);
-    const maxDelayMs = Math.max(policy.maxDelayMs ?? 3000, baseDelayMs);
-    const requestMethod = (init.method ?? "GET").toUpperCase();
-    const methodAllowsRetry = retryOnMethods.includes(
-      requestMethod as (typeof retryOnMethods)[number]
-    );
-
-    let lastError: unknown;
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const controller = new AbortController();
-      const timeoutMs = options.timeoutMs ?? this.timeoutMs;
-      const timeoutId =
-        timeoutMs && timeoutMs > 0
-          ? setTimeout(
-              () => controller.abort(new DOMException("Request timeout", "AbortError")),
-              timeoutMs
-            )
-          : null;
-      const linkedAbort = () => controller.abort();
-      options.signal?.addEventListener("abort", linkedAbort, { once: true });
-
-      try {
-        const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
-        if (timeoutId) clearTimeout(timeoutId);
-        options.signal?.removeEventListener("abort", linkedAbort);
-        const retryable =
-          methodAllowsRetry && retryOnStatuses.includes(response.status) && attempt < attempts - 1;
-        if (!retryable) return response;
-      } catch (error) {
-        if (timeoutId) clearTimeout(timeoutId);
-        options.signal?.removeEventListener("abort", linkedAbort);
-        lastError = error;
-        if (!methodAllowsRetry || attempt >= attempts - 1) throw error;
-      }
-
-      const expDelay = Math.min(baseDelayMs * 2 ** attempt, maxDelayMs);
-      const jitter = Math.floor(Math.random() * Math.max(50, expDelay * 0.2));
-      const delay = Math.min(expDelay + jitter, maxDelayMs);
-      await new Promise((resolve) => setTimeout(resolve, delay));
-    }
-
-    throw lastError instanceof Error ? lastError : new Error("Transport failed");
-  }
-
-  private buildRequest(path: string, options: RequestOptions): { url: string; headers: Headers } {
-    const url = this.withQuery(path, options.query);
-    const headers = new Headers(this.defaultHeaders);
-
+    const authHandler = this.onAuthFailure ?? this.onUnauthorized;
     if (
-      !(options.body instanceof FormData) &&
-      !headers.has("Content-Type") &&
-      options.body != null
+      authHandler &&
+      !(options as RequestOptions & { _retried?: boolean })._retried &&
+      this.isAuthenticatedRequest(options) &&
+      isAuthFailureStatus(response.status, apiError.error)
     ) {
+      const newToken = await authHandler();
+      if (newToken) {
+        // Retry with the freshly minted token explicitly. Re-reading via
+        // `getAccessToken()` is scope-fragile: the default handler may refresh
+        // the account cookie while this request needs the workspace cookie
+        // (or vice versa), so the retry would resend the same stale token and
+        // surface a persistent 401. Passing `token` pins the retry to the
+        // token the handler actually refreshed.
+        return this.request<T>(path, {
+          ...options,
+          token: newToken,
+          auth: false,
+          _retried: true,
+        } as RequestOptions);
+      }
+    }
+
+    return { ok: false, error: apiError, meta };
+  }
+
+  private isAuthenticatedRequest(options: RequestOptions): boolean {
+    if ((options as RequestOptions & { _retried?: boolean })._retried) return false;
+    return !!(options.token || options.auth || this.getAccessToken);
+  }
+
+  url(path: string): string {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    return `${this.baseUrl}${normalizedPath}`;
+  }
+
+  private headers(options: RequestOptions): Headers {
+    const headers = new Headers(options.headers);
+    // ngrok's free tier serves an HTML interstitial (200 text/html) on browser
+    // requests unless this header is present, which breaks JSON parsing.
+    if (!headers.has("ngrok-skip-browser-warning")) {
+      headers.set("ngrok-skip-browser-warning", "true");
+    }
+    if (shouldSerializeAsJson(options.body) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-
-    if (!headers.has("Accept")) {
-      headers.set("Accept", options.responseType === "text" ? "text/plain" : "*/*");
-    }
-
-    if (options.headers) {
-      new Headers(options.headers).forEach((value, key) => headers.set(key, value));
-    }
-
-    let token = this.getAccessToken?.();
-    if (!token && typeof document !== "undefined") {
-      const match = document.cookie.match(/(?:^|;)\s*caly_access=([^;]*)/);
-      if (match) {
-        token = decodeURIComponent(match[1]);
-      }
-    }
-
+    const token = options.token ?? (options.auth ? this.getAccessToken?.() : undefined);
     if (token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${token}`);
     }
-
-    return { url, headers };
+    return headers;
   }
+}
 
-  private withQuery(path: string, query?: RequestOptions["query"]): string {
-    const normalized = path.startsWith("/") ? path : `/${path}`;
-    const url = new URL(`${this.baseUrl}${normalized}`);
-    if (!query) return url.toString();
+export function normalizeVersionedBaseUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, "");
+  if (!trimmed) return API_VERSION_PREFIX;
+  if (trimmed.endsWith(API_VERSION_PREFIX)) return trimmed;
+  return `${trimmed}${API_VERSION_PREFIX}`;
+}
 
-    Object.entries(query).forEach(([key, value]) => {
-      if (value === undefined || value === null) return;
-      if (Array.isArray(value)) {
-        url.searchParams.delete(key);
-        value.forEach((entry) => url.searchParams.append(key, String(entry)));
-        return;
-      }
-      url.searchParams.set(key, String(value));
-    });
+async function readJson(response: Response): Promise<unknown> {
+  if (response.status === 204) return undefined;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return undefined;
+  return response.json() as Promise<unknown>;
+}
 
-    return url.toString();
-  }
+function responseMeta(response: Response): ResponseMeta {
+  return {
+    status: response.status,
+    headers: response.headers,
+    contentType: response.headers.get("content-type") ?? "",
+  };
+}
+
+function serializeRequestBody(body: unknown): BodyInit | undefined {
+  if (body === undefined) return undefined;
+  if (isRawRequestBody(body)) return body;
+  return JSON.stringify(body);
+}
+
+function shouldSerializeAsJson(body: unknown): boolean {
+  return body !== undefined && !isRawRequestBody(body);
+}
+
+function isRawRequestBody(body: unknown): body is BodyInit {
+  return (
+    typeof body === "string" ||
+    (typeof FormData !== "undefined" && body instanceof FormData) ||
+    (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) ||
+    (typeof Blob !== "undefined" && body instanceof Blob) ||
+    body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(body) ||
+    (typeof ReadableStream !== "undefined" && body instanceof ReadableStream)
+  );
 }

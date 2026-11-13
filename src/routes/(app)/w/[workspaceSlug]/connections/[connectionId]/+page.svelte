@@ -1,18 +1,27 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { Connection } from "$lib/api";
+  import { page } from "$app/state";
+  import { onMount, getContext } from "svelte";
+  import { goto, invalidate } from "$app/navigation";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type { ConnectionResponse } from "#lib/api/index.ts";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "#lib/api/types.ts";
+  import { connectionStatusColor, connectionStatusLabel, WORKSPACE_SECURITY_POLICY_CONTEXT_KEY } from "./shared";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const workspaceSecurityPolicyCtx = getContext<{ current: TeamsWorkspaceSecurityPolicyResponse | null } | undefined>(
+    WORKSPACE_SECURITY_POLICY_CONTEXT_KEY
+  );
 
-  const conn = $derived($page.data?.connection as Connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
+
+  const conn = $derived(page.data?.connection as ConnectionResponse);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   // UI state
   let refreshing = $state(false);
@@ -26,9 +35,24 @@
   let keepAlive = $state(false);
   let savingKeepAlive = $state(false);
 
+  // Default schema (PATCH /{id})
+  let editingSchema = $state(false);
+  let schemaInput = $state("");
+  let savingSchema = $state(false);
+
+  // SSL mode switch (POST /{id}/ssl-mode)
+  let switchingSslMode = $state(false);
+
+  // CA bundle (POST/DELETE /{id}/ca-bundle)
+  let uploadingCaBundle = $state(false);
+  let removingCaBundle = $state(false);
+  let confirmRemoveCaBundle = $state(false);
+  let caBundleFileInput: HTMLInputElement | undefined = $state();
+
   $effect(() => {
     if (conn) {
       if (!editingName) nameInput = conn.name;
+      if (!editingSchema) schemaInput = conn.default_schema;
       keepAlive = conn.keep_alive_enabled;
     }
   });
@@ -46,6 +70,23 @@
   const currentRole = $derived(conn?.capabilities?.privileges?.current_role ?? "unknown");
   const missingRoles = $derived(conn?.capabilities?.privileges?.missing_roles ?? []);
   const privilegeWarnings = $derived(conn?.capabilities?.privileges?.privilege_warnings ?? []);
+  const sslAdvisory = $derived(conn?.capabilities?.ssl_advisory ?? null);
+
+  const workspaceSecurityPolicy = $derived(workspaceSecurityPolicyCtx?.current ?? null);
+
+  // Per the ConnectionResponse Shape Reference in connections.md — layers are additive
+  // (system → EXTRA_CA_BUNDLE_PATH → shipped provider bundle → workspace bundle →
+  // per-connection bundle), so the display always leads with "system".
+  const trustChainLabel = $derived((): string | null => {
+    const workspaceFp = workspaceSecurityPolicy?.ca_bundle_fingerprint;
+    const connectionFp = conn?.ca_bundle_fingerprint;
+    if (!workspaceSecurityPolicy) return null; // couldn't fetch (not owner) — fall back to the simpler display below
+    const parts = ["system"];
+    if (workspaceFp) parts.push(`workspace sha256:${workspaceFp.slice(0, 8)}…`);
+    if (connectionFp) parts.push(`connection sha256:${connectionFp.slice(0, 8)}…`);
+    if (parts.length === 1) parts.push("provider");
+    return parts.join(" + ");
+  });
 
   async function ping() {
     pinging = true;
@@ -59,6 +100,10 @@
         } else {
           toast.error("Ping failed", result.data.message);
         }
+        // Ping proves reachability right now, so re-pull the connection and
+        // let the status hero reflect it — otherwise a recovered DB keeps
+        // showing "unreachable" until the user hits Refresh separately.
+        await invalidate("app:connection");
       } else {
         pingResult = { success: false, message: result.error.error ?? "Ping failed" };
         scopedToast(result.meta.status, "Ping failed", result.error.error ?? "Couldn't reach the database.");
@@ -76,8 +121,7 @@
       const result = await api.engine.connections.refresh(connId);
       if (result.ok) {
         toast.success("Connection refreshed", "Capabilities and status updated.");
-        // Reload page data
-        window.location.reload();
+        await invalidate("app:connection");
       } else {
         scopedToast(result.meta.status, "Refresh failed", result.error.error ?? "Try again.");
       }
@@ -100,7 +144,7 @@
       if (result.ok) {
         toast.success("Name updated");
         editingName = false;
-        window.location.reload();
+        await invalidate("app:connection");
       } else {
         scopedToast(result.meta.status, "Couldn't save name", result.error.error ?? "Try again.");
       }
@@ -108,6 +152,127 @@
       toast.error("Network error");
     } finally {
       savingName = false;
+    }
+  }
+
+  async function saveSchema() {
+    const next = schemaInput.trim();
+    if (!next || next === conn?.default_schema) {
+      editingSchema = false;
+      schemaInput = conn?.default_schema ?? "";
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]{1,63}$/.test(next)) {
+      toast.error("Invalid schema", "Use 1-63 letters, digits, or underscores.");
+      return;
+    }
+    savingSchema = true;
+    try {
+      const result = await api.engine.connections.update(connId, { default_schema: next });
+      if (result.ok) {
+        toast.success("Default schema updated");
+        editingSchema = false;
+        await invalidate("app:connection");
+      } else {
+        scopedToast(result.meta.status, "Couldn't save schema", result.error.error ?? "Try again.");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      savingSchema = false;
+    }
+  }
+
+  async function switchSslMode(mode: "verify-full" | "verify-ca" | "require") {
+    switchingSslMode = true;
+    try {
+      const result = await api.engine.connections.switchSslMode(connId, { sslmode: mode });
+      if (result.ok) {
+        toast.success("SSL mode updated", `Switched to sslmode=${mode}.`);
+        await invalidate("app:connection");
+      } else {
+        const cls = api.engine.connections.classifySslModeFailure(result);
+        if (cls === "workspace_policy_verify_full_required") {
+          toast.error("Workspace policy", "This workspace requires sslmode=verify-full.");
+        } else if (cls === "workspace_policy_ca_bundle_pinning_required") {
+          toast.error(
+            "Pinned CA required",
+            "This workspace requires a pinned CA before switching to verify-full. Upload a CA bundle first."
+          );
+        } else if (cls === "connection_test_failed") {
+          toast.error("SSL mode switch failed", result.error.error ?? "The new mode couldn't connect.");
+        } else if (cls === "invariant_violation") {
+          toast.error("Something went wrong", "This looks like a bug — please report it.");
+        } else {
+          scopedToast(result.meta.status, "Couldn't switch SSL mode", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      switchingSslMode = false;
+    }
+  }
+
+  function pickCaBundleFile() {
+    caBundleFileInput?.click();
+  }
+
+  async function onCaBundleFileSelected(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+
+    uploadingCaBundle = true;
+    try {
+      const pem = await file.text();
+      const result = await api.engine.connections.uploadCaBundle(connId, { pem });
+      if (result.ok) {
+        toast.success("CA bundle uploaded", "This connection now pins that CA for verify-full/verify-ca.");
+        await invalidate("app:connection");
+      } else {
+        const cls = api.engine.connections.classifyCaBundleUploadFailure(result);
+        if (cls === "ca_bundle_invalid_pem") {
+          toast.error("Invalid CA bundle", "That file didn't parse as a PEM-encoded certificate.");
+        } else if (cls === "ca_bundle_too_large") {
+          toast.error("CA bundle too large", "PEM must be 32 KiB or smaller.");
+        } else if (cls === "connection_test_failed") {
+          toast.error("CA bundle rejected", result.error.error ?? "The connection failed to verify against this CA.");
+        } else {
+          scopedToast(result.meta.status, "Couldn't upload CA bundle", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      uploadingCaBundle = false;
+    }
+  }
+
+  async function removeCaBundle() {
+    removingCaBundle = true;
+    try {
+      const result = await api.engine.connections.deleteCaBundle(connId);
+      if (result.ok) {
+        toast.success("Pinned CA removed", "Trust now falls back to the system + provider bundle.");
+        confirmRemoveCaBundle = false;
+        await invalidate("app:connection");
+      } else {
+        const cls = api.engine.connections.classifyCaBundleDeleteFailure(result);
+        if (cls === "workspace_policy_ca_bundle_pinning_required") {
+          toast.error(
+            "Workspace policy",
+            "This workspace requires a pinned CA on verify-full connections — change the policy first."
+          );
+        } else {
+          scopedToast(result.meta.status, "Couldn't remove CA bundle", result.error.error ?? "Try again.");
+        }
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      removingCaBundle = false;
     }
   }
 
@@ -152,13 +317,6 @@
     }
   }
 
-  function statusColor(s: string) {
-    if (s === "active") return "var(--success)";
-    if (s === "sleeping") return "var(--warning)";
-    if (s === "unreachable" || s === "error") return "var(--error)";
-    return "var(--text-muted)";
-  }
-
   function cloudProviderLabel(p: string) {
     const labels: Record<string, string> = {
       neon: "Neon Serverless",
@@ -168,6 +326,7 @@
       aws_rds: "AWS RDS",
       google_cloud_sql: "Google Cloud SQL",
       azure: "Azure Database",
+      aiven: "Aiven",
       local: "Local / Self-hosted",
       unknown: "Managed / Custom PostgreSQL",
     };
@@ -202,16 +361,13 @@
   <div class="overview-top">
     <div class="overview-top__left">
       <!-- Big status indicator -->
-      <div class="status-hero" style="--sc: {statusColor(conn?.status ?? '')}">
+      <div class="status-hero" style="--sc: {connectionStatusColor(conn?.status)}">
         <div class="status-hero__ring">
           <div class="status-hero__dot" class:pulse-anim={conn?.status === 'active'}></div>
         </div>
         <div class="status-hero__text">
           <span class="status-hero__state">{
-            conn?.status === 'active' ? 'Running' :
-            conn?.status === 'sleeping' ? 'Sleeping' :
-            conn?.status === 'unreachable' ? 'Unreachable' :
-            conn?.status === 'error' ? 'Error' : 'Unknown'
+            conn?.status === 'active' ? 'Running' : connectionStatusLabel(conn?.status)
           }</span>
           <span class="status-hero__sub">Last seen: {conn?.last_connected_at
             ? new Date(conn.last_connected_at).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
@@ -224,7 +380,7 @@
     <!-- Action bar -->
     <div class="action-bar">
       <button
-        class="action-btn"
+        class="btn btn-secondary"
         onclick={ping}
         disabled={pinging}
         title="Send a ping to check if the database is responding"
@@ -241,7 +397,7 @@
         Ping
       </button>
       <button
-        class="action-btn"
+        class="btn btn-secondary"
         onclick={refresh}
         disabled={refreshing}
         title="Re-test connection and refresh capabilities"
@@ -255,7 +411,7 @@
         {/if}
         Refresh
       </button>
-      <a href="/w/{slug}/connections/{connId}/schema" class="action-btn action-btn--primary">
+      <a href="/w/{slug}/connections/{connId}/schema" class="btn btn-primary">
         Open Schema →
       </a>
     </div>
@@ -288,7 +444,7 @@
         <h2 class="info-card__title">Connection details</h2>
         <button
           type="button"
-          class="edit-btn"
+          class="btn btn-secondary btn-sm"
           onclick={() => { editingName = true; nameInput = conn?.name ?? ""; }}
           title="Edit connection name"
         >
@@ -308,15 +464,15 @@
               <input
                 type="text"
                 bind:value={nameInput}
-                class="name-input"
+                class="input"
                 onkeydown={handleNameKey}
                 maxlength="80"
                 use:focus
               />
-              <button class="name-save-btn" onclick={saveName} disabled={savingName}>
+              <button class="btn btn-primary btn-sm" onclick={saveName} disabled={savingName}>
                 {savingName ? "Saving…" : "Save"}
               </button>
-              <button class="name-cancel-btn" onclick={() => { editingName = false; nameInput = conn?.name ?? ""; }}>✕</button>
+              <button class="btn btn-secondary btn-sm" onclick={() => { editingName = false; nameInput = conn?.name ?? ""; }}>✕</button>
             </div>
           {:else}
             <span class="detail-row__val">{conn?.name}</span>
@@ -336,6 +492,36 @@
         <div class="detail-row">
           <span class="detail-row__label">Database</span>
           <span class="detail-row__val mono">{conn?.database}</span>
+        </div>
+
+        <div class="detail-row">
+          <span class="detail-row__label">Default schema</span>
+          {#if editingSchema}
+            <div class="name-edit">
+              <input
+                type="text"
+                bind:value={schemaInput}
+                class="input input-mono"
+                onkeydown={(e) => {
+                  if (e.key === "Enter") saveSchema();
+                  if (e.key === "Escape") { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }
+                }}
+                maxlength="63"
+                use:focus
+              />
+              <button class="btn btn-primary btn-sm" onclick={saveSchema} disabled={savingSchema}>
+                {savingSchema ? "Saving…" : "Save"}
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick={() => { editingSchema = false; schemaInput = conn?.default_schema ?? ""; }}>✕</button>
+            </div>
+          {:else}
+            <button type="button" class="schema-edit-trigger" onclick={() => { editingSchema = true; schemaInput = conn?.default_schema ?? ""; }} title="Edit default schema">
+              <span class="detail-row__val mono">{conn?.default_schema}</span>
+              <svg width="11" height="11" viewBox="0 0 13 13" fill="none">
+                <path d="M9.5 1.5L11.5 3.5 4 11H2v-2L9.5 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          {/if}
         </div>
 
         <div class="detail-row">
@@ -453,6 +639,80 @@
       {/if}
     </div>
 
+    <!-- Security card -->
+    <div class="info-card">
+      <div class="info-card__head">
+        <h2 class="info-card__title">Security</h2>
+        {#if conn?.ca_bundle_fingerprint}
+          <span class="badge-ok">Pinned CA</span>
+        {/if}
+      </div>
+
+      {#if sslAdvisory}
+        <div class="ssl-advisory-box ssl-advisory-box--{sslAdvisory.severity}">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1.5L12 11H2L7 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M7 5.5v3M7 10v.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+          </svg>
+          <div class="ssl-advisory-box__body">
+            <p>{sslAdvisory.message}</p>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm ssl-advisory-box__btn"
+              onclick={() => switchSslMode("verify-full")}
+              disabled={switchingSslMode}
+            >
+              {switchingSslMode ? "Switching…" : "Switch to sslmode=verify-full"}
+            </button>
+          </div>
+        </div>
+      {:else}
+        <p class="info-card__desc">No SSL advisories — this connection verifies certificates as recommended.</p>
+      {/if}
+
+      <div class="detail-rows">
+        {#if trustChainLabel()}
+          <div class="detail-row">
+            <span class="detail-row__label">Trust</span>
+            <span class="detail-row__val mono">{trustChainLabel()}</span>
+          </div>
+        {/if}
+        <div class="detail-row detail-row--col">
+          <span class="detail-row__label">Pinned CA (this connection)</span>
+          {#if conn?.ca_bundle_fingerprint}
+            <div class="ca-bundle-row">
+              <code class="ca-fingerprint">sha256:{conn.ca_bundle_fingerprint.slice(0, 12)}…</code>
+              <button type="button" class="btn btn-secondary btn-sm" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
+                {uploadingCaBundle ? "Uploading…" : "Rotate"}
+              </button>
+              {#if confirmRemoveCaBundle}
+                <button type="button" class="btn btn-danger-ghost btn-sm" onclick={removeCaBundle} disabled={removingCaBundle}>
+                  {removingCaBundle ? "Removing…" : "Confirm remove"}
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick={() => (confirmRemoveCaBundle = false)}>Cancel</button>
+              {:else}
+                <button type="button" class="btn btn-danger-ghost btn-sm" onclick={() => (confirmRemoveCaBundle = true)}>Remove</button>
+              {/if}
+            </div>
+          {:else}
+            <div class="ca-bundle-row">
+              <span class="detail-row__val">None — using system + provider trust</span>
+              <button type="button" class="btn btn-secondary btn-sm" onclick={pickCaBundleFile} disabled={uploadingCaBundle}>
+                {uploadingCaBundle ? "Uploading…" : "Upload CA bundle"}
+              </button>
+            </div>
+          {/if}
+          <input
+            type="file"
+            accept=".pem,.crt,text/plain"
+            class="ca-file-input"
+            bind:this={caBundleFileInput}
+            onchange={onCaBundleFileSelected}
+          />
+        </div>
+      </div>
+    </div>
+
     <!-- Capabilities card -->
     <div class="info-card">
       <div class="info-card__head">
@@ -556,7 +816,7 @@
             href: `/w/${slug}/connections/${connId}/queries`,
             icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4.5h14M2 9h9M2 13.5h6" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round"/><circle cx="14" cy="13" r="3" stroke="var(--success)" stroke-width="1.3"/><path d="M16.2 15.2l1.5 1.5" stroke="var(--success)" stroke-width="1.3" stroke-linecap="round"/></svg>`,
             label: "SQL editor",
-            desc: "Write and run queries. Explain plans, stream big results, save your favorites.",
+            desc: "Write and run queries, or ask AI to write SQL for you. Explain plans, stream big results, save your favorites.",
             disabled: false,
           },
           {
@@ -571,14 +831,8 @@
             icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 9h14M10 4l5 5-5 5" stroke="var(--warning)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
             label: "Migrations",
             desc: "Track schema changes, apply or roll back migrations with full SQL preview.",
-            disabled: isReadOnly,
-          },
-          {
-            href: `/w/${slug}/connections/${connId}/ai`,
-            icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7" stroke="var(--pulse)" stroke-width="1.3"/><path d="M6 9h6M9 6v6" stroke="var(--pulse)" stroke-width="1.3" stroke-linecap="round"/><circle cx="9" cy="9" r="2" fill="var(--pulse)" opacity="0.3"/></svg>`,
-            label: "AI assistant",
-            desc: "Describe what you need in plain English and get SQL back instantly.",
-            disabled: false,
+            disabled: isReadOnly || conn?.lifecycle_state === "baseline_required",
+            lockLabel: conn?.lifecycle_state === "baseline_required" ? "Baseline required" : "Read-only",
           },
           {
             href: `/w/${slug}/connections/${connId}/monitoring`,
@@ -608,7 +862,7 @@
                       <rect x="0.5" y="4.5" width="9" height="5" rx="1" stroke="currentColor" stroke-width="0.9"/>
                       <path d="M2.5 4.5v-1a2.5 2.5 0 0 1 5 0v1" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
                     </svg>
-                    Read-only
+                    {(item as { lockLabel?: string }).lockLabel ?? "Read-only"}
                   </span>
                 {/if}
               </p>
@@ -641,17 +895,17 @@
           </p>
           <div class="danger-confirm__actions">
             <button
-              class="btn-danger"
+              class="btn btn-danger"
               onclick={deleteConnection}
               disabled={deleting}
             >
               {deleting ? "Removing…" : "Yes, remove it"}
             </button>
-            <button class="btn-ghost-sm" onclick={() => (confirmDelete = false)}>Cancel</button>
+            <button class="btn btn-secondary btn-sm" onclick={() => (confirmDelete = false)}>Cancel</button>
           </div>
         </div>
       {:else}
-        <button class="btn-remove" onclick={() => (confirmDelete = true)}>
+        <button class="btn btn-danger-soft btn-sm danger-trigger" onclick={() => (confirmDelete = true)}>
           Remove this connection
         </button>
       {/if}
@@ -740,42 +994,7 @@
     flex-wrap: wrap;
   }
 
-  .action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-secondary);
-    cursor: pointer;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
-  }
-
-  .action-btn:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .action-btn--primary {
-    background: var(--brand);
-    color: #fff;
-    border-color: var(--brand);
-  }
-
-  .action-btn--primary:hover {
-    background: var(--brand-hover);
-    border-color: var(--brand-hover);
-    color: #fff;
-  }
+  /* Header/ping actions use canonical .btn / .btn-primary (src/app.css). */
 
   /* Ping result */
   .ping-result {
@@ -866,23 +1085,7 @@
 
   .view-link:hover { color: var(--brand-hover); }
 
-  .edit-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 10px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition: color 0.15s, border-color 0.15s;
-    font-family: var(--font-sans);
-  }
-
-  .edit-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  /* Edit affordance uses canonical .btn-secondary .btn-sm (src/app.css). */
 
   /* ── Detail rows ── */
   .detail-rows {
@@ -936,45 +1139,8 @@
     min-width: 0;
   }
 
-  .name-input {
-    flex: 1;
-    padding: 4px 8px;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--surface-subtle);
-    border: 1px solid var(--brand);
-    border-radius: var(--radius-sm);
-    outline: none;
-    box-shadow: 0 0 0 2px var(--focus-ring);
-    min-width: 0;
-  }
-
-  .name-save-btn {
-    padding: 4px 10px;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-  }
-
-  .name-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .name-cancel-btn {
-    padding: 4px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-family: var(--font-sans);
-  }
+  /* Inline-edit inputs use canonical .input / .input-mono (src/app.css). */
+  .name-edit .input { flex: 1; min-width: 0; width: auto; }
 
   /* Badges */
   .badge-ok {
@@ -1074,6 +1240,81 @@
     padding: 1px 4px;
     border-radius: 3px;
   }
+
+  /* ── Security card ── */
+  .schema-edit-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    color: inherit;
+    font-family: inherit;
+  }
+  .schema-edit-trigger svg { color: var(--text-muted); opacity: 0; transition: opacity 0.12s; }
+  .schema-edit-trigger:hover svg { opacity: 1; }
+
+  .ssl-advisory-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 1.25rem 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .ssl-advisory-box--warning {
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+
+  .ssl-advisory-box--info {
+    background: var(--info-subtle);
+    border-color: var(--info-border);
+    color: var(--info);
+  }
+
+  .ssl-advisory-box--critical {
+    background: var(--error-subtle);
+    border-color: var(--error-border);
+    color: var(--error);
+  }
+
+  .ssl-advisory-box svg { flex-shrink: 0; margin-top: 2px; }
+  .ssl-advisory-box__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .ssl-advisory-box__body p { margin: 0; color: var(--text-secondary); }
+
+  /* Layout hook only — visuals from canonical .btn (src/app.css). */
+  .ssl-advisory-box__btn {
+    align-self: flex-start;
+  }
+
+  .ca-bundle-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ca-fingerprint {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+  }
+
+  /* CA actions use canonical .btn-secondary / .btn-danger-ghost + .btn-sm (src/app.css). */
+
+  .ca-file-input { display: none; }
 
   /* ── Extensions ── */
   .extensions-grid {
@@ -1370,24 +1611,10 @@
   }
 
   /* ── Danger zone ── */
-  .btn-remove {
+  /* Layout hook only — visuals from canonical .btn-danger-ghost (src/app.css). */
+  .danger-trigger {
     margin: 0 1.25rem 1.25rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5rem 1rem;
-    background: var(--error-subtle);
-    color: var(--error);
-    border: 1px solid var(--error-border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
   }
-
-  .btn-remove:hover { background: color-mix(in oklab, var(--error) 15%, transparent); }
 
   .danger-confirm {
     padding: 0 1.25rem 1.25rem;
@@ -1412,34 +1639,8 @@
     gap: 8px;
   }
 
-  .btn-danger {
-    padding: 0.4375rem 1rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity 0.15s;
-  }
-
-  .btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .btn-ghost-sm {
-    padding: 0.4375rem 0.75rem;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: color 0.15s;
-  }
-
-  .btn-ghost-sm:hover { color: var(--text-secondary); }
+  /* ── Danger zone ── */
+  /* Confirm/cancel use canonical .btn-danger / .btn-secondary (src/app.css). */
 
   /* Spinner */
   .spinner-xs {
@@ -1500,5 +1701,4 @@
     .quicklink:last-child { border-bottom: none; }
   }
 
-  
 </style>

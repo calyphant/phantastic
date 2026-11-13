@@ -1,25 +1,35 @@
 <!-- src/routes/(auth)/login/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { persistAuthTokens } from "#lib/utils/auth-cookies.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi();
 
   // Read URL flags
-  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
-  const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
-  const justVerified = $derived($page.url.searchParams.get("verified") === "1");
-  const justReset = $derived($page.url.searchParams.get("reset") === "1");
+  const redirectTo = $derived(page.url.searchParams.get("redirect") ?? "/workspaces");
+  const needsVerify = $derived(page.url.searchParams.get("requires_verification") === "1");
+  const justVerified = $derived(page.url.searchParams.get("verified") === "1");
+  const justReset = $derived(page.url.searchParams.get("reset") === "1");
 
   let email = $state("");
   let password = $state("");
+  let rememberMe = $state(true);
   let loading = $state(false);
   let errors = $state({ email: "", password: "", form: "" });
+
+  const LOGIN_FAILURE_MESSAGES: Record<string, string> = {
+    invalid_credentials: "Wrong email or password. Give it another try.",
+    account_blocked: "This account has been blocked. Contact support if you think that's wrong.",
+    account_inactive: "This account is inactive. Contact support to reactivate it.",
+    rate_limited: "Too many attempts. Wait a bit before trying again.",
+    temporarily_unavailable: "We're having trouble on our end. Try again in a moment.",
+    validation: "Check your email and password and try again.",
+  };
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -40,16 +50,17 @@
       const result = await api.iam.auth.login({ email: email.trim(), password });
 
       if (!result.ok) {
-        const failureType = api.iam.auth.classifyFailure(result);
+        const failureType = api.iam.auth.classifyLoginFailure(result);
         if (failureType === "requires_verification") {
           goto(`/login?requires_verification=1&email=${encodeURIComponent(email.trim())}`);
           return;
         }
-        errors.form = result.error.error ?? "Wrong email or password. Give it another try.";
+        errors.form =
+          LOGIN_FAILURE_MESSAGES[failureType] ?? result.error.error ?? "Something went wrong. Try again.";
         return;
       }
 
-      persistAuthTokens(result.data);
+      persistAuthTokens(result.data, { remember: rememberMe, accessScope: "account" });
       toast.success("Welcome back!", "Logging you in…");
       await goto(redirectTo, { invalidateAll: true });
     } catch {
@@ -136,6 +147,11 @@
       <a href="/forgot-password" class="forgot-link">Forgot your password?</a>
     </div>
 
+    <label class="remember-row">
+      <input type="checkbox" bind:checked={rememberMe} class="remember-checkbox" />
+      Keep me signed in
+    </label>
+
     <button type="submit" class="btn-primary" disabled={loading}>
       {#if loading}
         <span class="spinner"></span>
@@ -155,8 +171,8 @@
   .card {
     width: 100%;
     max-width: 420px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -185,18 +201,18 @@
   }
 
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.625rem;
     font-weight: 700;
     letter-spacing: -0.03em;
     margin: 0 0 0.25rem;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     line-height: 1.15;
   }
 
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
 
@@ -265,14 +281,32 @@
 
   .forgot-link {
     font-size: 0.75rem;
-    color: var(--color-accent);
+    color: var(--brand);
     text-decoration: none;
     align-self: flex-end;
     transition: color 0.15s;
     font-weight: 500;
   }
   .forgot-link:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
+  }
+
+  .remember-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+    margin-top: -0.25rem;
+  }
+
+  .remember-checkbox {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--brand);
+    cursor: pointer;
   }
 
   .btn-primary {
@@ -282,9 +316,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -298,7 +332,7 @@
     margin-top: 0.25rem;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4);
     transform: translateY(-1px);
   }
@@ -328,17 +362,17 @@
   .card__switch {
     text-align: center;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
   }
   .card__switch a {
-    color: var(--color-accent);
+    color: var(--brand);
     font-weight: 600;
     text-decoration: none;
     margin-left: 4px;
     transition: color 0.15s;
   }
   .card__switch a:hover {
-    color: var(--color-accent-hover);
+    color: var(--brand-hover);
   }
 </style>

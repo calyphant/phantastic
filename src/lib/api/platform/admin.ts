@@ -1,399 +1,588 @@
 import type { ApiClient } from "../client";
 import type {
-  AdminDiagnosticCheck,
-  AdminDiagnosticsFailureKind,
-  AdminDiagnosticsOverviewResponse,
-  AdminDiagnosticsSingleResponse,
-  AdminExtensionsRecalculateRequest,
-  AdminExtensionsRecalculateResponse,
-  ApiFailure,
-  DiagnosticStatus,
-  DiagnosticsHandshakeReport,
-  DiagnosticsHandshakeWarning,
-  Tier,
+  AdminAiCreditBalance,
+  AdminAiCreditDeductRequest,
+  AdminAiCreditDeductResponse,
+  AdminAiCreditGrantRequest,
+  AdminAiCreditGrantResponse,
+  AdminApiKeysResponse,
+  AdminAuditParams,
+  AdminAuditResponse,
+  AdminBulkBanRequest,
+  AdminBulkBanResponse,
+  AdminConnection,
+  AdminDeleteConnectionRequest,
+  AdminDeleteConnectionResponse,
+  AdminDeleteUserRequest,
+  AdminDeleteUserResponse,
+  AdminDeleteWorkspaceRequest,
+  AdminDeleteWorkspaceResponse,
+  AdminDiagnosticsCheck,
+  AdminDiagnosticsOverview,
+  AdminExportUserResponse,
+  AdminExportWorkspaceResponse,
+  AdminFeatureFlagRequest,
+  AdminFeatureFlagResponse,
+  AdminForceApplyMigrationResponse,
+  AdminImpersonateUserResponse,
+  AdminInvoice,
+  AdminInvoicesResponse,
+  AdminListSystemFlagsRequest,
+  AdminMigration,
+  AdminMigrationForceApplyRequest,
+  AdminMigrationRollbackRequest,
+  AdminMigrationRollbackResponse,
+  AdminPayment,
+  AdminPaymentRefundRequest,
+  AdminPaymentRefundResponse,
+  AdminPaymentsResponse,
+  AdminRateLimitOverrideRequest,
+  AdminRateLimitOverrideResponse,
+  AdminRecalculateExtensionsRequest,
+  AdminRecalculateExtensionsResponse,
+  AdminRemoveFeatureFlagResponse,
+  AdminRemoveRateLimitOverrideResponse,
+  AdminSetSystemFlagRequest,
+  AdminSetSystemFlagResponse,
+  AdminStatsResponse,
+  AdminSubscription,
+  AdminSubscriptionCancelRequest,
+  AdminSystemFlag,
+  AdminSystemFlagValue,
+  AdminSystemSetting,
+  AdminSystemSettingSetRequest,
+  AdminSystemSettingSetResponse,
+  AdminTempUserCreateRequest,
+  AdminTempUserCreateResponse,
+  AdminTempUsersResponse,
+  AdminToggleBanRequest,
+  AdminToggleBanResponse,
+  AdminTransferWorkspaceRequest,
+  AdminTransferWorkspaceResponse,
+  AdminUnlockConnectionResponse,
+  AdminUser,
+  AdminUserListParams,
+  AdminUsersResponse,
+  AdminVerifyUserResponse,
+  AdminWorkspace,
 } from "../types";
 
+const ADMIN_BASE = "/admin";
+
+export interface AdminPaginationParams {
+  limit?: number;
+  offset?: number;
+}
+
 export class AdminApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  users(query?: {
-    search?: string;
-    tier?: Tier;
-    is_active?: boolean;
-    limit?: number;
-    offset?: number;
-  }) {
-    return this.client.request<{
-      users: Array<{
-        id: string;
-        email: string;
-        full_name: string | null;
-        tier: Tier;
-        is_active: boolean;
-        is_verified: boolean;
-        is_superadmin: boolean;
-        created_at: string;
-      }>;
-      total: number;
-      limit: number;
-      offset: number;
-    }>("/admin/users", { query });
+  listUsers(params: AdminUserListParams = {}, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminUsersResponse>(`/users${query(params)}`, "GET", token, signal);
   }
 
-  user(id: string) {
-    return this.client.request<{
-      id: string;
-      email: string;
-      full_name: string | null;
-      tier: Tier;
-      is_active: boolean;
-      is_verified: boolean;
-      is_superadmin: boolean;
-      created_at: string;
-      preferences: Record<string, unknown>;
-    }>(`/admin/users/${id}`);
-  }
-
-  setTier(id: string, tier: Tier) {
-    return this.client.request<{ tier: Tier }>(`/admin/users/${id}/tier`, {
-      method: "PATCH",
-      body: { tier },
-    });
-  }
-
-  ban(id: string, ban: boolean) {
-    return this.client.request<{ banned: boolean }>(`/admin/users/${id}/ban`, {
-      method: "PATCH",
-      body: { ban },
-    });
-  }
-
-  verify(id: string) {
-    return this.client.request<{ verified: boolean }>(`/admin/users/${id}/verify`, {
-      method: "PATCH",
-    });
-  }
-
-  stats() {
-    return this.client.request<{
-      users: {
-        total: number;
-        new_last_30_days: number;
-        by_tier: Partial<Record<Tier, number>>;
-      };
-      connections: number;
-      backups: number;
-      migrations_applied: number;
-    }>("/admin/stats");
-  }
-
-  audit(query?: { filter_user_id?: string; action?: string; limit?: number; offset?: number }) {
-    return this.client.request<{
-      logs: Array<{
-        id: string;
-        user_id: string;
-        action: string;
-        resource_type: string;
-        resource_id: string;
-        diff: { before: Record<string, unknown>; after: Record<string, unknown> };
-        ip_address: string;
-        created_at: string;
-      }>;
-    }>("/admin/audit", { query });
-  }
-
-  setFlag(body: { flag_name: string; user_id: string; enabled: boolean; ttl_days?: number }) {
-    return this.client.request<{
-      set: boolean;
-      flag: string;
-      user_id: string;
-      enabled: boolean;
-    }>("/admin/flags", { method: "POST", body });
-  }
-
-  removeFlag(flagName: string, targetUserId: string) {
-    return this.client.request<{ removed: true }>(`/admin/flags/${flagName}/${targetUserId}`, {
-      method: "DELETE",
-    });
-  }
-
-  recalculateExtensionsCatalogue(body: AdminExtensionsRecalculateRequest = {}) {
-    return this.client.request<AdminExtensionsRecalculateResponse>("/admin/extensions/recalculate", {
-      method: "POST",
-      body: {
-        force_refresh_external: body.force_refresh_external ?? false,
-      },
-      expectedStatuses: [200],
-      successLevelByStatus: { 200: "success" },
-    });
-  }
-
-  diagnosticsOverview() {
-    return this.client.request<AdminDiagnosticsOverviewResponse>("/admin/diagnostics", {
-      method: "GET",
-      expectedStatuses: [200],
-      successLevelByStatus: { 200: "success" },
-    });
-  }
-
-  diagnosticsCheck(checkId: string) {
-    return this.client.request<AdminDiagnosticsSingleResponse>(`/admin/diagnostics/${checkId}`, {
-      method: "GET",
-      expectedStatuses: [200],
-      successLevelByStatus: { 200: "success" },
-    });
-  }
-
-  validateDiagnosticsCheckId(checkId: string): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (!checkId.trim()) {
-      errors.push("check_id is required.");
-    }
-    if (checkId.length > 120) {
-      errors.push("check_id must be 120 characters or fewer.");
-    }
-    if (!/^[a-z0-9_\-]+$/i.test(checkId)) {
-      errors.push("check_id must contain only letters, numbers, underscores, or hyphens.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  classifyDiagnosticStatus(status: DiagnosticStatus): "healthy" | "degraded" | "failing" {
-    if (status === "error") return "failing";
-    if (status === "warning") return "degraded";
-    return "healthy";
-  }
-
-  classifyDiagnosticsFailure(failure: ApiFailure): AdminDiagnosticsFailureKind {
-    if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 403) return "insufficient_privileges";
-    if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
-    return "unknown";
-  }
-
-  validateDiagnosticsOverviewHandshake(
-    payload: unknown,
-    headers?: Headers
-  ): DiagnosticsHandshakeReport {
-    const warnings: DiagnosticsHandshakeWarning[] = [];
-    const body = payload as Partial<AdminDiagnosticsOverviewResponse>;
-
-    this.validateContentType(headers, warnings, "$headers.content-type");
-
-    if (typeof body.generated_at !== "string") {
-      warnings.push({
-        code: "missing_generated_at",
-        message: "generated_at should be an ISO8601 string.",
-        path: "generated_at",
-      });
-    } else if (Number.isNaN(Date.parse(body.generated_at))) {
-      warnings.push({
-        code: "invalid_generated_at",
-        message: "generated_at must be parseable as ISO8601.",
-        path: "generated_at",
-      });
-    }
-
-    if (typeof body.overall_status !== "string") {
-      warnings.push({
-        code: "missing_overall_status",
-        message: "overall_status is required.",
-        path: "overall_status",
-      });
-    } else if (!this.isValidDiagnosticStatus(body.overall_status)) {
-      warnings.push({
-        code: "invalid_overall_status",
-        message: "overall_status must be one of success/info/warning/error.",
-        path: "overall_status",
-      });
-    }
-
-    if (!Array.isArray(body.checks)) {
-      warnings.push({
-        code: "checks_not_array",
-        message: "checks should be an array of diagnostic checks.",
-        path: "checks",
-      });
-    } else {
-      body.checks.forEach((check, index) => {
-        this.validateDiagnosticCheckHandshake(check, warnings, `checks[${index}]`);
-      });
-    }
-
-    return { valid: warnings.length === 0, warnings };
-  }
-
-  validateDiagnosticsSingleHandshake(
-    payload: unknown,
-    headers?: Headers
-  ): DiagnosticsHandshakeReport {
-    const warnings: DiagnosticsHandshakeWarning[] = [];
-    this.validateContentType(headers, warnings, "$headers.content-type");
-    this.validateDiagnosticCheckHandshake(
-      payload as Partial<AdminDiagnosticsSingleResponse>,
-      warnings,
-      "$"
+  getUser(targetUserId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminUser>(
+      `/users/${encodeURIComponent(targetUserId)}`,
+      "GET",
+      token,
+      signal
     );
-    return { valid: warnings.length === 0, warnings };
   }
 
-  validateUsersQuery(query?: {
-    search?: string;
-    limit?: number;
-    offset?: number;
-  }): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (!query) return { valid: true, errors };
-    if (query.limit != null && (query.limit < 1 || query.limit > 200)) {
-      errors.push("limit must be between 1 and 200.");
-    }
-    if (query.offset != null && query.offset < 0) {
-      errors.push("offset must be zero or greater.");
-    }
-    if (query.search != null && query.search.length > 200) {
-      errors.push("search must be 200 characters or fewer.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  validateAuditQuery(query?: {
-    filter_user_id?: string;
-    action?: string;
-    limit?: number;
-    offset?: number;
-  }): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (!query) return { valid: true, errors };
-    if (query.limit != null && (query.limit < 1 || query.limit > 500)) {
-      errors.push("limit must be between 1 and 500.");
-    }
-    if (query.offset != null && query.offset < 0) {
-      errors.push("offset must be zero or greater.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  validateFlagInput(body: {
-    flag_name: string;
-    user_id: string;
-    enabled: boolean;
-    ttl_days?: number;
-  }): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (!body.flag_name.trim()) errors.push("flag_name is required.");
-    if (!body.user_id.trim()) errors.push("user_id is required.");
-    if (body.ttl_days != null && body.ttl_days <= 0) {
-      errors.push("ttl_days must be greater than 0 when provided.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  classifyFailure(
-    failure: { meta: { status: number }; error: { error: string; detail?: unknown } }
-  ):
-    | "validation_error"
-    | "not_found"
-    | "insufficient_privileges"
-    | "cannot_ban_superadmin"
-    | "unknown" {
-    if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 403) return "insufficient_privileges";
-    if (failure.meta.status === 422 || failure.meta.status === 400) {
-      const message = `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
-      if (message.includes("cannot ban a superadmin")) return "cannot_ban_superadmin";
-      return "validation_error";
-    }
-    return "unknown";
-  }
-
-  private isValidDiagnosticStatus(status: string): status is DiagnosticStatus {
-    return status === "success" || status === "info" || status === "warning" || status === "error";
-  }
-
-  private validateContentType(
-    headers: Headers | undefined,
-    warnings: DiagnosticsHandshakeWarning[],
-    path: string
+  toggleUserBan(
+    targetUserId: string,
+    body: AdminToggleBanRequest,
+    token?: string | null,
+    signal?: AbortSignal
   ) {
-    const contentType = headers?.get("content-type")?.toLowerCase();
-    if (!contentType) {
-      warnings.push({
-        code: "missing_content_type_header",
-        message: "content-type header should be present.",
-        path,
-      });
-      return;
-    }
-    if (!contentType.includes("application/json")) {
-      warnings.push({
-        code: "content_type_mismatch",
-        message: "content-type should include application/json.",
-        path,
-      });
-    }
+    return this.authed<AdminToggleBanResponse>(
+      `/users/${encodeURIComponent(targetUserId)}/ban`,
+      "PATCH",
+      token,
+      signal,
+      body
+    );
   }
 
-  private validateDiagnosticCheckHandshake(
-    check: Partial<AdminDiagnosticCheck> | null | undefined,
-    warnings: DiagnosticsHandshakeWarning[],
-    path: string
+  verifyUser(targetUserId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminVerifyUserResponse>(
+      `/users/${encodeURIComponent(targetUserId)}/verify`,
+      "PATCH",
+      token,
+      signal
+    );
+  }
+
+  deleteUser(
+    targetUserId: string,
+    body: AdminDeleteUserRequest,
+    token?: string | null,
+    signal?: AbortSignal
   ) {
-    if (!check || typeof check !== "object") {
-      warnings.push({
-        code: "invalid_check_id",
-        message: "check payload should be an object.",
-        path,
-      });
-      return;
-    }
-
-    if (typeof check.check_id !== "string" || !check.check_id.trim()) {
-      warnings.push({
-        code: "invalid_check_id",
-        message: "check_id is required and must be a non-empty string.",
-        path: `${path}.check_id`,
-      });
-    }
-
-    if (typeof check.status !== "string" || !this.isValidDiagnosticStatus(check.status)) {
-      warnings.push({
-        code: "invalid_check_status",
-        message: "status must be one of success/info/warning/error.",
-        path: `${path}.status`,
-      });
-    }
-
-    if (typeof check.message !== "string") {
-      warnings.push({
-        code: "invalid_check_message",
-        message: "message must be a string.",
-        path: `${path}.message`,
-      });
-    }
-
-    if (typeof check.duration_ms !== "number" || !Number.isFinite(check.duration_ms) || check.duration_ms < 0) {
-      warnings.push({
-        code: "invalid_check_duration",
-        message: "duration_ms must be a finite number >= 0.",
-        path: `${path}.duration_ms`,
-      });
-    }
-
-    if (check.details == null) {
-      warnings.push({
-        code: "missing_check_details",
-        message: "details should be present even when empty.",
-        path: `${path}.details`,
-      });
-      return;
-    }
-
-    if (typeof check.details !== "object" || Array.isArray(check.details)) {
-      warnings.push({
-        code: "non_object_check_details",
-        message: "details should be a JSON object.",
-        path: `${path}.details`,
-      });
-    }
+    return this.authed<AdminDeleteUserResponse>(
+      `/users/${encodeURIComponent(targetUserId)}`,
+      "DELETE",
+      token,
+      signal,
+      body
+    );
   }
+
+  listUserApiKeys(targetUserId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminApiKeysResponse>(
+      `/users/${encodeURIComponent(targetUserId)}/api-keys`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  revokeUserApiKey(
+    targetUserId: string,
+    keyId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<{ revoked: true }>(
+      `/users/${encodeURIComponent(targetUserId)}/api-keys/${encodeURIComponent(keyId)}`,
+      "DELETE",
+      token,
+      signal
+    );
+  }
+
+  impersonateUser(targetUserId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminImpersonateUserResponse>(
+      `/users/${encodeURIComponent(targetUserId)}/impersonate`,
+      "POST",
+      token,
+      signal
+    );
+  }
+
+  exportUser(userId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminExportUserResponse>(
+      `/users/${encodeURIComponent(userId)}/export`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  listTempUsers(params: AdminPaginationParams = {}, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminTempUsersResponse>(`/temp-users${query(params)}`, "GET", token, signal);
+  }
+
+  createTempUser(body: AdminTempUserCreateRequest, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminTempUserCreateResponse>(
+      "/temp-users",
+      "POST",
+      token,
+      signal,
+      body,
+      [201]
+    );
+  }
+
+  deleteTempUser(tempUserId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminDeleteUserResponse>(
+      `/temp-users/${encodeURIComponent(tempUserId)}`,
+      "DELETE",
+      token,
+      signal
+    );
+  }
+
+  getWorkspace(workspaceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminWorkspace>(
+      `/workspaces/${encodeURIComponent(workspaceId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  deleteWorkspace(
+    workspaceId: string,
+    body: AdminDeleteWorkspaceRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminDeleteWorkspaceResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}`,
+      "DELETE",
+      token,
+      signal,
+      body
+    );
+  }
+
+  transferWorkspace(
+    workspaceId: string,
+    body: AdminTransferWorkspaceRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminTransferWorkspaceResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/transfer`,
+      "POST",
+      token,
+      signal,
+      body
+    );
+  }
+
+  exportWorkspace(workspaceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminExportWorkspaceResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/export`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  getWorkspaceAiCredits(workspaceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminAiCreditBalance>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/ai-credits`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  grantWorkspaceAiCredits(
+    workspaceId: string,
+    body: AdminAiCreditGrantRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminAiCreditGrantResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/ai-credits/grant`,
+      "POST",
+      token,
+      signal,
+      body,
+      [201]
+    );
+  }
+
+  deductWorkspaceAiCredits(
+    workspaceId: string,
+    body: AdminAiCreditDeductRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminAiCreditDeductResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/ai-credits/deduct`,
+      "POST",
+      token,
+      signal,
+      body,
+      [201]
+    );
+  }
+
+  getWorkspaceSubscription(workspaceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminSubscription>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/subscription`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  cancelWorkspaceSubscription(
+    workspaceId: string,
+    body: AdminSubscriptionCancelRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<void>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/subscription`,
+      "DELETE",
+      token,
+      signal,
+      body,
+      [204]
+    );
+  }
+
+  getConnection(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminConnection>(
+      `/connections/${encodeURIComponent(connectionId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  deleteConnection(
+    connectionId: string,
+    body: AdminDeleteConnectionRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminDeleteConnectionResponse>(
+      `/connections/${encodeURIComponent(connectionId)}`,
+      "DELETE",
+      token,
+      signal,
+      body
+    );
+  }
+
+  unlockConnection(connectionId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminUnlockConnectionResponse>(
+      `/connections/${encodeURIComponent(connectionId)}/unlock`,
+      "POST",
+      token,
+      signal
+    );
+  }
+
+  getMigration(migrationId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminMigration>(
+      `/migrations/${encodeURIComponent(migrationId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  rollbackMigration(
+    migrationId: string,
+    body: AdminMigrationRollbackRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminMigrationRollbackResponse>(
+      `/migrations/${encodeURIComponent(migrationId)}/rollback`,
+      "POST",
+      token,
+      signal,
+      body
+    );
+  }
+
+  forceApplyMigration(
+    migrationId: string,
+    body: AdminMigrationForceApplyRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminForceApplyMigrationResponse>(
+      `/migrations/${encodeURIComponent(migrationId)}/force-apply`,
+      "POST",
+      token,
+      signal,
+      body
+    );
+  }
+
+  listInvoices(params: AdminPaginationParams = {}, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminInvoicesResponse>(`/invoices${query(params)}`, "GET", token, signal);
+  }
+
+  getInvoice(invoiceId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminInvoice>(
+      `/invoices/${encodeURIComponent(invoiceId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  listPayments(params: AdminPaginationParams = {}, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminPaymentsResponse>(`/payments${query(params)}`, "GET", token, signal);
+  }
+
+  getPayment(paymentId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminPayment>(
+      `/payments/${encodeURIComponent(paymentId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  refundPayment(
+    paymentId: string,
+    body: AdminPaymentRefundRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminPaymentRefundResponse>(
+      `/payments/${encodeURIComponent(paymentId)}/refund`,
+      "POST",
+      token,
+      signal,
+      body
+    );
+  }
+
+  listAuditLogs(params: AdminAuditParams = {}, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminAuditResponse>(`/audit${query(params)}`, "GET", token, signal);
+  }
+
+  getStats(token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminStatsResponse>("/stats", "GET", token, signal);
+  }
+
+  runDiagnostics(token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminDiagnosticsOverview>("/diagnostics", "GET", token, signal);
+  }
+
+  runDiagnosticCheck(checkId: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminDiagnosticsCheck>(
+      `/diagnostics/${encodeURIComponent(checkId)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  setFeatureFlag(body: AdminFeatureFlagRequest, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminFeatureFlagResponse>("/flags", "POST", token, signal, body);
+  }
+
+  removeFeatureFlag(
+    flagName: string,
+    targetUserId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminRemoveFeatureFlagResponse>(
+      `/flags/${encodeURIComponent(flagName)}/${encodeURIComponent(targetUserId)}`,
+      "DELETE",
+      token,
+      signal
+    );
+  }
+
+  getSystemFlag(flagName: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminSystemFlag>(
+      `/system-flags/${encodeURIComponent(flagName)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  setSystemFlag(body: AdminSetSystemFlagRequest, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminSetSystemFlagResponse>(
+      "/system-flags",
+      "POST",
+      token,
+      signal,
+      body,
+      [201]
+    );
+  }
+
+  listSystemFlags(body: AdminListSystemFlagsRequest, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminSystemFlagValue[]>("/system-flags/list", "POST", token, signal, body);
+  }
+
+  setUserRateLimit(
+    userId: string,
+    body: AdminRateLimitOverrideRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminRateLimitOverrideResponse>(
+      `/users/${encodeURIComponent(userId)}/rate-limits`,
+      "POST",
+      token,
+      signal,
+      body,
+      [201]
+    );
+  }
+
+  removeUserRateLimit(
+    userId: string,
+    endpointPattern: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminRemoveRateLimitOverrideResponse>(
+      `/users/${encodeURIComponent(userId)}/rate-limits/${encodeURIComponent(endpointPattern)}`,
+      "DELETE",
+      token,
+      signal
+    );
+  }
+
+  bulkBanUsers(body: AdminBulkBanRequest, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminBulkBanResponse>("/users/bulk/ban", "POST", token, signal, body);
+  }
+
+  getSystemSetting(key: string, token?: string | null, signal?: AbortSignal) {
+    return this.authed<AdminSystemSetting>(
+      `/system-settings/${encodeURIComponent(key)}`,
+      "GET",
+      token,
+      signal
+    );
+  }
+
+  setSystemSetting(
+    key: string,
+    body: AdminSystemSettingSetRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminSystemSettingSetResponse>(
+      `/system-settings/${encodeURIComponent(key)}`,
+      "POST",
+      token,
+      signal,
+      body,
+      [201]
+    );
+  }
+
+  recalculateExtensions(
+    body: AdminRecalculateExtensionsRequest = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ) {
+    return this.authed<AdminRecalculateExtensionsResponse>(
+      "/extensions/recalculate",
+      "POST",
+      token,
+      signal,
+      body
+    );
+  }
+
+  private authed<T>(
+    path: string,
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    token?: string | null,
+    signal?: AbortSignal,
+    body?: unknown,
+    expectedStatuses: readonly number[] = [200]
+  ) {
+    return this.client.request<T>(`${ADMIN_BASE}${path}`, {
+      method,
+      body,
+      token,
+      auth: token === undefined,
+      signal,
+      expectedStatuses,
+    });
+  }
+}
+
+function query(params: object): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params) as Array<
+    [string, string | number | boolean | null | undefined]
+  >) {
+    if (value !== undefined && value !== null) search.set(key, String(value));
+  }
+  const value = search.toString();
+  return value ? `?${value}` : "";
 }

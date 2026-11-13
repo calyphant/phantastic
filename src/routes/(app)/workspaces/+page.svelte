@@ -2,11 +2,20 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import { enterWorkspace, workspaceEntryFailureMessage } from "#lib/utils/workspace-entry.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
 
   interface Workspace {
     id: string;
@@ -21,9 +30,23 @@
   let workspaces = $state<Workspace[]>([]);
   let loading = $state(true);
   let deleting = $state<string | null>(null);
+  let entering = $state<string | null>(null);
+
+  async function openWorkspace(ws: Workspace) {
+    if (entering) return;
+    entering = ws.id;
+    try {
+      const result = await enterWorkspace({ id: ws.id, slug: ws.slug });
+      if (!result.ok) {
+        toast.error("Couldn't open workspace", workspaceEntryFailureMessage(result));
+      }
+    } finally {
+      entering = null;
+    }
+  }
   let confirmDelete = $state<string | null>(null);
 
-  const user = $derived($page.data?.user);
+  const user = $derived(page.data?.user);
 
   async function load() {
     loading = true;
@@ -33,7 +56,15 @@
         goto("/login");
         return;
       }
-      const result = await api.iam.teams.listWorkspaces();
+      let result = await api.iam.teams.listWorkspaces();
+      if (
+        !result.ok &&
+        api.iam.teams.classifyListWorkspacesFailure(result) === "interactive_account_access_required"
+      ) {
+        const refreshed = await refreshAccountSession();
+        if (refreshed.ok) result = await api.iam.teams.listWorkspaces();
+      }
+
       if (result.ok) {
         workspaces = result.data.workspaces ?? [];
       } else {
@@ -183,17 +214,22 @@
               </p>
               <div class="ws-card__confirm-actions">
                 <button
-                  class="btn-danger-sm"
+                  class="btn btn-danger btn-sm"
                   onclick={() => deleteWorkspace(ws.id)}
                   disabled={deleting === ws.id}
                 >
                   {deleting === ws.id ? "Deleting…" : "Yes, delete"}
                 </button>
-                <button class="btn-cancel-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => (confirmDelete = null)}>Cancel</button>
               </div>
             </div>
           {:else}
-            <a href="/w/{ws.slug}" class="ws-card__link">
+            <button
+              type="button"
+              class="ws-card__link"
+              disabled={entering === ws.id}
+              onclick={() => openWorkspace(ws)}
+            >
               <div
                 class="ws-card__icon"
                 style="background: {tierColors[ws.billing_tier] ??
@@ -225,16 +261,20 @@
                   <span>Created {ws.created_at ? relTime(ws.created_at) : "—"}</span>
                 </p>
               </div>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="ws-card__arrow">
-                <path
-                  d="M4 8h8M8 4l4 4-4 4"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </a>
+              {#if entering === ws.id}
+                <span class="spinner-sm"></span>
+              {:else}
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="ws-card__arrow">
+                  <path
+                    d="M4 8h8M8 4l4 4-4 4"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              {/if}
+            </button>
 
             {#if ws.role === "owner" || ws.role === "admin"}
               <button
@@ -374,6 +414,33 @@
     padding: 1.25rem;
     text-decoration: none;
     color: inherit;
+    width: 100%;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ws-card__link:disabled {
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+
+  .spinner-sm {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .ws-card__icon {
@@ -511,37 +578,7 @@
     gap: 6px;
   }
 
-  .btn-danger-sm {
-    padding: 0.375rem 0.875rem;
-    background: var(--error);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: opacity var(--duration-fast);
-  }
-
-  .btn-danger-sm:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-
-  .btn-cancel-sm {
-    padding: 0.375rem 0.875rem;
-    background: transparent;
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--font-sans);
-  }
-
-  .ws-card--new {
+.ws-card--new {
     display: flex;
     flex-direction: column;
     align-items: center;

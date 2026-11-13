@@ -1,7 +1,6 @@
 export interface JwtClaims {
   sub: string;
   email?: string;
-  tier?: string;
   is_superadmin?: boolean;
   exp?: number;
   iat?: number;

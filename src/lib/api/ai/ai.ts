@@ -1,346 +1,314 @@
-import { readSseStream } from "./stream";
+import { detailText } from "../errors";
 import type { ApiClient } from "../client";
 import type {
-  AiSqlMigrationRequest,
+  AiChatSessionCreateRequest,
+  AiChatSessionCreateResponse,
+  AiChatSessionListResponse,
+  AiChatSessionResponse,
+  AiChatTurnRequest,
+  AiFailureType,
+  AiGenerateSqlRequest,
+  AiOptimizeRequest,
+  AiOptimizeResponse,
+  AiQuotaResponse,
+  AiRegisterSqlMigrationRequest,
+  AiRegisterSqlMigrationResponse,
+  AiSchemaChangeRequest,
+  AiSchemaChangeResponse,
+  AiStatusResponse,
   AiStreamEvent,
   AiStreamOptions,
   AiStreamResult,
-  AiStructuredSchemaChangeRequest,
-  ApiError,
-  ResponseMeta,
-  SchemaChangeResult,
-  SseChunkEvent,
   AiTaskRequest,
   AiTaskResponse,
-  AiTaskStreamOptions,
+  ApiFailure,
+  ApiResult,
+  ValidationResult,
 } from "../types";
+import { readAiSseStream } from "./stream";
 
-function hasType(event: SseChunkEvent): event is Extract<SseChunkEvent, { type: string }> {
-  return "type" in event;
-}
-
-function hasError(
-  event: SseChunkEvent
-): event is { type: "error"; error: string } | { error: string } {
-  return "error" in event;
-}
-
-const RECOMMENDED_SSE_HEADERS = [
-  { key: "cache-control", expected: "no-cache" },
-  { key: "x-accel-buffering", expected: "no" },
-  { key: "content-encoding", expected: "none" },
-] as const;
+const AI_BASE = "/ai";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const READ_ONLY_SAFETY = {
+  mode: "read_only_assistant",
+  allow_execution: false,
+  allow_destructive_sql: false,
+} as const;
 
 export class AiApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  status() {
-    return this.client.request<{
-      available: boolean;
-      default_model: string;
-      thinking_model: string;
-    }>("/ai/status");
-  }
-  quota() {
-    return this.client.request<{
-      tier: string;
-      daily_limit: number;
-      used_today: number;
-      remaining: number;
-      unlimited: boolean;
-      resets_at: string;
-    }>("/ai/quota");
-  }
-
-  schemaChange(connectionId: string, body: AiStructuredSchemaChangeRequest) {
-    return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/schema-change`, {
-      method: "POST",
-      body,
+  status(signal?: AbortSignal): Promise<ApiResult<AiStatusResponse>> {
+    return this.client.request<AiStatusResponse>(`${AI_BASE}/status`, {
+      method: "GET",
+      auth: false,
+      signal,
+      expectedStatuses: [200],
     });
   }
 
-  acceptSqlMigration(connectionId: string, body: AiSqlMigrationRequest) {
-    return this.client.request<SchemaChangeResult>(`/ai/${connectionId}/sql/migration`, {
-      method: "POST",
-      body,
-      expectedStatuses: [201, 200],
+  quota(signal?: AbortSignal): Promise<ApiResult<AiQuotaResponse>> {
+    return this.client.request<AiQuotaResponse>(`${AI_BASE}/quota`, {
+      method: "GET",
+      auth: true,
+      signal,
+      expectedStatuses: [200],
     });
-  }
-
-  generateSql(
-    connectionId: string,
-    body: { natural_language: string; use_thinking_model?: boolean }
-  ) {
-    return this.client.requestRaw(`/ai/${connectionId}/sql`, { method: "POST", body });
   }
 
   generateSqlStream(
     connectionId: string,
-    body: { natural_language: string; use_thinking_model?: boolean },
+    body: AiGenerateSqlRequest,
     options: AiStreamOptions = {}
   ): Promise<AiStreamResult> {
-    return this.aiStream(`/ai/${connectionId}/sql`, body, options);
-  }
-
-  explain(connectionId: string, body: { sql: string; use_thinking_model?: boolean }) {
-    return this.client.requestRaw(`/ai/${connectionId}/explain`, { method: "POST", body });
+    return this.openStream(`${AI_BASE}/${encodeURIComponent(connectionId)}/sql`, body, options);
   }
 
   explainStream(
     connectionId: string,
-    body: { sql: string; use_thinking_model?: boolean },
+    body: AiOptimizeRequest,
     options: AiStreamOptions = {}
   ): Promise<AiStreamResult> {
-    return this.aiStream(`/ai/${connectionId}/explain`, body, options);
+    return this.openStream(`${AI_BASE}/${encodeURIComponent(connectionId)}/explain`, body, options);
   }
 
-  optimize(connectionId: string, body: { sql: string; use_thinking_model?: boolean }) {
-    return this.client.request<{
-      suggestions: {
-        indexes: string[];
-        rewrites: Array<{ original: string; improved: string; reason: string }>;
-        warnings: string[];
-      };
-      model_used: string;
-    }>(`/ai/${connectionId}/optimize`, { method: "POST", body });
+  optimize(
+    connectionId: string,
+    body: AiOptimizeRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiOptimizeResponse>> {
+    return this.client.request<AiOptimizeResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/optimize`,
+      {
+        method: "POST",
+        body,
+        auth: true,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
   }
 
-  task(connectionId: string, body: AiTaskRequest) {
-    return this.client.request<AiTaskResponse>(`/ai/${connectionId}/task`, {
-      method: "POST",
-      body,
-    });
+  task(
+    connectionId: string,
+    body: AiTaskRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiTaskResponse>> {
+    return this.client.request<AiTaskResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/task`,
+      {
+        method: "POST",
+        body,
+        auth: true,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
   }
 
   taskStream(
     connectionId: string,
     body: AiTaskRequest,
-    options: AiTaskStreamOptions = {}
+    options: AiStreamOptions = {}
   ): Promise<AiStreamResult> {
-    if (options.strictContractVersion && body.contract_version !== "ai.v1") {
-      return Promise.resolve({
-        ok: false,
-        level: "error",
-        error: {
-          error: `Unsupported AI contract version '${body.contract_version}'.`,
-          code: "VALIDATION_ERROR",
-          detail: { expected: "ai.v1", received: body.contract_version },
-        },
-        meta: {
-          status: 422,
-          contentType: "application/json",
-          headers: new Headers(),
-        },
-      });
-    }
-
-    return this.aiStream(`/ai/${connectionId}/task`, body, options);
+    return this.openStream(`${AI_BASE}/${encodeURIComponent(connectionId)}/task/stream`, body, options);
   }
 
-  private async aiStream(
+  schemaChange(
+    connectionId: string,
+    body: AiSchemaChangeRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiSchemaChangeResponse>> {
+    return this.client.request<AiSchemaChangeResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/schema-change`,
+      { method: "POST", body, auth: true, signal, expectedStatuses: [200] }
+    );
+  }
+
+  registerSqlMigration(
+    connectionId: string,
+    body: AiRegisterSqlMigrationRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiRegisterSqlMigrationResponse>> {
+    return this.client.request<AiRegisterSqlMigrationResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/sql/migration`,
+      { method: "POST", body, auth: true, signal, expectedStatuses: [200] }
+    );
+  }
+
+  // ─── Multi-turn chat (ai.chat.v1) ────────────────────────────────────────
+  // Dark-launched behind AI_CHAT_ENABLED; every route returns 503 until enabled.
+  // Gate chat UI on AiStatusResponse.chat_enabled before calling these.
+
+  createChatSession(
+    connectionId: string,
+    body: AiChatSessionCreateRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiChatSessionCreateResponse>> {
+    return this.client.request<AiChatSessionCreateResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions`,
+      { method: "POST", body, auth: true, signal, expectedStatuses: [201] }
+    );
+  }
+
+  chatTurnStream(
+    connectionId: string,
+    sessionId: string,
+    body: AiChatTurnRequest,
+    options: AiStreamOptions = {},
+    idempotencyKey?: string
+  ): Promise<AiStreamResult> {
+    // Optional Idempotency-Key makes a network retry safe against double-charge.
+    const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
+    return this.openStream(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      body,
+      options,
+      headers
+    );
+  }
+
+  getChatSession(
+    connectionId: string,
+    sessionId: string,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiChatSessionResponse>> {
+    return this.client.request<AiChatSessionResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "GET", auth: true, signal, expectedStatuses: [200] }
+    );
+  }
+
+  deleteChatSession(
+    connectionId: string,
+    sessionId: string,
+    signal?: AbortSignal
+  ): Promise<ApiResult<void>> {
+    return this.client.request<void>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE", auth: true, signal, expectedStatuses: [204] }
+    );
+  }
+
+  listChatSessions(
+    connectionId: string,
+    signal?: AbortSignal
+  ): Promise<ApiResult<AiChatSessionListResponse>> {
+    return this.client.request<AiChatSessionListResponse>(
+      `${AI_BASE}/${encodeURIComponent(connectionId)}/chat/sessions`,
+      { method: "GET", auth: true, signal, expectedStatuses: [200] }
+    );
+  }
+
+  validateConnectionId(connectionId: string): ValidationResult {
+    if (!UUID_PATTERN.test(connectionId))
+      return { valid: false, errors: ["Connection id must be a valid UUID."] };
+    return { valid: true, errors: [] };
+  }
+
+  validateTaskRequest(body: AiTaskRequest): ValidationResult {
+    if (body.contract_version !== undefined && body.contract_version !== "ai.v1") {
+      return { valid: false, errors: ["AI task contract_version must be ai.v1."] };
+    }
+    if (!body.intent.trim()) return { valid: false, errors: ["Intent is required."] };
+    if (
+      body.safety.mode !== READ_ONLY_SAFETY.mode ||
+      body.safety.allow_execution ||
+      body.safety.allow_destructive_sql
+    ) {
+      return { valid: false, errors: ["AI tasks must use read-only safety settings."] };
+    }
+    if (
+      (body.task === "query_explain" || body.task === "query_optimize") &&
+      !body.context?.sql?.trim()
+    ) {
+      return { valid: false, errors: ["SQL context is required for query AI tasks."] };
+    }
+    return { valid: true, errors: [] };
+  }
+
+  classifyFailure(failure: ApiFailure): AiFailureType {
+    const status = failure.meta.status;
+    const detail = detailText(failure.error.detail)?.toLowerCase() ?? "";
+    if (status === 400)
+      return detail.includes("cache") ? "schema_cache_not_ready" : "sql_validation_failed";
+    if (status === 401) return "unauthorized";
+    if (status === 402) return "payment_required";
+    if (status === 403)
+      return detail.includes("privilege") ? "insufficient_privileges" : "workspace_forbidden";
+    if (status === 404) return "connection_not_found";
+    if (status === 409) return "chat_session_limit";
+    if (status === 413) return "context_too_large";
+    if (status === 422) return "validation";
+    if (status === 429) return detail.includes("quota") ? "quota_exhausted" : "rate_limited";
+    if (status === 502) return "upstream_ai_error";
+    if (status === 503) return "ai_unavailable";
+    return "unknown";
+  }
+
+  private async openStream(
     path: string,
     body: unknown,
-    options: AiStreamOptions
+    options: AiStreamOptions,
+    extraHeaders?: Record<string, string>
   ): Promise<AiStreamResult> {
-    const response = await this.client.requestRaw(path, {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    const token = this.client.accessToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (extraHeaders) {
+      for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+    }
+    const response = await fetch(this.client.url(path), {
       method: "POST",
-      body,
-      headers: options.headers,
+      headers,
+      body: JSON.stringify(body),
       signal: options.signal,
     });
-    const meta = this.toMeta(response);
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        level: "error",
-        error: await this.parseApiError(response, meta),
-        meta,
-      };
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.toLowerCase().includes("text/event-stream")) {
-      return {
-        ok: false,
-        level: "error",
-        error: {
-          error: `Expected SSE response, received '${contentType || "unknown"}'.`,
-          code: "HTTP_ERROR",
-          detail: {
-            expected: "text/event-stream",
-            received: contentType || null,
-          },
-        },
-        meta,
-      };
-    }
-
-    if (!response.body) {
-      return {
-        ok: false,
-        level: "error",
-        error: {
-          error: "Expected stream body but received an empty response body.",
-          code: "HTTP_ERROR",
-        },
-        meta,
-      };
-    }
-
-    const diagnostics = this.inspectSseHeaders(response.headers);
-    if (options.strictSseHeaders && diagnostics.missingRecommendedHeaders.length > 0) {
-      return {
-        ok: false,
-        level: "error",
-        error: {
-          error: "SSE response is missing recommended anti-buffering headers.",
-          code: "HTTP_ERROR",
-          detail: diagnostics,
-        },
-        meta,
-      };
-    }
-
-    options.onStart?.(meta);
-
-    return {
-      ok: true,
-      level: diagnostics.missingRecommendedHeaders.length > 0 ? "warning" : "success",
-      stream: this.wrapAiEventStream(readSseStream(response.body), options, meta),
-      meta,
-      diagnostics,
-    };
-  }
-
-  private async *wrapAiEventStream(
-    stream: AsyncGenerator<SseChunkEvent>,
-    options: AiStreamOptions,
-    meta: ResponseMeta
-  ): AsyncGenerator<AiStreamEvent> {
-    let terminalSeen = false;
-
-    try {
-      for await (const event of stream) {
-        if (hasType(event) && event.type === "chunk" && typeof event.text === "string") {
-          const chunkEvent: AiStreamEvent = { type: "chunk", text: event.text };
-          options.onChunk?.(chunkEvent);
-          yield chunkEvent;
-          continue;
-        }
-
-        if (hasType(event) && event.type === "done") {
-          terminalSeen = true;
-          const doneEvent: AiStreamEvent = { type: "done" };
-          options.onDone?.(doneEvent);
-          yield doneEvent;
-          return;
-        }
-
-        if ((hasType(event) && event.type === "error") || hasError(event)) {
-          terminalSeen = true;
-          const errorEvent: AiStreamEvent = {
-            type: "error",
-            error: event.error,
-          };
-          options.onError?.(errorEvent, meta);
-          yield errorEvent;
-          return;
-        }
-      }
-
-      if (!terminalSeen) {
-        const errorEvent: AiStreamEvent = {
-          type: "error",
-          error: "Stream ended before terminal event (done/error).",
-        };
-        options.onError?.(errorEvent, meta);
-        yield errorEvent;
-      }
-    } catch (error) {
-      const aborted =
-        options.signal?.aborted ||
-        (error instanceof DOMException && error.name === "AbortError") ||
-        (error instanceof Error && /abort/i.test(error.message));
-
-      if (aborted) {
-        options.onAbort?.("Stream aborted by caller.");
-        return;
-      }
-
-      const errorEvent: AiStreamEvent = {
-        type: "error",
-        error: error instanceof Error ? error.message : "Stream transport failed",
-      };
-      options.onError?.(errorEvent, meta);
-      yield errorEvent;
-    }
-  }
-
-  private toMeta(response: Response): ResponseMeta {
-    return {
+    const meta = {
       status: response.status,
-      requestId: response.headers.get("X-Request-ID") ?? undefined,
-      processTimeMs: response.headers.get("X-Process-Time") ?? undefined,
-      contentType: response.headers.get("content-type"),
       headers: response.headers,
+      contentType: response.headers.get("content-type") ?? "",
     };
-  }
-
-  private async parseApiError(response: Response, meta: ResponseMeta): Promise<ApiError> {
-    const rateLimitDetail = this.extractRateLimitDetail(meta.headers);
-
-    try {
-      const parsed = (await response.json()) as ApiError;
-      if (response.status === 429) {
-        return {
-          ...parsed,
-          code: parsed.code || "RATE_LIMITED",
-          detail: {
-            ...(typeof parsed.detail === "object" && parsed.detail ? parsed.detail : {}),
-            ...(rateLimitDetail ?? {}),
-          },
-        };
-      }
-      return parsed;
-    } catch {
-      if (response.status === 429) {
-        return {
-          error: response.statusText || "Rate limited",
-          code: "RATE_LIMITED",
-          detail: rateLimitDetail ?? undefined,
-        };
-      }
-
-      return { error: response.statusText || "Request failed", code: "HTTP_ERROR" };
+    if (!response.ok) {
+      const detail = response.headers.get("content-type")?.includes("application/json")
+        ? await response.json().catch(() => undefined)
+        : undefined;
+      const message =
+        typeof detail === "object" && detail && "detail" in detail
+          ? String(detail.detail)
+          : response.statusText;
+      return {
+        ok: false,
+        error: { error: message, detail: message, status: response.status },
+        meta,
+      };
     }
-  }
-
-  private extractRateLimitDetail(headers: Headers): Record<string, string> | null {
-    const retryAfter = headers.get("retry-after");
-    const remaining = headers.get("x-ratelimit-remaining") ?? headers.get("x-rate-limit-remaining");
-    const limit = headers.get("x-ratelimit-limit") ?? headers.get("x-rate-limit-limit");
-    const reset = headers.get("x-ratelimit-reset") ?? headers.get("x-rate-limit-reset");
-
-    const detail: Record<string, string> = {};
-    if (retryAfter) detail.retry_after = retryAfter;
-    if (remaining) detail.remaining = remaining;
-    if (limit) detail.limit = limit;
-    if (reset) detail.reset = reset;
-
-    return Object.keys(detail).length > 0 ? detail : null;
-  }
-
-  private inspectSseHeaders(headers: Headers): { missingRecommendedHeaders: string[] } {
-    const missingRecommendedHeaders: string[] = [];
-
-    for (const { key, expected } of RECOMMENDED_SSE_HEADERS) {
-      const value = headers.get(key);
-      if (!value || !value.toLowerCase().includes(expected)) {
-        missingRecommendedHeaders.push(`${key}: ${expected}`);
+    if (!meta.contentType.includes("text/event-stream")) {
+      return {
+        ok: false,
+        error: {
+          error: "AI endpoint did not return an event stream.",
+          detail: null,
+          status: response.status,
+        },
+        meta,
+      };
+    }
+    options.onStart?.(meta);
+    const source = readAiSseStream(response);
+    async function* stream() {
+      try {
+        for await (const event of source) {
+          if (event.type === "chunk") options.onChunk?.(event);
+          if (event.type === "envelope") options.onEnvelope?.(event);
+          if (event.type === "done") options.onDone?.();
+          if (event.type === "error") options.onError?.(event);
+          yield event;
+        }
+      } finally {
+        if (options.signal?.aborted) options.onAbort?.();
       }
     }
-
-    return { missingRecommendedHeaders };
+    return { ok: true, stream: stream(), meta };
   }
 }

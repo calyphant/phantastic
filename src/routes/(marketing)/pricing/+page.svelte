@@ -15,22 +15,22 @@
       href: "/register",
       highlight: false,
       limits: {
-        connections: "3",
-        members: "Just you",
-        backups: "—",
-        ai: "20 queries/day",
+        connections: "2",
+        members: "2",
+        backups: "10 (manual)",
+        ai: "Starter credits",
         migrations: "—",
         support: "Community",
       },
       features: [
         { label: "1 workspace", included: true },
-        { label: "3 database connections", included: true },
+        { label: "2 database connections", included: true },
         { label: "Visual schema editor", included: true },
         { label: "SQL query editor", included: true },
         { label: "Data table browser", included: true },
-        { label: "AI assistant (20 queries/day)", included: true },
+        { label: "AI assistant (starter credits)", included: true },
         { label: "Basic monitoring", included: true },
-        { label: "Automated backups", included: false },
+        { label: "Automated/scheduled backups", included: false },
         { label: "Migration history", included: false },
         { label: "Team collaboration", included: false },
         { label: "Schema diff tool", included: false },
@@ -38,121 +38,87 @@
       ],
     },
     {
-      name: "Builder",
-      tier: "builder",
-      priceNGN: "₦17,000",
-      priceUSD: "$12",
+      name: "Team",
+      tier: "team",
+      priceNGN: "₦34,800",
+      priceUSD: "$29",
       priceNoteNGN: "/ month",
       priceNoteUSD: "/ month",
       desc: "For professional developers who want safety, speed, and backups.",
       cta: "Start building",
-      href: "/register?plan=builder",
+      href: "/register?plan=team",
       highlight: true,
       limits: {
-        connections: "10",
-        members: "Just you",
-        backups: "100/month",
-        ai: "Unlimited",
-        migrations: "Unlimited",
+        connections: "30",
+        members: "15",
+        backups: "300",
+        ai: "More AI credits",
+        migrations: "Full history",
         support: "Email",
       },
       features: [
         { label: "Everything in Explorer", included: true },
-        { label: "10 database connections", included: true },
+        { label: "30 database connections", included: true },
         { label: "Automated backups", included: true },
         { label: "Backup restore (point-in-time)", included: true },
         { label: "Migration history & rollbacks", included: true },
-        { label: "AI assistant (unlimited)", included: true },
+        { label: "More AI credits, monthly", included: true },
         { label: "Keep-alive for serverless DBs", included: true },
         { label: "Scheduled backups", included: true },
-        { label: "Team collaboration", included: false },
+        { label: "Up to 15 team members", included: true },
         { label: "Schema diff tool", included: false },
         { label: "Workspace share links", included: false },
         { label: "Role-based access", included: false },
       ],
     },
     {
-      name: "Team",
-      tier: "team",
-      priceNGN: "₦45,000",
-      priceUSD: "$30",
+      name: "Business",
+      tier: "business",
+      priceNGN: "₦94,800",
+      priceUSD: "$79",
       priceNoteNGN: "/ month",
       priceNoteUSD: "/ month",
       desc: "For teams that need to collaborate safely and audit everything.",
-      cta: "Try Team",
-      href: "/register?plan=team",
+      cta: "Try Business",
+      href: "/register?plan=business",
       highlight: false,
       limits: {
-        connections: "25",
-        members: "Up to 10",
-        backups: "Unlimited",
-        ai: "Unlimited",
-        migrations: "Unlimited",
+        connections: "100",
+        members: "50",
+        backups: "1,500",
+        ai: "Even more AI credits",
+        migrations: "Full history",
         support: "Priority",
       },
       features: [
-        { label: "Everything in Builder", included: true },
-        { label: "25 database connections", included: true },
-        { label: "Up to 10 team members", included: true },
+        { label: "Everything in Team", included: true },
+        { label: "100 database connections", included: true },
+        { label: "Up to 50 team members", included: true },
         { label: "Role-based permissions", included: true },
-        { label: "Workspace share links", included: true },
+        { label: "Audit logs", included: true },
         { label: "Schema diff tool", included: true },
         { label: "Advanced migration conflicts", included: true },
-        { label: "Audit logs", included: false },
         { label: "Workspace subdomain", included: true },
         { label: "Priority email support", included: true },
-        { label: "Unlimited backups", included: true },
+        { label: "Higher backup retention", included: true },
         { label: "Backup scheduling", included: true },
-      ],
-    },
-    {
-      name: "Mega Team",
-      tier: "mega_team",
-      priceNGN: "₦120,000",
-      priceUSD: "$80",
-      priceNoteNGN: "/ month",
-      priceNoteUSD: "/ month",
-      desc: "For larger teams that need more scale, logs, and control.",
-      cta: "Get Mega Team",
-      href: "/register?plan=mega_team",
-      highlight: false,
-      limits: {
-        connections: "75",
-        members: "Up to 50",
-        backups: "Unlimited",
-        ai: "Unlimited",
-        migrations: "Unlimited",
-        support: "Priority + SLA",
-      },
-      features: [
-        { label: "Everything in Team", included: true },
-        { label: "75 database connections", included: true },
-        { label: "Up to 50 team members", included: true },
-        { label: "Full audit logs", included: true },
-        { label: "Extended query timeout (10 min)", included: true },
-        { label: "Streaming row limits: 500k+", included: true },
-        { label: "Custom backup retention", included: true },
-        { label: "Priority support + SLA", included: true },
-        { label: "Advanced schema diff (semantic)", included: true },
-        { label: "Multiple workspace subdomains", included: true },
-        { label: "Dedicated support channel", included: true },
-        { label: "Enterprise onboarding", included: false },
+        { label: "Dedicated support channel", included: false },
       ],
     },
   ];
 
   const comparisons = [
-    { label: "Connections", explorer: "3", builder: "10", team: "25", mega: "75" },
-    { label: "Team members", explorer: "1", builder: "1", team: "10", mega: "50" },
-    { label: "Backups / month", explorer: "—", builder: "100", team: "∞", mega: "∞" },
-    { label: "AI queries / day", explorer: "20", builder: "∞", team: "∞", mega: "∞" },
-    { label: "Query timeout", explorer: "60s", builder: "3 min", team: "5 min", mega: "10 min" },
-    { label: "Backup restore", explorer: "—", builder: "✓", team: "✓", mega: "✓" },
-    { label: "Migration history", explorer: "—", builder: "✓", team: "✓", mega: "✓" },
-    { label: "Team collaboration", explorer: "—", builder: "—", team: "✓", mega: "✓" },
-    { label: "Schema diff tool", explorer: "—", builder: "—", team: "✓", mega: "✓" },
-    { label: "Audit logs", explorer: "—", builder: "—", team: "—", mega: "✓" },
-    { label: "Support", explorer: "Community", builder: "Email", team: "Priority", mega: "SLA" },
+    { label: "Connections", explorer: "2", team: "30", business: "100", enterprise: "200" },
+    { label: "Team members", explorer: "2", team: "15", business: "50", enterprise: "200" },
+    { label: "Backups", explorer: "10 (manual)", team: "300", business: "1,500", enterprise: "2,000" },
+    { label: "AI usage", explorer: "Starter credits", team: "More credits", business: "Even more credits", enterprise: "Custom" },
+    { label: "Query timeout", explorer: "60s", team: "5 min", business: "10 min", enterprise: "20 min" },
+    { label: "Backup restore", explorer: "—", team: "✓", business: "✓", enterprise: "✓" },
+    { label: "Migration history", explorer: "—", team: "✓", business: "✓", enterprise: "✓" },
+    { label: "Team collaboration", explorer: "—", team: "✓", business: "✓", enterprise: "✓" },
+    { label: "Schema diff tool", explorer: "—", team: "—", business: "✓", enterprise: "✓" },
+    { label: "Audit logs", explorer: "—", team: "—", business: "✓", enterprise: "✓" },
+    { label: "Support", explorer: "Community", team: "Email", business: "Priority", enterprise: "SLA" },
   ];
 </script>
 
@@ -191,7 +157,7 @@
 <!-- Plans grid -->
 <section class="pb-24 px-5 sm:px-8">
   <div class="max-w-6xl mx-auto">
-    <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-5">
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
       {#each plans as plan (plan.tier)}
         <div class="rounded-xl border p-6 flex flex-col gap-5 relative {plan.highlight ? 'border-brand shadow-lg bg-surface' : 'border-border bg-surface hover:border-border-strong'} transition-all duration-200">
           {#if plan.highlight}
@@ -200,9 +166,9 @@
             </div>
           {/if}
 
-          <div>
+          <div class="text-center">
             <p class="text-xs font-semibold text-text-muted uppercase tracking-widest mb-2">{plan.name}</p>
-            <div class="flex items-baseline gap-1 mb-1">
+            <div class="flex items-baseline justify-center gap-1 mb-1">
               <span class="text-3xl font-bold text-text-primary" style="font-family: var(--font-mono)">
                 {currency === "NGN" ? plan.priceNGN : plan.priceUSD}
               </span>
@@ -256,7 +222,7 @@
         <thead>
           <tr class="bg-surface-subtle border-b border-border">
             <th class="text-left px-4 py-3 text-text-muted font-medium text-xs uppercase tracking-wider">Feature</th>
-            {#each ["Explorer", "Builder", "Team", "Mega Team"] as col (col)}
+            {#each ["Explorer", "Team", "Business", "Enterprise"] as col (col)}
               <th class="text-center px-3 py-3 font-semibold text-text-primary text-xs uppercase tracking-wider whitespace-nowrap">{col}</th>
             {/each}
           </tr>
@@ -265,7 +231,7 @@
           {#each comparisons as row, i (row.label)}
             <tr class="border-b border-border last:border-0 {i % 2 === 0 ? '' : 'bg-surface-subtle/30'}">
               <td class="px-4 py-3 text-text-secondary">{row.label}</td>
-              {#each [row.explorer, row.builder, row.team, row.mega] as val, j (row.label + '-' + j)}
+              {#each [row.explorer, row.team, row.business, row.enterprise] as val, j (row.label + '-' + j)}
                 <td class="px-3 py-3 text-center {val === '—' ? 'text-text-muted' : 'text-text-primary font-medium'}" style={val === '✓' ? 'color: var(--success)' : ''}>
                   {val}
                 </td>
@@ -283,6 +249,6 @@
   <div class="max-w-2xl mx-auto px-5 sm:px-8 text-center">
     <h2 class="text-3xl font-bold text-text-primary tracking-tight mb-5" style="font-family: var(--font-mono)">Still have questions?</h2>
     <p class="text-text-secondary mb-8">We're a small team and we genuinely read every email.</p>
-    <a href="mailto:hello@calyphant.com" class="btn btn-primary px-8">Email us →</a>
+    <a href="mailto:hello@calyphant.com" class="btn btn-primary btn-lg">Email us →</a>
   </div>
 </section>

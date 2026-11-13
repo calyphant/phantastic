@@ -56,6 +56,17 @@
   --dv-index: #a855f7;
   --dv-relation: #14b8a6;
 
+  /* ── Migration Series Status ── */
+  --series-active: #4f7cff;
+  --series-archived: #8a93a3;
+  --series-merged: #14b8a6;
+  --series-abandoned: #8a93a3;
+  /* Aliases so series-tree components can style retention-hold + failed_count
+     from a stable token surface without pulling the base state tokens
+     directly. */
+  --series-warning: var(--warning);
+  --series-error: var(--error);
+
   /* ── AI / Smart Feature Accent ── */
   --pulse: #a855f7;
   --pulse-subtle: #a855f71a;
@@ -75,16 +86,23 @@
 
   /* ── Elevation / Shadows ── */
   --shadow-xs: 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-sm:
-    0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
-  --shadow-md:
-    0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
-  --shadow-lg:
-    0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
-  --shadow-xl:
-    0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
+  --shadow-sm: 0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
+  --shadow-md: 0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
+  --shadow-lg: 0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
+  --shadow-xl: 0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
 
   /* ── Typography ── */
+  /* Scale contract:
+     - App content h1: 1.25rem/700/-0.01em, sans (migrations title-rows).
+     - App chrome h1 (workspace/connection identifiers): mono 1–1.375rem/700.
+     - Card titles (info-card/panel): 0.875rem/600. Empty states: h2 1rem,
+       h3 0.9375rem. Pills/chips: 0.625–0.6875rem/700 uppercase 0.05–0.06em.
+     - Mono is reserved for identifiers, code, hashes, numbers.
+     - Intentional exceptions: marketing display (Tailwind 3xl–7xl mono),
+       auth cards (1.5–1.625rem sans), inline link-buttons (font:inherit
+       underline: detail-panel__link-action, insp-link, series-selector__link,
+       lanes-rail__retry), filter chips (kind/filter/sort-btn pills),
+       AST pill toggles (ast-action-btn). */
   --font-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
   --font-mono: "Geist Mono", "DM Mono", "Fira Code", monospace;
   --font-display: "DM Mono", monospace;
@@ -141,7 +159,53 @@
   --btn-primary-text: #ffffff;
   --btn-danger-text: #ffffff;
   --btn-secondary-text: #1a1d23; /* mirrors --text-primary light */
-  --btn-ghost-text: #5b6472; /* mirrors --text-secondary light */ --background: oklch(1 0 0); --foreground: oklch(0.145 0 0); --card: oklch(1 0 0); --card-foreground: oklch(0.145 0 0); --popover: oklch(1 0 0); --popover-foreground: oklch(0.145 0 0); --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0); --secondary: oklch(0.97 0 0); --secondary-foreground: oklch(0.205 0 0); --muted: oklch(0.97 0 0); --muted-foreground: oklch(0.556 0 0); --accent: oklch(0.97 0 0); --accent-foreground: oklch(0.205 0 0); --destructive: oklch(0.577 0.245 27.325); --input: oklch(0.922 0 0); --ring: oklch(0.708 0 0); --chart-1: oklch(0.87 0 0); --chart-2: oklch(0.556 0 0); --chart-3: oklch(0.439 0 0); --chart-4: oklch(0.371 0 0); --chart-5: oklch(0.269 0 0); --radius: 0.625rem; --sidebar: oklch(0.985 0 0); --sidebar-foreground: oklch(0.145 0 0); --sidebar-primary: oklch(0.205 0 0); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.97 0 0); --sidebar-accent-foreground: oklch(0.205 0 0); --sidebar-border: oklch(0.922 0 0); --sidebar-ring: oklch(0.708 0 0);
+  --btn-ghost-text: #5b6472; /* mirrors --text-secondary light */
+
+  /* ── shadcn/ui — remapped onto the hand-rolled tokens above so shadcn
+     components (Card, Dialog, Badge, Select, etc.) render in the same
+     visual language as the rest of the app, instead of stock oklch grays ── */
+  --background: var(--bg);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand);
+  --primary-foreground: var(--text-inverse);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--brand-subtle);
+  --accent-foreground: var(--brand);
+  --destructive: var(--error);
+  --destructive-foreground: var(--text-inverse);
+  --input: var(--border);
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: var(--info);
+  --chart-3: var(--success);
+  --chart-4: var(--warning);
+  --chart-5: var(--pulse);
+  --radius: 0.625rem;
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--text-inverse);
+  --sidebar-accent: var(--surface-subtle);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--brand);
+
+  /* ── Monitoring / data-viz status-semantic chart tokens (LayerChart) ── */
+  --chart-healthy: var(--success);
+  --chart-warning: var(--warning);
+  --chart-critical: var(--error);
+  --chart-unknown: var(--text-muted);
+  --chart-track: var(--surface-subtle);
+  --chart-radar-fill: var(--brand-subtle);
+  --chart-radar-stroke: var(--brand);
+  --chart-trend-line: var(--brand);
 }
 
 /* ============================================================
@@ -179,6 +243,12 @@
   --dv-column: #38bdf8;
   --dv-index: #c084fc;
   --dv-relation: #2dd4bf;
+
+  /* ── Migration Series Status (dark) ── */
+  --series-active: #5b8cff;
+  --series-archived: #6b7280;
+  --series-merged: #2dd4bf;
+  --series-abandoned: #4b5563;
   --brand-border: #5b8cff4d;
   --error-border: #f8717140;
   --warning-border: #fbbf2440;
@@ -201,7 +271,40 @@
   --btn-primary-text: #ffffff;
   --btn-danger-text: #ffffff;
   --btn-secondary-text: #e6eaf0; /* mirrors --text-primary dark */
-  --btn-ghost-text: #a3acb8; /* mirrors --text-secondary dark */ --background: oklch(0.145 0 0); --foreground: oklch(0.985 0 0); --card: oklch(0.205 0 0); --card-foreground: oklch(0.985 0 0); --popover: oklch(0.205 0 0); --popover-foreground: oklch(0.985 0 0); --primary: oklch(0.922 0 0); --primary-foreground: oklch(0.205 0 0); --secondary: oklch(0.269 0 0); --secondary-foreground: oklch(0.985 0 0); --muted: oklch(0.269 0 0); --muted-foreground: oklch(0.708 0 0); --accent: oklch(0.269 0 0); --accent-foreground: oklch(0.985 0 0); --destructive: oklch(0.704 0.191 22.216); --input: oklch(1 0 0 / 15%); --ring: oklch(0.556 0 0); --chart-1: oklch(0.87 0 0); --chart-2: oklch(0.556 0 0); --chart-3: oklch(0.439 0 0); --chart-4: oklch(0.371 0 0); --chart-5: oklch(0.269 0 0); --sidebar: oklch(0.205 0 0); --sidebar-foreground: oklch(0.985 0 0); --sidebar-primary: oklch(0.488 0.243 264.376); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.269 0 0); --sidebar-accent-foreground: oklch(0.985 0 0); --sidebar-border: oklch(1 0 0 / 10%); --sidebar-ring: oklch(0.556 0 0);
+  --btn-ghost-text: #a3acb8; /* mirrors --text-secondary dark */
+
+  /* ── shadcn/ui — remapped onto the hand-rolled dark-mode tokens above ── */
+  --background: var(--bg);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand);
+  --primary-foreground: var(--text-inverse);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--brand-subtle);
+  --accent-foreground: var(--brand);
+  --destructive: var(--error);
+  --destructive-foreground: var(--text-inverse);
+  --input: var(--border);
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: var(--info);
+  --chart-3: var(--success);
+  --chart-4: var(--warning);
+  --chart-5: var(--pulse);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--text-inverse);
+  --sidebar-accent: var(--surface-subtle);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--brand);
 }
 
 /* ============================================================
@@ -410,6 +513,8 @@ strong {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
+  --color-surface-raised: var(--surface-subtle);
+  --color-input-bg: var(--surface);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
 
@@ -458,7 +563,8 @@ strong {
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
-  --font-sans: 'Inter Variable', sans-serif;
+
+  /* ── shadcn/ui color aliases (values remapped above in :root/.dark) ── */
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -491,6 +597,16 @@ strong {
   --color-background: var(--background);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* ── Monitoring / data-viz status-semantic chart token aliases ── */
+  --color-chart-healthy: var(--chart-healthy);
+  --color-chart-warning: var(--chart-warning);
+  --color-chart-critical: var(--chart-critical);
+  --color-chart-unknown: var(--chart-unknown);
+  --color-chart-track: var(--chart-track);
+  --color-chart-radar-fill: var(--chart-radar-fill);
+  --color-chart-radar-stroke: var(--chart-radar-stroke);
+  --color-chart-trend-line: var(--chart-trend-line);
 }
 
 /* ============================================================
@@ -625,6 +741,32 @@ strong {
     background: var(--error-subtle);
   }
 
+  /* Danger soft — tinted trigger (error-subtle bg + error border). Use for
+     destructive triggers that open a confirm step; the confirm itself uses
+     solid .btn-danger. Replaces the old per-page .btn-danger-outline,
+     tinted .btn-danger-ghost copies, .btn-remove, and tinted .btn-danger. */
+  .btn-danger-soft {
+    background: var(--error-subtle);
+    color: var(--error);
+    border-color: var(--error-border);
+  }
+
+  .btn-danger-soft:hover {
+    background: color-mix(in oklab, var(--error) 15%, transparent);
+  }
+
+  /* Warning soft — tinted trigger (warning-subtle bg + warning border).
+     Replaces the old per-page .btn-warn copy. */
+  .btn-warning-soft {
+    background: var(--warning-subtle);
+    color: var(--warning);
+    border-color: var(--warning-border);
+  }
+
+  .btn-warning-soft:hover {
+    background: color-mix(in oklab, var(--warning) 20%, transparent);
+  }
+
   .btn-sm {
     padding: 4px 10px;
     font-size: 0.75rem;
@@ -635,6 +777,16 @@ strong {
     padding: 9px 20px;
     font-size: 0.875rem;
     border-radius: var(--radius-lg);
+  }
+
+  /* Hero — landing-page CTA scale (1rem / 44px). Intentional exception for
+     marketing hero + final-CTA sections only; app UI uses .btn-lg max. */
+  .btn-hero {
+    padding: 0 2rem;
+    height: 2.75rem;
+    font-size: 1rem;
+    border-radius: var(--radius-lg);
+    gap: 0.5rem;
   }
 
   .btn-icon {
@@ -1338,17 +1490,22 @@ strong {
 }
 
 .modal {
+  /* Anchored to the bottom-right corner with a small gap. The box grows
+     toward the top-left as its content needs more room — the bottom-right
+     corner never moves. Callers that need a wider dialog can override
+     --modal-max-width instead of redeclaring the whole rule. */
+  --modal-max-width: 560px;
   position: fixed;
   z-index: var(--z-modal);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  right: 1.25rem;
+  bottom: 1.25rem;
+  transform-origin: bottom right;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-xl);
-  width: min(560px, calc(100dvw - 32px));
-  max-height: calc(100dvh - 64px);
+  width: min(var(--modal-max-width), calc(100dvw - 2.5rem));
+  max-height: calc(100dvh - 2.5rem);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1477,49 +1634,6 @@ strong {
   }
 }
 
-@theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -1531,7 +1645,6 @@ strong {
     @apply font-sans;
   }
 }
-
 
 /* ============================================================
    MARKETING LANDING SURFACE
@@ -1572,4 +1685,81 @@ strong {
   box-shadow: var(--shadow-sm);
   background: color-mix(in oklab, var(--surface) 88%, transparent);
   border: 1px solid color-mix(in oklab, var(--border-strong) 45%, transparent);
+}
+
+/* ============================================================
+   BACKUP DOMAIN — tokens and motion
+   Direction: clinical operations-console. Dense monospace data,
+   severity as the only color language, staggered step reveals
+   for the restore wizard. Colors derive from the theme vars
+   above — aliases and motion only, never a parallel palette.
+   ============================================================ */
+
+:root {
+  /* Severity language: safe / lossy / destructive map onto the theme's
+     success / warning / error ramps so backup UI reads consistently. */
+  --bk-sev-safe: var(--success);
+  --bk-sev-safe-subtle: var(--success-subtle);
+  --bk-sev-safe-border: var(--success-border);
+  --bk-sev-lossy: var(--warning);
+  --bk-sev-lossy-subtle: var(--warning-subtle);
+  --bk-sev-lossy-border: var(--warning-border);
+  --bk-sev-destructive: var(--error);
+  --bk-sev-destructive-subtle: var(--error-subtle);
+  --bk-sev-destructive-border: var(--error-border);
+
+  /* Health surfaces: lite checks are informational, drills are authoritative. */
+  --bk-lite-badge: var(--info);
+  --bk-drill-badge: var(--success);
+
+  /* Wizard cadence. */
+  --bk-step-reveal-duration: 0.22s;
+  --bk-step-reveal-stagger: 0.05s;
+  --bk-poll-pulse-duration: 1.8s;
+}
+
+/* Staggered wizard step reveal: apply .bk-reveal to step blocks in order,
+   with --bk-step-index set inline (0, 1, 2, ...) for the stagger. */
+@keyframes bk-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bk-reveal {
+  animation: bk-step-in var(--bk-step-reveal-duration) ease both;
+  animation-delay: calc(var(--bk-step-index, 0) * var(--bk-step-reveal-stagger));
+}
+
+/* Respect users who asked for reduced motion: steps appear instantly. */
+@media (prefers-reduced-motion: reduce) {
+  .bk-reveal {
+    animation: none;
+  }
+}
+
+/* Polling pulse for in-progress status dots. */
+@keyframes bk-poll-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.bk-poll-pulse {
+  animation: bk-poll-pulse var(--bk-poll-pulse-duration) ease-in-out infinite;
+}
+
+/* Monospace data readouts shared by backup tables, health rows, and diffs. */
+.bk-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }

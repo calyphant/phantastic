@@ -1,0 +1,964 @@
+# Schema Intelligence Documentation
+
+## Overview
+
+The schema intelligence domain handles everything that observes, reasons about, or exports schema state without mutating it. It provides live-to-live schema diffing, live-to-SQL diffing, live-to-backup diffing, full and single-table schema export, snapshot-driven auto-migration generation, and migration history diffing. No DDL is executed through this domain -- it only reads and compares.
+
+### Base URL
+
+```txt
+/api/v1/schema
+```
+
+### Authentication
+
+All routes require `Authorization: Bearer <access_token>`. No public or share-link routes exist in this domain.
+
+### Headers
+
+| Header          | Required        | Description        |
+| --------------- | --------------- | ------------------ |
+| `Authorization` | Yes             | `Bearer <token>`   |
+| `Content-Type`  | Yes (mutations) | `application/json` |
+
+### Change Kinds
+
+All diff responses share a common `changes` array. Each change has a `kind` value from this set:
+
+`table_added`, `table_dropped`, `column_added`, `column_dropped`, `column_modified`, `column_type_changed`, `column_renamed`, `index_added`, `index_dropped`, `constraint_added`, `constraint_modified`, `constraint_dropped`, `extension_added`, `extension_dropped`, `enum_added`, `enum_modified`, `enum_dropped`, `sequence_added`, `sequence_dropped`, `foreign_key_added`, `foreign_key_dropped`, `foreign_key_modified`
+
+### Error Codes
+
+| Code | HTTP | `field` | `meta` | When |
+| --- | --- | --- | --- | --- |
+| `connection_not_found` | 404 | `connection_id` | `{}` | Connection ID does not exist in the workspace. |
+| `workspace_required` | 403 | -- | `{}` | Request has no active workspace context. |
+| `invalid_snapshot` | 400 | `snapshot_id` | `{}` | Snapshot ID is missing, expired (2-hour TTL), or invalid. |
+| `scratch_url_required` | 400 | `scratch_url` | `{}` | Semantic history diff requested without a scratch database URL. |
+| `invalid_calyph_file` | 400 | `backup_file` | `{}` | Uploaded file is not a valid .calyph.gz backup or contains no schema DDL. |
+| `redis_unavailable` | 503 | -- | `{}` | Redis is down; snapshot and auto-migrate operations cannot proceed. |
+| `export_metadata_failed` | 502 | -- | `{}` | Database connectivity issue when loading export metadata. |
+
+---
+
+## POST /{connection_id}/diff
+
+Compare this connection's schema against another live connection using migra. Returns structured changes and the SQL needed to bring the source in line with the target.
+
+### Frontend intent
+
+Call this route from the schema comparison view when the user selects two connections and clicks "Compare". Render the `changes` array as a grouped change list, show `sql` in a code editor for review, and flag rows where `is_destructive` is true with a warning badge. Use `summary` for the header text.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `target_connection_id` | UUID | Yes | Must be a valid connection in the same workspace | The connection to compare against. |
+| `source_label` | string | No | -- | Display label for the source connection. Defaults to `"source"`. |
+| `target_label` | string | No | -- | Display label for the target connection. Defaults to `"target"`. |
+| `schema_name` | string | No | -- | PostgreSQL schema to compare. Defaults to `"public"`. |
+
+```json
+{
+  "target_connection_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "source_label": "staging",
+  "target_label": "production",
+  "schema_name": "public"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "source_label": "staging",
+  "target_label": "production",
+  "changes": [
+    {
+      "kind": "table_added",
+      "object_type": "table",
+      "object_name": "users",
+      "table_name": null,
+      "detail": null,
+      "is_destructive": false,
+      "sql": "CREATE TABLE public.users (...)"
+    }
+  ],
+  "sql": "CREATE TABLE public.users (...);",
+  "has_destructive_changes": false,
+  "summary": "3 changes: 1 table added, 2 column added.",
+  "diff_source": "live",
+  "error": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `source_label` | string | Echo of the source label. |
+| `target_label` | string | Echo of the target label. |
+| `changes` | array | List of structured change objects. Each has `kind`, `object_type`, `object_name`, `table_name`, `detail`, `is_destructive`, and `sql`. |
+| `sql` | string | Combined SQL to apply all changes. |
+| `has_destructive_changes` | boolean | True if any change drops data (table drop, column drop, type narrowing). |
+| `summary` | string | Human-readable one-line summary. |
+| `diff_source` | string | Always `"live"` for this endpoint. |
+| `error` | string or null | Non-null if migra encountered a partial failure. |
+
+### Backend behavior
+
+- Resolves both connection URLs from the workspace.
+- Runs migra to diff the two live database schemas.
+- Serialises the diff result into the shared change format.
+- No DDL is executed; the response is read-only.
+
+### Frontend behavior
+
+- Render the `changes` array grouped by `object_type`.
+- Highlight destructive changes with a warning indicator.
+- Display `sql` in a read-only code editor. Offer a "Register as Migration" button that calls `POST /{connection_id}/diff-migration`.
+- If `error` is non-null, show a warning banner but still render any partial changes.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Diff completed successfully. |
+| `403` | No workspace context. |
+| `404` | Source or target connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Connection not found."
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status. No stable `code` values beyond the status code itself.
+
+---
+
+## POST /{connection_id}/diff-against-sql
+
+Compare the live database schema against a raw SQL DDL string. Returns 202 with a job ID for background processing. The frontend must poll for completion.
+
+### Frontend intent
+
+Call this route when the user pastes SQL into the "Compare against SQL" panel and clicks "Diff". Show a loading spinner immediately, then poll `GET /schema/diff/{job_id}/status` every 2-3 seconds until `status` is `COMPLETED` or `FAILED`. On completion, render the diff result the same way as the live diff.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_sql` | string | Yes | Raw CREATE TABLE / DDL SQL | The SQL schema to compare against the live database. |
+| `live_label` | string | No | -- | Display label for the live database side. Defaults to `"live"`. |
+| `sql_label` | string | No | -- | Display label for the SQL side. Defaults to `"provided schema"`. |
+| `schema_name` | string | No | -- | PostgreSQL schema to compare. Defaults to `"public"`. |
+
+```json
+{
+  "schema_sql": "CREATE TABLE users (id uuid PRIMARY KEY, email text NOT NULL);",
+  "live_label": "live",
+  "sql_label": "proposed schema",
+  "schema_name": "public"
+}
+```
+
+### Response
+
+Status: `202`
+
+```json
+{
+  "job_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+  "status": "PENDING",
+  "result": null,
+  "error": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `job_id` | string (UUID) | Unique identifier for the background diff job. |
+| `status` | string | One of: `PENDING`, `PROCESSING`, `COMPLETED`, `TIMEOUT`, `FAILED`. |
+| `result` | object or null | Null on initial response. Populated with the full diff result when `COMPLETED`. |
+| `error` | string or null | Null unless the job failed. |
+
+### Backend behavior
+
+- Validates connection ownership via SSRF-safe workspace URL resolution.
+- Creates a Redis-backed job state entry with a 1-hour TTL.
+- Dispatches the diff to a Celery background worker to avoid blocking the web thread.
+- The worker spins up an ephemeral database, loads the SQL, runs migra, and writes the result back to Redis.
+
+### Frontend behavior
+
+- On 202, start polling `GET /schema/diff/{job_id}/status` every 2-3 seconds.
+- Show a progress indicator while `status` is `PENDING` or `PROCESSING`.
+- On `COMPLETED`, read `result` and render using the same diff renderer as the live diff.
+- On `FAILED` or `TIMEOUT`, show the `error` message and offer a retry button.
+- Do not call `response.json()` expecting a full diff result -- the 202 response only contains job metadata.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `202` | Job accepted and queued for background processing. |
+| `403` | No workspace context. |
+| `404` | Connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Connection not found."
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status for the initial request, and on `status` / `error` fields when polling.
+
+---
+
+## POST /{connection_id}/diff-against-calyph
+
+Compare the live database schema against the DDL embedded in a .calyph.gz backup file. Returns 202 with a job ID for background processing.
+
+### Frontend intent
+
+Call this route when the user uploads a `.calyph.gz` backup file in the "Compare against Backup" panel. Use `multipart/form-data` for the upload. Show a loading spinner and poll for completion the same way as the SQL diff.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `multipart/form-data`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `backup_file` | file | Yes | Must be a `.calyph.gz` file, non-empty | The backup file to extract DDL from. |
+| `live_label` | string | No | -- | Display label for the live database side. Defaults to `"live"`. |
+| `calyph_label` | string | No | -- | Display label for the backup side. Defaults to `"backup schema"`. |
+| `schema_name` | string | No | -- | PostgreSQL schema to compare. Defaults to `"public"`. |
+
+```
+Content-Type: multipart/form-data
+
+backup_file: <binary .calyph.gz file>
+live_label: live
+calyph_label: backup schema
+schema_name: public
+```
+
+### Response
+
+Status: `202`
+
+```json
+{
+  "job_id": "c23e8a91-4b7d-4f12-9e5a-1a2b3c4d5e6f",
+  "status": "PENDING",
+  "result": null,
+  "error": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `job_id` | string (UUID) | Unique identifier for the background diff job. |
+| `status` | string | One of: `PENDING`, `PROCESSING`, `COMPLETED`, `TIMEOUT`, `FAILED`. |
+| `result` | object or null | Null on initial response. Populated with the full diff result when `COMPLETED`. |
+| `error` | string or null | Null unless the job failed. |
+
+### Backend behavior
+
+- Validates the uploaded file has a `.gz` extension and is non-empty.
+- Parses the `.calyph` backup synchronously on the web thread (fast JSON extraction, no heavy AST work).
+- Rejects the file with 400 if it contains no schema DDL (only v2 backups include full DDL).
+- Validates connection ownership via SSRF-safe workspace URL resolution.
+- Creates a Redis-backed job state and dispatches the diff to a Celery background worker.
+
+### Frontend behavior
+
+- Use `FormData` with the file input for the upload.
+- On 202, poll `GET /schema/diff/{job_id}/status` every 2-3 seconds.
+- Handle `COMPLETED`, `FAILED`, and `TIMEOUT` the same way as the SQL diff.
+- On 400, show the detail message (file format or parsing error) and let the user retry with a different file.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `202` | Job accepted and queued for background processing. |
+| `400` | File is not `.calyph.gz`, is empty, or contains no schema DDL. |
+| `403` | No workspace context. |
+| `404` | Connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "File must be a .calyph.gz backup file."
+}
+```
+
+### Error Codes
+
+| Code | When |
+| --- | --- |
+| `400` | Invalid file format or unparseable backup content. |
+
+---
+
+## POST /{connection_id}/diff-migration
+
+Register reviewed schema-diff SQL as a migration record. Use this after the user reviews a diff and decides to save it as a formal migration.
+
+### Frontend intent
+
+Call this route when the user clicks "Save as Migration" after reviewing a diff result. On success, show a confirmation toast with the migration version and navigate to the migration detail view. If `has_conflict` is true, show a conflict warning.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `label` | string | Yes | 1-255 characters | Human-readable label for the migration. |
+| `up_sql` | string | Yes | 1-250,000 characters | The forward migration SQL. |
+| `down_sql` | string or null | No | Max 250,000 characters | The rollback SQL. Null if no rollback is available. |
+| `diff_source` | string | No | 1-64 characters | Origin tag. Defaults to `"schema_diff"`. |
+
+```json
+{
+  "label": "Add users table",
+  "up_sql": "CREATE TABLE public.users (id uuid PRIMARY KEY, email text NOT NULL);",
+  "down_sql": "DROP TABLE IF EXISTS public.users;",
+  "diff_source": "schema_diff"
+}
+```
+
+### Response
+
+Status: `201`
+
+```json
+{
+  "migration_id": "d4e5f6a7-b8c9-0d1e-2f3a-4b5c6d7e8f90",
+  "version": "20240101_120000_abc",
+  "label": "Add users table",
+  "generated_by": "diff",
+  "syntax_valid": true,
+  "has_conflict": false,
+  "conflict_report": null,
+  "parent_id": null,
+  "series_id": null,
+  "parser_fallback_objects": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `migration_id` | UUID | Unique identifier for the created migration record. |
+| `version` | string | Timestamp-based version string (e.g. `20240101_120000_abc`). |
+| `label` | string | Echo of the provided label. |
+| `generated_by` | string | Always `"diff"` for this endpoint. |
+| `syntax_valid` | boolean or null | Whether the SQL passed syntax validation. Null if validation was skipped. |
+| `has_conflict` | boolean | True if the migration conflicts with an existing migration. |
+| `conflict_report` | object or null | Details about the conflict, if any. |
+| `parent_id` | UUID or null | Parent migration ID if this is a dependent migration. |
+| `series_id` | UUID or null | Series ID if this belongs to a migration series. |
+| `parser_fallback_objects` | array | List of SQL objects that could not be fully parsed. Empty when parsing succeeds completely. |
+
+### Backend behavior
+
+- Resolves the connection URL from the workspace.
+- Delegates to the migrations service to create the record.
+- Runs syntax validation and conflict detection.
+- Persists the migration in a single transaction.
+
+### Frontend behavior
+
+- On 201, show a success toast with the migration version.
+- If `has_conflict` is true, show a warning and link to the conflict report.
+- If `parser_fallback_objects` is non-empty, show an informational notice that some SQL objects were parsed with reduced fidelity.
+- Navigate to the migration detail view or refresh the migration list.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Migration created successfully. |
+| `400` | Validation failure (invalid SQL, label too long, etc.). |
+| `403` | Insufficient privileges or no workspace context. |
+| `404` | Connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": {
+    "code": "INSUFFICIENT_PRIVILEGES",
+    "message": "Human-readable message."
+  }
+}
+```
+
+### Error Codes
+
+| Code | When |
+| --- | --- |
+| `INSUFFICIENT_PRIVILEGES` | User does not have permission to create migrations on this connection. |
+
+---
+
+## GET /{connection_id}/export
+
+Export the full schema as a SQL file. Returns a streamed `application/sql` response, not JSON.
+
+### Frontend intent
+
+Call this route when the user clicks "Export Schema". Use `response.blob()` to trigger a file download, or `response.text()` to preview the SQL in a code editor. Read metadata from the response headers. Do NOT call `response.json()` -- this endpoint does not return JSON.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Query params:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | -- | PostgreSQL schema to export. Defaults to `"public"`. |
+
+```
+GET /api/v1/schema/{connection_id}/export?schema_name=public
+```
+
+### Response
+
+Status: `200`
+
+Content-Type: `application/sql`
+
+The response is a raw SQL file stream. Metadata is in the response headers:
+
+| Header | Type | Notes |
+| --- | --- | --- |
+| `Content-Disposition` | string | `attachment; filename="schema_{db}_{schema}.sql"` |
+| `X-Export-Database` | string | Database name. |
+| `X-Export-Stats-Tables` | string (integer) | Number of tables in the schema. |
+| `X-Export-Stats-Views` | string (integer) | Number of views. |
+| `X-Export-Stats-MatViews` | string (integer) | Number of materialized views. |
+| `X-Export-Stats-Enums` | string (integer) | Number of enum types. |
+
+```sql
+-- Calyphant schema export
+-- export-id: a1b2c3d4e5f67890
+-- Database: mydb
+-- PostgreSQL: PostgreSQL 16.1
+-- Schema: public
+-- Note: run inside a transaction and ROLLBACK to preview safely.
+
+CREATE TABLE public.users (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email text NOT NULL
+);
+```
+
+### Backend behavior
+
+- Connects to the database to fetch metadata (table count, view count, etc.).
+- Runs `pg_dump --schema-only` as a subprocess and streams the output.
+- Prepends a Calyphant export header with metadata comments.
+- Streams chunks of 1MB to avoid memory pressure on large schemas.
+
+### Frontend behavior
+
+- Use `response.blob()` and create an object URL for download.
+- Read `X-Export-Stats-*` headers to show export statistics in a toast or summary.
+- For preview mode, use `response.text()` and render in a code editor.
+- Do NOT parse the response as JSON.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Export streamed successfully. |
+| `403` | No workspace context. |
+| `404` | Connection not found. |
+| `502` | Failed to load export metadata (database connectivity issue). |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Failed to load export metadata: connection refused"
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status only.
+
+---
+
+## GET /{connection_id}/tables/{table_name}/export
+
+Export the DDL and a structured manifest for a single table. Returns JSON with both the SQL text and a machine-readable breakdown of columns, indexes, foreign keys, and constraints.
+
+### Frontend intent
+
+Call this route when the user clicks "Export Table" on a specific table. Use the `sql` field for a downloadable SQL file and the structured fields (`columns`, `indexes`, `foreign_keys`, etc.) for programmatic rendering or import workflows.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Query params:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | -- | PostgreSQL schema. Defaults to `"public"`. |
+| `include_indexes` | boolean | No | -- | Include CREATE INDEX statements. Defaults to `true`. |
+| `include_constraints` | boolean | No | -- | Include FK, check, and unique constraints. Defaults to `true`. |
+| `include_drop` | boolean | No | -- | Prepend DROP TABLE IF EXISTS. Defaults to `false`. |
+
+```
+GET /api/v1/schema/{connection_id}/tables/users/export?include_indexes=true&include_constraints=true&include_drop=false
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "table": "users",
+  "schema": "public",
+  "kind": "table",
+  "row_count_estimate": 15000,
+  "sql": "-- Calyphant table export\n-- Table: public.users\n...",
+  "columns": [
+    {
+      "name": "id",
+      "data_type": "uuid",
+      "nullable": false,
+      "default": "gen_random_uuid()",
+      "is_primary_key": true,
+      "is_array": false,
+      "element_type": null,
+      "comment": null
+    }
+  ],
+  "primary_key": ["id"],
+  "indexes": [
+    {
+      "name": "ix_users_email",
+      "columns": ["email"],
+      "unique": true,
+      "method": "btree",
+      "partial": false,
+      "predicate": null
+    }
+  ],
+  "foreign_keys": [
+    {
+      "name": "fk_users_org",
+      "columns": ["org_id"],
+      "referred_schema": "public",
+      "referred_table": "orgs",
+      "referred_columns": ["id"],
+      "on_delete": "CASCADE",
+      "on_update": "NO ACTION"
+    }
+  ],
+  "check_constraints": [
+    {
+      "name": "chk_age",
+      "sqltext": "(age > 0)"
+    }
+  ],
+  "unique_constraints": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `table` | string | Table name. |
+| `schema` | string | PostgreSQL schema name. |
+| `kind` | string | `"table"` or `"partitioned_table"`. |
+| `row_count_estimate` | integer or null | Approximate row count from pg_class. |
+| `sql` | string | Full DDL text including comments, CREATE TABLE, constraints, and indexes. |
+| `columns` | array | Structured column manifest. Each entry has `name`, `data_type`, `nullable`, `default`, `is_primary_key`, `is_array`, `element_type`, and `comment`. |
+| `primary_key` | array | List of column names forming the primary key. |
+| `indexes` | array | List of indexes. Each has `name`, `columns`, `unique`, `method`, `partial`, and `predicate`. |
+| `foreign_keys` | array | List of foreign keys. Each has `name`, `columns`, `referred_schema`, `referred_table`, `referred_columns`, `on_delete`, and `on_update`. |
+| `check_constraints` | array | List of check constraints. Each has `name` and `sqltext`. |
+| `unique_constraints` | array | List of unique constraints. |
+
+### Backend behavior
+
+- Resolves the connection URL and introspects the single table.
+- Builds the DDL string from the introspected structure (CREATE TABLE, constraints, indexes).
+- Returns both the SQL text and structured manifests in a single JSON response.
+- Raises 404 if the table does not exist in the specified schema.
+
+### Frontend behavior
+
+- Use `sql` for export/download as a `.sql` file.
+- Use the structured fields (`columns`, `indexes`, etc.) for rendering table detail views or populating import workflows.
+- If `row_count_estimate` is null, display "unknown" rather than 0.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Export completed successfully. |
+| `403` | No workspace context. |
+| `404` | Table or connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Table 'public.users' not found."
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status only.
+
+---
+
+## POST /{connection_id}/snapshot
+
+Capture a schema snapshot before visual edits. Hold the returned `snapshot_id`, then call `/auto-migrate` after edits to generate a migration automatically.
+
+### Frontend intent
+
+Call this route immediately before the user enters the schema editor. Store `snapshot_id` in component state. If `redis_available` is false, the editor can still function -- but auto-migrate will not be available, so hide or disable the "Auto-generate Migration" button and guide the user to the manual migration workflow.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Query params:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | -- | PostgreSQL schema to snapshot. Defaults to `"public"`. |
+
+```
+POST /api/v1/schema/{connection_id}/snapshot?schema_name=public
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "snapshot_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+  "captured_at": "2024-01-15T10:30:00Z",
+  "table_count": 12,
+  "redis_available": true
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `snapshot_id` | string | Opaque identifier for the captured snapshot. Empty string when Redis is unavailable. |
+| `captured_at` | string | ISO 8601 timestamp of capture. Empty string when Redis is unavailable. |
+| `table_count` | integer | Number of tables in the schema at capture time. |
+| `redis_available` | boolean | False when Redis is down. Snapshot was not persisted -- auto-migrate will not work. |
+
+### Backend behavior
+
+- Introspects the database schema to count tables.
+- Stores the full schema snapshot in Redis with a 2-hour TTL.
+- Never returns 503 -- always returns 200 so editors can continue even without Redis.
+- When Redis is unavailable, returns `snapshot_id: ""` and `redis_available: false`.
+
+### Frontend behavior
+
+- Store `snapshot_id` in component state for later use with `/auto-migrate`.
+- If `redis_available` is false, disable auto-migration UI and show a notice.
+- `table_count` can be used to show a summary badge (e.g. "12 tables snapshotted").
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Snapshot captured (or gracefully degraded when Redis is down). |
+| `403` | No workspace context. |
+| `404` | Connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "Connection not found."
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status only. Redis unavailability is signaled via `redis_available: false`, not via an error status.
+
+---
+
+## POST /{connection_id}/auto-migrate
+
+Diff the current schema against a previously captured snapshot and automatically create a migration record for the changes.
+
+### Frontend intent
+
+Call this route after the user finishes visual edits in the schema editor and clicks "Generate Migration". Pass the `snapshot_id` from the earlier `/snapshot` call. If `created` is true, show a success toast with the migration version and offer to view the migration. If `created` is false, show "No changes detected".
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `snapshot_id` | string | Yes | Must be a valid, non-expired snapshot ID | The snapshot captured before edits. |
+| `label` | string or null | No | -- | Optional label for the migration. Auto-generated from changes if omitted. |
+| `schema_name` | string | No | -- | PostgreSQL schema. Defaults to `"public"`. |
+
+```json
+{
+  "snapshot_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+  "label": "Add bio column to users",
+  "schema_name": "public"
+}
+```
+
+### Response
+
+Status: `200`
+
+When changes are detected:
+
+```json
+{
+  "created": true,
+  "migration_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "version": "20240115_103500_def",
+  "label": "column_added_users",
+  "up_sql": "ALTER TABLE public.users ADD COLUMN bio text;",
+  "down_sql": "ALTER TABLE public.users DROP COLUMN bio;",
+  "changes": [
+    {
+      "kind": "column_added",
+      "object_type": "column",
+      "object_name": "bio",
+      "table_name": "users",
+      "is_destructive": false
+    }
+  ],
+  "message": "Migration 20240115_103500_def created with 1 change(s)."
+}
+```
+
+When no changes are detected:
+
+```json
+{
+  "created": false,
+  "migration_id": null,
+  "version": null,
+  "label": null,
+  "up_sql": null,
+  "down_sql": null,
+  "changes": [],
+  "message": "No schema changes detected since snapshot."
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `created` | boolean | Whether a migration was created. |
+| `migration_id` | string (UUID) or null | Migration ID. Null when no changes. |
+| `version` | string or null | Timestamp-based version string. |
+| `label` | string or null | Migration label (provided or auto-generated). |
+| `up_sql` | string or null | Forward migration SQL. |
+| `down_sql` | string or null | Rollback SQL. |
+| `changes` | array | List of detected changes. Each has `kind`, `object_type`, `object_name`, `table_name`, and `is_destructive`. |
+| `message` | string | Human-readable result message. |
+
+### Backend behavior
+
+- Validates the snapshot ID exists in Redis and has not expired (2-hour TTL).
+- Re-introspects the current schema and diffs it against the stored snapshot.
+- If changes are found, creates a MigrationRecord with auto-generated up/down SQL.
+- If no changes are found, returns `created: false` without creating a record.
+
+### Frontend behavior
+
+- If `created` is true, show a success toast with the `version` and navigate to the migration detail view.
+- If `created` is false, show "No changes detected" as an info toast.
+- If the endpoint returns 400 (expired snapshot), prompt the user to re-snapshot and re-edit, or use the manual migration workflow.
+- If the endpoint returns 503 (Redis down), show a degraded-mode notice.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Diff completed and migration created (or no changes detected). |
+| `400` | Invalid or expired snapshot ID. |
+| `403` | No workspace context. |
+| `404` | Connection not found. |
+| `503` | Redis unavailable at diff time. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow."
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status. The `detail` string provides context for 400 and 503 errors.
+
+---
+
+## POST /{connection_id}/history-diff
+
+Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes.
+
+### Frontend intent
+
+Call this route from the migration history timeline when the user selects two versions and clicks "Compare". Use structural mode (default) for fast results. Use semantic mode when the user needs a thorough comparison that catches index, constraint, and default changes the structural diff may miss -- but a `scratch_url` (disposable database) is required.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `from_version` | string or null | No | -- | Starting migration version string. Use either version or order_index, not both. |
+| `to_version` | string or null | No | -- | Ending migration version string. |
+| `from_order_index` | integer or null | No | -- | Starting migration order index. Prefer this over version strings -- order indexes are stable. |
+| `to_order_index` | integer or null | No | -- | Ending migration order index. |
+| `semantic` | boolean | No | -- | Enable migra-powered semantic diff. Defaults to `false`. |
+| `scratch_url` | string or null | No | Required when `semantic=true` | PostgreSQL DSN for a disposable scratch database. |
+
+```json
+{
+  "from_order_index": 1,
+  "to_order_index": 5,
+  "semantic": false
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "from_version": "20240101_000000_abc",
+  "to_version": "20240115_103500_def",
+  "migration_count": 3,
+  "changes": [
+    {
+      "kind": "column_added",
+      "object_type": "column",
+      "object_name": "bio",
+      "table_name": "users",
+      "is_destructive": false,
+      "sql": "ALTER TABLE public.users ADD COLUMN bio text;"
+    }
+  ],
+  "up_sql": "-- Migration 1: ...\nALTER TABLE ...",
+  "down_sql": "-- Rollback 3: ...\nALTER TABLE ...",
+  "has_destructive_changes": true,
+  "summary": "5 changes from 20240101 -> 20240115: 2 column added, 1 index added, 1 column type changed, 1 table added. Contains destructive changes."
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `from_version` | string or null | Resolved starting version. |
+| `to_version` | string or null | Resolved ending version. |
+| `migration_count` | integer | Number of migrations between the two points. |
+| `changes` | array | List of structured changes. Same shape as other diff endpoints. |
+| `up_sql` | string | Combined forward SQL for all migrations in the range. |
+| `down_sql` | string or null | Combined rollback SQL. Null for semantic diffs. |
+| `has_destructive_changes` | boolean | True if any change in the range is destructive. |
+| `summary` | string | Human-readable summary with change counts and version range. |
+
+### Backend behavior
+
+- Validates the connection exists in the workspace.
+- In structural mode: queries migration records in the version range, parses SQL to extract changes, and combines them.
+- In semantic mode: replays migrations into a scratch database, then runs migra to produce a precise diff. Requires `scratch_url`.
+- Returns 400 if `semantic=true` but `scratch_url` is not provided.
+
+### Frontend behavior
+
+- Render `changes` grouped by table or object type.
+- Show `summary` as a header.
+- If `has_destructive_changes` is true, show a warning banner.
+- Display `up_sql` and `down_sql` in code editors for review.
+- Offer a toggle between structural and semantic mode, with a note that semantic mode requires a scratch database.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Diff completed successfully. |
+| `400` | Invalid version range, or `semantic=true` without `scratch_url`. |
+| `403` | No workspace context. |
+| `404` | Connection not found. |
+
+### Error Response Shape
+
+```json
+{
+  "detail": "scratch_url is required for semantic diff."
+}
+```
+
+### Error Codes
+
+The frontend should branch on HTTP status. The `detail` string provides context for 400 errors.

@@ -1,8 +1,9 @@
 <!-- src/routes/(marketing)/+layout.svelte -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { page } from "$app/stores";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
+  import { page } from "$app/state";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import logo from "#lib/assets/logo.svg";
 
   let { children }: { children: Snippet } = $props();
 
@@ -28,13 +29,8 @@
     <div class="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
       <!-- Logo -->
       <a href="/" class="flex items-center gap-2.5 shrink-0 no-underline group">
-        <div class="w-7 h-7 rounded-[7px] bg-brand flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-105">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" rx="7" fill="var(--brand)"/>
-            <path d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667" stroke="white" stroke-width="2" stroke-linecap="round"/>
-            <circle cx="14" cy="14" r="2.5" fill="white"/>
-            <path d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333" stroke="white" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+        <div class="w-7 h-7 flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+          <img src={logo} alt="" width="28" height="28" />
         </div>
         <span class="font-semibold text-text-primary text-[15px] tracking-tight" style="font-family: var(--font-mono)">Calyphant</span>
       </a>
@@ -44,7 +40,7 @@
         {#each navLinks as link (link.href)}
           <a
             href={link.href}
-            class="px-3 py-1.5 text-sm rounded-md transition-colors no-underline {$page.url.pathname === link.href
+            class="px-3 py-1.5 text-sm rounded-md transition-colors no-underline {page.url.pathname === link.href
               ? 'text-text-primary bg-surface-subtle font-medium'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-subtle/80'}"
           >
@@ -57,7 +53,7 @@
       <div class="hidden md:flex items-center gap-2 shrink-0">
         <ThemeToggle size="sm" />
         <a href="/login" class="btn btn-ghost btn-sm text-text-secondary hover:text-text-primary">Sign in</a>
-        <a href="/register" class="btn btn-primary btn-sm px-4">Start free →</a>
+        <a href="/register" class="btn btn-primary btn-sm">Start free →</a>
       </div>
 
       <!-- Mobile toggle -->
@@ -85,7 +81,7 @@
           <a
             href={link.href}
             onclick={closeMobile}
-            class="px-3 py-2.5 text-sm rounded-md no-underline transition-colors {$page.url.pathname === link.href
+            class="px-3 py-2.5 text-sm rounded-md no-underline transition-colors {page.url.pathname === link.href
               ? 'text-text-primary bg-surface-subtle font-medium'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-subtle/80'}"
           >
@@ -111,19 +107,15 @@
         <!-- Brand col -->
         <div class="col-span-2">
           <a href="/" class="flex items-center gap-2 no-underline mb-4 group w-fit">
-            <div class="w-6 h-6 rounded-md bg-brand flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
-              <svg width="14" height="14" viewBox="0 0 28 28" fill="none">
-                <path d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667" stroke="white" stroke-width="2" stroke-linecap="round"/>
-                <circle cx="14" cy="14" r="2.5" fill="white"/>
-                <path d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333" stroke="white" stroke-width="2" stroke-linecap="round"/>
-              </svg>
+            <div class="w-6 h-6 flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+              <img src={logo} alt="" width="14" height="14" />
             </div>
             <span class="font-semibold text-text-primary text-sm" style="font-family: var(--font-mono)">Calyphant</span>
           </a>
           <p class="text-text-muted text-sm leading-relaxed max-w-xs">
             The PostgreSQL workspace your team actually wants to use.
           </p>
-          <p class="text-text-muted/60 text-xs mt-4">Built in Lagos 🇳🇬 · Works everywhere</p>
+          <p class="text-text-muted/60 text-xs mt-4">Built in Osun 🇳🇬 · Works everywhere</p>
         </div>
 
         <div>

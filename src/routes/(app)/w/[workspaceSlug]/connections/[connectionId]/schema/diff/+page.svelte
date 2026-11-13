@@ -1,16 +1,19 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/diff/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaDiffChange, Connection } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { SchemaDiffChange, SchemaChangeKind, ConnectionResponse } from "#lib/api/index.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
-  const conn = $derived($page.data?.connection as Connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
   const backHref = $derived(`/w/${slug}/connections/${connId}`);
 
   type DiffSource = "live" | "sql" | "calyph";
@@ -22,6 +25,7 @@
   let calyphFileInput = $state<HTMLInputElement | undefined>(undefined);
   let schemaName = $state("public");
 
+  // "live" diffs run synchronously; "sql"/"calyph" diffs are background jobs that need polling.
   let jobStatus = $state<"idle" | "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "TIMEOUT">("idle");
   let jobId = $state<string | null>(null);
   let changes = $state<SchemaDiffChange[]>([]);
@@ -34,9 +38,9 @@
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
-  let connections = $state<Connection[]>([]);
+  let connections = $state<ConnectionResponse[]>([]);
 
-  // Change grouping
+  // Change grouping — object_type is the grouping key the API gives us directly.
   const groupedChanges = $derived(() => {
     const groups: Record<string, SchemaDiffChange[]> = {};
     for (const c of changes) {
@@ -63,35 +67,38 @@
     return map[t] ?? t.replace(/_/g, " ");
   };
 
-  const kindColor = (k: string) => {
-    if (k === "add" || k === "create") return "var(--success)";
-    if (k === "drop" || k === "delete") return "var(--error)";
-    if (k === "alter" || k === "modify") return "var(--warning)";
-    return "var(--text-muted)";
+  // SchemaChangeKind is always "<object>_<verb>" — classify by verb suffix.
+  function changeVerb(k: SchemaChangeKind): "added" | "dropped" | "modified" {
+    if (k.endsWith("_added")) return "added";
+    if (k.endsWith("_dropped")) return "dropped";
+    return "modified";
+  }
+
+  const kindColor = (k: SchemaChangeKind) => {
+    const verb = changeVerb(k);
+    if (verb === "added") return "var(--success)";
+    if (verb === "dropped") return "var(--error)";
+    return "var(--warning)";
   };
 
-  const kindLabel = (k: string) => {
-    const map: Record<string, string> = {
-      add: "Added",
-      create: "Created",
-      drop: "Dropped",
-      delete: "Deleted",
-      alter: "Altered",
-      modify: "Modified",
-      rename: "Renamed",
-    };
-    return map[k] ?? k;
+  const kindLabel = (k: SchemaChangeKind) => {
+    const verb = changeVerb(k);
+    if (verb === "added") return "Added";
+    if (verb === "dropped") return "Dropped";
+    if (k.endsWith("_type_changed")) return "Type changed";
+    if (k.endsWith("_renamed")) return "Renamed";
+    return "Modified";
   };
 
   // Filter state
-  let filterKind = $state<"all" | "add" | "drop" | "alter">("all");
+  let filterKind = $state<"all" | "added" | "dropped" | "modified">("all");
   let filterDestructive = $state(false);
 
   const filteredChanges = $derived(
     (() => {
       let list = changes;
       if (filterKind !== "all") {
-        list = list.filter((c) => c.kind.startsWith(filterKind));
+        list = list.filter((c) => changeVerb(c.kind) === filterKind);
       }
       if (filterDestructive) {
         list = list.filter((c) => c.is_destructive);
@@ -124,26 +131,42 @@
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
+  function applyDiffResult(result: {
+    changes?: SchemaDiffChange[];
+    summary?: string;
+    source_label?: string;
+    target_label?: string;
+    has_destructive_changes?: boolean;
+  }) {
+    changes = result.changes ?? [];
+    diffSummary = result.summary ?? "";
+    diffSourceLabel = result.source_label ?? "Source";
+    diffTargetLabel = result.target_label ?? "Target";
+    hasDestructive = result.has_destructive_changes ?? false;
+  }
+
   async function pollStatus(id: string) {
     try {
-      const result = await api.engine.schema.diffStatus(id);
+      const result = await api.engine.schema.editorDiffStatus(id);
       if (!result.ok) return;
 
       const job = result.data;
-      jobStatus = job.status as typeof jobStatus;
-
-      if (job.status === "COMPLETED" && job.result) {
+      if (job.status === "completed" && job.result) {
         stopPolling();
         stopElapsed();
-        changes = job.result.changes ?? [];
-        diffSummary = job.result.summary ?? "";
-        diffSourceLabel = job.result.source_label ?? "Source";
-        diffTargetLabel = job.result.target_label ?? "Target";
-        hasDestructive = job.result.has_destructive_changes ?? false;
-      } else if (job.status === "FAILED" || job.status === "TIMEOUT") {
+        jobStatus = "COMPLETED";
+        // Editor diff jobs return a coarse tables_added/removed/modified shape,
+        // not the SchemaDiffChange[] shape live diffs return — surface it as a summary only.
+        diffSummary = `${job.result.tables_added.length} table(s) added, ${job.result.tables_removed.length} removed, ${job.result.tables_modified.length} modified.`;
+        changes = [];
+        hasDestructive = job.result.tables_removed.length > 0;
+      } else if (job.status === "failed") {
         stopPolling();
         stopElapsed();
+        jobStatus = "FAILED";
         errorMsg = job.error ?? "The diff job failed. Try again.";
+      } else {
+        jobStatus = job.status === "running" ? "PROCESSING" : "PENDING";
       }
     } catch {
       // silent — keep polling
@@ -160,32 +183,30 @@
         toast.error("Pick a target connection to compare against.");
         return;
       }
-      jobStatus = "PENDING";
+      jobStatus = "PROCESSING";
       startElapsed();
 
       try {
-        const result = await api.engine.schema.diff({
-          source_connection_id: connId,
+        // Live diffs run synchronously — no job/poll involved.
+        const result = await api.engine.schema.diff(connId, {
           target_connection_id: targetConnectionId,
           schema_name: schemaName,
         });
 
+        stopElapsed();
+
         if (!result.ok) {
           jobStatus = "idle";
-          stopElapsed();
-          errorMsg = result.error.error ?? "Couldn't start diff job.";
+          errorMsg = result.error.error ?? "Couldn't run diff.";
           return;
         }
 
-        jobId = result.data.job_id;
-        jobStatus = result.data.status as typeof jobStatus;
-
-        // Poll every 2 seconds
-        pollTimer = setInterval(() => pollStatus(jobId!), 2000);
+        applyDiffResult(result.data);
+        jobStatus = "COMPLETED";
       } catch {
         jobStatus = "idle";
         stopElapsed();
-        errorMsg = "Network error starting diff.";
+        errorMsg = "Network error running diff.";
       }
     } else if (sourceType === "sql") {
       if (!sqlInput.trim()) {
@@ -209,7 +230,7 @@
         }
 
         jobId = result.data.job_id;
-        jobStatus = result.data.status as typeof jobStatus;
+        jobStatus = "PENDING";
         pollTimer = setInterval(() => pollStatus(jobId!), 2000);
       } catch {
         jobStatus = "idle";
@@ -225,10 +246,10 @@
       startElapsed();
 
       try {
-        const formData = new FormData();
-        formData.append("file", calyphFile);
-
-        const result = await api.engine.schema.diffAgainstCalyph(connId, formData);
+        const result = await api.engine.schema.diffAgainstCalyph(connId, {
+          backup_file: calyphFile,
+          schema_name: schemaName,
+        });
 
         if (!result.ok) {
           jobStatus = "idle";
@@ -238,7 +259,7 @@
         }
 
         jobId = result.data.job_id;
-        jobStatus = result.data.status as typeof jobStatus;
+        jobStatus = "PENDING";
         pollTimer = setInterval(() => pollStatus(jobId!), 2000);
       } catch {
         jobStatus = "idle";
@@ -298,7 +319,7 @@
     </div>
 
     {#if jobStatus === "COMPLETED" || jobStatus === "FAILED" || jobStatus === "TIMEOUT"}
-      <button class="btn-reset" onclick={reset}>
+      <button class="btn btn-secondary" onclick={reset}>
         <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
           <path d="M11 6.5A4.5 4.5 0 1 1 6.5 2M11 2v3H8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
@@ -451,7 +472,7 @@
 
         <div class="config-actions">
           <button
-            class="btn-run"
+            class="btn btn-primary btn-lg"
             onclick={runDiff}
             disabled={isRunning}
           >
@@ -516,9 +537,9 @@
 
       <div class="results-header__stats">
         {#each [
-          { label: "Added", count: changes.filter(c => c.kind === "add" || c.kind === "create").length, color: "var(--success)" },
-          { label: "Dropped", count: changes.filter(c => c.kind === "drop" || c.kind === "delete").length, color: "var(--error)" },
-          { label: "Altered", count: changes.filter(c => c.kind === "alter" || c.kind === "modify" || c.kind === "rename").length, color: "var(--warning)" },
+          { label: "Added", count: changes.filter(c => changeVerb(c.kind) === "added").length, color: "var(--success)" },
+          { label: "Dropped", count: changes.filter(c => changeVerb(c.kind) === "dropped").length, color: "var(--error)" },
+          { label: "Modified", count: changes.filter(c => changeVerb(c.kind) === "modified").length, color: "var(--warning)" },
         ] as stat (stat.label)}
           <div class="stat-pill" style="--sc: {stat.color}">
             <span class="stat-pill__count">{stat.count}</span>
@@ -563,9 +584,9 @@
         <div class="kind-filters">
           {#each [
             { value: "all", label: "All changes", count: changes.length },
-            { value: "add", label: "Added", count: changes.filter(c => c.kind === "add" || c.kind === "create").length },
-            { value: "drop", label: "Dropped", count: changes.filter(c => c.kind === "drop" || c.kind === "delete").length },
-            { value: "alter", label: "Altered", count: changes.filter(c => c.kind.startsWith("alter") || c.kind === "rename" || c.kind === "modify").length },
+            { value: "added", label: "Added", count: changes.filter(c => changeVerb(c.kind) === "added").length },
+            { value: "dropped", label: "Dropped", count: changes.filter(c => changeVerb(c.kind) === "dropped").length },
+            { value: "modified", label: "Modified", count: changes.filter(c => changeVerb(c.kind) === "modified").length },
           ] as f (f.value)}
             <button
               class="filter-btn {filterKind === f.value ? 'filter-btn--active' : ''}"
@@ -696,24 +717,7 @@
     margin: 0;
   }
 
-  .btn-reset {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.4375rem 0.875rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: all 0.15s;
-  }
-  .btn-reset:hover { border-color: var(--border-strong); color: var(--text-primary); }
-
-  /* Config card */
+/* Config card */
   .config-card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -894,25 +898,7 @@
     padding-top: 0.25rem;
   }
 
-  .btn-run {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0.5625rem 1.5rem;
-    background: var(--brand);
-    color: #fff;
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: 0.9375rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    transition: background 0.15s;
-  }
-  .btn-run:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  .config-actions__note {
+.config-actions__note {
     font-size: 0.75rem;
     color: var(--text-muted);
     margin: 0;

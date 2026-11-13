@@ -1,13 +1,21 @@
 <!-- src/routes/(app)/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
+  import { onMount } from "svelte";
   import type { Snippet } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { clearAuthTokens } from "$lib/utils/auth-cookies";
+  import Toaster from "#lib/components/ui/Toaster.svelte";
+  import PaymentStatusModal from "#lib/components/PaymentStatusModal.svelte";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import logo from "#lib/assets/logo.svg";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
+  import {
+    clearAuthTokens,
+    readAccessToken,
+    readAccountAccessToken,
+  } from "#lib/utils/auth-cookies.ts";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { startRefreshTimer, stopRefreshTimer } from "#lib/utils/auth-refresh-timer.ts";
 
   let {
     children,
@@ -19,16 +27,48 @@
         id: string;
         email: string;
         full_name: string | null;
-        tier: string;
         is_superadmin: boolean;
       };
     };
   } = $props();
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const unreadCount = $derived(notificationsStore.unreadCount);
+
+  // Server layout data carries JWT claims only (no avatar, name often null),
+  // so hydrate the display identity client-side. Best-effort: initials stay
+  // until the profile loads, and a broken avatar URL falls back to initials.
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+  });
+  let displayAvatar = $state("");
+  let avatarBroken = $state(false);
+  let profileName = $state<string | null>(null);
+  const displayName = $derived(
+    profileName ?? data.user.full_name ?? data.user.email.split("@")[0] ?? "You"
+  );
+
+  onMount(() => {
+    startRefreshTimer();
+    const stopNotifications = notificationsStore.init();
+    api.iam.users
+      .getMe()
+      .then((result) => {
+        if (result.ok) {
+          displayAvatar = result.data.avatar?.url ?? result.data.avatar_url ?? "";
+          avatarBroken = false;
+          if (result.data.full_name?.trim()) profileName = result.data.full_name;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      stopRefreshTimer();
+      stopNotifications();
+    };
+  });
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
-  const isWorkspaceRoute = $derived($page.url.pathname.startsWith("/w/"));
+  const isWorkspaceRoute = $derived(page.url.pathname.startsWith("/w/"));
 
   const navItems = [
     {
@@ -45,24 +85,14 @@
 
   const settingsItems = [
     {
-      href: "/settings/profile",
-      label: "Profile",
-      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6" r="2.75" stroke="currentColor" stroke-width="1.4"/><path d="M3.75 14.5C4.45 12.2 6.4 10.8 9 10.8c2.6 0 4.55 1.4 5.25 3.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
-    },
-    {
-      href: "/settings/preferences",
-      label: "Preferences",
+      href: "/settings",
+      label: "Settings",
       icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 3.2l1.2.7 1.4-.3.8 1.2 1.1.9-.3 1.3.7 1.2-.7 1.2.3 1.3-1.1.9-.8 1.2-1.4-.3-1.2.7-1.2-.7-1.4.3-.8-1.2-1.1-.9.3-1.3-.7-1.2.7-1.2-.3-1.3 1.1-.9.8-1.2 1.4.3 1.2-.7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.1" stroke="currentColor" stroke-width="1.3"/></svg>`,
-    },
-    {
-      href: "/settings/api-keys",
-      label: "API Keys",
-      icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="6.2" cy="9" r="2.8" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9h6M12.4 9v2.2M14.9 9v1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     },
   ];
 
   const isActive = (href: string) => {
-    const path = $page.url.pathname;
+    const path = page.url.pathname;
     return path === href || path.startsWith(href + "/");
   };
 
@@ -76,22 +106,16 @@
       .toUpperCase();
   });
 
-  const tierColors: Record<string, string> = {
-    explorer: "#6b7280",
-    builder: "#22c55e",
-    team: "#4f7cff",
-    mega_team: "#a855f7",
-    enterprise: "#f59e0b",
-  };
+  let showLogoutConfirm = $state(false);
 
-  async function handleLogout() {
-    const result = await api.iam.auth.logout();
-    if (!result.ok) {
-      toast.error("Couldn't log out", result.error.error ?? "Please try again.");
-      return;
-    }
+  function requestLogout() {
+    showLogoutConfirm = true;
+  }
+
+  async function confirmLogout() {
+    showLogoutConfirm = false;
     clearAuthTokens();
-    goto("/login");
+    await goto("/login");
   }
 </script>
 
@@ -108,133 +132,143 @@
       class:sidebar--open={sidebarOpen}
       class:sidebar--collapsed={sidebarCollapsed}
     >
-    <!-- Logo -->
-    <div class="sidebar__logo">
-      <a href="/workspaces" class="logo-link">
-        <div class="logo-icon">
-          <svg width="18" height="18" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-              stroke="white"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-            <circle cx="14" cy="14" r="2.5" fill="white" />
-            <path
-              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-              stroke="white"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-        <span class="logo-name">Calyphant</span>
-      </a>
-      <button
-        type="button"
-        class="sidebar__collapse-btn"
-        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        data-tooltip={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d={sidebarCollapsed ? "M5 2l4 5-4 5" : "M9 2L5 7l4 5"}
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-    </div>
-
-    <div class="sidebar__body">
-      <!-- Main nav -->
-      <nav class="sidebar__nav" aria-label="Main navigation">
-        {#each navItems as item (item.href)}
-          <a
-            href={item.href}
-            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            data-tooltip={item.label}
-            onclick={() => (sidebarOpen = false)}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            <span class="nav-item__label">{item.label}</span>
-          </a>
-        {/each}
-      </nav>
-
-      <!-- Settings -->
-      <div class="sidebar__section">
-        <p class="nav-section-label">Settings</p>
-        {#each settingsItems as item (item.href)}
-          <a
-            href={item.href}
-            class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
-            data-tooltip={item.label}
-            onclick={() => (sidebarOpen = false)}
-          >
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html item.icon}
-            <span class="nav-item__label">{item.label}</span>
-          </a>
-        {/each}
-      </div>
-
-      {#if data.user.is_superadmin}
-        <div class="sidebar__section">
-          <p class="nav-section-label">Admin</p>
-          <a
-            href="/admin/dashboard"
-            class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}"
-            data-tooltip="Admin panel"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.2" />
-              <path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-            </svg>
-            <span class="nav-item__label">Admin panel</span>
-          </a>
-        </div>
-      {/if}
-    </div>
-
-    <!-- User account footer -->
-    <div class="sidebar__footer">
-      <div class="sidebar__theme-toggle">
-        <ThemeToggle size="sm" />
-      </div>
-      <div class="user-card" data-user-id={data.user.id}>
-        <div class="user-avatar" style="background: {tierColors[data.user.tier] ?? '#6b7280'}">
-          {initials()}
-        </div>
-        <div class="user-info">
-          <p class="user-name">{data.user.full_name ?? data.user.email.split("@")[0]}</p>
-          <div class="user-meta">
-            <span class="tier-pill tier-pill--{data.user.tier}">{data.user.tier}</span>
+      <!-- Logo -->
+      <div class="sidebar__logo">
+        <a href="/workspaces" class="logo-link">
+          <div class="logo-icon">
+            <img src={logo} alt="" width="18" height="18" />
           </div>
-        </div>
+          <span class="logo-name">Calyphant</span>
+        </a>
         <button
           type="button"
-          class="logout-btn"
-          onclick={handleLogout}
-          data-tooltip="Sign out"
-          aria-label="Sign out"
+          class="sidebar__collapse-btn"
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          data-tooltip={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path
-              d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+              d={sidebarCollapsed ? "M5 2l4 5-4 5" : "M9 2L5 7l4 5"}
               stroke="currentColor"
-              stroke-width="1.2"
+              stroke-width="1.3"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
           </svg>
         </button>
       </div>
-    </div>
+
+      <div class="sidebar__body">
+        <!-- Main nav -->
+        <nav class="sidebar__nav" aria-label="Main navigation">
+          {#each navItems as item (item.href)}
+            <a
+              href={item.href}
+              class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+              data-tooltip={item.label}
+              onclick={() => (sidebarOpen = false)}
+            >
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html item.icon}
+              <span class="nav-item__label">{item.label}</span>
+              {#if item.href === "/notifications" && unreadCount > 0}
+                <span class="nav-item__badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+              {/if}
+            </a>
+          {/each}
+        </nav>
+
+        <!-- Settings -->
+        <div class="sidebar__section">
+          <p class="nav-section-label">Settings</p>
+          {#each settingsItems as item (item.href)}
+            <a
+              href={item.href}
+              class="nav-item {isActive(item.href) ? 'nav-item-active' : ''}"
+              data-tooltip={item.label}
+              onclick={() => (sidebarOpen = false)}
+            >
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html item.icon}
+              <span class="nav-item__label">{item.label}</span>
+            </a>
+          {/each}
+        </div>
+
+        {#if data.user.is_superadmin}
+          <div class="sidebar__section">
+            <p class="nav-section-label">Admin</p>
+            <a
+              href="/admin/dashboard"
+              class="nav-item {isActive('/admin') ? 'nav-item-active' : ''}"
+              data-tooltip="Admin panel"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <rect
+                  x="2.5"
+                  y="2.5"
+                  width="11"
+                  height="11"
+                  rx="2"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                />
+                <path
+                  d="M5 8h6M8 5v6"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span class="nav-item__label">Admin panel</span>
+            </a>
+          </div>
+        {/if}
+      </div>
+
+      <!-- User account footer -->
+      <div class="sidebar__footer">
+        <div class="sidebar__theme-toggle">
+          <ThemeToggle size="sm" />
+        </div>
+        <div class="user-card" data-user-id={data.user.id}>
+          <a href="/settings" class="user-identity" aria-label="Open settings">
+            <span class="user-avatar">
+              {#if displayAvatar && !avatarBroken}
+                <img
+                  src={displayAvatar}
+                  alt=""
+                  class="user-avatar__img"
+                  onerror={() => (avatarBroken = true)}
+                />
+              {:else}
+                {initials()}
+              {/if}
+            </span>
+            <span class="user-info">
+              <span class="user-name">{displayName}</span>
+            </span>
+          </a>
+          <button
+            type="button"
+            class="logout-btn"
+            onclick={requestLogout}
+            data-tooltip="Sign out"
+            aria-label="Sign out"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path
+                d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
     </aside>
   {/if}
 
@@ -260,21 +294,7 @@
 
       <a href="/workspaces" class="topbar__brand">
         <div class="logo-icon logo-icon--sm">
-          <svg width="14" height="14" viewBox="0 0 28 28" fill="none">
-            <path
-              d="M8 14C8 10.686 10.686 8 14 8C16.093 8 17.933 9.06 19 10.667"
-              stroke="white"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-            <circle cx="14" cy="14" r="2.5" fill="white" />
-            <path
-              d="M20 14C20 17.314 17.314 20 14 20C11.907 20 10.067 18.94 9 17.333"
-              stroke="white"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-          </svg>
+          <img src={logo} alt="" width="14" height="14" />
         </div>
         <span class="logo-name">Calyphant</span>
       </a>
@@ -290,6 +310,9 @@
             />
             <path d="M7.25 15a1.75 1.75 0 0 0 3.5 0" stroke="currentColor" stroke-width="1.2" />
           </svg>
+          {#if unreadCount > 0}
+            <span class="topbar__badge-dot" aria-hidden="true"></span>
+          {/if}
         </a>
       </div>
     </header>
@@ -300,7 +323,41 @@
   </div>
 </div>
 
+{#if showLogoutConfirm}
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    onclick={() => (showLogoutConfirm = false)}
+    onkeydown={(e) => {
+      if (e.key === "Escape") showLogoutConfirm = false;
+    }}
+  >
+    <div
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-title"
+      tabindex={-1}
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
+    >
+      <h2 id="logout-title" class="modal-card__title">Sign out?</h2>
+      <p class="modal-card__body">
+        You'll need your email and password to get back in. Unsaved work on this page will be lost.
+      </p>
+      <div class="modal-card__actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (showLogoutConfirm = false)}>
+          Stay signed in
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmLogout}> Sign out </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <Toaster />
+<PaymentStatusModal />
+
 <style>
   .app-shell {
     display: flex;
@@ -310,7 +367,7 @@
   }
 
   .app-shell--workspace {
-    display: block;
+    display: flex;
   }
 
   /* ── Sidebar ── */
@@ -355,18 +412,21 @@
   .logo-icon {
     width: 28px;
     height: 28px;
-    border-radius: 7px;
-    background: var(--brand);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
 
+  .logo-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
   .logo-icon--sm {
     width: 24px;
     height: 24px;
-    border-radius: 6px;
   }
 
   .logo-name {
@@ -448,7 +508,26 @@
     font-size: 0.625rem;
     font-weight: 700;
     color: #fff;
+    background: #6b7280;
     flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .user-avatar__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .user-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    border-radius: var(--radius-sm);
   }
 
   .user-info {
@@ -466,47 +545,8 @@
     text-overflow: ellipsis;
   }
 
-  .user-meta {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 2px;
-  }
-
-  .tier-pill {
-    font-size: 0.625rem;
-    font-weight: 600;
-    padding: 1px 5px;
-    border-radius: 999px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border: 1px solid;
-  }
-
-  .tier-pill--explorer {
-    background: var(--surface);
-    color: var(--text-muted);
-    border-color: var(--border);
-  }
-  .tier-pill--builder {
-    background: var(--success-subtle);
-    color: var(--success);
-    border-color: var(--success-border);
-  }
-  .tier-pill--team {
-    background: var(--brand-subtle);
+  .user-identity:hover .user-name {
     color: var(--brand);
-    border-color: var(--brand-border);
-  }
-  .tier-pill--mega_team {
-    background: var(--pulse-subtle);
-    color: var(--pulse);
-    border-color: var(--pulse-border);
-  }
-  .tier-pill--enterprise {
-    background: var(--warning-subtle);
-    color: var(--warning);
-    border-color: var(--warning-border);
   }
 
   .logout-btn {
@@ -530,7 +570,48 @@
     background: var(--error-subtle);
   }
 
-  /* ── Main wrap ── */
+  /* ── Confirm modal ── */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .modal-card {
+    width: min(380px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  }
+
+  .modal-card__title {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 0.5rem;
+  }
+
+  .modal-card__body {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+  }
+
+  .modal-card__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+
+/* ── Main wrap ── */
   .main-wrap {
     flex: 1;
     min-width: 0;
@@ -595,6 +676,7 @@
   }
 
   .topbar__icon-btn {
+    position: relative;
     background: none;
     border: none;
     cursor: pointer;
@@ -660,8 +742,7 @@
   .sidebar--collapsed .logo-name,
   .sidebar--collapsed .nav-item__label,
   .sidebar--collapsed .nav-section-label,
-  .sidebar--collapsed .user-info,
-  .sidebar--collapsed .tier-pill {
+  .sidebar--collapsed .user-info {
     display: none;
   }
 
@@ -727,6 +808,33 @@
   .nav-item :global(svg) {
     width: 18px;
     height: 18px;
+  }
+
+  .nav-item__badge {
+    margin-left: auto;
+    background: var(--error);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .sidebar--collapsed .nav-item__badge {
+    display: none;
+  }
+
+  .topbar__badge-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--error);
+    border: 1.5px solid var(--surface);
   }
 
   .sidebar--collapsed .sidebar__theme-toggle {

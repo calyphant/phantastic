@@ -2,20 +2,18 @@ import { readFileSync } from "node:fs";
 
 const checks = [
   {
-    file: "src/routes/(app)/settings/+page.server.ts",
-    required: ['redirect(308, `/settings/profile${url.search}`)'],
-  },
-  {
     file: "src/routes/(app)/w/+page.server.ts",
-    required: ['redirect(308, `/workspaces${url.search}`)'],
+    required: ["redirect(308, `/workspaces${url.search}`)"],
   },
   {
-    file: "src/routes/(app)/w/[workspaceSlug]/settings/+page.server.ts",
-    required: ['redirect(308, `/w/${params.workspaceSlug}/settings/general${url.search}`)'],
+    file: "src/routes/(app)/w/[workspaceSlug]/settings/notifications/+page.server.ts",
+    required: ["redirect(308, `/w/${params.workspaceSlug}/notifications`)"],
   },
   {
-    file: "src/routes/billing/+page.server.ts",
-    required: ['redirect(308, `/workspaces${url.search}`)'],
+    file: "src/routes/(app)/w/[workspaceSlug]/migrations/promotion/+page.server.ts",
+    required: [
+      "redirect(308, `/w/${params.workspaceSlug}/settings/migrations/promotion${url.search}`)",
+    ],
   },
 ];
 
@@ -31,9 +29,7 @@ for (const check of checks) {
 }
 
 if (failures.length > 0) {
-  console.error("Redirect checks failed:");
-  for (const failure of failures) console.error(`- ${failure}`);
-  process.exit(1);
+  throw new Error(`Redirect checks failed:\n${failures.map((f) => `- ${f}`).join("\n")}`);
 }
 
 console.log(`Redirect checks passed (${checks.length} files).`);

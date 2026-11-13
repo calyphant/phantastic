@@ -1,14 +1,22 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
   import type { Snippet } from "svelte";
   import { goto } from "$app/navigation";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { createCalyphantApi } from "$lib/api/index.js";
-  import { workspaceSettingsHref, workspaceSettingsNav } from "$lib/config/workspace-settings-nav";
+  import Toaster from "#lib/components/ui/Toaster.svelte";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import {
+    clearAuthTokens,
+    readAccessToken,
+    readAccountAccessToken,
+  } from "#lib/utils/auth-cookies.ts";
+  import { setActiveWorkspaceId } from "#lib/utils/auth-active-workspace.ts";
+  import { wasSelfInitiatedSchemaChange } from "#lib/utils/schema-lifecycle.ts";
+  import { workspaceEvents } from "#lib/stores/workspace-events.svelte.ts";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
 
   import type { LayoutData } from "./$types";
 
@@ -17,22 +25,64 @@
   const workspace = $derived(data.workspace);
   const user = $derived(data.user);
 
+  // Unread count is fed by the parent (app) layout's notificationsStore.init,
+  // which runs on every route — read it here, don't start a second poller.
+  const unreadCount = $derived(notificationsStore.unreadCount);
+
+  // Sidebar identity mirrors the account sidebar: server data carries JWT
+  // claims only (no avatar, name often null), so hydrate the display
+  // identity client-side. Best-effort: initials stay until the profile
+  // loads, and a broken avatar URL falls back to initials.
+  let displayAvatar = $state("");
+  let avatarBroken = $state(false);
+  let profileName = $state<string | null>(null);
+  const displayName = $derived(
+    profileName ?? user?.full_name ?? user?.email.split("@")[0] ?? "You"
+  );
+  const initials = $derived(() => {
+    const name = user?.full_name ?? user?.email ?? "U";
+    return name
+      .split(" ")
+      .map((n: string) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  });
+
+  let showLogoutConfirm = $state(false);
+
+  function requestLogout() {
+    showLogoutConfirm = true;
+  }
+
+  async function confirmLogout() {
+    showLogoutConfirm = false;
+    clearAuthTokens();
+    await goto("/login");
+  }
+
+  // Keep the active workspace id current so the refresh timer and the default
+  // auth-failure handler mint/refresh the workspace-scoped token for the
+  // workspace actually being viewed (re-runs when switching workspaces).
+  $effect(() => {
+    setActiveWorkspaceId(workspace?.id ?? null);
+  });
+
   // WS connection
   let wsConnected = $state(false);
   let wsError = $state(false);
 
   const api = createCalyphantApi({
-    baseUrl: "/api/v1",
-    getAccessToken: () => null, // cookies handled server-side
+    getAccessToken: () => readAccessToken(),
   });
 
   // --- Sidebar ---
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
 
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
 
-  const slug = $derived($page.params.workspaceSlug);
+  const slug = $derived(page.params.workspaceSlug);
 
   function isActive(href: string) {
     return currentPath === href || currentPath.startsWith(href + "/");
@@ -57,59 +107,110 @@
   });
 
   // WS setup
-  onMount(() => {
+  let ws: WebSocket | null = null;
+  let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let wsReconnectAttempt = 0;
+  let wsClosedByClient = false;
+
+  function clearWsReconnectTimer() {
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
+    }
+  }
+
+  function connectWorkspaceSocket() {
     if (!workspace?.id) {
       toast.error("Workspace not found");
       goto("/workspaces");
       return;
     }
 
-    const token = readAccessTokenFromCookie();
+    const token = readAccessToken();
     if (!token) {
       wsConnected = false;
       wsError = true;
       return;
     }
 
-    api.engine.pubsub.connect({
-      baseWsUrl: "/api/v1",
-      workspaceId: workspace.id,
-      token,
-      onOpen: () => {
-        wsConnected = true;
-        wsError = false;
-      },
-      onClose: (ev) => {
-        wsConnected = false;
-        wsError = ev.code !== 1000;
-      },
-      onError: () => {
-        wsConnected = false;
-        wsError = true;
-      },
-      onReconnectScheduled: () => {
-        wsConnected = false;
-      },
-      onEvent: (event) => {
-        if (event.event === "schema_changed" && currentPath.includes("/connections")) {
-          toast.info("Schema updated", `${event.object_name} changed`);
-        }
-      },
+    const result = api.engine.pubsub.openWorkspaceWebSocket(workspace.id, token);
+    if (!result.ok) {
+      wsConnected = false;
+      wsError = true;
+      return;
+    }
+
+    ws = result.data;
+    wsClosedByClient = false;
+
+    ws.addEventListener("open", () => {
+      wsConnected = true;
+      wsError = false;
+      wsReconnectAttempt = 0;
     });
+
+    ws.addEventListener("message", (ev) => {
+      if (typeof ev.data !== "string") return;
+      const parsed = api.engine.pubsub.parseWebSocketMessage(ev.data, workspace?.id);
+      if (!parsed.ok) return;
+      const message = parsed.data;
+      if (!("event" in message)) return;
+      if (
+        message.event === "schema_changed" &&
+        currentPath.includes("/connections") &&
+        !wasSelfInitiatedSchemaChange(message.entity_id)
+      ) {
+        toast.info("Schema updated", `${message.entity_id ?? "Object"} changed`);
+      }
+      // Fan out to any domain-specific subscribers (migrations, etc.) registered via
+      // subscribeWorkspaceEvent(). This is the ONE workspace WebSocket — other domains must
+      // never open a second connection, they subscribe here instead.
+      workspaceEvents.dispatch(message);
+    });
+
+    ws.addEventListener("close", (ev) => {
+      wsConnected = false;
+      ws = null;
+      if (wsClosedByClient) return;
+
+      const plan = api.engine.pubsub.reconnectPlan(ev.code, wsReconnectAttempt);
+      wsError = plan.close_type !== "normal";
+      if (!plan.reconnect) return;
+
+      wsReconnectAttempt += 1;
+      clearWsReconnectTimer();
+      wsReconnectTimer = setTimeout(connectWorkspaceSocket, plan.delay_ms ?? 1000);
+    });
+
+    ws.addEventListener("error", () => {
+      wsError = true;
+    });
+  }
+
+  onMount(() => {
+    connectWorkspaceSocket();
+    api.iam.users
+      .getMe(readAccountAccessToken() ?? readAccessToken())
+      .then((result) => {
+        if (result.ok) {
+          displayAvatar = result.data.avatar?.url ?? result.data.avatar_url ?? "";
+          avatarBroken = false;
+          if (result.data.full_name?.trim()) profileName = result.data.full_name;
+        }
+      })
+      .catch(() => {});
   });
 
   onDestroy(() => {
-    api.engine.pubsub.disconnect();
+    wsClosedByClient = true;
+    clearWsReconnectTimer();
+    ws?.close(1000);
+    ws = null;
+    // Clear the module-global active id so account pages don't inherit a stale
+    // workspace scope in the default auth-failure handler after navigating
+    // away (a single browser holds at most one active workspace token).
+    setActiveWorkspaceId(null);
   });
-
-  function readAccessTokenFromCookie(): string | null {
-    if (typeof document === "undefined") return null;
-    const raw = document.cookie
-      .split("; ")
-      .find((entry) => entry.startsWith("caly_access="))
-      ?.split("=")[1];
-    return raw ? decodeURIComponent(raw) : null;
-  }
 
   const tierLabel: Record<string, string> = {
     explorer: "Explorer",
@@ -133,15 +234,22 @@
           label: "Connections",
           icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="5.9" stroke="currentColor" stroke-width="1.35"/><circle cx="9" cy="9" r="2.2" stroke="currentColor" stroke-width="1.35"/><path d="M9 3v2.6M9 12.4V15M3 9h2.6M12.4 9H15" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>`,
         },
+        {
+          href: `/w/${slug}/notifications`,
+          label: "Notifications",
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2.25c-2.9 0-5.25 2.35-5.25 5.25v3.1L2.6 12.4v.85h12.8v-.85l-1.15-1.8V7.5C14.25 4.6 11.9 2.25 9 2.25z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.1 14.4a1.9 1.9 0 0 0 3.8 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+        },
       ],
     },
     {
-      label: "Workspace",
-      items: workspaceSettingsNav.map((item) => ({
-        href: workspaceSettingsHref(slug ?? "", item.segment),
-        label: item.label,
-        icon: item.icon,
-      })),
+      label: "Settings",
+      items: [
+        {
+          href: `/w/${slug}/settings`,
+          label: "Settings",
+          icon: `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 3.2l1.2.7 1.4-.3.8 1.2 1.1.9-.3 1.3.7 1.2-.7 1.2.3 1.3-1.1.9-.8 1.2-1.4-.3-1.2.7-1.2-.7-1.4.3-.8-1.2-1.1-.9.3-1.3-.7-1.2.7-1.2-.3-1.3 1.1-.9.8-1.2 1.4.3 1.2-.7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.1" stroke="currentColor" stroke-width="1.3"/></svg>`,
+        },
+      ],
     },
   ]);
 </script>
@@ -164,7 +272,12 @@
   >
     <!-- Workspace header -->
     <div class="ws-sidebar__header">
-      <a href="/workspaces" class="ws-back-link" data-tooltip="All workspaces" aria-label="All workspaces">
+      <a
+        href="/workspaces"
+        class="ws-back-link"
+        data-tooltip="All workspaces"
+        aria-label="All workspaces"
+      >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
           <path
             d="M9 2L4 7l5 5"
@@ -219,14 +332,13 @@
               : ''}"
             onclick={() => (sidebarOpen = false)}
           >
-            {#if typeof item.icon === "string"}
-              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-              {@html item.icon}
-            {:else}
-              {@const Icon = item.icon}
-              <Icon size={18} strokeWidth={1.6} />
-            {/if}
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html item.icon}
             <span class="ws-nav__label">{item.label}</span>
+            {#if item.href === `/w/${slug}/notifications` && unreadCount > 0}
+              <span class="ws-nav__badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
+            {/if}
           </a>
         {/each}
       {/each}
@@ -250,22 +362,41 @@
         >
       </div>
       {#if user}
-        <div
-          class="ws-identity"
-          style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);"
-        >
-          <div
-            class="ws-avatar"
-            style="width: 24px; height: 24px; font-size: 0.7rem; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--border);"
+        <div class="user-card" data-user-id={user.id}>
+          <a href="/w/{slug}/settings" class="user-identity" aria-label="Open workspace settings">
+            <span class="user-avatar">
+              {#if displayAvatar && !avatarBroken}
+                <img
+                  src={displayAvatar}
+                  alt=""
+                  class="user-avatar__img"
+                  onerror={() => (avatarBroken = true)}
+                />
+              {:else}
+                {initials()}
+              {/if}
+            </span>
+            <span class="user-info">
+              <span class="user-name">{displayName}</span>
+            </span>
+          </a>
+          <button
+            type="button"
+            class="logout-btn"
+            onclick={requestLogout}
+            data-tooltip="Sign out"
+            aria-label="Sign out"
           >
-            {user.full_name?.[0]?.toUpperCase() ?? user.email?.[0]?.toUpperCase() ?? "U"}
-          </div>
-          <div class="ws-identity__info">
-            <p class="ws-identity__name" style="font-size: 0.75rem;">{user.full_name ?? "User"}</p>
-            <p class="ws-identity__tier" style="font-size: 0.55rem; text-transform: none;">
-              {user.email ?? ""}
-            </p>
-          </div>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path
+                d="M5.5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5.5M9.5 10l2.5-3-2.5-3M12 7H5.5"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
         </div>
       {/if}
     </div>
@@ -305,7 +436,40 @@
   </div>
 </div>
 
+{#if showLogoutConfirm}
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    onclick={() => (showLogoutConfirm = false)}
+    onkeydown={(e) => {
+      if (e.key === "Escape") showLogoutConfirm = false;
+    }}
+  >
+    <div
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-title"
+      tabindex={-1}
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
+    >
+      <h2 id="logout-title" class="modal-card__title">Sign out?</h2>
+      <p class="modal-card__body">
+        You'll need your email and password to get back in. Unsaved work on this page will be lost.
+      </p>
+      <div class="modal-card__actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick={() => (showLogoutConfirm = false)}>
+          Stay signed in
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" onclick={confirmLogout}> Sign out </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <Toaster />
+
 <style>
   .ws-shell {
     display: flex;
@@ -436,7 +600,130 @@
     margin: 0;
   }
 
-  .ws-nav {
+  .user-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 0.625rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #fff;
+    background: #6b7280;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .user-avatar__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .user-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+  }
+
+  .user-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .user-name {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .user-identity:hover .user-name {
+    color: var(--brand);
+  }
+
+  .logout-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    padding: 4px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+      color 0.15s,
+      background 0.15s;
+    flex-shrink: 0;
+  }
+
+  .logout-btn:hover {
+    color: var(--error);
+    background: var(--error-subtle);
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .modal-card {
+    width: min(380px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  }
+
+  .modal-card__title {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 0.5rem;
+  }
+
+  .modal-card__body {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+  }
+
+  .modal-card__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+
+.ws-nav {
     flex: 1;
     overflow-y: auto;
     padding: 0.75rem 0.5rem;
@@ -603,6 +890,7 @@
   .ws-sidebar--collapsed .ws-identity__info,
   .ws-sidebar--collapsed .ws-nav__section-label,
   .ws-sidebar--collapsed .ws-nav__label,
+  .ws-sidebar--collapsed .ws-nav__badge,
   .ws-sidebar--collapsed .ws-status__label {
     display: none;
   }
@@ -672,8 +960,33 @@
     display: none;
   }
 
+  .ws-sidebar--collapsed .user-card {
+    justify-content: center;
+    padding: 0.35rem;
+  }
+
+  .ws-sidebar--collapsed .user-info {
+    display: none;
+  }
+
+  .ws-sidebar--collapsed .logout-btn {
+    display: none;
+  }
+
   .ws-nav__item :global(svg) {
     width: 18px;
     height: 18px;
+  }
+
+  .ws-nav__badge {
+    margin-left: auto;
+    background: var(--error);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
   }
 </style>

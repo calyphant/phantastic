@@ -1,73 +1,191 @@
 import type { ApiClient } from "../client";
-import type { ApiFailure, PlatformNotification } from "../types";
+import type {
+  ApiResult,
+  NotificationArchiveResponse,
+  NotificationEmptyTrashResponse,
+  NotificationHardDeleteResponse,
+  NotificationListParams,
+  NotificationMarkAllReadParams,
+  NotificationMarkAllReadResponse,
+  NotificationPinRequest,
+  NotificationPinResponse,
+  NotificationReadResponse,
+  NotificationRestoreResponse,
+  NotificationUnreadCountResponse,
+  NotificationUnreadResponse,
+  PlatformNotification,
+} from "../types";
+
+const NOTIFICATIONS_BASE = "/notifications";
+
+export function notificationTotalCount(meta: ApiResult<unknown>["meta"]): number | null {
+  const value = meta.headers.get("X-Total-Count");
+  return value === null ? null : Number(value);
+}
+
+export function notificationHasMore(meta: ApiResult<unknown>["meta"]): boolean | null {
+  const value = meta.headers.get("X-Has-More");
+  return value === null ? null : value === "true";
+}
 
 export class NotificationsApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  list(query?: {
-    unread_only?: boolean;
-    include_deleted?: boolean;
-    limit?: number;
-    offset?: number;
-  }) {
-    return this.client.request<PlatformNotification[]>("/notifications", { query });
-  }
-  unreadCount() {
-    return this.client.request<{ unread: number }>("/notifications/unread-count");
-  }
-  markRead(notificationId: string) {
-    return this.client.request<{ read: true }>(`/notifications/${notificationId}/read`, {
-      method: "PATCH",
-    });
-  }
-  pin(notificationId: string, pin_state: boolean) {
-    return this.client.request<{ is_pinned: boolean }>(`/notifications/${notificationId}/pin`, {
-      method: "PATCH",
-      query: { pin_state },
-    });
-  }
-  archive(notificationId: string) {
-    return this.client.request<{ archived: true }>(`/notifications/${notificationId}`, {
-      method: "DELETE",
-    });
-  }
-  restore(notificationId: string) {
-    return this.client.request<{ restored: true }>(`/notifications/${notificationId}/restore`, {
-      method: "PATCH",
-    });
-  }
-  hardDelete(notificationId: string) {
-    return this.client.request<void>(`/notifications/${notificationId}/hard`, {
-      method: "DELETE",
-      responseType: "void",
-      expectedStatuses: [204],
-    });
+  list(
+    params: NotificationListParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<PlatformNotification[]>> {
+    return this.authed<PlatformNotification[]>(query(params), "GET", token, signal);
   }
 
-  validateListQuery(query?: {
-    unread_only?: boolean;
-    include_deleted?: boolean;
-    limit?: number;
-    offset?: number;
-  }): { valid: boolean; errors: string[] } {
-    const errors: string[] = [];
-    if (!query) return { valid: true, errors };
-    if (query.limit != null && query.limit < 1) {
-      errors.push("limit must be greater than 0.");
-    }
-    if (query.offset != null && query.offset < 0) {
-      errors.push("offset must be zero or greater.");
-    }
-    return { valid: errors.length === 0, errors };
+  getUnreadCount(
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationUnreadCountResponse>> {
+    return this.authed<NotificationUnreadCountResponse>("/unread-count", "GET", token, signal);
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ): "not_found" | "validation_error" | "unauthenticated" | "rate_limited" | "unknown" {
-    if (failure.meta.status === 401) return "unauthenticated";
-    if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 429) return "rate_limited";
-    if (failure.meta.status === 422 || failure.meta.status === 400) return "validation_error";
-    return "unknown";
+  markAllRead(
+    params: NotificationMarkAllReadParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationMarkAllReadResponse>> {
+    return this.authed<NotificationMarkAllReadResponse>(
+      `/read-all${query(params)}`,
+      "PATCH",
+      token,
+      signal
+    );
   }
+
+  markRead(
+    notificationId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationReadResponse>> {
+    return this.authed<NotificationReadResponse>(
+      `/${encodeURIComponent(notificationId)}/read`,
+      "PATCH",
+      token,
+      signal
+    );
+  }
+
+  markUnread(
+    notificationId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationUnreadResponse>> {
+    return this.authed<NotificationUnreadResponse>(
+      `/${encodeURIComponent(notificationId)}/unread`,
+      "PATCH",
+      token,
+      signal
+    );
+  }
+
+  setPin(
+    notificationId: string,
+    body: NotificationPinRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationPinResponse>> {
+    return this.authed<NotificationPinResponse>(
+      `/${encodeURIComponent(notificationId)}/pin`,
+      "PATCH",
+      token,
+      signal,
+      body
+    );
+  }
+
+  pin(
+    notificationId: string,
+    pinState: boolean,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationPinResponse>> {
+    return this.setPin(notificationId, { pin_state: pinState }, token, signal);
+  }
+
+  archive(
+    notificationId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationArchiveResponse>> {
+    return this.authed<NotificationArchiveResponse>(
+      `/${encodeURIComponent(notificationId)}`,
+      "DELETE",
+      token,
+      signal
+    );
+  }
+
+  restore(
+    notificationId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationRestoreResponse>> {
+    return this.authed<NotificationRestoreResponse>(
+      `/${encodeURIComponent(notificationId)}/restore`,
+      "PATCH",
+      token,
+      signal
+    );
+  }
+
+  hardDelete(
+    notificationId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationHardDeleteResponse>> {
+    return this.authed<NotificationHardDeleteResponse>(
+      `/${encodeURIComponent(notificationId)}/hard`,
+      "DELETE",
+      token,
+      signal,
+      undefined,
+      [204]
+    );
+  }
+
+  emptyTrash(
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<NotificationEmptyTrashResponse>> {
+    return this.authed<NotificationEmptyTrashResponse>("/trash", "DELETE", token, signal);
+  }
+
+  private authed<T>(
+    path: string,
+    method: "GET" | "PATCH" | "DELETE",
+    token?: string | null,
+    signal?: AbortSignal,
+    body?: unknown,
+    expectedStatuses?: readonly number[]
+  ): Promise<ApiResult<T>> {
+    return this.client.request<T>(`${NOTIFICATIONS_BASE}${path}`, {
+      method,
+      body,
+      token,
+      auth: true,
+      signal,
+      expectedStatuses,
+    });
+  }
+}
+
+function query(params: NotificationListParams): string {
+  const search = new URLSearchParams();
+  if (params.unread_only !== undefined) search.set("unread_only", String(params.unread_only));
+  if (params.include_deleted !== undefined) {
+    search.set("include_deleted", String(params.include_deleted));
+  }
+  if (params.workspace_id !== undefined) search.set("workspace_id", params.workspace_id);
+  if (params.kind !== undefined) search.set("kind", params.kind);
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  if (params.offset !== undefined) search.set("offset", String(params.offset));
+  const value = search.toString();
+  return value ? `?${value}` : "";
 }

@@ -1,17 +1,25 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { onMount, onDestroy } from "svelte";
+  import { page } from "$app/state";
+  import { browser } from "$app/env";
+  import { onMount, onDestroy, setContext } from "svelte";
   import type { Snippet } from "svelte";
-  import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
-  import RestoredBanner from "$lib/components/ui/RestoredBanner.svelte";
-  import { createCalyphantApi, type ApiResult } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
+  import NetworkGuard from "#lib/components/ui/NetworkGuard.svelte";
+  import RestoredBanner from "#lib/components/ui/RestoredBanner.svelte";
+  import { invalidate } from "$app/navigation";
+  import { createCalyphantApi, type ApiResult } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { connectionStatusColor, connectionStatusLabel } from "./shared";
   import type { LayoutData } from "./$types";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "#lib/api/types.ts";
+  import { WORKSPACE_SECURITY_POLICY_CONTEXT_KEY } from "./shared";
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
   const conn = $derived(data.connection);
   const slug = $derived(data.workspaceSlug);
@@ -23,8 +31,35 @@
   const privilegeWarnings = $derived(
     conn?.capabilities?.privileges?.privilege_warnings ?? []
   );
+  const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
 
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
+
+  // Workspace security policy — best-effort (owner-only route; 403 for everyone else is
+  // expected and silently ignored). Shared via context for the overview page's trust display.
+  let workspaceSecurityPolicy = $state<TeamsWorkspaceSecurityPolicyResponse | null>(null);
+  setContext(WORKSPACE_SECURITY_POLICY_CONTEXT_KEY, {
+    get current() {
+      return workspaceSecurityPolicy;
+    },
+  });
+
+  $effect(() => {
+    // Client-only: reads cookies via fetch and touches no SSR-safe state.
+    if (!browser) return;
+    const workspaceId = conn?.workspace_id;
+    workspaceSecurityPolicy = null;
+    if (!workspaceId) return;
+    api.iam.teams.getWorkspaceSecurityPolicy(workspaceId).then((result) => {
+      if (result.ok) workspaceSecurityPolicy = result.data;
+    });
+  });
+
+  // True when this connection's trust story depends on a pinned CA (workspace policy requires
+  // one, or this connection already carries one) — see onVisibilityChange below.
+  const pinnedCaTrustStory = $derived(
+    (workspaceSecurityPolicy?.require_ca_bundle_pinned ?? false) || conn?.ca_bundle_fingerprint != null
+  );
 
   type NetworkGuardRef = {
     reportServerError: () => void;
@@ -64,14 +99,27 @@
   }
 
   function startHeartbeat() {
+    if (!browser) return;
     if (heartbeatInterval) return;
     heartbeatInterval = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
       const now = Date.now();
       if (now - lastHeartbeat < 230_000) return; // 3m50s guard
       lastHeartbeat = now;
       await guardedApiCall(() => api.engine.connections.heartbeat(connId));
     }, 60_000); // check every minute, send every ~4min
+  }
+
+  // Heartbeat doesn't thread either CA bundle (fire-and-forget pulse), so it can silently
+  // fail to keep a pinned-CA workspace's database awake even though /ping still succeeds.
+  // Nudge with a real /ping — which does thread both bundles — whenever the tab regains
+  // visibility, since that's exactly when a heartbeat-starved database would have gone to
+  // sleep. Falls back silently if /ping is forbidden (share-link guests can heartbeat but
+  // not ping).
+  function onVisibilityChange() {
+    if (typeof document === "undefined") return;
+    if (document.visibilityState !== "visible" || !pinnedCaTrustStory) return;
+    guardedApiCall(() => api.engine.connections.ping(connId));
   }
 
   function stopHeartbeat() {
@@ -96,15 +144,59 @@
     showRestored = true;
   }
 
+  // Baseline polling — while lifecycle_state is baseline_required, poll every 3s
+  // for up to 60s (introspection itself times out server-side at 20s).
+  let baselinePollInterval: ReturnType<typeof setInterval> | null = null;
+  let baselinePollElapsedMs = 0;
+  let baselinePollTimedOut = $state(false);
+
+  function startBaselinePolling() {
+    if (baselinePollInterval || !baselineRequired) return;
+    baselinePollTimedOut = false;
+    baselinePollElapsedMs = 0;
+    baselinePollInterval = setInterval(async () => {
+      if (typeof document === "undefined" || document.visibilityState !== "visible") return;
+      baselinePollElapsedMs += 3_000;
+      if (baselinePollElapsedMs >= 60_000) {
+        stopBaselinePolling();
+        baselinePollTimedOut = true;
+        return;
+      }
+      const result = await guardedApiCall(() => api.engine.connections.get(connId));
+      if (result?.ok && result.data.lifecycle_state !== "baseline_required") {
+        stopBaselinePolling();
+        await invalidate("app:connection");
+      }
+    }, 3_000);
+  }
+
+  function stopBaselinePolling() {
+    if (baselinePollInterval) {
+      clearInterval(baselinePollInterval);
+      baselinePollInterval = null;
+    }
+  }
+
+  $effect(() => {
+    // Client-only: arms timers that read document.visibilityState.
+    if (!browser) return;
+    if (baselineRequired) startBaselinePolling();
+    else stopBaselinePolling();
+  });
+
   onMount(() => {
     startHeartbeat();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   });
 
   // Watch for status changes to notify user
   let lastToastStatus = $state<string | null>(null);
   $effect(() => {
     const currentStatus = conn?.status;
-    if ((currentStatus === "error" || currentStatus === "unreachable") && currentStatus !== lastToastStatus) {
+    if (currentStatus === "unreachable" && currentStatus !== lastToastStatus) {
       toast.error(
         `Connection ${currentStatus}`,
         `Database "${conn.name}" is currently ${currentStatus}. Check your credentials or network.`
@@ -117,6 +209,12 @@
 
   onDestroy(() => {
     stopHeartbeat();
+    stopBaselinePolling();
+    // onDestroy also runs on the server after SSR render, where `document`
+    // does not exist — guard so a hard refresh can't 500 here.
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
   });
 
   // Nav items — write-restricted ones are dimmed when read-only
@@ -150,12 +248,7 @@
       label: "Migrations",
       icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M2 7.5h11M9 3.5l4 4-4 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       writeOnly: true,
-    },
-    {
-      segment: "ai",
-      label: "AI",
-      icon: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M5 7.5h5M7.5 5v5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor"/></svg>`,
-      writeOnly: false,
+      baselineGated: true,
     },
     {
       segment: "backups",
@@ -176,21 +269,6 @@
       writeOnly: false,
     },
   ];
-
-  function statusColor(s: string) {
-    if (s === "active") return "var(--success)";
-    if (s === "sleeping") return "var(--warning)";
-    if (s === "unreachable" || s === "error") return "var(--error)";
-    return "var(--text-muted)";
-  }
-
-  function statusLabel(s: string) {
-    if (s === "active") return "Active";
-    if (s === "sleeping") return "Sleeping";
-    if (s === "unreachable") return "Unreachable";
-    if (s === "error") return "Error";
-    return "Unknown";
-  }
 
   // Mobile nav toggle
   let mobileNavOpen = $state(false);
@@ -248,9 +326,9 @@
       <div class="conn-ident">
         <div class="conn-ident__name-row">
           <h1 class="conn-ident__name">{conn?.name ?? "Connection"}</h1>
-          <div class="conn-status-pill" style="--sc: {statusColor(conn?.status ?? '')}">
+          <div class="conn-status-pill" style="--sc: {connectionStatusColor(conn?.status)}">
             <span class="conn-status-dot" class:pulse={conn?.status === 'active'}></span>
-            <span>{statusLabel(conn?.status ?? '')}</span>
+            <span>{connectionStatusLabel(conn?.status)}</span>
           </div>
           {#if isReadOnly}
             <span class="ro-chip">
@@ -292,14 +370,15 @@
     <div class="conn-nav__inner">
       {#each navItems as item (item.segment)}
         {@const active = isActive(item.segment)}
-        {@const dimmed = isReadOnly && item.writeOnly}
+        {@const gatedByBaseline = baselineRequired && item.baselineGated}
+        {@const dimmed = (isReadOnly && item.writeOnly) || gatedByBaseline}
         <a
           href="/w/{slug}/connections/{connId}{item.segment ? `/${item.segment}` : ''}"
           class="conn-nav__item"
           class:conn-nav__item--active={active}
           class:conn-nav__item--dimmed={dimmed}
           onclick={() => (mobileNavOpen = false)}
-          title={dimmed ? `${item.label} — disabled (read-only connection)` : item.label}
+          title={gatedByBaseline ? `${item.label} — disabled (baseline required)` : dimmed ? `${item.label} — disabled (read-only connection)` : item.label}
         >
           <!-- eslint-disable-next-line svelte/no-at-html-tags -->
           {@html item.icon}
@@ -317,7 +396,33 @@
 
   <!-- ── Page content ── -->
   <div class="conn-content">
-    {@render children()}
+    {#if baselineRequired}
+      <div class="baseline-block">
+        <div class="baseline-block__inner">
+          <svg width="32" height="32" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1.5L12.5 3.7v3.1c0 3.3-2.3 5.9-5.5 6.7-3.2-.8-5.5-3.4-5.5-6.7V3.7L7 1.5z" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>
+            <path d="M7 6v2.5M7 10.5v.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+          </svg>
+          <h1>Baseline required</h1>
+          <p>
+            This connection needs a baseline schema snapshot before anything else here is available.
+            {#if baselinePollTimedOut}
+              This is taking longer than expected — you may need to retry it manually.
+            {/if}
+          </p>
+          <div class="baseline-block__actions">
+            <a href="/w/{slug}/connections/{connId}/migrations/governance?tab=baseline" class="baseline-block__btn baseline-block__btn--primary">
+              Manage baseline
+            </a>
+            <a href="mailto:hello@calyphant.com?subject=Baseline+required+help" class="baseline-block__btn">
+              Contact support
+            </a>
+          </div>
+        </div>
+      </div>
+    {:else}
+      {@render children()}
+    {/if}
   </div>
 </div>
 </NetworkGuard>
@@ -328,6 +433,12 @@
     flex-direction: column;
     min-height: 0;
     flex: 1;
+    /* .main-content (our parent) is a block with a definite height but no
+       flex context, so `flex: 1` above is inert and .conn-shell would size to
+       content. Pin it to the parent's height so the internal column resolves —
+       .conn-content becomes the scroll owner and app-like pages (queries) can
+       pin their own footer via height:100% instead of drifting with content. */
+    height: 100%;
   }
 
   /* ── Read-only banner ── */
@@ -596,6 +707,77 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+  }
+
+  /* ── Baseline block (full-page) ── */
+  .baseline-block {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    padding: 2rem 1.5rem;
+  }
+
+  .baseline-block__inner {
+    max-width: 420px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--warning);
+  }
+
+  .baseline-block__inner h1 {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .baseline-block__inner p {
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  .baseline-block__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 0.5rem;
+  }
+
+  .baseline-block__btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    background: var(--surface);
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+
+  .baseline-block__btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .baseline-block__btn--primary {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+
+  .baseline-block__btn--primary:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
+    color: #fff;
   }
 
   /* ── Responsive ── */

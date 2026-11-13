@@ -1,112 +1,265 @@
 import type { ApiClient } from "../client";
+import { detailText } from "../errors";
 import type {
   ApiFailure,
   ApiResult,
-  ExtensionInfo,
+  ExtensionDetail,
+  ExtensionEnableRequest,
+  ExtensionFailureType,
+  ExtensionInstallResult,
   ExtensionListResponse,
-  InstalledExtensionsResponse,
-  SchemaChangeCompatibilityFields,
-  SchemaChangeResult,
+  ExtensionUninstallRequest,
+  InstalledExtensionListResponse,
+  ValidationResult,
 } from "../types";
 
-export interface ExtensionEnableInput extends SchemaChangeCompatibilityFields {
-  name: string;
-  schema_name?: string;
-  migration_label?: string | null;
-}
-
-export interface ExtensionEnableValidation {
-  valid: boolean;
-  errors: string[];
-}
+const EXTENSIONS_BASE = "/extensions";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EXTENSION_NAME_PATTERN = /^[\w-]+$/;
+const SCHEMA_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const APPLY_MODES = new Set(["now", "pending", "review_required", "background", "queued"]);
 
 export class ExtensionApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  list(connectionId: string): Promise<ApiResult<ExtensionListResponse>> {
-    return this.client.request(`/extensions/${connectionId}`);
-  }
-
-  installed(connectionId: string): Promise<ApiResult<InstalledExtensionsResponse>> {
-    return this.client.request(`/extensions/${connectionId}/installed`);
-  }
-
-  get(connectionId: string, extensionName: string): Promise<ApiResult<ExtensionInfo>> {
-    return this.client.request(`/extensions/${connectionId}/${extensionName}`);
-  }
-
-  enable<T = ExtensionInfo | SchemaChangeResult>(
+  list(
     connectionId: string,
-    body: ExtensionEnableInput
-  ): Promise<ApiResult<T>> {
-    return this.client.request(`/extensions/${connectionId}/enable`, {
-      method: "POST",
-      body,
-      expectedStatuses: [201, 200],
-    });
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ExtensionListResponse>> {
+    const validation = this.validateConnectionIdInput(connectionId);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ExtensionListResponse>(validation.errors));
+
+    return this.client.request<ExtensionListResponse>(
+      `${EXTENSIONS_BASE}/${encodeURIComponent(connectionId)}`,
+      {
+        method: "GET",
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
   }
 
-  disable<T = { message: string } | SchemaChangeResult>(
+  listInstalled(
+    connectionId: string,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<InstalledExtensionListResponse>> {
+    const validation = this.validateConnectionIdInput(connectionId);
+    if (!validation.valid) {
+      return Promise.resolve(validationFailure<InstalledExtensionListResponse>(validation.errors));
+    }
+
+    return this.client.request<InstalledExtensionListResponse>(
+      `${EXTENSIONS_BASE}/${encodeURIComponent(connectionId)}/installed`,
+      {
+        method: "GET",
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
+  }
+
+  get(
     connectionId: string,
     extensionName: string,
-    cascade = false,
-    options: SchemaChangeCompatibilityFields & {
-      migration_label?: string | null;
-    } = {}
-  ): Promise<ApiResult<T>> {
-    return this.client.request(`/extensions/${connectionId}/${extensionName}`, {
-      method: "DELETE",
-      body: { cascade, ...options },
-      expectedStatuses: [200],
-    });
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ExtensionDetail>> {
+    const validation = this.validateExtensionPathInput(connectionId, extensionName);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ExtensionDetail>(validation.errors));
+
+    return this.client.request<ExtensionDetail>(
+      `${EXTENSIONS_BASE}/${encodeURIComponent(connectionId)}/${encodeURIComponent(extensionName)}`,
+      {
+        method: "GET",
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
+      }
+    );
   }
 
-  validateEnableInput(input: ExtensionEnableInput): ExtensionEnableValidation {
-    const errors: string[] = [];
+  enable(
+    connectionId: string,
+    body: ExtensionEnableRequest,
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ExtensionInstallResult>> {
+    const requestBody = compactEnableRequest(body);
+    const validation = this.validateEnableInput(requestBody, connectionId);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ExtensionInstallResult>(validation.errors));
 
-    if (!/^[\w-]+$/.test(input.name)) {
-      errors.push("Extension name must match ^[\\w-]+$.");
-    }
-
-    if (input.schema_name != null && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(input.schema_name)) {
-      errors.push("Schema name must match ^[a-zA-Z_][a-zA-Z0-9_]*$.");
-    }
-
-    return { valid: errors.length === 0, errors };
+    return this.client.request<ExtensionInstallResult>(
+      `${EXTENSIONS_BASE}/${encodeURIComponent(connectionId)}/enable`,
+      {
+        method: "POST",
+        body: requestBody,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200, 201],
+      }
+    );
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "invalid_request"
-    | "not_available"
-    | "requires_superuser"
-    | "dependent_objects"
-    | "not_found"
-    | "unknown" {
-    if (failure.meta.status === 404) return "not_found";
+  disable(
+    connectionId: string,
+    extensionName: string,
+    body: ExtensionUninstallRequest | boolean = {},
+    credential?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<ExtensionInstallResult>> {
+    const requestBody = compactUninstallRequest(
+      typeof body === "boolean" ? { cascade: body } : body
+    );
+    const validation = this.validateDisableInput(connectionId, extensionName, requestBody);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<ExtensionInstallResult>(validation.errors));
 
-    if (failure.meta.status === 400) {
-      const message =
-        `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
-      if (message.includes("superuser") || message.includes("insufficient privileges")) {
-        return "requires_superuser";
+    return this.client.request<ExtensionInstallResult>(
+      `${EXTENSIONS_BASE}/${encodeURIComponent(connectionId)}/${encodeURIComponent(extensionName)}`,
+      {
+        method: "DELETE",
+        body: requestBody,
+        token: credential,
+        auth: credential === undefined,
+        signal,
+        expectedStatuses: [200],
       }
-      if (message.includes("dependent") || message.includes("cascade")) {
-        return "dependent_objects";
-      }
-      if (message.includes("not available")) {
-        return "not_available";
-      }
-      return "invalid_request";
+    );
+  }
+
+  validateConnectionIdInput(connectionId: string): ValidationResult {
+    if (!UUID_PATTERN.test(connectionId))
+      return invalid("connection_id", "Connection ID must be a valid UUID.");
+    return { valid: true, errors: [] };
+  }
+
+  validateExtensionPathInput(connectionId: string, extensionName: string): ValidationResult {
+    const connectionValidation = this.validateConnectionIdInput(connectionId);
+    if (!connectionValidation.valid) return connectionValidation;
+    return validateExtensionName(extensionName);
+  }
+
+  validateEnableInput(body: ExtensionEnableRequest, connectionId?: string): ValidationResult {
+    if (connectionId !== undefined) {
+      const connectionValidation = this.validateConnectionIdInput(connectionId);
+      if (!connectionValidation.valid) return connectionValidation;
     }
+    const nameValidation = validateExtensionName(body.name);
+    if (!nameValidation.valid) return nameValidation;
+    if (body.schema_name !== undefined && !SCHEMA_NAME_PATTERN.test(body.schema_name)) {
+      return invalid("schema_name", "Schema name must be a valid PostgreSQL identifier.");
+    }
+    return validateGovernanceFields(body);
+  }
 
+  validateDisableInput(
+    connectionId: string,
+    extensionName: string,
+    body: ExtensionUninstallRequest = {}
+  ): ValidationResult {
+    const pathValidation = this.validateExtensionPathInput(connectionId, extensionName);
+    if (!pathValidation.valid) return pathValidation;
+    return validateGovernanceFields(body);
+  }
+
+  classifyFailure(failure: ApiFailure): ExtensionFailureType {
+    if (failure.error.code === "UNAUTHENTICATED") return "unauthenticated";
+    if (failure.error.code === "VALIDATION_ERROR") return "validation";
+    if (failure.error.code === "INTERNAL_ERROR") return "internal_error";
+
+    const detail = detailText(failure.error.detail);
+    if (failure.error.status === 403 || detail === "Workspace context is required.")
+      return "workspace_required";
+    if (detail?.startsWith("Extension") && detail.endsWith("not found on this database server."))
+      return "extension_not_found";
+    if (failure.error.status === 404 || detail === "Connection not found.")
+      return "connection_not_found";
+    if (failure.error.status === 503 || detail?.startsWith("Database pool unreachable:")) {
+      return "database_pool_unreachable";
+    }
     return "unknown";
   }
+}
 
-  classifyMetadata(info: ExtensionInfo): "complete" | "partial" {
-    if (info.is_curated) return "complete";
-    if (info.category === "other" || info.docs_url == null) return "partial";
-    return "complete";
+function compactEnableRequest(body: ExtensionEnableRequest): ExtensionEnableRequest {
+  return compactUndefined({
+    name: body.name,
+    schema_name: body.schema_name,
+    extension_dependencies: body.extension_dependencies,
+    dry_run: body.dry_run,
+    apply_mode: body.apply_mode,
+    base_schema_epoch: body.base_schema_epoch,
+    confirmed: body.confirmed,
+    confirm_token: body.confirm_token,
+  });
+}
+
+function compactUninstallRequest(body: ExtensionUninstallRequest): ExtensionUninstallRequest {
+  return compactUndefined({
+    cascade: body.cascade,
+    extension_dependencies: body.extension_dependencies,
+    dry_run: body.dry_run,
+    apply_mode: body.apply_mode,
+    base_schema_epoch: body.base_schema_epoch,
+    confirmed: body.confirmed,
+    confirm_token: body.confirm_token,
+  });
+}
+
+function compactUndefined<T extends Record<string, unknown>>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+}
+
+function validateExtensionName(extensionName: string): ValidationResult {
+  if (!EXTENSION_NAME_PATTERN.test(extensionName)) {
+    return invalid(
+      "name",
+      "Extension name may contain only letters, numbers, underscores, and dashes."
+    );
   }
+  return { valid: true, errors: [] };
+}
+
+function validateGovernanceFields(body: {
+  apply_mode?: string | null;
+  base_schema_epoch?: number | null;
+}): ValidationResult {
+  if (
+    body.apply_mode !== undefined &&
+    body.apply_mode !== null &&
+    !APPLY_MODES.has(body.apply_mode)
+  ) {
+    return invalid("apply_mode", "Apply mode must match the backend extension contract.");
+  }
+  if (
+    body.base_schema_epoch !== undefined &&
+    body.base_schema_epoch !== null &&
+    (!Number.isInteger(body.base_schema_epoch) || body.base_schema_epoch < 0)
+  ) {
+    return invalid("base_schema_epoch", "Base schema epoch must be a non-negative integer.");
+  }
+  return { valid: true, errors: [] };
+}
+
+function invalid(field: string, message: string): ValidationResult {
+  return { valid: false, errors: [`${field}: ${message}`] };
+}
+
+function validationFailure<T>(errors: string[]): ApiResult<T> {
+  return {
+    ok: false,
+    error: { error: errors.join(" "), detail: null, status: 422, code: "VALIDATION_ERROR" },
+    meta: { status: 422, headers: new Headers(), contentType: "application/json" },
+  };
 }

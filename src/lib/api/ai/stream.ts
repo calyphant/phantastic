@@ -1,110 +1,92 @@
-import type { SseChunkEvent } from "../types";
+import type { AiChatEnvelope, AiStreamEvent } from "../types";
 
-interface ParsedSseFrame {
-  data: string;
-}
-
-function normalizeLineEndings(input: string): string {
-  return input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-}
-
-function parseFrame(rawFrame: string): ParsedSseFrame | null {
-  const lines = rawFrame.split("\n");
-  const dataLines: string[] = [];
-
-  for (const line of lines) {
-    if (!line || line.startsWith(":")) continue;
-    if (line.startsWith("data:")) {
-      dataLines.push(line.replace(/^data:\s?/, ""));
-    }
+export async function* readAiSseStream(response: Response): AsyncGenerator<AiStreamEvent> {
+  if (!response.body) {
+    yield { type: "error", error: "AI stream response did not include a readable body." };
+    return;
   }
 
-  if (dataLines.length === 0) return null;
-  return { data: dataLines.join("\n") };
-}
-
-function normalizeParsedEvent(parsed: unknown): SseChunkEvent {
-  if (typeof parsed !== "object" || parsed === null) {
-    return { type: "error", error: "Malformed SSE frame" };
-  }
-
-  const event = parsed as Record<string, unknown>;
-
-  if (event.type === "done" || event.done === true) {
-    return { type: "done" };
-  }
-
-  if (event.type === "error" && typeof event.error === "string") {
-    return { type: "error", error: event.error };
-  }
-
-  if (typeof event.error === "string") {
-    return { type: "error", error: event.error };
-  }
-
-  if (event.type === "chunk") {
-    return event as SseChunkEvent;
-  }
-
-  if (
-    typeof event.chunk === "number" &&
-    Array.isArray(event.rows) &&
-    typeof event.count === "number"
-  ) {
-    return event as SseChunkEvent;
-  }
-
-  return { type: "error", error: "Unknown SSE event shape" };
-}
-
-function parseEventData(data: string): SseChunkEvent {
-  try {
-    return normalizeParsedEvent(JSON.parse(data));
-  } catch {
-    return { type: "error", error: "Malformed SSE frame" };
-  }
-}
-
-export async function* readSseStream(
-  stream: ReadableStream<Uint8Array>
-): AsyncGenerator<SseChunkEvent> {
-  const reader = stream.getReader();
+  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
   try {
     while (true) {
-      const { value, done } = await reader.read();
-
-      if (done) {
-        buffer += decoder.decode();
-        const trailing = normalizeLineEndings(buffer);
-        if (trailing.length > 0) {
-          const frame = parseFrame(trailing);
-          if (frame?.data) {
-            yield parseEventData(frame.data);
-          }
-        }
-        break;
-      }
-
+      const { done, value } = await reader.read();
+      if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      buffer = normalizeLineEndings(buffer);
-
-      let boundary = buffer.indexOf("\n\n");
-      while (boundary >= 0) {
-        const rawFrame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-
-        const frame = parseFrame(rawFrame);
-        if (frame?.data) {
-          yield parseEventData(frame.data);
-        }
-
-        boundary = buffer.indexOf("\n\n");
-      }
+      yield* drainFrames(buffer, (remaining) => (buffer = remaining));
     }
+    buffer += decoder.decode();
+    yield* drainFrames(`${buffer}\n\n`, (remaining) => (buffer = remaining));
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    yield { type: "error", error: error instanceof Error ? error.message : "AI stream failed." };
   } finally {
     reader.releaseLock();
+  }
+}
+
+function* drainFrames(
+  input: string,
+  setRemaining: (remaining: string) => void
+): Generator<AiStreamEvent> {
+  let buffer = input;
+  let boundary = findBoundary(buffer);
+  while (boundary !== -1) {
+    const rawFrame = buffer.slice(0, boundary.index);
+    buffer = buffer.slice(boundary.index + boundary.length);
+    const event = parseFrame(rawFrame);
+    if (event) yield event;
+    boundary = findBoundary(buffer);
+  }
+  setRemaining(buffer);
+}
+
+function findBoundary(value: string): { index: number; length: number } | -1 {
+  const lf = value.indexOf("\n\n");
+  const crlf = value.indexOf("\r\n\r\n");
+  if (lf === -1 && crlf === -1) return -1;
+  if (lf === -1) return { index: crlf, length: 4 };
+  if (crlf === -1) return { index: lf, length: 2 };
+  return lf < crlf ? { index: lf, length: 2 } : { index: crlf, length: 4 };
+}
+
+function parseFrame(frame: string): AiStreamEvent | null {
+  const data = frame
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart())
+    .join("\n");
+  if (!data) return null;
+  try {
+    const parsed = JSON.parse(data) as Partial<AiStreamEvent> & {
+      // Chat turn streams inline the envelope fields on the frame itself.
+      suggested_actions?: AiChatEnvelope["suggested_actions"];
+      confidence?: AiChatEnvelope["confidence"];
+      warnings?: AiChatEnvelope["warnings"];
+      safety?: AiChatEnvelope["safety"];
+    };
+    if (parsed.type === "chunk" && typeof parsed.text === "string")
+      return { type: "chunk", text: parsed.text };
+    if (parsed.type === "envelope")
+      return {
+        type: "envelope",
+        envelope: {
+          suggested_actions: parsed.suggested_actions ?? [],
+          confidence: parsed.confidence ?? { level: "low", reason: "" },
+          warnings: parsed.warnings ?? [],
+          safety: parsed.safety ?? { destructive_possible: false, execution_performed: false },
+        },
+      };
+    if (parsed.type === "done") return { type: "done" };
+    if (parsed.type === "error" && typeof parsed.error === "string") {
+      return typeof parsed.status === "number"
+        ? { type: "error", error: parsed.error, status: parsed.status }
+        : { type: "error", error: parsed.error };
+    }
+    return { type: "error", error: "Unsupported AI stream event." };
+  } catch {
+    return { type: "error", error: "Malformed AI stream event." };
   }
 }

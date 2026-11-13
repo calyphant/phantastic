@@ -1,208 +1,222 @@
-import { env } from "$env/dynamic/public";
-import type { SignalEvent } from "../types";
+// src/lib/api/engine/pubsub.ts
+import type { ApiClient } from "../client";
+import type {
+  ApiFailure,
+  ApiResult,
+  PubSubReconnectPlan,
+  PubSubSseEvent,
+  PubSubWebSocketClientMessage,
+  PubSubWebSocketCloseType,
+  PubSubWebSocketServerMessage,
+  ValidationResult,
+} from "../types";
 
-export interface WorkspaceSocketOptions {
-  baseWsUrl: string;
-  workspaceId: string;
-  token: string;
-  onEvent?: (event: SignalEvent) => void;
-  onClose?: (ev: CloseEvent) => void;
-  onOpen?: () => void;
-  onError?: (error: unknown) => void;
-  onReconnectScheduled?: (delayMs: number, attempt: number, code: number) => void;
-  autoReconnect?: boolean;
-  reconnectMinDelayMs?: number;
-  reconnectMaxDelayMs?: number;
-  schemaChangedDebounceMs?: number;
+const WORKSPACE_WS_PATH = "/teams/workspaces";
+const MAX_WS_FRAME_BYTES = 65_536;
+const FAST_BACKOFF_MS = 1_000;
+const LIMITED_BACKOFF_MS = 5_000;
+const MAX_BACKOFF_MS = 30_000;
+const HYDRATION_DEBOUNCE_MS = 250;
+
+export class PubSubApi {
+  constructor(private readonly client: ApiClient) {}
+
+  workspaceWebSocketUrl(workspaceId: string, token: string): ApiResult<string> {
+    const validation = mergeValidationResults(
+      validateWorkspaceIdInput(workspaceId),
+      validateWebSocketTokenInput(token)
+    );
+    if (!validation.valid) return validationFailure(validation.errors);
+
+    const httpUrl = this.client.url(`${WORKSPACE_WS_PATH}/${encodeURIComponent(workspaceId)}/ws`);
+    const url = new URL(websocketUrlFromHttpUrl(httpUrl));
+    url.searchParams.set("token", token);
+    return success(url.toString(), 200, "text/plain");
+  }
+
+  openWorkspaceWebSocket(
+    workspaceId: string,
+    token: string,
+    protocols?: string | string[],
+    webSocketConstructor?: typeof WebSocket | null
+  ): ApiResult<WebSocket> {
+    const url = this.workspaceWebSocketUrl(workspaceId, token);
+    if (!url.ok) return url;
+    const WebSocketConstructor =
+      webSocketConstructor ??
+      (typeof globalThis.WebSocket === "undefined" ? null : globalThis.WebSocket);
+    if (!WebSocketConstructor) return validationFailure(["WebSocket is not available"]);
+    return success(new WebSocketConstructor(url.data, protocols), 101, "application/json");
+  }
+
+  parseWebSocketMessage(
+    data: string,
+    expectedWorkspaceId?: string
+  ): ApiResult<PubSubWebSocketServerMessage> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return validationFailure(["WebSocket message must be valid JSON"]);
+    }
+    if (!isRecord(parsed)) return validationFailure(["WebSocket message must be an object"]);
+    if (parsed.type === "ping") return success({ type: "ping" }, 200, "application/json");
+    if (parsed.type === "pong") return success({ type: "pong" }, 200, "application/json");
+    const validation = validateEventEnvelope(parsed, expectedWorkspaceId);
+    if (!validation.valid) return validationFailure(validation.errors);
+    return success(parsed as PubSubWebSocketServerMessage, 200, "application/json");
+  }
+
+  serializePingMessage(
+    message: PubSubWebSocketClientMessage = { type: "ping" }
+  ): ApiResult<string> {
+    if (message.type !== "ping")
+      return validationFailure(["Only ping messages can be sent to the workspace WebSocket"]);
+    const serialized = JSON.stringify(message);
+    if (new TextEncoder().encode(serialized).byteLength > MAX_WS_FRAME_BYTES)
+      return validationFailure(["WebSocket message exceeds the 64 KB frame limit"]);
+    return success(serialized, 200, "application/json");
+  }
+
+  classifyWebSocketClose(code: number): PubSubWebSocketCloseType {
+    if (code === 4001) return "missing_token";
+    if (code === 4003) return "access_revoked";
+    if (code === 4009) return "connection_limit";
+    if (code === 1008) return "rate_limited";
+    if (code === 1009) return "message_too_big";
+    if (code === 1000) return "normal";
+    if (code === 1001) return "server_going_away";
+    if (code === 1006) return "abnormal";
+    return "unknown";
+  }
+
+  reconnectPlan(code: number, attempt: number): PubSubReconnectPlan {
+    const closeType = this.classifyWebSocketClose(code);
+    if (
+      closeType === "missing_token" ||
+      closeType === "access_revoked" ||
+      closeType === "message_too_big"
+    ) {
+      return {
+        reconnect: false,
+        delay_ms: null,
+        close_type: closeType,
+        requires_fresh_token: true,
+      };
+    }
+    const base =
+      closeType === "connection_limit" || closeType === "rate_limited"
+        ? LIMITED_BACKOFF_MS
+        : FAST_BACKOFF_MS;
+    const delay = Math.min(base * 2 ** Math.max(0, attempt), MAX_BACKOFF_MS);
+    return { reconnect: true, delay_ms: delay, close_type: closeType, requires_fresh_token: true };
+  }
+
+  hydrationDebounceMs(): number {
+    return HYDRATION_DEBOUNCE_MS;
+  }
+
+  parseSseFrame(frame: string): ApiResult<PubSubSseEvent | null> {
+    const data = frame
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) return success(null, 200, "text/event-stream");
+    try {
+      const parsed = JSON.parse(data) as unknown;
+      if (!isRecord(parsed)) return validationFailure(["SSE event data must be a JSON object"]);
+      if (parsed.type === "chunk")
+        return success({ type: "chunk", data: parsed }, 200, "text/event-stream");
+      if (parsed.type === "done" || parsed.done === true)
+        return success({ type: "done" }, 200, "text/event-stream");
+      if (parsed.type === "error" || typeof parsed.error === "string")
+        return success(
+          {
+            type: "error",
+            error: String(parsed.error ?? "Stream failed"),
+            status: typeof parsed.status === "number" ? parsed.status : undefined,
+          },
+          200,
+          "text/event-stream"
+        );
+      if (parsed.type === "meta" && typeof parsed.pid === "number")
+        return success({ type: "meta", pid: parsed.pid }, 200, "text/event-stream");
+      return success({ type: "chunk", data: parsed }, 200, "text/event-stream");
+    } catch {
+      return validationFailure(["SSE event data must be valid JSON"]);
+    }
+  }
 }
 
-export class WorkspacePubSub {
-  private socket: WebSocket | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectAttempts = 0;
-  private shouldReconnect = false;
-  private latestOptions: WorkspaceSocketOptions | null = null;
-  private schemaChangedDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private pendingSchemaEvent: Extract<SignalEvent, { event: "schema_changed" }> | null = null;
+function validateEventEnvelope(
+  value: Record<string, unknown>,
+  expectedWorkspaceId?: string
+): ValidationResult {
+  const errors: string[] = [];
+  if (typeof value.event !== "string" || value.event.length < 1 || value.event.length > 64)
+    errors.push("event must be a 1-64 character string");
+  if (typeof value.workspace_id !== "string" || !UUID_PATTERN.test(value.workspace_id))
+    errors.push("workspace_id must be a UUID");
+  if (expectedWorkspaceId && value.workspace_id !== expectedWorkspaceId)
+    errors.push("workspace_id must match the connected workspace");
+  if (
+    value.entity_id !== null &&
+    value.entity_id !== undefined &&
+    (typeof value.entity_id !== "string" || value.entity_id.length > 64)
+  )
+    errors.push("entity_id must be null or a string up to 64 characters");
+  if (
+    value.role !== null &&
+    value.role !== undefined &&
+    (typeof value.role !== "string" || value.role.length > 32)
+  )
+    errors.push("role must be null or a string up to 32 characters");
+  return { valid: errors.length === 0, errors };
+}
 
-  connect(options: WorkspaceSocketOptions) {
-    this.latestOptions = options;
-    this.shouldReconnect = options.autoReconnect ?? true;
-    this.clearReconnectTimer();
-    this.clearSchemaChangedDebounce();
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-    const base = this.buildBaseWsUrl(options.baseWsUrl);
-    const url = new URL(`${base}/teams/workspaces/${options.workspaceId}/ws`);
-    url.searchParams.set("token", options.token);
+function validateWorkspaceIdInput(workspaceId: string): ValidationResult {
+  const errors: string[] = [];
+  if (!workspaceId) errors.push("workspace_id is required");
+  else if (!UUID_PATTERN.test(workspaceId)) errors.push("workspace_id must be a UUID");
+  return { valid: errors.length === 0, errors };
+}
 
-    this.socket = new WebSocket(url.toString());
+function validateWebSocketTokenInput(token: string): ValidationResult {
+  const errors: string[] = [];
+  if (!token?.trim()) errors.push("token is required");
+  return { valid: errors.length === 0, errors };
+}
 
-    this.socket.onopen = () => {
-      this.reconnectAttempts = 0;
-      options.onOpen?.();
-    };
+function mergeValidationResults(...results: ValidationResult[]): ValidationResult {
+  const errors = results.flatMap((result) => result.errors);
+  return { valid: errors.length === 0, errors };
+}
 
-    this.socket.onmessage = (event) => {
-      let payload: SignalEvent | { type?: string };
-      try {
-        payload = JSON.parse(event.data) as SignalEvent | { type?: string };
-      } catch (error) {
-        options.onError?.(error);
-        return;
-      }
+function validationFailure(errors: string[]): ApiFailure {
+  return {
+    ok: false,
+    error: {
+      error: errors.join(" "),
+      detail: errors.map((msg) => ({ type: "value_error", loc: ["body"], msg })),
+      status: 422,
+    },
+    meta: { status: 422, headers: new Headers(), contentType: "application/json" },
+  } as ApiFailure;
+}
 
-      if ((payload as { type?: string }).type === "ping") {
-        this.sendRaw({ type: "pong" }, options.onError);
-        return;
-      }
+function success<T>(data: T, status: number, contentType: string): ApiResult<T> {
+  return { ok: true, data, meta: { status, headers: new Headers(), contentType } };
+}
 
-      if ((payload as { type?: string }).type === "pong") {
-        return;
-      }
+function websocketUrlFromHttpUrl(httpUrl: string): string {
+  if (httpUrl.startsWith("https://")) return `wss://${httpUrl.slice("https://".length)}`;
+  if (httpUrl.startsWith("http://")) return `ws://${httpUrl.slice("http://".length)}`;
+  return httpUrl;
+}
 
-      const signal = payload as SignalEvent;
-      if (this.isSchemaChangedEvent(signal)) {
-        this.handleSchemaChangedEvent(signal, options);
-        return;
-      }
-      options.onEvent?.(signal);
-    };
-
-    this.socket.onclose = (ev) => {
-      options.onClose?.(ev);
-
-      const neverReconnect = ev.code === 4001 || ev.code === 4003;
-      if (neverReconnect) {
-        this.disconnect(false);
-        return;
-      }
-
-      if (this.shouldReconnect) {
-        this.scheduleReconnect(ev.code);
-      }
-    };
-
-    return this.socket;
-  }
-
-  send(payload: Record<string, unknown>) {
-    return this.sendRaw(payload, this.latestOptions?.onError);
-  }
-
-  disconnect(closeSocket = true) {
-    this.shouldReconnect = false;
-    this.clearReconnectTimer();
-    this.clearSchemaChangedDebounce();
-
-    if (closeSocket) {
-      this.socket?.close(1000, "client disconnect");
-    }
-
-    if (this.socket) {
-      this.socket.onopen = null;
-      this.socket.onmessage = null;
-      this.socket.onclose = null;
-      this.socket.onerror = null;
-    }
-
-    this.socket = null;
-  }
-
-  private scheduleReconnect(closeCode: number) {
-    if (!this.latestOptions) return;
-
-    const rateLimited = closeCode === 1008;
-    const minDelay = this.latestOptions.reconnectMinDelayMs ?? (rateLimited ? 5000 : 1000);
-    const maxDelay = this.latestOptions.reconnectMaxDelayMs ?? 30000;
-
-    const baseBackoff = Math.min(minDelay * 2 ** this.reconnectAttempts, maxDelay);
-    const jitter = Math.floor(Math.random() * Math.max(100, baseBackoff * 0.2));
-    const backoff = Math.min(baseBackoff + jitter, maxDelay);
-    this.reconnectAttempts += 1;
-
-    this.latestOptions.onReconnectScheduled?.(backoff, this.reconnectAttempts, closeCode);
-
-    this.clearReconnectTimer();
-    this.reconnectTimer = setTimeout(() => {
-      if (!this.latestOptions || !this.shouldReconnect) return;
-      this.connect(this.latestOptions);
-    }, backoff);
-  }
-
-  private clearReconnectTimer() {
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-  }
-
-  private handleSchemaChangedEvent(
-    event: Extract<SignalEvent, { event: "schema_changed" }>,
-    options: WorkspaceSocketOptions
-  ) {
-    const debounceMs = Math.max(options.schemaChangedDebounceMs ?? 250, 0);
-    if (debounceMs === 0) {
-      options.onEvent?.(event);
-      return;
-    }
-
-    this.pendingSchemaEvent = event;
-    this.clearSchemaChangedDebounce();
-    this.schemaChangedDebounceTimer = setTimeout(() => {
-      if (!this.pendingSchemaEvent) return;
-      options.onEvent?.(this.pendingSchemaEvent);
-      this.pendingSchemaEvent = null;
-      this.schemaChangedDebounceTimer = null;
-    }, debounceMs);
-  }
-
-  private clearSchemaChangedDebounce() {
-    if (this.schemaChangedDebounceTimer) {
-      clearTimeout(this.schemaChangedDebounceTimer);
-      this.schemaChangedDebounceTimer = null;
-    }
-    this.pendingSchemaEvent = null;
-  }
-
-  private isSchemaChangedEvent(
-    event: SignalEvent
-  ): event is Extract<SignalEvent, { event: "schema_changed" }> {
-    return (
-      event.event === "schema_changed" &&
-      "connection_id" in event &&
-      "change_kind" in event &&
-      "object_name" in event
-    );
-  }
-
-  private sendRaw(payload: Record<string, unknown>, onError?: (error: unknown) => void): boolean {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
-      onError?.(new Error("WebSocket is not open."));
-      return false;
-    }
-
-    try {
-      this.socket.send(JSON.stringify(payload));
-      return true;
-    } catch (error) {
-      onError?.(error);
-      return false;
-    }
-  }
-
-  private buildBaseWsUrl(baseWsUrl: string): string {
-    let trimmed = baseWsUrl.replace(/\/$/, "");
-    const publicApiBaseUrl = (env.PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
-    if (trimmed.startsWith("/")) {
-      trimmed = publicApiBaseUrl ? `${publicApiBaseUrl}${trimmed}` : trimmed;
-    } else if (!trimmed.startsWith("ws") && !trimmed.startsWith("http")) {
-      trimmed = publicApiBaseUrl ? `${publicApiBaseUrl}/${trimmed}` : `/${trimmed}`;
-    }
-
-    // Replace http:// or https:// with ws:// or wss://
-    trimmed = trimmed.replace(/^http:\/\//i, "ws://").replace(/^https:\/\//i, "wss://");
-
-    if (/\/api\/v1$/i.test(trimmed)) return trimmed;
-    return `${trimmed}/api/v1`;
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

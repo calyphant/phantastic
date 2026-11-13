@@ -1,23 +1,82 @@
 <!-- src/routes/(app)/workspaces/new/+page.svelte -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import { newIdempotencyKey } from "#lib/utils/idempotency.ts";
+  import { createRateLimitCooldown } from "#lib/utils/rate-limit-cooldown.svelte.ts";
+  import CardCheckoutModal from "#lib/components/CardCheckoutModal.svelte";
+  import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
+  import type {
+    ApiFailure,
+    BillingCardFields,
+    BillingCheckoutAuthorizeRequest,
+    BillingCheckoutResponse,
+    BillingPendingAuthorization,
+  } from "#lib/api/types.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
+    onUnauthorized: async () => {
+      const result = await refreshAccountSession();
+      return result.ok ? result.accessToken : null;
+    },
+  });
 
   let name = $state("");
   let loading = $state(false);
   let error = $state("");
 
+  let slotsLoading = $state(true);
+  let slotsRemaining = $state<number | null>(null);
+  let slotsTotal = $state<number | null>(null);
+  const buySlotCooldown = createRateLimitCooldown();
+  let cardModalOpen = $state(false);
+
+  const outOfSlots = $derived(slotsRemaining !== null && slotsRemaining <= 0);
+
   function validateName(v: string) {
     if (!v.trim()) return "Give your workspace a name.";
     if (v.trim().length < 2) return "Name needs at least 2 characters.";
-    if (v.trim().length > 80) return "Name must be 80 characters or fewer.";
+    if (v.trim().length > 120) return "Name must be 120 characters or fewer.";
     return "";
   }
 
+  const CREATE_WORKSPACE_ERROR_MESSAGES: Record<string, string> = {
+    auth_missing: "You've been signed out. Please log in again.",
+    token_expired: "Your session has expired. Please log in again.",
+    invalid_token: "Your session is invalid. Please log in again.",
+    invalid_token_type: "Please log in again to create a workspace.",
+    account_inactive: "Your account is inactive. Contact support for help.",
+    token_revoked: "Your session was revoked. Please log in again.",
+    api_key_invalid_or_expired: "Your session is invalid. Please log in again.",
+    share_guest_session_invalid: "Your guest session has expired.",
+    api_key_database_not_ready: "We're briefly unavailable. Try again in a moment.",
+    auth_database_not_ready: "We're briefly unavailable. Try again in a moment.",
+    interactive_account_access_required: "Please log in again to create a workspace.",
+    share_guest_forbidden: "Guest links can't be used to create workspaces.",
+    validation: "That workspace name isn't valid.",
+  };
+
+  async function loadSlots() {
+    slotsLoading = true;
+    try {
+      const result = await api.platform.billing.getWorkspaceSlots();
+      if (result.ok) {
+        slotsRemaining = result.data.workspace_slots_remaining;
+        slotsTotal = result.data.workspace_slots_total;
+      }
+    } finally {
+      slotsLoading = false;
+    }
+  }
+
   async function create() {
+    if (outOfSlots) return;
+
     const err = validateName(name);
     if (err) {
       error = err;
@@ -27,9 +86,10 @@
     loading = true;
 
     try {
-      const result = await api.iam.teams.createWorkspace(name.trim());
+      const result = await api.iam.teams.createWorkspace({ name: name.trim() });
       if (!result.ok) {
-        error = result.error.error ?? "Something went wrong. Try again.";
+        const failureType = api.iam.teams.classifyCreateWorkspaceFailure(result);
+        error = CREATE_WORKSPACE_ERROR_MESSAGES[failureType] ?? "Something went wrong. Try again.";
         return;
       }
 
@@ -42,6 +102,97 @@
       loading = false;
     }
   }
+
+  function buySlot() {
+    if (buySlotCooldown.active) return;
+    cardModalOpen = true;
+  }
+
+  function submitSlotCheckout(card: BillingCardFields) {
+    return api.platform.billing.createWorkspaceSlotCheckout({
+      currency: "USD",
+      idempotency_key: newIdempotencyKey(),
+      redirect_url: window.location.href,
+      card,
+    });
+  }
+
+  let authorizeModalOpen = $state(false);
+  let authorizeKind = $state<BillingPendingAuthorization>("pin");
+  let authorizeCheckoutIntentId = $state<string | null>(null);
+
+  function handleCheckoutSuccess(response: BillingCheckoutResponse) {
+    cardModalOpen = false;
+    if (response.pending_authorization) {
+      authorizeCheckoutIntentId = response.checkout_intent_id;
+      authorizeKind = response.pending_authorization;
+      authorizeModalOpen = true;
+      return;
+    }
+    resolveCheckout(response);
+  }
+
+  function resolveCheckout(response: BillingCheckoutResponse) {
+    if (response.payment_link) {
+      window.location.href = response.payment_link;
+      return;
+    }
+    if (response.status === "succeeded") {
+      toast.success("Slot purchased", "Your new workspace slot is ready.");
+      loadSlots();
+    } else if (response.status === "pending") {
+      toast.info("Payment pending", "We'll confirm your slot once the payment settles.");
+      loadSlots();
+    } else {
+      toast.error("Payment failed", "The charge didn't go through. You can try again.");
+    }
+  }
+
+  function submitCheckoutAuthorize(body: BillingCheckoutAuthorizeRequest) {
+    return api.platform.billing.authorizeCheckout(authorizeCheckoutIntentId ?? "", body);
+  }
+
+  function handleAuthorizeFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "checkout_authorization_mismatch") {
+      toast.error("Authorization step changed", "Please retry the payment from the start.");
+      authorizeModalOpen = false;
+      return;
+    }
+    if (cls === "rate_limited") {
+      buySlotCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      return;
+    }
+    toast.error("Authorization failed", "The bank rejected this authorization step.");
+    authorizeModalOpen = false;
+  }
+
+  function handleCheckoutFailure(failure: ApiFailure) {
+    const cls = api.platform.billing.classifyBillingFailure(failure);
+    if (cls === "rate_limited") {
+      buySlotCooldown.start(failure);
+      toast.error("Too many attempts", "Please wait before trying again.");
+      cardModalOpen = false;
+      return;
+    }
+    if (cls === "validation") {
+      toast.error("Card declined or invalid", "Check your card details and try again.");
+      return;
+    }
+    const messages: Record<string, string> = {
+      checkout_in_progress: "A slot purchase is already in progress.",
+      product_price_unavailable: "That price isn't available right now. Try again shortly.",
+      payment_provider_timeout: "The payment provider timed out. You can safely retry.",
+      payment_provider_unavailable: "The payment provider is unavailable. Try again shortly.",
+      payment_provider_rejected:
+        "The payment was rejected. Check your card details — retrying won't help.",
+    };
+    toast.error("Couldn't start checkout", messages[cls] ?? "Please try again.");
+    cardModalOpen = false;
+  }
+
+  onMount(loadSlots);
 </script>
 
 <svelte:head>
@@ -62,8 +213,30 @@
     <h1 class="new-ws-card__title">Create a workspace</h1>
     <p class="new-ws-card__sub">
       A workspace is your home base — it holds your database connections, your team, migrations, and
-      backups. You can create as many as your plan allows.
+      backups.
     </p>
+
+    {#if !slotsLoading && slotsTotal !== null}
+      <p class="slots-note" class:slots-note--empty={outOfSlots}>
+        {slotsRemaining} of {slotsTotal} workspace slot{slotsTotal === 1 ? "" : "s"} available
+      </p>
+    {/if}
+
+    {#if outOfSlots}
+      <div class="slots-blocked">
+        <p>
+          You've used all {slotsTotal} of your workspace slots. Free up a slot by deleting an existing
+          workspace, or purchase another slot to create more.
+        </p>
+        <button class="btn-buy-slot" onclick={buySlot} disabled={buySlotCooldown.active}>
+          {#if buySlotCooldown.active}
+            Try again in {buySlotCooldown.secondsRemaining}s
+          {:else}
+            Buy a workspace slot
+          {/if}
+        </button>
+      </div>
+    {/if}
 
     <div class="form">
       <div class="field">
@@ -74,22 +247,17 @@
           bind:value={name}
           placeholder="e.g. Acme Corp, Side Project"
           class="field__input {error ? 'field__input--error' : ''}"
-          maxlength="80"
+          maxlength="120"
+          disabled={outOfSlots}
           onkeydown={(e) => e.key === "Enter" && create()}
         />
         {#if error}<p class="field__error">{error}</p>{/if}
-        <p class="field__hint">
-          This becomes part of your URL:
-          <code
-            >calyphant.com/w/{name.trim().toLowerCase().replace(/\s+/g, "-") ||
-              "your-workspace"}</code
-          >
-        </p>
+        <p class="field__hint">Your workspace URL will be generated automatically.</p>
       </div>
 
       <div class="form__actions">
         <a href="/workspaces" class="btn-back">← Cancel</a>
-        <button class="btn-create" onclick={create} disabled={loading}>
+        <button class="btn-create" onclick={create} disabled={loading || outOfSlots}>
           {#if loading}
             <span class="spinner"></span>
             Creating…
@@ -118,6 +286,30 @@
     </div>
   </div>
 </div>
+
+<CardCheckoutModal
+  open={cardModalOpen}
+  title="Buy a workspace slot"
+  submitLabel="Pay for slot"
+  onSubmit={submitSlotCheckout}
+  onSuccess={handleCheckoutSuccess}
+  onFailure={handleCheckoutFailure}
+  onClose={() => (cardModalOpen = false)}
+/>
+
+<CheckoutAuthorizationModal
+  open={authorizeModalOpen}
+  kind={authorizeKind}
+  title="Authorize payment"
+  onSubmit={submitCheckoutAuthorize}
+  onResolved={resolveCheckout}
+  onFailure={handleAuthorizeFailure}
+  onClose={() => {
+    authorizeModalOpen = false;
+    authorizeCheckoutIntentId = null;
+  }}
+/>
+
 <style>
   .new-ws-page {
     min-height: calc(100vh - 52px);
@@ -179,6 +371,61 @@
     line-height: 1.6;
   }
 
+  .slots-note {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin: -0.5rem 0 0;
+  }
+
+  .slots-note--empty {
+    color: var(--error);
+  }
+
+  .slots-blocked {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    font-size: 0.8125rem;
+    color: var(--error);
+    background: var(--error-subtle);
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.875rem;
+    line-height: 1.5;
+  }
+
+  .slots-blocked p {
+    margin: 0;
+  }
+
+  .btn-buy-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    align-self: flex-start;
+    padding: 0.5rem 0.875rem;
+    background: var(--surface);
+    color: var(--error);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border: 1px solid var(--error-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background var(--duration-fast);
+  }
+
+  .btn-buy-slot:hover:not(:disabled) {
+    background: var(--error-subtle);
+  }
+
+  .btn-buy-slot:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
   .form {
     display: flex;
     flex-direction: column;
@@ -233,16 +480,6 @@
     color: var(--text-muted);
     margin: 0;
     line-height: 1.5;
-  }
-
-  .field__hint code {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    padding: 1px 4px;
-    border-radius: var(--radius-xs);
-    color: var(--text-secondary);
   }
 
   .form__actions {

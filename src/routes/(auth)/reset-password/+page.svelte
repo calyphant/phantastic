@@ -1,17 +1,17 @@
 <!-- src/routes/(auth)/reset-password/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import PasswordGenerator from "$lib/components/ui/PasswordGenerator.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import PasswordGenerator from "#lib/components/ui/PasswordGenerator.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
-  const token = $derived($page.url.searchParams.get("token"));
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const token = $derived(page.url.searchParams.get("token"));
+  const api = createCalyphantApi();
 
-  type PageState = "idle" | "loading" | "success" | "expired" | "invalid";
+  type PageState = "idle" | "loading" | "success" | "expired" | "invalid" | "account_issue";
 
   let viewState = $state<PageState>("loading");
 
@@ -75,10 +75,14 @@
         setTimeout(() => goto("/login?reset=1"), 2500);
       } else {
         const detail = JSON.stringify(result.error.detail ?? "").toLowerCase();
-        if (result.meta.status === 410 || detail.includes("expired")) {
+        if (result.meta.status === 400 || detail.includes("expired")) {
           viewState = "expired";
         } else if (result.meta.status === 404) {
-          viewState = "invalid";
+          viewState = "account_issue";
+        } else if (result.meta.status === 429) {
+          errors.form = "Too many attempts. Try again shortly.";
+        } else if (result.meta.status === 503) {
+          errors.form = "Service temporarily unavailable. Try again shortly.";
         } else {
           errors.form = result.error.error ?? "Something went wrong. Try again.";
         }
@@ -119,10 +123,33 @@
       </div>
       <h1 class="state__title">Link expired</h1>
       <p class="state__body">
-        Reset links are only good for 15 minutes and this one has run out. Request a fresh one — it
-        only takes a second.
+        Reset links are only good for 1 hour and this one has run out, or a newer link was
+        requested since. Request a fresh one — it only takes a second.
       </p>
       <a href="/forgot-password" class="btn-primary">Get a new link</a>
+      <a href="/login" class="btn-ghost">Back to sign in</a>
+    </div>
+  {:else if viewState === "account_issue"}
+    <div class="state" role="alert">
+      <div class="icon-circle icon-circle--error">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="15" y1="9" x2="9" y2="15" />
+          <line x1="9" y1="9" x2="15" y2="15" />
+        </svg>
+      </div>
+      <h1 class="state__title">We couldn't finish this</h1>
+      <p class="state__body">
+        Your link was valid, but we ran into a problem with your account while completing the
+        reset. Requesting a new link won't fix this — please contact support for help.
+      </p>
       <a href="/login" class="btn-ghost">Back to sign in</a>
     </div>
   {:else if viewState === "invalid"}
@@ -270,8 +297,8 @@
   .card {
     width: 100%;
     max-width: 420px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 2.25rem 2rem;
     display: flex;
@@ -315,8 +342,8 @@
   }
   .icon-circle--neutral {
     background: rgba(148, 163, 184, 0.08);
-    border-color: var(--color-border);
-    color: var(--color-text-secondary);
+    border-color: var(--border);
+    color: var(--text-secondary);
   }
   .icon-circle--success {
     background: rgba(16, 185, 129, 0.1);
@@ -354,31 +381,31 @@
     width: 100%;
   }
   .card__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .card__sub {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.55;
   }
 
   .state__title {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.025em;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     margin: 0;
   }
   .state__body {
     font-size: 0.875rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0;
     line-height: 1.6;
     max-width: 30ch;
@@ -428,9 +455,9 @@
     justify-content: center;
     gap: 8px;
     padding: 0.75rem 1rem;
-    background: var(--color-accent);
+    background: var(--brand);
     color: #fff;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 0.9375rem;
     font-weight: 600;
     border: none;
@@ -447,7 +474,7 @@
     justify-content: center;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
+    background: var(--brand-hover);
     transform: translateY(-1px);
   }
   .btn-primary:disabled {
@@ -473,7 +500,7 @@
   .redirect-bar {
     width: 100%;
     height: 3px;
-    background: var(--color-border);
+    background: var(--border);
     border-radius: 9999px;
     overflow: hidden;
   }
@@ -499,11 +526,11 @@
   }
   .btn-ghost {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-decoration: none;
     transition: color 0.15s;
   }
   .btn-ghost:hover {
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 </style>

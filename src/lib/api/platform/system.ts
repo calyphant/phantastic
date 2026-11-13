@@ -1,38 +1,71 @@
+import { normalizeApiError } from "../errors";
 import type { ApiClient } from "../client";
-import type { ApiFailure } from "../types";
+import type {
+  ApiFailure,
+  ApiResult,
+  ResponseMeta,
+  SystemHealthResponse,
+  SystemReadinessResponse,
+} from "../types";
+
+const API_VERSION_PREFIX = "/api/v1";
 
 export class SystemApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  health() {
-    return this.client.request<{ status: "ok"; env: string }>("/health");
+  getHealth(signal?: AbortSignal): Promise<ApiResult<SystemHealthResponse>> {
+    return this.requestJson<SystemHealthResponse>("/health", [200], signal);
   }
 
-  readiness() {
-    return this.client.request<{
-      status: "ok" | "degraded";
-      checks: { database: string; redis: string };
-      version: string;
-      environment: string;
-    }>("/health/ready", {
-      expectedStatuses: [200, 503],
-      successLevelByStatus: {
-        200: "success",
-        503: "warning",
-      },
+  getReadiness(signal?: AbortSignal): Promise<ApiResult<SystemReadinessResponse>> {
+    return this.requestJson<SystemReadinessResponse>("/health/ready", [200, 503], signal);
+  }
+
+  private async requestJson<T>(
+    path: string,
+    expectedStatuses: readonly number[],
+    signal?: AbortSignal
+  ): Promise<ApiResult<T>> {
+    const response = await fetch(this.url(path), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
     });
+    const meta = responseMeta(response);
+
+    if (expectedStatuses.includes(response.status)) {
+      return { ok: true, data: (await response.json()) as T, meta };
+    }
+
+    return this.failure(response, meta);
   }
 
-  metrics() {
-    return this.client.request<string>("/metrics", { responseType: "text" });
+  private async failure(response: Response, meta: ResponseMeta): Promise<ApiFailure> {
+    return { ok: false, error: normalizeApiError(response.status, await readJson(response)), meta };
   }
 
-  classifyReadiness(readiness: { status: "ok" | "degraded" }): "healthy" | "degraded" {
-    return readiness.status === "ok" ? "healthy" : "degraded";
+  private url(path: string): string {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    return `${rootBaseUrl(this.client.baseUrl)}${normalizedPath}`;
   }
+}
 
-  classifyFailure(failure: ApiFailure): "service_unavailable" | "unknown" {
-    if (failure.meta.status === 503) return "service_unavailable";
-    return "unknown";
-  }
+function rootBaseUrl(versionedBaseUrl: string): string {
+  return versionedBaseUrl.endsWith(API_VERSION_PREFIX)
+    ? versionedBaseUrl.slice(0, -API_VERSION_PREFIX.length)
+    : versionedBaseUrl.replace(/\/+$/, "");
+}
+
+function responseMeta(response: Response): ResponseMeta {
+  return {
+    status: response.status,
+    headers: response.headers,
+    contentType: response.headers.get("content-type") ?? "",
+  };
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return undefined;
+  return response.json() as Promise<unknown>;
 }

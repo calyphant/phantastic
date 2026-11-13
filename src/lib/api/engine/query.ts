@@ -1,576 +1,390 @@
 import type { ApiClient } from "../client";
-import { readSseStream } from "../ai/stream";
+import { detailText } from "../errors";
 import type {
-  ApiError,
   ApiFailure,
   ApiResult,
-  ExplainEligibility,
+  QueryCancelRequest,
+  QueryCancelResponse,
+  QueryDescribeRequest,
+  QueryDescribeResponse,
+  QueryExecuteRequest,
   QueryExecutionResult,
-  QueryHistoryItem,
-  SavedQuery,
-  SqlStatementType,
-  SseChunkEvent,
+  QueryExplainAiRequest,
+  QueryExplainAiResponse,
+  QueryExplainEligibility,
+  QueryExplainRequest,
+  QueryExplainResponse,
+  QueryFailureType,
+  QueryHistoryParams,
+  QueryHistoryResponse,
+  QuerySaveRequest,
+  QuerySaveResponse,
+  QuerySavedResponse,
+  QueryStreamEvent,
+  QueryStreamRequest,
+  QueryStreamResult,
+  ValidationResult,
 } from "../types";
 
-export interface ExecuteSqlRequest {
-  sql: string;
-  requested_limit?: number;
-}
-
-export interface StreamSqlRequest {
-  sql: string;
-  chunk_size?: number;
-}
-
-export interface ExplainSqlRequest {
-  sql: string;
-  analyze?: boolean;
-  buffers?: boolean;
-}
-
-export interface ExplainSqlResponse {
-  plan: Record<string, unknown> | Array<Record<string, unknown>>;
-  text_plan: string | null;
-  analyzed: boolean;
-}
-
-export interface ExplainAiSqlRequest {
-  sql: string;
-  use_thinking_model?: boolean;
-}
-
-export interface ExplainAiSqlResponse {
-  model: string;
-  payload: Record<string, unknown> | null;
-  explanation: string;
-}
-
-export interface DescribeSqlResponse {
-  columns: Array<{
-    name: string;
-    pg_type: string;
-    kind: "numeric" | "temporal" | "categorical";
-    nullable: boolean;
-  }>;
-}
-
-export interface QueryHistoryQuery {
-  limit?: number;
-  offset?: number;
-}
-
-export interface SaveQueryInput {
-  name: string;
-  sql: string;
-  description?: string;
-  tags?: string[];
-  is_public?: boolean;
-}
-
-export interface QueryValidationResult {
-  valid: boolean;
-  errors: string[];
-}
-
-export interface QueryStreamOptions {
-  signal?: AbortSignal;
-  headers?: HeadersInit;
-}
-
-export interface QueryStreamSuccess {
-  ok: true;
-  stream: AsyncGenerator<SseChunkEvent>;
-  response: Response;
-}
-
-export type QueryStreamResult = QueryStreamSuccess | ApiFailure;
+const QUERY_BASE = "/query";
+const MAX_SQL_LENGTH = 100_000;
+const MAX_AI_SQL_LENGTH = 15_000;
+const MAX_SAVE_DESCRIPTION_LENGTH = 2_000;
+const MAX_SAVE_TAGS = 20;
+const EXPLAINABLE_SQL_PATTERN = /^(select|with|insert|update|delete|merge|values)\b/i;
+const WRITE_SQL_PATTERN =
+  /^(insert|update|delete|merge|truncate|drop|alter|create|grant|revoke)\b/i;
 
 export class QueryApi {
-  constructor(private client: ApiClient) {}
+  constructor(private readonly client: ApiClient) {}
 
-  execute(connectionId: string, body: ExecuteSqlRequest): Promise<ApiResult<QueryExecutionResult>> {
-    return this.client.request(`/query/${connectionId}/execute`, { method: "POST", body });
-  }
-
-  async executeStrict(
+  execute(
     connectionId: string,
-    body: ExecuteSqlRequest
+    body: QueryExecuteRequest,
+    token?: string | null,
+    signal?: AbortSignal
   ): Promise<ApiResult<QueryExecutionResult>> {
-    const result = await this.execute(connectionId, body);
-    if (!result.ok) return result;
-    if (!result.data.error) return result;
+    const validation = validateSqlRequest(body.sql, MAX_SQL_LENGTH);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<QueryExecutionResult>(validation.errors));
 
-    return {
-      ok: false,
-      level: "error",
-      error: {
-        error: result.data.error,
-        code: "QUERY_EXECUTION_ERROR",
-        detail: {
-          truncated: result.data.truncated,
-          duration_ms: result.data.duration_ms,
-        },
-      },
-      meta: result.meta,
-    };
-  }
-
-  stream(connectionId: string, body: StreamSqlRequest): Promise<Response> {
-    return this.client.requestRaw(`/query/${connectionId}/stream`, { method: "POST", body });
+    return this.client.request<QueryExecutionResult>(`${QUERY_BASE}/${connectionId}/execute`, {
+      method: "POST",
+      body,
+      token,
+      auth: true,
+      signal,
+    });
   }
 
   async streamEvents(
     connectionId: string,
-    body: StreamSqlRequest,
-    options: QueryStreamOptions = {}
+    body: QueryStreamRequest,
+    options: { token?: string | null; signal?: AbortSignal } = {}
   ): Promise<QueryStreamResult> {
-    const response = await this.client.requestRaw(`/query/${connectionId}/stream`, {
+    const validation = validateSqlRequest(body.sql, MAX_SQL_LENGTH);
+    if (!validation.valid) return validationStreamFailure(validation.errors);
+
+    const headers = new Headers({ "Content-Type": "application/json" });
+    const token = options.token ?? this.client.accessToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+
+    const response = await fetch(this.client.url(`${QUERY_BASE}/${connectionId}/stream`), {
       method: "POST",
-      body,
+      headers,
+      body: JSON.stringify(body),
       signal: options.signal,
-      headers: options.headers,
     });
 
     const meta = {
       status: response.status,
-      requestId: response.headers.get("X-Request-ID") ?? undefined,
-      processTimeMs: response.headers.get("X-Process-Time") ?? undefined,
-      contentType: response.headers.get("content-type"),
       headers: response.headers,
+      contentType: response.headers.get("content-type") ?? "",
     };
 
-    if (!response.ok) {
+    if (response.status !== 200 || !response.body) {
       return {
         ok: false,
-        level: "error",
-        error: await this.parseApiError(response),
-        meta,
-      };
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.toLowerCase().includes("text/event-stream")) {
-      return {
-        ok: false,
-        level: "error",
         error: {
-          error: `Expected SSE response, received '${contentType || "unknown"}'.`,
-          code: "HTTP_ERROR",
+          error: response.status === 422 ? "Please check the submitted fields." : "Stream failed.",
+          detail: null,
+          status: response.status,
         },
         meta,
       };
     }
 
-    if (!response.body) {
-      return {
-        ok: false,
-        level: "error",
-        error: {
-          error: "Expected stream body but received an empty response body.",
-          code: "HTTP_ERROR",
-        },
-        meta,
-      };
-    }
-
-    return {
-      ok: true,
-      stream: readSseStream(response.body),
-      response,
-    };
+    return { ok: true, stream: parseQueryEventStream(response.body), meta };
   }
 
   cancel(
     connectionId: string,
-    pid: number
-  ): Promise<ApiResult<{ cancelled: boolean; pid: number; message: string }>> {
-    return this.client.request(`/query/${connectionId}/cancel`, { method: "POST", body: { pid } });
+    pid: number,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QueryCancelResponse>> {
+    return this.client.request<QueryCancelResponse>(`${QUERY_BASE}/${connectionId}/cancel`, {
+      method: "POST",
+      body: { pid } satisfies QueryCancelRequest,
+      token,
+      auth: true,
+      signal,
+    });
   }
 
-  async explain(
+  explain(
     connectionId: string,
-    body: ExplainSqlRequest
-  ): Promise<ApiResult<ExplainSqlResponse>> {
-    const result = await this.client.request<ExplainSqlResponse>(`/query/${connectionId}/explain`, {
+    body: QueryExplainRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QueryExplainResponse>> {
+    const validation = validateSqlRequest(body.sql, MAX_SQL_LENGTH);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<QueryExplainResponse>(validation.errors));
+
+    return this.client.request<QueryExplainResponse>(`${QUERY_BASE}/${connectionId}/explain`, {
       method: "POST",
       body,
+      token,
+      auth: true,
+      signal,
     });
-
-    if (result.ok) return result;
-
-    const detail = this.extractDetailMessage(result.error.detail);
-    const fallback = result.error.error ?? detail ?? "EXPLAIN failed.";
-
-    if (result.meta.status === 503) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: detail
-            ? `Explain service is down right now: ${detail}`
-            : "Explain service is down right now. Please try again soon.",
-        },
-      };
-    }
-
-    if (
-      result.meta.status === 400 ||
-      result.meta.status === 401 ||
-      result.meta.status === 403 ||
-      result.meta.status === 422
-    ) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: detail ?? "Explain request failed.",
-        },
-      };
-    }
-
-    return {
-      ...result,
-      error: {
-        ...result.error,
-        error: detail ?? fallback,
-      },
-    };
   }
 
-  async explainAi(
+  explainAi(
     connectionId: string,
-    body: ExplainAiSqlRequest
-  ): Promise<ApiResult<ExplainAiSqlResponse>> {
-    const result = await this.client.request<ExplainAiSqlResponse>(`/query/${connectionId}/explain-ai`, {
+    body: QueryExplainAiRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QueryExplainAiResponse>> {
+    const validation = this.validateExplainAiInput(body);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<QueryExplainAiResponse>(validation.errors));
+
+    return this.client.request<QueryExplainAiResponse>(`${QUERY_BASE}/${connectionId}/explain-ai`, {
       method: "POST",
       body,
+      token,
+      auth: true,
+      signal,
     });
-
-    if (result.ok) return result;
-
-    const detail = this.extractDetailMessage(result.error.detail);
-    const status = result.meta.status;
-
-    if (status === 503) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: "AI features are currently unavailable.",
-        },
-      };
-    }
-
-    if (status === 429) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: "Insufficient AI quota. Try again tomorrow or upgrade your plan.",
-        },
-      };
-    }
-
-    if (status === 404) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: "Connection not found. Reselect a valid connection and try again.",
-        },
-      };
-    }
-
-    if (status === 403) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: "You do not have access to this workspace or connection.",
-        },
-      };
-    }
-
-    if (status === 502) {
-      return {
-        ...result,
-        error: {
-          ...result.error,
-          error: detail ?? "AI explanation is temporarily unavailable. Please retry.",
-        },
-      };
-    }
-
-    return {
-      ...result,
-      error: {
-        ...result.error,
-        error: detail ?? result.error.error ?? "Failed to explain SQL with AI.",
-      },
-    };
   }
 
-  describe(connectionId: string, sql: string): Promise<ApiResult<DescribeSqlResponse>> {
-    return this.client.request(`/query/${connectionId}/describe`, {
+  describe(
+    connectionId: string,
+    body: QueryDescribeRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QueryDescribeResponse>> {
+    const validation = validateSqlRequest(body.sql, MAX_SQL_LENGTH);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<QueryDescribeResponse>(validation.errors));
+
+    return this.client.request<QueryDescribeResponse>(`${QUERY_BASE}/${connectionId}/describe`, {
       method: "POST",
-      body: { sql },
+      body,
+      token,
+      auth: true,
+      signal,
     });
   }
 
   history(
     connectionId: string,
-    query?: QueryHistoryQuery
-  ): Promise<ApiResult<{ history: QueryHistoryItem[] }>> {
-    return this.client.request(`/query/${connectionId}/history`, {
-      query: this.normalizeHistoryQuery(query) as
-        | Record<
-            string,
-            string | number | boolean | Array<string | number | boolean> | null | undefined
-          >
-        | undefined,
-    });
+    params: QueryHistoryParams = {},
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QueryHistoryResponse>> {
+    return this.client.request<QueryHistoryResponse>(
+      `${QUERY_BASE}/${connectionId}/history${query(params as Record<string, unknown>)}`,
+      { token, auth: true, signal }
+    );
   }
 
-  clearHistory(connectionId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/query/${connectionId}/history`, {
+  clearHistory(
+    connectionId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<void>> {
+    return this.client.request<void>(`${QUERY_BASE}/${connectionId}/history`, {
       method: "DELETE",
-      responseType: "void",
+      token,
+      auth: true,
+      signal,
       expectedStatuses: [204],
     });
   }
 
-  saved(connectionId: string): Promise<ApiResult<{ saved: SavedQuery[] }>> {
-    return this.client.request(`/query/${connectionId}/saved`);
+  saved(
+    connectionId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QuerySavedResponse>> {
+    return this.client.request<QuerySavedResponse>(`${QUERY_BASE}/${connectionId}/saved`, {
+      token,
+      auth: true,
+      signal,
+    });
   }
 
   save(
     connectionId: string,
-    body: SaveQueryInput
-  ): Promise<ApiResult<{ id: string; name: string; workspace_id: string }>> {
-    return this.client.request(`/query/${connectionId}/saved`, {
+    body: QuerySaveRequest,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<QuerySaveResponse>> {
+    const validation = validateSaveRequest(body);
+    if (!validation.valid)
+      return Promise.resolve(validationFailure<QuerySaveResponse>(validation.errors));
+
+    return this.client.request<QuerySaveResponse>(`${QUERY_BASE}/${connectionId}/saved`, {
       method: "POST",
       body,
+      token,
+      auth: true,
+      signal,
       expectedStatuses: [201],
     });
   }
 
-  deleteSaved(connectionId: string, queryId: string): Promise<ApiResult<void>> {
-    return this.client.request(`/query/${connectionId}/saved/${queryId}`, {
+  deleteSaved(
+    connectionId: string,
+    queryId: string,
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<ApiResult<void>> {
+    return this.client.request<void>(`${QUERY_BASE}/${connectionId}/saved/${queryId}`, {
       method: "DELETE",
-      responseType: "void",
+      token,
+      auth: true,
+      signal,
       expectedStatuses: [204],
     });
   }
 
-  validateHistoryQuery(query?: QueryHistoryQuery): QueryValidationResult {
-    const errors: string[] = [];
-    if (!query) return { valid: true, errors };
-    if (query.limit != null && (query.limit < 1 || query.limit > 200)) {
-      errors.push("limit must be between 1 and 200.");
-    }
-    if (query.offset != null && query.offset < 0) {
-      errors.push("offset must be zero or greater.");
-    }
-    return { valid: errors.length === 0, errors };
+  validateExplainAiInput(body: QueryExplainAiRequest): ValidationResult {
+    return validateSqlRequest(body.sql, MAX_AI_SQL_LENGTH);
   }
 
-  validateCancelPid(pid: number): QueryValidationResult {
-    const valid = Number.isInteger(pid) && pid > 0;
-    return {
-      valid,
-      errors: valid ? [] : ["pid must be a positive integer."],
-    };
-  }
-
-  validateExplainInput(input: ExplainSqlRequest): QueryValidationResult {
-    const errors: string[] = [];
-    if (!input.sql?.trim()) {
-      errors.push("sql is required.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  validateExplainAiInput(input: ExplainAiSqlRequest): QueryValidationResult {
-    const errors: string[] = [];
-    const sql = input.sql?.trim() ?? "";
-    if (!sql) {
-      errors.push("sql is required.");
-    }
-    if (sql.length > 15000) {
-      errors.push("sql must be at most 15000 characters.");
-    }
-    return { valid: errors.length === 0, errors };
-  }
-
-  getExplainEligibility(sql: string): ExplainEligibility {
-    const statementType = this.detectSqlStatementType(sql);
-    if (statementType === "unknown") {
+  getExplainEligibility(sql: string): QueryExplainEligibility {
+    const stripped = stripSqlComments(sql).trim();
+    if (!stripped) return { isDmlExplainable: false, reason: "Enter a SQL statement first." };
+    if (/^explain\b/i.test(stripped))
       return {
-        statementType,
         isDmlExplainable: false,
-        reason: "Could not detect SQL statement type.",
+        reason: "Send the underlying SQL statement only; the API adds EXPLAIN.",
       };
-    }
-    if (statementType === "ddl") {
+    if (!EXPLAINABLE_SQL_PATTERN.test(stripped))
       return {
-        statementType,
         isDmlExplainable: false,
-        reason: "DB EXPLAIN is available only for DML statements.",
+        reason: "DB EXPLAIN is only available for DML statements.",
       };
-    }
-    return {
-      statementType,
-      isDmlExplainable: true,
-    };
+    return { isDmlExplainable: true };
   }
 
-  classifyExecutionResult(result: QueryExecutionResult): "success" | "warning" | "error" {
-    if (result.error) return "error";
-    if (result.truncated) return "warning";
-    return "success";
+  isWriteStatement(sql: string): boolean {
+    const stripped = stripSqlComments(sql).trim();
+    return WRITE_SQL_PATTERN.test(stripped);
   }
 
-  classifyFailure(
-    failure: ApiFailure
-  ):
-    | "query_execution_failed"
-    | "timeout"
-    | "insufficient_privileges"
-    | "unauthenticated"
-    | "rate_limited"
-    | "unavailable"
-    | "validation_error"
-    | "not_found"
-    | "unknown" {
+  classifyFailure(failure: ApiFailure): QueryFailureType {
+    if (failure.meta.status === 401) return "unauthorized";
+    if (failure.meta.status === 403)
+      return detailText(failure.error.detail)?.toLowerCase().includes("workspace")
+        ? "workspace_required"
+        : "forbidden";
     if (failure.meta.status === 404) return "not_found";
-    if (failure.meta.status === 401) return "unauthenticated";
-    if (failure.meta.status === 403) return "insufficient_privileges";
-    if (failure.meta.status === 429) return "rate_limited";
-    if (failure.meta.status === 503) return "unavailable";
-    if (failure.meta.status === 422) return "validation_error";
-
-    const errorCode = failure.error.code.toUpperCase();
-    if (errorCode === "INSUFFICIENT_PRIVILEGES") return "insufficient_privileges";
-    if (errorCode === "UNAUTHENTICATED") return "unauthenticated";
-    if (errorCode === "RATE_LIMITED") return "rate_limited";
-    if (errorCode === "DATABASE_UNREACHABLE") return "unavailable";
-
-    const message =
-      `${failure.error.error} ${JSON.stringify(failure.error.detail ?? "")}`.toLowerCase();
-    if (message.includes("timeout") || message.includes("timed out")) return "timeout";
-    if (failure.meta.status === 400 || failure.meta.status === 500) return "query_execution_failed";
+    if (failure.meta.status === 400) return "bad_request";
+    if (failure.meta.status === 422) return "validation";
+    if (failure.meta.status === 503) return "service_unavailable";
     return "unknown";
   }
+}
 
-  private extractDetailMessage(detail: unknown): string | undefined {
-    if (typeof detail === "string" && detail.trim()) return detail.trim();
+async function* parseQueryEventStream(
+  body: ReadableStream<Uint8Array>
+): AsyncIterable<QueryStreamEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
 
-    if (detail && typeof detail === "object" && "detail" in detail) {
-      const nested = (detail as { detail?: unknown }).detail;
-      if (typeof nested === "string" && nested.trim()) return nested.trim();
-    }
-
-    return undefined;
-  }
-
-  private detectSqlStatementType(sql: string): SqlStatementType {
-    const normalized = this.stripLeadingSqlNoise(sql);
-    const firstWord = normalized.match(/^[a-z]+/i)?.[0]?.toLowerCase();
-    if (!firstWord) return "unknown";
-    if (["select", "insert", "update", "delete", "merge", "values", "with"].includes(firstWord)) {
-      return firstWord as SqlStatementType;
-    }
-    if (
-      [
-        "create",
-        "alter",
-        "drop",
-        "truncate",
-        "rename",
-        "comment",
-        "grant",
-        "revoke",
-        "vacuum",
-        "analyze",
-      ].includes(firstWord)
-    ) {
-      return "ddl";
-    }
-    return "unknown";
-  }
-
-  private stripLeadingSqlNoise(sql: string): string {
-    let text = sql.trimStart();
-
-    while (text.length > 0) {
-      if (text.startsWith("--")) {
-        const nextLine = text.indexOf("\n");
-        text = nextLine === -1 ? "" : text.slice(nextLine + 1).trimStart();
-        continue;
-      }
-      if (text.startsWith("/*")) {
-        const end = text.indexOf("*/");
-        if (end === -1) return "";
-        text = text.slice(end + 2).trimStart();
-        continue;
-      }
-      if (text.startsWith("(")) {
-        text = text.slice(1).trimStart();
-        continue;
-      }
-      break;
-    }
-
-    return text;
-  }
-
-  private normalizeHistoryQuery(query?: QueryHistoryQuery): QueryHistoryQuery | undefined {
-    if (!query) return undefined;
-    const normalized: QueryHistoryQuery = { ...query };
-    if (normalized.limit != null) normalized.limit = Math.min(Math.max(normalized.limit, 1), 200);
-    if (normalized.offset != null) normalized.offset = Math.max(normalized.offset, 0);
-    return normalized;
-  }
-
-  private async parseApiError(response: Response): Promise<ApiError> {
-    const bodyText = await response.text().catch(() => "");
-    if (bodyText.trim()) {
-      try {
-        const parsed = JSON.parse(bodyText) as unknown;
-        if (this.isApiErrorShape(parsed)) {
-          return parsed;
-        }
-        if (parsed && typeof parsed === "object") {
-          const payload = parsed as Record<string, unknown>;
-          return {
-            error: this.extractErrorMessage(payload) ?? bodyText.trim(),
-            code: typeof payload.code === "string" ? payload.code : "HTTP_ERROR",
-            detail: parsed,
-          };
-        }
-        return {
-          error: typeof parsed === "string" ? parsed : bodyText.trim(),
-          code: "HTTP_ERROR",
-          detail: typeof parsed === "string" ? undefined : parsed,
-        };
-      } catch {
-        return { error: bodyText.trim(), code: "HTTP_ERROR" };
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const parsed = parseSseEvent(event);
+        if (parsed) yield parsed;
       }
     }
 
-    return { error: response.statusText || "Request failed", code: "HTTP_ERROR" };
+    buffer += decoder.decode();
+    const parsed = parseSseEvent(buffer);
+    if (parsed) yield parsed;
+  } finally {
+    reader.releaseLock();
   }
+}
 
-  private isApiErrorShape(value: unknown): value is ApiError {
-    if (!value || typeof value !== "object") return false;
-    const candidate = value as Partial<ApiError>;
-    return typeof candidate.error === "string" && typeof candidate.code === "string";
-  }
+function parseSseEvent(event: string): QueryStreamEvent | null {
+  const data = event
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart())
+    .join("\n");
+  if (!data) return null;
 
-  private extractErrorMessage(payload: Record<string, unknown>): string | undefined {
-    if (typeof payload.error === "string" && payload.error.trim()) return payload.error;
-    if (typeof payload.message === "string" && payload.message.trim()) return payload.message;
-    if (typeof payload.detail === "string" && payload.detail.trim()) return payload.detail;
-    return undefined;
+  const parsed: unknown = JSON.parse(data);
+  return isQueryStreamEvent(parsed) ? parsed : null;
+}
+
+function isQueryStreamEvent(value: unknown): value is QueryStreamEvent {
+  if (!isRecord(value) || typeof value.type !== "string") return false;
+  if (value.type === "meta") return typeof value.pid === "number";
+  if (value.type === "done") return true;
+  if (value.type === "error") return typeof value.error === "string";
+  if (value.type === "chunk") {
+    return (
+      typeof value.chunk === "number" &&
+      Array.isArray(value.columns) &&
+      Array.isArray(value.rows) &&
+      typeof value.count === "number"
+    );
   }
+  return false;
+}
+
+function validateSqlRequest(sql: string, maxLength: number): ValidationResult {
+  const errors: string[] = [];
+  if (!sql.trim()) errors.push("SQL is required.");
+  if (sql.length > maxLength)
+    errors.push(`SQL must be ${maxLength.toLocaleString()} characters or fewer.`);
+  return { valid: errors.length === 0, errors };
+}
+
+function validateSaveRequest(body: QuerySaveRequest): ValidationResult {
+  const errors = validateSqlRequest(body.sql, MAX_SQL_LENGTH).errors;
+  if (!body.name.trim()) errors.push("Name is required.");
+  if (body.name.length > 255) errors.push("Name must be 255 characters or fewer.");
+  if (body.description !== undefined && body.description.length > MAX_SAVE_DESCRIPTION_LENGTH)
+    errors.push("Description must be 2,000 characters or fewer.");
+  if (body.tags !== undefined && body.tags.length > MAX_SAVE_TAGS)
+    errors.push("Tags must contain 20 items or fewer.");
+  return { valid: errors.length === 0, errors };
+}
+
+function validationFailure<T>(errors: string[]): ApiResult<T> {
+  return {
+    ok: false,
+    error: { error: errors.join(" "), detail: errors.join(" "), status: 422 },
+    meta: { status: 422, headers: new Headers(), contentType: "application/json" },
+  };
+}
+
+function validationStreamFailure(errors: string[]): QueryStreamResult {
+  return {
+    ok: false,
+    error: { error: errors.join(" "), detail: errors.join(" "), status: 422 },
+    meta: { status: 422, headers: new Headers(), contentType: "application/json" },
+  };
+}
+
+function query(params: Record<string, unknown>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export function stripSqlComments(sql: string): string {
+  return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--.*$/gm, " ");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

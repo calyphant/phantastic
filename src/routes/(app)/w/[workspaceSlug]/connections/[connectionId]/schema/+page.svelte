@@ -62,6 +62,114 @@
     border-radius: 4px;
   }
 
+  .epoch-chip {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    padding: 0 6px;
+    border-radius: 4px;
+  }
+
+  /* Pending changes banner */
+  .pending-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    background: var(--warning-subtle);
+    border: 1px solid var(--warning-border);
+    border-radius: var(--radius-lg);
+    color: var(--warning);
+  }
+
+  .pending-banner svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .pending-banner__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .pending-banner__title {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .pending-banner__list {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .pending-chip {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+
+  .pending-chip__risk {
+    margin-left: 4px;
+    font-family: var(--font-sans);
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--warning);
+    opacity: 0.85;
+  }
+
+  .pending-chip--more {
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+  }
+
+  /* Snapshot result banner */
+  .snapshot-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 1rem;
+    background: var(--success-subtle);
+    border: 1px solid var(--success-border);
+    border-radius: var(--radius-lg);
+    color: var(--success);
+    font-size: 0.8125rem;
+  }
+
+  .snapshot-banner svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .snapshot-banner p {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+
+  .snapshot-banner--degraded {
+    background: var(--warning-subtle);
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+
+  .snapshot-id {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
   .schema-header__actions {
     display: flex;
     align-items: center;
@@ -86,32 +194,7 @@
     border-color: var(--brand);
   }
 
-  .icon-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition:
-      color var(--duration-fast),
-      border-color var(--duration-fast);
-    flex-shrink: 0;
-  }
-
-  .icon-btn:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-  }
-  .icon-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
+  /* Refresh uses canonical .btn-ghost .btn-icon (src/app.css); spin hook kept. */
   .icon-btn--spin svg {
     animation: spin 1s linear infinite;
   }
@@ -132,8 +215,10 @@
     border-radius: var(--radius-md);
     font-size: 0.8125rem;
     font-weight: 500;
+    font-family: var(--font-sans);
     color: var(--text-secondary);
     text-decoration: none;
+    cursor: pointer;
     transition:
       color var(--duration-fast),
       border-color var(--duration-fast),
@@ -141,7 +226,12 @@
     white-space: nowrap;
   }
 
-  .tool-link:hover {
+  .tool-link:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .tool-link:hover:not(:disabled) {
     color: var(--text-primary);
     border-color: var(--border-strong);
     background: var(--surface-subtle);
@@ -348,15 +438,6 @@
     text-overflow: ellipsis;
   }
 
-  .table-comment {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-style: italic;
-  }
-
   .table-row__meta {
     display: flex;
     align-items: center;
@@ -477,33 +558,55 @@
 
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/schema/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { SchemaTableSummary } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type {
+    SchemaTableSummary,
+    SchemaPendingMigrationSummary,
+    SchemaProjectionBanner,
+    SchemaSnapshotResponse,
+  } from "#lib/api/index.ts";
 
-  const api = createCalyphantApi({ baseUrl: "/api/v1" });
+  const api = createCalyphantApi({
+    getAccessToken: () => readAccessToken(),
+  });
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   type TableKind = "table" | "view" | "materialized_view";
 
-  interface TableEntry extends SchemaTableSummary {
-    kind: TableKind;
+  function normalizeKind(kind: string): TableKind {
+    if (kind === "view" || kind === "materialized_view") return kind;
+    return "table";
   }
 
-  let tables = $state<TableEntry[]>([]);
+  let tables = $state<SchemaTableSummary[]>([]);
   let total = $state(0);
   let loading = $state(true);
-  let schemaName = $state("public");
+  const initialSchemaName = page.url.searchParams.get("schema") ?? "public";
+  let schemaName = $state(initialSchemaName);
+  let availableSchemas = $state<string[]>([initialSchemaName]);
   let search = $state("");
   let filterKind = $state<"all" | TableKind>("all");
   let refreshing = $state(false);
+
+  // Pending schema changes + projection banner — returned inline by tables(), no extra call needed.
+  let pendingChanges = $state<SchemaPendingMigrationSummary[]>([]);
+  let projectionBanner = $state<SchemaProjectionBanner | null>(null);
+
+  // Schema epoch — informational only, read via a separate call (not part of the table list response).
+  let schemaEpoch = $state<number | null>(null);
+
+  // Snapshot capture — one-shot action, not wired to an editor/auto-migrate flow yet.
+  let capturingSnapshot = $state(false);
+  let lastSnapshot = $state<SchemaSnapshotResponse | null>(null);
 
   function scopedToast(status: number | undefined, fallbackTitle: string, fallbackMessage?: string) {
     const scoped = workspaceScopedStatusMessage(status);
@@ -518,10 +621,12 @@
     if (!silent) loading = true;
     else refreshing = true;
     try {
-      const result = await api.engine.schema.listTables(connId, schemaName);
+      const result = await api.engine.schema.tables(connId, { schema_name: schemaName });
       if (result.ok) {
-        tables = (result.data.tables ?? []) as TableEntry[];
+        tables = result.data.tables ?? [];
         total = result.data.total ?? tables.length;
+        pendingChanges = result.data.pending_schema_changes ?? [];
+        projectionBanner = result.data.projection_banner ?? null;
       } else {
         if (!silent) scopedToast(result.meta.status, "Couldn't load tables", result.error.error ?? "Try again.");
       }
@@ -530,6 +635,66 @@
     } finally {
       loading = false;
       refreshing = false;
+    }
+  }
+
+  async function loadSchemas() {
+    try {
+      const result = await api.engine.schema.schemas(connId);
+      if (result.ok && result.data.schemas.length) {
+        availableSchemas = result.data.schemas;
+        if (!availableSchemas.includes(schemaName)) {
+          schemaName = availableSchemas[0];
+        }
+      }
+    } catch {
+      // fall back to whatever schemaName is already set — non-fatal
+    }
+  }
+
+  function changeSchema(name: string) {
+    if (name === schemaName) return;
+    schemaName = name;
+    const url = new URL(page.url.href);
+    url.searchParams.set("schema", name);
+    goto(url, { replace: true, reset: false });
+    loadTables();
+    loadSchemaEpoch();
+  }
+
+  async function loadSchemaEpoch() {
+    try {
+      const result = await api.engine.schema.schemaEpochs(connId, { schema_name: schemaName });
+      if (result.ok) schemaEpoch = result.data.schema_epoch;
+    } catch {
+      // informational only — silent on failure
+    }
+  }
+
+  async function captureSnapshot() {
+    capturingSnapshot = true;
+    try {
+      const result = await api.engine.schema.createSnapshot(connId, { schema_name: schemaName });
+      if (result.ok) {
+        lastSnapshot = result.data;
+        if (result.data.redis_available) {
+          toast.success(
+            "Snapshot captured",
+            `${result.data.table_count} table${result.data.table_count === 1 ? "" : "s"} captured.`
+          );
+        } else {
+          toast.warning(
+            "Snapshot degraded",
+            "Redis is unavailable — the snapshot wasn't persisted, so auto-migrate won't work for it."
+          );
+        }
+      } else {
+        scopedToast(result.meta.status, "Couldn't capture snapshot", result.error.error ?? "Try again.");
+      }
+    } catch {
+      toast.error("Network error capturing snapshot");
+    } finally {
+      capturingSnapshot = false;
     }
   }
 
@@ -542,20 +707,18 @@
   // Filtered + searched tables
   const filtered = $derived(() => {
     let list = tables;
-    if (filterKind !== "all") list = list.filter((t) => t.kind === filterKind);
+    if (filterKind !== "all") list = list.filter((t) => normalizeKind(t.kind) === filterKind);
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      list = list.filter(
-        (t) => t.name.toLowerCase().includes(q) || (t.comment ?? "").toLowerCase().includes(q)
-      );
+      list = list.filter((t) => t.name.toLowerCase().includes(q));
     }
     return list;
   });
 
   const counts = $derived(() => ({
-    table: tables.filter((t) => t.kind === "table").length,
-    view: tables.filter((t) => t.kind === "view").length,
-    materialized_view: tables.filter((t) => t.kind === "materialized_view").length,
+    table: tables.filter((t) => normalizeKind(t.kind) === "table").length,
+    view: tables.filter((t) => normalizeKind(t.kind) === "view").length,
+    materialized_view: tables.filter((t) => normalizeKind(t.kind) === "materialized_view").length,
   }));
 
   function kindIcon(kind: TableKind): string {
@@ -578,19 +741,21 @@
     return "Table";
   }
 
-  function fmtRows(n: number): string {
-    if (n < 0) return "—";
+  function fmtRows(n: number | null): string {
+    if (n === null || n < 0) return "—";
     if (n >= 1_000_000) return `~${(n / 1_000_000).toFixed(1)}M`;
     if (n >= 1_000) return `~${(n / 1_000).toFixed(0)}k`;
     return String(n);
   }
 
   function navigateToTable(name: string) {
-    goto(`/w/${slug}/connections/${connId}/schema/${name}`);
+    goto(`/w/${slug}/connections/${connId}/tables/${name}/schema?schema=${encodeURIComponent(schemaName)}`);
   }
 
   onMount(() => {
+    loadSchemas();
     loadTables();
+    loadSchemaEpoch();
     if (typeof window === "undefined") return;
 
     // Listen for broadcast from parent layout
@@ -659,6 +824,9 @@
           {#if !loading}
             {total} object{total === 1 ? "" : "s"} in
             <span class="schema-name-chip">{schemaName}</span>
+            {#if schemaEpoch !== null}
+              <span class="epoch-chip" title="Current durable schema epoch">epoch {schemaEpoch}</span>
+            {/if}
           {:else}
             Loading schema…
           {/if}
@@ -668,15 +836,19 @@
 
     <div class="schema-header__actions">
       <!-- Schema selector -->
-      <select class="schema-select" bind:value={schemaName} onchange={() => loadTables()}>
-        <option value="public">public</option>
-        <option value="pg_catalog">pg_catalog</option>
-        <option value="information_schema">information_schema</option>
+      <select
+        class="schema-select"
+        value={schemaName}
+        onchange={(e) => changeSchema((e.currentTarget as HTMLSelectElement).value)}
+      >
+        {#each availableSchemas as s (s)}
+          <option value={s}>{s}</option>
+        {/each}
       </select>
 
       <!-- Refresh -->
       <button
-        class="icon-btn {refreshing ? 'icon-btn--spin' : ''}"
+        class="btn btn-ghost btn-icon {refreshing ? 'icon-btn--spin' : ''}"
         onclick={() => loadTables(true)}
         title="Refresh schema"
         disabled={refreshing}
@@ -690,6 +862,20 @@
             stroke-linejoin="round"
           />
         </svg>
+      </button>
+
+      <!-- Capture snapshot -->
+      <button
+        class="tool-link"
+        onclick={captureSnapshot}
+        disabled={capturingSnapshot}
+        title="Capture a point-in-time schema snapshot for auto-migrate"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class:icon-btn--spin={capturingSnapshot}>
+          <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2" />
+          <path d="M7 4v3l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        {capturingSnapshot ? "Capturing…" : "Snapshot"}
       </button>
 
       <!-- Links to schema tools -->
@@ -750,6 +936,52 @@
       </a>
     </div>
   </div>
+
+  <!-- Pending schema changes banner -->
+  {#if projectionBanner || pendingChanges.length > 0}
+    <div class="pending-banner">
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+        <path d="M7.5 2L1.5 13h12L7.5 2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        <path d="M7.5 6v3.5M7.5 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+      </svg>
+      <div class="pending-banner__body">
+        <p class="pending-banner__title">
+          {projectionBanner?.message ?? `${pendingChanges.length} pending schema change${pendingChanges.length === 1 ? "" : "s"}`}
+        </p>
+        {#if pendingChanges.length > 0}
+          <p class="pending-banner__list">
+            {#each pendingChanges.slice(0, 5) as change (change.migration_id)}
+              <span class="pending-chip">
+                {change.label ?? change.object_name ?? change.migration_id}
+                {#if change.risk_level}<span class="pending-chip__risk">{change.risk_level}</span>{/if}
+              </span>
+            {/each}
+            {#if pendingChanges.length > 5}
+              <span class="pending-chip pending-chip--more">+{pendingChanges.length - 5} more</span>
+            {/if}
+          </p>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  <!-- Last snapshot result -->
+  {#if lastSnapshot}
+    <div class="snapshot-banner" class:snapshot-banner--degraded={!lastSnapshot.redis_available}>
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+        <circle cx="7.5" cy="7.5" r="5.5" stroke="currentColor" stroke-width="1.2" />
+        <path d="M7.5 4.5v3l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <p>
+        {#if lastSnapshot.redis_available}
+          Snapshot captured — {lastSnapshot.table_count} table{lastSnapshot.table_count === 1 ? "" : "s"}.
+          <span class="snapshot-id">{lastSnapshot.snapshot_id}</span>
+        {:else}
+          Snapshot degraded — Redis unavailable, nothing was persisted.
+        {/if}
+      </p>
+    </div>
+  {/if}
 
   <!-- Filter bar -->
   <div class="filter-bar">
@@ -823,12 +1055,12 @@
         </svg>
       </div>
       <h2 class="empty-title">
-        {search ? `No tables match "${search}"` : "No tables found"}
+        {search ? `No tables match "${search}"` : `${schemaName} is... empty`}
       </h2>
       <p class="empty-sub">
         {search
           ? "Try a different search term."
-          : `The ${schemaName} schema doesn't have any tables yet.`}
+          : `Zero tables, zero columns, zero drama. ${schemaName} is a blank page waiting for its first sentence — go write it.`}
       </p>
       {#if search}
         <button class="btn-clear-search" onclick={() => (search = "")}>Clear search</button>
@@ -837,29 +1069,27 @@
   {:else}
     <div class="table-list">
       {#each filtered() as table (table.name)}
+        {@const kind = normalizeKind(table.kind)}
         <a
-          href="/w/{slug}/connections/{connId}/schema/{table.name}"
+          href="/w/{slug}/connections/{connId}/tables/{table.name}/schema?schema={encodeURIComponent(schemaName)}"
           class="table-row"
           onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); navigateToTable(table.name); } }}
         >
           <div
             class="table-row__icon"
-            style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(
-              table.kind
+            style="color: {kindColor(kind)}; background: color-mix(in oklab, {kindColor(
+              kind
             )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
-              table.kind
+              kind
             )} 25%, transparent);"
           >
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-            {@html kindIcon(table.kind)}
+            {@html kindIcon(kind)}
           </div>
 
           <div class="table-row__info">
             <div class="table-row__name-row">
               <span class="table-name">{table.name}</span>
-              {#if table.comment}
-                <span class="table-comment">{table.comment}</span>
-              {/if}
             </div>
             <div class="table-row__meta">
               <span class="table-schema">{schemaName}.{table.name}</span>
@@ -869,15 +1099,15 @@
           <div class="table-row__right">
             <span
               class="kind-chip"
-              style="color: {kindColor(table.kind)}; background: color-mix(in oklab, {kindColor(
-                table.kind
+              style="color: {kindColor(kind)}; background: color-mix(in oklab, {kindColor(
+                kind
               )} 10%, transparent); border-color: color-mix(in oklab, {kindColor(
-                table.kind
+                kind
               )} 25%, transparent);"
             >
-              {kindLabel(table.kind)}
+              {kindLabel(kind)}
             </span>
-            {#if table.kind !== "view"}
+            {#if kind !== "view"}
               <span class="row-est">
                 <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
                   <path
@@ -887,7 +1117,7 @@
                     stroke-linecap="round"
                   />
                 </svg>
-                {fmtRows(table.row_count_estimate)} rows
+                {fmtRows(table.row_estimate)} rows
               </span>
             {/if}
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" class="table-row__arrow">
