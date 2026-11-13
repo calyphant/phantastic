@@ -1,5 +1,37 @@
 # Frontend Agent Operating Instructions
 
+Calyphant console (repo `phantastic`): a SvelteKit and Svelte 5 (runes only) app on Cloudflare, Tailwind 4, TypeScript, for running PostgreSQL workspaces (connections, schema editor, query, migrations, backups, monitoring, AI, billing, staff admin). It is a client of the Calyphant API and holds no business truth of its own.
+
+## Governing principles
+
+`.agents/references/principles.md` is the source of governance for every decision here: first principles (F), decision order (D), constraints (C), architecture (A), and the mathematical (M), physics-inspired (P) and systems (S) rules. Read it before a design decision, a new abstraction, a review or a plan, and cite rules by ID (`C5`, `A6`) in reviews, commits, plans and PR text.
+
+Trade-offs are settled by the decision order: user data and database integrity, then authorisation, tenancy and privacy, then task completion, then reliability, then performance and cost, then elegance. When `principles.md` and this file disagree, `principles.md` wins and this file is corrected. When a rule changes, change `principles.md` first, then this file, the skill that enforces it, and the test or guard that proves it.
+
+## Commands
+
+- `pnpm dev`: dev server
+- `pnpm check`: `svelte-kit sync` + `svelte-check`
+- `pnpm lint` / `pnpm format`: Prettier + ESLint
+- `pnpm test`: the chained contract scripts and unit tests; `pnpm exec vitest --run <paths>` for a subset
+- `pnpm build` / `pnpm preview`: production build and local preview
+
+Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
+
+## Conventions
+
+- Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No stores, `$:`, `export let` or `on:` directives. See the `svelte-core-bestpractices`, `svelte-code-writer` and `sveltekit-best-practices` skills.
+- Import from `src/lib` with the `$lib` alias.
+- Prettier formatting (double quotes, semicolons). Tailwind classes are auto-sorted.
+- One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/app.css`. See `design-system`.
+- Comments explain why, not what (`code-comments-and-docstrings`).
+- The wire contract is `openapi.json`. Behaviour the schema cannot say lives in `src/docs/api/*.md` (read `src/docs/api/README.md` first). When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
+- Commits follow the `commits` skill. They carry no `Co-Authored-By` and no `Claude-Session` footer, and no AI attribution in PR text. Author and committer are set in `.agents/settings.json`.
+
+## Skills
+
+Project skills live in `.agents/skills` (also reachable as `.claude/skills`, which is a symlink to `.agents`): `code-review-pro` (a review is judged against `principles.md`), `schema-mutations`, `migrations-ux`, `realtime-streams`, `auth-session`, `design-system`, `shadcn`, `testing`, `ui-testing`, `performance-a11y`, `commits`, `task-generator`, `code-comments-and-docstrings`, `ask`, `human-writing`, `writing-great-skills`, plus Svelte and SvelteKit guidance.
+
 ## Prime Directive: No Half Implementation
 
 This is the single rule that overrides everything else.
@@ -66,7 +98,7 @@ When tightening API/domain contracts, do not keep legacy aliases, overloads, or 
 
 ## Skills Directory
 
-Before starting work, inspect and use relevant skills in `.agents/` and `.agents/skills/`. If a `.agent/` directory exists, inspect it too. Follow any applicable skill instructions for the current task.
+Before starting work, inspect and use the relevant skills in `.agents/skills/` (listed above). Follow any applicable skill instructions for the current task.
 
 ## Known Problem/Solution Patterns
 
