@@ -6,7 +6,7 @@ import type {
   MigrationSeriesCompareResponse,
   MigrationSeriesOperationResponse,
   MigrationSeriesResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   compareFingerprint,
   createSeriesRebaseMergeState,

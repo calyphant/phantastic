@@ -8,7 +8,7 @@
     MigrationEventResponse,
     MigrationResponse,
     TeamsWorkspaceMember,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     DETAIL_PANEL_TABS,
     createMigrationDetailState,
@@ -16,20 +16,20 @@
     type DetailPanelTab,
     type LoadStatus,
     type MigrationDetailSnapshot,
-  } from "$lib/stores/migrations/detail-state.svelte";
+  } from "#lib/stores/migrations/detail-state.svelte.ts";
   import {
     createMigrationExportAction,
     type MigrationExportAdapters,
     type MigrationExportClassify,
     type MigrationExportFetcher,
-  } from "$lib/stores/migrations/export-action.svelte";
-  import type { ApprovalWidgetFetchers } from "$lib/stores/migrations/approval-widget-state.svelte";
-  import type { ConflictPanelFetchers } from "$lib/stores/migrations/conflict-panel-state.svelte";
-  import type { MigrationSplitResponse, ResolveMigrationResponse } from "$lib/api/types";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/stores/migrations/export-action.svelte.ts";
+  import type { ApprovalWidgetFetchers } from "#lib/stores/migrations/approval-widget-state.svelte.ts";
+  import type { ConflictPanelFetchers } from "#lib/stores/migrations/conflict-panel-state.svelte.ts";
+  import type { MigrationSplitResponse, ResolveMigrationResponse } from "#lib/api/types.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import MigrationApprovalWidget from "./MigrationApprovalWidget.svelte";
   import MigrationConflictPanel from "./MigrationConflictPanel.svelte";
-  import { summarizeValue } from "$lib/utils/simulation-inspect";
+  import { summarizeValue } from "#lib/utils/simulation-inspect.ts";
 
   /**
    * Bundle of dependencies the embedded approval widget needs — kept as one
@@ -90,7 +90,7 @@
      * either pass their own snapshot or omit (the panel then falls back to the
      * full strategy set).
      */
-    conflictResolutionOptions?: readonly import("$lib/api/types").MigrationConflictStrategy[];
+    conflictResolutionOptions?: readonly import("#lib/api/types.ts").MigrationConflictStrategy[];
     /**
      * Fires when a resolve / split / rename-apply lands 200. Callers wire this
      * to a timeline refresh (and, when a split renames a migration id out from

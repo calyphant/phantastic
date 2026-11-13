@@ -4,16 +4,16 @@
     MigrationSeriesResponse,
     MigrationSeriesSimulationDetail,
     MigrationSimulationRequest,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     createSimulationPreviewState,
     type SimulationFetcher,
     type SimulationPreviewState,
-  } from "$lib/stores/migrations/simulation-preview-state.svelte";
+  } from "#lib/stores/migrations/simulation-preview-state.svelte.ts";
   import SimulationDetailsModal, {
     type InspectorTab,
-  } from "$lib/components/migrations/SimulationDetailsModal.svelte";
-  import { countDependencyItems } from "$lib/utils/simulation-inspect";
+  } from "#lib/components/migrations/SimulationDetailsModal.svelte";
+  import { countDependencyItems } from "#lib/utils/simulation-inspect.ts";
 
   interface Props {
     connectionId: string;

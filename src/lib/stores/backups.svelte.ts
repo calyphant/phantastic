@@ -4,8 +4,8 @@ import type {
   BackupsHealthResponse,
   BackupsListBackupsParams,
   BackupsRestoreJobStatusResponse,
-} from "$lib/api/types";
-import type { BackupsApi } from "$lib/api/engine/backups";
+} from "#lib/api/types.ts";
+import type { BackupsApi } from "#lib/api/engine/backups.ts";
 
 /**
  * Backup-domain shared state (task 3).

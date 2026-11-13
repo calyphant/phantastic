@@ -1,24 +1,24 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/columns/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { ApiResult, SchemaColumnDefinition, SchemaColumnTypeDefinition, SchemaSqlPreviewResponse } from "$lib/api";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import AddColumnDrawer from "$lib/components/schema/AddColumnDrawer.svelte";
-  import type { NewColumnForm } from "$lib/components/schema/add-column-form";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
-  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
-  import { buildSchemaSaveChangePayload } from "$lib/stores/migrations/schema-save-change-payload";
-  import type { ApiFailure } from "$lib/api";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { ApiResult, SchemaColumnDefinition, SchemaColumnTypeDefinition, SchemaSqlPreviewResponse } from "#lib/api/index.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import AddColumnDrawer from "#lib/components/schema/AddColumnDrawer.svelte";
+  import type { NewColumnForm } from "#lib/components/schema/add-column-form.ts";
+  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "#lib/stores/schema-mutation.svelte.ts";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildSchemaSaveChangePayload } from "#lib/stores/migrations/schema-save-change-payload.ts";
+  import type { ApiFailure } from "#lib/api/index.ts";
   import type {
     MigrationSaveChangePayload,
     MigrationSaveRefreshTarget,
     SaveChangeFetchers,
-  } from "$lib/stores/migrations/save-change-state.svelte";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
   import { columnDependencies, fieldId } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 
@@ -206,7 +206,7 @@
   // GET returns the whole per-connection map; PUT replaces this table's full
   // list. Role check is server-side — 403 for viewer/editor — but we also
   // gate the config affordance client-side so viewers/editors never see it.
-  const workspaceRole = $derived($page.data?.workspace?.role as string | undefined);
+  const workspaceRole = $derived(page.data?.workspace?.role as string | undefined);
   const canManageSensitive = $derived(
     !ctx.isReadOnly && (workspaceRole === "owner" || workspaceRole === "admin"),
   );

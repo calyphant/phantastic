@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ApiFailure,
     ApiResult,
@@ -11,30 +11,30 @@
     MigrationEnvironmentResponse,
     MigrationPromotionApplyRequest,
     MigrationPromotionRunResponse,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { createMigrationEventRefreshDispatcher } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
   import {
     createMigrationPromotionState,
     createPromotionFetchersFromApi,
     type PromotionWizardStep,
-  } from "$lib/stores/migrations/promotion-state.svelte";
-  import MigrationEnvironmentCreateModal from "$lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
-  import MigrationEnvironmentEditModal from "$lib/components/migrations/MigrationEnvironmentEditModal.svelte";
-  import MigrationEnvironmentDeleteModal from "$lib/components/migrations/MigrationEnvironmentDeleteModal.svelte";
-  import MigrationPromotionCreateModal from "$lib/components/migrations/MigrationPromotionCreateModal.svelte";
-  import MigrationPromotionCancelModal from "$lib/components/migrations/MigrationPromotionCancelModal.svelte";
-  import MigrationPromotionApplyConfirmationModal from "$lib/components/migrations/MigrationPromotionApplyConfirmationModal.svelte";
-  import MigrationPromotionRunStatusPanel from "$lib/components/migrations/MigrationPromotionRunStatusPanel.svelte";
-  import MigrationPromotionBundleViewerPanel from "$lib/components/migrations/MigrationPromotionBundleViewerPanel.svelte";
+  } from "#lib/stores/migrations/promotion-state.svelte.ts";
+  import MigrationEnvironmentCreateModal from "#lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
+  import MigrationEnvironmentEditModal from "#lib/components/migrations/MigrationEnvironmentEditModal.svelte";
+  import MigrationEnvironmentDeleteModal from "#lib/components/migrations/MigrationEnvironmentDeleteModal.svelte";
+  import MigrationPromotionCreateModal from "#lib/components/migrations/MigrationPromotionCreateModal.svelte";
+  import MigrationPromotionCancelModal from "#lib/components/migrations/MigrationPromotionCancelModal.svelte";
+  import MigrationPromotionApplyConfirmationModal from "#lib/components/migrations/MigrationPromotionApplyConfirmationModal.svelte";
+  import MigrationPromotionRunStatusPanel from "#lib/components/migrations/MigrationPromotionRunStatusPanel.svelte";
+  import MigrationPromotionBundleViewerPanel from "#lib/components/migrations/MigrationPromotionBundleViewerPanel.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const workspace = $derived($page.data?.workspace as { id: string; slug: string } | undefined);
-  const slug = $derived($page.params.workspaceSlug);
+  const workspace = $derived(page.data?.workspace as { id: string; slug: string } | undefined);
+  const slug = $derived(page.params.workspaceSlug);
   const workspaceId = $derived(workspace?.id ?? "");
 
   // svelte-ignore state_referenced_locally

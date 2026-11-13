@@ -1,4 +1,4 @@
-import { env } from "$env/dynamic/public";
+import { PUBLIC_API_BASE_URL } from "$app/env/public";
 import { normalizeApiError } from "./errors";
 import { isAuthFailureStatus } from "../utils/auth-failure";
 import type { ApiResult, RequestOptions, ResponseMeta } from "./types";
@@ -30,7 +30,7 @@ export class ApiClient {
   private readonly onUnauthorized?: () => Promise<string | null>;
 
   constructor(options: ApiClientOptions = {}) {
-    this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? env.PUBLIC_API_BASE_URL ?? "");
+    this.baseUrl = normalizeVersionedBaseUrl(options.baseUrl ?? PUBLIC_API_BASE_URL);
     this.fetcher = options.fetch ?? options.fetchImpl ?? fetch;
     this.getAccessToken = options.getAccessToken;
     this.onAuthFailure = options.onAuthFailure;

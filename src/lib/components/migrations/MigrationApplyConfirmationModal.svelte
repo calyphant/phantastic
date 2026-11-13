@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type { MigrationApplyLeaseState, MigrationResponse } from "$lib/api/types";
+  import type { MigrationApplyLeaseState, MigrationResponse } from "#lib/api/types.ts";
   import MigrationApplyBlockerPanel from "./MigrationApplyBlockerPanel.svelte";
   import {
     createApplyConfirmationState,
     type ApplyConfirmationState,
     type ApplyFetcher,
     type ClassifyFailure,
-  } from "$lib/stores/migrations/apply-confirmation-state.svelte";
-  import type { ApplyResubmitField } from "$lib/stores/migrations/apply-blocker-panel-branches";
+  } from "#lib/stores/migrations/apply-confirmation-state.svelte.ts";
+  import type { ApplyResubmitField } from "#lib/stores/migrations/apply-blocker-panel-branches.ts";
 
   interface Props {
     connectionId: string;

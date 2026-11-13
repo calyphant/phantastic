@@ -6,7 +6,7 @@ import type {
   MigrationEnvironmentPatchRequest,
   MigrationEnvironmentRequest,
   MigrationEnvironmentResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createEnvironmentCreateState,
   createEnvironmentEditState,

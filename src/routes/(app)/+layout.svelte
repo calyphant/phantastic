@@ -1,21 +1,21 @@
 <!-- src/routes/(app)/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import type { Snippet } from "svelte";
-  import Toaster from "$lib/components/ui/Toaster.svelte";
-  import PaymentStatusModal from "$lib/components/PaymentStatusModal.svelte";
-  import ThemeToggle from "$lib/components/ui/ThemeToggle.svelte";
-  import logo from "$lib/assets/logo.svg";
-  import { notificationsStore } from "$lib/stores/notifications.svelte";
+  import Toaster from "#lib/components/ui/Toaster.svelte";
+  import PaymentStatusModal from "#lib/components/PaymentStatusModal.svelte";
+  import ThemeToggle from "#lib/components/ui/ThemeToggle.svelte";
+  import logo from "#lib/assets/logo.svg";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
   import {
     clearAuthTokens,
     readAccessToken,
     readAccountAccessToken,
-  } from "$lib/utils/auth-cookies";
-  import { createCalyphantApi } from "$lib/api";
-  import { startRefreshTimer, stopRefreshTimer } from "$lib/utils/auth-refresh-timer";
+  } from "#lib/utils/auth-cookies.ts";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { startRefreshTimer, stopRefreshTimer } from "#lib/utils/auth-refresh-timer.ts";
 
   let {
     children,
@@ -68,7 +68,7 @@
   });
   let sidebarOpen = $state(false);
   let sidebarCollapsed = $state(false);
-  const isWorkspaceRoute = $derived($page.url.pathname.startsWith("/w/"));
+  const isWorkspaceRoute = $derived(page.url.pathname.startsWith("/w/"));
 
   const navItems = [
     {
@@ -92,7 +92,7 @@
   ];
 
   const isActive = (href: string) => {
-    const path = $page.url.pathname;
+    const path = page.url.pathname;
     return path === href || path.startsWith(href + "/");
   };
 

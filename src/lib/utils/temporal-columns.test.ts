@@ -14,7 +14,7 @@ import {
   toISOWithOffset,
   toTimeInputValue,
   yearOptions,
-} from "$lib/utils/temporal-columns";
+} from "#lib/utils/temporal-columns.ts";
 
 describe("temporal-columns", () => {
   it("classifies backend data_type variants", () => {

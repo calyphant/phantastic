@@ -7,7 +7,7 @@ import type {
   TableSchemaImportCreateTableRequest,
   TableSchemaImportPostImportIndexesRequest,
   TableSchemaShortcutResponse,
-} from "$lib/api";
+} from "#lib/api/index.ts";
 import {
   buildAddMissingColumnsRequest,
   buildAddPostImportIndexesRequest,

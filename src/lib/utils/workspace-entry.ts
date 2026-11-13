@@ -1,6 +1,6 @@
 import { goto } from "$app/navigation";
-import { clearAuthTokens } from "$lib/utils/auth-cookies";
-import { refreshWorkspaceSession, type RefreshSessionResult } from "$lib/utils/auth-session";
+import { clearAuthTokens } from "#lib/utils/auth-cookies.ts";
+import { refreshWorkspaceSession, type RefreshSessionResult } from "#lib/utils/auth-session.ts";
 
 export interface WorkspaceEntryTarget {
   id: string;

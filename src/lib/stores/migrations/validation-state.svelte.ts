@@ -1,4 +1,4 @@
-import type { ApiResult, ValidateMigrationResponse } from "$lib/api/types";
+import type { ApiResult, ValidateMigrationResponse } from "#lib/api/types.ts";
 
 /**
  * Fetcher shim for `POST /{connection_id}/validate`. Consumers wire it to

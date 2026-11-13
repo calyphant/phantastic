@@ -4,7 +4,7 @@ import type {
   ApiSuccess,
   MigrationApprovalRequestResponse,
   TeamsWorkspaceMember,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createApprovalRequestModalState } from "./approval-request-modal-state.svelte";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 

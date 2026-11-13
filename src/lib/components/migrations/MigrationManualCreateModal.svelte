@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { MigrationResponse, MigrationSeriesResponse } from "$lib/api/types";
+  import type { MigrationResponse, MigrationSeriesResponse } from "#lib/api/types.ts";
   import {
     createManualCreateState,
     type ManualCreateFetchers,
     type ManualCreateState,
-  } from "$lib/stores/migrations/manual-create-state.svelte";
+  } from "#lib/stores/migrations/manual-create-state.svelte.ts";
   import MigrationSeriesSelector from "./MigrationSeriesSelector.svelte";
 
   interface Props {

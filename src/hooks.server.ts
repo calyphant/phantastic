@@ -1,23 +1,20 @@
 // src/hooks.server.ts
 import * as Sentry from "@sentry/sveltekit";
-import { sequence } from "@sveltejs/kit/hooks";
-import type { Handle } from "@sveltejs/kit";
-import { env } from "$env/dynamic/public";
-import { decodeJwtClaims, isTokenExpired } from "$lib/utils/jwt.js";
-import type { AuthTokens } from "$lib/api";
+import { sequence, type Handle } from "@sveltejs/kit/hooks";
+import { PUBLIC_API_BASE_URL, PUBLIC_APP_ENV, PUBLIC_SENTRY_DSN } from "$app/env/public";
+import { decodeJwtClaims, isTokenExpired } from "#lib/utils/jwt.ts";
+import type { AuthTokens } from "#lib/api/index.ts";
 
-const dsn = import.meta.env.PUBLIC_SENTRY_DSN;
-
-if (dsn) {
+if (PUBLIC_SENTRY_DSN) {
   Sentry.init({
-    dsn,
-    environment: import.meta.env.PUBLIC_APP_ENV ?? "development",
+    dsn: PUBLIC_SENTRY_DSN,
+    environment: PUBLIC_APP_ENV,
     tracesSampleRate: 0.1,
-    enabled: import.meta.env.PUBLIC_APP_ENV === "production",
+    enabled: PUBLIC_APP_ENV === "production",
   });
 }
 
-const API_BASE = (env.PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "") || "/api/v1";
+const API_BASE = (PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "") || "/api/v1";
 
 function userFromClaims(claims: ReturnType<typeof decodeJwtClaims>) {
   if (!claims) return null;

@@ -5,7 +5,7 @@ import type {
   ApiSuccess,
   MigrationApplyLeaseState,
   MigrationResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   buildApplyRequest,
   createApplyConfirmationState,

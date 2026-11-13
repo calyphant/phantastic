@@ -269,7 +269,7 @@ every page.
 
 ### 11. Use +page.ts for universal load (server and client)
 
-When data is needed on both server and client (e.g. from $app/stores or browser APIs), put logic in
+When data is needed on both server and client (e.g. from `$app/state` or browser APIs), put logic in
 +page.ts. Use +page.server.ts when data is server-only.
 
 ### 12. Use hooks.server.ts for middleware (auth, redirects)
@@ -289,10 +289,10 @@ export const handle = async ({ event, resolve }) => {
 
 **Why:** Handle runs before every request. Use for auth, redirects, and setting locals.
 
-### 13. Use $app/stores sparingly - prefer load function data
+### 13. Use `$app/state` sparingly - prefer load function data
 
-Prefer passing data via load props. Use $page, $navigating, etc. only when you need client-side
-routing state.
+Prefer passing data via load props. Use `page`, `navigating` and `updated` from `$app/state` only when
+you need client-side routing state. `$app/stores` and `$page` do not exist in SvelteKit 3.
 
 ### 14. Use snippet blocks for reusable template chunks (Svelte 5)
 

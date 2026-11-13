@@ -1,10 +1,10 @@
 <!-- src/routes/(app)/onboarding/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import logo from "$lib/assets/logo.svg";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import logo from "#lib/assets/logo.svg";
 
   const api = createCalyphantApi();
 
@@ -22,7 +22,7 @@
   let loading = $state(false);
 
   // Workspace form
-  const user = $derived($page.data?.user);
+  const user = $derived(page.data?.user);
 
   // The workspace name is derived from the user's full_name on account creation
   // (see API contract: auth.md — full_name is the source for the default workspace name).

@@ -1,23 +1,23 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/monitoring/replication/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { isTeamPlusTier } from "$lib/utils/monitoring-tier";
-  import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "$lib/components/ui/table";
-  import { Badge } from "$lib/components/ui/badge";
-  import MetricPanel from "$lib/components/monitoring/MetricPanel.svelte";
-  import TierGateNotice from "$lib/components/monitoring/TierGateNotice.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { isTeamPlusTier } from "#lib/utils/monitoring-tier.ts";
+  import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "#lib/components/ui/table/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import MetricPanel from "#lib/components/monitoring/MetricPanel.svelte";
+  import TierGateNotice from "#lib/components/monitoring/TierGateNotice.svelte";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
-  import type { MonitoringReplicationMetric } from "$lib/api/types";
+  import type { MonitoringReplicationMetric } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
-  const slug = $derived(($page.data?.workspaceSlug as string | undefined) ?? "");
-  const connId = $derived(($page.data?.connectionId as string | undefined) ?? "");
-  const billingTier = $derived($page.data?.workspace?.billing_tier as string | undefined);
+  const slug = $derived((page.data?.workspaceSlug as string | undefined) ?? "");
+  const connId = $derived((page.data?.connectionId as string | undefined) ?? "");
+  const billingTier = $derived(page.data?.workspace?.billing_tier as string | undefined);
   const isTeamPlus = $derived(isTeamPlusTier(billingTier));
 
   let loading = $state(true);

@@ -1,13 +1,13 @@
 <!-- src/routes/share/[token]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
-  import logo from "$lib/assets/logo.svg";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { persistAuthTokens } from "#lib/utils/auth-cookies.ts";
+  import logo from "#lib/assets/logo.svg";
 
-  const token = $derived($page.params.token);
+  const token = $derived(page.params.token);
   const api = createCalyphantApi();
 
   type State = "loading" | "success" | "invalid" | "expired" | "auth_required";

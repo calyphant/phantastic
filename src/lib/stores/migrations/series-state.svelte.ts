@@ -4,8 +4,8 @@ import type {
   MigrationSeriesCompareResponse,
   MigrationSeriesResponse,
   MigrationSeriesTreeResponse,
-} from "$lib/api/types";
-import type { MigrationsApi } from "$lib/api/engine/migrations";
+} from "#lib/api/types.ts";
+import type { MigrationsApi } from "#lib/api/engine/migrations.ts";
 import type {
   MigrationEventRefreshDispatcher,
   MigrationRefreshEvent,

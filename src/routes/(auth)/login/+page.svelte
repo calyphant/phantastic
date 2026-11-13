@@ -1,20 +1,20 @@
 <!-- src/routes/(auth)/login/+page.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
-  import PasswordInput from "$lib/components/ui/PasswordInput.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { persistAuthTokens } from "$lib/utils/auth-cookies";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
+  import PasswordInput from "#lib/components/ui/PasswordInput.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { persistAuthTokens } from "#lib/utils/auth-cookies.ts";
 
   const api = createCalyphantApi();
 
   // Read URL flags
-  const redirectTo = $derived($page.url.searchParams.get("redirect") ?? "/workspaces");
-  const needsVerify = $derived($page.url.searchParams.get("requires_verification") === "1");
-  const justVerified = $derived($page.url.searchParams.get("verified") === "1");
-  const justReset = $derived($page.url.searchParams.get("reset") === "1");
+  const redirectTo = $derived(page.url.searchParams.get("redirect") ?? "/workspaces");
+  const needsVerify = $derived(page.url.searchParams.get("requires_verification") === "1");
+  const justVerified = $derived(page.url.searchParams.get("verified") === "1");
+  const justReset = $derived(page.url.searchParams.get("reset") === "1");
 
   let email = $state("");
   let password = $state("");

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PendingSchemaChange } from "$lib/api";
+  import type { PendingSchemaChange } from "#lib/api/index.ts";
 
   interface Props {
     changes?: PendingSchemaChange[] | null;

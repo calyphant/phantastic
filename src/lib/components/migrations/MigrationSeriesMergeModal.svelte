@@ -4,7 +4,7 @@
     MigrationSeriesCompareResponse,
     MigrationSeriesOperationResponse,
     MigrationSeriesResponse,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import {
     createSeriesRebaseMergeState,
     type ClassifyFailure,
@@ -12,7 +12,7 @@
     type SeriesMergeFetcher,
     type SeriesMergeInput,
     type SeriesRebaseMergeState,
-  } from "$lib/stores/migrations/series-rebase-merge-state.svelte";
+  } from "#lib/stores/migrations/series-rebase-merge-state.svelte.ts";
 
   interface Props {
     connectionId: string;

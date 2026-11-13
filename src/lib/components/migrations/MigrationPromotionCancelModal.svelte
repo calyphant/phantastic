@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { ApiFailure, ApiResult, MigrationPromotionRunResponse } from "$lib/api/types";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  import type { ApiFailure, ApiResult, MigrationPromotionRunResponse } from "#lib/api/types.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
 
   interface Props {
     run: MigrationPromotionRunResponse;

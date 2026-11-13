@@ -1,11 +1,11 @@
 <!-- src/lib/components/BillingProfileForm.svelte -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import type { ApiFailure, BillingAccount, BillingAccountPatchRequest } from "$lib/api/types";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import type { ApiFailure, BillingAccount, BillingAccountPatchRequest } from "#lib/api/types.ts";
 
   interface Props {
     scope: "workspace" | "personal";

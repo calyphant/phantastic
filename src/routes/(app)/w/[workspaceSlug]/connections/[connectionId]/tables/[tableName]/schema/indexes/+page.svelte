@@ -1,12 +1,12 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/schema/indexes/+page.svelte -->
 <script lang="ts">
   import { getContext } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import type { SchemaIndexMethodDefinition } from "$lib/api";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "$lib/stores/schema-mutation.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import type { SchemaIndexMethodDefinition } from "#lib/api/index.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import { createSchemaMutationFlow, handleSchemaMutationFailure } from "#lib/stores/schema-mutation.svelte.ts";
   import { fieldId, missingIndexWarnings } from "../shared";
   import { SCHEMA_TABLE_CONTEXT_KEY, type SchemaTableContext } from "../context";
 

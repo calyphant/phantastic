@@ -1,6 +1,6 @@
 <!-- src/lib/components/monitoring/StatusBadge.svelte -->
 <script lang="ts" module>
-  import type { MonitoringHealthStatus } from "$lib/api/types";
+  import type { MonitoringHealthStatus } from "#lib/api/types.ts";
 
   /** Single source of truth for status -> color mapping across monitoring UI. */
   export function statusColor(status: MonitoringHealthStatus): string {
@@ -48,7 +48,7 @@
 </script>
 
 <script lang="ts">
-  import { Badge } from "$lib/components/ui/badge";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
 
   interface Props {
     status: MonitoringHealthStatus;

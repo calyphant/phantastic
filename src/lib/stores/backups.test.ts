@@ -7,7 +7,7 @@ import type {
   BackupsHealthResponse,
   BackupsListBackupsResponse,
   BackupsRestoreJobStatusResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 
 function ok<T>(data: T, status = 200): ApiResult<T> {
   return {

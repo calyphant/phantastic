@@ -6,7 +6,7 @@ import type {
   MigrationSeriesResponse,
   MigrationSeriesStatus,
   MigrationSeriesTreeResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 
 /**
  * Series tree view model — the pure derivation the canvas consumes.

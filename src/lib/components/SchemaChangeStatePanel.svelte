@@ -5,7 +5,7 @@
     normalizeSchemaChangeResponse,
     type CanonicalSchemaChangeResult,
     type VisualMigrationContractResponse,
-  } from "$lib/api";
+  } from "#lib/api/index.ts";
 
   type PanelTone = "default" | "compact";
 

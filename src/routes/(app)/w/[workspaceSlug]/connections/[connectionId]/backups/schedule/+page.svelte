@@ -1,20 +1,20 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/backups/schedule/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { BackupsScheduleResponse, ConnectionResponse } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type { BackupsScheduleResponse, ConnectionResponse } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const workspaceTier = $derived($page.data?.workspace?.billing_tier ?? "explorer");
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const workspaceTier = $derived(page.data?.workspace?.billing_tier ?? "explorer");
 
   // ── Tier gate ──
   const isTeamPlus = $derived(["team", "mega_team", "enterprise"].includes(workspaceTier));

@@ -1,14 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, getContext } from "svelte";
   import { goto, invalidate } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { ConnectionResponse } from "$lib/api";
-  import type { TeamsWorkspaceSecurityPolicyResponse } from "$lib/api/types";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type { ConnectionResponse } from "#lib/api/index.ts";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "#lib/api/types.ts";
   import { connectionStatusColor, connectionStatusLabel, WORKSPACE_SECURITY_POLICY_CONTEXT_KEY } from "./shared";
 
   const workspaceSecurityPolicyCtx = getContext<{ current: TeamsWorkspaceSecurityPolicyResponse | null } | undefined>(
@@ -19,9 +19,9 @@
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   // UI state
   let refreshing = $state(false);

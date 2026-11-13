@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { MigrationSeriesResponse } from "$lib/api/types";
+  import type { MigrationSeriesResponse } from "#lib/api/types.ts";
   import {
     resolveSelectorMode,
     toDisplayRows,
     type SeriesSelectorMode,
-  } from "$lib/stores/migrations/series-selector";
+  } from "#lib/stores/migrations/series-selector.ts";
 
   interface Props {
     /**

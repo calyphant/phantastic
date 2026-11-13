@@ -3,11 +3,11 @@
     MigrationSeriesCompareResponse,
     MigrationSeriesResponse,
     MigrationSimulationRequest,
-  } from "$lib/api/types";
-  import type { SeriesCompareCacheEntry } from "$lib/stores/migrations/series-state.svelte";
-  import type { SimulationFetcher } from "$lib/stores/migrations/simulation-preview-state.svelte";
-  import MigrationSeriesComparePanel from "$lib/components/migrations/MigrationSeriesComparePanel.svelte";
-  import MigrationSimulationPreviewPanel from "$lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
+  } from "#lib/api/types.ts";
+  import type { SeriesCompareCacheEntry } from "#lib/stores/migrations/series-state.svelte.ts";
+  import type { SimulationFetcher } from "#lib/stores/migrations/simulation-preview-state.svelte.ts";
+  import MigrationSeriesComparePanel from "#lib/components/migrations/MigrationSeriesComparePanel.svelte";
+  import MigrationSimulationPreviewPanel from "#lib/components/migrations/MigrationSimulationPreviewPanel.svelte";
 
   /**
    * Right pane: operate on the selected series. Header with status pills +

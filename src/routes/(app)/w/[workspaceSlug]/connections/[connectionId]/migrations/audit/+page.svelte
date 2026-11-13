@@ -1,24 +1,24 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     MigrationEventResponse,
     MigrationForceAuditResponse,
     MigrationPaginatedList,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import MigrationRetentionUpdateModal from "$lib/components/migrations/MigrationRetentionUpdateModal.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import MigrationRetentionUpdateModal from "#lib/components/migrations/MigrationRetentionUpdateModal.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
   type Tab = "audits" | "events";

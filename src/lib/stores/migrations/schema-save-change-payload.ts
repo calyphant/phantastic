@@ -2,7 +2,7 @@ import type {
   MigrationAffectedObject,
   SchemaAffectedObject,
   SchemaSqlPreviewResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import type {
   MigrationSaveChangePayload,
   MigrationSaveChangeSource,

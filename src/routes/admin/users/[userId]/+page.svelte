@@ -1,14 +1,14 @@
 <!-- src/routes/admin/users/[userId]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import type { Tier } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { Tier } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
   const userId = $derived(
-    ($page.params as Record<string, string | undefined>).userId ?? ""
+    (page.params as Record<string, string | undefined>).userId ?? ""
   );
 
   // ── Types ──────────────────────────────────────────────────────────────────

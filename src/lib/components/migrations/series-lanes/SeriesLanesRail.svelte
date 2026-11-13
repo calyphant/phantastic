@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { MigrationSeriesStatus } from "$lib/api/types";
-  import type { LaneVM } from "$lib/domain/migrations/series-lanes-view-model";
-  import { pendingApprovalCount } from "$lib/domain/migrations/series-lanes-view-model";
-  import type { LanesViewFilters } from "$lib/stores/migrations/series-lanes-view-state.svelte";
+  import type { MigrationSeriesStatus } from "#lib/api/types.ts";
+  import type { LaneVM } from "#lib/domain/migrations/series-lanes-view-model.ts";
+  import { pendingApprovalCount } from "#lib/domain/migrations/series-lanes-view-model.ts";
+  import type { LanesViewFilters } from "#lib/stores/migrations/series-lanes-view-state.svelte.ts";
 
   /**
    * Left rail for the multi-lane series timeline. Lists every series from

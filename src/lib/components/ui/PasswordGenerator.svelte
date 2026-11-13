@@ -1,7 +1,7 @@
 <!-- src/lib/components/ui/PasswordGenerator.svelte -->
 <script lang="ts">
   import { KeyRound, RefreshCw, Copy, Check } from '@lucide/svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
 
   interface Props {
     onapply?: (pwd: string) => void;

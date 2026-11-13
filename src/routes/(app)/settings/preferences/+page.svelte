@@ -1,12 +1,12 @@
 <!-- src/routes/(app)/settings/preferences/+page.svelte -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { themeStore } from "$lib/stores/theme.svelte";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { setupUnsavedChangesGuard } from "$lib/utils/unsaved-changes";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { themeStore } from "#lib/stores/theme.svelte.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { setupUnsavedChangesGuard } from "#lib/utils/unsaved-changes.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
     onUnauthorized: async () => {

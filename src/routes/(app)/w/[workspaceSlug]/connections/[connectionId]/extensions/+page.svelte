@@ -1,23 +1,23 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/extensions/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, untrack } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
-  import type { ExtensionInfo } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
+  import type { ExtensionInfo } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
-  const conn   = $derived($page.data?.connection);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn   = $derived(page.data?.connection);
+  const connId = $derived(page.data?.connectionId as string);
 
   // A migration applying/rolling back can enable/disable extensions — refetch when it changes.
   // invalidate("app:connection") alone doesn't reach this page: it has no +page.ts/depends()
-  // of its own, so it never re-subscribes to $page.data once mounted.
+  // of its own, so it never re-subscribes to page.data once mounted.
   let lastSchemaDirty = untrack(() => schemaEpoch.dirtyFor(connId));
   $effect(() => {
     const dirty = schemaEpoch.dirtyFor(connId);

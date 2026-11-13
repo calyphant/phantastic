@@ -1,6 +1,6 @@
 <!-- src/lib/components/notifications/NotificationCard.svelte -->
 <script lang="ts">
-  import type { PlatformNotification } from "$lib/api/types";
+  import type { PlatformNotification } from "#lib/api/types.ts";
   import Archive from "@lucide/svelte/icons/archive";
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import Mail from "@lucide/svelte/icons/mail";
@@ -12,7 +12,7 @@
     kindColor,
     kindIcon,
     relativeTime,
-  } from "$lib/utils/notification-display";
+  } from "#lib/utils/notification-display.ts";
 
   interface Props {
     n: PlatformNotification;

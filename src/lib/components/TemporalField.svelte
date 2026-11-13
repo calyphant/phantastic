@@ -4,9 +4,9 @@
   picker, so the stored string always matches the backend format. NULL is an
   explicit empty state; any picker interaction after NULL writes a fresh value. -->
 <script lang="ts">
-  import Button from "$lib/components/ui/button/button.svelte";
-  import SearchSelect from "$lib/components/SearchSelect.svelte";
-  import type { TableCellValue } from "$lib/api";
+  import Button from "#lib/components/ui/button/button.svelte";
+  import SearchSelect from "#lib/components/SearchSelect.svelte";
+  import type { TableCellValue } from "#lib/api/index.ts";
   import {
     daysInMonth,
     firstWeekday,
@@ -18,7 +18,7 @@
     yearOptions,
     type TemporalKind,
     type TemporalParts,
-  } from "$lib/utils/temporal-columns";
+  } from "#lib/utils/temporal-columns.ts";
 
   interface Props {
     kind: TemporalKind;

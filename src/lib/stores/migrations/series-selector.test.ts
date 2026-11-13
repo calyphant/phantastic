@@ -3,7 +3,7 @@ import type {
   MigrationResponse,
   MigrationSeriesResponse,
   MigrationSeriesStatus,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   isSeriesSelectable,
   orderSeriesForSelector,

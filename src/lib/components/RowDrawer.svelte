@@ -1,13 +1,13 @@
 <!-- src/lib/components/RowDrawer.svelte -->
 <script lang="ts">
   import type { SvelteSet } from "svelte/reactivity";
-  import type { TableRow } from "$lib/api";
-  import TemporalField from "$lib/components/TemporalField.svelte";
+  import type { TableRow } from "#lib/api/index.ts";
+  import TemporalField from "#lib/components/TemporalField.svelte";
   import {
     getTemporalKind,
     resolveTemporalKind,
     type TemporalKind,
-  } from "$lib/utils/temporal-columns";
+  } from "#lib/utils/temporal-columns.ts";
 
   interface Props {
     open: boolean;

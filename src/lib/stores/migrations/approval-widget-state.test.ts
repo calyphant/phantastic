@@ -6,7 +6,7 @@ import type {
   MigrationApprovalStatusResponse,
   MigrationPaginatedList,
   TeamsWorkspaceMember,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createApprovalWidgetState,
   filterEligibleReviewers,

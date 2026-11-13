@@ -1,8 +1,8 @@
 <!-- src/routes/admin/users/+page.svelte -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import type { Tier } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { Tier } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 

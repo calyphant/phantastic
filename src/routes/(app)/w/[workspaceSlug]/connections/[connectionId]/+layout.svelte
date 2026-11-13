@@ -1,18 +1,18 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { browser } from "$app/environment";
+  import { page } from "$app/state";
+  import { browser } from "$app/env";
   import { onMount, onDestroy, setContext } from "svelte";
   import type { Snippet } from "svelte";
-  import NetworkGuard from "$lib/components/ui/NetworkGuard.svelte";
-  import RestoredBanner from "$lib/components/ui/RestoredBanner.svelte";
+  import NetworkGuard from "#lib/components/ui/NetworkGuard.svelte";
+  import RestoredBanner from "#lib/components/ui/RestoredBanner.svelte";
   import { invalidate } from "$app/navigation";
-  import { createCalyphantApi, type ApiResult } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi, type ApiResult } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
   import { connectionStatusColor, connectionStatusLabel } from "./shared";
   import type { LayoutData } from "./$types";
-  import type { TeamsWorkspaceSecurityPolicyResponse } from "$lib/api/types";
+  import type { TeamsWorkspaceSecurityPolicyResponse } from "#lib/api/types.ts";
   import { WORKSPACE_SECURITY_POLICY_CONTEXT_KEY } from "./shared";
 
   let { children, data }: { children: Snippet; data: LayoutData } = $props();
@@ -33,7 +33,7 @@
   );
   const baselineRequired = $derived(conn?.lifecycle_state === "baseline_required");
 
-  const currentPath = $derived($page.url.pathname);
+  const currentPath = $derived(page.url.pathname);
 
   // Workspace security policy — best-effort (owner-only route; 403 for everyone else is
   // expected and silently ignored). Shared via context for the overview page's trust display.

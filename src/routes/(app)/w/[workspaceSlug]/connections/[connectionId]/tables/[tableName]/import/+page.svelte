@@ -1,13 +1,13 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/tables/[tableName]/import/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
   import type {
     ApiFailure,
     TableColumnDefinition,
@@ -15,27 +15,27 @@
     TableRow,
     TableSchemaShortcutBaseRequest,
     SchemaSqlPreviewResponse,
-  } from "$lib/api";
+  } from "#lib/api/index.ts";
   import {
     dispatchTableImportSchemaChange,
     toTableImportInitViewModel,
     type TableImportBlocker,
     type TableImportInitViewModel,
     type TableImportSchemaChange,
-  } from "$lib/utils/table-import-init";
-  import Modal from "$lib/components/ui/Modal.svelte";
+  } from "#lib/utils/table-import-init.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
   import {
     createSchemaMutationFlow,
     handleSchemaMutationFailure,
     type SchemaMutationMode,
-  } from "$lib/stores/schema-mutation.svelte";
+  } from "#lib/stores/schema-mutation.svelte.ts";
   import {
     addSchemaLifecycleListeners,
     removeSchemaLifecycleListeners,
     shouldRefreshSchemaFromLifecycle,
     lifecycleMatchesConnection,
     wasSelfInitiatedSchemaChange,
-  } from "$lib/utils/schema-lifecycle";
+  } from "#lib/utils/schema-lifecycle.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
@@ -47,11 +47,11 @@
   // as the /schema/* pages so users see one consistent flow, not two.
   const mutation = createSchemaMutationFlow();
 
-  const conn = $derived($page.data?.connection);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
-  const tableName = $derived($page.params.tableName);
-  const schemaName = $derived($page.url.searchParams.get("schema") ?? "public");
+  const conn = $derived(page.data?.connection);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
+  const tableName = $derived(page.params.tableName);
+  const schemaName = $derived(page.url.searchParams.get("schema") ?? "public");
 
   // ── State ──
   type ImportPhase = "idle" | "parsing" | "mapping" | "importing" | "done" | "error";

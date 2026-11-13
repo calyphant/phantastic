@@ -1,4 +1,4 @@
-import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
+import type { MigrationSeriesResponse, MigrationSeriesStatus } from "#lib/api/types.ts";
 
 /**
  * Shared logic for `MigrationSeriesSelector` (surface map § 4.4.5).

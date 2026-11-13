@@ -1,13 +1,12 @@
 // src/hooks.client.ts
 import * as Sentry from "@sentry/sveltekit";
+import { PUBLIC_APP_ENV, PUBLIC_SENTRY_DSN } from "$app/env/public";
 
-const dsn = import.meta.env.PUBLIC_SENTRY_DSN;
-
-if (dsn) {
+if (PUBLIC_SENTRY_DSN) {
   Sentry.init({
-    dsn,
-    environment: import.meta.env.PUBLIC_APP_ENV ?? "development",
+    dsn: PUBLIC_SENTRY_DSN,
+    environment: PUBLIC_APP_ENV,
     tracesSampleRate: 0.1,
-    enabled: import.meta.env.PUBLIC_APP_ENV === "production",
+    enabled: PUBLIC_APP_ENV === "production",
   });
 }

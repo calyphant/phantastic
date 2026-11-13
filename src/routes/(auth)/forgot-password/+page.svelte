@@ -1,7 +1,7 @@
 <!-- src/routes/(auth)/forgot-password/+page.svelte -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
 
   import { onDestroy } from "svelte";
 

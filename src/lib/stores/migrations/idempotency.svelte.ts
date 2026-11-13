@@ -1,4 +1,4 @@
-import { newIdempotencyKey } from "$lib/utils/idempotency";
+import { newIdempotencyKey } from "#lib/utils/idempotency.ts";
 
 /**
  * Per-attempt idempotency guard for migration mutations (surface map § 4.4.1).

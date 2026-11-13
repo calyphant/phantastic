@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MigrationSeriesResponse, MigrationSeriesStatus } from "$lib/api/types";
+  import type { MigrationSeriesResponse, MigrationSeriesStatus } from "#lib/api/types.ts";
   import type { SeriesActionDescriptor, SeriesActionId } from "./series-actions";
 
   /**

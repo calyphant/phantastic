@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SchemaDiffChange, SchemaHistoryDiffResponse } from "$lib/api/types";
+import type { SchemaDiffChange, SchemaHistoryDiffResponse } from "#lib/api/types.ts";
 import {
   buildHistoryDiffSaveChangePayload,
   formatDiffObjectName,

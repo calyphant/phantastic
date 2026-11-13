@@ -1,8 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "./.svelte-kit/tsconfig.json",
+  "extends": "$app/tsconfig",
+  // The scripts are plain Node ES modules that vite-node runs; type checking them is not the point.
+  "exclude": ["scripts", "src/service-worker"],
   "compilerOptions": {
-    "rewriteRelativeImportExtensions": true,
     "allowJs": true,
     "checkJs": true,
     "esModuleInterop": true,

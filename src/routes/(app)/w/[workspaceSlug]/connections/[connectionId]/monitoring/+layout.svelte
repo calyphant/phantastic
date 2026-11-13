@@ -1,15 +1,15 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/monitoring/+layout.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import type { Snippet } from "svelte";
-  import MonitoringNav from "$lib/components/monitoring/MonitoringNav.svelte";
+  import MonitoringNav from "#lib/components/monitoring/MonitoringNav.svelte";
   import GaugeIcon from "@lucide/svelte/icons/gauge";
 
   let { children }: { children: Snippet } = $props();
 
-  const slug = $derived($page.params.workspaceSlug ?? "");
-  const connId = $derived($page.params.connectionId ?? "");
-  const currentPath = $derived($page.url.pathname);
+  const slug = $derived(page.params.workspaceSlug ?? "");
+  const connId = $derived(page.params.connectionId ?? "");
+  const currentPath = $derived(page.url.pathname);
 </script>
 
 <div class="mon-layout">

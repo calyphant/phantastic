@@ -13,11 +13,11 @@
   the migration label, validation, and idempotency guard.
 -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import type { SchemaColumnTypeDefinition } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import type { SchemaColumnTypeDefinition } from "#lib/api/index.ts";
   import { defaultNewColumnForm, type NewColumnForm } from "./add-column-form";
-  import MarkdownRenderer from "$lib/components/ui/MarkdownRenderer.svelte";
+  import MarkdownRenderer from "#lib/components/ui/MarkdownRenderer.svelte";
 
   interface Props {
     open: boolean;

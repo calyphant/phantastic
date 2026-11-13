@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy, onMount, untrack } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     ListApprovalRequestsParams,
@@ -11,14 +11,14 @@
     MigrationApprovalStatusResponse,
     TeamsWorkspaceMember,
     TeamsWorkspace,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
-  import MigrationApprovalReviewModal from "$lib/components/migrations/MigrationApprovalReviewModal.svelte";
-  import MigrationApprovalCancelModal from "$lib/components/migrations/MigrationApprovalCancelModal.svelte";
-  import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
-  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
-  import { createApprovalPollRegistry } from "$lib/stores/migrations/approval-poll-registry.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import MigrationDetailPanel from "#lib/components/migrations/MigrationDetailPanel.svelte";
+  import MigrationApprovalReviewModal from "#lib/components/migrations/MigrationApprovalReviewModal.svelte";
+  import MigrationApprovalCancelModal from "#lib/components/migrations/MigrationApprovalCancelModal.svelte";
+  import { createDetailFetchersFromApi } from "#lib/stores/migrations/detail-state.svelte.ts";
+  import { createMigrationEventRefreshDispatcher } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
+  import { createApprovalPollRegistry } from "#lib/stores/migrations/approval-poll-registry.svelte.ts";
   import {
     createApprovalQueueState,
     createApprovalQueueFetchersFromApi,
@@ -26,17 +26,17 @@
     reviewerDisplayName,
     statusFilterLabel,
     APPROVAL_QUEUE_STATUS_FILTERS,
-  } from "$lib/stores/migrations/approval-queue-state.svelte";
+  } from "#lib/stores/migrations/approval-queue-state.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
-  const workspace = $derived($page.data?.workspace as TeamsWorkspace | undefined);
-  const currentUserId = $derived(($page.data?.user?.id as string | undefined) ?? "");
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
+  const workspace = $derived(page.data?.workspace as TeamsWorkspace | undefined);
+  const currentUserId = $derived((page.data?.user?.id as string | undefined) ?? "");
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
   // svelte-ignore state_referenced_locally
@@ -254,7 +254,7 @@
 
   // Deep-link support: `?request={id}` opens the given request's detail on load.
   $effect(() => {
-    const wanted = $page.url.searchParams.get("request");
+    const wanted = page.url.searchParams.get("request");
     untrack(() => {
       if (wanted && queue.snapshot.rows[wanted] && queue.snapshot.expandedRequestId !== wanted) {
         queue.expandRequest(wanted);

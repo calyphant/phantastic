@@ -4,7 +4,7 @@ import type {
   ApiSuccess,
   MigrationApprovalRequestResponse,
   MigrationApprovalStatusResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import { createApprovalCancelModalState } from "./approval-cancel-modal-state.svelte";
 import type { MigrationRecoveryKey } from "./failure-recovery";
 

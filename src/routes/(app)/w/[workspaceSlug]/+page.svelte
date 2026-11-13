@@ -1,14 +1,14 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { setActiveWorkspaceId } from "$lib/utils/auth-active-workspace";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { setActiveWorkspaceId } from "#lib/utils/auth-active-workspace.ts";
 
-  const workspace = $derived($page.data?.workspace);
-  const user = $derived($page.data?.user);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const user = $derived(page.data?.user);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });

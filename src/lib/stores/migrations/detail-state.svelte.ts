@@ -6,7 +6,7 @@ import type {
   MigrationExplainConflictsResponse,
   MigrationResponse,
   MigrationSuggestRenameResolutionResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 
 /**
  * Note: the actual export GET + browser download side-effect lives in
@@ -14,7 +14,7 @@ import type {
  * detail panel and timeline row share one path. `DetailFetchers.export` is
  * kept below as the seam the panel hands to the export action.
  */
-import type { MigrationsApi } from "$lib/api/engine/migrations";
+import type { MigrationsApi } from "#lib/api/engine/migrations.ts";
 
 /**
  * Tab set fixed by surface map § 4.2.1. The panel does not accept a

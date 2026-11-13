@@ -1,15 +1,15 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/notifications/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi, type PlatformNotification } from "$lib/api";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { notificationsStore } from "$lib/stores/notifications.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import NotificationCard from "$lib/components/notifications/NotificationCard.svelte";
-  import { categoryOf } from "$lib/utils/notification-display";
+  import { createCalyphantApi, type PlatformNotification } from "#lib/api/index.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import NotificationCard from "#lib/components/notifications/NotificationCard.svelte";
+  import { categoryOf } from "#lib/utils/notification-display.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -20,7 +20,7 @@
   });
   const PAGE_SIZE = 50;
 
-  const workspace = $derived($page.data?.workspace);
+  const workspace = $derived(page.data?.workspace);
   const workspaceId = $derived(workspace?.id as string | undefined);
 
   type Tab = "all" | "unread" | "archive";

@@ -1,9 +1,9 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/billing/profile/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import BillingProfileForm from "$lib/components/BillingProfileForm.svelte";
+  import { page } from "$app/state";
+  import BillingProfileForm from "#lib/components/BillingProfileForm.svelte";
 
-  const workspace = $derived($page.data?.workspace);
+  const workspace = $derived(page.data?.workspace);
 </script>
 
 <svelte:head>

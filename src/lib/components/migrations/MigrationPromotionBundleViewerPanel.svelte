@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MigrationPromotionBundleResponse } from "$lib/api/types";
+  import type { MigrationPromotionBundleResponse } from "#lib/api/types.ts";
 
   interface Props {
     /**

@@ -1,9 +1,9 @@
 <!-- src/routes/(auth)/+layout.svelte -->
 <script lang="ts">
-  import { page } from '$app/stores';
-  import ThemeToggle from '$lib/components/ui/ThemeToggle.svelte';
-  import Toaster from '$lib/components/ui/Toaster.svelte';
-  import logo from '$lib/assets/logo.svg';
+  import { page } from '$app/state';
+  import ThemeToggle from '#lib/components/ui/ThemeToggle.svelte';
+  import Toaster from '#lib/components/ui/Toaster.svelte';
+  import logo from '#lib/assets/logo.svg';
 
   let { children } = $props();
 </script>
@@ -11,7 +11,7 @@
 <svelte:head>
 </svelte:head>
 
-<div class="auth-shell" data-path={$page.url.pathname}>
+<div class="auth-shell" data-path={page.url.pathname}>
   <!-- Ambient background -->
   <div class="auth-shell__bg" aria-hidden="true">
     <div class="blob blob--1"></div>

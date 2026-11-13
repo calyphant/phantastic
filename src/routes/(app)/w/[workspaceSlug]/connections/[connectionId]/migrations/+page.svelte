@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy, onMount, untrack } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     MigrationResponse,
     TeamsWorkspace,
     TeamsWorkspaceMember,
-  } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { getMigrationApplyStatusContext } from "$lib/stores/migrations/apply-status-context";
+  } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { getMigrationApplyStatusContext } from "#lib/stores/migrations/apply-status-context.ts";
   import {
     createMigrationTimelineState,
     createTimelineFetchersFromApi,
@@ -17,28 +17,28 @@
     type TimelineActionDescriptor,
     type TimelineRowAction,
     type TimelineUserRole,
-  } from "$lib/stores/migrations/timeline-state.svelte";
-  import { createDetailFetchersFromApi } from "$lib/stores/migrations/detail-state.svelte";
-  import { createConflictPanelFetchersFromApi } from "$lib/stores/migrations/conflict-panel-state.svelte";
+  } from "#lib/stores/migrations/timeline-state.svelte.ts";
+  import { createDetailFetchersFromApi } from "#lib/stores/migrations/detail-state.svelte.ts";
+  import { createConflictPanelFetchersFromApi } from "#lib/stores/migrations/conflict-panel-state.svelte.ts";
   import {
     createMigrationExportAction,
     createExportFetcherFromApi,
-  } from "$lib/stores/migrations/export-action.svelte";
-  import MigrationDetailPanel from "$lib/components/migrations/MigrationDetailPanel.svelte";
-  import Modal from "$lib/components/ui/Modal.svelte";
-  import MigrationApplyConfirmationModal from "$lib/components/migrations/MigrationApplyConfirmationModal.svelte";
-  import MigrationApplyAllReviewModal from "$lib/components/migrations/MigrationApplyAllReviewModal.svelte";
-  import MigrationRollbackConfirmationModal from "$lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
-  import MigrationDeleteConfirmationModal from "$lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
-  import { schemaEpoch } from "$lib/stores/schema-epoch.svelte";
+  } from "#lib/stores/migrations/export-action.svelte.ts";
+  import MigrationDetailPanel from "#lib/components/migrations/MigrationDetailPanel.svelte";
+  import Modal from "#lib/components/ui/Modal.svelte";
+  import MigrationApplyConfirmationModal from "#lib/components/migrations/MigrationApplyConfirmationModal.svelte";
+  import MigrationApplyAllReviewModal from "#lib/components/migrations/MigrationApplyAllReviewModal.svelte";
+  import MigrationRollbackConfirmationModal from "#lib/components/migrations/MigrationRollbackConfirmationModal.svelte";
+  import MigrationDeleteConfirmationModal from "#lib/components/migrations/MigrationDeleteConfirmationModal.svelte";
+  import { schemaEpoch } from "#lib/stores/schema-epoch.svelte.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
   // Deep-link for admins on `outside_apply_window` blockers — hosted here so
   // the two apply modals reuse the same URL and don't drift (§ 4.7.8 → apply
   // blocker panel deep-link). Governance lives in workspace settings; the
@@ -122,8 +122,8 @@
   // approvals page (members for reviewer names, current user for actions).
   // Workspace/user come from the shared layout data; when absent the widget
   // context stays undefined and the tab falls back to the status headline.
-  const workspace = $derived($page.data?.workspace as TeamsWorkspace | undefined);
-  const currentUserId = $derived(($page.data?.user?.id as string | undefined) ?? "");
+  const workspace = $derived(page.data?.workspace as TeamsWorkspace | undefined);
+  const currentUserId = $derived((page.data?.user?.id as string | undefined) ?? "");
   let members = $state<TeamsWorkspaceMember[]>([]);
 
   onMount(async () => {
@@ -224,7 +224,7 @@
   // anything else that wants to open a specific row's detail without owning
   // the state module itself) opens the detail panel for that id.
   $effect(() => {
-    const wanted = $page.url.searchParams.get("migration");
+    const wanted = page.url.searchParams.get("migration");
     untrack(() => {
       if (wanted && timelineState.snapshot.selectedMigrationId !== wanted) {
         timelineState.selectMigration(wanted);

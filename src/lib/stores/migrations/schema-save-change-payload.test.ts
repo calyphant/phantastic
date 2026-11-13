@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SchemaAffectedObject, SchemaSqlPreviewResponse } from "$lib/api/types";
+import type { SchemaAffectedObject, SchemaSqlPreviewResponse } from "#lib/api/types.ts";
 import {
   buildSchemaSaveChangePayload,
   joinPreviewSql,

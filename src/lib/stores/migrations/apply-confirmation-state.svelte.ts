@@ -4,7 +4,7 @@ import type {
   ApplyMigrationRequest,
   MigrationApplyLeaseState,
   MigrationResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import type { ApplyBlockerBranch, ApplyResubmitField } from "./apply-blocker-panel-branches";
 import { selectApplyBlockerBranch } from "./apply-blocker-panel-branches";
 import type { MigrationRecoveryKey } from "./failure-recovery";

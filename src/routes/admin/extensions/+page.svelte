@@ -1,8 +1,8 @@
 <!-- src/routes/admin/extensions/+page.svelte -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import type { AdminExtensionsRecalculateResponse } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { AdminExtensionsRecalculateResponse } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 

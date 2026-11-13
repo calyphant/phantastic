@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type { MigrationApplyLeaseState, MigrationResponse } from "$lib/api/types";
+  import type { MigrationApplyLeaseState, MigrationResponse } from "#lib/api/types.ts";
   import {
     createRollbackConfirmationState,
     type ClassifyFailure,
     type RollbackConfirmationState,
     type RollbackFetcher,
-  } from "$lib/stores/migrations/rollback-confirmation-state.svelte";
+  } from "#lib/stores/migrations/rollback-confirmation-state.svelte.ts";
 
   interface Props {
     connectionId: string;

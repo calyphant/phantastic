@@ -3,7 +3,7 @@ import type {
   ApiResult,
   MigrationSeriesSimulationDetail,
   MigrationSimulationRequest,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 
 /**
  * Standalone simulation-preview state for surface map § 4.2.6.

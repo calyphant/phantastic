@@ -2,21 +2,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { newIdempotencyKey } from "$lib/utils/idempotency";
-  import { createRateLimitCooldown } from "$lib/utils/rate-limit-cooldown.svelte";
-  import CardCheckoutModal from "$lib/components/CardCheckoutModal.svelte";
-  import CheckoutAuthorizationModal from "$lib/components/CheckoutAuthorizationModal.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import { newIdempotencyKey } from "#lib/utils/idempotency.ts";
+  import { createRateLimitCooldown } from "#lib/utils/rate-limit-cooldown.svelte.ts";
+  import CardCheckoutModal from "#lib/components/CardCheckoutModal.svelte";
+  import CheckoutAuthorizationModal from "#lib/components/CheckoutAuthorizationModal.svelte";
   import type {
     ApiFailure,
     BillingCardFields,
     BillingCheckoutAuthorizeRequest,
     BillingCheckoutResponse,
     BillingPendingAuthorization,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type { MigrationApprovalStatusResponse } from "$lib/api/types";
+import type { MigrationApprovalStatusResponse } from "#lib/api/types.ts";
 import {
   createApprovalPollRegistry,
   type ApprovalPollerScheduler,

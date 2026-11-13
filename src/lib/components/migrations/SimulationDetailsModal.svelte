@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { MigrationSeriesSimulationDetail } from "$lib/api/types";
-  import Modal from "$lib/components/ui/Modal.svelte";
+  import type { MigrationSeriesSimulationDetail } from "#lib/api/types.ts";
+  import Modal from "#lib/components/ui/Modal.svelte";
   import {
     countDependencyItems,
     dependencyRows,
@@ -13,7 +13,7 @@
     keyValueRows,
     projectSchemaRows,
     sourceMappingRows,
-  } from "$lib/utils/simulation-inspect";
+  } from "#lib/utils/simulation-inspect.ts";
 
   export type InspectorTab = "schema" | "mappings" | "validation" | "completeness" | "dependencies";
 

@@ -10,8 +10,8 @@ import type {
   MigrationApprovalStatusResponse,
   MigrationPaginatedList,
   TeamsWorkspaceMember,
-} from "$lib/api/types";
-import type { MigrationsApi } from "$lib/api/engine/migrations";
+} from "#lib/api/types.ts";
+import type { MigrationsApi } from "#lib/api/engine/migrations.ts";
 import { SvelteMap } from "svelte/reactivity";
 import type { ApprovalPollRegistry, ApprovalStatusFetcher } from "./approval-poll-registry.svelte";
 import type {

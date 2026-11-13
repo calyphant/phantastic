@@ -1,4 +1,4 @@
-import type { MigrationApplyStatusResponse } from "$lib/api/types";
+import type { MigrationApplyStatusResponse } from "#lib/api/types.ts";
 
 export type ApplyStatusFetcher = (
   connectionId: string,

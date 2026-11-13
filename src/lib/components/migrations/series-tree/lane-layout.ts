@@ -1,4 +1,4 @@
-import type { MigrationExecutionStatus } from "$lib/api/types";
+import type { MigrationExecutionStatus } from "#lib/api/types.ts";
 import type {
   ChainEdge,
   ConflictEdgeVM,
@@ -7,7 +7,7 @@ import type {
   MigrationNodeVM,
   SeriesLaneVM,
   SeriesTreeViewModel,
-} from "$lib/domain/migrations/series-tree-view-model";
+} from "#lib/domain/migrations/series-tree-view-model.ts";
 
 /**
  * Canvas-side lane layout for the series tree.

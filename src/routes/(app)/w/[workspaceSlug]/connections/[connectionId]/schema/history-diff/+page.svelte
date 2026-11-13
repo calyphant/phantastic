@@ -19,28 +19,28 @@
   - Semantic diff toggle burns quota — label it clearly
 -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { workspaceScopedStatusMessage } from "$lib/utils/workspace-api-errors";
-  import type { ApiFailure, MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "$lib/api";
-  import MigrationSaveChangeModal from "$lib/components/migrations/MigrationSaveChangeModal.svelte";
-  import { buildHistoryDiffSaveChangePayload } from "$lib/stores/migrations/history-diff-save-change-payload";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { workspaceScopedStatusMessage } from "#lib/utils/workspace-api-errors.ts";
+  import type { ApiFailure, MigrationResponse, SchemaHistoryDiffResponse, SchemaDiffChange, SchemaChangeKind } from "#lib/api/index.ts";
+  import MigrationSaveChangeModal from "#lib/components/migrations/MigrationSaveChangeModal.svelte";
+  import { buildHistoryDiffSaveChangePayload } from "#lib/stores/migrations/history-diff-save-change-payload.ts";
   import type {
     MigrationSaveChangePayload,
     SaveChangeFetchers,
-  } from "$lib/stores/migrations/save-change-state.svelte";
-  import type { MigrationRecoveryKey } from "$lib/stores/migrations/failure-recovery";
+  } from "#lib/stores/migrations/save-change-state.svelte.ts";
+  import type { MigrationRecoveryKey } from "#lib/stores/migrations/failure-recovery.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const conn   = $derived($page.data?.connection);
-  const slug   = $derived($page.data?.workspaceSlug as string);
-  const connId = $derived($page.data?.connectionId as string);
+  const conn   = $derived(page.data?.connection);
+  const slug   = $derived(page.data?.workspaceSlug as string);
+  const connId = $derived(page.data?.connectionId as string);
 
   const backHref = $derived(`/w/${slug}/connections/${connId}/schema`);
 

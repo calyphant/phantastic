@@ -1,4 +1,4 @@
-import type { ApiFailure, MigrationApplyLeaseState, MigrationConflict } from "$lib/api/types";
+import type { ApiFailure, MigrationApplyLeaseState, MigrationConflict } from "#lib/api/types.ts";
 import {
   migrationRecoveryFor,
   type MigrationRecoveryDescriptor,

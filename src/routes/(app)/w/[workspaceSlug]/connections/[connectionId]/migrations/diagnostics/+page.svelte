@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
-  import type { ConnectionResponse, MigrationDiagnosticsResponse } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { ConnectionResponse, MigrationDiagnosticsResponse } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
   // Contract-version guard: § 4.7.7 mandates rendering fails safe on any other

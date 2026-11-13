@@ -2,16 +2,16 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { page } from "$app/stores";
-  import { createCalyphantApi, type PlatformNotification } from "$lib/api";
-  import { notificationHasMore } from "$lib/api/platform/notifications";
-  import NotificationCard from "$lib/components/notifications/NotificationCard.svelte";
+  import { page as routePage } from "$app/state";
+  import { createCalyphantApi, type PlatformNotification } from "#lib/api/index.ts";
+  import { notificationHasMore } from "#lib/api/platform/notifications.ts";
+  import NotificationCard from "#lib/components/notifications/NotificationCard.svelte";
   import PinIcon from "@lucide/svelte/icons/pin";
-  import { categoryOf } from "$lib/utils/notification-display";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { notificationsStore } from "$lib/stores/notifications.svelte";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { categoryOf } from "#lib/utils/notification-display.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { notificationsStore } from "#lib/stores/notifications.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -296,7 +296,7 @@
   }
 
   onMount(() => {
-    const deepLinked = $page.url.searchParams.get("workspace_id");
+    const deepLinked = routePage.url.searchParams.get("workspace_id");
     if (deepLinked) selectedWorkspaceId = deepLinked;
     loadWorkspaces().finally(() => load(true));
   });

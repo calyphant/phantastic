@@ -1,6 +1,6 @@
 // src/routes/(app)/w/[workspaceSlug]/connections/[connectionId]/+layout.server.ts
 import { error, redirect } from "@sveltejs/kit";
-import { ApiClient, ConnectionApi } from "$lib/api";
+import { ApiClient, ConnectionApi } from "#lib/api/index.ts";
 import type { LayoutServerLoad } from "./$types";
 
 export const load: LayoutServerLoad = async ({ params, locals, fetch, depends, url }) => {

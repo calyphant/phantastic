@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     MigrationNotificationDispatchResponse,
@@ -9,18 +9,18 @@
     MigrationNotificationStatus,
     MigrationPaginatedList,
     TeamsWorkspace,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import { createMigrationEventRefreshDispatcher } from "$lib/stores/migrations/event-refresh-dispatcher.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { createMigrationEventRefreshDispatcher } from "#lib/stores/migrations/event-refresh-dispatcher.svelte.ts";
   import MigrationNotificationActionModal, {
     type NotificationActionMode,
-  } from "$lib/components/migrations/MigrationNotificationActionModal.svelte";
+  } from "#lib/components/migrations/MigrationNotificationActionModal.svelte";
 
   const api = createCalyphantApi({ getAccessToken: () => readAccessToken() });
 
-  const conn = $derived($page.data?.connection as ConnectionResponse | undefined);
-  const connId = $derived($page.data?.connectionId as string);
-  const slug = $derived($page.data?.workspaceSlug as string);
+  const conn = $derived(page.data?.connection as ConnectionResponse | undefined);
+  const connId = $derived(page.data?.connectionId as string);
+  const slug = $derived(page.data?.workspaceSlug as string);
   const timelineHref = $derived(`/w/${slug}/connections/${connId}/migrations`);
 
   // Workspace-admin gate for the dispatch action, per doc § POST
@@ -28,7 +28,7 @@
   // Share-link guests never reach this route tree (the /w/[workspaceSlug]
   // layout requires an account access token), so "admin" here is workspace
   // membership role, not a platform-admin flag.
-  const workspace = $derived($page.data?.workspace as TeamsWorkspace | undefined);
+  const workspace = $derived(page.data?.workspace as TeamsWorkspace | undefined);
   const canDispatch = $derived(workspace?.role === "owner" || workspace?.role === "admin");
 
   // Page-local $state per surface map § 6 ("notificationOutboxState … page-local

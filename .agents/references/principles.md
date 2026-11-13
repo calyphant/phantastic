@@ -226,7 +226,7 @@ where they are applied; this list must change with them.
 
 - **C30.** Layers are separate: transport, domain, view model (A2 to A4). A transport function never
   holds UI policy.
-- **C31.** Import from `$lib`. Prettier formats (double quotes, semicolons); ESLint and
+- **C31.** Import from `#lib` (SvelteKit 3 removed `$lib`). Prettier formats (double quotes, semicolons); ESLint and
   `svelte-check` must pass.
 - **C32.** Public build config is `PUBLIC_*` read one key at a time. Never pass the whole env to
   anything.

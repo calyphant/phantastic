@@ -1,7 +1,7 @@
 <!-- src/routes/admin/monitoring/+page.svelte -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
 
   const api = createCalyphantApi({});
 

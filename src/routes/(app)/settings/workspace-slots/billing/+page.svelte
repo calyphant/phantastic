@@ -1,6 +1,6 @@
 <!-- src/routes/(app)/settings/workspace-slots/billing/+page.svelte -->
 <script lang="ts">
-  import BillingProfileForm from "$lib/components/BillingProfileForm.svelte";
+  import BillingProfileForm from "#lib/components/BillingProfileForm.svelte";
 </script>
 
 <svelte:head>

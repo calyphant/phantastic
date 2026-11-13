@@ -1,12 +1,12 @@
 <!-- src/routes/(app)/settings/notifications/+page.svelte -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import type { UserNotificationPreferences } from "$lib/api/types";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { setupUnsavedChangesGuard } from "$lib/utils/unsaved-changes";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import type { UserNotificationPreferences } from "#lib/api/types.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { setupUnsavedChangesGuard } from "#lib/utils/unsaved-changes.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),

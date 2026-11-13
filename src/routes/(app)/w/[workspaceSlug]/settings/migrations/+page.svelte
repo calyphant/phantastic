@@ -1,28 +1,28 @@
 <!-- src/routes/(app)/w/[workspaceSlug]/settings/migrations/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { createCalyphantApi } from "$lib/api";
+  import { createCalyphantApi } from "#lib/api/index.ts";
   import type {
     ConnectionResponse,
     MigrationEnvironmentKind,
     MigrationEnvironmentResponse,
-  } from "$lib/api/types";
-  import { readAccessToken } from "$lib/utils/auth-cookies";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { toast } from "$lib/stores/toast.svelte";
-  import MigrationEnvironmentCreateModal from "$lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
-  import MigrationEnvironmentEditModal from "$lib/components/migrations/MigrationEnvironmentEditModal.svelte";
-  import MigrationEnvironmentDeleteModal from "$lib/components/migrations/MigrationEnvironmentDeleteModal.svelte";
-  import MigrationGovernanceEditor from "$lib/components/migrations/MigrationGovernanceEditor.svelte";
+  } from "#lib/api/types.ts";
+  import { readAccessToken } from "#lib/utils/auth-cookies.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import MigrationEnvironmentCreateModal from "#lib/components/migrations/MigrationEnvironmentCreateModal.svelte";
+  import MigrationEnvironmentEditModal from "#lib/components/migrations/MigrationEnvironmentEditModal.svelte";
+  import MigrationEnvironmentDeleteModal from "#lib/components/migrations/MigrationEnvironmentDeleteModal.svelte";
+  import MigrationGovernanceEditor from "#lib/components/migrations/MigrationGovernanceEditor.svelte";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccessToken(),
   });
 
-  const workspace = $derived($page.data?.workspace);
-  const slug = $derived(($page.params as Record<string, string>).workspaceSlug);
+  const workspace = $derived(page.data?.workspace);
+  const slug = $derived((page.params as Record<string, string>).workspaceSlug);
   const role = $derived(workspace?.role ?? "");
   const canManage = $derived(["owner", "admin"].includes(role));
 
@@ -40,21 +40,21 @@
     },
   ]);
   const promotionHref = $derived(`/w/${slug}/settings/migrations/promotion`);
-  const onPromotion = $derived($page.url.pathname === promotionHref);
+  const onPromotion = $derived(page.url.pathname === promotionHref);
 
   let tab = $state<TabId>("environments");
 
   function readTabFromUrl(): TabId {
-    return $page.url.searchParams.get("tab") === "governance" ? "governance" : "environments";
+    return page.url.searchParams.get("tab") === "governance" ? "governance" : "environments";
   }
 
   function selectTab(next: TabId) {
     if (tab === next) return;
     tab = next;
-    const url = new URL($page.url);
+    const url = new URL(page.url.href);
     if (next === "environments") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true });
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
   }
 
   // ─── Data — backend order is the render order ───────────────────────────
@@ -121,7 +121,7 @@
     // Deep links (e.g. the apply-window blocker on the timeline) can
     // preselect a connection: ?tab=governance&connection={id}. Read it
     // immediately so a slow environments fetch can't lose it.
-    const preselect = $page.url.searchParams.get("connection");
+    const preselect = page.url.searchParams.get("connection");
     if (preselect) pendingConnectionPreselect = preselect;
     void load();
   });

@@ -3,7 +3,7 @@ import type {
   MigrationResponse,
   MigrationSeriesResponse,
   MigrationSeriesTreeResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   laneMigrationStatus,
   pendingApprovalCount,

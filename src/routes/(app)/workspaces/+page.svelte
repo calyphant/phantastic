@@ -2,12 +2,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession } from "$lib/utils/auth-session";
-  import { enterWorkspace, workspaceEntryFailureMessage } from "$lib/utils/workspace-entry";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession } from "#lib/utils/auth-session.ts";
+  import { enterWorkspace, workspaceEntryFailureMessage } from "#lib/utils/workspace-entry.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
@@ -46,7 +46,7 @@
   }
   let confirmDelete = $state<string | null>(null);
 
-  const user = $derived($page.data?.user);
+  const user = $derived(page.data?.user);
 
   async function load() {
     loading = true;

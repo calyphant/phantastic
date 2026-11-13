@@ -21,7 +21,9 @@ Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
 ## Conventions
 
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No stores, `$:`, `export let` or `on:` directives. See the `svelte-core-bestpractices`, `svelte-code-writer` and `sveltekit-best-practices` skills.
-- Import from `src/lib` with the `$lib` alias.
+- Import from `src/lib` with the `#lib` alias (`#lib/...`, with the file extension). SvelteKit 3 removed `$lib`.
+- SvelteKit 3 differences: configuration is passed to `sveltekit({...})` in `vite.config.ts` (there is no `svelte.config.js`); hook types (`Handle`, `HandleClientError`) import from `@sveltejs/kit/hooks`; `browser`, `dev` and `building` come from `$app/env`; page state is `page` from `$app/state` (no `$app/stores`, no `$page`); `$lib` is gone, use `#lib/...` with the extension (`package.json` `imports`); `goto` takes `replace` and `reset` (`reset: false` keeps scroll and focus); `tsconfig.json` extends `$app/tsconfig`.
+- Environment variables are declared in `src/env.ts` (`defineEnvVars`) and read from `$app/env/public`. Never read `import.meta.env.PUBLIC_*` or `$env/*`; the latter no longer exists. See `.env.example`.
 - Prettier formatting (double quotes, semicolons). Tailwind classes are auto-sorted.
 - One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/app.css`. See `design-system`.
 - Comments explain why, not what (`code-comments-and-docstrings`).

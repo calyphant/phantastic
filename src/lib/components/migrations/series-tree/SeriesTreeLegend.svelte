@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MigrationConflictEdgeSeverity } from "$lib/api/types";
+  import type { MigrationConflictEdgeSeverity } from "#lib/api/types.ts";
 
   /**
    * Legend for the four edge classes plus the conflict severity scale.

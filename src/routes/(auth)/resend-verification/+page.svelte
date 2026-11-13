@@ -1,8 +1,8 @@
 <!-- src/routes/(auth)/resend-verification/+page.svelte -->
 <script lang="ts">
-  import { page } from "$app/stores";
-  import { createCalyphantApi } from "$lib/api";
-  import EmailInput from "$lib/components/ui/EmailInput.svelte";
+  import { page } from "$app/state";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import EmailInput from "#lib/components/ui/EmailInput.svelte";
 
   import { onDestroy, untrack } from "svelte";
 
@@ -18,7 +18,7 @@
   };
 
   // Pre-fill from URL param if coming from login or register
-  let email = $state(untrack(() => $page.url.searchParams.get("email") ?? ""));
+  let email = $state(untrack(() => page.url.searchParams.get("email") ?? ""));
   let loading = $state(false);
   let done = $state(false);
   let error = $state("");

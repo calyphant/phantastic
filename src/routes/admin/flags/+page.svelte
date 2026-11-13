@@ -1,7 +1,7 @@
 <!-- src/routes/admin/flags/+page.svelte -->
 <script lang="ts">
-  import { createCalyphantApi } from "$lib/api";
-  import { toast } from "$lib/stores/toast.svelte";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
 
   const api = createCalyphantApi({});
 

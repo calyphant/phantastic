@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-// ApiClient reads `$env/dynamic/public` for its default base URL. Stub it so
+// ApiClient reads `$app/env/public` for its default base URL. Stub it so
 // this test file can import BackupsApi without pulling in SvelteKit's env
 // pipeline. The base URL is irrelevant — classifyFailure never issues a
 // request.
-vi.mock("$env/dynamic/public", () => ({ env: {} }));
+vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "" }));
 
 const { ApiClient } = await import("../client");
 const { BackupsApi, isBackupsAdmissionPayload } = await import("./backups");

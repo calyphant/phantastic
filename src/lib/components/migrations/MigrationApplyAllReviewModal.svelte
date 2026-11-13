@@ -4,14 +4,14 @@
     MigrationApplyLeaseState,
     MigrationApprovalPolicyRiskLevel,
     MigrationResponse,
-  } from "$lib/api/types";
+  } from "#lib/api/types.ts";
   import MigrationApplyBlockerPanel from "./MigrationApplyBlockerPanel.svelte";
   import {
     createApplyAllState,
     type ApplyAllFetcher,
     type ApplyAllState,
     type ClassifyFailure,
-  } from "$lib/stores/migrations/apply-all-state.svelte";
+  } from "#lib/stores/migrations/apply-all-state.svelte.ts";
 
   interface Props {
     connectionId: string;

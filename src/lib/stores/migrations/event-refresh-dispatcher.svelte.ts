@@ -1,5 +1,5 @@
-import type { PubSubWebSocketServerMessage, PubSubWorkspaceEventEnvelope } from "$lib/api/types";
-import { workspaceEvents } from "$lib/stores/workspace-events.svelte";
+import type { PubSubWebSocketServerMessage, PubSubWorkspaceEventEnvelope } from "#lib/api/types.ts";
+import { workspaceEvents } from "#lib/stores/workspace-events.svelte.ts";
 
 /**
  * Refresh targets the migrations domain reacts to (surface map § 4.7.1).

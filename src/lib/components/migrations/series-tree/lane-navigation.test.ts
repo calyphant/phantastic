@@ -8,7 +8,7 @@ import {
   stepFrom,
 } from "./lane-navigation";
 import type { PositionedTree, PositionedMigrationNode } from "./lane-layout";
-import type { MigrationExecutionStatus } from "$lib/api/types";
+import type { MigrationExecutionStatus } from "#lib/api/types.ts";
 
 function node(
   migrationId: string,

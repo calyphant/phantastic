@@ -6,7 +6,7 @@ import type {
   MigrationResponse,
   MigrationSeriesSimulationResponse,
   ValidateMigrationResponse,
-} from "$lib/api/types";
+} from "#lib/api/types.ts";
 import {
   createSaveChangeState,
   type MigrationSaveChangePayload,

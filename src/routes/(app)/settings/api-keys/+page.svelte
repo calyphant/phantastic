@@ -2,12 +2,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { SvelteDate } from "svelte/reactivity";
-  import { createCalyphantApi } from "$lib/api";
-  import BackLink from "$lib/components/ui/BackLink.svelte";
-  import { detailCode, detailText } from "$lib/api/errors";
-  import { toast } from "$lib/stores/toast.svelte";
-  import { readAccessToken, readAccountAccessToken } from "$lib/utils/auth-cookies";
-  import { refreshAccountSession, refreshWorkspaceSession } from "$lib/utils/auth-session";
+  import { createCalyphantApi } from "#lib/api/index.ts";
+  import BackLink from "#lib/components/ui/BackLink.svelte";
+  import { detailCode, detailText } from "#lib/api/errors.ts";
+  import { toast } from "#lib/stores/toast.svelte.ts";
+  import { readAccessToken, readAccountAccessToken } from "#lib/utils/auth-cookies.ts";
+  import { refreshAccountSession, refreshWorkspaceSession } from "#lib/utils/auth-session.ts";
 
   const api = createCalyphantApi({
     getAccessToken: () => readAccountAccessToken() ?? readAccessToken(),
