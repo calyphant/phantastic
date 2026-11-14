@@ -1,39 +1,58 @@
 ---
 name: auth-session
-description: Work on login, logout, token refresh, workspace entry, route guards and anything that touches cookies, bearer tokens, `hooks.server.ts` or `src/lib/utils/auth-*`. Use when a request fails with 401 or 403, or when account and workspace tokens could be mixed.
+description: Work on login, logout, token refresh, workspace entry, the `/api/session` routes, the `/api/v1` proxy and anything that touches cookies, bearer tokens or `hooks.server.ts`. Use when a request fails with 401 or 403, or when account and workspace tokens could be mixed.
 ---
 
 # Auth and session
 
-Read `src/docs/api/auth.md` first, then `.agents/resources/solution/auth-retry-refreshes-wrong-token-scope.md`.
+Read `src/docs/api/README.md` and the auth and teams domain docs, then `.agents/resources/solution/auth-retry-refreshes-wrong-token-scope.md`.
 
 ## The model
 
-- The API issues **account-scoped** tokens by default. A **workspace-scoped** token is requested by calling refresh with a `workspace_id`. Account routes reject workspace tokens and workspace routes reject account tokens, both as a hard 403 (C5).
-- Cookies: `caly_account_access` (account), `caly_access` (current workspace), `caly_refresh`, `caly_remember`. `hooks.server.ts` reads them, decodes claims with `src/lib/utils/jwt.ts`, fills `event.locals`, and refreshes when no valid access token is left.
-- `src/lib/utils/api-auth-failure.ts` builds the default `onAuthFailure` for the client. `src/lib/utils/auth-failure.ts` decides whether a status counts as recoverable.
+- The API issues **account-scoped** tokens at login. A **workspace-scoped** token comes from `POST /auth/refresh` with a `workspace_id`. Account routes reject workspace tokens and workspace routes reject account tokens, both as a hard 403 (C5).
+- `Scope` (`src/lib/api/scope.ts`) is `ACCOUNT` or `workspace(id)`. Every authenticated call names one.
+- Cookies are set by the server only: `caly_account_access` (account), `caly_access` (the one workspace the browser works in), `caly_refresh`. All are httpOnly, `Secure` outside dev, `SameSite=Lax`. Browser code never reads or stores a token (C10).
+- `Session` (`src/lib/server/session.ts`) is created per request in `hooks.server.ts` as `locals.session`. It owns refresh, retry, sign in and sign out.
+
+## Where each piece is
+
+| Piece | File |
+| --- | --- |
+| Per-request session, refresh, retry | `src/lib/server/session.ts` |
+| What a 401 means | `src/lib/server/auth-failure.ts` |
+| Origin check, error responses | `src/lib/server/http.ts` |
+| Browser allowlist for the proxy | `src/lib/server/proxy-allowlist.ts` |
+| Sign in, sign out, workspace entry (browser side) | `src/lib/api/browser.ts` |
+| `POST /api/session/login`, `/logout`, `/workspace` | `src/routes/api/session/*/+server.ts` |
+| Token-attaching proxy | `src/routes/api/v1/[...path]/+server.ts` |
 
 ## Rules
 
-1. A request carries the token its route needs. Never reuse a workspace token against another workspace (C5).
-2. Refresh once. The retry is pinned to the token the refresh minted; re-reading the cookie after a refresh of the other scope sends the stale token again (that is the archived bug).
-3. Read the 401 detail before refreshing (C6):
+1. A request carries the token its scope needs. A workspace token is only sent for the workspace it was minted for (it carries a `workspace_id` claim). Never reuse one across workspaces (C5).
+2. Refresh once. The retry is pinned to the token the refresh minted. Re-reading the cookie after a refresh of the other scope sends the stale token again (the archived bug).
+3. Refreshes run one at a time, because a refresh may rotate the refresh token. Parallel callers for one scope share one refresh (C14).
+4. Read the 401 detail before refreshing (C6):
 
    | Detail | Action |
    | --- | --- |
-   | `Token has expired.` | refresh once |
-   | `Token has been revoked.` | clear tokens, full re-login, no refresh |
-   | `Workspace token has been revoked.` | refresh with the same `workspace_id`; if that fails, full re-login |
-   | `Refresh token has been revoked.` | full re-login |
+   | `Token has expired.` | refresh once, retry with the minted token |
+   | `Token has been revoked.` | clear every cookie, sign in again, no refresh |
+   | `Workspace token has been revoked.` | refresh with the same `workspace_id`; if that fails, clear and sign in again |
+   | `Refresh token has been revoked.` | clear every cookie, sign in again |
 
-4. Parallel requests share one in-flight refresh. Look at `auth-refresh-timer.ts` and `auth-refresh-schedule.ts` before adding another timer.
-5. Staff API routes need an account-scoped token plus the platform role. Never gate them in the UI only (C7).
-6. Login failures show one message for every cause (C11).
-7. Never log or send to Sentry a token, refresh token or API key (C8). Sentry `setUser` takes the internal id only.
-8. New cookie code sets `Secure` on https and `SameSite=Lax`, and `httpOnly` wherever no browser code reads the value (C10). Do not add a new place that reads a token in the browser.
+   The strings are matched in one place (`auth-failure.ts`). When the backend exposes stable codes, match those there and nowhere else.
+5. After the session ends the proxy answers `401` with `code: "session_ended"`. The browser wrapper tells the UI (`onSessionEnded`), which clears the query cache, workspace state and timers.
+6. Staff API routes need an account-scoped token plus the platform role. Never gate them in the UI only (C7).
+7. Login failures show one message for every cause (C11).
+8. JSON endpoints under `/api/session` and writes through `/api/v1` check `Origin` (`sameOrigin`). SvelteKit's own CSRF check covers form posts only.
+9. A redirect target (`next`) is a same-origin relative path. Validate it before use.
+10. Never log or send to Sentry a token, refresh token or API key (C8). `Sentry.setUser` takes the internal id only.
+11. Workers runtime: no Node-only crypto, use Web Crypto (C22).
+12. A new proxy prefix is added to the allowlist only when a screen needs the route. `auth/*` and `internal/*` are never proxied.
 
 ## Checklist for a change
 
 - Which scope does each touched route need, and does the call site pass it?
-- What happens on each row of the table above? Is there a test (`scripts/auth-session-recovery.test.ts` is the home for these)?
-- After logout, are the query cache, workspace stores and timers cleared?
+- What happens on each row of the 401 table? `src/lib/server/session.spec.ts` is the home for these tests.
+- After logout or `session_ended`, are the query cache, workspace stores and timers cleared?
+- Does the proxy still reject cross-site writes and unlisted paths?

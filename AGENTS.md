@@ -11,10 +11,14 @@ Trade-offs are settled by the decision order: user data and database integrity, 
 ## Commands
 
 - `pnpm dev`: dev server
-- `pnpm check`: `svelte-kit sync` + `svelte-check`
+- `pnpm check`: `wrangler types --check`, Paraglide compile, `svelte-kit sync` and `svelte-check` (run `pnpm gen` after editing `wrangler.jsonc`)
+- `pnpm api:generate` / `pnpm api:check`: regenerate `src/lib/api/generated` from `openapi.json`, and fail if it changed
+- `pnpm knip`: unused files, exports and dependencies
 - `pnpm lint` / `pnpm format`: Prettier + ESLint
-- `pnpm test`: the chained contract scripts and unit tests; `pnpm exec vitest --run <paths>` for a subset
-- `pnpm build` / `pnpm preview`: production build and local preview
+- `pnpm test:unit`: Vitest (browser project for `*.svelte.spec.ts`, node project for the rest); `pnpm exec vitest --run <paths>` for a subset
+- `pnpm test:e2e`: Playwright (`e2e/*.e2e.ts`) against a production build (set `PW_CHROMIUM_PATH` to use a pre-installed Chromium)
+- `pnpm build` / `pnpm preview`: production build and local Pages preview
+- `pnpm check:i18n` / `pnpm lint:i18n`: Paraglide message checks
 
 Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
 
@@ -23,20 +27,24 @@ Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No stores, `$:`, `export let` or `on:` directives. See the `svelte-core-bestpractices`, `svelte-code-writer` and `sveltekit-best-practices` skills.
 - Import from `src/lib` with the `#lib` alias (`#lib/...`, with the file extension). SvelteKit 3 removed `$lib`.
 - SvelteKit 3 differences: configuration is passed to `sveltekit({...})` in `vite.config.ts` (there is no `svelte.config.js`); hook types (`Handle`, `HandleClientError`) import from `@sveltejs/kit/hooks`; `browser`, `dev` and `building` come from `$app/env`; page state is `page` from `$app/state` (no `$app/stores`, no `$page`); `$lib` is gone, use `#lib/...` with the extension (`package.json` `imports`); `goto` takes `replace` and `reset` (`reset: false` keeps scroll and focus); `tsconfig.json` extends `$app/tsconfig`.
-- Environment variables are declared in `src/env.ts` (`defineEnvVars`) and read from `$app/env/public`. Never read `import.meta.env.PUBLIC_*` or `$env/*`; the latter no longer exists. See `.env.example`.
+- Build-time public config uses `import.meta.env.VITE_*` (typed in `src/env.d.ts`, read through `#lib/env.ts` and `apiBase()`), never `$env/*`, so a missing value disables a feature instead of failing the build. Do not pass `import.meta.env` whole to anything. See `.env.example`.
 - Prettier formatting (double quotes, semicolons). Tailwind classes are auto-sorted.
-- One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/app.css`. See `design-system`.
+- One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/routes/layout.css`. See `design-system`.
 - Comments explain why, not what (`code-comments-and-docstrings`).
-- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, and routes move to it one at a time (see `api-client` and `plan/api/openapi-coverage.md`). Behaviour the schema cannot say lives in `src/docs/api/*.md` (read `src/docs/api/README.md` first). When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
-- Commits follow the `commits` skill. They carry no `Co-Authored-By` and no `Claude-Session` footer, and no AI attribution in PR text. Author and committer are set in `.agents/settings.json`.
+- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, which only `src/lib/api` imports (lint enforces it). Behaviour the schema cannot say (why a route exists, who may call it, error codes, side effects) lives in `src/docs/api/*.md`: read `src/docs/api/README.md`, then the domain doc, before designing against a route. When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
+- Commits follow the `commits` skill. They carry no `Co-Authored-By` and no `Claude-Session` footer, and no AI attribution in PR text. Author and committer are set in `.agents/settings.json`; `scripts/check-attribution.mjs` enforces the rule as a lefthook `commit-msg` hook and in CI.
 
-## Starter
+## Data and auth
 
-`starter/` is a runnable base to restart the console from: SvelteKit 3, Paraglide with `en` and `de` and a language switcher, typed env, Sentry, tests, CI. `node starter/scripts/scaffold.mjs <dir>` copies it together with the live `.agents`, `AGENTS.md` and `openapi.json`. Read `starter/README.md`. Keep it working: change a shared convention in the app and the starter in the same commit.
+- **Scope is part of the call.** The API issues account-scoped tokens at login and workspace-scoped tokens from `POST /auth/refresh` with a `workspace_id`. Account routes reject workspace tokens and the reverse. Every authenticated call names a `Scope` (`ACCOUNT` or `workspace(id)`). See `auth-session`.
+- **Tokens** live in httpOnly cookies set by server code (`src/lib/server/session.ts`, `locals.session`). Browser code never reads or stores one. Browser calls go through `browserClient(scope)` to the allowlisted `/api/v1/*` proxy, which attaches the token. Login, logout and workspace entry go through `/api/session/*`.
+- **Server `load`** (`+page.server.ts`, `+layout.server.ts`) reads signed-in data with `locals.session.client(scope)`. A universal `load` may only read data that needs no token, through `publicClient(fetch)`.
+- **TanStack Query** holds interactive client state (polling, paging, mutations), seeded from `load` data, with the scope in every query key. Server data is held once.
+- Import the API only from `#lib/api/index.ts`. Do not hand-write wire types or fetch wrappers.
 
 ## Skills
 
-Project skills live in `.agents/skills` (also reachable as `.claude/skills`, which is a symlink to `.agents`): `code-review-pro` (a review is judged against `principles.md`), `api-client`, `schema-mutations`, `migrations-ux`, `realtime-streams`, `auth-session`, `design-system`, `shadcn`, `testing`, `ui-testing`, `performance-a11y`, `commits`, `task-generator`, `code-comments-and-docstrings`, `ask`, `human-writing`, `writing-great-skills`, plus Svelte and SvelteKit guidance.
+Project skills live in `.agents/skills` (also reachable as `.claude/skills`, which is a symlink to `.agents`): `code-review-pro` (a review is judged against `principles.md`), `api-client`, `schema-and-migrations`, `realtime-streams`, `auth-session`, `design-system`, `shadcn`, `testing`, `ui-testing`, `performance-a11y`, `commits`, `task-generator`, `code-comments-and-docstrings`, `ask`, `human-writing`, `writing-great-skills`, plus Svelte and SvelteKit guidance.
 
 ## Prime Directive: No Half Implementation
 
@@ -90,7 +98,7 @@ When changing frontend behavior, verify all relevant dependencies and surfaces:
 - Lifecycle events, polling loops, timers, stream readers, abort controllers, and teardown paths.
 - Permission/read-only states, active leases/locks, stale epochs, pending changes, and backend-declared blockers.
 - User-visible copy, accessibility labels, disabled states, focus/keyboard behavior, and responsive layout where touched.
-- Static regression scripts, type checks, lint/format expectations, and route coverage documentation when contract behavior is involved.
+- Specs, type checks, lint/format expectations, and the API docs shelf when contract behaviour is involved.
 
 Do not create a UI affordance unless the backing state, API behavior, error handling, and verification path are also complete.
 
@@ -98,9 +106,9 @@ Do not create a UI affordance unless the backing state, API behavior, error hand
 
 When tightening API/domain contracts, do not keep legacy aliases, overloads, or compatibility shims just to preserve old call shapes. Update every in-repo caller in the touched dependency chain to the new explicit contract during the same change. If compatibility with an external/backend wire shape is unavoidable, isolate it at the narrow wire boundary and do not expose it as a preferred frontend API.
 
-### Temporary Migration Shim: `stripLegacySaveAsMigration`
+### The `save_as_migration` field
 
-`stripLegacySaveAsMigration` exists only as temporary cleanup debt from the migration-contract transition. Do not add new callers, re-export it as a public pattern, or build abstractions/features/tests that depend on it. When touching any schema-changing dependency chain that still sends `save_as_migration`, remove that legacy field from the caller and types, use `apply_mode` instead, and delete the shim once the remaining in-repo callers are gone.
+The schema still lists the legacy `save_as_migration` request field. Do not send it. Use `apply_mode`, and remove the legacy field from any caller you touch.
 
 ## Skills Directory
 

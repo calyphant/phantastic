@@ -1,6 +1,6 @@
 # Lens: schema and migrations
 
-Rules: C1, C4, C12 to C17, A6, A8, A11. Skills: `schema-mutations`, `migrations-ux`.
+Rules: C1, C4, C12 to C17, A6, A8, A11. Skill: `schema-and-migrations`.
 
 Check:
 - Did the client decide risk, a conflict, a confirmation, a migration id or an epoch? It must render the response instead. Search the change for string literals like `"destructive"`, `"risky"`, hardcoded confirmation text.
