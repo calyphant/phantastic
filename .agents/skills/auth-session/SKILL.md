@@ -27,7 +27,7 @@ Read `src/docs/api/auth.md` first, then `.agents/resources/solution/auth-retry-r
    | `Refresh token has been revoked.` | full re-login |
 
 4. Parallel requests share one in-flight refresh. Look at `auth-refresh-timer.ts` and `auth-refresh-schedule.ts` before adding another timer.
-5. Staff routes (`/admin/*`) need an account-scoped token plus the platform role. Never gate them in the UI only (C7).
+5. Staff API routes need an account-scoped token plus the platform role. Never gate them in the UI only (C7).
 6. Login failures show one message for every cause (C11).
 7. Never log or send to Sentry a token, refresh token or API key (C8). Sentry `setUser` takes the internal id only.
 8. New cookie code sets `Secure` on https and `SameSite=Lax`, and `httpOnly` wherever no browser code reads the value (C10). Do not add a new place that reads a token in the browser.

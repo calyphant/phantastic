@@ -1,6 +1,6 @@
 ---
 name: migrations-ux
-description: Work on migrations, series, approvals, environments, promotion, apply windows, simulation inspect and the series tree canvas. Use for `src/lib/stores/migrations/*`, `src/lib/domain/migrations`, `src/lib/components/migrations/*`, and routes under `w/[workspaceSlug]` that show migrations.
+description: Work on migrations, series, approvals, environments, promotion, apply windows, simulation inspect and the series tree canvas. Use for `src/lib/stores/migrations/*`, `src/lib/domain/migrations`, `src/lib/components/migrations/*`, and any route that shows migrations.
 ---
 
 # Migrations UX

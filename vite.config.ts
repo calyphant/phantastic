@@ -25,6 +25,9 @@ export default defineConfig({
       },
     }),
   ],
+  // elkjs ships a web-worker build that Vite's pre-bundler breaks, and SSR must bundle it.
+  optimizeDeps: { exclude: ["elkjs"] },
+  ssr: { noExternal: ["elkjs"] },
   test: {
     expect: { requireAssertions: true },
     projects: [

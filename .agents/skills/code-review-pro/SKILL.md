@@ -36,7 +36,7 @@ For a PR use the GitHub MCP `pull_request_read` (get_diff). Open every changed f
 | The change touches | Open |
 | --- | --- |
 | schema editor, migrations, series, approvals, apply, `apply_mode`, epochs, blockers | `references/schema-and-migrations.md` |
-| `hooks.*`, cookies, tokens, refresh, scope, `/admin`, API keys, Sentry, logs, connection strings | `references/auth-and-privacy.md` |
+| `hooks.*`, cookies, tokens, refresh, scope, staff routes, API keys, Sentry, logs, connection strings | `references/auth-and-privacy.md` |
 | `src/lib/api/**`, `openapi.json`, `src/docs/api/**`, error handling, request shapes | `references/api-and-data.md` |
 | any `.svelte`, `.svelte.ts`, runes, effects, SSR, SSE, WebSocket, polling, abort | `references/svelte-and-state.md` |
 | markup, styles, dialogs, menus, tables, charts, dark mode | `references/ui-a11y-perf.md` |
