@@ -3,11 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT, workspace } from "#lib/api/index.ts";
 import { COOKIES, Session } from "./session.ts";
 
-vi.mock("$app/env/public", () => ({
-  PUBLIC_API_BASE_URL: "https://api.test",
-  PUBLIC_SENTRY_DSN: undefined,
-  PUBLIC_APP_ENV: "development",
-}));
+vi.stubEnv("VITE_API_URL", "https://api.test");
 
 const WS_A = "0f3c1c7e-5a21-4c0e-9d49-2b1a6f9d8e10";
 const WS_B = "7d2a4b86-1c53-4f7e-8a90-3e6d5c1b9f22";

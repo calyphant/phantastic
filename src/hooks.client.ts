@@ -1,11 +1,11 @@
 import * as Sentry from "@sentry/sveltekit";
-import { PUBLIC_APP_ENV, PUBLIC_SENTRY_DSN } from "$app/env/public";
+import { APP_ENV, SENTRY_DSN } from "#lib/env.ts";
 
-if (PUBLIC_SENTRY_DSN) {
+if (SENTRY_DSN) {
   Sentry.init({
-    dsn: PUBLIC_SENTRY_DSN,
-    environment: PUBLIC_APP_ENV,
-    enabled: PUBLIC_APP_ENV === "production",
+    dsn: SENTRY_DSN,
+    environment: APP_ENV,
+    enabled: APP_ENV === "production",
     tracesSampleRate: 0.1,
   });
 }

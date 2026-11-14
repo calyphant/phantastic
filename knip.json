@@ -1,11 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/hooks*.ts", "src/env.ts"],
+  "entry": ["src/hooks*.ts"],
   "ignoreIssues": {
     "src/lib/api/generated/**": ["exports", "types"],
     "tsconfig.json": ["unlisted"]
   },
-  "ignoreFiles": ["src/lib/api/generated/**", "src/lib/utils.ts"],
+  "ignoreFiles": ["src/lib/api/generated/**", "src/lib/components/ui/**", "src/lib/utils.ts"],
   "ignoreDependencies": [
     "@internationalized/date",
     "@tanstack/svelte-query",
@@ -19,7 +19,6 @@
     "bits-ui",
     "clsx",
     "tailwind-merge",
-    "tailwind-variants",
-    "tw-animate-css"
+    "tailwind-variants"
   ]
 }

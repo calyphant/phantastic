@@ -24,17 +24,10 @@ const ALLOWED: readonly RegExp[] = [
   /^audit(\/|$)/,
 ];
 
-const STAFF = /^admin\//;
-
-/**
- * Whether the browser may call `path` (relative to `/api/v1/`) with this scope. Staff routes take an
- * account token plus the platform role, so a workspace token never goes to them, and the UI is not
- * the gate: the backend still checks the role (C7).
- */
+/** Whether the browser may call `path` (relative to `/api/v1/`) with this scope. The backend stays the gate. */
 export function isAllowed(path: string, scope: Scope): boolean {
   const parts = path.split("/");
   if (parts.some((part) => part === ".." || part === "." || part === "")) return false;
-  if (STAFF.test(path)) return scope.kind === "account";
   if (scope.kind === "workspace" && !isWorkspaceId(scope.workspaceId)) return false;
   return ALLOWED.some((pattern) => pattern.test(path));
 }

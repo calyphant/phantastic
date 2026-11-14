@@ -17,11 +17,6 @@ describe("isAllowed", () => {
     }
   });
 
-  it("sends staff routes only with an account token", () => {
-    expect(isAllowed("admin/users", ACCOUNT)).toBe(true);
-    expect(isAllowed("admin/users", WS)).toBe(false);
-  });
-
   it("rejects traversal and empty segments", () => {
     expect(isAllowed("users/../auth/login", ACCOUNT)).toBe(false);
     expect(isAllowed("users//me", ACCOUNT)).toBe(false);
