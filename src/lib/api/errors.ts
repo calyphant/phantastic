@@ -38,30 +38,75 @@ export function isApiError(value: unknown): value is ApiError {
 
 type Envelope = Partial<Pick<HttpValidationError, "code" | "error" | "detail" | "request_id">>;
 
-/** Turn a parsed error body and its response into an `ApiError`, tolerating bodies without the envelope. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const text = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() ? value : undefined;
+
+/**
+ * Turn a parsed error body and its response into an `ApiError`. The schema's envelope carries
+ * `code` at the top, but the domain docs also show FastAPI's bare `{ detail }` body, where the
+ * code sits in `detail.code` or there is none. Both are read here and nowhere else (A10).
+ */
 export function toApiError(body: unknown, response?: Response): ApiError {
   const status = response?.status ?? 0;
   const headerId = response?.headers.get("x-request-id") ?? null;
   const retry = Number(response?.headers.get("retry-after"));
   const retryAfter = Number.isFinite(retry) && retry > 0 ? retry : null;
 
-  const envelope = (typeof body === "object" && body !== null ? body : {}) as Envelope;
-  if (typeof envelope.code === "string") {
-    return new ApiError({
-      status,
-      code: envelope.code,
-      message: typeof envelope.error === "string" ? envelope.error : undefined,
-      detail: envelope.detail,
-      requestId: typeof envelope.request_id === "string" ? envelope.request_id : headerId,
-      retryAfter,
-    });
-  }
+  const envelope = (isRecord(body) ? body : {}) as Envelope;
+  const detail = isRecord(envelope.detail) ? envelope.detail : null;
+  const code =
+    text(envelope.code) ?? text(detail?.code) ?? (status === 0 ? "network_error" : "unknown");
   return new ApiError({
     status,
-    code: status === 0 ? "network_error" : "unknown",
+    code,
+    message: text(envelope.error) ?? text(detail?.message) ?? text(envelope.detail),
     detail: envelope.detail,
-    requestId: headerId,
+    requestId: text(envelope.request_id) ?? headerId,
     retryAfter,
+  });
+}
+
+/** One problem with one request field, from a 422. `path` drops the leading `body`/`query` part. */
+export interface FieldError {
+  path: string[];
+  message: string;
+}
+
+const REQUEST_PARTS = new Set(["body", "query", "path", "header", "cookie"]);
+
+/** The per-field problems of a validation failure, to map onto form fields. Empty when there are none. */
+export function fieldErrorsOf(error: ApiError): FieldError[] {
+  if (!Array.isArray(error.detail)) return [];
+  return error.detail.flatMap((item): FieldError[] => {
+    if (!isRecord(item) || !Array.isArray(item.loc)) return [];
+    const message = text(item.msg) ?? text(item.message);
+    if (!message) return [];
+    const loc = item.loc.map(String);
+    return [{ path: REQUEST_PARTS.has(loc[0]) ? loc.slice(1) : loc, message }];
+  });
+}
+
+/**
+ * What the backend says can be done about a refusal (`detail.next_actions`). Some routes send bare
+ * action names and some send objects, so both arrive here as `{ action, ...rest }`. The backend
+ * names the actions; the UI renders them and never invents its own (C1).
+ */
+export interface NextAction {
+  action: string;
+  [key: string]: unknown;
+}
+
+export function nextActionsOf(error: ApiError): NextAction[] {
+  const raw = isRecord(error.detail) ? error.detail.next_actions : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): NextAction[] => {
+    if (typeof item === "string") return item ? [{ action: item }] : [];
+    if (!isRecord(item)) return [];
+    const action = text(item.action) ?? text(item.code) ?? text(item.kind);
+    return action ? [{ ...item, action }] : [];
   });
 }
 
