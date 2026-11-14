@@ -693,6 +693,43 @@ export type AdminMigrationDetailResponse = {
 };
 
 /**
+ * AdoptDriftRequest
+ */
+export type AdoptDriftRequest = {
+  /**
+   * Custom Sql
+   *
+   * Optional custom DDL override representing the drift.
+   */
+  custom_sql?: string | null;
+  /**
+   * Label
+   *
+   * Custom label for the adopted drift migration.
+   */
+  label?: string | null;
+};
+
+/**
+ * AdoptDriftResponse
+ */
+export type AdoptDriftResponse = {
+  /**
+   * Drift Operations Count
+   */
+  drift_operations_count?: number;
+  /**
+   * Message
+   */
+  message: string;
+  migration?: MigrationResponse | null;
+  /**
+   * Status
+   */
+  status: "adopted" | "no_drift";
+};
+
+/**
  * AffectedObject
  *
  * A target object impacted by a schema-change plan.
@@ -1234,6 +1271,18 @@ export type AlterSequenceBody = {
  */
 export type ApplyAllRequest = {
   /**
+   * Async Apply
+   *
+   * Whether to execute the migration in background Taskiq worker.
+   */
+  async_apply?: boolean;
+  /**
+   * Auto Backup
+   *
+   * When true, automatically creates a snapshot backup before executing the migration(s).
+   */
+  auto_backup?: boolean;
+  /**
    * Backup Id
    *
    * Required when the effective backup-before-apply policy applies.
@@ -1275,6 +1324,18 @@ export type ApplyAllRequest = {
  * ApplyMigrationRequest
  */
 export type ApplyMigrationRequest = {
+  /**
+   * Async Apply
+   *
+   * Whether to execute the migration in background Taskiq worker.
+   */
+  async_apply?: boolean;
+  /**
+   * Auto Backup
+   *
+   * When true, automatically creates a snapshot backup before executing the migration(s).
+   */
+  auto_backup?: boolean;
   /**
    * Backup Id
    *
@@ -1324,6 +1385,18 @@ export type ApplyMode = "now" | "pending" | "review_required" | "background" | "
  * ApplyPromotionRunRequest
  */
 export type ApplyPromotionRunRequest = {
+  /**
+   * Async Apply
+   *
+   * Whether to execute the migration in background Taskiq worker.
+   */
+  async_apply?: boolean;
+  /**
+   * Auto Backup
+   *
+   * When true, automatically creates a snapshot backup before executing the migration(s).
+   */
+  auto_backup?: boolean;
   /**
    * Backup Id
    *
@@ -1425,7 +1498,7 @@ export type ApplyStatusResponse = {
 /**
  * ApplyWindowCreateRequest
  *
- * Create one same-day apply window; Step 1 rejects overnight windows by contract and DB constraint.
+ * Create one apply window; supports same-day and overnight windows.
  */
 export type ApplyWindowCreateRequest = {
   /**
@@ -1584,7 +1657,7 @@ export type ApplyWindowSortField = "created_at" | "updated_at" | "name" | "timez
 /**
  * ApplyWindowUpdateRequest
  *
- * Update one same-day apply window; Step 1 rejects overnight windows by contract and DB constraint.
+ * Update one apply window; supports same-day and overnight windows.
  */
 export type ApplyWindowUpdateRequest = {
   /**
@@ -3474,6 +3547,24 @@ export type DeleteConnectionRequest = {
    * Must match the connection name to confirm deletion
    */
   confirm_name: string;
+};
+
+/**
+ * DeleteMigrationSeriesResponse
+ */
+export type DeleteMigrationSeriesResponse = {
+  /**
+   * Series Id
+   */
+  series_id: string;
+  /**
+   * Series Name
+   */
+  series_name: string;
+  /**
+   * Status
+   */
+  status: "deleted";
 };
 
 /**
@@ -5388,6 +5479,112 @@ export type LogoutRequest = {
 };
 
 /**
+ * MergeConflictItem
+ */
+export type MergeConflictItem = {
+  /**
+   * Conflict Id
+   */
+  conflict_id: string;
+  /**
+   * Is Destructive
+   */
+  is_destructive: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Severity
+   */
+  severity: string;
+  /**
+   * Source Migrations
+   */
+  source_migrations?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Suggested Strategies
+   */
+  suggested_strategies?: Array<string>;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Target Migrations
+   */
+  target_migrations?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Type
+   */
+  type: string;
+};
+
+/**
+ * MergeConflictResolution
+ */
+export type MergeConflictResolution = {
+  /**
+   * Conflict Id
+   */
+  conflict_id: string;
+  /**
+   * Custom Sql
+   *
+   * Custom SQL DDL for resolution.
+   */
+  custom_sql?: string | null;
+  /**
+   * Strategy
+   *
+   * Resolution strategy for the conflict.
+   */
+  strategy: "rebase" | "squash" | "rename" | "accept" | "custom_sql";
+  /**
+   * Target Object Rename
+   */
+  target_object_rename?: string | null;
+};
+
+/**
+ * MergeConflictsResponse
+ */
+export type MergeConflictsResponse = {
+  /**
+   * Can Merge
+   */
+  can_merge: boolean;
+  /**
+   * Conflicts
+   */
+  conflicts?: Array<MergeConflictItem>;
+  /**
+   * Merge Status
+   */
+  merge_status: string;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Target Series Id
+   */
+  target_series_id: string;
+  /**
+   * Total Conflicts
+   */
+  total_conflicts?: number;
+};
+
+/**
  * MergeMigrationSeriesRequest
  */
 export type MergeMigrationSeriesRequest = {
@@ -5399,6 +5596,12 @@ export type MergeMigrationSeriesRequest = {
    * Mode
    */
   mode?: string;
+  /**
+   * Resolutions
+   *
+   * Optional conflict resolutions mapping conflict_id to resolution strategy.
+   */
+  resolutions?: Array<MergeConflictResolution> | null;
   /**
    * Squash Label
    */
@@ -8666,9 +8869,109 @@ export type RevokePrivilegeBody = {
 };
 
 /**
+ * RewindApplyRequest
+ */
+export type RewindApplyRequest = {
+  /**
+   * Auto Backup
+   */
+  auto_backup?: boolean;
+  /**
+   * Backup Id
+   */
+  backup_id?: string | null;
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   */
+  confirmed?: boolean;
+  /**
+   * Idempotency Key
+   */
+  idempotency_key?: string | null;
+  /**
+   * Reason
+   *
+   * Explicit reason for compensating rewind.
+   */
+  reason: string;
+  /**
+   * Target Migration Id
+   *
+   * Target migration milestone to rewind to.
+   */
+  target_migration_id: string;
+};
+
+/**
  * RewindApprovalRoleMinimum
  */
 export type RewindApprovalRoleMinimum = "editor" | "admin" | "owner";
+
+/**
+ * RewindPlanRequest
+ */
+export type RewindPlanRequest = {
+  /**
+   * Target Migration Id
+   *
+   * Target migration milestone to rewind to.
+   */
+  target_migration_id: string;
+};
+
+/**
+ * RewindPlanResponse
+ */
+export type RewindPlanResponse = {
+  /**
+   * Combined Sql
+   */
+  combined_sql: string;
+  /**
+   * Hops
+   */
+  hops: number;
+  /**
+   * Live Head Migration Id
+   */
+  live_head_migration_id: string;
+  /**
+   * Migration Ids
+   */
+  migration_ids: Array<string>;
+  /**
+   * Requires Snapshot
+   */
+  requires_snapshot: boolean;
+  /**
+   * Reversibility
+   */
+  reversibility: string;
+  /**
+   * Risk Level
+   */
+  risk_level: string;
+  /**
+   * Risk Reasons
+   */
+  risk_reasons: Array<string>;
+  /**
+   * Sql
+   */
+  sql: Array<string>;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string;
+  /**
+   * Versions
+   */
+  versions: Array<string>;
+};
 
 /**
  * RewindSimulationResponse
@@ -8742,6 +9045,56 @@ export type RlsBody = {
    * Schema Name
    */
   schema_name?: string;
+};
+
+/**
+ * RollbackSimulationResponse
+ */
+export type RollbackSimulationResponse = {
+  /**
+   * Data Loss Estimate
+   */
+  data_loss_estimate: {
+    [key: string]: unknown;
+  };
+  /**
+   * Dropped Objects
+   */
+  dropped_objects?: Array<string>;
+  /**
+   * Hops
+   */
+  hops: number;
+  /**
+   * Live Head Migration Id
+   */
+  live_head_migration_id: string;
+  /**
+   * Projected Schema
+   */
+  projected_schema: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Reason Codes
+   */
+  reason_codes: Array<string>;
+  /**
+   * Requires Snapshot
+   */
+  requires_snapshot: boolean;
+  /**
+   * Restored Objects
+   */
+  restored_objects?: Array<string>;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string;
 };
 
 /**
@@ -17545,7 +17898,14 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostData = {
      */
     connection_id: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * Async Apply
+     *
+     * Whether to execute the migration in background Taskiq worker.
+     */
+    async_apply?: boolean;
+  };
   url: "/api/v1/migrations/{connection_id}/apply-all";
 };
 
@@ -17574,6 +17934,10 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostResponses = {
    * Successful Response
    */
   200: Array<MigrationResponse> | Array<SchemaChangeResult>;
+  /**
+   * Batch migrations queued for asynchronous execution.
+   */
+  202: unknown;
 };
 
 export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostResponse =
@@ -17976,6 +18340,46 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetResponses 
    */
   200: unknown;
 };
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostData = {
+  body: AdoptDriftRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/drift/adopt";
+};
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostError =
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors[keyof AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors];
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdoptDriftResponse;
+};
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponse =
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses[keyof AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses];
 
 export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetData = {
   body?: never;
@@ -18914,6 +19318,216 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
 export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponse =
   MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponses[keyof MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponses];
 
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostData = {
+  body: RewindApplyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rewind-apply";
+};
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostError =
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors[keyof ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors];
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: MigrationResponse;
+};
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponse =
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses[keyof ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses];
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostData = {
+  body: RewindPlanRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rewind-plan";
+};
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError =
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors[keyof PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors];
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: RewindPlanResponse;
+};
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponse =
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses[keyof PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses];
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostData = {
+  body: RewindPlanRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rewind-plan/simulate";
+};
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostError =
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors[keyof SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors];
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: RollbackSimulationResponse;
+};
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponse =
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses[keyof SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses];
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostData = {
+  body: DomainsMigrationsRouterRollbackMigrationRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Target Migration Id
+     */
+    target_migration_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}";
+};
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostError =
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors[keyof RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors];
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses =
+  {
+    /**
+     * Response Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+     *
+     * Successful Response
+     */
+    200: Array<MigrationResponse>;
+  };
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponse =
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses[keyof RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses];
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostData =
+  {
+    body?: never;
+    path: {
+      /**
+       * Connection Id
+       */
+      connection_id: string;
+      /**
+       * Target Migration Id
+       */
+      target_migration_id: string;
+    };
+    query?: never;
+    url: "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}/simulate";
+  };
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors =
+  {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+  };
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostError =
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors[keyof SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors];
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: RollbackSimulationResponse;
+  };
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponse =
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses[keyof SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses];
+
 export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetData = {
   body?: never;
   path: {
@@ -19083,6 +19697,62 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetRespon
 
 export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetResponse =
   GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetResponses[keyof GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetResponses];
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Series Id
+     */
+    series_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/series/{series_id}";
+};
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors = {
+  /**
+   * Bad Request
+   */
+  400: MigrationGovernanceErrorResponse;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: MigrationGovernanceErrorResponse;
+  /**
+   * Not Found
+   */
+  404: MigrationGovernanceErrorResponse;
+  /**
+   * Conflict
+   */
+  409: MigrationGovernanceErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteError =
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors[keyof DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors];
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  200: DeleteMigrationSeriesResponse;
+};
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponse =
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses[keyof DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses];
 
 export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetData = {
   body?: never;
@@ -19506,6 +20176,69 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
 export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostResponse =
   MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostResponses[keyof MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostResponses];
 
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetData =
+  {
+    body?: never;
+    path: {
+      /**
+       * Connection Id
+       */
+      connection_id: string;
+      /**
+       * Source Series Id
+       */
+      source_series_id: string;
+      /**
+       * Target Series Id
+       */
+      target_series_id: string;
+    };
+    query?: never;
+    url: "/api/v1/migrations/{connection_id}/series/{source_series_id}/merge-conflicts/{target_series_id}";
+  };
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors =
+  {
+    /**
+     * Bad Request
+     */
+    400: MigrationGovernanceErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: MigrationGovernanceErrorResponse;
+    /**
+     * Not Found
+     */
+    404: MigrationGovernanceErrorResponse;
+    /**
+     * Conflict
+     */
+    409: MigrationGovernanceErrorResponse;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+  };
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetError =
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors[keyof GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors];
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: MergeConflictsResponse;
+  };
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponse =
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses[keyof GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses];
+
 export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostData = {
   body: RebaseMigrationSeriesRequest;
   path: {
@@ -19695,7 +20428,14 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostData = 
      */
     migration_id: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * Async Apply
+     *
+     * Whether to execute the migration in background Taskiq worker.
+     */
+    async_apply?: boolean;
+  };
   url: "/api/v1/migrations/{connection_id}/{migration_id}/apply";
 };
 
@@ -19724,6 +20464,10 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostRespons
    * Successful Response
    */
   200: MigrationResponse | SchemaChangeResult;
+  /**
+   * Migration queued for asynchronous execution.
+   */
+  202: unknown;
 };
 
 export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostResponse =

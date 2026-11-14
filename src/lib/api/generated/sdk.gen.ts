@@ -43,6 +43,9 @@ import type {
   AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostData,
   AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostErrors,
   AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostResponses,
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostData,
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors,
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses,
   AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetData,
   AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErrors,
   AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetResponses,
@@ -73,6 +76,9 @@ import type {
   ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostData,
   ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors,
   ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostResponses,
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostData,
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors,
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses,
   ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostData,
   ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors,
   ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostResponses,
@@ -271,6 +277,9 @@ import type {
   DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDeleteData,
   DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDeleteErrors,
   DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDeleteResponses,
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteData,
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors,
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses,
   DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteData,
   DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteErrors,
   DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteResponses,
@@ -532,6 +541,9 @@ import type {
   GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetData,
   GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetErrors,
   GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetResponses,
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetData,
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors,
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses,
   GetStorageConfigApiV1BackupsStorageGetData,
   GetStorageConfigApiV1BackupsStorageGetErrors,
   GetStorageConfigApiV1BackupsStorageGetResponses,
@@ -828,6 +840,9 @@ import type {
   PingConnectionApiV1ConnectionsConnectionIdPingPostData,
   PingConnectionApiV1ConnectionsConnectionIdPingPostErrors,
   PingConnectionApiV1ConnectionsConnectionIdPingPostResponses,
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostData,
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors,
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses,
   PlansApiV1BillingPlansGetData,
   PlansApiV1BillingPlansGetErrors,
   PlansApiV1BillingPlansGetResponses,
@@ -988,6 +1003,9 @@ import type {
   RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostData,
   RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostErrors,
   RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostResponses,
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostData,
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors,
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses,
   RolloutControlApiV1BillingRolloutControlsKeyGetData,
   RolloutControlApiV1BillingRolloutControlsKeyGetErrors,
   RolloutControlApiV1BillingRolloutControlsKeyGetResponses,
@@ -1053,6 +1071,12 @@ import type {
   SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSimulateRewindPostData,
   SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSimulateRewindPostErrors,
   SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSimulateRewindPostResponses,
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostData,
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors,
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses,
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostData,
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors,
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses,
   SlowQueriesApiV1MonitoringConnectionIdQueriesGetData,
   SlowQueriesApiV1MonitoringConnectionIdQueriesGetErrors,
   SlowQueriesApiV1MonitoringConnectionIdQueriesGetResponses,
@@ -6146,6 +6170,34 @@ export const getPendingConflictsApiV1MigrationsConnectionIdConflictsGet = <
   });
 
 /**
+ * Adopt Live Drift
+ *
+ * Introspect uncaptured external schema changes on target database and adopt them as a tracked migration.
+ */
+export const adoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostData, ThrowOnError>
+): RequestResult<
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses,
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses,
+    AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/migrations/{connection_id}/drift/adopt",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * List Migration Governance Events
  *
  * Get ... Events
@@ -6585,6 +6637,156 @@ export const markMigrationNotificationSentApiV1MigrationsConnectionIdNotificatio
     });
 
 /**
+ * Apply Compensating Rewind
+ *
+ * Synthesize and apply a forward-only compensating migration that reverts changes down to target anchor.
+ */
+export const applyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses,
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses,
+    ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/migrations/{connection_id}/rewind-apply",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Plan Compensating Rewind
+ *
+ * Generate a compensating rewind plan from live head to a target migration anchor.
+ */
+export const planCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses,
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses,
+    PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/migrations/{connection_id}/rewind-plan",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Simulate Rewind Plan
+ *
+ * Simulate schema changes and estimate data loss for a compensating rewind plan.
+ */
+export const simulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostData,
+    ThrowOnError
+  >
+): RequestResult<
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses,
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses,
+    SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/migrations/{connection_id}/rewind-plan/simulate",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Rollback To Migration
+ *
+ * Roll back all applied migrations after target_migration_id sequentially in reverse order.
+ */
+export const rollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses,
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses,
+    RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Simulate Rollback To
+ *
+ * Simulate schema changes and estimate data loss for rolling back to a target migration milestone.
+ */
+export const simulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePost =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostData,
+      ThrowOnError
+    >
+  ): RequestResult<
+    SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses,
+    SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors,
+    ThrowOnError
+  > =>
+    (options.client ?? client).post<
+      SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses,
+      SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors,
+      ThrowOnError
+    >({
+      security: [{ scheme: "bearer", type: "http" }],
+      url: "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}/simulate",
+      ...options,
+    });
+
+/**
  * List Migration Series
  *
  * Get ... Series
@@ -6657,6 +6859,33 @@ export const getMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGet = <
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/migrations/{connection_id}/series/tree",
+    ...options,
+  });
+
+/**
+ * Delete Migration Series
+ *
+ * Delete an unreferenced leaf migration series and its unapplied drafts.
+ */
+export const deleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteData,
+    ThrowOnError
+  >
+): RequestResult<
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses,
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses,
+    DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/migrations/{connection_id}/series/{series_id}",
     ...options,
   });
 
@@ -6891,6 +7120,32 @@ export const mergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
       ...options.headers,
     },
   });
+
+/**
+ * Get Series Merge Conflicts
+ *
+ * Get merge conflicts and object collisions between source series and target series.
+ */
+export const getSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGet =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetData,
+      ThrowOnError
+    >
+  ): RequestResult<
+    GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses,
+    GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors,
+    ThrowOnError
+  > =>
+    (options.client ?? client).get<
+      GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses,
+      GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors,
+      ThrowOnError
+    >({
+      security: [{ scheme: "bearer", type: "http" }],
+      url: "/api/v1/migrations/{connection_id}/series/{source_series_id}/merge-conflicts/{target_series_id}",
+      ...options,
+    });
 
 /**
  * Rebase Migration Series
