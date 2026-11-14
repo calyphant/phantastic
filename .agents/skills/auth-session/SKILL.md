@@ -28,6 +28,7 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 | The browser's refresh, one at a time across tabs | `src/lib/api/session-refresh.ts`, `src/lib/api/proxy-fetch.ts` |
 | `POST /api/session/login`, `/logout`, `/refresh`, `/share` | `src/routes/api/session/*/+server.ts` |
 | Token-attaching proxy | `src/routes/api/v1/[...path]/+server.ts` |
+| Token-attaching WebSocket route | `src/routes/api/ws/[workspaceId]/+server.ts` |
 
 ## Rules
 
@@ -55,7 +56,7 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 7. Login failures show one message for every cause (C11).
 8. JSON endpoints under `/api/session` and writes through `/api/v1` check `Origin` (`sameOrigin`). SvelteKit's own CSRF check covers form posts only.
 9. A redirect target (`next`) is a same-origin relative path. Validate it before use.
-10. Never log or send to Sentry a token, refresh token or API key (C8). `Sentry.setUser` takes the internal id only.
+10. Never log or send to Sentry a token, refresh token or API key (C8). `Sentry.setUser` takes the internal id only. `src/lib/sentry-scrub.ts` enforces this for every event, breadcrumb and trace in both Sentry clients: it removes request payloads, cookies, credentials and query strings, and redacts share and invite tokens in paths. Add a new secret-bearing path segment there.
 11. Workers runtime: no Node-only crypto, use Web Crypto (C22).
 12. A new proxy prefix is added to the allowlist only when a screen needs the route. `auth/*` and `internal/*` are never proxied.
 
