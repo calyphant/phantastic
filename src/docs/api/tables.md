@@ -706,6 +706,10 @@ Call when first opening a table to determine the PK column for subsequent row op
 
 Bearer token required.
 
+### Request
+
+No query parameters or request body. Path parameters identify connection and table.
+
 ### Response
 
 Status: `200`
@@ -808,6 +812,14 @@ Release editing intent for a row.
 
 Call when the user submits or cancels an edit. Stops the heartbeat interval.
 
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameters identify connection, table, and row primary key.
+
 ### Response
 
 Status: `200`
@@ -838,6 +850,14 @@ Heartbeat — renew an existing row lock claim.
 
 Call every ~15 seconds while the edit dialog is open. If the heartbeat stops, the lock auto-expires after 30 seconds.
 
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameters identify connection, table, and row primary key.
+
 ### Response
 
 Status: `200`
@@ -847,6 +867,17 @@ Status: `200`
 ```
 
 `renewed: false` means the lock expired or belongs to someone else.
+
+### Backend behavior
+
+- Verifies the caller owns the lock on the target row in Redis.
+- Renews the lock TTL to 30 seconds.
+- Returns `{"renewed": true}` on success, or `{"renewed": false}` if the lock expired or belongs to another user.
+
+### Frontend behavior
+
+- Schedule a recurring heartbeat timer every 15 seconds while editing is active.
+- If `renewed: false` is returned, alert the user that editing intent was lost and disable further edits.
 
 ### Status Codes
 
@@ -865,6 +896,23 @@ List all active row editing locks for a table.
 ### Frontend intent
 
 Call when opening a table to render lock indicators on rows being edited by other users.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameters identify connection and table.
+
+### Backend behavior
+
+- Scans active row lock keys for the specified connection and table from Redis.
+- Resolves user metadata (ID, email) for lock owners and remaining TTL seconds.
+
+### Frontend behavior
+
+- Render locked badges or editing avatars on corresponding rows in the table grid.
 
 ### Response
 
@@ -1111,6 +1159,12 @@ Status: `200`, `Content-Type: text/csv`
 | `X-Export-Row-Limit` | The effective row limit after tier capping. |
 | `X-Export-Truncated-At` | Set when the requested limit exceeds the tier cap. |
 
+```csv
+id,name,email,created_at
+1,Alice,alice@example.com,2026-01-01T00:00:00Z
+2,Bob,bob@example.com,2026-01-02T00:00:00Z
+```
+
 ### Backend behavior
 
 - Effective limit = `min(requested, tier.export_max_rows)`.
@@ -1141,9 +1195,77 @@ Status: `200`, `Content-Type: text/csv`
 
 Export table data as streaming JSON array.
 
-Same contract as CSV export, with `Content-Type: application/json` and filename `table_name.json`.
+### Frontend intent
 
-Tier limits, truncation headers, sensitive column masking, and audit trail are identical to CSV export.
+Call when the user clicks "Export JSON". The response streams directly to a file download. Check `X-Export-Row-Limit` and `X-Export-Truncated-At` headers to detect truncation.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No request body.
+
+**Query Parameters**
+
+| Parameter | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | `public` | Must match identifier regex. |
+| `limit` | integer | No | `100000` | Max 500,000. Capped by tier limit. |
+
+### Response
+
+Status: `200`, `Content-Type: application/json`
+
+**Response Headers**
+
+| Header | Notes |
+| --- | --- |
+| `Content-Disposition` | `attachment; filename="table_name.json"` |
+| `X-Export-Row-Limit` | The effective row limit after tier capping. |
+| `X-Export-Truncated-At` | Set when the requested limit exceeds the tier cap. |
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Alice",
+    "email": "alice@example.com",
+    "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+    "id": 2,
+    "name": "Bob",
+    "email": "bob@example.com",
+    "created_at": "2026-01-02T00:00:00Z"
+  }
+]
+```
+
+### Backend behavior
+
+- Effective limit = `min(requested, tier.export_max_rows)`.
+- Uses a server-side cursor for streaming JSON array output.
+- Sensitive columns are masked in the output.
+- Writes an audit entry (`table.export` format `json`) with row count and truncation flag.
+
+### Frontend behavior
+
+- Triggers a browser download of `table_name.json`.
+- Displays a toast alert if `X-Export-Truncated-At` header is present.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Table data exported as streaming JSON array. |
+| `400` | Invalid connection or schema parameters. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions. |
+| `404` | Connection or table not found. |
+| `429` | Rate limit exceeded (10/minute). |
+| `503` | Target database unreachable. |
 
 ---
 
@@ -1288,6 +1410,35 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 
 `sql` contains one `ALTER TABLE … ADD COLUMN` statement per requested column. `affected_objects` contains one `{"type": "column", …, "operation": "add"}` entry per column. `risk_level` is `normal`.
 
+```json
+{
+  "status": "applied",
+  "code": null,
+  "message": null,
+  "migration_id": "3a1d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "migration_version": "20260627120000_import_add_missing_columns",
+  "migration_label": "Import add missing columns public.users",
+  "parent_id": null,
+  "series_id": null,
+  "sql": ["ALTER TABLE public.users ADD COLUMN phone text"],
+  "affected_objects": [
+    {"type": "column", "schema_name": "public", "table_name": "users", "name": "phone", "operation": "add"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "requires_confirmation": false,
+  "extensions_required": [],
+  "applied": true,
+  "schema_epoch": 43,
+  "object_schema_epochs": [],
+  "current_schema_epoch": 43,
+  "client_schema_epoch": null
+}
+```
+
 ### Backend behavior
 
 - Registers a `SchemaChangePlan` with `source_domain: "import"` and `source_action: "import_add_missing_columns"`.
@@ -1351,7 +1502,36 @@ Body: `application/json`
 
 Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` (see `create-table` for the full envelope).
 
-`sql` contains one `CREATE INDEX` statement per requested index. `affected_objects` contains one `{"type": "index", …, "operation": "create"}` entry per index. `risk_level` is `normal`.
+`sql` contains one `CREATE [UNIQUE] INDEX …` statement per requested index. `affected_objects` contains one `{"type": "index", …, "operation": "create"}` entry per index. `risk_level` is `normal`.
+
+```json
+{
+  "status": "applied",
+  "code": null,
+  "message": null,
+  "migration_id": "4b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "migration_version": "20260627120000_import_add_post_import_indexes",
+  "migration_label": "Import add indexes public.users",
+  "parent_id": null,
+  "series_id": null,
+  "sql": ["CREATE INDEX idx_users_email ON public.users (email)"],
+  "affected_objects": [
+    {"type": "index", "schema_name": "public", "table_name": "users", "name": "idx_users_email", "operation": "create"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "requires_confirmation": false,
+  "extensions_required": [],
+  "applied": true,
+  "schema_epoch": 44,
+  "object_schema_epochs": [],
+  "current_schema_epoch": 44,
+  "client_schema_epoch": null
+}
+```
 
 ### Backend behavior
 
@@ -1451,6 +1631,10 @@ Call when rendering table settings to show which columns are currently masked.
 ### Authentication
 
 Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameter `connection_id` specifies the database connection.
 
 ### Response
 

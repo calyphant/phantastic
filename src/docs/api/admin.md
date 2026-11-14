@@ -40,7 +40,7 @@ These codes may appear on any route in this domain.
 
 ---
 
-## GET /admin/users
+## GET /users
 
 List all users across the platform with optional filters.
 
@@ -118,7 +118,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/users/{target_user_id}
+## GET /users/{target_user_id}
 
 Get detailed information for a single user by ID.
 
@@ -184,7 +184,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## PATCH /admin/users/{target_user_id}/ban
+## PATCH /users/{target_user_id}/ban
 
 Ban or unban a user account.
 
@@ -243,7 +243,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## PATCH /admin/users/{target_user_id}/verify
+## PATCH /users/{target_user_id}/verify
 
 Force-verify a user's email address.
 
@@ -288,7 +288,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## DELETE /admin/users/{target_user_id}
+## DELETE /users/{target_user_id}
 
 Permanently and irreversibly delete a user and all associated data.
 
@@ -358,7 +358,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/users/{target_user_id}/api-keys
+## GET /users/{target_user_id}/api-keys
 
 List all API keys for a user.
 
@@ -415,7 +415,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## DELETE /admin/users/{target_user_id}/api-keys/{key_id}
+## DELETE /users/{target_user_id}/api-keys/{key_id}
 
 Revoke a specific API key for any user.
 
@@ -461,7 +461,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## POST /admin/users/{target_user_id}/impersonate
+## POST /users/{target_user_id}/impersonate
 
 Generate a short-lived impersonation token to act as another user.
 
@@ -522,7 +522,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/users/{user_id}/export
+## GET /users/{user_id}/export
 
 Export all data for a user (GDPR compliance).
 
@@ -643,7 +643,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/temp-users
+## GET /temp-users
 
 List all temporary users.
 
@@ -698,7 +698,7 @@ Status: `200`
 
 ---
 
-## POST /admin/temp-users
+## POST /temp-users
 
 Create a temporary user with a fake tier for testing or demo purposes.
 
@@ -771,7 +771,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## DELETE /admin/temp-users/{temp_user_id}
+## DELETE /temp-users/{temp_user_id}
 
 Delete a temporary user and all their owned workspaces immediately.
 
@@ -821,7 +821,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/workspaces/{workspace_id}
+## GET /workspaces/{workspace_id}
 
 Get details for any workspace.
 
@@ -862,7 +862,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/workspaces/{workspace_id}
+## DELETE /workspaces/{workspace_id}
 
 Force-delete a workspace regardless of ownership.
 
@@ -928,7 +928,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## POST /admin/workspaces/{workspace_id}/transfer
+## POST /workspaces/{workspace_id}/transfer
 
 Transfer workspace ownership to another user.
 
@@ -990,7 +990,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/workspaces/{workspace_id}/export
+## GET /workspaces/{workspace_id}/export
 
 Export all data for a workspace (GDPR compliance).
 
@@ -1090,7 +1090,7 @@ Status: `200`
 
 ---
 
-## GET /admin/workspaces/{workspace_id}/ai-credits
+## GET /workspaces/{workspace_id}/ai-credits
 
 Get the AI credit balance breakdown for a workspace.
 
@@ -1137,7 +1137,7 @@ Status: `200`
 
 ---
 
-## POST /admin/workspaces/{workspace_id}/ai-credits/grant
+## POST /workspaces/{workspace_id}/ai-credits/grant
 
 Grant AI credits to a workspace.
 
@@ -1198,7 +1198,7 @@ Status: `201`
 
 ---
 
-## POST /admin/workspaces/{workspace_id}/ai-credits/deduct
+## POST /workspaces/{workspace_id}/ai-credits/deduct
 
 Deduct AI credits from a workspace.
 
@@ -1255,7 +1255,7 @@ Status: `201`
 
 ---
 
-## GET /admin/workspaces/{workspace_id}/subscription
+## GET /workspaces/{workspace_id}/subscription
 
 Get the active subscription for a workspace.
 
@@ -1303,7 +1303,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/workspaces/{workspace_id}/subscription
+## DELETE /workspaces/{workspace_id}/subscription
 
 Cancel a workspace's subscription immediately.
 
@@ -1352,7 +1352,7 @@ Status: `204` — no body.
 
 ---
 
-## GET /admin/connections/{connection_id}
+## GET /connections/{connection_id}
 
 Get details for any connection.
 
@@ -1400,7 +1400,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/connections/{connection_id}
+## DELETE /connections/{connection_id}
 
 Delete any connection.
 
@@ -1456,7 +1456,7 @@ Status: `200`
 
 ---
 
-## POST /admin/connections/{connection_id}/unlock
+## POST /connections/{connection_id}/unlock
 
 Force-release the migration lock on a stuck connection.
 
@@ -1500,7 +1500,7 @@ Status: `200`
 
 ---
 
-## GET /admin/migrations/{migration_id}
+## GET /migrations/{migration_id}
 
 Get details for any migration record.
 
@@ -1566,7 +1566,7 @@ Status: `200`
 
 ---
 
-## POST /admin/migrations/{migration_id}/rollback
+## POST /migrations/{migration_id}/rollback
 
 Mark an informational migration record as rolled back without executing SQL.
 
@@ -1632,7 +1632,7 @@ Status: `200`
 
 ---
 
-## POST /admin/migrations/{migration_id}/force-apply
+## POST /migrations/{migration_id}/force-apply
 
 Force-apply a migration that was blocked.
 
@@ -1688,7 +1688,7 @@ Status: `200`
 
 ---
 
-## GET /admin/invoices
+## GET /invoices
 
 List all invoices across all workspaces.
 
@@ -1744,7 +1744,7 @@ Status: `200`
 
 ---
 
-## GET /admin/invoices/{invoice_id}
+## GET /invoices/{invoice_id}
 
 Get details for a specific invoice.
 
@@ -1792,7 +1792,7 @@ Status: `200`
 
 ---
 
-## GET /admin/payments
+## GET /payments
 
 List all payments across all workspaces.
 
@@ -1847,7 +1847,7 @@ Status: `200`
 
 ---
 
-## GET /admin/payments/{payment_id}
+## GET /payments/{payment_id}
 
 Get details for a specific payment.
 
@@ -1896,7 +1896,7 @@ Status: `200`
 
 ---
 
-## POST /admin/payments/{payment_id}/refund
+## POST /payments/{payment_id}/refund
 
 Issue a manual refund for a payment via the payment provider.
 
@@ -1962,7 +1962,7 @@ Status: `200`
 
 ---
 
-## GET /admin/audit
+## GET /audit
 
 Query the platform-wide audit log.
 
@@ -2029,7 +2029,7 @@ Status: `200`
 
 ---
 
-## GET /admin/stats
+## GET /stats
 
 Get platform-wide usage statistics.
 
@@ -2086,7 +2086,7 @@ Status: `200`
 
 ---
 
-## GET /admin/diagnostics
+## GET /diagnostics
 
 Run all diagnostic checks and return a summary.
 
@@ -2151,7 +2151,7 @@ Available check IDs: `database_connectivity`, `redis_connectivity`, `pg_dump_run
 
 ---
 
-## GET /admin/diagnostics/{check_id}
+## GET /diagnostics/{check_id}
 
 Run a single diagnostic check by ID.
 
@@ -2203,7 +2203,7 @@ Status: `200`
 
 ---
 
-## POST /admin/flags
+## POST /flags
 
 Set a user-level feature flag override.
 
@@ -2264,7 +2264,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/flags/{flag_name}/{target_user_id}
+## DELETE /flags/{flag_name}/{target_user_id}
 
 Remove a user-level feature flag override.
 
@@ -2308,7 +2308,7 @@ Status: `200`
 
 ---
 
-## GET /admin/system-flags/{flag_name}
+## GET /system-flags/{flag_name}
 
 Get the current value of a system-wide feature flag.
 
@@ -2353,7 +2353,7 @@ Status: `200`
 
 ---
 
-## POST /admin/system-flags
+## POST /system-flags
 
 Set a system-wide feature flag.
 
@@ -2409,7 +2409,7 @@ Status: `201`
 
 ---
 
-## POST /admin/system-flags/list
+## POST /system-flags/list
 
 Bulk-retrieve values for multiple system flags.
 
@@ -2460,7 +2460,7 @@ Flags that have never been set return `enabled: false`. The response order match
 
 ---
 
-## POST /admin/users/{user_id}/rate-limits
+## POST /users/{user_id}/rate-limits
 
 Set a rate limit override for a user on a specific endpoint pattern.
 
@@ -2522,7 +2522,7 @@ Status: `201`
 
 ---
 
-## DELETE /admin/users/{user_id}/rate-limits/{endpoint_pattern}
+## DELETE /users/{user_id}/rate-limits/{endpoint_pattern}
 
 Remove a rate limit override for a user.
 
@@ -2564,7 +2564,7 @@ Status: `200`
 
 ---
 
-## POST /admin/users/bulk/ban
+## POST /users/bulk/ban
 
 Ban multiple users at once.
 
@@ -2629,7 +2629,7 @@ Status: `200`
 
 ---
 
-## GET /admin/system-settings/{key}
+## GET /system-settings/{key}
 
 Get a system-wide setting value from Redis.
 
@@ -2676,7 +2676,7 @@ Status: `200`
 
 ---
 
-## POST /admin/system-settings/{key}
+## POST /system-settings/{key}
 
 Set a system-wide setting value in Redis.
 
@@ -2732,7 +2732,7 @@ Status: `201`
 
 ---
 
-## POST /admin/extensions/recalculate
+## POST /extensions/recalculate
 
 Recalculate the extension catalogue.
 

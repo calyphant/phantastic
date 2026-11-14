@@ -651,6 +651,10 @@ No request body. The connection is identified by path parameter.
 
 Status: `204 No Content` — empty body.
 
+```txt
+(empty body)
+```
+
 ### Backend behavior
 
 - Deletes all `QueryHistoryRecord` rows matching the requesting user, workspace, and connection.
@@ -832,6 +836,10 @@ No request body. The query is identified by path parameters `connection_id` and 
 ### Response
 
 Status: `204 No Content` — empty body.
+
+```txt
+(empty body)
+```
 
 ### Backend behavior
 

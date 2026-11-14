@@ -571,6 +571,20 @@ Status: `200`
 
 Returns a single `MigrationResponse` object (same shape as items in `GET /{connection_id}`).
 
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "version": "20260620_01",
+  "name": "Add audit events",
+  "status": "applied",
+  "direction": "up",
+  "sql_up": "CREATE TABLE audit_events (id UUID PRIMARY KEY, event TEXT);",
+  "sql_down": "DROP TABLE audit_events;",
+  "applied_at": "2026-06-20T12:00:00Z",
+  "pending_predecessor_count": 0
+}
+```
+
 ### Backend behavior
 
 - Validates connection and migration ownership within the workspace.
@@ -616,7 +630,9 @@ No request body. Path parameters only.
 
 Status: `204 No Content`
 
-No response body.
+```txt
+(empty body)
+```
 
 ### Backend behavior
 
@@ -762,6 +778,17 @@ Body: `application/json`
 
 Status: `200`
 
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "version": "20260620_01",
+  "name": "Add audit events",
+  "status": "pending",
+  "applied": false,
+  "rolled_back_at": "2026-06-20T15:00:00Z"
+}
+```
+
 Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populated.
 
 ### Backend behavior
@@ -840,6 +867,25 @@ Body: `application/json`
 
 Status: `200`
 
+```json
+[
+  {
+    "id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+    "version": "20260620_02",
+    "status": "pending",
+    "applied": false,
+    "rolled_back_at": "2026-06-20T15:10:00Z"
+  },
+  {
+    "id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+    "version": "20260620_01",
+    "status": "pending",
+    "applied": false,
+    "rolled_back_at": "2026-06-20T15:10:01Z"
+  }
+]
+```
+
 Returns a list of `MigrationResponse` objects for all migrations that were rolled back in reverse order. Returns `[]` if `target_migration_id` is already the applied head.
 
 ### Backend behavior
@@ -867,6 +913,10 @@ Returns a list of `MigrationResponse` objects for all migrations that were rolle
 
 Generate a forward-only compensating rewind plan from the current live head down to a target migration milestone without executing any mutations.
 
+### Frontend intent
+
+Call when a user wants to roll back a production database to a previous milestone, but the connection's governance policy requires append-only forward migrations (`generated_by="rewind"`). Use the returned SQL, reversibility status, and risk level to render the rewind preview modal.
+
 ### Authentication
 
 Bearer token required. Minimum workspace role: **viewer**.
@@ -879,28 +929,77 @@ Body: `application/json`
 | --- | --- | --- | --- |
 | `target_migration_id` | UUID | Yes | Target migration milestone to rewind to. |
 
+```json
+{
+  "target_migration_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90"
+}
+```
+
 ### Response
 
 Status: `200`
 
-Returns a `RewindPlanResponse` containing:
-- `target_migration_id`: UUID
-- `live_head_migration_id`: UUID
-- `hops`: number of migration steps in reverse chain
-- `requires_snapshot`: boolean
-- `reversibility`: `"reversible"`, `"snapshot_required"`, or `"noop"`
-- `migration_ids`: list of UUIDs in reverse order
-- `versions`: list of migration versions in reverse order
-- `sql`: list of compensating SQL statements
-- `combined_sql`: joined SQL string
-- `risk_level`: assessed risk level (`low`, `moderate`, `destructive`, etc.)
-- `risk_reasons`: list of risk reasons
+```json
+{
+  "target_migration_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "live_head_migration_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+  "hops": 2,
+  "requires_snapshot": true,
+  "reversibility": "reversible",
+  "migration_ids": [
+    "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+    "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01"
+  ],
+  "versions": ["20260620_02", "20260620_01"],
+  "sql": [
+    "ALTER TABLE orders DROP COLUMN notes;",
+    "DROP TABLE audit_events;"
+  ],
+  "combined_sql": "ALTER TABLE orders DROP COLUMN notes;\nDROP TABLE audit_events;",
+  "risk_level": "moderate",
+  "risk_reasons": ["Dropping table audit_events will cause permanent data loss."]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `target_migration_id` | UUID | Target milestone anchor. |
+| `live_head_migration_id` | UUID | Current active head migration. |
+| `hops` | integer | Number of migration steps being reversed. |
+| `requires_snapshot` | boolean | True if a pre-apply backup is required. |
+| `reversibility` | string | `"reversible"`, `"snapshot_required"`, or `"noop"`. |
+| `migration_ids` | array of UUIDs | Migrations in reverse execution order. |
+| `versions` | array of strings | Versions in reverse execution order. |
+| `sql` | array of strings | Compensating SQL statements. |
+| `combined_sql` | string | Full concatenated compensating DDL script. |
+| `risk_level` | string | Risk severity level. |
+| `risk_reasons` | array of strings | Identified risk factors. |
+
+### Backend behavior
+
+- Identifies current live head and walks migration parent pointers down to `target_migration_id`.
+- Reconstructs inverted DDL operations without touching live tables.
+- Evaluates destructive risk based on dropped tables/columns.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Rewind plan generated successfully. |
+| `400` | Target is not an ancestor of current live head. |
+| `401` | Authentication required. |
+| `403` | Insufficient role (viewer required). |
+| `404` | Connection or target migration not found. |
 
 ---
 
 ## POST /{connection_id}/rewind-apply
 
 Synthesize and apply a forward-only compensating migration (`generated_by="rewind"`) that executes the compensating DDL down to the target anchor, preserving append-only audit history.
+
+### Frontend intent
+
+Call when the user confirms the rewind plan in the preview modal. If `requires_snapshot` was true, the caller should pass `auto_backup: true` or supply a valid `backup_id`.
 
 ### Authentication
 
@@ -920,11 +1019,50 @@ Body: `application/json`
 | `backup_id` | UUID or null | No | Pre-existing backup ID if required. |
 | `idempotency_key` | string or null | No | For safe retries. |
 
+```json
+{
+  "target_migration_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "reason": "Reverting schema changes after incident INC-892",
+  "confirmed": true,
+  "confirm_token": "cf_01j7bc9k8e7a6b5c4d3e2f1a",
+  "auto_backup": true
+}
+```
+
 ### Response
 
 Status: `200`
 
+```json
+{
+  "id": "5e5a4d3c-2b1a-0f9e-8d7c-6b5a4f3e2d1c",
+  "version": "20260620_rewind_01",
+  "name": "Rewind to 20260620_01",
+  "status": "applied",
+  "generated_by": "rewind",
+  "applied_at": "2026-06-20T14:30:00Z"
+}
+```
+
 Returns the applied `MigrationResponse` for the newly created forward compensating migration.
+
+### Backend behavior
+
+- Acquires connection operation lease.
+- Optionally triggers pre-apply backup if `auto_backup` is true.
+- Executes synthesized forward-compensating DDL in a transactional boundary.
+- Appends new migration entry with `generated_by="rewind"` and records governance audit event.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Compensating rewind migration applied successfully. |
+| `400` | Invalid request parameters or unconfirmed destructive operations. |
+| `401` | Authentication required. |
+| `403` | Caller lacks admin role. |
+| `404` | Connection or target migration not found. |
+| `409` | Operation lease busy or governance apply window locked. |
 
 ---
 
@@ -932,31 +1070,64 @@ Returns the applied `MigrationResponse` for the newly created forward compensati
 
 Simulate schema changes and estimate data loss for rolling back to a target migration milestone without modifying the database.
 
+### Frontend intent
+
+Call before initiating a multi-step rollback to show the user which relations will be dropped or modified and estimate data loss risks.
+
 ### Authentication
 
 Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+- `connection_id` (UUID)
+- `target_migration_id` (UUID)
+
+No request body or query parameters.
 
 ### Response
 
 Status: `200`
 
-Returns a `RollbackSimulationResponse`:
-- `target_migration_id`: UUID
-- `live_head_migration_id`: UUID
-- `hops`: number of migration steps
-- `requires_snapshot`: boolean
-- `projection_complete`: boolean
-- `data_loss_estimate`: data loss risk analysis
-- `reason_codes`: list of reason codes
-- `projected_schema`: schema state after rollback
-- `dropped_objects`: tables dropped by the rollback
-- `restored_objects`: tables restored by the rollback
+```json
+{
+  "target_migration_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "live_head_migration_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+  "hops": 2,
+  "requires_snapshot": true,
+  "projection_complete": true,
+  "data_loss_estimate": {
+    "dropped_tables_count": 1,
+    "dropped_columns_count": 1,
+    "estimated_rows_lost": 1500
+  },
+  "reason_codes": ["TABLE_DROP", "COLUMN_DROP"],
+  "projected_schema": "public",
+  "dropped_objects": ["audit_events", "orders.notes"],
+  "restored_objects": []
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Rollback simulation computed successfully. |
+| `400` | Target migration is not an ancestor of current head. |
+| `401` | Authentication required. |
+| `403` | Insufficient role (viewer required). |
+| `404` | Connection or migration milestone not found. |
 
 ---
 
 ## POST /{connection_id}/rewind-plan/simulate
 
 Simulate schema changes and estimate data loss for a compensating rewind plan without modifying the database.
+
+### Frontend intent
+
+Call to render projected table drops and data loss impact for a forward-compensating rewind plan.
 
 ### Authentication
 
@@ -970,17 +1141,54 @@ Body: `application/json`
 | --- | --- | --- | --- |
 | `target_migration_id` | UUID | Yes | Target migration milestone to rewind to. |
 
+```json
+{
+  "target_migration_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90"
+}
+```
+
 ### Response
 
 Status: `200`
 
-Returns a `RollbackSimulationResponse` identical in structure to `/rollback-to/.../simulate`.
+```json
+{
+  "target_migration_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "live_head_migration_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+  "hops": 2,
+  "requires_snapshot": true,
+  "projection_complete": true,
+  "data_loss_estimate": {
+    "dropped_tables_count": 1,
+    "dropped_columns_count": 1,
+    "estimated_rows_lost": 1500
+  },
+  "reason_codes": ["TABLE_DROP", "COLUMN_DROP"],
+  "projected_schema": "public",
+  "dropped_objects": ["audit_events", "orders.notes"],
+  "restored_objects": []
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Rewind simulation computed successfully. |
+| `400` | Target migration is not an ancestor of head. |
+| `401` | Authentication required. |
+| `403` | Insufficient role (viewer required). |
+| `404` | Connection or migration not found. |
 
 ---
 
 ## POST /{connection_id}/drift/adopt
 
 Introspect uncaptured external schema changes on the live database and adopt them as a tracked migration record.
+
+### Frontend intent
+
+Call when a drift inspection warning detects untracked DDL executed out-of-band and the team decides to baseline/adopt the changes into the official migration DAG.
 
 ### Authentication
 
@@ -995,15 +1203,47 @@ Body: `application/json`
 | `label` | string or null | No | Optional human-readable label for the adopted drift migration. |
 | `custom_sql` | string or null | No | Optional custom DDL override representing the drift. |
 
+```json
+{
+  "label": "Adopt external billing index created in emergency hotfix"
+}
+```
+
 ### Response
 
 Status: `200`
 
-Returns an `AdoptDriftResponse`:
-- `status`: `"adopted"` or `"no_drift"`
-- `message`: status description
-- `drift_operations_count`: number of detected drift operations
-- `migration`: `MigrationResponse` (when `status="adopted"`)
+```json
+{
+  "status": "adopted",
+  "message": "Drift successfully adopted as migration record.",
+  "drift_operations_count": 1,
+  "migration": {
+    "id": "6f6e5d4c-3b2a-1f0e-9d8c-7b6a5f4e3d2c",
+    "version": "20260620_drift_01",
+    "name": "Adopt external billing index",
+    "status": "applied",
+    "applied_at": "2026-06-20T14:45:00Z"
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | `"adopted"` or `"no_drift"`. |
+| `message` | string | Descriptive status message. |
+| `drift_operations_count` | integer | Number of detected drift changes incorporated. |
+| `migration` | object | Created migration record (null when no drift found). |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Drift evaluated and adopted if present. |
+| `400` | Invalid request parameters or custom SQL syntax error. |
+| `401` | Authentication required. |
+| `403` | Insufficient role (editor required). |
+| `404` | Connection not found. |
 
 ---
 
@@ -2507,6 +2747,51 @@ No additional route-specific machine-readable error code is emitted. Handle `422
 
 ---
 
+## GET /{connection_id}/events/verify
+
+Verify the cryptographic hash chain of governance events for a connection. Validates that no events in the tamper-evident log have been modified or deleted.
+
+### Frontend intent
+
+Call this route on compliance audit screens to show whether the migration governance audit log has remained unbroken and tamper-free.
+
+### Authentication
+
+Bearer token required. Requires **admin** or **owner** role in the active workspace.
+
+### Request
+
+Path parameter: `connection_id` (UUID). No query parameters or request body.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "verified": true,
+  "events_checked": 42,
+  "breaks": []
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `verified` | boolean | `true` if the entire event hash chain is unbroken, `false` otherwise. |
+| `events_checked` | integer | Number of migration governance event rows verified. |
+| `breaks` | array | List of detected breaks with `event_id` and error code (`HASH_MISMATCH` or `BROKEN_LINK`). |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Chain verification completed successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient role (admin required). |
+| `404` | Connection not found in workspace. |
+
+---
+
 ## PATCH /{connection_id}/events/{event_id}/retention
 
 Update the retention policy for a specific governance event. Used to place or remove retention holds on events to prevent automatic cleanup.
@@ -3779,6 +4064,10 @@ No request body.
 
 Status: `204` — no body.
 
+```txt
+(empty body)
+```
+
 ### Backend behavior
 
 - Validates admin role and workspace scoping (`workspace_id` + `id`).
@@ -4038,6 +4327,17 @@ Path parameters:
 
 Status: `200`
 
+```json
+{
+  "id": "7b7a6c5d-4e3f-2a1b-0c9d-8e7f6a5b4c3d",
+  "source_connection_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "series_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "status": "ready",
+  "target_environment": "production",
+  "created_at": "2026-06-20T16:00:00Z"
+}
+```
+
 Returns a `PromotionRunResponse` (same shape as the create response).
 
 ### Backend behavior
@@ -4256,6 +4556,14 @@ No request body.
 Status: `200`
 
 Returns the updated `PromotionRunResponse` with `status: "cancelled"`.
+
+```json
+{
+  "id": "7b7a6c5d-4e3f-2a1b-0c9d-8e7f6a5b4c3d",
+  "status": "cancelled",
+  "cancelled_at": "2026-06-20T16:05:00Z"
+}
+```
 
 ### Backend behavior
 
@@ -4657,6 +4965,16 @@ Path parameters:
 
 Status: `200`
 
+```json
+{
+  "id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "connection_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "feature-billing-v2",
+  "status": "active",
+  "created_at": "2026-06-20T10:00:00Z"
+}
+```
+
 Returns a `MigrationSeriesResponse` object (same shape as items in the list response), enriched with governance summaries.
 
 ### Backend behavior
@@ -4785,6 +5103,14 @@ Path parameters:
 ### Response
 
 Status: `200`
+
+```json
+{
+  "status": "deleted",
+  "series_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "series_name": "feature-billing-v2"
+}
+```
 
 Returns a `DeleteMigrationSeriesResponse`:
 - `status`: `"deleted"`
@@ -4938,6 +5264,14 @@ Body (optional): `application/json`
 
 Status: `200`
 
+```json
+{
+  "id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "status": "archived",
+  "archived_at": "2026-06-20T16:10:00Z"
+}
+```
+
 Returns the updated `MigrationSeriesResponse` with `status: "archived"` and `archived_at` populated.
 
 ### Backend behavior
@@ -5006,6 +5340,14 @@ Body (optional): `application/json`
 ### Response
 
 Status: `200`
+
+```json
+{
+  "id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "status": "active",
+  "updated_at": "2026-06-20T16:15:00Z"
+}
+```
 
 Returns the updated `MigrationSeriesResponse` with `status` restored to its pre-archive value.
 
@@ -5237,6 +5579,10 @@ Status: `200`
 
 Inspect fine-grained object collisions and merge conflicts between two migration series before merging.
 
+### Frontend intent
+
+Call when opening the Series Merge preview dialog to render detected schema object collisions between branches, show resolution suggestions, and indicate whether merge is safe (`can_merge: true`) or blocked.
+
 ### Authentication
 
 Bearer token required. Minimum workspace role: **viewer**.
@@ -5251,27 +5597,59 @@ Path parameters:
 | `source_series_id` | UUID | Yes | Source series to merge from |
 | `target_series_id` | UUID | Yes | Target series to merge into |
 
+No query parameters or request body.
+
 ### Response
 
 Status: `200`
 
-Returns a `MergeConflictsResponse`:
-- `source_series_id`: UUID
-- `target_series_id`: UUID
-- `merge_status`: `"safe"`, `"requires_review"`, `"hard_blocked"`, or `"resolved"`
-- `can_merge`: boolean (`true` if not hard-blocked)
-- `conflicts`: list of `MergeConflictItem` objects:
-  - `conflict_id`: deterministic 32-character SHA-256 identifier for resolution targeting
-  - `type`: object type (`table`, `view`, etc.)
-  - `schema_name`: PostgreSQL schema
-  - `table_name`: relation name
-  - `name`: object name
-  - `severity`: `"review"` or `"hard_blocked"`
-  - `is_destructive`: boolean
-  - `source_migrations`: migrations touching object in source branch
-  - `target_migrations`: migrations touching object in target branch
-  - `suggested_strategies`: `["rebase", "squash", "rename", "accept"]`
-- `total_conflicts`: integer count of collisions
+```json
+{
+  "source_series_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "target_series_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "merge_status": "requires_review",
+  "can_merge": true,
+  "conflicts": [
+    {
+      "conflict_id": "c1f8a2b3c4d5e6f7a8b9c0d1e2f3a4b5",
+      "type": "table",
+      "schema_name": "public",
+      "table_name": "users",
+      "name": "users",
+      "severity": "review",
+      "is_destructive": false,
+      "source_migrations": ["5e5a4d3c-2b1a-0f9e-8d7c-6b5a4f3e2d1c"],
+      "target_migrations": ["6f6e5d4c-3b2a-1f0e-9d8c-7b6a5f4e3d2c"],
+      "suggested_strategies": ["rebase", "rename", "accept"]
+    }
+  ],
+  "total_conflicts": 1
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `source_series_id` | UUID | Source series ID. |
+| `target_series_id` | UUID | Target series ID. |
+| `merge_status` | string | `"safe"`, `"requires_review"`, `"hard_blocked"`, or `"resolved"`. |
+| `can_merge` | boolean | True if not hard-blocked. |
+| `conflicts` | array | List of `MergeConflictItem` collision objects. |
+| `total_conflicts` | integer | Total collisions detected. |
+
+### Backend behavior
+
+- Introspects DDL operations across both series branches up to their common merge base.
+- Detects table, column, index, and constraint collisions.
+- Evaluates collision severity and generates deterministic conflict IDs.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Collision analysis computed successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient role (viewer required). |
+| `404` | Connection or series not found. |
 
 ---
 

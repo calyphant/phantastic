@@ -749,8 +749,14 @@ The response is a list of plans with their normalized codes, prices, entitlement
 - `checkout_supported` is computed server-side and is true for plans that can be purchased via the checkout endpoints (currently `team` and `business`).
 - This endpoint does not call payment providers or return user-specific billing state.
 
+### Status Codes
 
-## GET /billing/me/{workspace_id}
+| Code | When |
+| --- | --- |
+| `200` | Canonical plan list retrieved successfully. |
+| `500` | Internal server error. |
+
+## GET /me/{workspace_id}
 
 Returns a workspace's current plan tier plus its active subscription and resolved entitlements in one call — the "what tier is this workspace, and what does it get" endpoint.
 
@@ -827,7 +833,7 @@ Status: `200`
 | `404` | `workspace_id` does not exist, or the caller is not an active member of it (membership check fails closed, so this is indistinguishable from a genuinely missing workspace). |
 
 
-## GET /billing/limits/{workspace_id}
+## GET /limits/{workspace_id}
 
 Returns a workspace's resolved entitlement limits and enabled features without subscription lifecycle detail — the lightweight counterpart to `GET /billing/me/{workspace_id}`.
 
@@ -3071,6 +3077,13 @@ Status: `200`
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Workspace slot allocation retrieved successfully. |
+| `401` | Authentication required. |
+
 ## POST /workspace-slots/checkout
 
 Initiates a Flutterwave card charge for one additional workspace slot. The product is fixed: one `extra_workspace_slot` per request.
@@ -3246,6 +3259,13 @@ Status: `200`
 `30/minute` per user. Applies to the `GET` route only. Exceeding the limit returns `429 Too Many Requests`.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Workspace slot ledger retrieved successfully. |
+| `401` | Authentication required. |
 
 ## GET /invoices
 
@@ -3531,6 +3551,15 @@ Status: `200`
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | AI credit balances retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
+
 ## POST /workspace/{workspace_id}/ai-credits/refills/checkout
 
 Initiates a Flutterwave card charge for a one-time purchase of AI credits. Grants are credited to the workspace only after Flutterwave calls the webhook with a successful payment event.
@@ -3738,6 +3767,16 @@ Status: `200`
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Credit grants page retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
+| `422` | Invalid pagination cursor. |
+
 ## GET /workspace/{workspace_id}/ai-credits/usage
 
 Returns paginated AI credit usage ledger entries for a workspace, ordered newest-first. Each entry represents one atomic debit of credits from one grant. Used to show credit consumption history.
@@ -3826,8 +3865,17 @@ Rollout controls are lightweight feature-gating records used to enable, disable,
 
 `key` must be one of: `ai_refill_checkout`, `checkout`, `subscription_checkout`, `webhook_fulfillment`, `workspace_slot_checkout`. `scope_type` is `global`, `workspace`, or `user`; use `scope_id` to target the chosen scope when applicable. `mode` values are `enabled`, `disabled`, `sales_only`, `maintenance` (see catalog availability semantics).
 
+### Status Codes
 
-## GET /billing/rollout-controls
+| Code | When |
+| --- | --- |
+| `200` | Credit usage page retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
+| `422` | Invalid pagination cursor or status filter. |
+
+## GET /rollout-controls
 
 Lists rollout controls across all keys/scopes, paginated.
 
@@ -3903,9 +3951,13 @@ Status: `200`
 | `403` | Caller is not a superadmin (`operator_required`). |
 
 
-## GET /billing/rollout-controls/{key}
+## GET /rollout-controls/{key}
 
 Fetches a single rollout control by key and scope.
+
+### Frontend intent
+
+Call from the operator admin console to inspect the active rollout flag and maintenance mode for a specific product flow.
 
 ### Authentication
 
@@ -3928,7 +3980,33 @@ Query parameters:
 
 ### Response
 
-Status: `200`. Same item shape as one entry in `GET /billing/rollout-controls`'s `items` array.
+Status: `200`
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "key": "checkout",
+  "scope_type": "global",
+  "scope_id": null,
+  "enabled": true,
+  "mode": "enabled",
+  "is_active": true,
+  "starts_at": null,
+  "expires_at": null,
+  "reason": "Re-enabled after incident INC-142 resolved",
+  "ticket_ref": "INC-142",
+  "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+  "created_at": "2026-05-01T00:00:00+00:00",
+  "updated_at": "2026-06-10T12:00:00+00:00"
+}
+```
+
+Same item shape as one entry in `GET /billing/rollout-controls`'s `items` array.
+
+### Backend behavior
+
+- Confirms caller has superadmin privileges (`operator_required`).
+- Queries `rollout_controls` table by key and scope. Returns 404 if not found.
 
 ### Status Codes
 
@@ -3940,9 +4018,13 @@ Status: `200`. Same item shape as one entry in `GET /billing/rollout-controls`'s
 | `404` | No control exists for this `key`+`scope_type`+`scope_id` combination (`rollout_control_not_found`). |
 
 
-## GET /billing/rollout-controls/{key}/audit
+## GET /rollout-controls/{key}/audit
 
 Lists audit records for a rollout control — who changed it, when, and what changed.
+
+### Frontend intent
+
+Call when viewing the audit log in the operator admin console to see historical modifications to a rollout gate.
 
 ### Authentication
 
@@ -4017,7 +4099,7 @@ Status: `200`
 | `403` | Caller is not a superadmin (`operator_required`). |
 
 
-## POST /billing/rollout-controls
+## POST /rollout-controls
 
 Creates a rollout control. Idempotent on `(key, scope_type, scope_id)` — creating a control that already exists returns the existing record rather than erroring.
 
@@ -4027,7 +4109,7 @@ Bearer token required. Caller must have `is_superadmin = true`.
 
 ### Request
 
-Body:
+Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -4040,9 +4122,41 @@ Body:
 | `ticket_ref` | string | No | — | Associated ticket reference. |
 | `starts_at` / `expires_at` | ISO-8601 string | No | — | Optional activation window. |
 
+```json
+{
+  "key": "checkout",
+  "scope_type": "global",
+  "enabled": true,
+  "mode": "enabled",
+  "reason": "Enable checkout globally",
+  "ticket_ref": "OPS-101"
+}
+```
+
 ### Response
 
-- `201` with the created control (same shape as `GET /billing/rollout-controls/{key}`) when no control existed for this `(key, scope_type, scope_id)`.
+Status: `201` (or `200` if existing record returned)
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "key": "checkout",
+  "scope_type": "global",
+  "scope_id": null,
+  "enabled": true,
+  "mode": "enabled",
+  "is_active": true,
+  "starts_at": null,
+  "expires_at": null,
+  "reason": "Enable checkout globally",
+  "ticket_ref": "OPS-101",
+  "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+  "created_at": "2026-06-10T12:00:00+00:00",
+  "updated_at": "2026-06-10T12:00:00+00:00"
+}
+```
+
+- `201` with the created control when no control existed for this `(key, scope_type, scope_id)`.
 - `200` with the existing control when one already exists — no new record is created and no audit entry is written for this call.
 
 ### Backend behavior
@@ -4062,7 +4176,7 @@ Body:
 | `422` | Validation failure (e.g. invalid `key`, `reason` too short/long). |
 
 
-## PATCH /billing/rollout-controls/{key}
+## PATCH /rollout-controls/{key}
 
 Updates an existing rollout control's enabled state, mode, or metadata.
 
@@ -4097,9 +4211,38 @@ Body (all fields optional — only supplied fields change):
 
 Extra/unknown body fields are rejected (`extra="forbid"`).
 
+```json
+{
+  "enabled": false,
+  "mode": "maintenance",
+  "reason": "Temporary gateway maintenance"
+}
+```
+
 ### Response
 
-Status: `200`. Updated control, same shape as `GET /billing/rollout-controls/{key}`.
+Status: `200`
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "key": "checkout",
+  "scope_type": "global",
+  "scope_id": null,
+  "enabled": false,
+  "mode": "maintenance",
+  "is_active": true,
+  "starts_at": null,
+  "expires_at": null,
+  "reason": "Temporary gateway maintenance",
+  "ticket_ref": null,
+  "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+  "created_at": "2026-06-10T12:00:00+00:00",
+  "updated_at": "2026-06-10T12:05:00+00:00"
+}
+```
+
+Updated control, same shape as `GET /billing/rollout-controls/{key}`.
 
 ### Backend behavior
 

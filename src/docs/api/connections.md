@@ -548,6 +548,39 @@ Status: `200`
 
 Returns a full `ConnectionResponse` (same shape as the create response).
 
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host.example.internal",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "ready",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "ready",
+    "is_ready": true,
+    "retry_available": false,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+```
+
 ### Backend behavior
 
 - Scoped by `workspace_id` and `is_active == True`. Returns 404 for connections outside the workspace or soft-deleted connections.
@@ -645,7 +678,11 @@ Path parameters:
 
 Status: `204`
 
-No response body.
+No body returned. On success, the connection is soft-deleted and credentials scrubbed.
+
+```txt
+(empty body)
+```
 
 ### Backend behavior
 
@@ -796,7 +833,40 @@ No request body.
 
 Status: `200`
 
-Returns the updated `ConnectionResponse` with fresh metadata. If the refresh test fails, the connection status is set to `unreachable` but the response is still 200 — inspect `status` to determine the outcome.
+Returns the updated `ConnectionResponse` with fresh metadata.
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host.example.internal",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "ready",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "ready",
+    "is_ready": true,
+    "retry_available": false,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+``` If the refresh test fails, the connection status is set to `unreachable` but the response is still 200 — inspect `status` to determine the outcome.
 
 ### Backend behavior
 
@@ -936,7 +1006,40 @@ No request body.
 
 Status: `200`
 
-Returns the updated `ConnectionResponse` with `baseline_state` reflecting the retry outcome.
+Returns the updated `ConnectionResponse` with fresh `baseline_state`.
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host.example.internal",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "ready",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "ready",
+    "is_ready": true,
+    "retry_available": false,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+```
 
 ### Backend behavior
 
@@ -1098,6 +1201,10 @@ Bearer token required. Share-link guests are rejected with 403. Requires workspa
 ### Frontend intent
 
 Show a "Remove pinned CA" affordance in the connection detail view when `ca_bundle_fingerprint` is populated and the current user is the workspace owner. Confirm before firing — trust falls back to system + `EXTRA_CA_BUNDLE_PATH` + shipped provider bundle after this call.
+
+### Request
+
+No query parameters or request body. Path parameter `connection_id` (UUID).
 
 ### Backend behavior
 

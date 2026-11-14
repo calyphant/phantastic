@@ -529,6 +529,10 @@ Status: `204 No Content`
 
 No response body.
 
+```txt
+(empty body)
+```
+
 ### Backend behavior
 
 - Permanently deletes the row from the database.

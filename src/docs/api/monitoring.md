@@ -148,6 +148,10 @@ Database-level summary: size, connection count, table/index count, cache hit rat
 
 Call on monitoring dashboard load. Powers the top-level summary cards (database size, active connections, cache hit ratio). If `monitoring_available` is false, show the restriction message and prompt for `pg_monitor` role.
 
+### Request
+
+No query parameters or request body.
+
 ### Response
 
 Status: `200`
@@ -221,11 +225,26 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Queries `pg_stat_user_tables` and `pg_total_relation_size` for sizes and tuple counts.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Powers the table size bar chart. Sort by `total_bytes` descending. Flag tables where `xid_age` exceeds 200,000,000 (XID wraparound risk).
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
 
 ## GET /{connection_id}/indexes
 
@@ -266,11 +285,26 @@ Status: `200`
 | --- | --- | --- |
 | `is_valid` | boolean | False = leftover from a failed `CONCURRENTLY` build. Invalid indexes cost writes and serve no reads — surfaced as its own health finding |
 
+### Backend behavior
+
+- Queries `pg_stat_user_indexes` and `pg_statio_user_indexes` to identify scan ratios.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Show index usage table sorted by scans ascending. Highlight rows where `is_unused` is true and `is_primary` is false — these are candidates for removal.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
 
 ## GET /{connection_id}/queries
 
@@ -307,15 +341,34 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Reads `pg_stat_statements` ordered by mean execution time.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Display as a table sorted by `avg_ms` descending. Queries with `cache_hit_pct` below 95 should be flagged. If `restricted` is true, show message that `pg_stat_statements` extension is not installed.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/locks
 
 Active database locks with wait events and durations.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -341,15 +394,34 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Inspects `pg_locks` joined with `pg_stat_activity` to detect lock contention.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Show blocked locks (where `granted` is false) prominently. Display `duration` to identify long-held locks. Limit: 50 rows.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/connections
 
 Connection state breakdown: active, idle, idle-in-transaction, waiting on locks.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -374,15 +446,34 @@ Status: `200`
 | --- | --- | --- |
 | `sessions_total` | integer \| null | Cumulative sessions since stats reset (PG14+). `null` on older servers — connection churn is then unavailable |
 
+### Backend behavior
+
+- Inspects `pg_stat_activity` grouped by state and client address.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Powers the connection utilization gauge. Calculate utilization as `total / max_connections * 100`. Above 70% is warning, above 85% is critical. Flag `idle_in_transaction` > 0 as it blocks vacuum. `sessions_total` feeds the Connection Churn gauge in the health report (rate of new sessions/sec; above 10/s warning, above 50/s critical) — available on PG14+ only.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/cache
 
 Buffer cache hit ratios for tables and indexes.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -402,11 +493,26 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Calculates buffer cache hit ratio from `pg_statio_user_tables` and `pg_statio_user_indexes`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Display as two gauges. Both ratios should be above 99% for a well-tuned database. Below 95% is a concern — suggest increasing `shared_buffers`.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
 
 ## GET /{connection_id}/bloat
 
@@ -456,15 +562,34 @@ Status: `200`
 | --- | --- | --- |
 | `toast` | array | TOAST tables over 100MB mapped to their owner table. Empty array is the normal no-toast case. VACUUM the owner table to reclaim; VACUUM does not shrink the file |
 
+### Backend behavior
+
+- Estimates dead tuple accumulation from `pg_stat_user_tables.n_dead_tup`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Show as a bar chart sorted by `bloat_ratio_pct` descending. Above 5% is warning, above 20% is critical. If `last_autovacuum` is null, flag that autovacuum has never run on this table. Limit: 20 rows.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/replication
 
 Replication lag for all connected replicas.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -488,15 +613,34 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Reads replication lag metrics from `pg_stat_replication`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Only show replication section if `data` array is non-empty. Display `replay_lag_seconds` as a gauge per replica. Above 10s is warning, above 60s is critical.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/xid
 
 Transaction ID (XID) wraparound proximity. XID wraparound forces a protective database shutdown — this is a top-5 PostgreSQL failure mode.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -524,11 +668,26 @@ Status: `200`
 | `mxid_age` / `mxid_percent_used` | integer / float | Multixact wraparound proximity (second safety valve besides XID). Same 50%/75% thresholds. Multixact members-space exhaustion is not monitored |
 | `mxid_tables` | array | Top 5 owner tables by multixact age — per-table `VACUUM (FREEZE)` targets. Never vacuum `pg_toast_*` directly |
 
+### Backend behavior
+
+- Computes transaction ID consumption and wraparound safety margins from `pg_database`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Display `xid_percent_used` as a gauge (0-100%). Above 50% is warning, above 75% is critical. At critical levels, show remediation: "Run VACUUM FREEZE immediately."
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
 
 ## GET /{connection_id}/vacuum
 
@@ -566,15 +725,34 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Reads autovacuum timestamps and vacuum activity from `pg_stat_user_tables`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Sort by `dead_ratio_pct` descending. Tables with high dead ratio and null `last_autovacuum` need attention. Limit: 20 rows.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/transactions
 
 Long-running transactions that may block vacuum and cause bloat.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -599,11 +777,26 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Identifies active transactions older than 5 minutes from `pg_stat_activity`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Show transactions sorted by `txn_duration_seconds` descending. Above 5 minutes is warning, above 15 minutes is critical. Query text is truncated to 200 characters. Limit: 20 rows.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
 
 ## GET /{connection_id}/seq-scans
 
@@ -637,15 +830,34 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Calculates sequential scan ratios on tables exceeding 1,000 live rows.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Tables with `seq_scan_ratio_pct` above 50% on large tables likely need indexes. Sort by `seq_tup_read` descending. Limit: 20 rows.
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/checkpoints
 
 Checkpoint frequency and I/O statistics. Reads `pg_stat_checkpointer` on PG17+ with fallback to `pg_stat_bgwriter` on older versions.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -667,15 +879,34 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Inspects `pg_stat_checkpointer` (PG17+) or `pg_stat_bgwriter` (older) for checkpoint write/sync overhead.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Display `requested_checkpoint_pct` as a gauge. Above 50% means checkpoints are being forced by WAL pressure — suggest increasing `max_wal_size`. High `buffers_backend` relative to `buffers_checkpoint` indicates backends are doing their own writes (bad for performance).
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
+
 ## GET /{connection_id}/temp-files
 
 Temporary file usage from `pg_stat_database` — indicates queries spilling to disk.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -696,11 +927,26 @@ Status: `200`
 }
 ```
 
+### Backend behavior
+
+- Inspects `temp_files` and `temp_bytes` spilled to disk from `pg_stat_database`.
+- Connects directly using the validated workspace connection pool.
+
 ### Frontend intent
 
 Display `temp_bytes` as a formatted size. Non-zero `temp_files` suggests `work_mem` may be too low for the workload. `deadlocks` > 0 is always worth flagging.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Metric statistics retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Insufficient workspace permissions or share-link session. |
+| `404` | Connection not found in workspace. |
+| `503` | Target database unreachable or pg_monitor permission missing. |
 
 ## GET /{connection_id}/health-report `[Business+]`
 

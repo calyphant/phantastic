@@ -37,11 +37,11 @@ Teams does not currently expose a stable domain-level application error-code enu
 
 ---
 
-#### GET /workspaces
+## GET /workspaces
 
 List the active workspaces available to the authenticated interactive account session. This route powers the frontend workspace picker/account shell; it is not a CLI/API-key discovery route.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires `Authorization: Bearer <access_token>` with an interactive account-scoped JWT access token (`workspace_id: null`).
 - Rejects Calyphant API keys even when the key is valid, because API keys are workspace-scoped machine credentials and must not enumerate all workspaces for the owning account.
@@ -52,11 +52,13 @@ List the active workspaces available to the authenticated interactive account se
 - Returns workspaces sorted newest first by workspace `created_at`.
 - Does not mutate user state, workspace state, membership state, auth versions, API keys, or notification state.
 
-**Request**
+### Request
 
 No request body.
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -93,7 +95,7 @@ Empty result:
 | `workspaces[].role` | string | Authenticated user's workspace role: `owner`, `admin`, `editor`, or `viewer`. |
 | `workspaces[].created_at` | ISO 8601 datetime string | Workspace creation time. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -122,7 +124,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
 | `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route after login with an interactive account-scoped access token to populate workspace selection.
 - Do not call this route with Calyphant API keys. API keys are already bound to one workspace and are reserved for CLI/machine workflows.
@@ -131,11 +133,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /workspaces
+## POST /workspaces
 
 Create a new workspace for the authenticated interactive account user and make that user the workspace owner. This is an account-level workspace-management route, not a workspace-scoped API-key/CLI route.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires `Authorization: Bearer <access_token>` with an interactive account-scoped JWT access token (`workspace_id: null`).
 - Rejects Calyphant API keys even when the key is valid, because API keys are workspace-scoped machine credentials and must not create new account workspaces.
@@ -148,7 +150,7 @@ Create a new workspace for the authenticated interactive account user and make t
 - Commits the workspace and owner membership before returning `201`.
 - Does not create invites, share links, API keys, notifications, billing subscriptions, or workspace-scoped JWTs.
 
-**Request**
+### Request
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -160,7 +162,9 @@ Create a new workspace for the authenticated interactive account user and make t
 }
 ```
 
-**Response — `201 Created`**
+### Response
+
+Status: `201`
 
 ```json
 {
@@ -180,7 +184,7 @@ Create a new workspace for the authenticated interactive account user and make t
 | `subdomain` | string or `null` | `null` on creation. Eligible owners can allocate or change routing state after the workspace is on `team`, `business`, or `enterprise` billing by calling `PATCH /workspaces/{workspace_id}/subdomain`; `GET /workspaces/{workspace_id}/resolve` is read-only. |
 | `billing_tier` | string | Starts as `explorer` unless backend defaults change. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -213,7 +217,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
 | `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Call this route only from an authenticated interactive account session using an account-scoped access token.
 - Do not call this route with Calyphant API keys or workspace-scoped access tokens. API keys and selected-workspace tokens are already bound to one workspace and are reserved for workspace-scoped workflows.
@@ -224,11 +228,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### GET /workspaces/{workspace_id}/resolve
+## GET /workspaces/{workspace_id}/resolve
 
 Read the workspace's current subdomain routing target. This route is pure read: it never allocates, changes, or commits a subdomain.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires viewer access to the requested workspace.
 - Accepts interactive workspace-scoped access tokens, workspace-scoped API keys, and share-link guest sessions only when the credential is scoped to `workspace_id`.
@@ -237,13 +241,17 @@ Read the workspace's current subdomain routing target. This route is pure read: 
 - Does not mutate workspace state, allocate a subdomain, commit a transaction, emit events, or create audit/notification records.
 - Returns `subdomain: null` and `redirect_url: null` when no subdomain is currently assigned.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace to resolve. Must match the credential's workspace scope. |
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 Assigned subdomain:
 
@@ -271,7 +279,7 @@ No assigned subdomain:
 | `subdomain` | string or `null` | Current persisted workspace subdomain. `null` means no subdomain has been allocated or set. |
 | `redirect_url` | string or `null` | HTTPS URL built from the current subdomain and app base URL. `null` when `subdomain` is `null`. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -295,7 +303,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Workspace is missing or inactive after access validation. |
 | `422` | FastAPI validation error array | `workspace_id` is not a UUID. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route to read the current routing target only.
 - Treat `redirect_url: null` as "no subdomain is currently available"; do not infer failure.
@@ -304,11 +312,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### PATCH /workspaces/{workspace_id}/subdomain
+## PATCH /workspaces/{workspace_id}/subdomain
 
 Set or auto-allocate the workspace subdomain. This is the only Teams route that mutates workspace subdomain routing state.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires owner role on the requested workspace.
 - Requires the workspace billing tier to be `team`, `business`, or `enterprise`.
@@ -318,13 +326,15 @@ Set or auto-allocate the workspace subdomain. This is the only Teams route that 
 - Auto-allocation checks existing workspace subdomains and appends a numeric suffix on collision while preserving the 3–48 character product invariant. Billing tier upgrades use the same allocator when a newly upgraded workspace has no subdomain yet.
 - Commits the selected subdomain before returning.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace whose subdomain will be set or allocated. Must match the credential's workspace scope. |
 
-**Request**
+### Request
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -346,7 +356,9 @@ Set custom subdomain:
 }
 ```
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -360,7 +372,7 @@ Set custom subdomain:
 | `updated` | boolean | Always `true` when the mutation commits. |
 | `subdomain` | string | Persisted DNS-safe workspace subdomain. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -388,7 +400,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `409` | String starting with `"Subdomain unavailable:"` | Persistence rejected the subdomain. |
 | `422` | FastAPI validation error array, or `"Subdomain must contain at least 3 valid characters after sanitization."` | Path/body validation fails, or a custom subdomain sanitizes to an invalid label. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Show this action only to workspace owners.
 - Use `{ "subdomain": null }` when the owner chooses automatic allocation.
@@ -397,16 +409,22 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### GET /workspaces/{workspace_id}/security-policy
+## GET /workspaces/{workspace_id}/security-policy
 
 Read the current workspace-level security-policy state. Owner-only.
 
-**Behavior Contract**
+### Request
+
+Path parameters: `workspace_id` (UUID). No query parameters or request body.
+
+### Backend behavior
 
 - Owner-only. Admins and below receive 403.
 - Never returns the PEM of the workspace CA bundle — only its SHA-256 fingerprint.
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -424,7 +442,7 @@ Read the current workspace-level security-policy state. Owner-only.
 | `require_ca_bundle_pinned` | boolean | Current value. |
 | `ca_bundle_fingerprint` | string or `null` | SHA-256 hex digest of the pinned workspace CA bundle, or `null` when no override is set. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -436,24 +454,26 @@ Read the current workspace-level security-policy state. Owner-only.
 
 ---
 
-#### PATCH /workspaces/{workspace_id}/security-policy
+## PATCH /workspaces/{workspace_id}/security-policy
 
 Toggle workspace-level security-policy fields. Each field is an independent hard-enforcement gate applied at the corresponding domain's mutation surfaces — flipping a field affects future writes, not existing state retroactively.
 
-**Behavior Contract**
+### Backend behavior
 
 - Owner-only. Admins and below receive 403.
 - Every field on the body is optional. Fields set to `null` (or omitted) mean "leave as-is." Only fields with an explicit `true`/`false` are considered a change.
 - A no-op call (all fields `null` or values already match) returns 200 without committing.
 - On every actual field change the endpoint commits and emits a structured log line `workspace.security_policy_updated` with `{workspace_id, actor_id, field, before, after}` for audit trail.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Must match the credential's workspace scope. |
 
-**Request**
+### Request
 
 | Field | Type | Required | Default when omitted | Notes |
 | --- | --- | --- | --- | --- |
@@ -467,7 +487,9 @@ Toggle workspace-level security-policy fields. Each field is an independent hard
 }
 ```
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -527,7 +549,7 @@ Surfaces returning this code:
 
 Existing connections are NOT retroactively re-verified when the policy is enabled — the enforcement kicks in on future mutations only. Owners flipping this on should first upload CA bundles to every existing `verify-full` connection, or plan to migrate those connections to a weaker sslmode.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -538,7 +560,7 @@ Existing connections are NOT retroactively re-verified when the policy is enable
 | `409` | Commit failed at the DB layer (should not happen for a simple boolean flip). |
 | `422` | `workspace_id` is not a valid UUID, or the body fails Pydantic validation. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Show this control only to workspace owners.
 - Render as a security-settings toggle labeled "Require sslmode=verify-full on every connection." Include an explanatory tooltip citing the MITM/data-integrity rationale (see `connections.md` § `capabilities.ssl_advisory`).
@@ -547,11 +569,17 @@ Existing connections are NOT retroactively re-verified when the policy is enable
 
 ---
 
-#### GET /workspaces/{workspace_id}/default-schema
+## GET /workspaces/{workspace_id}/default-schema
 
 Read the workspace-level PostgreSQL default schema. Viewer minimum — viewers and same-scope share-link guests may call it; only owners can change it via the `PATCH` counterpart.
 
-**Response — `200 OK`**
+### Request
+
+Path parameters: `workspace_id` (UUID). No query parameters or request body.
+
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -565,7 +593,7 @@ Read the workspace-level PostgreSQL default schema. Viewer minimum — viewers a
 | `workspace_id` | string (UUID) | Echo of the path parameter. |
 | `default_schema` | string \| null | Workspace default for new connections. `null` when unset (new connections fall back to `"public"`). |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -575,17 +603,17 @@ Read the workspace-level PostgreSQL default schema. Viewer minimum — viewers a
 | `404` | Workspace does not exist or is inactive. |
 | `422` | `workspace_id` is not a valid UUID. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this to pre-fill the schema picker on new-connection forms. A `null` value means `"public"`.
 
 ---
 
-#### PATCH /workspaces/{workspace_id}/default-schema
+## PATCH /workspaces/{workspace_id}/default-schema
 
 Set or clear the workspace-level PostgreSQL default schema. Owner-only. Existing connections are unaffected — this only pre-fills `default_schema` on newly created connections whose caller omits the field. Passing `null` (or omitting the field) clears the preference; new connections then fall back to `"public"`. A value identical to the stored one is a true no-op (no write).
 
-**Request**
+### Request
 
 Body: `application/json`
 
@@ -599,7 +627,9 @@ Body: `application/json`
 }
 ```
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -613,7 +643,7 @@ Body: `application/json`
 | `workspace_id` | string (UUID) | Echo of the path parameter. |
 | `default_schema` | string \| null | Stored value after the update (`null` when cleared). |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -624,31 +654,33 @@ Body: `application/json`
 | `409` | Commit failed at the DB layer (generic message; raw error text is deliberately suppressed). |
 | `422` | `workspace_id` is not a valid UUID, or the body fails Pydantic validation. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Show this control only to workspace owners.
 - Send `{"default_schema": null}` (or `{}`) to clear back to the `"public"` fallback.
 
 ---
 
-#### POST /workspaces/{workspace_id}/ca-bundle
+## POST /workspaces/{workspace_id}/ca-bundle
 
 Attach or replace the workspace-wide CA bundle (Stage 4). Owner-only.
 
-**Behavior Contract**
+### Backend behavior
 
 - Owner-only. Admins and below receive 403.
 - Validates the PEM parses as one or more X.509 certificates; caps size at 32 KiB.
 - Does NOT run a live `test_connection` — a workspace bundle has no single connection to prove against. Operators verify by running `POST /connections/{id}/refresh` on affected connections after upload; the fingerprint on the security-policy view is the ack that persistence succeeded.
 - On success: encrypts, stores `ca_bundle_encrypted` + `ca_bundle_fingerprint`, and logs `workspace.ca_bundle_uploaded` with the fingerprint (never the PEM).
 
-**Request**
+### Request
 
 ```json
 { "pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n" }
 ```
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -657,7 +689,7 @@ Attach or replace the workspace-wide CA bundle (Stage 4). Owner-only.
 }
 ```
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -669,17 +701,23 @@ Attach or replace the workspace-wide CA bundle (Stage 4). Owner-only.
 
 ---
 
-#### DELETE /workspaces/{workspace_id}/ca-bundle
+## DELETE /workspaces/{workspace_id}/ca-bundle
 
 Remove the workspace-wide CA override. Owner-only.
 
-**Behavior Contract**
+### Request
+
+Path parameters: `workspace_id` (UUID). No request body.
+
+### Backend behavior
 
 - Owner-only. Admins and below receive 403.
 - Idempotent — a workspace with no override returns `200` with `ca_bundle_fingerprint: null` and no audit line.
 - NOT gated by `require_ca_bundle_pinned`. The pinning policy asks "every verify-full connection has SOME pinned CA" — a per-connection bundle satisfies that on its own. Removing the workspace layer only widens the operator's task; enforcing here would require a live scan of every connection's bundle.
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -688,7 +726,7 @@ Remove the workspace-wide CA override. Owner-only.
 }
 ```
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -698,11 +736,11 @@ Remove the workspace-wide CA override. Owner-only.
 
 ---
 
-#### DELETE /workspaces/{workspace_id}
+## DELETE /workspaces/{workspace_id}
 
 Soft-delete an active workspace. This is an owner-only workspace lifecycle mutation; authorization is based on the caller's current workspace role, not the historical `created_by` value.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires a valid bearer credential scoped to the same `workspace_id`.
 - Allows interactive workspace-scoped access tokens and workspace-scoped API keys when the authenticated principal is the current workspace owner. This keeps the API usable as the CLI foundation while still requiring explicit owner-level authority for the destructive action.
@@ -714,21 +752,29 @@ Soft-delete an active workspace. This is an owner-only workspace lifecycle mutat
 - Publishes a `workspace_deleted` security signal after the delete transaction commits.
 - Returns `204 No Content` and no response body when the delete succeeds.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace to soft-delete. Must match the credential's workspace scope. |
 
-**Request**
+### Request
 
 No request body.
 
-**Response — `204 No Content`**
+### Response
+
+Status: `204`
+
+```txt
+(empty body)
+```
 
 No response body.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -754,7 +800,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Workspace is missing or inactive after access validation. |
 | `422` | FastAPI validation error array | Path validation fails. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Show this action only to the current workspace owner.
 - Send no request body.
@@ -765,11 +811,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### GET /workspaces/{workspace_id}/members
+## GET /workspaces/{workspace_id}/members
 
 List active membership rows for an active workspace. This is a workspace-scoped read route for team roster UI and CLI inspection.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires viewer access to the requested workspace.
 - Accepts interactive workspace-scoped access tokens, workspace-scoped API keys, and share-link guest sessions only when the credential is scoped to `workspace_id`.
@@ -780,17 +826,21 @@ List active membership rows for an active workspace. This is a workspace-scoped 
 - Does not expose member emails, avatars, profile fields, invite state, or API-key state.
 - Does not mutate workspace state, membership state, auth versions, share links, API keys, or notification state.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace whose active members will be listed. Must match the credential's workspace scope. |
 
-**Request**
+### Request
 
 No request body.
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -813,7 +863,7 @@ No request body.
 | `members[].role` | string | Workspace role: `owner`, `admin`, `editor`, or `viewer`. |
 | `members[].joined_at` | ISO 8601 datetime string | Time the membership row was created. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -836,7 +886,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Workspace is missing or inactive after access validation. |
 | `422` | FastAPI validation error array | Path validation fails. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route to render roster/role UI for a selected active workspace.
 - Treat `members` as membership metadata only; fetch profile details from user/profile routes only if the UI has an explicit need and permission.
@@ -845,11 +895,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /workspaces/{workspace_id}/invite
+## POST /workspaces/{workspace_id}/invite
 
 Create a 7-day workspace invitation and enqueue the invite email for delivery. This is an admin-level workspace mutation.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires admin access to the requested active workspace.
 - Accepts interactive workspace-scoped access tokens and workspace-scoped API keys only when the credential is scoped to `workspace_id`.
@@ -861,13 +911,15 @@ Create a 7-day workspace invitation and enqueue the invite email for delivery. T
 - Attempts to enqueue the invite email after the invite exists. Email enqueue failure is non-fatal after invite commit; the returned token remains valid even if email delivery is delayed or fails.
 - Returns the raw invite token because the frontend/CLI may need to show or copy the direct accept link when email delivery is unavailable.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace that will receive the invited member. Must match the credential's workspace scope. |
 
-**Request**
+### Request
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -881,7 +933,9 @@ Create a 7-day workspace invitation and enqueue the invite email for delivery. T
 }
 ```
 
-**Response — `201 Created`**
+### Response
+
+Status: `201`
 
 ```json
 {
@@ -897,7 +951,7 @@ Create a 7-day workspace invitation and enqueue the invite email for delivery. T
 | `email` | email string | Invite recipient. |
 | `expires_at` | ISO 8601 datetime string | Invite expiration time, currently 7 days after creation. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -926,7 +980,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `429`/`503` | `"Workspace invites are temporarily unavailable. Please try again shortly."` | Invite rate limit blocks the action or rate-limit infrastructure is unavailable. |
 | `422` | FastAPI validation error array | Path/body validation fails. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Show invite controls only to workspace admins and owners.
 - Hide or disable role choices that are equal to or higher than the actor's role.
@@ -936,11 +990,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /invites/{token}/accept
+## POST /invites/{token}/accept
 
 Accept a workspace invitation for the authenticated account user. This is an account-level membership mutation because the invite token determines the target workspace.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires an interactive account-scoped JWT access token (`workspace_id: null`) for an already email-verified account.
 - Rejects workspace-scoped API keys and workspace-scoped JWTs because invite acceptance changes account membership and must not be controlled by a credential scoped to some existing workspace.
@@ -954,17 +1008,21 @@ Accept a workspace invitation for the authenticated account user. This is an acc
 - Creates the membership, marks the invite accepted, bumps the workspace auth version, and commits in the invite-acceptance service flow.
 - Returns the accepted workspace id and assigned role. It does not mint fresh tokens; clients should refresh tokens for the accepted workspace after success.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `token` | string | Yes | Raw invite token returned by `POST /workspaces/{workspace_id}/invite` or delivered by invite email. |
 
-**Request**
+### Request
 
 No request body.
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -978,7 +1036,7 @@ No request body.
 | `workspace_id` | UUID string | Workspace the user joined. |
 | `role` | string | Role assigned from the invite: `owner`, `admin`, `editor`, or `viewer`. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1006,7 +1064,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Invite workspace is missing or inactive. |
 | `422` | FastAPI validation error array | Path validation fails. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Call this route only after email verification with an account-scoped interactive access token.
 - Do not call this route with API keys, selected-workspace tokens, or share-link guest sessions.
@@ -1016,11 +1074,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### PATCH /workspaces/{workspace_id}/members/{target_user_id}
+## PATCH /workspaces/{workspace_id}/members/{target_user_id}
 
 Change an active workspace member's role. This is a privileged membership mutation and is safe against stale role checks: the service re-locks the actor and target membership rows before applying the change.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires a workspace-scoped credential for `workspace_id`; account-scoped tokens and credentials scoped to another workspace are rejected.
 - Rejects share-link guest sessions because share links are viewer-only.
@@ -1032,14 +1090,16 @@ Change an active workspace member's role. This is a privileged membership mutati
 - Does not transfer ownership; owner assignment remains blocked here because an owner cannot assign an equal `owner` role through this route.
 - Bumps the workspace auth version and commits when the role changes, so existing workspace tokens can be revoked/invalidated by shared auth-state validation.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace containing the actor and target member. Must match the credential workspace scope. |
 | `target_user_id` | UUID string | Yes | Account user whose workspace role should change. |
 
-**Request**
+### Request
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -1051,7 +1111,9 @@ Change an active workspace member's role. This is a privileged membership mutati
 }
 ```
 
-**Response — `200 OK`**
+### Response
+
+Status: `200`
 
 ```json
 {
@@ -1063,7 +1125,7 @@ Change an active workspace member's role. This is a privileged membership mutati
 | --- | --- | --- |
 | `updated` | boolean | Always `true` after the role update commits. |
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1090,7 +1152,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Member not found."` | Target member does not exist or disappears before mutation. |
 | `422` | FastAPI validation error array | Path UUID validation fails or role enum validation fails. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Send only `role`; do not send target email, actor role, or workspace state. The backend re-derives authority from current persisted membership.
 - Treat `403` as a stale-permissions signal and refresh the member list/current session before offering another role mutation.
@@ -1099,11 +1161,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### DELETE /workspaces/{workspace_id}/members/{target_user_id}
+## DELETE /workspaces/{workspace_id}/members/{target_user_id}
 
 Remove an active workspace member from the workspace. This is a privileged membership mutation; the service locks current actor and target membership rows before deleting so stale route-level role reads cannot remove a member that became unmanageable concurrently.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires a workspace-scoped credential for `workspace_id`; account-scoped tokens and credentials scoped to another workspace are rejected.
 - Rejects share-link guest sessions because share links are viewer-only.
@@ -1115,18 +1177,26 @@ Remove an active workspace member from the workspace. This is a privileged membe
 - Does not serve as a self-leave route; clients should use `DELETE /workspaces/{workspace_id}/leave` for voluntary leave.
 - Bumps the workspace auth version and commits when a row is deleted, then broadcasts `member_left` after the commit succeeds.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace containing the actor and target member. Must match the credential workspace scope. |
 | `target_user_id` | UUID string | Yes | Account user whose workspace membership should be removed. |
 
-**Response — `204 No Content`**
+### Response
+
+Status: `204`
+
+```txt
+(empty body)
+```
 
 No response body.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1152,7 +1222,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Member not found."` | Target member does not exist or disappears before deletion. |
 | `422` | FastAPI validation error array | Path UUID validation fails. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Do not send a request body.
 - Treat `204` as final removal and immediately remove the member row from UI.
@@ -1162,17 +1232,19 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /workspaces/{workspace_id}/transfer-ownership
+## POST /workspaces/{workspace_id}/transfer-ownership
 
 Transfers workspace ownership from the current owner to another existing member of an active workspace.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `workspace_id` | UUID string | Must match the workspace scope on the caller's token or API key. |
 
-**Auth / Authorization**
+### Authentication
 
 - Requires a workspace-scoped access token or API key for the same `workspace_id`.
 - Requires the caller to still be the current `owner` at transfer time.
@@ -1180,7 +1252,7 @@ Transfers workspace ownership from the current owner to another existing member 
 - Account-scoped or cross-workspace credentials are rejected before service execution.
 - The service locks/revalidates the active workspace and both membership rows before changing roles.
 
-**Request**
+### Request
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -1192,7 +1264,7 @@ Transfers workspace ownership from the current owner to another existing member 
 }
 ```
 
-**Response**
+### Response
 
 ```json
 {
@@ -1202,7 +1274,7 @@ Transfers workspace ownership from the current owner to another existing member 
 }
 ```
 
-**State Changes / Side Effects**
+### Frontend behavior
 
 - Demotes the current owner membership row to `admin`.
 - Promotes `target_user_id` membership row to `owner`.
@@ -1210,7 +1282,7 @@ Transfers workspace ownership from the current owner to another existing member 
 - Self-transfer (target is already the owner) succeeds with no net role change but still bumps the auth version.
 - Does not activate inactive workspaces. If the workspace is inactive, activate/restore it first, then retry the ownership transfer.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1220,7 +1292,7 @@ Transfers workspace ownership from the current owner to another existing member 
 | `404` | Workspace does not exist. |
 | `422` | FastAPI/Pydantic validation failed for `workspace_id` or `target_user_id`. |
 
-**Error Details**
+### Error Codes
 
 Teams routes do not currently expose a stable application error-code enum. The frontend must branch on HTTP status plus the FastAPI `detail` value.
 
@@ -1234,7 +1306,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Workspace does not exist. |
 | `422` | FastAPI validation error array | Invalid path/body shape. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Only show this action to the current owner in active workspace settings.
 - Require explicit confirmation because the caller is demoted to `admin`.
@@ -1243,11 +1315,11 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### DELETE /workspaces/{workspace_id}/leave
+## DELETE /workspaces/{workspace_id}/leave
 
 Leave an active workspace as the authenticated member. This is a self-removal route; privileged removal of another user uses `DELETE /workspaces/{workspace_id}/members/{target_user_id}`.
 
-**Behavior Contract**
+### Backend behavior
 
 - Requires a workspace-scoped credential for `workspace_id`; account-scoped tokens and credentials scoped to another workspace are rejected before service execution.
 - Rejects share-link guest sessions because share links are not workspace memberships.
@@ -1259,17 +1331,25 @@ Leave an active workspace as the authenticated member. This is a self-removal ro
 - Refuses to leave the workspace ownerless; the sole owner must transfer ownership or delete the workspace instead.
 - Bumps the workspace auth version and commits when the membership row is deleted, then broadcasts `member_left` after commit succeeds.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `workspace_id` | UUID string | Yes | Workspace the authenticated member wants to leave. Must match the credential workspace scope. |
 
-**Response — `204 No Content`**
+### Response
+
+Status: `204`
+
+```txt
+(empty body)
+```
 
 No response body.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1294,7 +1374,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"You are not a member of this workspace."` | Authenticated user is not an active member by deletion time. |
 | `422` | FastAPI validation error array | `workspace_id` is not a UUID. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Call this route only with a credential scoped to the workspace being left.
 - Do not call this route for share-link guests; they should close the guest session instead.
@@ -1304,17 +1384,19 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /workspaces/{workspace_id}/share-links
+## POST /workspaces/{workspace_id}/share-links
 
 Creates a read-only guest share link for an active workspace. This is a privileged workspace mutation, not a viewer/share-link action.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `workspace_id` | UUID string | Must match the workspace scope on the caller's token or API key. |
 
-**Auth / Authorization**
+### Authentication
 
 - Requires a workspace-scoped access token or API key for the same `workspace_id`.
 - Requires the caller to be a current `admin` or `owner` member at mutation time.
@@ -1322,7 +1404,7 @@ Creates a read-only guest share link for an active workspace. This is a privileg
 - Account-scoped or cross-workspace credentials are rejected before service execution.
 - The service locks the active workspace/member authorization row before inserting the share link. A stale route-level role check is not trusted for creation.
 
-**Request**
+### Request
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -1338,7 +1420,7 @@ Creates a read-only guest share link for an active workspace. This is a privileg
 }
 ```
 
-**Response**
+### Response
 
 `201 Created` returns the raw token exactly once in the response so the frontend can show/copy the share URL.
 
@@ -1364,7 +1446,7 @@ Creates a read-only guest share link for an active workspace. This is a privileg
 - Creation is serialized against role changes by locking/revalidating the actor membership before insert.
 - Share-link redemption and guest-session validation also require the linked workspace to remain active; a link for a deleted workspace cannot be redeemed or resumed.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1373,7 +1455,7 @@ Creates a read-only guest share link for an active workspace. This is a privileg
 | `404` | Workspace is missing or inactive by locked creation time. |
 | `422` | FastAPI/Pydantic validation failed for `workspace_id`, `label`, `expires_in_days`, or `max_uses`. |
 
-**Error Details**
+### Error Codes
 
 Teams routes do not currently expose a stable application error-code enum. The frontend must branch on HTTP status plus the FastAPI `detail` value.
 
@@ -1385,7 +1467,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Workspace is missing or inactive by locked mutation time. |
 | `422` | FastAPI validation error array | Invalid path or body shape. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route only from admin/owner workspace settings.
 - Treat the returned `token`/`share_url` as sensitive copyable material.
@@ -1393,17 +1475,19 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### GET /workspaces/{workspace_id}/share-links
+## GET /workspaces/{workspace_id}/share-links
 
 Lists active share links for an active workspace so admins can inspect, copy, or revoke existing guest access links.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `workspace_id` | UUID string | Must match the workspace scope on the caller's token or API key. |
 
-**Auth / Authorization**
+### Authentication
 
 - Requires a workspace-scoped access token or API key for the same `workspace_id`.
 - Requires the caller to be a current `admin` or `owner` member at list time.
@@ -1411,11 +1495,11 @@ Lists active share links for an active workspace so admins can inspect, copy, or
 - Account-scoped or cross-workspace credentials are rejected before service execution.
 - The service locks/revalidates the active workspace/member authorization row before returning raw share-link tokens. A stale route-level admin check is not trusted for sensitive token listing.
 
-**Request**
+### Request
 
 No body and no query parameters.
 
-**Response**
+### Response
 
 `200 OK` returns active share links ordered newest first. The response intentionally includes raw `token` and `share_url` values because this admin surface is used to copy/re-share links. Treat these values as bearer secrets.
 
@@ -1444,7 +1528,7 @@ No body and no query parameters.
 - The linked workspace must still be active when the list query runs.
 - If the workspace is deleted/inactivated between route entry and listing, the route returns `404` instead of exposing share-link tokens.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1453,7 +1537,7 @@ No body and no query parameters.
 | `404` | Workspace is missing or inactive by locked list time. |
 | `422` | `workspace_id` is not a UUID. |
 
-**Error Details**
+### Error Codes
 
 Teams routes do not currently expose a stable application error-code enum. The frontend must branch on HTTP status plus the FastAPI `detail` value.
 
@@ -1465,7 +1549,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Workspace not found."` | Workspace is missing or inactive by locked list time. |
 | `422` | FastAPI validation error array | Invalid path shape. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route only in admin/owner workspace settings.
 - Do not render this route for share-link guests or members below admin.
@@ -1474,18 +1558,20 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### DELETE /workspaces/{workspace_id}/share-links/{token}
+## DELETE /workspaces/{workspace_id}/share-links/{token}
 
 Revokes a workspace share link and invalidates existing guest sessions created from that link.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `workspace_id` | UUID string | Must match the workspace scope on the caller's token or API key. |
 | `token` | string | Raw share-link token to revoke. |
 
-**Auth / Authorization**
+### Authentication
 
 - Requires a workspace-scoped access token or API key for the same `workspace_id`.
 - Requires the caller to be a current `admin` or `owner` member at revocation time.
@@ -1493,15 +1579,19 @@ Revokes a workspace share link and invalidates existing guest sessions created f
 - Account-scoped or cross-workspace credentials are rejected before service execution.
 - The service locks/revalidates the active workspace/member authorization row before revoking the link. A stale route-level admin check is not trusted for sensitive revocation.
 
-**Request**
+### Request
 
 No body and no query parameters.
 
-**Response**
+### Response
 
 `204 No Content` on success. The response body is empty.
 
-**State Changes / Side Effects**
+```txt
+(empty body)
+```
+
+### Frontend behavior
 
 - Sets the matching `WorkspaceShareLink.is_active` to `false`.
 - Sets `revoked_at` on unrevoked guest-session redemptions for that share link.
@@ -1509,7 +1599,7 @@ No body and no query parameters.
 - WebSocket sessions authenticated through the revoked link are closed with access-revoked semantics.
 - The linked workspace must still be active when revocation runs; if the workspace was deleted/inactivated between route entry and service execution, the route returns `404` and does not revoke.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1518,7 +1608,7 @@ No body and no query parameters.
 | `404` | Workspace is missing/inactive, or no share link with `token` exists in this workspace. |
 | `422` | `workspace_id` is not a UUID. |
 
-**Error Details**
+### Error Codes
 
 Teams routes do not currently expose a stable application error-code enum. The frontend must branch on HTTP status plus the FastAPI `detail` value.
 
@@ -1531,7 +1621,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Share link not found."` | No share link with `token` exists in this active workspace. |
 | `422` | FastAPI validation error array | Invalid path shape. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route only in admin/owner workspace settings.
 - Treat `204` as final: remove the link from local state and close any UI for copied/shareable URLs.
@@ -1539,17 +1629,19 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /share-links/{token}/redeem
+## POST /share-links/{token}/redeem
 
 Redeems a public workspace share link into a share-link guest session. This is the route used by anonymous/public visitors who open a copied share URL.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `token` | string | Raw share-link token from the copied share URL. Treat as opaque bearer material; do not parse or transform it on the frontend. |
 
-**Auth / Authorization**
+### Authentication
 
 - No `Authorization` header is required or read by this route.
 - The path `token` is the credential. Anyone holding a valid token can attempt redemption.
@@ -1564,7 +1656,7 @@ Redeems a public workspace share link into a share-link guest session. This is t
 | `Idempotency-Key` | No | Max 160 characters. Blank/whitespace-only values are treated as omitted. | Deduplicates retry of the same redemption attempt. A successful replay returns the existing guest session and does not increment `use_count` again. |
 | `Content-Type` | Only when body is sent | `application/json` | Required by clients when sending `guest_session_token`. |
 
-**Request**
+### Request
 
 Body is optional.
 
@@ -1587,7 +1679,7 @@ Resume an existing guest session:
 }
 ```
 
-**Response**
+### Response
 
 `200 OK` returns the share-link metadata plus a bearer guest-session token. Treat both `token` and `guest_session_token` as sensitive bearer material.
 
@@ -1647,7 +1739,7 @@ Resume an existing guest session:
 - An invalid or expired `guest_session_token` is not accepted as a resume. If the share link is still redeemable, the backend may create a fresh redemption; if the link is unavailable or exhausted, it returns `404`.
 - Existing idempotent replays and guest-session resumes may still succeed after `max_uses` has been reached, because they do not create a new redemption or consume another use. They still require the link, redemption, and workspace to be current.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1655,7 +1747,7 @@ Resume an existing guest session:
 | `404` | Token is unknown, link is inactive/revoked, link is expired, workspace is inactive/deleted, fresh redemption is exhausted, or replay/resume is no longer current. |
 | `422` | Header/body validation failed, including `Idempotency-Key` over 160 characters or `guest_session_token` over 256 characters. |
 
-**Error Details**
+### Error Codes
 
 Teams routes do not currently expose a stable application error-code enum. The frontend must branch on HTTP status plus the FastAPI `detail` value.
 
@@ -1664,7 +1756,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Share link not found or exhausted."` | The token cannot produce a current fresh redemption, idempotent replay, or session resume. |
 | `422` | FastAPI validation error array | Invalid header/body shape. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use this route from the public share page before calling share-link guest APIs.
 - Do not send account access tokens or API keys; they are not needed and are not part of this route's contract.
@@ -1675,18 +1767,20 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
-#### POST /workspaces/{workspace_id}/share-links/{token}/redeem
+## POST /workspaces/{workspace_id}/share-links/{token}/redeem
 
 Redeems a share link through a workspace-qualified compatibility path. Use this route only when the caller already has the expected workspace context and wants the backend to reject tokens that do not belong to that workspace.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `workspace_id` | UUID string | Workspace the share link is expected to belong to. The backend rejects redemption if the token belongs to a different workspace. |
 | `token` | string | Raw share-link token. Treat as opaque bearer material; do not parse or transform it on the frontend. |
 
-**Auth / Authorization**
+### Authentication
 
 - No `Authorization` header is required or read by this route.
 - The path `token` is the share-link credential, and `workspace_id` is a workspace guard.
@@ -1700,7 +1794,7 @@ Redeems a share link through a workspace-qualified compatibility path. Use this 
 | --- | --- | --- | --- |
 | `Idempotency-Key` | No | Max 160 characters. Blank/whitespace-only values are treated as omitted. | Deduplicates retry of the same redemption attempt for this share link and workspace. A successful replay returns the existing guest session and does not increment `use_count` again. |
 
-**Request**
+### Request
 
 No request body and no query parameters.
 
@@ -1713,7 +1807,7 @@ POST /api/v1/teams/workspaces/47cc8f3c-0224-49f6-b352-4ef25fef1671/share-links/r
 Idempotency-Key: checkout-render-01
 ```
 
-**Response**
+### Response
 
 `200 OK` returns the same response shape as `POST /share-links/{token}/redeem`: share-link metadata plus a bearer guest-session token. Treat both `token` and `guest_session_token` as sensitive bearer material.
 
@@ -1772,7 +1866,7 @@ Idempotency-Key: checkout-render-01
 - Existing idempotent replays may still succeed after `max_uses` has been reached, because they do not create a new redemption or consume another use. They still require the link, redemption, and workspace to be current.
 - A token for another workspace is indistinguishable from an unavailable token at this boundary and returns `404`.
 
-**Status Codes**
+### Status Codes
 
 | Code | When |
 | --- | --- |
@@ -1780,7 +1874,7 @@ Idempotency-Key: checkout-render-01
 | `404` | Token is unknown, token belongs to another workspace, link is inactive/revoked, link is expired, workspace is inactive/deleted, fresh redemption is exhausted, or replay is no longer current. |
 | `422` | `workspace_id` is not a UUID or `Idempotency-Key` is over 160 characters. |
 
-**Error Details**
+### Error Codes
 
 Teams routes do not currently expose a stable application error-code enum. The frontend must branch on HTTP status plus the FastAPI `detail` value.
 
@@ -1789,7 +1883,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `404` | `"Share link not found or exhausted."` | The token cannot produce a current fresh redemption or idempotent replay for the path workspace. |
 | `422` | FastAPI validation error array | Invalid path/header shape. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Prefer `POST /share-links/{token}/redeem` for normal public share pages.
 - Use this workspace-qualified route only when the UI already knows the expected `workspace_id` and wants a backend guard that the token belongs to that workspace.
@@ -1804,13 +1898,17 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 Streams real-time workspace signals to an authenticated workspace user or redeemed share-link guest. The connection is read-mostly from the client perspective: clients may send ping frames, but domain changes arrive as server-sent JSON messages.
 
-**Path Parameters**
+### Request
+
+Path parameters:
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
 | `workspace_id` | UUID string | Workspace event stream to join. The query token must be scoped to this exact workspace. |
 
-**Query Parameters**
+### Request
+
+Query parameters:
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1822,7 +1920,7 @@ Example:
 wss://api.example.com/api/v1/teams/workspaces/47cc8f3c-0224-49f6-b352-4ef25fef1671/ws?token=<workspace-or-share-session-token>
 ```
 
-**Auth / Authorization**
+### Authentication
 
 - Does not use the `Authorization` header. The WebSocket token is passed as the `token` query parameter.
 - Accepts workspace-scoped JWT access tokens whose embedded `workspace_id` exactly matches the path `workspace_id`.
@@ -1903,7 +2001,7 @@ Some events close affected sockets instead of only delivering a message:
 | `1008` | Ingress rate limit / policy violation. | Back off for at least 5 seconds before attempting reconnect. |
 | `1009` | Frame larger than 64KB. | Do not retry the same payload — split it or stop sending oversized frames, then reconnect. |
 
-**Frontend Contract**
+### Frontend intent
 
 - Use WebSocket only for realtime workspace refresh hints. Domain state remains authoritative through HTTP reads.
 - Debounce HTTP hydration after receiving workspace events by at least 250ms to avoid request bursts.

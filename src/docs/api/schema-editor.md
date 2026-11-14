@@ -1129,6 +1129,30 @@ Status: `200`
 
 Same shape as `GET /{connection_id}/projected` with `live_state` scoped to the single table and `pending_projected_state` containing the projected table state.
 
+```json
+{
+  "table_name": "users",
+  "schema_name": "public",
+  "live_state": {
+    "name": "users",
+    "schema_name": "public",
+    "columns": [
+      {"name": "id", "data_type": "integer", "nullable": false},
+      {"name": "email", "data_type": "text", "nullable": false}
+    ]
+  },
+  "pending_projected_state": {
+    "name": "users",
+    "schema_name": "public",
+    "columns": [
+      {"name": "id", "data_type": "integer", "nullable": false},
+      {"name": "email", "data_type": "text", "nullable": false},
+      {"name": "avatar_url", "data_type": "text", "nullable": true}
+    ]
+  }
+}
+```
+
 ### Backend behavior
 
 - Introspects the full schema and the single table.
@@ -1266,6 +1290,23 @@ Status: `200`
 
 Returns a single constraint object (same shape as items in the list endpoint).
 
+```json
+{
+  "name": "users_pkey",
+  "type": "p",
+  "table_name": "users",
+  "schema_name": "public",
+  "columns": ["id"],
+  "definition": "PRIMARY KEY (id)",
+  "foreign_table_name": null,
+  "foreign_columns": null,
+  "on_delete": null,
+  "on_update": null,
+  "is_deferrable": false,
+  "is_deferred": false
+}
+```
+
 ### Backend behavior
 
 - Queries pg_constraint filtered by name.
@@ -1376,6 +1417,20 @@ Query parameters:
 Status: `200`
 
 Returns a single sequence object (same shape as items in the list endpoint).
+
+```json
+{
+  "name": "users_id_seq",
+  "schema_name": "public",
+  "data_type": "bigint",
+  "start_value": 1,
+  "minimum_value": 1,
+  "maximum_value": 9223372036854775807,
+  "increment": 1,
+  "cycle": false,
+  "last_value": 42
+}
+```
 
 ### Status Codes
 
@@ -2194,6 +2249,24 @@ Returns `SqlPreviewResponse`. Risk level:
 - `normal` if the index has zero recorded scans.
 - `risky` if the index has recorded query usage (includes scan count in risk_reasons).
 
+```json
+{
+  "sql": ["DROP INDEX CONCURRENTLY IF EXISTS public.idx_users_email"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": false,
+  "confirm_token": null,
+  "message": "Execution successful.",
+  "affected_objects": [
+    {"type": "index", "schema_name": "public", "name": "idx_users_email", "operation": "drop"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": []
+}
+```
+
 ### Backend behavior
 
 - Queries pg_stat_all_indexes to check usage before dropping.
@@ -2966,11 +3039,36 @@ Bearer token required.
 
 Same as `POST .../rls/enable`.
 
+```json
+{
+  "schema_name": "public",
+  "dry_run": false
+}
+```
+
 ### Response
 
 Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+
+```json
+{
+  "sql": ["ALTER TABLE public.users DISABLE ROW LEVEL SECURITY"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": true,
+  "confirm_token": "cf_rls_disable_123",
+  "message": "Security-decreasing operation requires confirmation.",
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
+  ],
+  "risk_level": "security_sensitive",
+  "risk_reasons": ["Disabling row level security allows all roles to bypass security policies."]
+}
+```
 
 ### Backend behavior
 
@@ -3005,11 +3103,36 @@ Bearer token required.
 
 Same as `POST .../rls/enable`.
 
+```json
+{
+  "schema_name": "public",
+  "dry_run": false
+}
+```
+
 ### Response
 
 Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
+
+```json
+{
+  "sql": ["ALTER TABLE public.users FORCE ROW LEVEL SECURITY"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": false,
+  "confirm_token": null,
+  "message": "Execution successful.",
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
+  ],
+  "risk_level": "security_sensitive",
+  "risk_reasons": ["Forcing RLS subjects table owners to table security policies."]
+}
+```
 
 ### Backend behavior
 
@@ -3043,11 +3166,36 @@ Bearer token required.
 
 Same as `POST .../rls/enable`.
 
+```json
+{
+  "schema_name": "public",
+  "dry_run": false
+}
+```
+
 ### Response
 
 Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+
+```json
+{
+  "sql": ["ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": true,
+  "confirm_token": "cf_rls_noforce_123",
+  "message": "Security-decreasing operation requires confirmation.",
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
+  ],
+  "risk_level": "security_sensitive",
+  "risk_reasons": ["Removing forced RLS allows table owners to bypass policies."]
+}
+```
 
 ### Backend behavior
 
@@ -4118,6 +4266,88 @@ Status: `200`
 | `404` | Connection not found. |
 
 ---
+
+
+
+---
+
+## GET /{connection_id}/access-matrix
+
+Per-table RLS, policy, and grant summary with an exposure verdict.
+
+### Frontend intent
+
+Call to render the security access matrix tab or exposure dashboard in the schema editor.
+
+### Authentication
+
+Bearer token required. Any workspace member may view this metadata.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema to inspect. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "tables": [
+    {
+      "table": "users",
+      "kind": "r",
+      "rls_enabled": true,
+      "rls_forced": false,
+      "rls_known": true,
+      "policy_count": 2,
+      "grants_known": true,
+      "grants": [
+        {"grantee": "authenticated", "privilege": "SELECT", "column": null}
+      ],
+      "exposure": {
+        "level": "ok",
+        "reasons": []
+      }
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "warning": 0,
+    "unknown": 0,
+    "ok": 1
+  }
+}
+```
+
+### Backend behavior
+
+- Introspects the target PostgreSQL schema for table definitions, RLS settings, security policies, and catalog grants.
+- Evaluates exposure risks and computes verdicts (`critical`, `warning`, `unknown`, `ok`) for each table.
+- Aggregates exposure counts into the summary envelope.
+
+### Frontend behavior
+
+- Render exposure summary chips and highlight tables with critical or warning security exposures.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Access matrix returned successfully. |
+| `400` | User has no workspace or parameters invalid. |
+| `401` | Authentication required. |
+| `404` | Connection not found in workspace. |
 
 ## Changelog
 

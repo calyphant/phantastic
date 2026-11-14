@@ -27,10 +27,120 @@ None. All system routes are public and do not require an `Authorization` header.
 | Endpoint | Limit |
 | --- | --- |
 | `GET /health` | 60/minute |
+| `GET /` | 60/minute |
+| `GET /health` | 60/minute |
 | `GET /health/ready` | 30/minute |
+| `GET /ready` | 30/minute |
 | `GET /metrics` | 30/minute |
 
 Rate-limited requests return `429` with the standard error envelope and a `Retry-After` header.
+
+---
+
+## GET /
+
+Service identity endpoint. Returns platform service name, current version, operational status, and UTC timestamp.
+
+### Frontend intent
+
+Optional connectivity smoke test or platform metadata check.
+
+### Authentication
+
+Public. No token required.
+
+### Request
+
+No body. No query parameters.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "name": "Calyphant",
+  "version": "0.1.0",
+  "status": "operational",
+  "timestamp": "2026-11-14T17:00:00Z"
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Service is running and responding. |
+| `429` | Rate limit exceeded. |
+
+---
+
+## GET /ready
+
+Kubernetes readiness probe alias for `GET /health/ready`. Validates that the database and Redis are reachable before reporting ready.
+
+### Frontend intent
+
+Infrastructure readiness probe. Not called by the user-facing web frontend.
+
+### Authentication
+
+Public. No token required.
+
+### Request
+
+No body. No query parameters.
+
+### Response
+
+Status: `200` when all dependencies are healthy, `503` when any dependency is degraded.
+
+**Healthy response:**
+
+```json
+{
+  "status": "ok",
+  "checks": {
+    "database": "ok",
+    "redis": "ok"
+  },
+  "version": "0.1.0",
+  "environment": "production"
+}
+```
+
+**Degraded response:**
+
+```json
+{
+  "status": "degraded",
+  "checks": {
+    "database": "ok",
+    "redis": "error: Connection refused"
+  },
+  "version": "0.1.0",
+  "environment": "production"
+}
+```
+
+### Backend behavior
+
+- Executes the exact same health checks as `GET /health/ready`.
+- Executes `SELECT 1` on the PostgreSQL database session.
+- Executes `PING` on Redis.
+- Returns `200` if both checks pass, or `503` if any check fails.
+
+### Frontend behavior
+
+Not applicable. Infrastructure-only route.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | All dependency checks pass. |
+| `429` | Rate limit exceeded (30/minute). |
+| `503` | Dependency check failed. |
 
 ---
 

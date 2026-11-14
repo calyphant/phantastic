@@ -1,0 +1,16 @@
+{
+  // 1. Force the TypeScript Server to scan all unopened project files
+  "js/ts.tsserver.experimental.enableProjectDiagnostics": true,
+  "svelte.enable-ts-plugin": true,
+
+  "eslint.workingDirectories": ["."],
+  "eslint.run": "onSave",
+  "eslint.lintTask.enable": true,
+  "eslint.lintTask.options": ".",
+  "eslint.probe": [
+    "javascript",
+    "typescript",
+    "svelte"
+  ],
+  "js/ts.tsdk.path": "node_modules/typescript/lib"
+}

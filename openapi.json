@@ -1105,6 +1105,74 @@
         "title": "AdminMigrationDetailResponse",
         "type": "object"
       },
+      "AdoptDriftRequest": {
+        "properties": {
+          "custom_sql": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional custom DDL override representing the drift.",
+            "title": "Custom Sql"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Custom label for the adopted drift migration.",
+            "title": "Label"
+          }
+        },
+        "title": "AdoptDriftRequest",
+        "type": "object"
+      },
+      "AdoptDriftResponse": {
+        "properties": {
+          "drift_operations_count": {
+            "default": 0,
+            "title": "Drift Operations Count",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "migration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MigrationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "adopted",
+              "no_drift"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "AdoptDriftResponse",
+        "type": "object"
+      },
       "AffectedObject": {
         "additionalProperties": false,
         "description": "A target object impacted by a schema-change plan.",
@@ -2026,6 +2094,18 @@
       },
       "ApplyAllRequest": {
         "properties": {
+          "async_apply": {
+            "default": false,
+            "description": "Whether to execute the migration in background Taskiq worker.",
+            "title": "Async Apply",
+            "type": "boolean"
+          },
+          "auto_backup": {
+            "default": false,
+            "description": "When true, automatically creates a snapshot backup before executing the migration(s).",
+            "title": "Auto Backup",
+            "type": "boolean"
+          },
           "backup_id": {
             "anyOf": [
               {
@@ -2099,6 +2179,18 @@
       },
       "ApplyMigrationRequest": {
         "properties": {
+          "async_apply": {
+            "default": false,
+            "description": "Whether to execute the migration in background Taskiq worker.",
+            "title": "Async Apply",
+            "type": "boolean"
+          },
+          "auto_backup": {
+            "default": false,
+            "description": "When true, automatically creates a snapshot backup before executing the migration(s).",
+            "title": "Auto Backup",
+            "type": "boolean"
+          },
           "backup_id": {
             "anyOf": [
               {
@@ -2184,6 +2276,18 @@
       },
       "ApplyPromotionRunRequest": {
         "properties": {
+          "async_apply": {
+            "default": false,
+            "description": "Whether to execute the migration in background Taskiq worker.",
+            "title": "Async Apply",
+            "type": "boolean"
+          },
+          "auto_backup": {
+            "default": false,
+            "description": "When true, automatically creates a snapshot backup before executing the migration(s).",
+            "title": "Auto Backup",
+            "type": "boolean"
+          },
           "backup_id": {
             "anyOf": [
               {
@@ -2370,7 +2474,7 @@
       },
       "ApplyWindowCreateRequest": {
         "additionalProperties": false,
-        "description": "Create one same-day apply window; Step 1 rejects overnight windows by contract and DB constraint.",
+        "description": "Create one apply window; supports same-day and overnight windows.",
         "properties": {
           "applies_to_risk_levels": {
             "items": {
@@ -2657,7 +2761,7 @@
       },
       "ApplyWindowUpdateRequest": {
         "additionalProperties": false,
-        "description": "Update one same-day apply window; Step 1 rejects overnight windows by contract and DB constraint.",
+        "description": "Update one apply window; supports same-day and overnight windows.",
         "properties": {
           "applies_to_risk_levels": {
             "anyOf": [
@@ -4250,7 +4354,7 @@
         "type": "string"
       },
       "CheckoutAuthorizationRequest": {
-        "description": "Submits the additional authorization step a checkout's\n``pending_authorization`` field indicated is required.\n\nExactly one of ``pin``, ``otp_code``, ``avs_address`` must be present,\nmatching ``kind``. Raw PIN values are submitted over TLS and encrypted\nserver-side immediately before forwarding to Flutterwave \u2014 never\npersisted or logged, same handling as raw card fields on ``POST /checkout``.",
+        "description": "Submits the additional authorization step a checkout's\n``pending_authorization`` field indicated is required.\n\nExactly one of ``pin``, ``otp_code``, ``avs_address`` must be present,\nmatching ``kind``. Raw PIN values are submitted over TLS and encrypted\nserver-side immediately before forwarding to Flutterwave — never\npersisted or logged, same handling as raw card fields on ``POST /checkout``.",
         "properties": {
           "avs_address": {
             "anyOf": [
@@ -4356,7 +4460,7 @@
         "type": "object"
       },
       "CheckoutResponse": {
-        "description": "Response returned after a checkout session is created.\n\nIf ``payment_link`` is non-null, redirect the user there to complete\n3DS/OTP authentication. If ``payment_link`` is null, the charge already\nreached a terminal state synchronously \u2014 check ``status``. ``tx_ref``\nis the Flutterwave charge reference/id and ``checkout_intent_id`` /\n``purchase_intent_id`` are internal identifiers for support and debugging.",
+        "description": "Response returned after a checkout session is created.\n\nIf ``payment_link`` is non-null, redirect the user there to complete\n3DS/OTP authentication. If ``payment_link`` is null, the charge already\nreached a terminal state synchronously — check ``status``. ``tx_ref``\nis the Flutterwave charge reference/id and ``checkout_intent_id`` /\n``purchase_intent_id`` are internal identifiers for support and debugging.",
         "properties": {
           "amount": {
             "description": "Decimal string representation of the amount.",
@@ -6121,10 +6225,35 @@
         "title": "DeleteConnectionRequest",
         "type": "object"
       },
+      "DeleteMigrationSeriesResponse": {
+        "properties": {
+          "series_id": {
+            "format": "uuid",
+            "title": "Series Id",
+            "type": "string"
+          },
+          "series_name": {
+            "title": "Series Name",
+            "type": "string"
+          },
+          "status": {
+            "const": "deleted",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "series_id",
+          "series_name"
+        ],
+        "title": "DeleteMigrationSeriesResponse",
+        "type": "object"
+      },
       "DescribeRequest": {
         "properties": {
           "sql": {
-            "description": "A SELECT query whose result columns should be described. The query is never executed \u2014 only its result type metadata is resolved.",
+            "description": "A SELECT query whose result columns should be described. The query is never executed — only its result type metadata is resolved.",
             "maxLength": 100000,
             "minLength": 1,
             "title": "Sql",
@@ -9634,6 +9763,165 @@
         "title": "LogoutRequest",
         "type": "object"
       },
+      "MergeConflictItem": {
+        "properties": {
+          "conflict_id": {
+            "title": "Conflict Id",
+            "type": "string"
+          },
+          "is_destructive": {
+            "title": "Is Destructive",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "schema_name": {
+            "title": "Schema Name",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "source_migrations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Source Migrations",
+            "type": "array"
+          },
+          "suggested_strategies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggested Strategies",
+            "type": "array"
+          },
+          "table_name": {
+            "title": "Table Name",
+            "type": "string"
+          },
+          "target_migrations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Target Migrations",
+            "type": "array"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conflict_id",
+          "type",
+          "schema_name",
+          "table_name",
+          "name",
+          "severity",
+          "is_destructive"
+        ],
+        "title": "MergeConflictItem",
+        "type": "object"
+      },
+      "MergeConflictResolution": {
+        "properties": {
+          "conflict_id": {
+            "minLength": 1,
+            "title": "Conflict Id",
+            "type": "string"
+          },
+          "custom_sql": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Custom SQL DDL for resolution.",
+            "title": "Custom Sql"
+          },
+          "strategy": {
+            "description": "Resolution strategy for the conflict.",
+            "enum": [
+              "rebase",
+              "squash",
+              "rename",
+              "accept",
+              "custom_sql"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          },
+          "target_object_rename": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Object Rename"
+          }
+        },
+        "required": [
+          "conflict_id",
+          "strategy"
+        ],
+        "title": "MergeConflictResolution",
+        "type": "object"
+      },
+      "MergeConflictsResponse": {
+        "properties": {
+          "can_merge": {
+            "title": "Can Merge",
+            "type": "boolean"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/MergeConflictItem"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "merge_status": {
+            "title": "Merge Status",
+            "type": "string"
+          },
+          "source_series_id": {
+            "format": "uuid",
+            "title": "Source Series Id",
+            "type": "string"
+          },
+          "target_series_id": {
+            "format": "uuid",
+            "title": "Target Series Id",
+            "type": "string"
+          },
+          "total_conflicts": {
+            "default": 0,
+            "title": "Total Conflicts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_series_id",
+          "target_series_id",
+          "merge_status",
+          "can_merge"
+        ],
+        "title": "MergeConflictsResponse",
+        "type": "object"
+      },
       "MergeMigrationSeriesRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9655,6 +9943,21 @@
             "pattern": "^(move|squash)$",
             "title": "Mode",
             "type": "string"
+          },
+          "resolutions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MergeConflictResolution"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional conflict resolutions mapping conflict_id to resolution strategy.",
+            "title": "Resolutions"
           },
           "squash_label": {
             "anyOf": [
@@ -14949,7 +15252,7 @@
             "title": "Split Groups"
           },
           "strategy": {
-            "description": "Resolution strategy: 'accept' \u2014 clear conflict flag, allow apply; 'rebase' \u2014 move after target_migration_id; 'skip' \u2014 mark applied without executing SQL; 'squash' \u2014 merge into target_migration_id; 'split' \u2014 split the migration using split_groups; 'convert_to_rename' \u2014 create a reviewed rename migration from a deterministic suggestion.",
+            "description": "Resolution strategy: 'accept' — clear conflict flag, allow apply; 'rebase' — move after target_migration_id; 'skip' — mark applied without executing SQL; 'squash' — merge into target_migration_id; 'split' — split the migration using split_groups; 'convert_to_rename' — create a reviewed rename migration from a deterministic suggestion.",
             "title": "Strategy",
             "type": "string"
           },
@@ -15574,6 +15877,75 @@
         "title": "RevokePrivilegeBody",
         "type": "object"
       },
+      "RewindApplyRequest": {
+        "properties": {
+          "auto_backup": {
+            "default": false,
+            "title": "Auto Backup",
+            "type": "boolean"
+          },
+          "backup_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Id"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "reason": {
+            "description": "Explicit reason for compensating rewind.",
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_migration_id": {
+            "description": "Target migration milestone to rewind to.",
+            "format": "uuid",
+            "title": "Target Migration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_migration_id",
+          "reason"
+        ],
+        "title": "RewindApplyRequest",
+        "type": "object"
+      },
       "RewindApprovalRoleMinimum": {
         "enum": [
           "editor",
@@ -15582,6 +15954,99 @@
         ],
         "title": "RewindApprovalRoleMinimum",
         "type": "string"
+      },
+      "RewindPlanRequest": {
+        "properties": {
+          "target_migration_id": {
+            "description": "Target migration milestone to rewind to.",
+            "format": "uuid",
+            "title": "Target Migration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_migration_id"
+        ],
+        "title": "RewindPlanRequest",
+        "type": "object"
+      },
+      "RewindPlanResponse": {
+        "properties": {
+          "combined_sql": {
+            "title": "Combined Sql",
+            "type": "string"
+          },
+          "hops": {
+            "title": "Hops",
+            "type": "integer"
+          },
+          "live_head_migration_id": {
+            "format": "uuid",
+            "title": "Live Head Migration Id",
+            "type": "string"
+          },
+          "migration_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Migration Ids",
+            "type": "array"
+          },
+          "requires_snapshot": {
+            "title": "Requires Snapshot",
+            "type": "boolean"
+          },
+          "reversibility": {
+            "title": "Reversibility",
+            "type": "string"
+          },
+          "risk_level": {
+            "title": "Risk Level",
+            "type": "string"
+          },
+          "risk_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risk Reasons",
+            "type": "array"
+          },
+          "sql": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sql",
+            "type": "array"
+          },
+          "target_migration_id": {
+            "format": "uuid",
+            "title": "Target Migration Id",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "target_migration_id",
+          "live_head_migration_id",
+          "hops",
+          "requires_snapshot",
+          "reversibility",
+          "migration_ids",
+          "versions",
+          "sql",
+          "combined_sql",
+          "risk_level",
+          "risk_reasons"
+        ],
+        "title": "RewindPlanResponse",
+        "type": "object"
       },
       "RewindSimulationResponse": {
         "additionalProperties": false,
@@ -15711,6 +16176,75 @@
           }
         },
         "title": "RlsBody",
+        "type": "object"
+      },
+      "RollbackSimulationResponse": {
+        "properties": {
+          "data_loss_estimate": {
+            "additionalProperties": true,
+            "title": "Data Loss Estimate",
+            "type": "object"
+          },
+          "dropped_objects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped Objects",
+            "type": "array"
+          },
+          "hops": {
+            "title": "Hops",
+            "type": "integer"
+          },
+          "live_head_migration_id": {
+            "format": "uuid",
+            "title": "Live Head Migration Id",
+            "type": "string"
+          },
+          "projected_schema": {
+            "additionalProperties": true,
+            "title": "Projected Schema",
+            "type": "object"
+          },
+          "projection_complete": {
+            "title": "Projection Complete",
+            "type": "boolean"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "requires_snapshot": {
+            "title": "Requires Snapshot",
+            "type": "boolean"
+          },
+          "restored_objects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Restored Objects",
+            "type": "array"
+          },
+          "target_migration_id": {
+            "format": "uuid",
+            "title": "Target Migration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_migration_id",
+          "live_head_migration_id",
+          "hops",
+          "requires_snapshot",
+          "projection_complete",
+          "data_loss_estimate",
+          "reason_codes",
+          "projected_schema"
+        ],
+        "title": "RollbackSimulationResponse",
         "type": "object"
       },
       "RolloutAuditPageResponse": {
@@ -18032,7 +18566,7 @@
         "type": "object"
       },
       "UsageLedgerResponse": {
-        "description": "A single credit debit entry \u2014 one atomic consumption of AI credits.\n\nEach entry represents credits debited from one grant as the result of\nan AI operation. One AI request that spans multiple grants produces\none entry per grant debited. Entries are ordered newest-first.",
+        "description": "A single credit debit entry — one atomic consumption of AI credits.\n\nEach entry represents credits debited from one grant as the result of\nan AI operation. One AI request that spans multiple grants produces\none entry per grant debited. Entries are ordered newest-first.",
         "properties": {
           "actor_user_id": {
             "anyOf": [
@@ -22836,7 +23370,7 @@
     },
     "/api/v1/auth/forgot-password": {
       "post": {
-        "description": "Initiate a password reset.\n\nStores one current reset token in Redis (1-hour TTL), invalidating any\nprevious reset token for the user, then enqueues the reset email only if\nthat token is still current. Always returns 204 regardless of whether the\nemail is registered \u2014 prevents account enumeration.",
+        "description": "Initiate a password reset.\n\nStores one current reset token in Redis (1-hour TTL), invalidating any\nprevious reset token for the user, then enqueues the reset email only if\nthat token is still current. Always returns 204 regardless of whether the\nemail is registered — prevents account enumeration.",
         "operationId": "forgot_password_api_v1_auth_forgot_password_post",
         "requestBody": {
           "content": {
@@ -23194,7 +23728,7 @@
     },
     "/api/v1/auth/reset-password": {
       "post": {
-        "description": "Confirm a password reset using the single-use token from the reset email.\n\nThe public confirmation boundary is rate-limited before Redis token\nconsumption. The token is then atomically consumed from Redis before the\npassword mutation \u2014 it cannot be replayed.",
+        "description": "Confirm a password reset using the single-use token from the reset email.\n\nThe public confirmation boundary is rate-limited before Redis token\nconsumption. The token is then atomically consumed from Redis before the\npassword mutation — it cannot be replayed.",
         "operationId": "reset_password_api_v1_auth_reset_password_post",
         "requestBody": {
           "content": {
@@ -23883,7 +24417,7 @@
     },
     "/api/v1/backups/storage/credentials": {
       "patch": {
-        "description": "Rotate storage credentials in place. Does not change location \u2014 old backups keep working with the new key.",
+        "description": "Rotate storage credentials in place. Does not change location — old backups keep working with the new key.",
         "operationId": "rotate_storage_credentials_api_v1_backups_storage_credentials_patch",
         "requestBody": {
           "content": {
@@ -27753,7 +28287,7 @@
     },
     "/api/v1/billing/workspace/{workspace_id}/subscription/cancel": {
       "post": {
-        "description": "Cancels the active subscription for a workspace. When ``immediate`` is ``false`` (default), the subscription stays active until the end of the current billing period, then transitions to ``cancelled``. When ``immediate`` is ``true``, paid access is revoked immediately, the workspace tier is set to ``explorer``, and the auth cache is invalidated. A second cancel request for an already-cancelled subscription returns ``200`` with the existing record rather than ``404`` \u2014 client retries are safe. Requires workspace owner or admin role.",
+        "description": "Cancels the active subscription for a workspace. When ``immediate`` is ``false`` (default), the subscription stays active until the end of the current billing period, then transitions to ``cancelled``. When ``immediate`` is ``true``, paid access is revoked immediately, the workspace tier is set to ``explorer``, and the auth cache is invalidated. A second cancel request for an already-cancelled subscription returns ``200`` with the existing record rather than ``404`` — client retries are safe. Requires workspace owner or admin role.",
         "operationId": "subscription_cancel_api_v1_billing_workspace__workspace_id__subscription_cancel_post",
         "parameters": [
           {
@@ -30455,6 +30989,18 @@
               "title": "Connection Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Whether to execute the migration in background Taskiq worker.",
+            "in": "query",
+            "name": "async_apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether to execute the migration in background Taskiq worker.",
+              "title": "Async Apply",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -30491,6 +31037,17 @@
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "queued",
+                  "task_id": "..."
+                }
+              }
+            },
+            "description": "Batch migrations queued for asynchronous execution."
           },
           "400": {
             "content": {
@@ -31355,6 +31912,78 @@
           }
         ],
         "summary": "Get Pending Conflicts",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
+    "/api/v1/migrations/{connection_id}/drift/adopt": {
+      "post": {
+        "description": "Introspect uncaptured external schema changes on target database and adopt them as a tracked migration.",
+        "operationId": "adopt_live_drift_api_v1_migrations__connection_id__drift_adopt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptDriftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptDriftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Adopt Live Drift",
         "tags": [
           "migrations"
         ]
@@ -33324,6 +33953,370 @@
         ]
       }
     },
+    "/api/v1/migrations/{connection_id}/rewind-apply": {
+      "post": {
+        "description": "Synthesize and apply a forward-only compensating migration that reverts changes down to target anchor.",
+        "operationId": "apply_compensating_rewind_api_v1_migrations__connection_id__rewind_apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewindApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Compensating Rewind",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
+    "/api/v1/migrations/{connection_id}/rewind-plan": {
+      "post": {
+        "description": "Generate a compensating rewind plan from live head to a target migration anchor.",
+        "operationId": "plan_compensating_rewind_api_v1_migrations__connection_id__rewind_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewindPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewindPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Plan Compensating Rewind",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
+    "/api/v1/migrations/{connection_id}/rewind-plan/simulate": {
+      "post": {
+        "description": "Simulate schema changes and estimate data loss for a compensating rewind plan.",
+        "operationId": "simulate_rewind_plan_api_v1_migrations__connection_id__rewind_plan_simulate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewindPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollbackSimulationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Simulate Rewind Plan",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
+    "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}": {
+      "post": {
+        "description": "Roll back all applied migrations after target_migration_id sequentially in reverse order.",
+        "operationId": "rollback_to_migration_api_v1_migrations__connection_id__rollback_to__target_migration_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "target_migration_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/domains__migrations__router__RollbackMigrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MigrationResponse"
+                  },
+                  "title": "Response Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rollback To Migration",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
+    "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}/simulate": {
+      "post": {
+        "description": "Simulate schema changes and estimate data loss for rolling back to a target migration milestone.",
+        "operationId": "simulate_rollback_to_api_v1_migrations__connection_id__rollback_to__target_migration_id__simulate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "target_migration_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollbackSimulationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Simulate Rollback To",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
     "/api/v1/migrations/{connection_id}/series": {
       "get": {
         "description": "Get ... Series",
@@ -33705,6 +34698,106 @@
       }
     },
     "/api/v1/migrations/{connection_id}/series/{series_id}": {
+      "delete": {
+        "description": "Delete an unreferenced leaf migration series and its unapplied drafts.",
+        "operationId": "delete_migration_series_api_v1_migrations__connection_id__series__series_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteMigrationSeriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Migration Series",
+        "tags": [
+          "migrations"
+        ]
+      },
       "get": {
         "description": "Get ... Series ...",
         "operationId": "get_migration_series_api_v1_migrations__connection_id__series__series_id__get",
@@ -34498,6 +35591,118 @@
         ]
       }
     },
+    "/api/v1/migrations/{connection_id}/series/{source_series_id}/merge-conflicts/{target_series_id}": {
+      "get": {
+        "description": "Get merge conflicts and object collisions between source series and target series.",
+        "operationId": "get_series_merge_conflicts_api_v1_migrations__connection_id__series__source_series_id__merge_conflicts__target_series_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "target_series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeConflictsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationGovernanceErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Series Merge Conflicts",
+        "tags": [
+          "migrations"
+        ]
+      }
+    },
     "/api/v1/migrations/{connection_id}/series/{source_series_id}/rebase": {
       "post": {
         "description": "Create ... Series ... Rebase",
@@ -34821,6 +36026,18 @@
               "title": "Migration Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Whether to execute the migration in background Taskiq worker.",
+            "in": "query",
+            "name": "async_apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether to execute the migration in background Taskiq worker.",
+              "title": "Async Apply",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -34851,6 +36068,17 @@
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "queued",
+                  "task_id": "..."
+                }
+              }
+            },
+            "description": "Migration queued for asynchronous execution."
           },
           "400": {
             "content": {
@@ -42848,7 +44076,7 @@
     },
     "/api/v1/schema/{connection_id}/tables/{table_name}/columns/{column_name}": {
       "put": {
-        "description": "Atomically alter a column using a single ALTER TABLE block with all\nsub-commands joined by commas.  PostgreSQL executes the full block as one\nstatement \u2014 if any sub-command fails the entire block rolls back with\nno partial schema change applied.\n\nUse this instead of PATCH /columns when you need to change multiple\nproperties (type + nullable + default) in one guaranteed-atomic call.\n\nEquivalent to PATCH /columns in net effect; differs only in execution\natomicity and the number of generated DDL statements.",
+        "description": "Atomically alter a column using a single ALTER TABLE block with all\nsub-commands joined by commas.  PostgreSQL executes the full block as one\nstatement — if any sub-command fails the entire block rolls back with\nno partial schema change applied.\n\nUse this instead of PATCH /columns when you need to change multiple\nproperties (type + nullable + default) in one guaranteed-atomic call.\n\nEquivalent to PATCH /columns in net effect; differs only in execution\natomicity and the number of generated DDL statements.",
         "operationId": "alter_column_atomic_api_v1_schema__connection_id__tables__table_name__columns__column_name__put",
         "parameters": [
           {
@@ -48251,7 +49479,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48264,7 +49492,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Archive Notifications Lifecycle",
@@ -48309,7 +49537,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48322,7 +49550,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Cleanup Expired Invoice Pdfs",
@@ -48367,7 +49595,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48380,7 +49608,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Cleanup Migration Retention Records",
@@ -48425,7 +49653,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48438,7 +49666,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Cleanup Monitoring Snapshots",
@@ -48483,7 +49711,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48496,7 +49724,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Cleanup Old Backups",
@@ -48541,7 +49769,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48554,7 +49782,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Clear Stale Migration Operation Leases",
@@ -48599,7 +49827,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48612,7 +49840,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Dispatch Migration Governance Notifications",
@@ -48657,7 +49885,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48670,7 +49898,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Dispatch Monthly Invoice Digest",
@@ -48715,7 +49943,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48728,7 +49956,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Dispatch Notification Outbox",
@@ -48773,7 +50001,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48786,7 +50014,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Dispatch Scheduled Backups",
@@ -48831,7 +50059,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48844,7 +50072,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Drain Slow Queries",
@@ -48889,7 +50117,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48902,7 +50130,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Enqueue Migration Approval Reminders",
@@ -48947,7 +50175,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -48960,7 +50188,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Expire Invites",
@@ -49005,7 +50233,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49018,7 +50246,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Expire Migration Approval Requests",
@@ -49063,7 +50291,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49076,7 +50304,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Expire Staged Restore Snapshots",
@@ -49121,7 +50349,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49134,7 +50362,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Fulfill Pending Plan Transitions",
@@ -49179,7 +50407,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49192,7 +50420,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Garbage Collect Scratch Schemas",
@@ -49237,7 +50465,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49250,7 +50478,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Keep Alive Pings",
@@ -49295,7 +50523,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49308,7 +50536,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Mark Abandoned Migration Promotion Runs",
@@ -49353,7 +50581,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49366,7 +50594,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Monitoring Snapshots",
@@ -49411,7 +50639,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49424,7 +50652,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Prune Migration Projection Cache",
@@ -49469,7 +50697,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49482,7 +50710,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Prune Notification Outbox",
@@ -49527,7 +50755,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49540,7 +50768,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Reap Zombie Mutations",
@@ -49585,7 +50813,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49598,7 +50826,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Reconcile Storage Quotas",
@@ -49643,7 +50871,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49656,7 +50884,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Refresh Extension Catalogue",
@@ -49701,7 +50929,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49714,7 +50942,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Renew Due Subscriptions",
@@ -49759,7 +50987,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49772,7 +51000,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Scan Connection Drift",
@@ -49817,7 +51045,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49830,7 +51058,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Weekly Backup Health Checks",
@@ -49875,7 +51103,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "Unauthorized \u2014 missing or invalid X-Task-Secret header"
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
           },
           "422": {
             "content": {
@@ -49888,7 +51116,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Service Unavailable \u2014 TASK_PULL_SECRET is not configured on instance"
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
           }
         },
         "summary": "Pull Tasks",

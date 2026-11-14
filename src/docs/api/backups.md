@@ -1403,6 +1403,14 @@ Poll a restore job's progress.
 
 Poll every 3-5 seconds after initiating a restore. Stop polling when `status` is `COMPLETED` or `FAILED`. Display `result` on success, `error` on failure.
 
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameter `job_id` (UUID string).
+
 ### Response
 
 Status: `200`
@@ -1583,9 +1591,17 @@ Call when user confirms backup deletion. On success (204), remove the row from t
 
 Bearer token required. Minimum role: **admin**.
 
+### Request
+
+No query parameters or request body. Path parameters: `connection_id` (UUID) and `backup_id` (UUID).
+
 ### Response
 
 Status: `204 No Content` on success. No response body. On `502`, the response carries a `detail` string naming how many parts failed.
+
+```txt
+(empty body)
+```
 
 ### Backend behavior
 
@@ -1680,6 +1696,14 @@ Read the backup schedule for a connection.
 
 Call on schedule settings page load. If 404, show "No schedule configured" with a create button.
 
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameter `connection_id` (UUID).
+
 ### Response
 
 Status: `200`
@@ -1725,9 +1749,17 @@ Call when user disables or removes the schedule. On 204, update the UI to show n
 
 Bearer token required. Minimum role: **admin**.
 
+### Request
+
+No query parameters or request body. Path parameter `connection_id` (UUID).
+
 ### Response
 
 Status: `204 No Content`
+
+```txt
+(empty body)
+```
 
 ### Status Codes
 
@@ -1769,6 +1801,10 @@ Show the workspace's current storage settings on the backups admin screen. `enab
 ### Authentication
 
 Bearer token required. Minimum role: **admin**.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -1911,6 +1947,22 @@ Body: `application/json`
 
 Status: `200`. Bare `current_storage` object (not enveloped) — same shape as `current_storage` on `GET /storage` (`domains/backups/storage_config.py:rotate_storage_credentials:484` returns `_storage_config_response` directly), with `validated_at` refreshed and `access_key_configured: true` (no `access_key_id`/`secret_access_key` ever returned).
 
+```json
+{
+  "provider": "aws_s3",
+  "region": "us-east-1",
+  "bucket": "my-backup-bucket",
+  "endpoint": null,
+  "force_path_style": false,
+  "verify_ssl": true,
+  "access_key_configured": true,
+  "capabilities": {
+    "supports_multipart": true
+  },
+  "validated_at": "2026-06-27T12:00:00Z"
+}
+```
+
 ### Backend behavior
 
 Re-runs the capability probe with the new credentials against the current row's location. On success, updates `access_key_id`, `secret_access_key_encrypted`, `capabilities`, and `validated_at` in place. On probe failure, the row is unchanged — `422` with the failure reason.
@@ -1938,6 +1990,10 @@ Show as a "Disable BYO-S3" confirmation on the current-config panel. State plain
 ### Authentication
 
 Bearer token required. Minimum role: **admin**.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -2025,6 +2081,10 @@ Two stat panels side by side: "Calyphant-managed (counts toward your plan)" and 
 
 Bearer token required. Minimum role: **admin**.
 
+### Request
+
+No query parameters or request body.
+
 ### Response
 
 Status: `200`
@@ -2097,6 +2157,10 @@ Show a health-history strip on the backup detail view. The most recent `lite` ro
 ### Authentication
 
 Bearer token required. Minimum role: **viewer**.
+
+### Request
+
+No query parameters or request body. Path parameters: `connection_id` (UUID) and `backup_id` (UUID).
 
 ### Response
 
@@ -2236,6 +2300,110 @@ Runs on `POST .../health/drill` in the `ephemeral_compute` queue with a 900s har
 When a backup runs, the worker checks whether the connected database role can SELECT all tables. If not, a warning is stored internally as `record.meta.privilege_warnings` (`domains/backups/engine.py:1730` via `check_backup_privileges` in `domains/backups/privileges.py`) and projected as the typed field `privilege_warnings: string[]` on both `GET /{connection_id}` (`domains/backups/engine.py:3067`) and `GET /{connection_id}/{backup_id}` (`domains/backups/engine.py:get_backup`). Raw `meta` is never exposed — the strings are human-readable, not a stable enum. The frontend should surface these as an amber banner/badge (see both routes above) so the user knows their backup may have empty tables.
 
 ---
+
+
+
+---
+
+## POST /{connection_id}/{backup_id}/recreate-tables
+
+Recreate tables that exist in a backup but were dropped from the live database, as a governed migration. Run this before starting a restore that reports `RESTORE_TABLE_MISSING_LIVE`.
+
+### Frontend intent
+
+Call when a restore proposal or validation returns `RESTORE_TABLE_MISSING_LIVE`, indicating that target tables must be recreated before data restoration can proceed.
+
+### Authentication
+
+Bearer token required. Minimum role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The target database connection. |
+| `backup_id` | UUID | Yes | Valid UUID | The source backup containing table schemas. |
+
+Body: `application/json`
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `tables` | array of strings | Yes | — | Table names to recreate. |
+| `dry_run` | boolean | No | `false` | When true, returns the plan without executing DDL. |
+| `apply_mode` | string enum | No | `"now"` | Mode: `"now"`, `"pending"`, or `"manual"`. |
+| `base_schema_epoch` | integer or null | No | `null` | Base schema epoch for stale plan detection. |
+| `confirmed` | boolean | No | `false` | Set to true when confirming a plan. |
+| `confirm_token` | string or null | No | `null` | Token issued when plan requires confirmation. |
+
+```json
+{
+  "tables": ["users", "orders"],
+  "dry_run": false,
+  "apply_mode": "now"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns a `SchemaChangeResult` with the generated DDL statements and migration plan.
+
+```json
+{
+  "status": "applied",
+  "code": null,
+  "message": null,
+  "migration_id": "9b1d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "migration_version": "20261114170000_recreate_tables",
+  "migration_label": "Recreate dropped tables from backup",
+  "parent_id": null,
+  "series_id": null,
+  "sql": [
+    "CREATE TABLE public.users (id serial PRIMARY KEY, email text NOT NULL)"
+  ],
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "create"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "requires_confirmation": false,
+  "extensions_required": [],
+  "applied": true,
+  "schema_epoch": 45,
+  "object_schema_epochs": [],
+  "current_schema_epoch": 45,
+  "client_schema_epoch": null
+}
+```
+
+### Backend behavior
+
+- Reads the `.calyph` backup schema snapshot and verifies all requested tables exist in the backup.
+- Verifies that target tables are currently absent from the live target database schema.
+- Synthesizes `CREATE TABLE` statements with matching column definitions, primary keys, and constraints.
+- Registers a governed migration plan and applies it if `apply_mode="now"` and `dry_run=false`.
+
+### Frontend behavior
+
+- Prompt the user with the SQL preview before confirming recreation if `requires_confirmation` is true.
+- After successful application, proceed with the restore flow.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Table recreation plan registered and/or applied. |
+| `400` | Backup is not in `.calyph` format or workspace missing. |
+| `401` | Missing or invalid token. |
+| `403` | Caller lacks admin role or connection is read-only. |
+| `404` | Connection or backup not found. |
+| `422` | One or more tables cannot be recreated or request body validation failed. |
 
 ## Changelog
 
