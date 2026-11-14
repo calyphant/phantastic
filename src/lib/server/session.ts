@@ -78,7 +78,7 @@ const keyOf = (scope: Scope): string => (scope.kind === "account" ? "account" : 
  *   re-read from the cookies (the archived `auth-retry-refreshes-wrong-token-scope` bug);
  * - refreshes run one at a time, because a refresh may rotate the refresh token, and parallel
  *   callers for the same scope share one (C14);
- * - a revoked token or refresh token clears every cookie and ends the session.
+ * - a revoked token, or any 401 from the refresh route, clears every cookie and ends the session.
  */
 export class Session {
   #cookies: Cookies;
@@ -166,10 +166,10 @@ export class Session {
       }
       return tokens.access_token;
     } catch (error) {
-      if (isApiError(error) && error.status === 401) {
-        const failure = classifyAuthFailure({ detail: error.detail, error: error.message });
-        if (endsSession(failure)) this.#clear();
-      }
+      // Every 401 from the refresh route means this refresh token is spent (expired, replayed,
+      // revoked, account gone), so keeping the cookies would only retry a dead token (C6). A 403
+      // is about the workspace, not the session, and leaves it alone.
+      if (isApiError(error) && error.status === 401) this.#clear();
       return null;
     }
   }
@@ -250,10 +250,19 @@ export class Session {
 
   /** Sign out: the API call may fail, the cookies go regardless. */
   async signOut(): Promise<void> {
-    const refreshToken = this.#cookies.get(COOKIES.refresh);
     try {
-      if (refreshToken) {
-        await apiLogout(createApiClient({ baseUrl: apiBase(), fetch: this.#fetch }), refreshToken);
+      // `POST /auth/logout` needs the account token. Without it the backend answers 401 and the
+      // refresh token stays usable by anyone who copied it (C5).
+      const access = await this.accessToken(ACCOUNT);
+      // Read after the token lookup: a refresh there rotates the refresh token.
+      const refreshToken = this.#cookies.get(COOKIES.refresh);
+      if (access && refreshToken) {
+        const authorized: typeof fetch = (input, init) => {
+          const request = new Request(input, init);
+          request.headers.set("Authorization", `Bearer ${access}`);
+          return this.#fetch(request as unknown as Parameters<typeof fetch>[0]);
+        };
+        await apiLogout(createApiClient({ baseUrl: apiBase(), fetch: authorized }), refreshToken);
       }
     } catch {
       // A failed call must not keep the person signed in locally.

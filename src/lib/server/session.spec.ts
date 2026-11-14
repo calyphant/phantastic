@@ -167,6 +167,72 @@ describe("Session", () => {
     expect(jar.size).toBe(0);
   });
 
+  it("revokes the refresh token with the account token when signing out", async () => {
+    const access = token(3600);
+    const { cookies, jar } = fakeCookies({
+      [COOKIES.account]: access,
+      [COOKIES.workspace]: token(3600, WS_A),
+      [COOKIES.refresh]: "r1",
+    });
+    const { fetchFn, calls } = backend(() => new Response(null, { status: 204 }));
+    await new Session(cookies, fetchFn).signOut();
+    expect(calls).toEqual([
+      { path: "/auth/logout", auth: `Bearer ${access}`, body: { refresh_token: "r1" } },
+    ]);
+    expect(jar.size).toBe(0);
+  });
+
+  it("signs out with the rotated refresh token when the account token had to be refreshed", async () => {
+    const minted = token(3600);
+    const { cookies, jar } = fakeCookies({ [COOKIES.refresh]: "r1" });
+    const { fetchFn, calls } = backend((path) =>
+      path === "/auth/refresh"
+        ? json(200, { access_token: minted, refresh_token: "r2", token_type: "bearer" })
+        : new Response(null, { status: 204 })
+    );
+    await new Session(cookies, fetchFn).signOut();
+    expect(calls.at(-1)).toEqual({
+      path: "/auth/logout",
+      auth: `Bearer ${minted}`,
+      body: { refresh_token: "r2" },
+    });
+    expect(jar.size).toBe(0);
+  });
+
+  it.each([
+    "Token has expired.",
+    "Refresh token has already been used or revoked.",
+    "Invalid token.",
+    "User not found or inactive.",
+  ])("ends the session when the refresh itself is refused with 401 (%s)", async (detail) => {
+    const { cookies, jar } = fakeCookies({
+      [COOKIES.account]: token(3600),
+      [COOKIES.workspace]: token(3600, WS_A),
+      [COOKIES.refresh]: "r1",
+    });
+    const { fetchFn, calls } = backend((path) =>
+      path === "/auth/refresh" ? json(401, { detail }) : expired()
+    );
+    const response = await new Session(cookies, fetchFn).fetchFor(ACCOUNT)(
+      "https://api.test/api/v1/users/me"
+    );
+    expect(response.status).toBe(401);
+    expect(((await response.json()) as { code: string }).code).toBe("session_ended");
+    expect(jar.size).toBe(0);
+    expect(calls.map((c) => c.path)).toEqual(["/users/me", "/auth/refresh"]);
+  });
+
+  it("keeps the session when a workspace refresh is refused with 403", async () => {
+    const account = token(3600);
+    const { cookies, jar } = fakeCookies({ [COOKIES.account]: account, [COOKIES.refresh]: "r1" });
+    const { fetchFn } = backend(() =>
+      json(403, { detail: "Not a member of the requested workspace." })
+    );
+    expect(await new Session(cookies, fetchFn).enterWorkspace(WS_A)).toBe(false);
+    expect(jar.get(COOKIES.account)).toBe(account);
+    expect(jar.get(COOKIES.refresh)).toBe("r1");
+  });
+
   it("returns no user without cookies", async () => {
     const { cookies } = fakeCookies();
     const { fetchFn, calls } = backend(() => json(200, {}));

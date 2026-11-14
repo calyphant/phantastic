@@ -40,6 +40,7 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
    | `Token has been revoked.` | clear every cookie, sign in again, no refresh |
    | `Workspace token has been revoked.` | refresh with the same `workspace_id`; if that fails, clear and sign in again |
    | `Refresh token has been revoked.` | clear every cookie, sign in again |
+   | any `401` from `POST /auth/refresh` itself | the refresh token is spent: clear every cookie, sign in again (a `403` there is about the workspace and keeps the session) |
 
    The strings are matched in one place (`auth-failure.ts`). When the backend exposes stable codes, match those there and nowhere else.
 5. After the session ends the proxy answers `401` with `code: "session_ended"`. The browser wrapper tells the UI (`onSessionEnded`), which clears the query cache, workspace state and timers.
