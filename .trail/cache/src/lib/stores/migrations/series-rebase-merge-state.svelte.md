@@ -1,0 +1,26 @@
+# src/lib/stores/migrations/series-rebase-merge-state.svelte.ts
+
+- SeriesRebaseMergeOp · type · L38-L38 — type SeriesRebaseMergeOp = "rebase" | "merge";
+- SeriesRebaseInput · interface · L40-L44 — interface SeriesRebaseInput
+- SeriesMergeInput · interface · L46-L51 — interface SeriesMergeInput
+- SeriesRebaseMergeInput · type · L53-L53 — type SeriesRebaseMergeInput = SeriesRebaseInput | SeriesMergeInput;
+- SeriesRebaseMergePhase · type · L55-L67 — type SeriesRebaseMergePhase = | { kind: "idle" } | { kind: "checking_stale" } | { kind: "submitting" } | { kind: "stale_compare"; /** The comparison the modal opened with; kept so the panel can diff. */ previous: MigrationSeriesCompareResponse; /** The freshly-re-fetched comparison the user must accept before resubmit. */ current: MigrationSeriesCompareResponse; } | { kind: "success"; data: MigrationSeriesOperationResponse } | { kind: "error"; failureType: MigrationRecoveryKey; failure: ApiFailure };
+- SeriesRebaseMergeSnapshot · interface · L69-L76 — interface SeriesRebaseMergeSnapshot
+- SeriesCompareFetcher · type · L78-L83 — type SeriesCompareFetcher = ( connectionId: string, sourceSeriesId: string, targetSeriesId: string, signal: AbortSignal ) => Promise<ApiResult<MigrationSeriesCompareResponse>>;
+- SeriesRebaseFetcher · type · L85-L90 — type SeriesRebaseFetcher = ( connectionId: string, sourceSeriesId: string, body: MigrationSeriesOperationRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationSeriesOperationResponse>>;
+- SeriesMergeFetcher · type · L92-L97 — type SeriesMergeFetcher = ( connectionId: string, sourceSeriesId: string, body: MigrationSeriesMergeRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationSeriesOperationResponse>>;
+- ClassifyFailure · type · L99-L99 — type ClassifyFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+- SeriesRebaseMergeOptions · interface · L101-L118 — interface SeriesRebaseMergeOptions
+- SeriesRebaseMergeState · interface · L120-L132 — interface SeriesRebaseMergeState
+- compareFingerprint · function · L147-L158 — function compareFingerprint(compare: MigrationSeriesCompareResponse): string
+- transportFailure · function · L160-L170 — function transportFailure(err: unknown): ApiFailure
+- validateInput · function · L176-L186 — function validateInput(input: SeriesRebaseMergeInput): string | null
+- createSeriesRebaseMergeState · function · L188-L413 — function createSeriesRebaseMergeState( options: SeriesRebaseMergeOptions ): SeriesRebaseMergeState
+- setInput · function · L209-L218 — function setInput(patch: Partial<SeriesRebaseInput> | Partial<SeriesMergeInput>): void
+- acceptFreshCompare · function · L220-L231 — function acceptFreshCompare(): void
+- submit · function · L233-L344 — async function submit(): Promise<void>
+- runOperation · function · L346-L372 — function runOperation( input: SeriesRebaseMergeInput, idempotencyKey: string, signal: AbortSignal ): Promise<ApiResult<MigrationSeriesOperationResponse>>
+- cancel · function · L374-L383 — function cancel(): void
+- dispose · function · L385-L390 — function dispose(): void
+- snapshot · method · L393-L395 — get snapshot()
+- canSubmit · method · L396-L406 — get canSubmit()

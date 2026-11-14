@@ -1,0 +1,21 @@
+# src/lib/stores/migrations/approval-request-modal-state.svelte.ts
+
+- ApprovalRequestPhase · type · L28-L33 — type ApprovalRequestPhase = | { kind: "idle" } | { kind: "submitting" } | { kind: "success"; request: MigrationApprovalRequestResponse } | { kind: "not_required" } | { kind: "error"; failureType: MigrationRecoveryKey; failure: ApiFailure };
+- ApprovalRequestModalSnapshot · interface · L35-L48 — interface ApprovalRequestModalSnapshot
+- ApprovalRequestFetcher · type · L50-L55 — type ApprovalRequestFetcher = ( connectionId: string, migrationId: string, body: MigrationApprovalRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationApprovalRequestResponse>>;
+- ClassifyApprovalFailure · type · L57-L57 — type ClassifyApprovalFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+- ApprovalRequestModalOptions · interface · L59-L71 — interface ApprovalRequestModalOptions
+- ApprovalRequestModalState · interface · L73-L84 — interface ApprovalRequestModalState
+- createApprovalRequestModalState · function · L86-L244 — function createApprovalRequestModalState( options: ApprovalRequestModalOptions ): ApprovalRequestModalState
+- setReason · function · L113-L116 — function setReason(reason: string): void
+- toggleReviewer · function · L118-L127 — function toggleReviewer(userId: string): void
+- setReviewerIds · function · L129-L132 — function setReviewerIds(ids: string[]): void
+- setExpiresAt · function · L134-L137 — function setExpiresAt(iso: string | null): void
+- setBackupId · function · L139-L142 — function setBackupId(id: string | null): void
+- submit · function · L144-L191 — async function submit(): Promise<void>
+- handleFailure · function · L193-L205 — function handleFailure(failure: ApiFailure): void
+- cancel · function · L207-L215 — function cancel(): void
+- dispose · function · L217-L222 — function dispose(): void
+- snapshot · method · L225-L227 — get snapshot()
+- canSubmit · method · L228-L234 — get canSubmit()
+- transportFailure · function · L246-L256 — function transportFailure(err: unknown): ApiFailure

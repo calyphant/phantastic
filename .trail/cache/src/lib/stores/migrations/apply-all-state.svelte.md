@@ -1,0 +1,25 @@
+# src/lib/stores/migrations/apply-all-state.svelte.ts
+
+- ApplyAllInput · interface · L29-L35 — interface ApplyAllInput
+- ApplyAllRevealed · type · L46-L46 — type ApplyAllRevealed = "confirmation" | "backup" | "force";
+- ApplyAllPhase · type · L48-L53 — type ApplyAllPhase = | { kind: "idle" } | { kind: "submitting" } | { kind: "blocked"; branch: ApplyBlockerBranch; failure: ApiFailure } | { kind: "success"; applied: MigrationResponse[] } | { kind: "error"; failureType: MigrationRecoveryKey; failure: ApiFailure };
+- ApplyAllSnapshot · interface · L55-L63 — interface ApplyAllSnapshot
+- ApplyAllFetcher · type · L65-L69 — type ApplyAllFetcher = ( connectionId: string, body: ApplyAllMigrationsRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationResponse[]>>;
+- ClassifyFailure · type · L71-L71 — type ClassifyFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+- ApplyAllOptions · interface · L73-L94 — interface ApplyAllOptions
+- ApplyAllState · interface · L96-L104 — interface ApplyAllState
+- buildApplyAllRequest · function · L113-L126 — function buildApplyAllRequest( input: ApplyAllInput, idempotencyKey: string ): ApplyAllMigrationsRequest
+- initialRevealed · function · L140-L164 — function initialRevealed( migrations: readonly MigrationResponse[], backupRequiredRiskLevels: readonly (string | null | undefined)[], forceApplyAllowedForViewer: boolean ): ReadonlySet<ApplyAllRevealed>
+- revealFromBlocker · function · L166-L184 — function revealFromBlocker( branch: ApplyBlockerBranch | null, base: ReadonlySet<ApplyAllRevealed> ): ReadonlySet<ApplyAllRevealed>
+- toReadonlySet · function · L186-L189 — function toReadonlySet<T>(items: readonly T[]): ReadonlySet<T>
+- inputSatisfies · function · L191-L212 — function inputSatisfies(required: ReadonlySet<ApplyResubmitField>, input: ApplyAllInput): boolean
+- createApplyAllState · function · L214-L407 — function createApplyAllState(options: ApplyAllOptions): ApplyAllState
+- setInput · function · L235-L238 — function setInput(patch: Partial<ApplyAllInput>): void
+- setApplyLeaseState · function · L240-L243 — function setApplyLeaseState(state: MigrationApplyLeaseState | null): void
+- submit · function · L245-L289 — async function submit(): Promise<void>
+- handleFailure · function · L291-L355 — function handleFailure(failure: ApiFailure): void
+- cancel · function · L357-L369 — function cancel(): void
+- dispose · function · L371-L376 — function dispose(): void
+- snapshot · method · L379-L381 — get snapshot()
+- canSubmit · method · L382-L400 — get canSubmit()
+- transportFailure · function · L409-L419 — function transportFailure(err: unknown): ApiFailure

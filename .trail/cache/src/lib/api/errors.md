@@ -1,0 +1,43 @@
+# src/lib/api/errors.ts
+
+- FastApiErrorBody · interface · L9-L14 — interface FastApiErrorBody
+- isValidationDetail · function · L16-L18 — function isValidationDetail(detail: ApiErrorDetail): detail is FastApiValidationError[]
+- detailText · function · L20-L25 — function detailText(detail: ApiErrorDetail): string | null
+- isPaymentRequiredFailure · function · L27-L29 — function isPaymentRequiredFailure(failure: ApiFailure): boolean
+- isWorkspaceConcurrencyFailure · function · L31-L33 — function isWorkspaceConcurrencyFailure(failure: ApiFailure): boolean
+- isConflictFailure · function · L35-L37 — function isConflictFailure(failure: ApiFailure): boolean
+- isRequiresVerificationFailure · function · L39-L42 — function isRequiresVerificationFailure(failure: ApiFailure): boolean
+- normalizeApiError · function · L44-L56 — function normalizeApiError(status: number, body: unknown): ApiError
+- readDetail · function · L58-L67 — function readDetail(body: unknown): ApiErrorDetail
+- isStructuredErrorDetail · function · L69-L79 — function isStructuredErrorDetail(value: unknown): value is ApiErrorDetail
+- isRequiresVerificationDetail · function · L81-L84 — function isRequiresVerificationDetail(value: unknown): value is ApiErrorDetail
+- isDomainErrorDetail · function · L86-L90 — function isDomainErrorDetail(value: unknown): value is DomainErrorDetail
+- isStringArray · function · L92-L94 — function isStringArray(value: unknown): value is string[]
+- isRecord · function · L96-L98 — function isRecord(value: unknown): value is Record<string, unknown>
+- defaultMessageForStatus · function · L100-L111 — function defaultMessageForStatus(status: number): string
+- isAiQuotaFailure · function · L113-L116 — function isAiQuotaFailure(failure: ApiFailure): boolean
+- isAiSchemaCacheFailure · function · L118-L121 — function isAiSchemaCacheFailure(failure: ApiFailure): boolean
+- isAiUnavailableFailure · function · L123-L125 — function isAiUnavailableFailure(failure: ApiFailure): boolean
+- isAiCreditExhaustedFailure · function · L130-L132 — function isAiCreditExhaustedFailure(failure: ApiFailure): boolean
+- isAiChatSessionLimitFailure · function · L136-L138 — function isAiChatSessionLimitFailure(failure: ApiFailure): boolean
+- isQueryWorkspaceRequiredFailure · function · L140-L145 — function isQueryWorkspaceRequiredFailure(failure: ApiFailure): boolean
+- isQueryPidOwnershipFailure · function · L147-L149 — function isQueryPidOwnershipFailure(failure: ApiFailure): boolean
+- isQueryConnectionNotFoundFailure · function · L151-L153 — function isQueryConnectionNotFoundFailure(failure: ApiFailure): boolean
+- isQueryValidationFailure · function · L155-L157 — function isQueryValidationFailure(failure: ApiFailure): boolean
+- isQueryServiceUnavailableFailure · function · L159-L161 — function isQueryServiceUnavailableFailure(failure: ApiFailure): boolean
+- isSystemRateLimitFailure · function · L163-L165 — function isSystemRateLimitFailure(failure: ApiFailure): boolean
+- isSystemUnavailableFailure · function · L167-L169 — function isSystemUnavailableFailure(failure: ApiFailure): boolean
+- isPubSubTerminalClose · function · L171-L173 — function isPubSubTerminalClose(code: number): boolean
+- isPubSubBackoffClose · function · L175-L177 — function isPubSubBackoffClose(code: number): boolean
+- isConnectionShareGuestFailure · function · L179-L182 — function isConnectionShareGuestFailure(failure: ApiFailure): boolean
+- isConnectionKeepAliveTierFailure · function · L184-L187 — function isConnectionKeepAliveTierFailure(failure: ApiFailure): boolean
+- isConnectionTestFailedFailure · function · L189-L192 — function isConnectionTestFailedFailure(failure: ApiFailure): boolean
+- isConnectionDuplicateFailure · function · L194-L196 — function isConnectionDuplicateFailure(failure: ApiFailure): boolean
+- isConnectionNotFoundFailure · function · L198-L200 — function isConnectionNotFoundFailure(failure: ApiFailure): boolean
+- detailCode · function · L203-L207 — function detailCode(detail: ApiErrorDetail): string | null
+- isConnectionSslModeUnspecifiedFailure · function · L210-L212 — function isConnectionSslModeUnspecifiedFailure(failure: ApiFailure): boolean
+- isConnectionSslModeInvalidAcknowledgmentFailure · function · L215-L220 — function isConnectionSslModeInvalidAcknowledgmentFailure(failure: ApiFailure): boolean
+- isConnectionWorkspacePolicyVerifyFullRequiredFailure · function · L223-L228 — function isConnectionWorkspacePolicyVerifyFullRequiredFailure(failure: ApiFailure): boolean
+- isConnectionWorkspacePolicyCaBundlePinningRequiredFailure · function · L231-L238 — function isConnectionWorkspacePolicyCaBundlePinningRequiredFailure( failure: ApiFailure ): boolean
+- isConnectionCaBundleInvalidPemFailure · function · L241-L243 — function isConnectionCaBundleInvalidPemFailure(failure: ApiFailure): boolean
+- isConnectionCaBundleTooLargeFailure · function · L246-L248 — function isConnectionCaBundleTooLargeFailure(failure: ApiFailure): boolean

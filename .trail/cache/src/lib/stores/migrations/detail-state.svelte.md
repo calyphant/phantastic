@@ -1,0 +1,27 @@
+# src/lib/stores/migrations/detail-state.svelte.ts
+
+- DetailPanelTab · type · L24-L24 — type DetailPanelTab = "overview" | "sql" | "conflicts" | "approvals" | "events";
+- LoadStatus · type · L34-L39 — type LoadStatus<T> = | { status: "idle" } | { status: "loading" } | { status: "loaded"; data: T } | { status: "not_found" } | { status: "error"; message: string; failureType: string | null };
+- DetailFetchers · interface · L41-L91 — interface DetailFetchers
+- createDetailFetchersFromApi · function · L97-L110 — function createDetailFetchersFromApi(api: MigrationsApi): DetailFetchers
+- MigrationDetailStateOptions · interface · L112-L118 — interface MigrationDetailStateOptions
+- MigrationDetailSnapshot · interface · L120-L131 — interface MigrationDetailSnapshot
+- MigrationDetailState · interface · L133-L151 — interface MigrationDetailState
+- emptySnapshot · function · L155-L167 — function emptySnapshot(initialTab: DetailPanelTab): MigrationDetailSnapshot
+- createMigrationDetailState · function · L194-L439 — function createMigrationDetailState( options: MigrationDetailStateOptions ): MigrationDetailState
+- abortSlot · function · L225-L231 — function abortSlot(key: SubLoadKey): void
+- abortAll · function · L233-L235 — function abortAll(): void
+- setSlot · function · L237-L239 — function setSlot<K extends SubLoadKey>(key: K, next: MigrationDetailSnapshot[K]): void
+- runSubLoad · function · L241-L297 — async function runSubLoad<T, K extends SubLoadKey>( key: K, migrationId: string, idAtStart: number, run: (signal: AbortSignal) => Promise<ApiResult<T>>, onSuccess: (data: T) => MigrationDetailSnapshot[K], onFailure?: (failureType: string, message: string) => MigrationDetailSnapshot[K] | null ): Promise<void>
+- loadMigration · function · L299-L316 — function loadMigration(): void
+- loadApproval · function · L318-L329 — function loadApproval(): void
+- loadConflictDiff · function · L331-L344 — function loadConflictDiff(): void
+- loadAiExplanation · function · L346-L357 — function loadAiExplanation(): void
+- loadRenameSuggestions · function · L359-L371 — function loadRenameSuggestions(): void
+- loadEvents · function · L373-L386 — function loadEvents(): void
+- selectMigration · function · L388-L399 — function selectMigration(migrationId: string | null): void
+- setTab · function · L401-L408 — function setTab(tab: DetailPanelTab): void
+- setConflictDiffSchema · function · L410-L415 — function setConflictDiffSchema(schemaName: string | null): void
+- dispose · function · L417-L422 — function dispose(): void
+- snapshot · method · L425-L427 — get snapshot()
+- SubLoadKey · type · L441-L442 — type SubLoadKey = "migration" | "approval" | "conflictDiff" | "aiExplanation" | "renameSuggestions" | "events";

@@ -1,0 +1,24 @@
+# src/lib/stores/migrations/series-state.test.ts
+
+- ok · function · L19-L25 — function ok<T>(data: T): ApiSuccess<T>
+- domainFailure · function · L27-L33 — function domainFailure(status: number, code: string, message = `mock ${code}`): ApiFailure
+- Deferred · interface · L35-L39 — interface Deferred<T>
+- defer · function · L41-L49 — function defer<T>(): Deferred<T>
+- Call · interface · L51-L55 — interface Call<Extra extends unknown[]>
+- Stub · interface · L57-L62 — interface Stub<T, Extra extends unknown[] = []>
+- makeStub · function · L64-L92 — function makeStub<T, Extra extends unknown[] = []>(): Stub<T, Extra>
+- resolve · method · L81-L85 — resolve(result)
+- reject · method · L86-L90 — reject(err)
+- Stubs · interface · L94-L103 — interface Stubs
+- createStubs · function · L105-L135 — function createStubs(): { stubs: Stubs; fetchers: SeriesFetchers }
+- makeSeries · function · L137-L168 — function makeSeries(overrides: Partial<MigrationSeriesResponse> = {}): MigrationSeriesResponse
+- makeTree · function · L170-L183 — function makeTree( items: MigrationSeriesResponse[], activeId: string | null = null ): MigrationSeriesTreeResponse
+- makeCompare · function · L185-L204 — function makeCompare( overrides: Partial<MigrationSeriesCompareResponse> = {} ): MigrationSeriesCompareResponse
+- flush · function · L206-L206 — flush = ()
+- FakeDispatcher · interface · L208-L211 — interface FakeDispatcher extends MigrationEventRefreshDispatcher
+- createFakeDispatcher · function · L213-L235 — function createFakeDispatcher(): FakeDispatcher
+- register · method · L217-L223 — register(reg)
+- hydrateAll · method · L224-L224 — hydrateAll()
+- dispose · method · L225-L227 — dispose()
+- fire · method · L228-L230 — fire(event)
+- registered · method · L231-L233 — get registered()

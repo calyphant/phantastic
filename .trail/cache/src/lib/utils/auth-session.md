@@ -1,0 +1,28 @@
+# src/lib/utils/auth-session.ts
+
+- RefreshScope · type · L10-L10 — type RefreshScope = { kind: "account" } | { kind: "workspace"; workspaceId: string };
+- RefreshSessionResult · type · L12-L18 — type RefreshSessionResult = | { ok: true; accessToken: string; tokens: AuthTokens; scope: RefreshScope } | { ok: false; reason: "missing_refresh_token" | AuthRefreshFailureType | "lock_timeout" | "network_error"; message: string; };
+- getApi · function · L21-L24 — function getApi(): ReturnType<typeof createCalyphantApi>
+- RefreshLockAttempt · type · L32-L32 — type RefreshLockAttempt = "acquired" | "busy" | "unavailable";
+- RefreshLockHandle · type · L33-L33 — type RefreshLockHandle = { owner: string; release: () => void };
+- RefreshLockManager · interface · L35-L41 — interface RefreshLockManager
+- scopeKey · function · L45-L47 — function scopeKey(scope: RefreshScope): string
+- ownerId · function · L49-L51 — function ownerId(): string
+- sleep · function · L53-L55 — function sleep(ms: number): Promise<void>
+- now · function · L57-L59 — function now(): number
+- getRefreshLockStorage · function · L61-L67 — function getRefreshLockStorage(): Storage | null
+- getRefreshLockManager · function · L69-L78 — function getRefreshLockManager(): RefreshLockManager | null
+- writeRefreshLock · function · L80-L94 — function writeRefreshLock(storage: Storage, owner: string): boolean | null
+- tryAcquireRefreshLock · function · L96-L119 — function tryAcquireRefreshLock(owner: string): RefreshLockAttempt
+- renewRefreshLock · function · L121-L134 — function renewRefreshLock(owner: string): void
+- startRefreshLockRenewal · function · L136-L139 — function startRefreshLockRenewal(owner: string): ReturnType<typeof setInterval> | null
+- acquireBrowserRefreshLock · function · L141-L175 — async function acquireBrowserRefreshLock(owner: string): Promise<RefreshLockHandle | null>
+- resolveAcquired · function · L145-L145 — resolveAcquired: (lock: RefreshLockHandle | null) => void = ()
+- releaseRefreshLock · function · L177-L193 — function releaseRefreshLock(owner: string): void
+- broadcastAuthRefresh · function · L195-L200 — function broadcastAuthRefresh(type: "tokens_refreshed" | "session_cleared"): void
+- acquireRefreshLock · function · L202-L225 — async function acquireRefreshLock(): Promise<RefreshLockHandle | null>
+- refreshAuthSession · function · L227-L244 — async function refreshAuthSession(scope: RefreshScope): Promise<RefreshSessionResult>
+- refreshAccountSession · function · L246-L248 — function refreshAccountSession(): Promise<RefreshSessionResult>
+- refreshWorkspaceSession · function · L250-L252 — function refreshWorkspaceSession(workspaceId: string): Promise<RefreshSessionResult>
+- performRefresh · function · L254-L323 — async function performRefresh(scope: RefreshScope): Promise<RefreshSessionResult>
+- currentAccessToken · function · L325-L327 — function currentAccessToken(): string | null

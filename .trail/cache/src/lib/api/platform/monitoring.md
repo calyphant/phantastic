@@ -1,0 +1,26 @@
+# src/lib/api/platform/monitoring.ts
+
+- MonitoringApi · class · L33-L270 — class MonitoringApi
+- constructor · method · L34-L34 — constructor(private readonly client: ApiClient)
+- getOverview · method · L36-L38 — getOverview(connectionId: string, token?: string | null, signal?: AbortSignal)
+- listTables · method · L40-L52 — listTables( connectionId: string, params: MonitoringSchemaParams = {}, token?: string | null, signal?: AbortSignal )
+- listIndexes · method · L54-L66 — listIndexes( connectionId: string, params: MonitoringSchemaParams = {}, token?: string | null, signal?: AbortSignal )
+- listQueries · method · L68-L80 — listQueries( connectionId: string, params: MonitoringQueriesParams = {}, token?: string | null, signal?: AbortSignal )
+- listLocks · method · L82-L89 — listLocks(connectionId: string, token?: string | null, signal?: AbortSignal)
+- getConnections · method · L91-L98 — getConnections(connectionId: string, token?: string | null, signal?: AbortSignal)
+- getCache · method · L100-L107 — getCache(connectionId: string, token?: string | null, signal?: AbortSignal)
+- listBloat · method · L109-L121 — listBloat( connectionId: string, params: MonitoringSchemaParams = {}, token?: string | null, signal?: AbortSignal )
+- listReplication · method · L123-L130 — listReplication(connectionId: string, token?: string | null, signal?: AbortSignal)
+- getXid · method · L132-L134 — getXid(connectionId: string, token?: string | null, signal?: AbortSignal)
+- listVacuum · method · L136-L148 — listVacuum( connectionId: string, params: MonitoringSchemaParams = {}, token?: string | null, signal?: AbortSignal )
+- listTransactions · method · L150-L157 — listTransactions(connectionId: string, token?: string | null, signal?: AbortSignal)
+- listSeqScans · method · L159-L171 — listSeqScans( connectionId: string, params: MonitoringSchemaParams = {}, token?: string | null, signal?: AbortSignal )
+- getCheckpoints · method · L173-L180 — getCheckpoints(connectionId: string, token?: string | null, signal?: AbortSignal)
+- getTempFiles · method · L182-L189 — getTempFiles(connectionId: string, token?: string | null, signal?: AbortSignal)
+- getHealthReport · method · L191-L198 — getHealthReport( connectionId: string, params: MonitoringSchemaParams = {}, token?: string | null, signal?: AbortSignal )
+- getHistory · method · L200-L207 — getHistory( connectionId: string, params: MonitoringHistoryParams = {}, token?: string | null, signal?: AbortSignal )
+- createRecommendations · method · L209-L222 — createRecommendations( connectionId: string, params: MonitoringRecommendationParams = {}, token?: string | null, signal?: AbortSignal )
+- applyRecommendation · method · L224-L237 — applyRecommendation( connectionId: string, body: MonitoringApplyRecommendationRequest, token?: string | null, signal?: AbortSignal )
+- get · method · L239-L252 — private get<T>( connectionId: string, path: string, token?: string | null, signal?: AbortSignal ): Promise<ApiResult<T>>
+- post · method · L254-L269 — private post<T>( connectionId: string, path: string, body: unknown, token?: string | null, signal?: AbortSignal ): Promise<ApiResult<T>>
+- query · function · L272-L279 — function query(params: object): string

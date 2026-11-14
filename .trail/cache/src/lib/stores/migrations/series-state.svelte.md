@@ -1,0 +1,34 @@
+# src/lib/stores/migrations/series-state.svelte.ts
+
+- LoadStatus · type · L15-L19 — type LoadStatus<T> = | { status: "idle" } | { status: "loading" } | { status: "loaded"; data: T } | { status: "error"; message: string; failureType: string | null };
+- SeriesCompareCacheEntry · interface · L26-L30 — interface SeriesCompareCacheEntry
+- SeriesOperationLockState · interface · L38-L43 — interface SeriesOperationLockState
+- SeriesFetchers · interface · L45-L68 — interface SeriesFetchers
+- createSeriesFetchersFromApi · function · L76-L85 — function createSeriesFetchersFromApi(api: MigrationsApi): SeriesFetchers
+- SeriesStateOptions · interface · L87-L100 — interface SeriesStateOptions
+- SeriesSnapshot · interface · L102-L121 — interface SeriesSnapshot
+- SeriesState · interface · L123-L142 — interface SeriesState
+- toItems · function · L146-L150 — function toItems( raw: { items: MigrationSeriesResponse[] } | MigrationSeriesResponse[] ): MigrationSeriesResponse[]
+- extractMessage · function · L164-L172 — function extractMessage(failure: Extract<ApiResult<unknown>, { ok: false }>): string
+- compareKey · function · L174-L176 — function compareKey(sourceSeriesId: string, targetSeriesId: string): string
+- createMigrationSeriesState · function · L202-L672 — function createMigrationSeriesState(options: SeriesStateOptions): SeriesState
+- abortAll · function · L246-L255 — function abortAll(): void
+- loadList · function · L257-L299 — async function loadList(isInitial: boolean): Promise<void>
+- loadTree · function · L301-L340 — async function loadTree(): Promise<void>
+- loadSelected · function · L342-L376 — async function loadSelected(seriesId: string): Promise<void>
+- loadCompare · function · L378-L437 — async function loadCompare( sourceSeriesId: string, targetSeriesId: string, force: boolean ): Promise<void>
+- setCompareEntry · function · L439-L444 — function setCompareEntry(key: string, entry: SeriesCompareCacheEntry): void
+- invalidateComparesForSource · function · L446-L466 — function invalidateComparesForSource(sourceSeriesId: string | null): void
+- triggerLoad · function · L468-L490 — function triggerLoad(isInitial: boolean): void
+- handleRefreshEvent · function · L492-L504 — function handleRefreshEvent(event: MigrationRefreshEvent): void
+- selectSeries · function · L506-L519 — function selectSeries(seriesId: string | null): void
+- setCompareTarget · function · L521-L534 — function setCompareTarget(targetSeriesId: string | null, opts: { force?: boolean } = {}): void
+- replaceSeries · function · L536-L578 — function replaceSeries(row: MigrationSeriesResponse): void
+- removeSeries · function · L580-L605 — function removeSeries(seriesId: string): void
+- markOperationLock · function · L607-L618 — function markOperationLock(seriesId: string, message: string | null = null): void
+- clearOperationLock · function · L620-L627 — function clearOperationLock(): void
+- currentCompare · function · L629-L634 — function currentCompare(): SeriesCompareCacheEntry | null
+- setParams · function · L636-L640 — function setParams(next: Partial<ListMigrationSeriesParams>): void
+- refresh · function · L642-L644 — function refresh(): void
+- dispose · function · L646-L653 — function dispose(): void
+- snapshot · method · L658-L660 — get snapshot()

@@ -1,0 +1,32 @@
+# src/lib/api/engine/tables.ts
+
+- TablesApi · class · L46-L438 — class TablesApi
+- constructor · method · L47-L47 — constructor(private readonly client: ApiClient)
+- listTables · method · L49-L61 — listTables( connectionId: string, params: TableListParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableListResponse>>
+- queryRows · method · L63-L77 — queryRows( connectionId: string, tableName: string, body: TableQueryRowsRequest = {}, schemaName?: string, signal?: AbortSignal ): Promise<ApiResult<TableQueryRowsResponse>>
+- streamRows · method · L79-L106 — async streamRows( connectionId: string, tableName: string, params: TableStreamParams = {}, signal?: AbortSignal ): Promise<TableStreamResult>
+- insertRow · method · L108-L122 — insertRow( connectionId: string, tableName: string, body: TableInsertRowRequest, schemaName?: string, signal?: AbortSignal ): Promise<ApiResult<TableRow>>
+- updateRow · method · L124-L139 — updateRow( connectionId: string, tableName: string, pkValue: string | number | boolean, body: TableUpdateRowRequest, params: TableRowOperationParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableRow>>
+- deleteRow · method · L141-L155 — deleteRow( connectionId: string, tableName: string, pkValue: string | number | boolean, params: TableRowDeleteParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableRowDeleteResponse>>
+- bulkDeleteRows · method · L157-L171 — bulkDeleteRows( connectionId: string, tableName: string, body: TableBulkDeleteRequest, schemaName?: string, signal?: AbortSignal ): Promise<ApiResult<TableBulkDeleteResponse>>
+- bulkUpdateRows · method · L173-L187 — bulkUpdateRows( connectionId: string, tableName: string, body: TableBulkUpdateRequest, schemaName?: string, signal?: AbortSignal ): Promise<ApiResult<TableBulkUpdateResponse>>
+- undoRow · method · L189-L203 — undoRow( connectionId: string, tableName: string, pkValue: string | number | boolean, params: TableRowOperationParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableUndoRowResponse>>
+- getPrimaryKey · method · L205-L218 — getPrimaryKey( connectionId: string, tableName: string, schemaName?: string, signal?: AbortSignal ): Promise<ApiResult<TablePkResponse>>
+- claimLock · method · L220-L234 — claimLock( connectionId: string, tableName: string, pkValue: string | number | boolean, params: TableLockParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableLockResponse>>
+- releaseLock · method · L236-L250 — releaseLock( connectionId: string, tableName: string, pkValue: string | number | boolean, params: TableLockParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableReleaseLockResponse>>
+- renewLock · method · L252-L266 — renewLock( connectionId: string, tableName: string, pkValue: string | number | boolean, params: TableLockParams = {}, signal?: AbortSignal ): Promise<ApiResult<TableRenewLockResponse>>
+- listLocks · method · L268-L281 — listLocks( connectionId: string, tableName: string, schemaName?: string, signal?: AbortSignal ): Promise<ApiResult<TableListLocksResponse>>
+- initImport · method · L283-L295 — initImport( connectionId: string, body: TableImportInitRequest, signal?: AbortSignal ): Promise<ApiResult<TableImportInitResponse>>
+- importChunk · method · L297-L309 — importChunk( connectionId: string, body: TableImportChunkRequest, signal?: AbortSignal ): Promise<ApiResult<TableImportChunkResponse>>
+- completeImport · method · L311-L323 — completeImport( connectionId: string, params: TableImportCompleteParams, signal?: AbortSignal ): Promise<ApiResult<TableImportCompleteResponse>>
+- exportCsv · method · L325-L335 — exportCsv( connectionId: string, tableName: string, params: TableExportParams = {}, signal?: AbortSignal ): Promise<Response>
+- exportJson · method · L337-L347 — exportJson( connectionId: string, tableName: string, params: TableExportParams = {}, signal?: AbortSignal ): Promise<Response>
+- addImportMissingColumns · method · L349-L361 — addImportMissingColumns( connectionId: string, body: TableSchemaImportAddMissingColumnsRequest, signal?: AbortSignal ): Promise<ApiResult<TableSchemaShortcutResponse>>
+- createImportTable · method · L363-L375 — createImportTable( connectionId: string, body: TableSchemaImportCreateTableRequest, signal?: AbortSignal ): Promise<ApiResult<TableSchemaShortcutResponse>>
+- addPostImportIndexes · method · L377-L389 — addPostImportIndexes( connectionId: string, body: TableSchemaImportPostImportIndexesRequest, signal?: AbortSignal ): Promise<ApiResult<TableSchemaShortcutResponse>>
+- setSensitiveColumns · method · L391-L403 — setSensitiveColumns( connectionId: string, body: TableSensitiveColumnsSetRequest, signal?: AbortSignal ): Promise<ApiResult<TableSensitiveColumnsSetResponse>>
+- getSensitiveColumns · method · L405-L416 — getSensitiveColumns( connectionId: string, signal?: AbortSignal ): Promise<ApiResult<TableSensitiveColumnsListResponse>>
+- tablePath · method · L418-L420 — private tablePath(connectionId: string, tableName: string): string
+- request · method · L422-L430 — private request<T>( path: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body: unknown, expectedStatuses: readonly number[], signal?: AbortSignal ): Promise<ApiResult<T>>
+- raw · method · L432-L437 — private raw(path: string, signal?: AbortSignal): Promise<Response>
+- query · function · L440-L448 — function query(params: object): string

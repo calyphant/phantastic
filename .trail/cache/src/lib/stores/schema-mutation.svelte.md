@@ -1,0 +1,37 @@
+# src/lib/stores/schema-mutation.svelte.ts
+
+- SchemaMutationMode · type · L12-L12 — type SchemaMutationMode = "preview" | "apply" | "migration" | "background";
+- handleSchemaMutationFailure · function · L20-L59 — function handleSchemaMutationFailure( schemaApi: SchemaApi, failure: ApiFailure, retryAsMigration: () => Promise<void> ): void
+- SchemaOperationChoice · interface · L61-L73 — interface SchemaOperationChoice
+- createSchemaMutationFlow · function · L80-L405 — function createSchemaMutationFlow()
+- setBaseEpoch · function · L109-L111 — function setBaseEpoch(epoch: number | null | undefined)
+- checkStaleness · function · L119-L155 — async function checkStaleness( schemaApi: SchemaApi, connectionId: string, opts: { tableName?: string; schemaName?: string } = {} ): Promise<SchemaProjectedStaleDecision | null>
+- mutationOptions · function · L157-L174 — function mutationOptions( mode: SchemaMutationMode, migrationLabel?: string | null ): SchemaApplyModeRequest
+- mutationSuccess · function · L176-L186 — function mutationSuccess( label: string, mode: SchemaMutationMode, response?: SchemaSqlPreviewResponse ): string
+- warningText · function · L188-L197 — function warningText(item: unknown): string | null
+- responseWarnings · function · L199-L209 — function responseWarnings(response: SchemaSqlPreviewResponse): string[]
+- hasOperationDetails · function · L211-L220 — function hasOperationDetails(response: SchemaSqlPreviewResponse): boolean
+- showSqlPreview · function · L222-L253 — function showSqlPreview( res: SchemaSqlPreviewResponse, label: string, onApply?: () => Promise<void>, onSaveMigration?: | ((migrationLabel: string | null) => Promise<void>) | ((migrationLabel: string | null) => MigrationSaveChangePayload | null) | null, options?: { saveChangeBuilder?: (migrationLabel: string | null) => MigrationSaveChangePayload | null; } )
+- closeSqlPreview · function · L255-L261 — function closeSqlPreview()
+- closeSaveChangeRequest · function · L263-L265 — function closeSaveChangeRequest()
+- openSaveChangeRequest · function · L274-L276 — function openSaveChangeRequest(payload: MigrationSaveChangePayload)
+- completeMutation · function · L278-L292 — function completeMutation( successLabel: string, resultLabel: string, mode: SchemaMutationMode, response: SchemaSqlPreviewResponse )
+- applySqlPreview · function · L294-L303 — async function applySqlPreview()
+- saveSqlPreviewAsMigration · function · L305-L326 — async function saveSqlPreviewAsMigration()
+- openSchemaOperationChoice · function · L328-L330 — function openSchemaOperationChoice(choice: Omit<SchemaOperationChoice, "migrationLabel">)
+- closeSchemaOperationChoice · function · L332-L335 — function closeSchemaOperationChoice()
+- runSchemaOperationChoice · function · L337-L348 — async function runSchemaOperationChoice(mode: "preview" | "apply" | "migration")
+- sqlPreview · method · L351-L353 — get sqlPreview()
+- sqlPreviewLabel · method · L354-L356 — get sqlPreviewLabel()
+- sqlPreviewMigrationLabel · method · L357-L359 — get sqlPreviewMigrationLabel()
+- sqlPreviewMigrationLabel · method · L360-L362 — set sqlPreviewMigrationLabel(value: string)
+- applyingSqlPreview · method · L363-L365 — get applyingSqlPreview()
+- savingSqlMigration · method · L366-L368 — get savingSqlMigration()
+- canApplyPreview · method · L369-L371 — get canApplyPreview()
+- canSaveMigration · method · L372-L374 — get canSaveMigration()
+- saveChangeRequest · method · L375-L377 — get saveChangeRequest()
+- schemaOperationChoice · method · L378-L380 — get schemaOperationChoice()
+- schemaOperationChoiceBusy · method · L381-L383 — get schemaOperationChoiceBusy()
+- staleDecision · method · L384-L386 — get staleDecision()
+- staleChecking · method · L387-L389 — get staleChecking()
+- SchemaMutationFlow · type · L407-L407 — type SchemaMutationFlow = ReturnType<typeof createSchemaMutationFlow>;

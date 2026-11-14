@@ -1,0 +1,825 @@
+# src/lib/api/types.ts
+
+- HttpMethod · type · L1-L1 — type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+- RequestOptions · interface · L3-L11 — interface RequestOptions
+- ResponseMeta · interface · L13-L17 — interface ResponseMeta
+- ApiResult · type · L19-L19 — type ApiResult<T> = ApiSuccess<T> | ApiFailure;
+- ApiSuccess · interface · L21-L25 — interface ApiSuccess<T>
+- ApiFailure · interface · L27-L31 — interface ApiFailure
+- ApiErrorDetail · type · L33-L40 — type ApiErrorDetail = | string | FastApiValidationError[] | RequiresVerificationDetail | BillingStructuredErrorDetail | DomainErrorDetail | StructuredApiErrorDetail | null;
+- DomainErrorDetail · interface · L42-L53 — interface DomainErrorDetail
+- StructuredApiErrorDetail · interface · L55-L64 — interface StructuredApiErrorDetail
+- ApiError · interface · L66-L72 — interface ApiError
+- FastApiValidationError · interface · L74-L82 — interface FastApiValidationError
+- RequiresVerificationDetail · interface · L84-L87 — interface RequiresVerificationDetail
+- AuthTokens · interface · L91-L95 — interface AuthTokens
+- AuthRegisterRequest · interface · L97-L101 — interface AuthRegisterRequest
+- AuthRegisterResponse · interface · L103-L106 — interface AuthRegisterResponse
+- AuthVerifyEmailRequest · interface · L108-L110 — interface AuthVerifyEmailRequest
+- AuthResendVerificationRequest · interface · L112-L114 — interface AuthResendVerificationRequest
+- AuthResendVerificationResponse · interface · L116-L118 — interface AuthResendVerificationResponse
+- AuthLoginRequest · interface · L120-L123 — interface AuthLoginRequest
+- AuthChangePasswordRequest · interface · L125-L128 — interface AuthChangePasswordRequest
+- AuthChangeEmailRequest · interface · L130-L133 — interface AuthChangeEmailRequest
+- AuthChangeEmailResponse · interface · L135-L137 — interface AuthChangeEmailResponse
+- AuthChangeEmailConfirmRequest · interface · L139-L141 — interface AuthChangeEmailConfirmRequest
+- AuthRefreshRequest · interface · L143-L146 — interface AuthRefreshRequest
+- AuthForgotPasswordRequest · interface · L148-L150 — interface AuthForgotPasswordRequest
+- AuthResetPasswordRequest · interface · L152-L155 — interface AuthResetPasswordRequest
+- TeamsWorkspaceRole · type · L159-L159 — type TeamsWorkspaceRole = "owner" | "admin" | "editor" | "viewer";
+- TeamsWorkspace · interface · L161-L169 — interface TeamsWorkspace
+- TeamsListWorkspacesResponse · interface · L171-L173 — interface TeamsListWorkspacesResponse
+- TeamsWorkspaceMember · interface · L175-L180 — interface TeamsWorkspaceMember
+- TeamsListWorkspaceMembersResponse · interface · L182-L184 — interface TeamsListWorkspaceMembersResponse
+- TeamsInviteWorkspaceMemberRequest · interface · L186-L189 — interface TeamsInviteWorkspaceMemberRequest
+- TeamsInviteWorkspaceMemberResponse · interface · L191-L195 — interface TeamsInviteWorkspaceMemberResponse
+- TeamsAcceptInviteResponse · interface · L197-L200 — interface TeamsAcceptInviteResponse
+- TeamsCreateWorkspaceShareLinkRequest · interface · L202-L206 — interface TeamsCreateWorkspaceShareLinkRequest
+- TeamsWorkspaceShareLink · interface · L208-L219 — interface TeamsWorkspaceShareLink
+- TeamsListWorkspaceShareLinksResponse · interface · L221-L223 — interface TeamsListWorkspaceShareLinksResponse
+- TeamsCreateWorkspaceShareLinkResponse · interface · L225-L227 — interface TeamsCreateWorkspaceShareLinkResponse extends TeamsWorkspaceShareLink
+- TeamsRedeemShareLinkRequest · interface · L229-L231 — interface TeamsRedeemShareLinkRequest
+- TeamsShareLinkRedemption · interface · L233-L240 — interface TeamsShareLinkRedemption
+- TeamsRedeemShareLinkResponse · interface · L242-L246 — interface TeamsRedeemShareLinkResponse extends TeamsWorkspaceShareLink
+- TeamsWorkspaceWebSocketPingMessage · interface · L248-L250 — interface TeamsWorkspaceWebSocketPingMessage
+- TeamsWorkspaceWebSocketPongMessage · interface · L252-L254 — interface TeamsWorkspaceWebSocketPongMessage
+- TeamsWorkspaceSignalEvent · interface · L256-L262 — interface TeamsWorkspaceSignalEvent
+- TeamsWorkspaceWebSocketClientMessage · type · L264-L264 — type TeamsWorkspaceWebSocketClientMessage = TeamsWorkspaceWebSocketPingMessage;
+- TeamsWorkspaceWebSocketServerMessage · type · L266-L269 — type TeamsWorkspaceWebSocketServerMessage = | TeamsWorkspaceWebSocketPingMessage | TeamsWorkspaceWebSocketPongMessage | TeamsWorkspaceSignalEvent;
+- TeamsWorkspaceWebSocketCloseCode · type · L271-L271 — type TeamsWorkspaceWebSocketCloseCode = 4001 | 4003 | 1008;
+- TeamsWorkspaceWebSocketCloseType · type · L273-L274 — type TeamsWorkspaceWebSocketCloseType = "missing_token" | "access_revoked_or_invalid" | "rate_limited" | "unknown";
+- TeamsUpdateWorkspaceMemberRoleRequest · interface · L276-L278 — interface TeamsUpdateWorkspaceMemberRoleRequest
+- TeamsUpdateWorkspaceMemberRoleResponse · interface · L280-L282 — interface TeamsUpdateWorkspaceMemberRoleResponse
+- TeamsTransferWorkspaceOwnershipRequest · interface · L284-L286 — interface TeamsTransferWorkspaceOwnershipRequest
+- TeamsTransferWorkspaceOwnershipResponse · interface · L288-L292 — interface TeamsTransferWorkspaceOwnershipResponse
+- TeamsCreateWorkspaceRequest · interface · L294-L296 — interface TeamsCreateWorkspaceRequest
+- TeamsCreateWorkspaceResponse · interface · L298-L304 — interface TeamsCreateWorkspaceResponse
+- TeamsResolveWorkspaceResponse · interface · L306-L310 — interface TeamsResolveWorkspaceResponse
+- TeamsUpdateWorkspaceSubdomainRequest · interface · L312-L314 — interface TeamsUpdateWorkspaceSubdomainRequest
+- TeamsUpdateWorkspaceSubdomainResponse · interface · L316-L319 — interface TeamsUpdateWorkspaceSubdomainResponse
+- TeamsAccountAuthFailureType · type · L321-L331 — type TeamsAccountAuthFailureType = | "auth_missing" | "token_expired" | "invalid_token" | "invalid_token_type" | "account_inactive" | "token_revoked" | "api_key_invalid_or_expired" | "share_guest_session_invalid" | "api_key_database_not_ready" | "auth_database_not_ready";
+- TeamsListWorkspacesFailureType · type · L333-L337 — type TeamsListWorkspacesFailureType = | TeamsAccountAuthFailureType | "interactive_account_access_required" | "share_guest_forbidden" | "unknown";
+- TeamsCreateWorkspaceFailureType · type · L339-L344 — type TeamsCreateWorkspaceFailureType = | TeamsAccountAuthFailureType | "interactive_account_access_required" | "share_guest_forbidden" | "validation" | "unknown";
+- TeamsResolveWorkspaceFailureType · type · L346-L353 — type TeamsResolveWorkspaceFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_scope_mismatch" | "workspace_membership_missing" | "workspace_not_found" | "validation" | "unknown";
+- TeamsUpdateWorkspaceSubdomainFailureType · type · L355-L365 — type TeamsUpdateWorkspaceSubdomainFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "owner_role_required" | "subdomain_tier_unavailable" | "workspace_not_found" | "subdomain_unavailable" | "validation" | "unknown";
+- TeamsWorkspaceSecurityPolicyResponse · interface · L367-L372 — interface TeamsWorkspaceSecurityPolicyResponse
+- TeamsUpdateWorkspaceSecurityPolicyRequest · interface · L374-L377 — interface TeamsUpdateWorkspaceSecurityPolicyRequest
+- TeamsUpdateWorkspaceSecurityPolicyResponse · interface · L379-L381 — interface TeamsUpdateWorkspaceSecurityPolicyResponse extends TeamsWorkspaceSecurityPolicyResponse
+- TeamsWorkspaceCaBundleUploadRequest · interface · L383-L385 — interface TeamsWorkspaceCaBundleUploadRequest
+- TeamsWorkspaceCaBundleResponse · interface · L387-L390 — interface TeamsWorkspaceCaBundleResponse
+- TeamsGetWorkspaceSecurityPolicyFailureType · type · L392-L400 — type TeamsGetWorkspaceSecurityPolicyFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "owner_role_required" | "workspace_not_found" | "validation" | "unknown";
+- TeamsUpdateWorkspaceSecurityPolicyFailureType · type · L402-L403 — type TeamsUpdateWorkspaceSecurityPolicyFailureType = TeamsGetWorkspaceSecurityPolicyFailureType | "commit_conflict";
+- TeamsWorkspaceCaBundleUploadFailureType · type · L405-L412 — type TeamsWorkspaceCaBundleUploadFailureType = | TeamsAccountAuthFailureType | "share_guest_workspace_forbidden" | "owner_role_required" | "workspace_not_found" | "ca_bundle_invalid_pem" | "ca_bundle_too_large" | "unknown";
+- TeamsWorkspaceCaBundleDeleteFailureType · type · L414-L419 — type TeamsWorkspaceCaBundleDeleteFailureType = | TeamsAccountAuthFailureType | "share_guest_workspace_forbidden" | "owner_role_required" | "workspace_not_found" | "unknown";
+- TeamsDeleteWorkspaceFailureType · type · L421-L430 — type TeamsDeleteWorkspaceFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "owner_role_required" | "current_owner_required" | "workspace_not_found" | "validation" | "unknown";
+- TeamsListWorkspaceMembersFailureType · type · L432-L438 — type TeamsListWorkspaceMembersFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "workspace_membership_missing" | "workspace_not_found" | "validation" | "unknown";
+- TeamsInviteWorkspaceMemberFailureType · type · L440-L452 — type TeamsInviteWorkspaceMemberFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "admin_role_required" | "invite_role_hierarchy_violation" | "workspace_member_limit_reached" | "workspace_not_found" | "invite_rate_limited" | "invite_rate_limit_unavailable" | "validation" | "unknown";
+- TeamsAcceptInviteFailureType · type · L454-L465 — type TeamsAcceptInviteFailureType = | TeamsAccountAuthFailureType | "invite_not_found_or_accepted" | "invite_expired" | "invite_email_mismatch" | "already_workspace_member" | "workspace_member_limit_reached" | "interactive_account_access_required" | "share_guest_forbidden" | "workspace_not_found" | "validation" | "unknown";
+- TeamsUpdateWorkspaceMemberRoleFailureType · type · L467-L477 — type TeamsUpdateWorkspaceMemberRoleFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "admin_role_required" | "target_role_not_manageable" | "assigned_role_not_allowed" | "member_not_found" | "validation" | "unknown";
+- TeamsRemoveWorkspaceMemberFailureType · type · L479-L488 — type TeamsRemoveWorkspaceMemberFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "admin_role_required" | "target_role_not_removable" | "member_not_found" | "validation" | "unknown";
+- TeamsTransferWorkspaceOwnershipFailureType · type · L490-L499 — type TeamsTransferWorkspaceOwnershipFailureType = | TeamsAccountAuthFailureType | "workspace_inactive" | "target_not_workspace_member" | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "current_owner_required" | "workspace_not_found" | "validation" | "unknown";
+- TeamsLeaveWorkspaceFailureType · type · L501-L508 — type TeamsLeaveWorkspaceFailureType = | TeamsAccountAuthFailureType | "sole_owner_cannot_leave" | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "workspace_membership_missing" | "validation" | "unknown";
+- TeamsCreateWorkspaceShareLinkFailureType · type · L510-L517 — type TeamsCreateWorkspaceShareLinkFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "admin_role_required" | "workspace_not_found" | "validation" | "unknown";
+- TeamsListWorkspaceShareLinksFailureType · type · L519-L526 — type TeamsListWorkspaceShareLinksFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "admin_role_required" | "workspace_not_found" | "validation" | "unknown";
+- TeamsRevokeWorkspaceShareLinkFailureType · type · L528-L536 — type TeamsRevokeWorkspaceShareLinkFailureType = | TeamsAccountAuthFailureType | "workspace_scope_mismatch" | "share_guest_workspace_forbidden" | "admin_role_required" | "workspace_not_found" | "share_link_not_found" | "validation" | "unknown";
+- TeamsRedeemShareLinkFailureType · type · L538-L539 — type TeamsRedeemShareLinkFailureType = "share_link_not_found_or_exhausted" | "validation" | "unknown";
+- TeamsRedeemWorkspaceShareLinkFailureType · type · L541-L542 — type TeamsRedeemWorkspaceShareLinkFailureType = "share_link_not_found_or_exhausted" | "validation" | "unknown";
+- UserAvatarSource · type · L546-L546 — type UserAvatarSource = "custom" | "platform";
+- UserAvatar · type · L548-L558 — type UserAvatar = | { source: "custom"; url: string; platform_avatar_slug: null; } | { source: "platform"; url: string; platform_avatar_slug: string; };
+- UserProfile · interface · L560-L568 — interface UserProfile
+- UserPatchMeRequest · type · L570-L578 — type UserPatchMeRequest = | { full_name: string; platform_avatar_slug?: string; } | { full_name?: string; platform_avatar_slug: string; };
+- UserPlatformAvatarOption · interface · L580-L584 — interface UserPlatformAvatarOption
+- UserAvatarOptionsResponse · interface · L586-L588 — interface UserAvatarOptionsResponse
+- UserAvatarUploadRequest · interface · L590-L592 — interface UserAvatarUploadRequest
+- UserPreferencesTheme · type · L594-L594 — type UserPreferencesTheme = "light" | "dark" | "system";
+- UserNotificationPreferences · interface · L596-L605 — interface UserNotificationPreferences
+- UserPreferences · interface · L607-L614 — interface UserPreferences
+- UserNotificationPreferenceUpdates · type · L616-L616 — type UserNotificationPreferenceUpdates = Partial<UserNotificationPreferences>;
+- UserPreferenceUpdates · interface · L618-L624 — interface UserPreferenceUpdates
+- UserPatchPreferencesRequest · interface · L626-L628 — interface UserPatchPreferencesRequest
+- UserApiKey · interface · L630-L638 — interface UserApiKey
+- UserApiKeysResponse · interface · L640-L642 — interface UserApiKeysResponse
+- UserCreateApiKeyRequest · interface · L644-L648 — interface UserCreateApiKeyRequest
+- UserCreateApiKeyResponse · interface · L650-L657 — interface UserCreateApiKeyResponse
+- UserAccountAuthFailureType · type · L659-L674 — type UserAccountAuthFailureType = | "auth_missing" | "token_expired" | "invalid_token" | "invalid_token_type" | "account_inactive" | "workspace_membership_inactive" | "token_revoked" | "workspace_inactive" | "workspace_token_revoked" | "share_guest_session_invalid" | "api_key_invalid_or_expired" | "api_access_suspended" | "share_guest_forbidden" | "api_key_database_not_ready" | "auth_database_not_ready";
+- UserGetMeFailureType · type · L676-L676 — type UserGetMeFailureType = UserAccountAuthFailureType | "user_not_found" | "unknown";
+- UserDeleteMeFailureType · type · L678-L682 — type UserDeleteMeFailureType = | UserAccountAuthFailureType | "interactive_access_token_required" | "custom_avatar_cleanup_failed" | "unknown";
+- UserPatchMeFailureType · type · L684-L685 — type UserPatchMeFailureType = UserAccountAuthFailureType | "user_not_found" | "validation" | "unknown";
+- UserAvatarOptionsFailureType · type · L687-L688 — type UserAvatarOptionsFailureType = "auth_missing" | "auth_invalid" | "share_guest_forbidden" | "unknown";
+- UserAvatarUploadFailureType · type · L690-L700 — type UserAvatarUploadFailureType = | "auth_missing" | "auth_invalid" | "share_guest_forbidden" | "user_not_found" | "file_too_large" | "unsupported_media_type" | "invalid_image" | "avatar_service_unavailable" | "validation" | "unknown";
+- UserAvatarDeleteFailureType · type · L702-L708 — type UserAvatarDeleteFailureType = | "auth_missing" | "auth_invalid" | "share_guest_forbidden" | "user_not_found" | "custom_avatar_cleanup_failed" | "unknown";
+- UserPreferencesFailureType · type · L710-L711 — type UserPreferencesFailureType = "auth_missing" | "auth_invalid" | "share_guest_forbidden" | "user_not_found" | "unknown";
+- ValidationResult · interface · L713-L716 — interface ValidationResult
+- UserPatchPreferencesFailureType · type · L718-L718 — type UserPatchPreferencesFailureType = UserPreferencesFailureType | "validation";
+- UserApiKeysFailureType · type · L720-L720 — type UserApiKeysFailureType = UserAccountAuthFailureType | "unknown";
+- UserCreateApiKeyFailureType · type · L722-L728 — type UserCreateApiKeyFailureType = | UserAccountAuthFailureType | "workspace_context_required" | "workspace_scope_mismatch" | "workspace_membership_missing" | "validation" | "unknown";
+- UserDeleteApiKeyFailureType · type · L731-L732 — type UserDeleteApiKeyFailureType = UserAccountAuthFailureType | "api_key_not_found" | "validation" | "unknown";
+- AuthRegisterFailureType · type · L734-L735 — type AuthRegisterFailureType = "validation" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthVerifyEmailFailureType · type · L737-L743 — type AuthVerifyEmailFailureType = | "validation" | "token_invalid_or_expired" | "verification_in_progress" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthResendVerificationFailureType · type · L745-L746 — type AuthResendVerificationFailureType = "validation" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthForgotPasswordFailureType · type · L748-L749 — type AuthForgotPasswordFailureType = "validation" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthResetPasswordFailureType · type · L751-L757 — type AuthResetPasswordFailureType = | "validation" | "token_invalid_or_expired" | "user_not_found" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthLoginFailureType · type · L759-L767 — type AuthLoginFailureType = | "validation" | "invalid_credentials" | "requires_verification" | "account_inactive" | "account_blocked" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthChangePasswordFailureType · type · L769-L777 — type AuthChangePasswordFailureType = | "validation" | "password_reused" | "invalid_current_password" | "auth_invalid" | "forbidden" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthChangeEmailRequestFailureType · type · L779-L786 — type AuthChangeEmailRequestFailureType = | "validation" | "invalid_current_password" | "auth_invalid" | "forbidden" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthChangeEmailConfirmFailureType · type · L788-L793 — type AuthChangeEmailConfirmFailureType = | "validation" | "token_invalid_or_expired" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthRefreshFailureType · type · L795-L802 — type AuthRefreshFailureType = | "validation" | "invalid_token_type" | "session_invalid" | "workspace_forbidden" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthLogoutRequest · interface · L804-L806 — interface AuthLogoutRequest
+- AuthLogoutFailureType · type · L808-L817 — type AuthLogoutFailureType = | "validation" | "invalid_or_expired_token" | "invalid_token_type" | "token_not_owned" | "token_not_revocable" | "share_guest" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthLogoutAllFailureType · type · L819-L820 — type AuthLogoutAllFailureType = "share_guest" | "rate_limited" | "temporarily_unavailable" | "unknown";
+- AuthFailureType · type · L822-L844 — type AuthFailureType = | AuthRegisterFailureType | AuthVerifyEmailFailureType | AuthResendVerificationFailureType | AuthForgotPasswordFailureType | AuthResetPasswordFailureType | AuthLoginFailureType | AuthChangePasswordFailureType | AuthChangeEmailRequestFailureType | AuthChangeEmailConfirmFailureType | AuthRefreshFailureType | AuthLogoutFailureType | AuthLogoutAllFailureType | "requires_verification" | "invalid_credentials" | "invalid_current_password" | "token_invalid_or_expired" | "workspace_forbidden" | "rate_limited" | "temporarily_unavailable" | "forbidden" | "not_found" | "unknown";
+- MigrationLifecycleState · type · L848-L849 — type MigrationLifecycleState = "pending" | "applied" | "failed" | "rolled_back" | "superseded";
+- MigrationExecutionStatus · type · L854-L854 — type MigrationExecutionStatus = "pending" | "applied" | "failed" | "skipped" | "superseded";
+- MigrationGeneratedBy · type · L855-L855 — type MigrationGeneratedBy = "manual" | "diff" | "ai" | "auto_migration" | "restore";
+- MigrationCreateGeneratedBy · type · L856-L856 — type MigrationCreateGeneratedBy = "manual" | "diff" | "ai";
+- MigrationRiskLevel · type · L857-L857 — type MigrationRiskLevel = "normal" | "elevated" | "high" | "critical";
+- MigrationConflictStrategy · type · L858-L859 — type MigrationConflictStrategy = "accept" | "rebase" | "skip" | "squash" | "split" | "convert_to_rename";
+- MigrationSeriesStatus · type · L860-L860 — type MigrationSeriesStatus = "active" | "archived" | "merged" | "abandoned";
+- MigrationApplyLeaseState · interface · L862-L867 — interface MigrationApplyLeaseState
+- MigrationAffectedObject · interface · L869-L873 — interface MigrationAffectedObject
+- MigrationResponse · interface · L875-L910 — interface MigrationResponse
+- ListMigrationsParams · interface · L912-L917 — interface ListMigrationsParams
+- MigrationApplyStatusResponse · interface · L918-L924 — interface MigrationApplyStatusResponse
+- ValidateMigrationRequest · interface · L925-L927 — interface ValidateMigrationRequest
+- ValidateMigrationResponse · interface · L928-L931 — interface ValidateMigrationResponse
+- MigrationConflict · interface · L932-L939 — interface MigrationConflict
+- MigrationConflictsResponse · interface · L940-L948 — interface MigrationConflictsResponse
+- CreateMigrationRequest · interface · L949-L954 — interface CreateMigrationRequest
+- ApplyMigrationRequest · interface · L955-L962 — interface ApplyMigrationRequest
+- ResolveMigrationRequest · interface · L963-L969 — interface ResolveMigrationRequest
+- ResolveMigrationResponse · type · L970-L970 — type ResolveMigrationResponse = MigrationResponse | MigrationSplitDetail;
+- ApplyAllMigrationsRequest · type · L971-L971 — type ApplyAllMigrationsRequest = ApplyMigrationRequest;
+- ExportMigrationResponse · interface · L972-L976 — interface ExportMigrationResponse
+- MigrationApprovalRequestStatus · type · L980-L981 — type MigrationApprovalRequestStatus = "pending" | "approved" | "rejected" | "cancelled" | "expired";
+- MigrationApprovalDecision · type · L982-L982 — type MigrationApprovalDecision = "approved" | "rejected";
+- MigrationApprovalPolicyRiskLevel · type · L983-L984 — type MigrationApprovalPolicyRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+- MigrationApprovalRequest · interface · L986-L992 — interface MigrationApprovalRequest
+- MigrationApprovalReviewRequest · interface · L993-L997 — interface MigrationApprovalReviewRequest
+- MigrationApprovalCancelRequest · interface · L998-L1001 — interface MigrationApprovalCancelRequest
+- MigrationApprovalCommentRequest · interface · L1002-L1005 — interface MigrationApprovalCommentRequest
+- MigrationReviewerDecision · interface · L1007-L1013 — interface MigrationReviewerDecision
+- MigrationApprovalRequestResponse · interface · L1015-L1031 — interface MigrationApprovalRequestResponse
+- MigrationApprovalStatus · type · L1033-L1034 — type MigrationApprovalStatus = "pending" | "approved" | "rejected" | "cancelled" | "expired" | "not_required" | "missing";
+- MigrationApprovalStatusResponse · interface · L1036-L1046 — interface MigrationApprovalStatusResponse
+- MigrationApprovalCommentResponse · interface · L1048-L1057 — interface MigrationApprovalCommentResponse
+- MigrationPaginatedList · interface · L1059-L1064 — interface MigrationPaginatedList<T>
+- MigrationApprovalCommentListResponse · type · L1066-L1067 — type MigrationApprovalCommentListResponse = MigrationPaginatedList<MigrationApprovalCommentResponse>;
+- MigrationApprovalRequestListResponse · type · L1068-L1069 — type MigrationApprovalRequestListResponse = MigrationPaginatedList<MigrationApprovalRequestResponse>;
+- ListApprovalRequestsParams · interface · L1071-L1082 — interface ListApprovalRequestsParams
+- ListApprovalCommentsParams · interface · L1084-L1091 — interface ListApprovalCommentsParams
+- MigrationApplyWindowRequest · interface · L1095-L1105 — interface MigrationApplyWindowRequest
+- MigrationApplyWindowPatchRequest · interface · L1106-L1115 — interface MigrationApplyWindowPatchRequest
+- MigrationApplyWindowDeleteRequest · interface · L1116-L1119 — interface MigrationApplyWindowDeleteRequest
+- MigrationApplyWindowResponse · interface · L1121-L1135 — interface MigrationApplyWindowResponse
+- MigrationApplyWindowListResponse · type · L1136-L1136 — type MigrationApplyWindowListResponse = MigrationPaginatedList<MigrationApplyWindowResponse>;
+- MigrationApplyWindowDeleteResponse · interface · L1137-L1140 — interface MigrationApplyWindowDeleteResponse
+- MigrationRetentionRequest · interface · L1144-L1149 — interface MigrationRetentionRequest
+- MigrationRetentionResponse · interface · L1150-L1155 — interface MigrationRetentionResponse
+- MigrationForceAuditResponse · interface · L1157-L1169 — interface MigrationForceAuditResponse
+- MigrationForceAuditListResponse · type · L1170-L1170 — type MigrationForceAuditListResponse = MigrationPaginatedList<MigrationForceAuditResponse>;
+- MigrationEventResponse · interface · L1172-L1184 — interface MigrationEventResponse
+- MigrationEventListResponse · type · L1185-L1185 — type MigrationEventListResponse = MigrationPaginatedList<MigrationEventResponse>;
+- MigrationGovernancePolicyScopeKind · type · L1189-L1190 — type MigrationGovernancePolicyScopeKind = "workspace" | "connection" | "environment" | "connection_environment";
+- MigrationGovernancePolicyResponse · interface · L1192-L1216 — interface MigrationGovernancePolicyResponse
+- MigrationGovernancePolicyScope · interface · L1218-L1223 — interface MigrationGovernancePolicyScope
+- MigrationGovernancePolicyGetResponse · interface · L1225-L1229 — interface MigrationGovernancePolicyGetResponse
+- MigrationGovernancePolicyRequest · interface · L1231-L1248 — interface MigrationGovernancePolicyRequest
+- GetGovernancePolicyParams · interface · L1249-L1252 — interface GetGovernancePolicyParams
+- UpdateGovernancePolicyParams · interface · L1253-L1255 — interface UpdateGovernancePolicyParams
+- MigrationNotificationStatus · type · L1259-L1260 — type MigrationNotificationStatus = "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+- MigrationNotificationResponse · interface · L1262-L1281 — interface MigrationNotificationResponse
+- MigrationNotificationListResponse · type · L1282-L1283 — type MigrationNotificationListResponse = MigrationPaginatedList<MigrationNotificationResponse>;
+- MigrationNotificationDispatchRequest · interface · L1285-L1290 — interface MigrationNotificationDispatchRequest
+- MigrationNotificationDispatchResponse · interface · L1291-L1298 — interface MigrationNotificationDispatchResponse
+- MigrationNotificationRetryRequest · interface · L1300-L1303 — interface MigrationNotificationRetryRequest
+- MigrationNotificationDeadLetterRequest · interface · L1304-L1307 — interface MigrationNotificationDeadLetterRequest
+- MigrationNotificationCancelRequest · interface · L1308-L1311 — interface MigrationNotificationCancelRequest
+- MigrationEnvironmentKind · type · L1315-L1315 — type MigrationEnvironmentKind = "development" | "staging" | "production" | "custom";
+- MigrationEnvironmentResponse · interface · L1317-L1329 — interface MigrationEnvironmentResponse
+- MigrationEnvironmentListResponse · interface · L1330-L1333 — interface MigrationEnvironmentListResponse
+- MigrationEnvironmentRequest · interface · L1334-L1341 — interface MigrationEnvironmentRequest
+- MigrationEnvironmentPatchRequest · type · L1342-L1344 — type MigrationEnvironmentPatchRequest = Partial< Omit<MigrationEnvironmentRequest, "connection_id"> >;
+- MigrationPromotionRunItem · interface · L1348-L1355 — interface MigrationPromotionRunItem
+- MigrationPromotionRunResponse · interface · L1357-L1371 — interface MigrationPromotionRunResponse
+- MigrationPromotionRunRequest · interface · L1373-L1379 — interface MigrationPromotionRunRequest
+- MigrationPromotionDriftCheckRequest · interface · L1380-L1384 — interface MigrationPromotionDriftCheckRequest
+- MigrationPromotionImportRequest · interface · L1385-L1388 — interface MigrationPromotionImportRequest
+- MigrationPromotionApplyRequest · interface · L1389-L1399 — interface MigrationPromotionApplyRequest
+- MigrationPromotionActionRequest · type · L1400-L1404 — type MigrationPromotionActionRequest = | MigrationPromotionDriftCheckRequest | MigrationPromotionImportRequest | MigrationPromotionApplyRequest | Record<string, never>;
+- MigrationPromotionBundleResponse · interface · L1406-L1414 — interface MigrationPromotionBundleResponse
+- MigrationSeriesResponse · interface · L1418-L1455 — interface MigrationSeriesResponse
+- ListMigrationSeriesParams · interface · L1456-L1463 — interface ListMigrationSeriesParams
+- MigrationSeriesListResponse · type · L1464-L1464 — type MigrationSeriesListResponse = MigrationPaginatedList<MigrationSeriesResponse>;
+- MigrationConflictEdgeSeverity · type · L1476-L1476 — type MigrationConflictEdgeSeverity = "hard_block" | "review_required" | "ordering" | "info";
+- MigrationConflictEdge · interface · L1483-L1489 — interface MigrationConflictEdge
+- MigrationSeriesTreeResponse · interface · L1491-L1504 — interface MigrationSeriesTreeResponse
+- MigrationSeriesRequest · interface · L1506-L1513 — interface MigrationSeriesRequest
+- MigrationSeriesPatchRequest · interface · L1514-L1519 — interface MigrationSeriesPatchRequest
+- MigrationSeriesActivateResponse · interface · L1521-L1526 — interface MigrationSeriesActivateResponse
+- MigrationSeriesMergeStatus · type · L1528-L1528 — type MigrationSeriesMergeStatus = "clean" | "conflicts" | "blocked";
+- MigrationSeriesCompareResponse · interface · L1530-L1544 — interface MigrationSeriesCompareResponse
+- MigrationSeriesOperationRequest · interface · L1546-L1550 — interface MigrationSeriesOperationRequest
+- MigrationSeriesMergeRequest · interface · L1551-L1556 — interface MigrationSeriesMergeRequest
+- MigrationSeriesOperationResponse · interface · L1558-L1565 — interface MigrationSeriesOperationResponse
+- MigrationSimulationRequest · interface · L1567-L1572 — interface MigrationSimulationRequest
+- MigrationExplainConflictsRequest · interface · L1574-L1576 — interface MigrationExplainConflictsRequest
+- MigrationSplitGroup · interface · L1577-L1580 — interface MigrationSplitGroup
+- MigrationSplitRequest · interface · L1581-L1585 — interface MigrationSplitRequest
+- MigrationSeriesSimulationResponse · type · L1586-L1586 — type MigrationSeriesSimulationResponse = MigrationSeriesSimulationDetail;
+- MigrationDiagnosticsResponse · type · L1587-L1587 — type MigrationDiagnosticsResponse = MigrationDiagnosticsDetail;
+- MigrationConflictDiffResponse · type · L1588-L1588 — type MigrationConflictDiffResponse = MigrationConflictDiffDetail;
+- MigrationExplainConflictsResponse · type · L1589-L1589 — type MigrationExplainConflictsResponse = MigrationExplainConflictsDetail;
+- MigrationSuggestRenameResolutionResponse · type · L1590-L1590 — type MigrationSuggestRenameResolutionResponse = MigrationSuggestRenameResolutionDetail;
+- MigrationSplitResponse · type · L1591-L1591 — type MigrationSplitResponse = MigrationSplitDetail;
+- MigrationApiObject · type · L1593-L1593 — type MigrationApiObject = Record<string, unknown>;
+- MigrationApiList · type · L1594-L1594 — type MigrationApiList<T = MigrationApiObject> = T[];
+- MigrationSeriesSimulationDetail · interface · L1596-L1614 — interface MigrationSeriesSimulationDetail
+- MigrationDiagnosticsDetail · interface · L1616-L1625 — interface MigrationDiagnosticsDetail
+- MigrationConflictDiffDetail · interface · L1627-L1641 — interface MigrationConflictDiffDetail
+- MigrationExplainConflictsSafety · interface · L1643-L1651 — interface MigrationExplainConflictsSafety
+- MigrationExplainConflictsAdvisory · interface · L1653-L1665 — interface MigrationExplainConflictsAdvisory
+- MigrationExplainConflictsDetail · interface · L1667-L1673 — interface MigrationExplainConflictsDetail
+- MigrationRenameSuggestion · interface · L1675-L1680 — interface MigrationRenameSuggestion
+- MigrationSuggestRenameResolutionDetail · interface · L1682-L1691 — interface MigrationSuggestRenameResolutionDetail
+- MigrationSplitDetail · interface · L1693-L1699 — interface MigrationSplitDetail
+- MigrationFailureType · type · L1701-L1748 — type MigrationFailureType = | "validation" | "insufficient_role" | "insufficient_privileges" | "connection_not_found" | "not_found" | "apply_lock_contention" | "series_operation_lock_contention" | "stale_idempotency_key" | "concurrent_state_transition_conflict" | "unresolved_conflicts" | "pending_predecessors" | "parent_not_applied" | "syntax_validation_failed" | "outside_apply_window" | "confirmation_required" | "backup_required" | "projected_chain_validation_failed" | "batch_governance_input_required" | "baseline_rollback_forbidden" | "unsupported_generated_by" | "migration_safety_checks_required" | "migration_not_found" | "approval_not_required" | "approval_already_resolved" | "approval_request_not_found" | "self_approval_forbidden" | "duplicate_reviewer_decision" | "expired_approval_request" | "reviewer_required" | "rejection_comment_required" | "apply_window_not_found" | "governance_policy_malformed" | "force_audit_not_found" | "migration_event_not_found" | "optimistic_concurrency_version_mismatch" | "notification_not_found" | "notification_dispatch_permanently_failed" | "promotion_environment_conflict" | "promotion_environment_not_found" | "promotion_bundle_invalid" | "promotion_bundle_not_found" | "promotion_import_invalid" | "promotion_drift_stale" | "invalid_migration_series_request" // 409 on POST /{connection_id}/series — MAX_SERIES_PER_CONNECTION reached (added 2026-07-17). | "series_limit_reached" | "unknown";
+- MigrationNotFoundDomain · type · L1756-L1764 — type MigrationNotFoundDomain = | "migration" | "approval_request" | "apply_window" | "force_audit" | "migration_event" | "notification" | "promotion_environment" | "promotion_bundle";
+- AiStatusResponse · interface · L1768-L1776 — interface AiStatusResponse
+- AiQuotaResponse · interface · L1778-L1785 — interface AiQuotaResponse
+- AiGenerateSqlRequest · interface · L1787-L1790 — interface AiGenerateSqlRequest
+- AiOptimizeRequest · interface · L1792-L1795 — interface AiOptimizeRequest
+- AiRewriteSuggestion · interface · L1797-L1801 — interface AiRewriteSuggestion
+- AiOptimizeSuggestions · interface · L1803-L1807 — interface AiOptimizeSuggestions
+- AiOptimizeResponse · interface · L1809-L1812 — interface AiOptimizeResponse
+- AiTaskType · type · L1814-L1820 — type AiTaskType = | "query_explain" | "query_optimize" | "table_explain" | "schema_assist" | "result_analyze" | "error_fix";
+- AiSafetyMode · type · L1822-L1822 — type AiSafetyMode = "read_only_assistant";
+- AiTaskSafety · interface · L1824-L1828 — interface AiTaskSafety
+- AiTaskContext · interface · L1830-L1839 — interface AiTaskContext
+- AiTaskRequest · interface · L1841-L1848 — interface AiTaskRequest
+- AiTaskEvidence · interface · L1850-L1853 — interface AiTaskEvidence
+- AiSuggestedAction · interface · L1855-L1860 — interface AiSuggestedAction
+- AiTaskConfidence · interface · L1862-L1865 — interface AiTaskConfidence
+- AiTaskResponseSafety · interface · L1867-L1870 — interface AiTaskResponseSafety
+- AiTaskMeta · interface · L1872-L1882 — interface AiTaskMeta
+- AiTaskResponse · interface · L1884-L1896 — interface AiTaskResponse
+- AiSchemaChangeAction · type · L1898-L1899 — type AiSchemaChangeAction = "add_column" | "create_index" | "add_unique_constraint" | "create_policy";
+- AiSchemaChangeColumn · interface · L1901-L1906 — interface AiSchemaChangeColumn
+- AiSchemaChangeIndex · interface · L1908-L1912 — interface AiSchemaChangeIndex
+- AiSchemaChangeConstraint · interface · L1914-L1917 — interface AiSchemaChangeConstraint
+- AiSchemaChangePolicy · interface · L1919-L1925 — interface AiSchemaChangePolicy
+- AiSchemaChangeRequest · interface · L1927-L1940 — interface AiSchemaChangeRequest
+- AiSchemaChangeDryRunResponse · interface · L1942-L1947 — interface AiSchemaChangeDryRunResponse
+- AiSchemaChangeResponse · type · L1949-L1949 — type AiSchemaChangeResponse = AiSchemaChangeDryRunResponse | Record<string, unknown>;
+- AiRegisterSqlMigrationRequest · interface · L1951-L1956 — interface AiRegisterSqlMigrationRequest
+- AiParserFallbackObject · interface · L1958-L1962 — interface AiParserFallbackObject
+- AiRegisterSqlMigrationResponse · interface · L1964-L1977 — interface AiRegisterSqlMigrationResponse
+- AiChatEnvelope · interface · L1981-L1986 — interface AiChatEnvelope
+- AiChatSessionCreateRequest · interface · L1992-L1996 — interface AiChatSessionCreateRequest
+- AiChatSessionCreateResponse · interface · L1998-L2004 — interface AiChatSessionCreateResponse
+- AiChatTurnRequest · interface · L2006-L2010 — interface AiChatTurnRequest
+- AiChatTurnRole · type · L2012-L2012 — type AiChatTurnRole = "user" | "model";
+- AiChatTurn · interface · L2014-L2018 — interface AiChatTurn
+- AiChatSessionResponse · interface · L2020-L2028 — interface AiChatSessionResponse
+- AiChatSessionSummary · interface · L2030-L2036 — interface AiChatSessionSummary
+- AiChatSessionListResponse · interface · L2038-L2041 — interface AiChatSessionListResponse
+- AiStreamEvent · type · L2043-L2047 — type AiStreamEvent = | { type: "chunk"; text: string } | { type: "envelope"; envelope: AiChatEnvelope } | { type: "done" } | { type: "error"; error: string; status?: number };
+- AiStreamOptions · interface · L2049-L2057 — interface AiStreamOptions
+- AiStreamResult · type · L2059-L2060 — type AiStreamResult = { ok: true; stream: AsyncIterable<AiStreamEvent>; meta: ResponseMeta } | ApiFailure;
+- AiFailureType · type · L2062-L2079 — type AiFailureType = | "schema_cache_not_ready" | "sql_validation_failed" | "unauthorized" | "workspace_forbidden" | "insufficient_privileges" | "connection_not_found" | "context_too_large" | "validation" // 402 — workspace has no AI credit; surface an "add AI credits" prompt (added 2026-07-17). | "payment_required" // 409 on chat session create — user hit AI_CHAT_MAX_SESSIONS_PER_USER. | "chat_session_limit" | "quota_exhausted" | "rate_limited" | "upstream_ai_error" | "ai_unavailable" | "unknown";
+- ExtensionCategory · type · L2083-L2094 — type ExtensionCategory = | "ai" | "data_types" | "geospatial" | "language" | "monitoring" | "performance" | "search" | "security" | "time_series" | "utility" | "other";
+- ExtensionApplyMode · type · L2096-L2096 — type ExtensionApplyMode = "now" | "pending" | "review_required" | "background" | "queued";
+- ExtensionSchemaChangeStatus · type · L2098-L2106 — type ExtensionSchemaChangeStatus = | "applied" | "pending" | "queued" | "blocked" | "needs-review" | "failed" | "applying" | "refresh-needed";
+- ExtensionRiskLevel · type · L2108-L2108 — type ExtensionRiskLevel = "security_sensitive";
+- ExtensionOperation · type · L2109-L2109 — type ExtensionOperation = "install" | "uninstall";
+- ExtensionInfo · interface · L2111-L2122 — interface ExtensionInfo
+- ExtensionDetail · type · L2124-L2124 — type ExtensionDetail = ExtensionInfo;
+- ExtensionListResponse · interface · L2126-L2130 — interface ExtensionListResponse
+- InstalledExtensionListResponse · interface · L2132-L2135 — interface InstalledExtensionListResponse
+- ExtensionEnableRequest · interface · L2137-L2146 — interface ExtensionEnableRequest
+- ExtensionUninstallRequest · interface · L2148-L2156 — interface ExtensionUninstallRequest
+- ExtensionAffectedObject · interface · L2158-L2163 — interface ExtensionAffectedObject
+- ExtensionNextAction · interface · L2165-L2168 — interface ExtensionNextAction
+- ExtensionObjectSchemaEpoch · interface · L2170-L2177 — interface ExtensionObjectSchemaEpoch
+- ExtensionInstallResult · interface · L2179-L2204 — interface ExtensionInstallResult
+- ExtensionFailureType · type · L2206-L2214 — type ExtensionFailureType = | "unauthenticated" | "workspace_required" | "connection_not_found" | "extension_not_found" | "database_pool_unreachable" | "validation" | "internal_error" | "unknown";
+- ConnectionLifecycleState · type · L2218-L2218 — type ConnectionLifecycleState = "baseline_required" | "ready";
+- ConnectionStatus · type · L2219-L2219 — type ConnectionStatus = "active" | "sleeping" | "unreachable" | "degraded";
+- ConnectionCloudProvider · type · L2220-L2230 — type ConnectionCloudProvider = | "neon" | "supabase" | "railway" | "render" | "aws_rds" | "google_cloud_sql" | "azure" | "aiven" | "local" | "unknown";
+- ConnectionExtensionCapability · interface · L2232-L2236 — interface ConnectionExtensionCapability
+- ConnectionPrivilegeReport · interface · L2238-L2246 — interface ConnectionPrivilegeReport
+- ConnectionSslAdvisoryCode · type · L2248-L2249 — type ConnectionSslAdvisoryCode = "SSL_REQUIRE_NO_CA_VERIFY" | "SSL_VERIFY_CA_NO_HOSTNAME_CHECK";
+- ConnectionSslAdvisory · interface · L2251-L2259 — interface ConnectionSslAdvisory
+- ConnectionCapabilities · interface · L2261-L2271 — interface ConnectionCapabilities
+- ConnectionBaselineState · interface · L2273-L2292 — interface ConnectionBaselineState
+- ConnectionResponse · interface · L2294-L2314 — interface ConnectionResponse
+- ConnectionTestRequest · interface · L2316-L2318 — interface ConnectionTestRequest
+- ConnectionTestResult · type · L2320-L2320 — type ConnectionTestResult = ConnectionTestResponse;
+- ConnectionSwitchableSslMode · type · L2324-L2324 — type ConnectionSwitchableSslMode = "verify-full" | "verify-ca" | "require";
+- ConnectionSslMode · type · L2327-L2328 — type ConnectionSslMode = "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
+- ConnectionTestResponse · interface · L2330-L2345 — interface ConnectionTestResponse
+- ConnectionCreateRequest · interface · L2347-L2354 — interface ConnectionCreateRequest
+- ConnectionListParams · interface · L2356-L2359 — interface ConnectionListParams
+- ConnectionListResponse · interface · L2361-L2366 — interface ConnectionListResponse
+- ConnectionUpdateRequest · interface · L2368-L2374 — interface ConnectionUpdateRequest
+- ConnectionPingResponse · interface · L2376-L2379 — interface ConnectionPingResponse
+- ConnectionHeartbeatResponse · interface · L2381-L2383 — interface ConnectionHeartbeatResponse
+- ConnectionReonboardBaselineRequest · interface · L2385-L2387 — interface ConnectionReonboardBaselineRequest
+- ConnectionSslModeUpdateRequest · interface · L2389-L2391 — interface ConnectionSslModeUpdateRequest
+- ConnectionCaBundleUploadRequest · interface · L2393-L2395 — interface ConnectionCaBundleUploadRequest
+- ConnectionCaBundleResponse · interface · L2397-L2400 — interface ConnectionCaBundleResponse
+- ConnectionAuthFailureType · type · L2402-L2403 — type ConnectionAuthFailureType = "auth_missing" | "token_expired" | "auth_invalid" | "share_guest_forbidden";
+- ConnectionTestFailureType · type · L2405-L2405 — type ConnectionTestFailureType = ConnectionAuthFailureType | "validation" | "unknown";
+- ConnectionCreateFailureType · type · L2406-L2415 — type ConnectionCreateFailureType = | ConnectionAuthFailureType | "keep_alive_tier_required" | "duplicate_connection" | "connection_test_failed" | "ssl_mode_unspecified" | "ssl_mode_invalid_acknowledgment" | "workspace_policy_verify_full_required" | "validation" | "unknown";
+- ConnectionListFailureType · type · L2416-L2420 — type ConnectionListFailureType = | Exclude<ConnectionAuthFailureType, "share_guest_forbidden"> | "workspace_context_required" | "validation" | "unknown";
+- ConnectionGetFailureType · type · L2421-L2422 — type ConnectionGetFailureType = Exclude<ConnectionAuthFailureType, "share_guest_forbidden"> | "connection_not_found" | "unknown";
+- ConnectionUpdateFailureType · type · L2423-L2430 — type ConnectionUpdateFailureType = | ConnectionAuthFailureType | "insufficient_role" | "keep_alive_tier_required" | "connection_not_found" | "duplicate_connection" | "validation" | "unknown";
+- ConnectionDeleteFailureType · type · L2431-L2432 — type ConnectionDeleteFailureType = ConnectionAuthFailureType | "insufficient_role" | "connection_not_found" | "unknown";
+- ConnectionPingFailureType · type · L2433-L2434 — type ConnectionPingFailureType = ConnectionAuthFailureType | "connection_not_found" | "unknown";
+- ConnectionHeartbeatFailureType · type · L2435-L2436 — type ConnectionHeartbeatFailureType = Exclude<ConnectionAuthFailureType, "share_guest_forbidden"> | "connection_not_found" | "unknown";
+- ConnectionRefreshFailureType · type · L2437-L2437 — type ConnectionRefreshFailureType = ConnectionPingFailureType;
+- ConnectionRetryBaselineFailureType · type · L2438-L2438 — type ConnectionRetryBaselineFailureType = ConnectionDeleteFailureType;
+- ConnectionReonboardBaselineFailureType · type · L2439-L2439 — type ConnectionReonboardBaselineFailureType = ConnectionDeleteFailureType | "validation";
+- ConnectionSslModeFailureType · type · L2440-L2448 — type ConnectionSslModeFailureType = | ConnectionAuthFailureType | "insufficient_role" | "connection_not_found" | "workspace_policy_verify_full_required" | "workspace_policy_ca_bundle_pinning_required" | "connection_test_failed" | "invariant_violation" | "unknown";
+- ConnectionCaBundleUploadFailureType · type · L2449-L2456 — type ConnectionCaBundleUploadFailureType = | ConnectionAuthFailureType | "insufficient_role" | "connection_not_found" | "ca_bundle_too_large" | "ca_bundle_invalid_pem" | "connection_test_failed" | "unknown";
+- ConnectionCaBundleDeleteFailureType · type · L2457-L2462 — type ConnectionCaBundleDeleteFailureType = | ConnectionAuthFailureType | "insufficient_role" | "connection_not_found" | "workspace_policy_ca_bundle_pinning_required" | "unknown";
+- ConnectionFailureType · type · L2463-L2477 — type ConnectionFailureType = | ConnectionTestFailureType | ConnectionCreateFailureType | ConnectionListFailureType | ConnectionGetFailureType | ConnectionUpdateFailureType | ConnectionDeleteFailureType | ConnectionPingFailureType | ConnectionHeartbeatFailureType | ConnectionRefreshFailureType | ConnectionRetryBaselineFailureType | ConnectionReonboardBaselineFailureType | ConnectionSslModeFailureType | ConnectionCaBundleUploadFailureType | ConnectionCaBundleDeleteFailureType;
+- BackupsFormat · type · L2481-L2481 — type BackupsFormat = "calyph" | "sql";
+- BackupsStatus · type · L2483-L2483 — type BackupsStatus = "pending" | "running" | "completed" | "failed" | "restored";
+- BackupsRestoreStrategy · type · L2485-L2485 — type BackupsRestoreStrategy = "skip" | "overwrite" | "review";
+- BackupsRestoreJobStatus · type · L2487-L2487 — type BackupsRestoreJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+- BackupsListBackupsParams · interface · L2489-L2492 — interface BackupsListBackupsParams
+- BackupsBackupRecord · interface · L2494-L2515 — interface BackupsBackupRecord
+- BackupsListBackupsResponse · interface · L2517-L2522 — interface BackupsListBackupsResponse
+- BackupsCreateBackupRequest · interface · L2524-L2528 — interface BackupsCreateBackupRequest
+- BackupsCreateBackupResponse · interface · L2530-L2539 — interface BackupsCreateBackupResponse
+- BackupsPerRowOverrides · type · L2541-L2541 — type BackupsPerRowOverrides = Record<string, Record<string, BackupsRestoreStrategy>>;
+- BackupsRestoreBackupRequest · interface · L2543-L2547 — interface BackupsRestoreBackupRequest
+- BackupsConflictTableReport · interface · L2549-L2553 — interface BackupsConflictTableReport
+- BackupsConflictReport · type · L2555-L2555 — type BackupsConflictReport = Record<string, BackupsConflictTableReport>;
+- BackupsRestorePhaseOneResult · interface · L2557-L2563 — interface BackupsRestorePhaseOneResult
+- BackupsRestorePhaseTwoResult · interface · L2565-L2574 — interface BackupsRestorePhaseTwoResult
+- BackupsRestoreJobResult · type · L2576-L2576 — type BackupsRestoreJobResult = BackupsRestorePhaseOneResult | BackupsRestorePhaseTwoResult;
+- BackupsRestoreJobStatusResponse · interface · L2578-L2583 — interface BackupsRestoreJobStatusResponse
+- BackupsDownloadResponse · interface · L2585-L2590 — interface BackupsDownloadResponse
+- BackupsDiffBackupsRequest · interface · L2592-L2595 — interface BackupsDiffBackupsRequest
+- BackupsSchemaChange · interface · L2597-L2603 — interface BackupsSchemaChange
+- BackupsDiffBackupSummary · interface · L2605-L2612 — interface BackupsDiffBackupSummary
+- BackupsDiffBackupsResponse · interface · L2614-L2628 — interface BackupsDiffBackupsResponse
+- BackupsDeleteBackupResponse · type · L2630-L2630 — type BackupsDeleteBackupResponse = void;
+- BackupsScheduleRequest · interface · L2632-L2637 — interface BackupsScheduleRequest
+- BackupsScheduleSummaryResponse · interface · L2639-L2645 — interface BackupsScheduleSummaryResponse
+- BackupsScheduleResponse · interface · L2647-L2657 — interface BackupsScheduleResponse
+- BackupsDeleteScheduleResponse · type · L2659-L2659 — type BackupsDeleteScheduleResponse = void;
+- BackupsSuggestedDeletion · interface · L2666-L2671 — interface BackupsSuggestedDeletion
+- BackupsRecoveryWindowAfter · interface · L2673-L2676 — interface BackupsRecoveryWindowAfter
+- BackupsAdmissionPayload · interface · L2678-L2686 — interface BackupsAdmissionPayload
+- BackupsRestoreProposalActionName · type · L2691-L2692 — type BackupsRestoreProposalActionName = "handpick" | "diff_and_reconcile" | "rewind_then_restore";
+- BackupsRestoreProposalActionStatus · type · L2694-L2695 — type BackupsRestoreProposalActionStatus = "ready" | "requires_reconciliation" | "blocked" | "blocked_by_plan";
+- BackupsSchemaDeltaSeverity · type · L2697-L2697 — type BackupsSchemaDeltaSeverity = "safe" | "lossy" | "destructive";
+- BackupsSchemaDeltaOperation · type · L2699-L2706 — type BackupsSchemaDeltaOperation = | "add_column" | "drop_column" | "change_type" | "add_table" | "drop_table" | "add_constraint" | "drop_constraint";
+- BackupsSchemaDeltaOperationEntry · interface · L2708-L2719 — interface BackupsSchemaDeltaOperationEntry
+- BackupsSchemaDeltaSummary · interface · L2721-L2727 — interface BackupsSchemaDeltaSummary
+- BackupsSchemaDelta · interface · L2729-L2734 — interface BackupsSchemaDelta
+- BackupsRestoreProposalAction · interface · L2736-L2743 — interface BackupsRestoreProposalAction
+- BackupsRestoreProposalResponse · interface · L2745-L2749 — interface BackupsRestoreProposalResponse
+- BackupsRestoreSessionStrategy · type · L2754-L2755 — type BackupsRestoreSessionStrategy = "handpick" | "diff_and_reconcile" | "rewind_then_restore";
+- BackupsRestoreSessionState · type · L2757-L2768 — type BackupsRestoreSessionState = | "proposed" | "preflighted" | "snapshot_staged" | "snapshot_downloaded" | "applying" | "applied" | "needs_decision" | "committed" | "aborted" | "aborted_snapshot_expired" | "recovery_required";
+- BackupsCreateRestoreSessionRequest · interface · L2770-L2777 — interface BackupsCreateRestoreSessionRequest
+- BackupsSessionReconciliation · interface · L2782-L2786 — interface BackupsSessionReconciliation
+- BackupsRestoreSessionChoices · interface · L2788-L2792 — interface BackupsRestoreSessionChoices
+- BackupsRestoreSessionResponse · interface · L2794-L2808 — interface BackupsRestoreSessionResponse
+- BackupsRestoreSessionJobResponse · interface · L2812-L2814 — interface BackupsRestoreSessionJobResponse
+- BackupsStartRestoreSessionRequest · interface · L2816-L2826 — interface BackupsStartRestoreSessionRequest
+- BackupsAcknowledgeRestoreSnapshotRequest · interface · L2828-L2835 — interface BackupsAcknowledgeRestoreSnapshotRequest
+- BackupsRewindDataLossRisk · type · L2841-L2841 — type BackupsRewindDataLossRisk = "none" | "lossy";
+- BackupsRewindDataLossEstimate · interface · L2843-L2849 — interface BackupsRewindDataLossEstimate
+- BackupsSimulateRewindResponse · interface · L2851-L2858 — interface BackupsSimulateRewindResponse
+- BackupsImportBackupParams · interface · L2862-L2867 — interface BackupsImportBackupParams
+- BackupsImportBackupResponse · interface · L2869-L2871 — interface BackupsImportBackupResponse
+- BackupsStorageProvider · type · L2879-L2879 — type BackupsStorageProvider = "aws" | "r2" | "b2" | "minio" | "wasabi" | "self_hosted";
+- BackupsStorageCapabilities · interface · L2881-L2893 — interface BackupsStorageCapabilities
+- BackupsStorageConfig · interface · L2895-L2910 — interface BackupsStorageConfig
+- BackupsGetStorageResponse · interface · L2912-L2918 — interface BackupsGetStorageResponse
+- BackupsPutStorageRequest · interface · L2920-L2937 — interface BackupsPutStorageRequest
+- BackupsRotateStorageCredentialsRequest · interface · L2939-L2942 — interface BackupsRotateStorageCredentialsRequest
+- BackupsDisableStorageResponse · interface · L2944-L2946 — interface BackupsDisableStorageResponse
+- BackupsSetStorageLimitRequest · interface · L2948-L2952 — interface BackupsSetStorageLimitRequest
+- BackupsSetStorageLimitResponse · interface · L2954-L2962 — interface BackupsSetStorageLimitResponse
+- BackupsStoragePoolSummary · interface · L2964-L2969 — interface BackupsStoragePoolSummary
+- BackupsStorageSummaryResponse · interface · L2971-L2976 — interface BackupsStorageSummaryResponse
+- BackupsHealthCheckKind · type · L2983-L2983 — type BackupsHealthCheckKind = "lite" | "full_drill";
+- BackupsHealthCheckOutcome · type · L2987-L2994 — type BackupsHealthCheckOutcome = | "present_verified" | "healthy" | "unreachable" | "size_mismatch" | "header_invalid" | "restore_succeeded" | "restore_failed";
+- BackupsHealthCheck · interface · L2996-L3005 — interface BackupsHealthCheck
+- BackupsHealthResponse · interface · L3007-L3017 — interface BackupsHealthResponse
+- BackupsTriggerDrillResponse · interface · L3019-L3022 — interface BackupsTriggerDrillResponse
+- BackupsSchemaReconciliationRequiredDetail · interface · L3029-L3033 — interface BackupsSchemaReconciliationRequiredDetail
+- BackupsRestoreSessionErrorCode · type · L3038-L3052 — type BackupsRestoreSessionErrorCode = | "RESTORE_PROPOSAL_STALE" | "REWIND_ANCHOR_REQUIRED" | "ENTITLEMENT_EXCEEDED" | "IDEMPOTENCY_KEY_REUSED" | "RESTORE_SESSION_TRANSITION_INVALID" | "RESTORE_LOCK_CONTENTION" | "CONFLICT_STRATEGY_REQUIRED" | "TABLE_FILTER_NOT_ALLOWED" | "TABLE_SELECTION_REQUIRED" | "RECONCILIATION_INPUT_REQUIRED" | "INVALID_CAST_TYPE" | "PRE_REWIND_SNAPSHOT_REQUIRED" | "REWIND_SIMULATION_UNAVAILABLE" | "INTERNAL_ERROR";
+- BackupsFailureType · type · L3054-L3081 — type BackupsFailureType = | "restore_proposal_stale" | "rewind_anchor_required" | "entitlement_exceeded" | "idempotency_key_reused" | "restore_session_transition_invalid" | "restore_lock_contention" | "conflict_strategy_required" | "table_filter_not_allowed" | "table_selection_required" | "reconciliation_input_required" | "invalid_cast_type" | "pre_rewind_snapshot_required" | "rewind_simulation_unavailable" | "schema_reconciliation_required" | "internal_error" | "storage_limit" | "tier_forbidden" | "concurrent_backup" | "admission_refused" | "not_found" | "rate_limited" | "storage_delete_failed" | "service_unavailable" | "bad_request" | "import_too_large" | "validation" | "unknown";
+- BackupsFailureStatus · type · L3083-L3083 — type BackupsFailureStatus = 400 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 503;
+- BillingCurrency · type · L3087-L3087 — type BillingCurrency = "USD" | "NGN";
+- BillingProductType · type · L3088-L3088 — type BillingProductType = "subscription" | "workspace_slot" | "ai_refill";
+- BillingProvider · type · L3089-L3089 — type BillingProvider = "flutterwave";
+- BillingAvailabilityMode · type · L3090-L3090 — type BillingAvailabilityMode = "enabled" | "disabled" | "sales_only" | "maintenance";
+- BillingPurchaseIntentStatus · type · L3091-L3098 — type BillingPurchaseIntentStatus = | "pending" | "checkout_created" | "checkout_failed" | "consumed" | "cancelled" | "expired" | "failed";
+- BillingPaymentStatus · type · L3099-L3100 — type BillingPaymentStatus = "pending" | "successful" | "failed" | "refunded" | "partially_refunded" | "disputed";
+- BillingInvoiceStatus · type · L3101-L3101 — type BillingInvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible";
+- BillingSubscriptionStatus · type · L3102-L3103 — type BillingSubscriptionStatus = "active" | "past_due" | "grace_period" | "cancelled" | "expired" | "explorer";
+- BillingPaymentInstrumentType · type · L3104-L3104 — type BillingPaymentInstrumentType = "card" | "bank" | "wallet" | "provider_customer";
+- BillingFingerprintQuality · type · L3105-L3105 — type BillingFingerprintQuality = "strong" | "weak";
+- BillingInstrumentRiskStatus · type · L3106-L3106 — type BillingInstrumentRiskStatus = "unreviewed" | "approved" | "blocked" | "requires_review";
+- BillingAiGrantType · type · L3107-L3107 — type BillingAiGrantType = "monthly_allocation" | "paid_refill" | "rollover";
+- BillingAiGrantStatus · type · L3108-L3108 — type BillingAiGrantStatus = "active" | "depleted" | "expired";
+- BillingAiUsageStatus · type · L3109-L3109 — type BillingAiUsageStatus = "settled" | "pending" | "failed";
+- BillingFailureType · type · L3111-L3151 — type BillingFailureType = | "validation" | "idempotency_key_required" | "idempotency_key_too_long" | "invalid_idempotency_key" | "idempotency_conflict" | "intent_not_reusable" | "checkout_intent_not_reusable" | "checkout_intent_consumed" | "checkout_in_progress" | "redirect_url_required" | "invalid_redirect_url" | "unsupported_product_type" | "unsupported_product" | "checkout_plan_unsupported" | "checkout_product_type_unsupported" | "product_unavailable" | "sales_contact_required" | "product_price_unavailable" | "workspace_required" | "workspace_id_required" | "payment_provider_timeout" | "payment_provider_unavailable" | "payment_provider_rejected" | "payment_instrument_access_denied" | "card_fingerprint_owner_conflict" | "card_fingerprint_payload_conflict" | "purchase_intent_not_found" | "payment_instrument_not_found" | "instrument_has_payment_history" | "instrument_in_use" | "payment_not_found" | "invoice_not_found" | "billing_account_not_found" | "billing_profile_incomplete" | "invoice_pdf_generation_failed" | "checkout_intent_not_found" | "checkout_authorization_mismatch" | "not_found" | "rate_limited" | "unknown";
+- BillingGetProductFailureType · type · L3153-L3154 — type BillingGetProductFailureType = "validation" | "PRODUCT_NOT_FOUND" | "not_found" | "rate_limited" | "unknown";
+- BillingSubscriptionChangeFailureType · type · L3156-L3168 — type BillingSubscriptionChangeFailureType = | "validation" | "subscription_not_found" | "cancelled_subscription" | "target_plan_code_required" | "downgrade_plan_unsupported" | "not_a_downgrade" | "downgrade_in_progress" | "upgrade_plan_unsupported" | "upgrade_in_progress" | "not_found" | "rate_limited" | "unknown";
+- BillingStructuredErrorDetail · interface · L3170-L3175 — interface BillingStructuredErrorDetail
+- BillingErrorCode · type · L3177-L3225 — type BillingErrorCode = | "idempotency_key_required" | "idempotency_key_too_long" | "invalid_idempotency_key" | "idempotency_conflict" | "intent_not_reusable" | "checkout_intent_not_reusable" | "checkout_intent_consumed" | "checkout_in_progress" | "redirect_url_required" | "invalid_redirect_url" | "unsupported_product_type" | "unsupported_product" | "checkout_plan_unsupported" | "checkout_product_type_unsupported" | "product_unavailable" | "sales_contact_required" | "product_price_unavailable" | "workspace_required" | "workspace_id_required" | "payment_provider_timeout" | "payment_provider_unavailable" | "payment_provider_rejected" | "payment_instrument_access_denied" | "card_fingerprint_owner_conflict" | "card_fingerprint_payload_conflict" | "not_found" | "PRODUCT_NOT_FOUND" | "purchase_intent_not_found" | "payment_instrument_not_found" | "instrument_has_payment_history" | "instrument_in_use" | "payment_not_found" | "invoice_not_found" | "billing_account_not_found" | "billing_profile_incomplete" | "invoice_pdf_generation_failed" | "checkout_intent_not_found" | "checkout_authorization_mismatch" | "subscription_not_found" | "cancelled_subscription" | "target_plan_code_required" | "downgrade_plan_unsupported" | "not_a_downgrade" | "downgrade_in_progress" | "upgrade_plan_unsupported" | "upgrade_in_progress" | "balance_calculation_invariant_violated" | "ai_usage_fetch_failed";
+- BillingPrice · interface · L3227-L3231 — interface BillingPrice
+- BillingProductAvailability · interface · L3233-L3237 — interface BillingProductAvailability
+- BillingProduct · interface · L3239-L3251 — interface BillingProduct
+- BillingPlan · interface · L3253-L3260 — interface BillingPlan
+- BillingCardFields · interface · L3262-L3267 — interface BillingCardFields
+- BillingChargeStatus · type · L3269-L3269 — type BillingChargeStatus = "succeeded" | "pending" | "failed" | "voided";
+- BillingPendingAuthorization · type · L3271-L3271 — type BillingPendingAuthorization = "pin" | "otp" | "avs";
+- BillingCheckoutRequest · interface · L3273-L3281 — interface BillingCheckoutRequest
+- BillingCheckoutResponse · interface · L3283-L3298 — interface BillingCheckoutResponse
+- BillingPurchaseIntentRequest · interface · L3300-L3306 — interface BillingPurchaseIntentRequest
+- BillingPurchaseIntent · interface · L3308-L3320 — interface BillingPurchaseIntent
+- BillingPaymentInstrumentMeta · interface · L3322-L3326 — interface BillingPaymentInstrumentMeta
+- BillingPaymentInstrumentRequest · interface · L3328-L3343 — interface BillingPaymentInstrumentRequest
+- BillingPaymentInstrument · interface · L3345-L3359 — interface BillingPaymentInstrument
+- BillingPayment · interface · L3361-L3374 — interface BillingPayment
+- BillingInvoice · interface · L3376-L3395 — interface BillingInvoice
+- BillingInvoiceProductType · type · L3397-L3397 — type BillingInvoiceProductType = "subscription" | "workspace_slot" | "ai_refill";
+- BillingInvoicePdfResponse · interface · L3399-L3403 — interface BillingInvoicePdfResponse
+- BillingInvoicePdfStatus · type · L3405-L3405 — type BillingInvoicePdfStatus = "pending" | "ready" | "failed";
+- BillingAccountStatus · type · L3407-L3407 — type BillingAccountStatus = "active" | "disabled" | "archived";
+- BillingAccount · interface · L3409-L3426 — interface BillingAccount
+- BillingAccountPatchRequest · interface · L3428-L3439 — interface BillingAccountPatchRequest
+- BillingCheckoutAuthorizeRequest · interface · L3441-L3446 — interface BillingCheckoutAuthorizeRequest
+- BillingAvsAddress · interface · L3448-L3455 — interface BillingAvsAddress
+- BillingSubscription · interface · L3457-L3469 — interface BillingSubscription
+- BillingCancelSubscriptionRequest · interface · L3471-L3474 — interface BillingCancelSubscriptionRequest
+- BillingResumeSubscriptionRequest · interface · L3476-L3478 — interface BillingResumeSubscriptionRequest
+- BillingPlanChangeRequest · interface · L3480-L3484 — interface BillingPlanChangeRequest
+- BillingWorkspaceSlots · interface · L3486-L3491 — interface BillingWorkspaceSlots
+- BillingWorkspaceSlotCheckoutRequest · interface · L3493-L3498 — interface BillingWorkspaceSlotCheckoutRequest
+- BillingWorkspaceSlotLedgerEntry · interface · L3500-L3509 — interface BillingWorkspaceSlotLedgerEntry
+- BillingAiCreditsBalance · interface · L3511-L3517 — interface BillingAiCreditsBalance
+- BillingAiRefillCheckoutRequest · interface · L3519-L3525 — interface BillingAiRefillCheckoutRequest
+- BillingAiCreditGrant · interface · L3527-L3538 — interface BillingAiCreditGrant
+- BillingAiCreditGrantsResponse · interface · L3540-L3543 — interface BillingAiCreditGrantsResponse
+- BillingAiCreditUsageEntry · interface · L3545-L3557 — interface BillingAiCreditUsageEntry
+- BillingAiCreditUsageResponse · interface · L3559-L3562 — interface BillingAiCreditUsageResponse
+- NotificationErrorCode · type · L3566-L3566 — type NotificationErrorCode = "HTTP_ERROR" | "VALIDATION_ERROR" | "INTERNAL_ERROR";
+- NotificationValidationError · interface · L3568-L3574 — interface NotificationValidationError
+- NotificationErrorEnvelope · interface · L3576-L3581 — interface NotificationErrorEnvelope
+- NotificationListParams · interface · L3583-L3590 — interface NotificationListParams
+- NotificationMarkAllReadParams · interface · L3592-L3594 — interface NotificationMarkAllReadParams
+- NotificationMarkAllReadResponse · interface · L3596-L3598 — interface NotificationMarkAllReadResponse
+- NotificationEmptyTrashResponse · interface · L3600-L3602 — interface NotificationEmptyTrashResponse
+- NotificationKind · type · L3604-L3642 — type NotificationKind = | "user_verify_email" | "user_signup" | "password_reset" | "password_changed" | "email_change" | "security_new_login" | "team_invite_received" | "team_invite_accepted" | "team_role_changed" | "db_connection_success" | "db_connection_failed" | "schema_migration_success" | "schema_migration_failed" | "backup_completed" | "backup_failed" | "billing_checkout_created" | "billing_checkout_expired" | "billing_payment_succeeded" | "billing_payment_failed" | "billing_invoice_created" | "billing_subscription_upgraded" | "billing_subscription_downgraded" | "billing_subscription_cancelled" | "billing_subscription_expired" | "billing_ai_refill_purchased" | "billing_workspace_slot_purchased" | "billing_webhook_failed" | "platform_update" | "admin_diagnostic_success" | "admin_diagnostic_failed" | "connection_baseline_ready" | "connection_baseline_automatic_failed" | "connection_baseline_retry_failed" | "connection_baseline_reonboard_started" | "connection_baseline_reonboard_succeeded" | "connection_baseline_reonboard_failed" | "connection_baseline_anchor_required" | (string & {});
+- PlatformNotification · interface · L3644-L3654 — interface PlatformNotification
+- NotificationUnreadCountResponse · interface · L3656-L3658 — interface NotificationUnreadCountResponse
+- NotificationReadResponse · interface · L3660-L3662 — interface NotificationReadResponse
+- NotificationUnreadResponse · interface · L3664-L3666 — interface NotificationUnreadResponse
+- NotificationPinRequest · interface · L3668-L3670 — interface NotificationPinRequest
+- NotificationPinResponse · interface · L3672-L3674 — interface NotificationPinResponse
+- NotificationArchiveResponse · interface · L3676-L3678 — interface NotificationArchiveResponse
+- NotificationRestoreResponse · interface · L3680-L3682 — interface NotificationRestoreResponse
+- NotificationHardDeleteResponse · type · L3684-L3684 — type NotificationHardDeleteResponse = void;
+- MonitoringHealthStatus · type · L3688-L3688 — type MonitoringHealthStatus = "healthy" | "warning" | "critical" | "unknown";
+- MonitoringGaugeUnit · type · L3689-L3689 — type MonitoringGaugeUnit = "percent" | "bytes" | "seconds";
+- MonitoringRecommendationImpact · type · L3690-L3690 — type MonitoringRecommendationImpact = "high" | "medium" | "low";
+- MonitoringRestrictedEnvelope · interface · L3692-L3697 — interface MonitoringRestrictedEnvelope<T>
+- MonitoringOverview · interface · L3699-L3712 — interface MonitoringOverview
+- MonitoringSchemaParams · interface · L3714-L3716 — interface MonitoringSchemaParams
+- MonitoringQueriesParams · interface · L3718-L3721 — interface MonitoringQueriesParams
+- MonitoringHistoryParams · interface · L3723-L3725 — interface MonitoringHistoryParams
+- MonitoringRecommendationParams · interface · L3727-L3730 — interface MonitoringRecommendationParams
+- MonitoringTableMetric · interface · L3732-L3741 — interface MonitoringTableMetric
+- MonitoringIndexMetric · interface · L3743-L3754 — interface MonitoringIndexMetric
+- MonitoringQueryMetric · interface · L3756-L3767 — interface MonitoringQueryMetric
+- MonitoringLockMetric · interface · L3769-L3780 — interface MonitoringLockMetric
+- MonitoringConnectionsMetric · interface · L3782-L3789 — interface MonitoringConnectionsMetric
+- MonitoringCacheMetric · interface · L3791-L3798 — interface MonitoringCacheMetric
+- MonitoringBloatMetric · interface · L3800-L3810 — interface MonitoringBloatMetric
+- MonitoringReplicationMetric · interface · L3812-L3821 — interface MonitoringReplicationMetric
+- MonitoringXidMetric · interface · L3823-L3828 — interface MonitoringXidMetric
+- MonitoringVacuumMetric · interface · L3830-L3843 — interface MonitoringVacuumMetric
+- MonitoringTransactionMetric · interface · L3845-L3855 — interface MonitoringTransactionMetric
+- MonitoringSeqScanMetric · interface · L3857-L3866 — interface MonitoringSeqScanMetric
+- MonitoringCheckpointsMetric · interface · L3868-L3877 — interface MonitoringCheckpointsMetric
+- MonitoringTempFilesMetric · interface · L3879-L3887 — interface MonitoringTempFilesMetric
+- MonitoringHealthGauge · interface · L3889-L3899 — interface MonitoringHealthGauge
+- MonitoringHealthFinding · interface · L3901-L3908 — interface MonitoringHealthFinding
+- MonitoringCategoryScore · interface · L3910-L3915 — interface MonitoringCategoryScore
+- MonitoringStatusCounts · interface · L3917-L3922 — interface MonitoringStatusCounts
+- MonitoringHealthReport · interface · L3924-L3934 — interface MonitoringHealthReport
+- MonitoringSnapshot · interface · L3936-L3942 — interface MonitoringSnapshot
+- MonitoringTrendPoint · interface · L3944-L3948 — interface MonitoringTrendPoint
+- MonitoringHistory · interface · L3950-L3957 — interface MonitoringHistory
+- MonitoringRecommendation · interface · L3959-L3966 — interface MonitoringRecommendation
+- MonitoringRecommendationsResponse · interface · L3968-L3974 — interface MonitoringRecommendationsResponse
+- MonitoringApplyRecommendationRequest · interface · L3976-L3980 — interface MonitoringApplyRecommendationRequest
+- MonitoringApplyRecommendationResponse · type · L3982-L3983 — type MonitoringApplyRecommendationResponse = MonitoringApplyRecommendationSuccess | MonitoringApplyRecommendationSyntaxFailure;
+- MonitoringApplyRecommendationSuccess · interface · L3985-L3994 — interface MonitoringApplyRecommendationSuccess
+- MonitoringApplyRecommendationSyntaxFailure · interface · L3996-L4002 — interface MonitoringApplyRecommendationSyntaxFailure
+- MonitoringErrorCode · type · L4004-L4009 — type MonitoringErrorCode = | "HTTP_ERROR" | "INSUFFICIENT_PRIVILEGES" | "APPLY_LOCK_CONTENTION" | "RATE_LIMITED" | "VALIDATION_ERROR";
+- QueryRow · type · L4013-L4013 — type QueryRow = Record<string, unknown>;
+- QueryExecuteRequest · interface · L4015-L4018 — interface QueryExecuteRequest
+- QueryExecutionResult · interface · L4020-L4027 — interface QueryExecutionResult
+- QueryStreamRequest · interface · L4029-L4032 — interface QueryStreamRequest
+- QueryStreamMetaEvent · interface · L4034-L4037 — interface QueryStreamMetaEvent
+- QueryStreamChunkEvent · interface · L4039-L4045 — interface QueryStreamChunkEvent
+- QueryStreamDoneEvent · interface · L4047-L4049 — interface QueryStreamDoneEvent
+- QueryStreamErrorEvent · interface · L4051-L4054 — interface QueryStreamErrorEvent
+- QueryStreamEvent · type · L4056-L4057 — type QueryStreamEvent = QueryStreamMetaEvent | QueryStreamChunkEvent | QueryStreamDoneEvent | QueryStreamErrorEvent;
+- QueryStreamResult · type · L4059-L4060 — type QueryStreamResult = { ok: true; stream: AsyncIterable<QueryStreamEvent>; meta: ResponseMeta } | ApiFailure;
+- QueryCancelRequest · interface · L4062-L4064 — interface QueryCancelRequest
+- QueryCancelResponse · interface · L4066-L4070 — interface QueryCancelResponse
+- QueryExplainRequest · interface · L4072-L4076 — interface QueryExplainRequest
+- QueryExplainPlan · type · L4078-L4078 — type QueryExplainPlan = Record<string, unknown>;
+- QueryExplainResponse · interface · L4080-L4084 — interface QueryExplainResponse
+- ExplainSqlResponse · type · L4086-L4086 — type ExplainSqlResponse = QueryExplainResponse;
+- QueryExplainAiRequest · interface · L4088-L4091 — interface QueryExplainAiRequest
+- QueryExplainAiResponse · interface · L4093-L4097 — interface QueryExplainAiResponse
+- ExplainAiSqlResponse · type · L4099-L4099 — type ExplainAiSqlResponse = QueryExplainAiResponse;
+- QueryDescribeRequest · interface · L4101-L4103 — interface QueryDescribeRequest
+- QueryColumnKind · type · L4105-L4105 — type QueryColumnKind = "numeric" | "temporal" | "categorical";
+- QueryColumnDescription · interface · L4107-L4112 — interface QueryColumnDescription
+- QueryDescribeResponse · interface · L4114-L4117 — interface QueryDescribeResponse
+- QueryHistoryParams · interface · L4119-L4122 — interface QueryHistoryParams
+- QueryHistoryItem · interface · L4124-L4132 — interface QueryHistoryItem
+- QueryHistoryResponse · interface · L4134-L4136 — interface QueryHistoryResponse
+- SavedQuery · interface · L4138-L4147 — interface SavedQuery
+- QuerySavedResponse · interface · L4149-L4151 — interface QuerySavedResponse
+- QuerySaveRequest · interface · L4153-L4159 — interface QuerySaveRequest
+- QuerySaveResponse · interface · L4161-L4165 — interface QuerySaveResponse
+- QueryExplainEligibility · interface · L4167-L4170 — interface QueryExplainEligibility
+- QueryFailureType · type · L4172-L4180 — type QueryFailureType = | "unauthorized" | "workspace_required" | "forbidden" | "not_found" | "bad_request" | "validation" | "service_unavailable" | "unknown";
+- AdminTier · type · L4184-L4184 — type AdminTier = "explorer" | "team" | "business" | "enterprise";
+- AdminDiagnosticStatus · type · L4185-L4185 — type AdminDiagnosticStatus = "success" | "warning" | "info" | "error";
+- AdminDiagnosticCheckId · type · L4186-L4187 — type AdminDiagnosticCheckId = "database_connectivity" | "redis_connectivity" | "pg_dump_runtime";
+- AdminUserListParams · interface · L4189-L4194 — interface AdminUserListParams
+- AdminUserSummary · interface · L4196-L4204 — interface AdminUserSummary
+- AdminUsersResponse · interface · L4206-L4211 — interface AdminUsersResponse
+- AdminUserWorkspaceMembership · interface · L4213-L4218 — interface AdminUserWorkspaceMembership
+- AdminUser · interface · L4220-L4223 — interface AdminUser extends AdminUserSummary
+- AdminToggleBanRequest · interface · L4225-L4227 — interface AdminToggleBanRequest
+- AdminToggleBanResponse · interface · L4228-L4230 — interface AdminToggleBanResponse
+- AdminVerifyUserResponse · interface · L4231-L4233 — interface AdminVerifyUserResponse
+- AdminDeleteUserRequest · interface · L4234-L4236 — interface AdminDeleteUserRequest
+- AdminDeleteUserResponse · interface · L4237-L4240 — interface AdminDeleteUserResponse
+- AdminApiKey · interface · L4242-L4251 — interface AdminApiKey
+- AdminApiKeysResponse · interface · L4253-L4255 — interface AdminApiKeysResponse
+- AdminImpersonateUserResponse · interface · L4256-L4260 — interface AdminImpersonateUserResponse
+- AdminExportUserProfile · interface · L4262-L4268 — interface AdminExportUserProfile
+- AdminExportUserWorkspace · interface · L4270-L4275 — interface AdminExportUserWorkspace
+- AdminExportConnection · interface · L4277-L4282 — interface AdminExportConnection
+- AdminExportAuditLog · interface · L4283-L4290 — interface AdminExportAuditLog
+- AdminExportUserResponse · interface · L4292-L4298 — interface AdminExportUserResponse
+- AdminTempUser · interface · L4300-L4307 — interface AdminTempUser
+- AdminTempUsersResponse · interface · L4309-L4311 — interface AdminTempUsersResponse
+- AdminTempUserCreateRequest · interface · L4312-L4317 — interface AdminTempUserCreateRequest
+- AdminTempUserCreateResponse · interface · L4318-L4325 — interface AdminTempUserCreateResponse
+- AdminWorkspace · interface · L4327-L4333 — interface AdminWorkspace
+- AdminDeleteWorkspaceRequest · interface · L4334-L4336 — interface AdminDeleteWorkspaceRequest
+- AdminDeleteWorkspaceResponse · interface · L4337-L4340 — interface AdminDeleteWorkspaceResponse
+- AdminTransferWorkspaceRequest · interface · L4341-L4343 — interface AdminTransferWorkspaceRequest
+- AdminTransferWorkspaceResponse · interface · L4344-L4348 — interface AdminTransferWorkspaceResponse
+- AdminExportWorkspaceResponse · interface · L4349-L4354 — interface AdminExportWorkspaceResponse
+- AdminAiCreditBalance · interface · L4356-L4363 — interface AdminAiCreditBalance
+- AdminAiCreditGrantRequest · interface · L4364-L4367 — interface AdminAiCreditGrantRequest
+- AdminAiCreditGrantResponse · interface · L4368-L4372 — interface AdminAiCreditGrantResponse
+- AdminAiCreditDeductRequest · interface · L4373-L4376 — interface AdminAiCreditDeductRequest
+- AdminAiCreditDeductResponse · interface · L4377-L4381 — interface AdminAiCreditDeductResponse
+- AdminSubscription · interface · L4383-L4391 — interface AdminSubscription
+- AdminSubscriptionCancelRequest · interface · L4392-L4394 — interface AdminSubscriptionCancelRequest
+- AdminConnection · interface · L4396-L4404 — interface AdminConnection
+- AdminDeleteConnectionRequest · interface · L4405-L4407 — interface AdminDeleteConnectionRequest
+- AdminDeleteConnectionResponse · interface · L4408-L4411 — interface AdminDeleteConnectionResponse
+- AdminUnlockConnectionResponse · interface · L4412-L4415 — interface AdminUnlockConnectionResponse
+- AdminMigration · interface · L4417-L4426 — interface AdminMigration
+- AdminMigrationRollbackRequest · interface · L4427-L4429 — interface AdminMigrationRollbackRequest
+- AdminMigrationRollbackResponse · interface · L4430-L4434 — interface AdminMigrationRollbackResponse
+- AdminMigrationForceApplyRequest · interface · L4435-L4437 — interface AdminMigrationForceApplyRequest
+- AdminForceApplyMigrationResponse · interface · L4438-L4441 — interface AdminForceApplyMigrationResponse
+- AdminInvoice · interface · L4443-L4452 — interface AdminInvoice
+- AdminInvoicesResponse · interface · L4453-L4455 — interface AdminInvoicesResponse
+- AdminPayment · interface · L4456-L4465 — interface AdminPayment
+- AdminPaymentsResponse · interface · L4466-L4468 — interface AdminPaymentsResponse
+- AdminPaymentRefundRequest · interface · L4469-L4471 — interface AdminPaymentRefundRequest
+- AdminPaymentRefundResponse · interface · L4472-L4479 — interface AdminPaymentRefundResponse
+- AdminAuditParams · interface · L4481-L4488 — interface AdminAuditParams
+- AdminAuditLog · interface · L4489-L4499 — interface AdminAuditLog
+- AdminAuditResponse · interface · L4500-L4502 — interface AdminAuditResponse
+- AdminStatsResponse · interface · L4503-L4509 — interface AdminStatsResponse
+- AdminDiagnosticsCheck · interface · L4511-L4517 — interface AdminDiagnosticsCheck
+- AdminDiagnosticsOverview · interface · L4518-L4522 — interface AdminDiagnosticsOverview
+- AdminFeatureFlagRequest · interface · L4524-L4529 — interface AdminFeatureFlagRequest
+- AdminFeatureFlagResponse · interface · L4530-L4535 — interface AdminFeatureFlagResponse
+- AdminRemoveFeatureFlagResponse · interface · L4536-L4538 — interface AdminRemoveFeatureFlagResponse
+- AdminSystemFlag · interface · L4539-L4544 — interface AdminSystemFlag
+- AdminSetSystemFlagRequest · interface · L4545-L4548 — interface AdminSetSystemFlagRequest
+- AdminSetSystemFlagResponse · interface · L4549-L4553 — interface AdminSetSystemFlagResponse
+- AdminListSystemFlagsRequest · interface · L4554-L4556 — interface AdminListSystemFlagsRequest
+- AdminSystemFlagValue · interface · L4557-L4560 — interface AdminSystemFlagValue
+- AdminRateLimitOverrideRequest · interface · L4562-L4567 — interface AdminRateLimitOverrideRequest
+- AdminRateLimitOverrideResponse · interface · L4568-L4574 — interface AdminRateLimitOverrideResponse
+- AdminRemoveRateLimitOverrideResponse · interface · L4575-L4577 — interface AdminRemoveRateLimitOverrideResponse
+- AdminBulkError · interface · L4579-L4582 — interface AdminBulkError
+- AdminBulkBanRequest · interface · L4583-L4585 — interface AdminBulkBanRequest
+- AdminBulkBanResponse · interface · L4586-L4590 — interface AdminBulkBanResponse
+- AdminSystemSetting · interface · L4591-L4594 — interface AdminSystemSetting
+- AdminSystemSettingSetRequest · interface · L4595-L4597 — interface AdminSystemSettingSetRequest
+- AdminSystemSettingSetResponse · interface · L4598-L4601 — interface AdminSystemSettingSetResponse
+- AdminRecalculateExtensionsRequest · interface · L4602-L4604 — interface AdminRecalculateExtensionsRequest
+- AdminRecalculateExtensionsResponse · interface · L4605-L4612 — interface AdminRecalculateExtensionsResponse
+- TableCellValue · type · L4616-L4616 — type TableCellValue = string | number | boolean | null | Record<string, unknown> | unknown[];
+- TableRow · type · L4617-L4617 — type TableRow = Record<string, TableCellValue>;
+- TableListParams · interface · L4619-L4621 — interface TableListParams
+- TableSummary · interface · L4622-L4628 — interface TableSummary
+- TableListResponse · interface · L4629-L4631 — interface TableListResponse
+- TableFilterOperator · type · L4633-L4634 — type TableFilterOperator = "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like" | "ilike" | "is_null" | "is_not_null" | "in";
+- TableFilter · interface · L4635-L4639 — interface TableFilter
+- TableSort · interface · L4640-L4643 — interface TableSort
+- TableQueryRowsRequest · interface · L4644-L4650 — interface TableQueryRowsRequest
+- TableQueryRowsResponse · interface · L4651-L4657 — interface TableQueryRowsResponse
+- TableStreamParams · interface · L4658-L4660 — interface TableStreamParams
+- TableStreamEvent · type · L4661-L4662 — type TableStreamEvent = { chunk: number; rows: TableRow[]; count: number } | { done: true } | { error: string };
+- TableStreamResult · type · L4664-L4665 — type TableStreamResult = { ok: true; stream: AsyncIterable<TableStreamEvent>; meta: ResponseMeta } | ApiFailure;
+- TableEpochRef · interface · L4667-L4673 — interface TableEpochRef
+- TableEpochGuard · interface · L4674-L4678 — interface TableEpochGuard
+- TableInsertRowRequest · interface · L4679-L4681 — interface TableInsertRowRequest extends TableEpochGuard
+- TableUpdateRowRequest · interface · L4682-L4685 — interface TableUpdateRowRequest extends TableEpochGuard
+- TableRowOperationParams · interface · L4686-L4689 — interface TableRowOperationParams
+- TableRowDeleteParams · interface · L4690-L4693 — interface TableRowDeleteParams extends TableRowOperationParams
+- TableRowDeleteResponse · type · L4694-L4696 — type TableRowDeleteResponse = | { confirmed: false; row: TableRow; message: string } | { confirmed: true; deleted: true; row: TableRow };
+- TableBulkDeleteRequest · interface · L4698-L4703 — interface TableBulkDeleteRequest
+- TableBulkDeleteResponse · type · L4704-L4706 — type TableBulkDeleteResponse = | { confirmed: false; would_delete: number; sample_pks: TableCellValue[]; message: string } | { confirmed: true; deleted: number };
+- TableBulkUpdateRequest · interface · L4707-L4711 — interface TableBulkUpdateRequest extends Pick<TableEpochGuard, "base_schema_epoch">
+- TableBulkUpdatePreviewStatus · type · L4712-L4712 — type TableBulkUpdatePreviewStatus = "would_update" | "not_found" | "locked" | "stale";
+- TableBulkUpdateChange · interface · L4713-L4716 — interface TableBulkUpdateChange
+- TableRowLockHolder · interface · L4717-L4721 — interface TableRowLockHolder
+- TableStaleConflict · interface · L4722-L4726 — interface TableStaleConflict
+- TableBulkUpdatePreviewItem · interface · L4727-L4735 — interface TableBulkUpdatePreviewItem
+- TableBulkUpdatePreviewResponse · interface · L4736-L4740 — interface TableBulkUpdatePreviewResponse
+- TableBulkUpdateExecutedResponse · interface · L4741-L4744 — interface TableBulkUpdateExecutedResponse
+- TableBulkUpdateResponse · type · L4745-L4746 — type TableBulkUpdateResponse = TableBulkUpdatePreviewResponse | TableBulkUpdateExecutedResponse;
+- TableUndoRowResponse · interface · L4748-L4755 — interface TableUndoRowResponse
+- TablePkResponse · interface · L4756-L4763 — interface TablePkResponse
+- TableSchemaChangeSummary · interface · L4764-L4769 — interface TableSchemaChangeSummary
+- TableLockParams · interface · L4771-L4773 — interface TableLockParams
+- TableLockResponse · interface · L4774-L4780 — interface TableLockResponse
+- TableReleaseLockResponse · interface · L4781-L4783 — interface TableReleaseLockResponse
+- TableRenewLockResponse · interface · L4784-L4786 — interface TableRenewLockResponse
+- TableActiveLock · interface · L4787-L4790 — interface TableActiveLock extends TableRowLockHolder
+- TableListLocksResponse · interface · L4791-L4793 — interface TableListLocksResponse
+- TableColumnCheckConstraint · type · L4797-L4797 — type TableColumnCheckConstraint = Record<string, unknown>;
+- TableColumnDefinition · interface · L4799-L4809 — interface TableColumnDefinition
+- TablePostImportIndex · interface · L4810-L4820 — interface TablePostImportIndex
+- TableImportInitRequest · interface · L4821-L4831 — interface TableImportInitRequest extends Pick<TableEpochGuard, "base_schema_epoch">
+- TableImportInitResponse · interface · L4832-L4840 — interface TableImportInitResponse
+- TableImportChunkRequest · interface · L4841-L4845 — interface TableImportChunkRequest
+- TableImportChunkResponse · interface · L4846-L4850 — interface TableImportChunkResponse
+- TableImportCompleteParams · interface · L4851-L4853 — interface TableImportCompleteParams
+- TableImportCompleteResponse · type · L4854-L4856 — type TableImportCompleteResponse = | { status: "completed"; import_session_id: string } | { status: "already_completed"; message: string };
+- TableExportParams · interface · L4858-L4861 — interface TableExportParams
+- TableImportSchemaApplyMode · type · L4866-L4866 — type TableImportSchemaApplyMode = "now" | "pending" | "manual";
+- TableSchemaShortcutBaseRequest · interface · L4868-L4875 — interface TableSchemaShortcutBaseRequest
+- TableSchemaImportCreateTableRequest · interface · L4878-L4882 — interface TableSchemaImportCreateTableRequest extends TableSchemaShortcutBaseRequest
+- TableSchemaImportAddMissingColumnsRequest · interface · L4883-L4886 — interface TableSchemaImportAddMissingColumnsRequest extends TableSchemaShortcutBaseRequest
+- TableSchemaImportPostImportIndexesRequest · interface · L4887-L4890 — interface TableSchemaImportPostImportIndexesRequest extends TableSchemaShortcutBaseRequest
+- TableSchemaObjectEpoch · type · L4895-L4895 — type TableSchemaObjectEpoch = Record<string, unknown>;
+- TableSchemaChangeResult · interface · L4900-L4929 — interface TableSchemaChangeResult
+- TableSchemaShortcutResponse · type · L4930-L4930 — type TableSchemaShortcutResponse = TableSchemaChangeResult;
+- TableSensitiveColumnsSetRequest · interface · L4932-L4936 — interface TableSensitiveColumnsSetRequest
+- TableSensitiveColumnsSetResponse · interface · L4937-L4941 — interface TableSensitiveColumnsSetResponse
+- TableSensitiveColumnsListResponse · interface · L4942-L4945 — interface TableSensitiveColumnsListResponse
+- SchemaApplyMode · type · L4949-L4949 — type SchemaApplyMode = "now" | "pending" | "review_required" | "background";
+- SchemaRiskLevel · type · L4950-L4950 — type SchemaRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+- SchemaPreviewStatus · type · L4951-L4951 — type SchemaPreviewStatus = "applied" | "blocked" | "failed";
+- SchemaDiffJobStatus · type · L4952-L4952 — type SchemaDiffJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "TIMEOUT" | "FAILED";
+- SchemaChangeKind · type · L4953-L4975 — type SchemaChangeKind = | "table_added" | "table_dropped" | "column_added" | "column_dropped" | "column_modified" | "column_type_changed" | "column_renamed" | "index_added" | "index_dropped" | "constraint_added" | "constraint_modified" | "constraint_dropped" | "extension_added" | "extension_dropped" | "enum_added" | "enum_modified" | "enum_dropped" | "sequence_added" | "sequence_dropped" | "foreign_key_added" | "foreign_key_dropped" | "foreign_key_modified";
+- SchemaEditorErrorCode · type · L4976-L4981 — type SchemaEditorErrorCode = | "READ_ONLY_CONNECTION" | "MIGRATION_REGISTRATION_REQUIRED" | "STALE_SCHEMA" | "ENUM_VALUE_DROP_UNSUPPORTED" | "USER_REQUIRED";
+- SchemaIntelligenceErrorCode · type · L4982-L4989 — type SchemaIntelligenceErrorCode = | "connection_not_found" | "workspace_required" | "invalid_snapshot" | "scratch_url_required" | "invalid_calyph_file" | "redis_unavailable" | "export_metadata_failed";
+- SchemaApplyModeRequest · interface · L4991-L4998 — interface SchemaApplyModeRequest
+- SchemaRlsToggleRequest · interface · L4999-L5001 — interface SchemaRlsToggleRequest extends SchemaApplyModeRequest
+- SchemaAffectedObject · interface · L5003-L5009 — interface SchemaAffectedObject
+- SchemaDiagnostic · interface · L5010-L5015 — interface SchemaDiagnostic
+- SchemaSqlPreviewResponse · interface · L5016-L5039 — interface SchemaSqlPreviewResponse
+- SchemaColumnTypeSmartDefault · interface · L5041-L5044 — interface SchemaColumnTypeSmartDefault
+- SchemaColumnTypeDefinition · interface · L5045-L5054 — interface SchemaColumnTypeDefinition
+- SchemaColumnTypesResponse · interface · L5055-L5057 — interface SchemaColumnTypesResponse
+- SchemaIndexMethodDefinition · interface · L5058-L5063 — interface SchemaIndexMethodDefinition
+- SchemaIndexMethodsResponse · interface · L5064-L5066 — interface SchemaIndexMethodsResponse
+- SchemaPolicyCapabilityLimits · interface · L5067-L5071 — interface SchemaPolicyCapabilityLimits
+- SchemaPolicyCapabilityFeatures · interface · L5072-L5079 — interface SchemaPolicyCapabilityFeatures
+- SchemaPolicyCapabilitiesResponse · interface · L5080-L5089 — interface SchemaPolicyCapabilitiesResponse
+- SchemaListParams · interface · L5091-L5093 — interface SchemaListParams
+- SchemaEpochParams · interface · L5094-L5098 — interface SchemaEpochParams extends SchemaListParams
+- SchemaPendingChangesParams · interface · L5099-L5103 — interface SchemaPendingChangesParams extends SchemaListParams
+- SchemaProjectedParams · interface · L5104-L5106 — interface SchemaProjectedParams extends SchemaListParams
+- SchemaExportParams · type · L5107-L5107 — type SchemaExportParams = SchemaListParams;
+- SchemaTableExportParams · interface · L5108-L5112 — interface SchemaTableExportParams extends SchemaListParams
+- SchemaColumnDefinition · interface · L5114-L5123 — interface SchemaColumnDefinition
+- SchemaIndexDefinition · interface · L5124-L5134 — interface SchemaIndexDefinition
+- SchemaForeignKeyDefinition · interface · L5135-L5147 — interface SchemaForeignKeyDefinition
+- SchemaCheckConstraintDefinition · interface · L5148-L5154 — interface SchemaCheckConstraintDefinition
+- SchemaUniqueConstraintDefinition · interface · L5155-L5160 — interface SchemaUniqueConstraintDefinition
+- SchemaPolicyExpression · interface · L5161-L5168 — interface SchemaPolicyExpression
+- SchemaPolicyDefinition · interface · L5169-L5176 — interface SchemaPolicyDefinition
+- SchemaRlsDefinition · interface · L5177-L5181 — interface SchemaRlsDefinition
+- SchemaCreateTableRequest · interface · L5183-L5195 — interface SchemaCreateTableRequest extends SchemaApplyModeRequest
+- SchemaRenameTableRequest · interface · L5196-L5199 — interface SchemaRenameTableRequest extends SchemaApplyModeRequest
+- SchemaDropTableRequest · interface · L5200-L5203 — interface SchemaDropTableRequest extends SchemaApplyModeRequest
+- SchemaAddColumnRequest · interface · L5204-L5208 — interface SchemaAddColumnRequest extends SchemaApplyModeRequest
+- SchemaAlterColumnRequest · interface · L5209-L5218 — interface SchemaAlterColumnRequest extends SchemaApplyModeRequest
+- SchemaAlterColumnAtomicRequest · type · L5219-L5219 — type SchemaAlterColumnAtomicRequest = SchemaAlterColumnRequest;
+- SchemaDeleteColumnRequest · interface · L5220-L5225 — interface SchemaDeleteColumnRequest extends SchemaApplyModeRequest
+- SchemaCreateIndexRequest · interface · L5226-L5231 — interface SchemaCreateIndexRequest extends SchemaApplyModeRequest
+- SchemaDropIndexRequest · interface · L5232-L5234 — interface SchemaDropIndexRequest extends SchemaApplyModeRequest
+- SchemaRenameIndexRequest · interface · L5235-L5238 — interface SchemaRenameIndexRequest extends SchemaApplyModeRequest
+- SchemaAddForeignKeyRequest · interface · L5239-L5242 — interface SchemaAddForeignKeyRequest extends SchemaApplyModeRequest, SchemaForeignKeyDefinition
+- SchemaAlterForeignKeyRequest · interface · L5243-L5255 — interface SchemaAlterForeignKeyRequest extends SchemaApplyModeRequest
+- SchemaRenameForeignKeyRequest · interface · L5256-L5261 — interface SchemaRenameForeignKeyRequest extends SchemaApplyModeRequest
+- SchemaCreateCheckConstraintRequest · interface · L5262-L5267 — interface SchemaCreateCheckConstraintRequest extends SchemaApplyModeRequest
+- SchemaCreateUniqueConstraintRequest · interface · L5268-L5273 — interface SchemaCreateUniqueConstraintRequest extends SchemaApplyModeRequest
+- SchemaDropConstraintRequest · interface · L5274-L5278 — interface SchemaDropConstraintRequest extends SchemaApplyModeRequest
+- SchemaAddPrimaryKeyRequest · interface · L5279-L5284 — interface SchemaAddPrimaryKeyRequest extends SchemaApplyModeRequest
+- SchemaGrantPrivilege · type · L5285-L5286 — type SchemaGrantPrivilege = "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
+- SchemaGrantRequest · interface · L5287-L5293 — interface SchemaGrantRequest extends SchemaApplyModeRequest
+- SchemaRevokeRequest · interface · L5294-L5299 — interface SchemaRevokeRequest extends SchemaApplyModeRequest
+- SchemaTableGrant · interface · L5300-L5304 — interface SchemaTableGrant
+- SchemaTableGrantsResponse · interface · L5305-L5308 — interface SchemaTableGrantsResponse
+- SchemaReferencingForeignKey · interface · L5309-L5317 — interface SchemaReferencingForeignKey
+- SchemaReferencingForeignKeysResponse · interface · L5318-L5321 — interface SchemaReferencingForeignKeysResponse
+- SchemaCreateSequenceRequest · interface · L5322-L5331 — interface SchemaCreateSequenceRequest extends SchemaApplyModeRequest
+- SchemaAlterSequenceRequest · interface · L5332-L5338 — interface SchemaAlterSequenceRequest extends SchemaApplyModeRequest
+- SchemaDropSequenceRequest · interface · L5339-L5342 — interface SchemaDropSequenceRequest extends SchemaApplyModeRequest
+- SchemaCreatePolicyRequest · interface · L5343-L5346 — interface SchemaCreatePolicyRequest extends SchemaApplyModeRequest
+- SchemaAlterPolicyRequest · interface · L5347-L5354 — interface SchemaAlterPolicyRequest extends SchemaApplyModeRequest
+- SchemaDropPolicyRequest · interface · L5355-L5358 — interface SchemaDropPolicyRequest extends SchemaApplyModeRequest
+- SchemaCreateEnumRequest · interface · L5359-L5363 — interface SchemaCreateEnumRequest extends SchemaApplyModeRequest
+- SchemaAddEnumValueRequest · interface · L5364-L5369 — interface SchemaAddEnumValueRequest extends SchemaApplyModeRequest
+- SchemaRenameEnumValueRequest · interface · L5370-L5374 — interface SchemaRenameEnumValueRequest extends SchemaApplyModeRequest
+- SchemaDropEnumValueRequest · interface · L5375-L5377 — interface SchemaDropEnumValueRequest extends SchemaApplyModeRequest
+- SchemaDropEnumRequest · interface · L5378-L5381 — interface SchemaDropEnumRequest extends SchemaApplyModeRequest
+- SchemaCommentRequest · interface · L5382-L5385 — interface SchemaCommentRequest extends SchemaApplyModeRequest
+- SchemaPendingMigrationSummary · interface · L5387-L5403 — interface SchemaPendingMigrationSummary
+- SchemaProjectionBanner · interface · L5404-L5409 — interface SchemaProjectionBanner
+- SchemaProjectedStaleDecision · interface · L5410-L5422 — interface SchemaProjectedStaleDecision
+- SchemaEpochsResponse · interface · L5423-L5428 — interface SchemaEpochsResponse
+- SchemaPendingChangesResponse · interface · L5429-L5437 — interface SchemaPendingChangesResponse
+- SchemaProjectedResponse · interface · L5438-L5458 — interface SchemaProjectedResponse
+- SchemaTableSummary · interface · L5460-L5464 — interface SchemaTableSummary
+- SchemaTableListResponse · interface · L5465-L5470 — interface SchemaTableListResponse
+- SchemaSchemasResponse · interface · L5471-L5473 — interface SchemaSchemasResponse
+- SchemaConstraintDetail · interface · L5474-L5482 — interface SchemaConstraintDetail
+- SchemaConstraintsResponse · interface · L5483-L5485 — interface SchemaConstraintsResponse
+- SchemaSequenceDetail · interface · L5486-L5497 — interface SchemaSequenceDetail
+- SchemaSequencesResponse · interface · L5498-L5501 — interface SchemaSequencesResponse
+- SchemaEnumDefinition · interface · L5502-L5506 — interface SchemaEnumDefinition
+- SchemaEnumsResponse · interface · L5507-L5510 — interface SchemaEnumsResponse
+- SchemaPolicyDetail · interface · L5511-L5515 — interface SchemaPolicyDetail extends SchemaPolicyDefinition
+- SchemaRlsStatus · interface · L5516-L5519 — interface SchemaRlsStatus
+- SchemaPoliciesResponse · interface · L5520-L5524 — interface SchemaPoliciesResponse
+- SchemaTableDetail · interface · L5525-L5540 — interface SchemaTableDetail
+- SchemaFullExportResponse · interface · L5541-L5547 — interface SchemaFullExportResponse
+- SchemaDiffChange · interface · L5549-L5557 — interface SchemaDiffChange
+- SchemaDiffRequest · interface · L5558-L5563 — interface SchemaDiffRequest
+- SchemaDiffResponse · interface · L5564-L5573 — interface SchemaDiffResponse
+- SchemaDiffAgainstSqlRequest · interface · L5574-L5579 — interface SchemaDiffAgainstSqlRequest
+- SchemaDiffJobResponse · interface · L5580-L5585 — interface SchemaDiffJobResponse
+- SchemaDiffStatusResponse · type · L5586-L5586 — type SchemaDiffStatusResponse = SchemaDiffJobResponse;
+- SchemaEditorDiffRequest · interface · L5588-L5592 — interface SchemaEditorDiffRequest
+- SchemaEditorDiffJobStatus · type · L5593-L5593 — type SchemaEditorDiffJobStatus = "pending" | "running" | "completed" | "failed";
+- SchemaEditorDiffTableChange · interface · L5594-L5599 — interface SchemaEditorDiffTableChange
+- SchemaEditorDiffResult · interface · L5600-L5604 — interface SchemaEditorDiffResult
+- SchemaEditorDiffJobResponse · interface · L5605-L5610 — interface SchemaEditorDiffJobResponse
+- SchemaDiffMigrationRequest · interface · L5611-L5616 — interface SchemaDiffMigrationRequest
+- SchemaDiffMigrationResponse · interface · L5617-L5628 — interface SchemaDiffMigrationResponse
+- SchemaTableExportResponse · interface · L5629-L5641 — interface SchemaTableExportResponse
+- SchemaSnapshotResponse · interface · L5642-L5647 — interface SchemaSnapshotResponse
+- SchemaAutoMigrateRequest · interface · L5648-L5652 — interface SchemaAutoMigrateRequest
+- SchemaAutoMigrateResponse · interface · L5653-L5662 — interface SchemaAutoMigrateResponse
+- SchemaHistoryDiffRequest · interface · L5663-L5670 — interface SchemaHistoryDiffRequest
+- SchemaHistoryDiffResponse · interface · L5671-L5680 — interface SchemaHistoryDiffResponse
+- PubSubWebSocketPingMessage · interface · L5684-L5686 — interface PubSubWebSocketPingMessage
+- PubSubWebSocketPongMessage · interface · L5688-L5690 — interface PubSubWebSocketPongMessage
+- PubSubWorkspaceEventEnvelope · interface · L5692-L5698 — interface PubSubWorkspaceEventEnvelope
+- PubSubRowLockHolder · interface · L5700-L5704 — interface PubSubRowLockHolder
+- PubSubRowPresenceEvent · interface · L5706-L5713 — interface PubSubRowPresenceEvent extends PubSubWorkspaceEventEnvelope
+- PubSubWebSocketClientMessage · type · L5715-L5715 — type PubSubWebSocketClientMessage = PubSubWebSocketPingMessage;
+- PubSubWebSocketServerMessage · type · L5717-L5721 — type PubSubWebSocketServerMessage = | PubSubWebSocketPingMessage | PubSubWebSocketPongMessage | PubSubWorkspaceEventEnvelope | PubSubRowPresenceEvent;
+- PubSubWebSocketCloseCode · type · L5723-L5723 — type PubSubWebSocketCloseCode = 4001 | 4003 | 4009 | 1008 | 1009 | 1000 | 1001 | 1006;
+- PubSubWebSocketCloseType · type · L5725-L5734 — type PubSubWebSocketCloseType = | "missing_token" | "access_revoked" | "connection_limit" | "rate_limited" | "message_too_big" | "normal" | "server_going_away" | "abnormal" | "unknown";
+- PubSubReconnectPlan · interface · L5736-L5741 — interface PubSubReconnectPlan
+- PubSubSseEvent · type · L5743-L5747 — type PubSubSseEvent = | { type: "meta"; pid: number } | { type: "chunk"; data: Record<string, unknown> } | { type: "done" } | { type: "error"; error: string; status?: number };
+- SystemEnvironment · type · L5751-L5751 — type SystemEnvironment = "development" | "staging" | "production";
+- SystemHealthStatus · type · L5752-L5752 — type SystemHealthStatus = "ok";
+- SystemReadinessStatus · type · L5753-L5753 — type SystemReadinessStatus = "ok" | "degraded";
+- SystemHealthResponse · interface · L5755-L5758 — interface SystemHealthResponse
+- SystemReadinessResponse · interface · L5760-L5765 — interface SystemReadinessResponse

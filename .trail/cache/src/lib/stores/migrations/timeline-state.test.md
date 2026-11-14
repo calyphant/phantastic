@@ -1,0 +1,29 @@
+# src/lib/stores/migrations/timeline-state.test.ts
+
+- ok · function · L26-L32 — function ok<T>(data: T): ApiSuccess<T>
+- domainFailure · function · L34-L40 — function domainFailure(status: number, code: string, message = `mock ${code}`): ApiFailure
+- Deferred · interface · L42-L46 — interface Deferred<T>
+- defer · function · L48-L56 — function defer<T>(): Deferred<T>
+- FetcherStub · interface · L58-L62 — interface FetcherStub<T, Extra extends unknown[] = []>
+- createListStub · function · L64-L85 — function createListStub(): FetcherStub<MigrationResponse[], [ListMigrationsParams]>
+- resolve · method · L79-L83 — resolve(result)
+- createSimpleStub · function · L87-L108 — function createSimpleStub<T>(): FetcherStub<T>
+- resolve · method · L102-L106 — resolve(result)
+- Stubs · interface · L110-L115 — interface Stubs
+- createStubs · function · L117-L144 — function createStubs(): { stubs: Stubs; fetchers: TimelineFetchers }
+- migration · function · L146-L160 — function migration(overrides: Partial<MigrationResponse> = {}): MigrationResponse
+- conflictsResponse · function · L162-L175 — function conflictsResponse( overrides: Partial<MigrationConflictsResponse> = {} ): MigrationConflictsResponse
+- applyStatusResponse · function · L177-L188 — function applyStatusResponse( overrides: Partial<MigrationApplyStatusResponse> = {} ): MigrationApplyStatusResponse
+- defaultGates · function · L190-L198 — function defaultGates(overrides: Partial<TimelineActionGates> = {}): TimelineActionGates
+- flush · function · L200-L200 — flush = ()
+- findAction · function · L202-L207 — function findAction( actions: ReturnType<ReturnType<typeof createMigrationTimelineState>["actionsForRow"]>, key: TimelineRowAction )
+- FakeDispatcher · interface · L209-L213 — interface FakeDispatcher extends MigrationEventRefreshDispatcher
+- createFakeDispatcher · function · L215-L242 — function createFakeDispatcher(): FakeDispatcher
+- register · method · L220-L226 — register(reg)
+- hydrateAll · method · L227-L227 — hydrateAll()
+- dispose · method · L228-L231 — dispose()
+- fire · method · L232-L234 — fire(event)
+- registered · method · L235-L237 — get registered()
+- disposed · method · L238-L240 — get disposed()
+- forRow · function · L570-L587 — function forRow( row: Partial<MigrationResponse>, gates: Partial<TimelineActionGates> = {} ): ReturnType<ReturnType<typeof createMigrationTimelineState>["actionsForRow"]>
+- primed · function · L755-L772 — async function primed(dispatcher: FakeDispatcher)

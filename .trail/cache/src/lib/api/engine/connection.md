@@ -1,0 +1,60 @@
+# src/lib/api/engine/connection.ts
+
+- ConnectionApi · class · L60-L559 — class ConnectionApi
+- constructor · method · L61-L61 — constructor(private readonly client: ApiClient)
+- test · method · L63-L69 — test( url: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionTestResponse>>
+- create · method · L71-L77 — create( body: ConnectionCreateRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- list · method · L79-L85 — list( params: ConnectionListParams = {}, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionListResponse>>
+- get · method · L87-L93 — get( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- update · method · L95-L102 — update( connectionId: string, body: ConnectionUpdateRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- delete · method · L104-L110 — delete( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<void>>
+- ping · method · L112-L118 — ping( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionPingResponse>>
+- heartbeat · method · L120-L126 — heartbeat( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionHeartbeatResponse>>
+- refresh · method · L128-L134 — refresh( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- testConnection · method · L136-L153 — testConnection( body: ConnectionTestRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionTestResponse>>
+- createConnection · method · L155-L173 — createConnection( body: ConnectionCreateRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- listConnections · method · L175-L194 — listConnections( params: ConnectionListParams = {}, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionListResponse>>
+- getConnection · method · L196-L215 — getConnection( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- updateConnection · method · L217-L242 — updateConnection( connectionId: string, body: ConnectionUpdateRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- deleteConnection · method · L244-L259 — deleteConnection( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<void>>
+- pingConnection · method · L261-L273 — pingConnection( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionPingResponse>>
+- heartbeatConnection · method · L275-L287 — heartbeatConnection( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionHeartbeatResponse>>
+- refreshConnection · method · L289-L301 — refreshConnection( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- retryBaseline · method · L303-L315 — retryBaseline( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- reonboardBaseline · method · L317-L341 — reonboardBaseline( connectionId: string, body: ConnectionReonboardBaselineRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- switchSslMode · method · L343-L367 — switchSslMode( connectionId: string, body: ConnectionSslModeUpdateRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionResponse>>
+- uploadCaBundle · method · L369-L393 — uploadCaBundle( connectionId: string, body: ConnectionCaBundleUploadRequest, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionCaBundleResponse>>
+- deleteCaBundle · method · L395-L414 — deleteCaBundle( connectionId: string, credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<ConnectionCaBundleResponse>>
+- classifyTestResult · method · L416-L425 — classifyTestResult(result: ConnectionTestResponse): "success" | "warning" | "error"
+- classifyFailure · method · L427-L434 — classifyFailure( failure: ApiFailure ): "keep_alive_forbidden" | "connection_conflict" | ConnectionFailureType
+- classifyTestFailure · method · L436-L441 — classifyTestFailure(failure: ApiFailure): ConnectionTestFailureType
+- classifyCreateFailure · method · L442-L453 — classifyCreateFailure(failure: ApiFailure): ConnectionCreateFailureType
+- classifyListFailure · method · L454-L459 — classifyListFailure(failure: ApiFailure): ConnectionListFailureType
+- classifyGetFailure · method · L460-L462 — classifyGetFailure(failure: ApiFailure): ConnectionGetFailureType
+- classifyUpdateFailure · method · L463-L472 — classifyUpdateFailure(failure: ApiFailure): ConnectionUpdateFailureType
+- classifyDeleteFailure · method · L473-L479 — classifyDeleteFailure(failure: ApiFailure): ConnectionDeleteFailureType
+- classifyPingFailure · method · L480-L485 — classifyPingFailure(failure: ApiFailure): ConnectionPingFailureType
+- classifyHeartbeatFailure · method · L486-L488 — classifyHeartbeatFailure(failure: ApiFailure): ConnectionHeartbeatFailureType
+- classifyRefreshFailure · method · L489-L494 — classifyRefreshFailure(failure: ApiFailure): ConnectionRefreshFailureType
+- classifyRetryBaselineFailure · method · L495-L501 — classifyRetryBaselineFailure(failure: ApiFailure): ConnectionRetryBaselineFailureType
+- classifyReonboardBaselineFailure · method · L502-L509 — classifyReonboardBaselineFailure(failure: ApiFailure): ConnectionReonboardBaselineFailureType
+- classifySslModeFailure · method · L510-L520 — classifySslModeFailure(failure: ApiFailure): ConnectionSslModeFailureType
+- classifyCaBundleUploadFailure · method · L521-L529 — classifyCaBundleUploadFailure(failure: ApiFailure): ConnectionCaBundleUploadFailureType
+- classifyCaBundleDeleteFailure · method · L530-L537 — classifyCaBundleDeleteFailure(failure: ApiFailure): ConnectionCaBundleDeleteFailureType
+- connectionPostNoBody · method · L539-L558 — private connectionPostNoBody<T>( connectionId: string, action: string, expectedStatuses: readonly number[], credential?: string | null, signal?: AbortSignal ): Promise<ApiResult<T>>
+- ClassifierOptions · interface · L561-L579 — interface ClassifierOptions
+- classifyConnectionFailure · function · L581-L630 — function classifyConnectionFailure( failure: ApiFailure, options: ClassifierOptions ): ConnectionFailureType
+- connectionListQuery · function · L632-L638 — function connectionListQuery(params: ConnectionListParams): string
+- compactConnectionCreateRequest · function · L640-L644 — function compactConnectionCreateRequest(body: ConnectionCreateRequest): ConnectionCreateRequest
+- compactConnectionUpdateRequest · function · L646-L650 — function compactConnectionUpdateRequest(body: ConnectionUpdateRequest): ConnectionUpdateRequest
+- validateTestConnectionInput · function · L652-L657 — function validateTestConnectionInput(body: ConnectionTestRequest): ValidationResult
+- validateCreateConnectionInput · function · L662-L680 — function validateCreateConnectionInput(body: ConnectionCreateRequest): ValidationResult
+- validateUpdateConnectionInput · function · L682-L695 — function validateUpdateConnectionInput(body: ConnectionUpdateRequest): ValidationResult
+- validateSslModeUpdateInput · function · L697-L702 — function validateSslModeUpdateInput(body: ConnectionSslModeUpdateRequest): ValidationResult
+- validateCaBundleUploadInput · function · L704-L710 — function validateCaBundleUploadInput(body: ConnectionCaBundleUploadRequest): ValidationResult
+- validateKeepAliveFields · function · L712-L725 — function validateKeepAliveFields( body: ConnectionCreateRequest | ConnectionUpdateRequest, errors: string[] ): void
+- validateListConnectionsInput · function · L727-L737 — function validateListConnectionsInput(params: ConnectionListParams): ValidationResult
+- validateConnectionIdInput · function · L739-L744 — function validateConnectionIdInput(connectionId: string): ValidationResult
+- validateReonboardBaselineInput · function · L746-L753 — function validateReonboardBaselineInput( body: ConnectionReonboardBaselineRequest ): ValidationResult
+- mergeValidationResults · function · L755-L758 — function mergeValidationResults(...results: ValidationResult[]): ValidationResult
+- validationFailure · function · L760-L766 — function validationFailure<T>(errors: string[]): ApiResult<T>

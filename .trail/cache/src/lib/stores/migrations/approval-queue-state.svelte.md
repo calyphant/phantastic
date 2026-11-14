@@ -1,0 +1,33 @@
+# src/lib/stores/migrations/approval-queue-state.svelte.ts
+
+- QueueLoadStatus · type · L27-L31 — type QueueLoadStatus<T> = | { status: "idle" } | { status: "loading" } | { status: "loaded"; data: T } | { status: "error"; message: string; failureType: string | null };
+- ApprovalQueueFilters · interface · L33-L44 — interface ApprovalQueueFilters
+- ApprovalQueueListPage · interface · L46-L51 — interface ApprovalQueueListPage
+- ApprovalQueueRowSnapshot · interface · L53-L63 — interface ApprovalQueueRowSnapshot
+- ApprovalQueueSnapshot · interface · L67-L76 — interface ApprovalQueueSnapshot
+- ApprovalQueueFetchers · interface · L78-L91 — interface ApprovalQueueFetchers
+- ApprovalQueueStateOptions · interface · L93-L105 — interface ApprovalQueueStateOptions
+- ApprovalQueueState · interface · L107-L119 — interface ApprovalQueueState
+- createApprovalQueueFetchersFromApi · function · L125-L133 — function createApprovalQueueFetchersFromApi(api: MigrationsApi): ApprovalQueueFetchers
+- toParams · function · L137-L150 — function toParams(filters: ApprovalQueueFilters): ListApprovalRequestsParams
+- clamp · function · L152-L154 — function clamp(value: number, min: number, max: number): number
+- extractFailure · function · L156-L169 — function extractFailure( failure: ApiFailure, classify: (f: ApiFailure) => string ): { message: string; failureType: string | null }
+- emptyRow · function · L171-L181 — function emptyRow(request: MigrationApprovalRequestResponse): ApprovalQueueRowSnapshot
+- createApprovalQueueState · function · L196-L479 — function createApprovalQueueState(options: ApprovalQueueStateOptions): ApprovalQueueState
+- handleRefreshEvent · function · L225-L228 — function handleRefreshEvent(_event: MigrationRefreshEvent): void
+- abortAll · function · L230-L235 — function abortAll(): void
+- loadList · function · L237-L296 — function loadList(isInitial: boolean): void
+- refresh · function · L298-L300 — function refresh(): void
+- setFilters · function · L302-L306 — function setFilters(next: Partial<ApprovalQueueFilters>): void
+- loadCommentsFor · function · L308-L348 — function loadCommentsFor(row: ApprovalQueueRowSnapshot): void
+- loadMoreComments · function · L350-L390 — function loadMoreComments(requestId: string): void
+- updateRow · function · L392-L400 — function updateRow( requestId: string, mutate: (row: ApprovalQueueRowSnapshot) => ApprovalQueueRowSnapshot ): void
+- expandRequest · function · L402-L424 — function expandRequest(requestId: string): void
+- collapseRow · function · L426-L434 — function collapseRow(requestId: string): void
+- collapseRequest · function · L436-L441 — function collapseRequest(): void
+- applyStatusUpdate · function · L443-L452 — function applyStatusUpdate(migrationId: string, status: MigrationApprovalStatusResponse): void
+- dispose · function · L454-L462 — function dispose(): void
+- snapshot · method · L468-L470 — get snapshot()
+- reviewerDisplayName · function · L486-L492 — function reviewerDisplayName( reviewerId: string, members: readonly TeamsWorkspaceMember[] ): string
+- createApprovalStatusFetcherFromApi · function · L498-L504 — function createApprovalStatusFetcherFromApi(api: MigrationsApi): ApprovalStatusFetcher
+- statusFilterLabel · function · L514-L528 — function statusFilterLabel(status: MigrationApprovalRequestStatus | null): string

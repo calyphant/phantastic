@@ -1,0 +1,25 @@
+# src/lib/stores/migrations/manual-create-state.svelte.ts
+
+- ManualValidationPhase · type · L34-L39 — type ManualValidationPhase = | { kind: "idle" } | { kind: "validating" } | { kind: "valid"; data: ValidateMigrationResponse } | { kind: "invalid"; error: string } | { kind: "network_error"; message: string };
+- ManualSubmissionPhase · type · L41-L45 — type ManualSubmissionPhase = | { kind: "idle" } | { kind: "submitting" } | { kind: "success"; migration: MigrationResponse } | { kind: "error"; failureType: MigrationRecoveryKey; failure: ApiFailure };
+- ManualCreateSnapshot · interface · L47-L53 — interface ManualCreateSnapshot
+- ValidateFetcher · type · L55-L59 — type ValidateFetcher = ( connectionId: string, body: ValidateMigrationRequest, signal: AbortSignal ) => Promise<ApiResult<ValidateMigrationResponse>>;
+- CreateFetcher · type · L61-L65 — type CreateFetcher = ( connectionId: string, body: CreateMigrationRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationResponse>>;
+- ClassifyCreateFailure · type · L67-L67 — type ClassifyCreateFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+- ManualCreateFetchers · interface · L69-L73 — interface ManualCreateFetchers
+- ManualCreateStateOptions · interface · L75-L88 — interface ManualCreateStateOptions
+- ManualCreateState · interface · L90-L101 — interface ManualCreateState
+- createManualCreateState · function · L103-L293 — function createManualCreateState(options: ManualCreateStateOptions): ManualCreateState
+- markSqlEdited · function · L118-L125 — function markSqlEdited(): void
+- setLabel · function · L127-L130 — function setLabel(label: string): void
+- setUpSql · function · L132-L136 — function setUpSql(sql: string): void
+- setDownSql · function · L138-L141 — function setDownSql(sql: string): void
+- validate · function · L143-L188 — async function validate(): Promise<void>
+- submit · function · L190-L243 — async function submit(): Promise<void>
+- cancel · function · L245-L257 — function cancel(): void
+- dispose · function · L259-L264 — function dispose(): void
+- snapshot · method · L267-L269 — get snapshot()
+- canValidate · method · L270-L275 — get canValidate()
+- canSubmit · method · L276-L284 — get canSubmit()
+- extractMessage · function · L295-L303 — function extractMessage(failure: ApiFailure): string
+- transportFailure · function · L305-L315 — function transportFailure(err: unknown): ApiFailure

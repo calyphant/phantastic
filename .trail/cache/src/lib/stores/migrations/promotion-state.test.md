@@ -1,0 +1,33 @@
+# src/lib/stores/migrations/promotion-state.test.ts
+
+- ok · function · L23-L29 — function ok<T>(data: T): ApiSuccess<T>
+- domainFailure · function · L31-L37 — function domainFailure(status: number, code: string, message = `mock ${code}`): ApiFailure
+- Deferred · interface · L39-L43 — interface Deferred<T>
+- defer · function · L45-L53 — function defer<T>(): Deferred<T>
+- AbortableCall · interface · L55-L57 — interface AbortableCall
+- AbortableStub · interface · L59-L63 — interface AbortableStub<T>
+- makeAbortableStub · function · L65-L86 — function makeAbortableStub<T>(): AbortableStub<T>
+- resolve · method · L80-L84 — resolve(result)
+- MutationCall · interface · L88-L90 — interface MutationCall<Body>
+- MutationStub · interface · L92-L97 — interface MutationStub<T, Body>
+- makeMutationStub · function · L99-L120 — function makeMutationStub<T, Body>(): MutationStub<T, Body>
+- resolve · method · L111-L116 — resolve(result)
+- Stubs · interface · L122-L144 — interface Stubs
+- createStubs · function · L146-L198 — function createStubs(): { stubs: Stubs; fetchers: PromotionFetchers }
+- makeEnv · function · L200-L217 — function makeEnv( overrides: Partial<MigrationEnvironmentResponse> = {} ): MigrationEnvironmentResponse
+- makeRun · function · L219-L238 — function makeRun( overrides: Partial<MigrationPromotionRunResponse> = {} ): MigrationPromotionRunResponse
+- makeBundle · function · L240-L253 — function makeBundle( overrides: Partial<MigrationPromotionBundleResponse> = {} ): MigrationPromotionBundleResponse
+- flush · function · L255-L255 — flush = ()
+- FakeDispatcher · interface · L257-L260 — interface FakeDispatcher extends MigrationEventRefreshDispatcher
+- createFakeDispatcher · function · L262-L284 — function createFakeDispatcher(): FakeDispatcher
+- register · method · L266-L272 — register(reg)
+- hydrateAll · method · L273-L273 — hydrateAll()
+- dispose · method · L274-L276 — dispose()
+- fire · method · L277-L279 — fire(event)
+- registered · method · L280-L282 — get registered()
+- FakeScheduler · interface · L286-L291 — interface FakeScheduler
+- createFakeScheduler · function · L293-L316 — function createFakeScheduler(): FakeScheduler
+- setTimeout · method · L297-L301 — setTimeout(fn)
+- clearTimeout · method · L302-L305 — clearTimeout(handle)
+- runNext · method · L306-L310 — runNext()
+- pending · method · L311-L313 — get pending()

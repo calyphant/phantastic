@@ -1,0 +1,16 @@
+{
+  "version": "0.28.1",
+  "hosts": [
+    "agents",
+    "antigravity",
+    "claude",
+    "gemini"
+  ],
+  "opts": {
+    "global": true,
+    "mcp": true,
+    "hooks": true,
+    "statusline": true
+  },
+  "at": "2026-11-13T09:29:57.635Z"
+}

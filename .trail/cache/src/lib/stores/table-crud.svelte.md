@@ -1,0 +1,32 @@
+# src/lib/stores/table-crud.svelte.ts
+
+- TableCrudFlowOptions · interface · L23-L30 — interface TableCrudFlowOptions
+- createTableCrudFlow · function · L45-L440 — function createTableCrudFlow(opts: TableCrudFlowOptions)
+- seedEpoch · function · L72-L92 — function seedEpoch()
+- saveChangePayload · function · L94-L109 — function saveChangePayload( preview: Parameters<typeof buildSchemaSaveChangePayload>[0], title: string, changeSummary: string, tableName: string | null ): MigrationSaveChangePayload
+- handleSaveChangeSuccess · function · L111-L115 — function handleSaveChangeSuccess()
+- failureWithRetry · function · L117-L119 — function failureWithRetry(failure: ApiFailure, retry: () => Promise<void>)
+- submitCreate · function · L122-L164 — async function submitCreate(form: NewTableForm, mode: "preview" | "apply" | "background")
+- submitCreateAsMigration · function · L166-L191 — async function submitCreateAsMigration(form: NewTableForm)
+- openRename · function · L194-L196 — function openRename(tableName: string)
+- submitRename · function · L198-L238 — async function submitRename(newName: string, mode: "preview" | "apply")
+- submitRenameAsMigration · function · L240-L266 — async function submitRenameAsMigration(newName: string)
+- openDrop · function · L269-L302 — function openDrop(tableName: string)
+- submitDrop · function · L304-L345 — async function submitDrop(mode: "preview" | "apply", confirmToken?: string | null)
+- submitDropAsMigration · function · L347-L373 — async function submitDropAsMigration(confirmToken?: string | null)
+- teardown · function · L375-L378 — function teardown()
+- createOpen · method · L386-L388 — get createOpen()
+- createOpen · method · L389-L391 — set createOpen(v: boolean)
+- savingCreate · method · L392-L394 — get savingCreate()
+- savingBackground · method · L395-L397 — get savingBackground()
+- renameTarget · method · L398-L400 — get renameTarget()
+- savingRename · method · L401-L403 — get savingRename()
+- dropTarget · method · L404-L406 — get dropTarget()
+- cascade · method · L407-L409 — get cascade()
+- cascade · method · L410-L412 — set cascade(v: boolean)
+- dropRefs · method · L413-L415 — get dropRefs()
+- dropRefsLoading · method · L416-L418 — get dropRefsLoading()
+- savingDrop · method · L419-L421 — get savingDrop()
+- closeRename · method · L425-L427 — closeRename()
+- closeDrop · method · L431-L436 — closeDrop()
+- TableCrudFlow · type · L442-L442 — type TableCrudFlow = ReturnType<typeof createTableCrudFlow>;

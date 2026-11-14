@@ -1,0 +1,36 @@
+# src/lib/stores/migrations/series-lanes-view-state.svelte.ts
+
+- LanesViewFilters · interface · L18-L23 — interface LanesViewFilters
+- LanesViewSnapshot · interface · L25-L29 — interface LanesViewSnapshot
+- LanesViewStorage · interface · L31-L34 — interface LanesViewStorage
+- LanesViewStateOptions · interface · L36-L40 — interface LanesViewStateOptions
+- SeriesLanesViewState · interface · L42-L71 — interface SeriesLanesViewState
+- defaultFilters · function · L73-L77 — function defaultFilters(): LanesViewFilters
+- lanesViewStorageKey · function · L79-L81 — function lanesViewStorageKey(connectionId: string): string
+- browserLanesViewStorage · function · L83-L104 — function browserLanesViewStorage(connectionId: string): LanesViewStorage
+- read · method · L86-L94 — read()
+- write · method · L95-L102 — write(payload)
+- PersistedShape · interface · L106-L111 — interface PersistedShape
+- serializeLanesView · function · L120-L127 — function serializeLanesView(snapshot: LanesViewSnapshot): PersistedShape
+- deserializeLanesView · function · L129-L158 — function deserializeLanesView( raw: unknown ): Partial<Pick<LanesViewSnapshot, "visibleSeriesIds" | "filters">> | null
+- seriesMatchesLanesFilter · function · L160-L167 — function seriesMatchesLanesFilter( series: MigrationSeriesResponse, filters: LanesViewFilters ): boolean
+- createSeriesLanesViewState · function · L169-L365 — function createSeriesLanesViewState(options: LanesViewStateOptions): SeriesLanesViewState
+- schedulePersist · function · L184-L195 — function schedulePersist(): void
+- setVisible · function · L197-L200 — function setVisible(next: ReadonlySet<string>): void
+- ensureVisibleDefaults · function · L202-L210 — function ensureVisibleDefaults(active: { activeSeriesId: string | null; rootSeriesId: string | null; }): void
+- clearIsolateMemory · function · L217-L219 — function clearIsolateMemory(): void
+- pruneUnknown · function · L221-L237 — function pruneUnknown(knownIds: ReadonlySet<string>): void
+- pruneSelectedMigration · function · L239-L244 — function pruneSelectedMigration(knownMigrationIds: ReadonlySet<string>): void
+- toggleSeriesVisibility · function · L246-L254 — function toggleSeriesVisibility(seriesId: string): void
+- showOnly · function · L256-L261 — function showOnly(seriesId: string): void
+- toggleIsolate · function · L263-L275 — function toggleIsolate(seriesId: string): void
+- isolatedTo · function · L277-L282 — function isolatedTo(): string | null
+- showAll · function · L284-L289 — function showAll(seriesIds: readonly string[]): void
+- ensureVisible · function · L291-L299 — function ensureVisible(seriesId: string): void
+- selectMigration · function · L301-L305 — function selectMigration(migrationId: string | null): void
+- toggleStatus · function · L307-L315 — function toggleStatus(status: MigrationSeriesStatus): void
+- setSearch · function · L317-L323 — function setSearch(text: string): void
+- clearFilters · function · L325-L329 — function clearFilters(): void
+- matchesFilter · function · L331-L333 — function matchesFilter(series: MigrationSeriesResponse): boolean
+- dispose · function · L335-L343 — function dispose(): void
+- snapshot · method · L346-L348 — get snapshot()

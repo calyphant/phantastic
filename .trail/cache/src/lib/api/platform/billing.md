@@ -1,0 +1,48 @@
+# src/lib/api/platform/billing.ts
+
+- BillingPaginationParams · interface · L40-L43 — interface BillingPaginationParams
+- BillingCursorPaginationParams · interface · L45-L48 — interface BillingCursorPaginationParams
+- BillingAiCreditUsageParams · interface · L50-L52 — interface BillingAiCreditUsageParams extends BillingCursorPaginationParams
+- BillingApi · class · L54-L563 — class BillingApi
+- constructor · method · L55-L55 — constructor(private readonly client: ApiClient)
+- createCheckout · method · L57-L59 — createCheckout(body: BillingCheckoutRequest, token?: string | null, signal?: AbortSignal)
+- authorizeCheckout · method · L61-L74 — authorizeCheckout( checkoutIntentId: string, body: BillingCheckoutAuthorizeRequest, token?: string | null, signal?: AbortSignal )
+- listProducts · method · L76-L78 — listProducts(signal?: AbortSignal): Promise<ApiResult<BillingProduct[]>>
+- getProduct · method · L80-L85 — getProduct(productType: BillingProductType, productCode: string, signal?: AbortSignal)
+- listPlans · method · L87-L89 — listPlans(signal?: AbortSignal): Promise<ApiResult<BillingPlan[]>>
+- createPurchaseIntent · method · L91-L97 — createPurchaseIntent( body: BillingPurchaseIntentRequest, token?: string | null, signal?: AbortSignal )
+- getPurchaseIntent · method · L99-L106 — getPurchaseIntent(intentId: string, token?: string | null, signal?: AbortSignal)
+- listWorkspacePurchaseIntents · method · L108-L120 — listWorkspacePurchaseIntents( workspaceId: string, params: Pick<BillingPaginationParams, "limit"> = {}, token?: string | null, signal?: AbortSignal )
+- createPaymentInstrument · method · L122-L135 — createPaymentInstrument( body: BillingPaymentInstrumentRequest, token?: string | null, signal?: AbortSignal )
+- listPaymentInstruments · method · L137-L148 — listPaymentInstruments( params: BillingPaginationParams = {}, token?: string | null, signal?: AbortSignal )
+- getPaymentInstrument · method · L150-L157 — getPaymentInstrument(instrumentId: string, token?: string | null, signal?: AbortSignal)
+- deletePaymentInstrument · method · L159-L168 — deletePaymentInstrument(instrumentId: string, token?: string | null, signal?: AbortSignal)
+- listWorkspacePayments · method · L170-L182 — listWorkspacePayments( workspaceId: string, params: BillingPaginationParams = {}, token?: string | null, signal?: AbortSignal )
+- getWorkspacePayment · method · L184-L196 — getWorkspacePayment( workspaceId: string, paymentId: string, token?: string | null, signal?: AbortSignal )
+- listInvoices · method · L198-L200 — listInvoices(params: BillingPaginationParams = {}, token?: string | null, signal?: AbortSignal)
+- getInvoice · method · L202-L209 — getInvoice(invoiceId: string, token?: string | null, signal?: AbortSignal)
+- getInvoicePdf · method · L211-L218 — getInvoicePdf(invoiceId: string, token?: string | null, signal?: AbortSignal)
+- listWorkspaceInvoices · method · L220-L232 — listWorkspaceInvoices( workspaceId: string, params: BillingPaginationParams = {}, token?: string | null, signal?: AbortSignal )
+- getWorkspaceInvoice · method · L234-L246 — getWorkspaceInvoice( workspaceId: string, invoiceId: string, token?: string | null, signal?: AbortSignal )
+- getWorkspaceInvoicePdf · method · L248-L260 — getWorkspaceInvoicePdf( workspaceId: string, invoiceId: string, token?: string | null, signal?: AbortSignal )
+- getWorkspaceSubscription · method · L262-L269 — getWorkspaceSubscription(workspaceId: string, token?: string | null, signal?: AbortSignal)
+- cancelWorkspaceSubscription · method · L271-L284 — cancelWorkspaceSubscription( workspaceId: string, body: BillingCancelSubscriptionRequest = {}, token?: string | null, signal?: AbortSignal )
+- resumeWorkspaceSubscription · method · L286-L299 — resumeWorkspaceSubscription( workspaceId: string, body: BillingResumeSubscriptionRequest = {}, token?: string | null, signal?: AbortSignal )
+- downgradeWorkspaceSubscription · method · L301-L314 — downgradeWorkspaceSubscription( workspaceId: string, body: BillingPlanChangeRequest, token?: string | null, signal?: AbortSignal )
+- upgradeWorkspaceSubscription · method · L316-L329 — upgradeWorkspaceSubscription( workspaceId: string, body: BillingPlanChangeRequest, token?: string | null, signal?: AbortSignal )
+- getWorkspaceSlots · method · L331-L333 — getWorkspaceSlots(token?: string | null, signal?: AbortSignal)
+- createWorkspaceSlotCheckout · method · L335-L347 — createWorkspaceSlotCheckout( body: BillingWorkspaceSlotCheckoutRequest, token?: string | null, signal?: AbortSignal )
+- listWorkspaceSlotLedger · method · L349-L356 — listWorkspaceSlotLedger(token?: string | null, signal?: AbortSignal)
+- getAiCredits · method · L358-L365 — getAiCredits(workspaceId: string, token?: string | null, signal?: AbortSignal)
+- createAiCreditsRefillCheckout · method · L367-L380 — createAiCreditsRefillCheckout( workspaceId: string, body: BillingAiRefillCheckoutRequest, token?: string | null, signal?: AbortSignal )
+- listAiCreditGrants · method · L382-L394 — listAiCreditGrants( workspaceId: string, params: BillingCursorPaginationParams = {}, token?: string | null, signal?: AbortSignal )
+- listAiCreditUsage · method · L396-L408 — listAiCreditUsage( workspaceId: string, params: BillingAiCreditUsageParams = {}, token?: string | null, signal?: AbortSignal )
+- getWorkspaceBillingAccount · method · L410-L417 — getWorkspaceBillingAccount(workspaceId: string, token?: string | null, signal?: AbortSignal)
+- updateWorkspaceBillingAccount · method · L419-L432 — updateWorkspaceBillingAccount( workspaceId: string, body: BillingAccountPatchRequest, token?: string | null, signal?: AbortSignal )
+- getPersonalBillingAccount · method · L434-L436 — getPersonalBillingAccount(token?: string | null, signal?: AbortSignal)
+- updatePersonalBillingAccount · method · L438-L444 — updatePersonalBillingAccount( body: BillingAccountPatchRequest, token?: string | null, signal?: AbortSignal )
+- classifyBillingFailure · method · L446-L506 — classifyBillingFailure(failure: ApiFailure): BillingFailureType
+- classifyGetProductFailure · method · L508-L517 — classifyGetProductFailure(failure: ApiFailure): BillingGetProductFailureType
+- classifySubscriptionChangeFailure · method · L519-L544 — classifySubscriptionChangeFailure(failure: ApiFailure): BillingSubscriptionChangeFailureType
+- authed · method · L546-L562 — private authed<T>( path: string, method: "GET" | "POST" | "PATCH" | "DELETE", token?: string | null, signal?: AbortSignal, body?: unknown, expectedStatuses: readonly number[] = [200] ): Promise<ApiResult<T>>
+- query · function · L565-L574 — function query(params: object): string

@@ -1,0 +1,53 @@
+# src/lib/stores/migrations/series-tree-canvas-state.svelte.ts
+
+- Viewport · interface · L17-L21 — interface Viewport
+- CanvasSize · interface · L23-L26 — interface CanvasSize
+- SeriesTreeFilters · interface · L28-L35 — interface SeriesTreeFilters
+- HoverState · interface · L37-L51 — interface HoverState
+- CanvasSnapshot · interface · L53-L69 — interface CanvasSnapshot
+- CanvasStorage · interface · L71-L74 — interface CanvasStorage
+- CanvasStateOptions · interface · L76-L87 — interface CanvasStateOptions
+- SeriesTreeCanvasState · interface · L89-L125 — interface SeriesTreeCanvasState
+- defaultFilters · function · L130-L132 — function defaultFilters(): SeriesTreeFilters
+- storageKey · function · L134-L136 — function storageKey(connectionId: string): string
+- browserSessionStorage · function · L142-L163 — function browserSessionStorage(connectionId: string): CanvasStorage
+- read · method · L145-L153 — read()
+- write · method · L154-L161 — write(payload)
+- computeFit · function · L172-L190 — function computeFit( bounds: LayoutBounds, size: CanvasSize, padding: number, minScale: number, maxScale: number ): Viewport
+- zoomViewportAt · function · L198-L212 — function zoomViewportAt( viewport: Viewport, factor: number, ax: number, ay: number, minScale: number, maxScale: number ): Viewport
+- clampViewport · function · L219-L240 — function clampViewport( viewport: Viewport, bounds: LayoutBounds | null, size: CanvasSize, minVisible = 40 ): Viewport
+- seriesMatchesFilter · function · L242-L251 — function seriesMatchesFilter( series: MigrationSeriesResponse, filters: SeriesTreeFilters ): boolean
+- clamp · function · L253-L255 — function clamp(value: number, min: number, max: number): number
+- PersistedShape · interface · L259-L269 — interface PersistedShape
+- serializeSnapshot · function · L280-L292 — function serializeSnapshot(snapshot: CanvasSnapshot): PersistedShape
+- deserializeSnapshot · function · L294-L312 — function deserializeSnapshot( raw: unknown ): Partial<Pick<CanvasSnapshot, "viewport" | "filters" | "orientation">> | null
+- readOrientation · function · L314-L318 — function readOrientation(raw: unknown): Orientation | null
+- readViewport · function · L320-L329 — function readViewport(raw: unknown): Viewport | null
+- readFilters · function · L331-L350 — function readFilters(raw: unknown): SeriesTreeFilters | null
+- createSeriesTreeCanvasState · function · L359-L622 — function createSeriesTreeCanvasState(options: CanvasStateOptions): SeriesTreeCanvasState
+- schedulePersist · function · L385-L396 — function schedulePersist(): void
+- setSize · function · L398-L407 — function setSize(size: CanvasSize): void
+- setBounds · function · L409-L412 — function setBounds(next: LayoutBounds | null): void
+- fitToView · function · L414-L420 — function fitToView(): void
+- resetZoom · function · L422-L426 — function resetZoom(): void
+- pan · function · L428-L438 — function pan(dx: number, dy: number): void
+- zoomAt · function · L440-L446 — function zoomAt(factor: number, anchorX: number, anchorY: number): void
+- setViewport · function · L448-L453 — function setViewport(viewport: Viewport): void
+- toggleStatus · function · L455-L466 — function toggleStatus(status: MigrationSeriesStatus): void
+- setStatuses · function · L468-L477 — function setStatuses(statuses: ReadonlySet<MigrationSeriesStatus>): void
+- setHasPending · function · L479-L483 — function setHasPending(v: boolean): void
+- setHasFailed · function · L485-L489 — function setHasFailed(v: boolean): void
+- setSearch · function · L491-L498 — function setSearch(text: string): void
+- clearFilters · function · L500-L504 — function clearFilters(): void
+- setHover · function · L506-L517 — function setHover(next: HoverState): void
+- clearHover · function · L519-L523 — function clearHover(): void
+- setOrientation · function · L525-L530 — function setOrientation(orientation: Orientation): void
+- cycleOrientation · function · L532-L538 — function cycleOrientation(): void
+- setHelpOpen · function · L540-L546 — function setHelpOpen(open: boolean): void
+- toggleHelp · function · L548-L550 — function toggleHelp(): void
+- setFocusLane · function · L552-L558 — function setFocusLane(seriesId: string | null): void
+- clearFocusLane · function · L560-L562 — function clearFocusLane(): void
+- resetViewportForSchemaChange · function · L564-L576 — function resetViewportForSchemaChange(): void
+- matchesFilter · function · L578-L580 — function matchesFilter(series: MigrationSeriesResponse): boolean
+- dispose · function · L582-L591 — function dispose(): void
+- snapshot · method · L594-L596 — get snapshot()

@@ -1,0 +1,24 @@
+# src/lib/stores/migrations/apply-confirmation-state.svelte.ts
+
+- ApplyConfirmationInput · interface · L21-L27 — interface ApplyConfirmationInput
+- ApplyResubmitFieldSet · type · L42-L42 — type ApplyResubmitFieldSet = ReadonlySet<ApplyResubmitField>;
+- ApplyConfirmationPhase · type · L44-L49 — type ApplyConfirmationPhase = | { kind: "idle" } | { kind: "submitting" } | { kind: "blocked"; branch: ApplyBlockerBranch; failure: ApiFailure } | { kind: "success"; migration: MigrationResponse } | { kind: "error"; failureType: MigrationRecoveryKey; failure: ApiFailure };
+- ApplyConfirmationSnapshot · interface · L51-L58 — interface ApplyConfirmationSnapshot
+- ApplyFetcher · type · L60-L65 — type ApplyFetcher = ( connectionId: string, migrationId: string, body: ApplyMigrationRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationResponse>>;
+- ClassifyFailure · type · L67-L67 — type ClassifyFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+- ApplyConfirmationOptions · interface · L69-L85 — interface ApplyConfirmationOptions
+- ApplyConfirmationState · interface · L87-L105 — interface ApplyConfirmationState
+- requiredFieldsFor · function · L109-L112 — function requiredFieldsFor(branch: ApplyBlockerBranch | null): ApplyResubmitFieldSet
+- inputSatisfies · function · L114-L135 — function inputSatisfies(required: ApplyResubmitFieldSet, input: ApplyConfirmationInput): boolean
+- buildApplyRequest · function · L145-L158 — function buildApplyRequest( input: ApplyConfirmationInput, idempotencyKey: string ): ApplyMigrationRequest
+- createApplyConfirmationState · function · L177-L349 — function createApplyConfirmationState( options: ApplyConfirmationOptions ): ApplyConfirmationState
+- setInput · function · L199-L202 — function setInput(patch: Partial<ApplyConfirmationInput>): void
+- setApplyLeaseState · function · L204-L217 — function setApplyLeaseState(state: MigrationApplyLeaseState | null): void
+- submit · function · L219-L268 — async function submit(): Promise<void>
+- handleFailure · function · L270-L296 — function handleFailure(failure: ApiFailure): void
+- cancel · function · L298-L313 — function cancel(): void
+- dispose · function · L315-L320 — function dispose(): void
+- snapshot · method · L323-L325 — get snapshot()
+- canSubmit · method · L326-L342 — get canSubmit()
+- deriveInitialBranch · function · L364-L394 — function deriveInitialBranch( migration: MigrationResponse, viewerIsAdmin: boolean, lease: MigrationApplyLeaseState | null ): ApplyBlockerBranch | null
+- transportFailure · function · L408-L418 — function transportFailure(err: unknown): ApiFailure

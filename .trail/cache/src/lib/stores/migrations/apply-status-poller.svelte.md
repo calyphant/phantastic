@@ -1,0 +1,22 @@
+# src/lib/stores/migrations/apply-status-poller.svelte.ts
+
+- ApplyStatusFetcher · type · L3-L6 — type ApplyStatusFetcher = ( connectionId: string, signal: AbortSignal ) => Promise<MigrationApplyStatusResponse>;
+- VisibilitySource · interface · L12-L16 — interface VisibilitySource
+- PollerScheduler · interface · L19-L22 — interface PollerScheduler
+- MigrationApplyStatusPollerOptions · interface · L24-L36 — interface MigrationApplyStatusPollerOptions
+- MigrationApplyStatusPoller · interface · L38-L55 — interface MigrationApplyStatusPoller
+- onChange · method · L64-L69 — onChange(listener)
+- handler · function · L66-L66 — handler = ()
+- createMigrationApplyStatusPoller · function · L102-L232 — function createMigrationApplyStatusPoller( options: MigrationApplyStatusPollerOptions ): MigrationApplyStatusPoller
+- clearTimer · function · L125-L130 — function clearTimer(): void
+- abortInFlight · function · L132-L137 — function abortInFlight(): void
+- scheduleNext · function · L139-L146 — function scheduleNext(): void
+- tick · function · L148-L170 — async function tick(): Promise<void>
+- handleVisibilityChange · function · L172-L182 — function handleVisibilityChange(): void
+- start · function · L184-L191 — function start(): void
+- stop · function · L193-L200 — function stop(): void
+- refresh · function · L202-L208 — function refresh(): void
+- dispose · function · L210-L215 — function dispose(): void
+- connectionId · method · L218-L220 — get connectionId()
+- running · method · L221-L223 — get running()
+- disposed · method · L224-L226 — get disposed()

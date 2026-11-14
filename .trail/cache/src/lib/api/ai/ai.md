@@ -1,0 +1,23 @@
+# src/lib/api/ai/ai.ts
+
+- AiApi · class · L38-L314 — class AiApi
+- constructor · method · L39-L39 — constructor(private readonly client: ApiClient)
+- status · method · L41-L48 — status(signal?: AbortSignal): Promise<ApiResult<AiStatusResponse>>
+- quota · method · L50-L57 — quota(signal?: AbortSignal): Promise<ApiResult<AiQuotaResponse>>
+- generateSqlStream · method · L59-L65 — generateSqlStream( connectionId: string, body: AiGenerateSqlRequest, options: AiStreamOptions = {} ): Promise<AiStreamResult>
+- explainStream · method · L67-L73 — explainStream( connectionId: string, body: AiOptimizeRequest, options: AiStreamOptions = {} ): Promise<AiStreamResult>
+- optimize · method · L75-L90 — optimize( connectionId: string, body: AiOptimizeRequest, signal?: AbortSignal ): Promise<ApiResult<AiOptimizeResponse>>
+- task · method · L92-L107 — task( connectionId: string, body: AiTaskRequest, signal?: AbortSignal ): Promise<ApiResult<AiTaskResponse>>
+- taskStream · method · L109-L115 — taskStream( connectionId: string, body: AiTaskRequest, options: AiStreamOptions = {} ): Promise<AiStreamResult>
+- schemaChange · method · L117-L126 — schemaChange( connectionId: string, body: AiSchemaChangeRequest, signal?: AbortSignal ): Promise<ApiResult<AiSchemaChangeResponse>>
+- registerSqlMigration · method · L128-L137 — registerSqlMigration( connectionId: string, body: AiRegisterSqlMigrationRequest, signal?: AbortSignal ): Promise<ApiResult<AiRegisterSqlMigrationResponse>>
+- createChatSession · method · L143-L152 — createChatSession( connectionId: string, body: AiChatSessionCreateRequest, signal?: AbortSignal ): Promise<ApiResult<AiChatSessionCreateResponse>>
+- chatTurnStream · method · L154-L169 — chatTurnStream( connectionId: string, sessionId: string, body: AiChatTurnRequest, options: AiStreamOptions = {}, idempotencyKey?: string ): Promise<AiStreamResult>
+- getChatSession · method · L171-L180 — getChatSession( connectionId: string, sessionId: string, signal?: AbortSignal ): Promise<ApiResult<AiChatSessionResponse>>
+- deleteChatSession · method · L182-L191 — deleteChatSession( connectionId: string, sessionId: string, signal?: AbortSignal ): Promise<ApiResult<void>>
+- listChatSessions · method · L193-L201 — listChatSessions( connectionId: string, signal?: AbortSignal ): Promise<ApiResult<AiChatSessionListResponse>>
+- validateConnectionId · method · L203-L207 — validateConnectionId(connectionId: string): ValidationResult
+- validateTaskRequest · method · L209-L228 — validateTaskRequest(body: AiTaskRequest): ValidationResult
+- classifyFailure · method · L230-L247 — classifyFailure(failure: ApiFailure): AiFailureType
+- openStream · method · L249-L313 — private async openStream( path: string, body: unknown, options: AiStreamOptions, extraHeaders?: Record<string, string> ): Promise<AiStreamResult>
+- stream · function · L299-L311 — async function* stream()

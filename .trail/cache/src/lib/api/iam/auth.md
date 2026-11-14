@@ -1,0 +1,53 @@
+# src/lib/api/iam/auth.ts
+
+- AuthApi · class · L48-L428 — class AuthApi
+- constructor · method · L49-L49 — constructor(private readonly client: ApiClient)
+- register · method · L51-L61 — register(body: AuthRegisterRequest): Promise<ApiResult<AuthRegisterResponse>>
+- verifyEmail · method · L63-L73 — verifyEmail(tokenOrBody: string | AuthVerifyEmailRequest): Promise<ApiResult<AuthTokens>>
+- resendVerification · method · L75-L89 — resendVerification( emailOrBody: string | AuthResendVerificationRequest ): Promise<ApiResult<AuthResendVerificationResponse>>
+- login · method · L91-L100 — login(body: AuthLoginRequest): Promise<ApiResult<AuthTokens>>
+- changePassword · method · L102-L117 — changePassword( body: AuthChangePasswordRequest, accessToken: string | null | undefined ): Promise<ApiResult<AuthTokens>>
+- requestEmailChange · method · L119-L139 — requestEmailChange( body: AuthChangeEmailRequest, accessToken: string | null | undefined ): Promise<ApiResult<AuthChangeEmailResponse>>
+- confirmEmailChange · method · L141-L153 — confirmEmailChange( tokenOrBody: string | AuthChangeEmailConfirmRequest ): Promise<ApiResult<void>>
+- refresh · method · L155-L164 — refresh(body: AuthRefreshRequest): Promise<ApiResult<AuthTokens>>
+- forgotPassword · method · L166-L176 — forgotPassword(emailOrBody: string | AuthForgotPasswordRequest): Promise<ApiResult<void>>
+- resetPassword · method · L178-L187 — resetPassword(body: AuthResetPasswordRequest): Promise<ApiResult<void>>
+- validateEmail · method · L189-L191 — validateEmail(email: string): ValidationResult
+- validatePassword · method · L193-L195 — validatePassword(password: string): ValidationResult
+- classifyRegisterFailure · method · L197-L202 — classifyRegisterFailure(failure: ApiFailure): AuthRegisterFailureType
+- classifyVerifyEmailFailure · method · L204-L211 — classifyVerifyEmailFailure(failure: ApiFailure): AuthVerifyEmailFailureType
+- classifyResendVerificationFailure · method · L213-L218 — classifyResendVerificationFailure(failure: ApiFailure): AuthResendVerificationFailureType
+- classifyForgotPasswordFailure · method · L220-L225 — classifyForgotPasswordFailure(failure: ApiFailure): AuthForgotPasswordFailureType
+- classifyResetPasswordFailure · method · L227-L234 — classifyResetPasswordFailure(failure: ApiFailure): AuthResetPasswordFailureType
+- classifyLoginFailure · method · L236-L246 — classifyLoginFailure(failure: ApiFailure): AuthLoginFailureType
+- classifyChangePasswordFailure · method · L248-L259 — classifyChangePasswordFailure(failure: ApiFailure): AuthChangePasswordFailureType
+- classifyChangeEmailRequestFailure · method · L261-L271 — classifyChangeEmailRequestFailure(failure: ApiFailure): AuthChangeEmailRequestFailureType
+- classifyChangeEmailConfirmFailure · method · L273-L279 — classifyChangeEmailConfirmFailure(failure: ApiFailure): AuthChangeEmailConfirmFailureType
+- classifyRefreshFailure · method · L281-L289 — classifyRefreshFailure(failure: ApiFailure): AuthRefreshFailureType
+- logout · method · L291-L300 — logout(body: AuthLogoutRequest): Promise<ApiResult<void>>
+- classifyLogoutFailure · method · L302-L317 — classifyLogoutFailure(failure: ApiFailure): AuthLogoutFailureType
+- logoutAll · method · L319-L324 — logoutAll(): Promise<ApiResult<void>>
+- classifyLogoutAllFailure · method · L326-L332 — classifyLogoutAllFailure(failure: ApiFailure): AuthLogoutAllFailureType
+- validateRegisterInput · method · L334-L340 — validateRegisterInput(body: AuthRegisterRequest): ValidationResult
+- validateVerifyEmailInput · method · L342-L344 — validateVerifyEmailInput(body: AuthVerifyEmailRequest): ValidationResult
+- validateResendVerificationInput · method · L346-L348 — validateResendVerificationInput(body: AuthResendVerificationRequest): ValidationResult
+- validateForgotPasswordInput · method · L350-L352 — validateForgotPasswordInput(body: AuthForgotPasswordRequest): ValidationResult
+- validateLoginInput · method · L354-L356 — validateLoginInput(body: AuthLoginRequest): ValidationResult
+- validateChangePasswordInput · method · L358-L376 — validateChangePasswordInput(body: AuthChangePasswordRequest): ValidationResult
+- validateChangeEmailRequestInput · method · L378-L390 — validateChangeEmailRequestInput(body: AuthChangeEmailRequest): ValidationResult
+- validateChangeEmailConfirmInput · method · L392-L394 — validateChangeEmailConfirmInput(body: AuthChangeEmailConfirmRequest): ValidationResult
+- validateResetPasswordInput · method · L396-L401 — validateResetPasswordInput(body: AuthResetPasswordRequest): ValidationResult
+- validateRefreshInput · method · L403-L408 — validateRefreshInput(body: AuthRefreshRequest): ValidationResult
+- classifyFailure · method · L410-L427 — classifyFailure(failure: ApiFailure): AuthFailureType
+- validationFailure · function · L430-L432 — function validationFailure<T>(errors: string[]): ApiResult<T>
+- statusFailure · function · L434-L440 — function statusFailure<T>(status: number, message: string): ApiResult<T>
+- validateEmail · function · L442-L447 — function validateEmail(email: string): ValidationResult
+- validatePassword · function · L449-L454 — function validatePassword(password: string): ValidationResult
+- validateFullName · function · L456-L469 — function validateFullName(fullName: string | null | undefined): ValidationResult
+- validateOpaqueToken · function · L471-L477 — function validateOpaqueToken(token: string): ValidationResult
+- validateRefreshToken · function · L479-L486 — function validateRefreshToken(token: string): ValidationResult
+- validateLogoutInput · function · L488-L490 — function validateLogoutInput(body: AuthLogoutRequest): ValidationResult
+- validateOptionalUuid · function · L492-L496 — function validateOptionalUuid(uuid: string | null | undefined): ValidationResult
+- combineValidationResults · function · L498-L500 — function combineValidationResults(...results: ValidationResult[]): ValidationResult
+- result · function · L502-L504 — function result(errors: string[]): ValidationResult
+- detailLower · function · L506-L508 — function detailLower(failure: ApiFailure): string

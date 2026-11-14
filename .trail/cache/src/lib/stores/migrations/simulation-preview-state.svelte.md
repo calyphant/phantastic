@@ -1,0 +1,21 @@
+# src/lib/stores/migrations/simulation-preview-state.svelte.ts
+
+- SimulationFetcher · type · L21-L26 — type SimulationFetcher = ( connectionId: string, seriesId: string, body: MigrationSimulationRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationSeriesSimulationDetail>>;
+- SimulationPhase · type · L28-L32 — type SimulationPhase = | { kind: "idle" } | { kind: "running" } | { kind: "ready"; data: MigrationSeriesSimulationDetail } | { kind: "error"; message: string; failure: ApiFailure };
+- SimulationFilterErrors · type · L34-L36 — type SimulationFilterErrors = Partial< Record<"schema_name" | "table_name" | "object_name", string> >;
+- SimulationSnapshot · interface · L38-L50 — interface SimulationSnapshot
+- SimulationPreviewOptions · interface · L52-L58 — interface SimulationPreviewOptions
+- SimulationPreviewState · interface · L60-L71 — interface SimulationPreviewState
+- extractMessage · function · L73-L81 — function extractMessage(failure: ApiFailure): string
+- transportFailure · function · L83-L93 — function transportFailure(err: unknown): ApiFailure
+- filtersEqual · function · L95-L102 — function filtersEqual(a: MigrationSimulationRequest, b: MigrationSimulationRequest): boolean
+- validateSimulationFilters · function · L108-L120 — function validateSimulationFilters(filters: MigrationSimulationRequest): SimulationFilterErrors
+- createSimulationPreviewState · function · L122-L259 — function createSimulationPreviewState( options: SimulationPreviewOptions ): SimulationPreviewState
+- setSeries · function · L139-L153 — function setSeries(seriesId: string | null): void
+- setFilters · function · L155-L170 — function setFilters(patch: Partial<MigrationSimulationRequest>): void
+- run · function · L172-L222 — async function run(): Promise<void>
+- reset · function · L224-L229 — function reset(): void
+- dispose · function · L231-L236 — function dispose(): void
+- snapshot · method · L239-L241 — get snapshot()
+- canRun · method · L242-L246 — get canRun()
+- stale · method · L247-L252 — get stale()

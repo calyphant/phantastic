@@ -1,0 +1,30 @@
+# src/lib/stores/backups.svelte.ts
+
+- BackupsStoreFetchers · interface · L26-L32 — interface BackupsStoreFetchers
+- VisibilitySource · interface · L34-L37 — interface VisibilitySource
+- PollerScheduler · interface · L39-L42 — interface PollerScheduler
+- BackupsStoreOptions · interface · L44-L50 — interface BackupsStoreOptions extends BackupsStoreFetchers
+- BackupsListError · type · L52-L52 — type BackupsListError = { kind: "failure"; failure: ApiFailure } | { kind: "network" };
+- BackupsListSnapshot · interface · L54-L61 — interface BackupsListSnapshot
+- BackupsJobOutcome · type · L63-L67 — type BackupsJobOutcome = | { kind: "completed"; job: BackupsRestoreJobStatusResponse } | { kind: "failed"; job: BackupsRestoreJobStatusResponse } | { kind: "expired" } | { kind: "network" };
+- BackupsStore · interface · L69-L93 — interface BackupsStore
+- onChange · method · L102-L107 — onChange(listener)
+- handler · function · L104-L104 — handler = ()
+- createBackupsStore · function · L110-L332 — function createBackupsStore(options: BackupsStoreOptions): BackupsStore
+- hasActiveJob · function · L137-L138 — hasActiveJob = (rows: BackupsBackupRecord[]): boolean
+- clearTimer · function · L140-L142 — function clearTimer(handle: unknown): void
+- snapshot · function · L144-L152 — function snapshot(): BackupsListSnapshot
+- load · function · L154-L183 — async function load(params: BackupsListBackupsParams = {}): Promise<void>
+- scheduleListPoll · function · L185-L199 — function scheduleListPoll(): void
+- startListPolling · function · L201-L209 — function startListPolling(params: BackupsListBackupsParams = {}): void
+- stopListPolling · function · L211-L217 — function stopListPolling(): void
+- trackJob · function · L219-L258 — function trackJob(jobId: string, onDone: (outcome: BackupsJobOutcome) => void): void
+- tick · function · L224-L256 — tick = async (): Promise<void>
+- stopJobTracking · function · L260-L266 — function stopJobTracking(): void
+- watchDrill · function · L268-L293 — async function watchDrill( backupId: string, knownCheckCount: number, maxAttempts = 60 ): Promise<boolean>
+- setRestoreSessionId · function · L295-L297 — function setRestoreSessionId(id: string | null): void
+- dispose · function · L299-L304 — function dispose(): void
+- snapshot · method · L311-L313 — get snapshot()
+- disposed · method · L314-L316 — get disposed()
+- restoreSessionId · method · L324-L326 — get restoreSessionId()
+- dispose · method · L327-L330 — dispose()

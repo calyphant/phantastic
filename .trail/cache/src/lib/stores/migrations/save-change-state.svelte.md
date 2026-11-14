@@ -1,0 +1,29 @@
+# src/lib/stores/migrations/save-change-state.svelte.ts
+
+- MigrationSaveChangeSource · type · L39-L40 — type MigrationSaveChangeSource = "schema_editor" | "table_designer" | "table_settings" | "ai_sql" | "manual" | "history_diff";
+- MigrationSaveRefreshTarget · type · L42-L50 — type MigrationSaveRefreshTarget = | "schema" | "table_schema" | "table_overview" | "pending_changes" | "timeline" | "migration_detail" | "schema_epoch" | "ai_task";
+- MigrationSaveChangePayload · interface · L52-L73 — interface MigrationSaveChangePayload
+- ValidationPhase · type · L75-L80 — type ValidationPhase = | { kind: "idle" } | { kind: "validating" } | { kind: "valid"; data: ValidateMigrationResponse } | { kind: "invalid"; error: string } | { kind: "network_error"; message: string };
+- SimulationPhase · type · L82-L86 — type SimulationPhase = | { kind: "idle" } | { kind: "simulating" } | { kind: "simulated"; data: MigrationSeriesSimulationResponse } | { kind: "error"; message: string };
+- SubmissionPhase · type · L88-L92 — type SubmissionPhase = | { kind: "idle" } | { kind: "submitting" } | { kind: "success"; migration: MigrationResponse } | { kind: "error"; failureType: MigrationRecoveryKey; failure: ApiFailure };
+- SaveChangeSnapshot · interface · L94-L106 — interface SaveChangeSnapshot
+- ValidateFetcher · type · L108-L112 — type ValidateFetcher = ( connectionId: string, body: ValidateMigrationRequest, signal: AbortSignal ) => Promise<ApiResult<ValidateMigrationResponse>>;
+- SimulateFetcher · type · L114-L119 — type SimulateFetcher = ( connectionId: string, seriesId: string, body: MigrationSimulationRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationSeriesSimulationResponse>>;
+- CreateFetcher · type · L121-L125 — type CreateFetcher = ( connectionId: string, body: CreateMigrationRequest, signal: AbortSignal ) => Promise<ApiResult<MigrationResponse>>;
+- ClassifyCreateFailure · type · L127-L127 — type ClassifyCreateFailure = (failure: ApiFailure) => MigrationRecoveryKey | "not_found";
+- SaveChangeFetchers · interface · L129-L134 — interface SaveChangeFetchers
+- SaveChangeStateOptions · interface · L136-L146 — interface SaveChangeStateOptions
+- SaveChangeState · interface · L148-L159 — interface SaveChangeState
+- createSaveChangeState · function · L161-L396 — function createSaveChangeState(options: SaveChangeStateOptions): SaveChangeState
+- setLabel · function · L178-L181 — function setLabel(label: string): void
+- validate · function · L183-L229 — async function validate(): Promise<void>
+- simulate · function · L231-L274 — async function simulate(): Promise<void>
+- submit · function · L276-L333 — async function submit(): Promise<void>
+- markActiveSeriesStale · function · L335-L339 — function markActiveSeriesStale(): void
+- cancel · function · L341-L358 — function cancel(): void
+- dispose · function · L360-L366 — function dispose(): void
+- snapshot · method · L369-L371 — get snapshot()
+- canSubmit · method · L372-L380 — get canSubmit()
+- canSimulate · method · L381-L387 — get canSimulate()
+- extractMessage · function · L398-L406 — function extractMessage(failure: ApiFailure): string
+- transportFailure · function · L408-L418 — function transportFailure(err: unknown): ApiFailure

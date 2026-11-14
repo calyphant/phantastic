@@ -1,0 +1,39 @@
+# src/lib/stores/migrations/promotion-state.svelte.ts
+
+- LoadStatus · type · L18-L22 — type LoadStatus<T> = | { status: "idle" } | { status: "loading" } | { status: "loaded"; data: T } | { status: "error"; message: string; failureType: string | null };
+- MutationStatus · type · L24-L27 — type MutationStatus = | { status: "idle" } | { status: "pending" } | { status: "error"; message: string; failureType: string | null };
+- PromotionWizardStep · type · L37-L37 — type PromotionWizardStep = "create" | "drift_check" | "import" | "apply" | "terminal";
+- PromotionRunPhase · type · L47-L57 — type PromotionRunPhase = | "created" | "drift_checking" | "ready" | "blocked" | "importing" | "imported" | "applying" | "applied" | "cancelled" | "failed";
+- PromotionFetchers · interface · L67-L96 — interface PromotionFetchers
+- createPromotionFetchersFromApi · function · L105-L118 — function createPromotionFetchersFromApi(api: MigrationsApi): PromotionFetchers
+- PromotionStateOptions · interface · L120-L146 — interface PromotionStateOptions
+- PromotionSnapshot · interface · L148-L168 — interface PromotionSnapshot
+- PromotionState · interface · L170-L207 — interface PromotionState
+- extractMessage · function · L212-L220 — function extractMessage(failure: Extract<ApiResult<unknown>, { ok: false }>): string
+- phaseOf · function · L222-L225 — function phaseOf(run: MigrationPromotionRunResponse | null): PromotionRunPhase | null
+- createMigrationPromotionState · function · L263-L786 — function createMigrationPromotionState(options: PromotionStateOptions): PromotionState
+- toEnvironmentList · function · L305-L312 — function toEnvironmentList( raw: MigrationEnvironmentListResponse ): MigrationEnvironmentResponse[]
+- loadEnvironments · function · L314-L356 — async function loadEnvironments(isInitial: boolean): Promise<void>
+- loadActiveRun · function · L358-L409 — async function loadActiveRun(): Promise<void>
+- maybeReschedulePoll · function · L411-L418 — function maybeReschedulePoll(): void
+- startPoll · function · L420-L425 — function startPoll(): void
+- stopPoll · function · L427-L435 — function stopPoll(): void
+- pollTick · function · L437-L446 — function pollTick(): void
+- loadBundleImpl · function · L448-L493 — async function loadBundleImpl(): Promise<void>
+- classify · function · L495-L503 — function classify(result: Extract<ApiResult<unknown>, { ok: false }>): { message: string; failureType: string | null; }
+- createRun · function · L505-L527 — async function createRun( sourceConnectionId: string, seriesId: string, body: MigrationPromotionRunRequest ): Promise<ApiResult<MigrationPromotionRunResponse>>
+- driftCheck · function · L529-L552 — async function driftCheck( body: MigrationPromotionDriftCheckRequest = {} ): Promise<ApiResult<MigrationPromotionRunResponse> | null>
+- importRun · function · L554-L577 — async function importRun( body: MigrationPromotionImportRequest = {} ): Promise<ApiResult<MigrationPromotionRunResponse> | null>
+- applyRun · function · L579-L602 — async function applyRun( body: MigrationPromotionApplyRequest = {} ): Promise<ApiResult<MigrationPromotionRunResponse> | null>
+- cancelRun · function · L604-L627 — async function cancelRun(): Promise<ApiResult<MigrationPromotionRunResponse> | null>
+- setActiveRun · function · L629-L661 — function setActiveRun(run: MigrationPromotionRunResponse | null): void
+- refreshActiveRun · function · L663-L667 — function refreshActiveRun(): void
+- loadBundle · function · L669-L672 — function loadBundle(): void
+- clearBundle · function · L674-L679 — function clearBundle(): void
+- refreshEnvironments · function · L681-L684 — function refreshEnvironments(): void
+- replaceEnvironment · function · L686-L706 — function replaceEnvironment(row: MigrationEnvironmentResponse): void
+- removeEnvironment · function · L708-L718 — function removeEnvironment(environmentId: string): void
+- currentStep · function · L720-L738 — function currentStep(): PromotionWizardStep
+- handleRefreshEvent · function · L740-L748 — function handleRefreshEvent(_event: MigrationRefreshEvent): void
+- dispose · function · L750-L763 — function dispose(): void
+- snapshot · method · L768-L770 — get snapshot()

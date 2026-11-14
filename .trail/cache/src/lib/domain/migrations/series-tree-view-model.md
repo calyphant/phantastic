@@ -1,0 +1,31 @@
+# src/lib/domain/migrations/series-tree-view-model.ts
+
+- TreeAnomaly · interface · L42-L48 — interface TreeAnomaly
+- TreeAnomalyCode · type · L50-L56 — type TreeAnomalyCode = | "orphan_base_migration" | "legacy_merge_missing_target_migration" | "conflict_edge_references_unknown_migration" | "conflict_edge_severity_unknown" | "series_migrations_windowed" | "cycle_in_base_migration_chain";
+- MigrationNodeVM · interface · L59-L77 — interface MigrationNodeVM
+- SeriesLaneVM · interface · L80-L96 — interface SeriesLaneVM
+- ChainEdge · interface · L98-L103 — interface ChainEdge
+- ForkEdge · interface · L105-L117 — interface ForkEdge
+- MergeArc · interface · L119-L130 — interface MergeArc
+- ConflictEdgeVM · interface · L132-L143 — interface ConflictEdgeVM
+- SeriesTreeViewModel · interface · L145-L161 — interface SeriesTreeViewModel
+- toSeriesTreeViewModel · function · L174-L211 — function toSeriesTreeViewModel( tree: MigrationSeriesTreeResponse ): SeriesTreeViewModel
+- conflictSeverityWeight · function · L214-L225 — function conflictSeverityWeight(severity: MigrationConflictEdgeSeverity): number
+- conflictEdgeKey · function · L231-L233 — function conflictEdgeKey(a: string, b: string): string
+- pushAnomaly · function · L246-L253 — function pushAnomaly( anomalies: TreeAnomaly[], code: TreeAnomalyCode, message: string, seriesId: string | null ): void
+- buildMigrationOwnerIndex · function · L264-L276 — function buildMigrationOwnerIndex( items: readonly MigrationSeriesResponse[] ): Map<string, string>
+- deriveLaneOrder · function · L288-L337 — function deriveLaneOrder( items: readonly MigrationSeriesResponse[], anomalies: TreeAnomaly[] ): readonly MigrationSeriesResponse[]
+- byName · function · L318-L319 — byName = (a: MigrationSeriesResponse, b: MigrationSeriesResponse): number
+- walk · function · L324-L330 — walk = (row: MigrationSeriesResponse): void
+- breakBaseCycles · function · L339-L354 — function breakBaseCycles( parentSeriesId: Map<string, string | null>, anomalies: TreeAnomaly[] ): void
+- findCycleVictim · function · L356-L374 — function findCycleVictim(parentSeriesId: Map<string, string | null>): string | null
+- toLane · function · L376-L414 — function toLane( row: MigrationSeriesResponse, laneIndex: number, activeSeriesId: string | null, anomalies: TreeAnomaly[] ): SeriesLaneVM
+- toMigrationNode · function · L416-L440 — function toMigrationNode( migration: MigrationResponse, seriesId: string, laneOrder: number ): MigrationNodeVM
+- deriveExecutionStatus · function · L449-L456 — function deriveExecutionStatus(migration: MigrationResponse): MigrationExecutionStatus
+- buildMigrationLookup · function · L458-L468 — function buildMigrationLookup( lanes: readonly SeriesLaneVM[] ): Map<string, { laneSeriesId: string; migration: MigrationNodeVM }>
+- deriveChainEdges · function · L470-L488 — function deriveChainEdges(lanes: readonly SeriesLaneVM[]): readonly ChainEdge[]
+- deriveForkEdges · function · L490-L519 — function deriveForkEdges( items: readonly MigrationSeriesResponse[], owner: Map<string, string>, anomalies: TreeAnomaly[] ): readonly ForkEdge[]
+- deriveMergeArcs · function · L521-L559 — function deriveMergeArcs( items: readonly MigrationSeriesResponse[], migrationLookup: Map<string, unknown>, anomalies: TreeAnomaly[] ): readonly MergeArc[]
+- deriveConflictEdges · function · L561-L618 — function deriveConflictEdges( raw: readonly MigrationConflictEdge[] | null | undefined, migrationLookup: Map<string, unknown>, anomalies: TreeAnomaly[] ): { conflictEdges: readonly ConflictEdgeVM[]; presentSeverities: ReadonlySet<MigrationConflictEdgeSeverity>; }
+- isKnownSeverity · function · L620-L627 — function isKnownSeverity(value: string): value is MigrationConflictEdgeSeverity
+- countMigrations · function · L629-L633 — function countMigrations(lanes: readonly SeriesLaneVM[]): number
