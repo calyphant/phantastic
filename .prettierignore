@@ -9,3 +9,5 @@ AGENTS.md
 openapi.json
 skills-lock.json
 src/docs/api
+project.inlang/.meta.json
+project.inlang/README.md
