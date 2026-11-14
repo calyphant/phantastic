@@ -8,3 +8,4 @@ project.inlang/cache
 AGENTS.md
 openapi.json
 skills-lock.json
+src/docs/api

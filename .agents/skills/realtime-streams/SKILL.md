@@ -5,7 +5,7 @@ description: Add or change SSE, WebSocket, pubsub, table streaming, AI streaming
 
 # Real-time streams
 
-Read the realtime domain doc in `src/docs/api/` (events, SSE and WebSocket routes). Grep the archive for `abort`, `destroy` and `effect` before writing code: four entries cover this class of bug.
+Read `src/docs/api/sse-pubsub-websocket.md` (events, SSE and WebSocket routes). Grep the archive for `abort`, `destroy` and `effect` before writing code: four entries cover this class of bug.
 
 ## Every subscription has all five (C18)
 

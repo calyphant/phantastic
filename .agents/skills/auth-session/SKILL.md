@@ -5,7 +5,7 @@ description: Work on login, logout, token refresh, workspace entry, the `/api/se
 
 # Auth and session
 
-Read `src/docs/api/README.md` and the auth and teams domain docs, then `.agents/resources/solution/auth-retry-refreshes-wrong-token-scope.md`.
+Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/auth-retry-refreshes-wrong-token-scope.md`.
 
 ## The model
 
@@ -31,6 +31,7 @@ Read `src/docs/api/README.md` and the auth and teams domain docs, then `.agents/
 1. A request carries the token its scope needs. A workspace token is only sent for the workspace it was minted for (it carries a `workspace_id` claim). Never reuse one across workspaces (C5).
 2. Refresh once. The retry is pinned to the token the refresh minted. Re-reading the cookie after a refresh of the other scope sends the stale token again (the archived bug).
 3. Refreshes run one at a time, because a refresh may rotate the refresh token. Parallel callers for one scope share one refresh (C14).
+   **Open risk:** `Session` is per request, so this covers one server request only. `auth.md` says refresh tokens are single-use and that a replayed one bumps `user_auth_version`, which revokes the whole session. Two parallel browser requests with an expiring access token can each refresh with the same cookie. Before building screens that fire parallel calls, move refresh to one single-flight path (for example one `/api/session/refresh` the browser shares, with a retry) and add a test for two concurrent expiries.
 4. Read the 401 detail before refreshing (C6):
 
    | Detail | Action |

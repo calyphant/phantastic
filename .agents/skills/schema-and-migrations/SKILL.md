@@ -5,7 +5,7 @@ description: Build or change anything that alters a database schema or its data 
 
 # Schema and migrations
 
-Principle: the backend decides risk, conflicts, blockers, confirmations, migration identity and epochs. The client shows them and asks for the next step (C1, C17). Read the schema-editor, schema-intelligence and migrations domain docs in `src/docs/api/` first, then the archive entries tagged series or canvas.
+Principle: the backend decides risk, conflicts, blockers, confirmations, migration identity and epochs. The client shows them and asks for the next step (C1, C17). Read `schema-editor.md`, `schema-intelligence.md`, `migrations.md` and `migrations-frontend-guide.md` in `src/docs/api/` first, then the archive entries tagged series or canvas.
 
 ## Flow
 
