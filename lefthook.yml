@@ -1,0 +1,21 @@
+# Install with `pnpm exec lefthook install` once this folder is a git repository root.
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: "*.{js,ts,svelte,css,json,md}"
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    lint:
+      glob: "*.{js,ts,svelte}"
+      run: pnpm exec eslint {staged_files}
+
+commit-msg:
+  commands:
+    attribution:
+      run: node scripts/check-attribution.mjs --message {1}
+
+pre-push:
+  commands:
+    check:
+      run: pnpm check
