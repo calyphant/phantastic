@@ -2,7 +2,7 @@
 
 ## Overview
 
-The schema editor domain provides a visual, non-destructive interface for managing PostgreSQL database structures. It covers table, column, index, constraint, sequence, enum, RLS policy, and comment operations through a unified DDL pipeline. Every mutating endpoint returns a `SqlPreviewResponse` containing the generated SQL, risk classification, affected objects, and migration metadata. Destructive operations use a two-phase confirmation flow with server-side session tokens. After every successful DDL execution, a `schema_changed` WebSocket event is broadcast to the workspace channel.
+The schema editor domain provides a visual, non-destructive interface for managing PostgreSQL database structures. It covers table, column, index, constraint, sequence, enum, RLS policy, and comment operations through a unified DDL pipeline. Every mutating endpoint returns a `SqlPreviewResponse` containing the generated SQL, risk classification, affected objects, and migration metadata. Destructive and security-sensitive operations are registered as migrations and need a single-use confirmation token that the registry issues for that exact plan; resubmit with `confirmed=true` and the token to apply. After every successful DDL execution, a `schema_changed` WebSocket event is broadcast to the workspace channel.
 
 ### Base URL
 
@@ -23,14 +23,14 @@ All routes require `Authorization: Bearer <access_token>`.
 
 ### Permission Guard
 
-Every mutating endpoint checks `Connection.capabilities.privileges.is_read_only` before opening a database connection. Read-only connections receive HTTP 403 with a structured error containing `code`, `hint`, `current_role`, and `missing_privileges`.
+Every mutating endpoint (any endpoint whose operation is not a pure read) enforces two independent checks, in this order, **regardless of `dry_run`**:
 
-### Two-Phase Confirmation Flow
+1. **Actor authorization.** The calling principal must hold workspace role `owner`, `admin`, or `editor`. Share-link guests are always rejected. This check runs even when `dry_run=true` — a preview still executes real DDL against the live connection inside a rolled-back transaction, so a `dry_run=true` request from a `viewer`-role member or a share-link guest is rejected with `403` before that DDL runs, not silently allowed through. Read-only introspection endpoints (`GET` routes under this domain) are not gated by this check and remain open to any workspace member.
+2. **Connection privilege.** `Connection.capabilities.privileges.is_read_only` is checked before opening a database connection. Read-only connections receive HTTP 403 with a structured error containing `code`, `hint`, `current_role`, and `missing_privileges`. This check only applies when the request would actually write (`dry_run=false`).
 
-Destructive operations (drop table/column/index/constraint/enum, disable RLS, stop forcing RLS, drop policy) use a two-phase confirmation flow:
+### Migration Registration and Confirmation
 
-1. **Phase 1** (`confirmed=false`): Returns SQL preview and a `confirm_token` stored in Redis with a 15-minute TTL. `requires_confirmation=true` in the response.
-2. **Phase 2** (`confirmed=true` + `confirm_token`): Server verifies the stored SQL matches the current request, executes it, and deletes the token.
+Non-`dry_run` mutating requests are registered as migrations through the migration registry (`register_schema_change`), which is the layer that actually enforces `confirmed`/`confirm_token` and produces the applied/pending result. A `dry_run=true` request never reaches the registry — it returns a preview only, and no `confirm_token` from a `dry_run=true` call is valid for a later `confirmed=true` submission. Treat `dry_run` previews and real applies as two distinct request/response cycles: get a preview, then submit the same parameters with `dry_run=false` (and `confirmed`/`confirm_token` if the response asked for confirmation) to apply.
 
 ### WebSocket Broadcasts
 
@@ -119,7 +119,7 @@ Every DDL endpoint returns this shape:
 | `base_schema_epoch` | integer or null | No | `null` | Client-observed epoch for staleness detection. Must be >= 0. |
 | `confirmed` | boolean | No | `false` | Set true when resubmitting with a confirmation token. |
 | `confirm_token` | string or null | No | `null` | One-time token from a previous unconfirmed call. |
-| `save_as_migration` | boolean or null | No | `null` | Legacy compatibility. `true` maps to pending mode. |
+| `save_as_migration` | boolean or null | No | `null` | Legacy compatibility. `true` maps to pending mode on every mutating route whose body accepts the field, so a pending migration is always created instead of the change running directly. |
 
 ### Error Response Shape (Permission Guard)
 
@@ -159,7 +159,7 @@ Backend reference only. If the backend catalogue changes (new type added, extens
 
 ### Authentication
 
-Bearer token required (for direct backend calls; not applicable to the frontend, which no longer calls this endpoint).
+No authentication required. Static catalogue with no database access (for direct backend calls; not applicable to the frontend, which no longer calls this endpoint).
 
 ### Request
 
@@ -217,9 +217,9 @@ Status: `200`
 
 ### Column type catalogue
 
-The full list of 48 types currently returned, by `name`:
+The full list of 60 types currently returned, by `name`:
 
-`smallint`, `integer`, `bigint`, `decimal`, `numeric`, `real`, `double_precision`, `serial`, `bigserial`, `smallserial`, `text`, `varchar`, `char`, `citext`, `boolean`, `date`, `time`, `timestamp`, `timestamptz`, `interval`, `uuid`, `json`, `jsonb`, `bytea`, `inet`, `cidr`, `macaddr`, `macaddr8`, `int4range`, `int8range`, `numrange`, `tsrange`, `tstzrange`, `daterange`, `tsvector`, `tsquery`, `money`, `point`, `line`, `lseg`, `box`, `path`, `polygon`, `circle`, `vector`, `geometry`, `geography`, `hstore`, `ltree`
+`timetz`, `bit`, `varbit`, `jsonpath`, `xml`, `int4multirange`, `int8multirange`, `nummultirange`, `tsmultirange`, `tstzmultirange`, `datemultirange`, `smallint`, `integer`, `bigint`, `decimal`, `numeric`, `real`, `double_precision`, `serial`, `bigserial`, `smallserial`, `text`, `varchar`, `char`, `citext`, `boolean`, `date`, `time`, `timestamp`, `timestamptz`, `interval`, `uuid`, `json`, `jsonb`, `bytea`, `inet`, `cidr`, `macaddr`, `macaddr8`, `int4range`, `int8range`, `numrange`, `tsrange`, `tstzrange`, `daterange`, `tsvector`, `tsquery`, `money`, `point`, `line`, `lseg`, `box`, `path`, `polygon`, `circle`, `vector`, `geometry`, `geography`, `hstore`, `ltree`
 
 Types requiring an extension: `citext` (citext), `vector` (vector), `geometry`/`geography` (postgis), `hstore` (hstore), `ltree` (ltree). All others require no extension.
 
@@ -251,7 +251,7 @@ Call on bootstrap to populate the index method picker. Cache for session lifetim
 
 ### Authentication
 
-Bearer token required.
+No authentication required. Static catalogue with no database access.
 
 ### Request
 
@@ -265,19 +265,64 @@ Status: `200`
 {
   "index_methods": [
     {
-      "name": "btree",
+      "method": "btree",
       "requires_extension": null,
+      "description": "Default B-tree index. Best for equality and range queries.",
       "with_options": []
     },
     {
-      "name": "hnsw",
-      "requires_extension": "vector",
-      "with_options": ["m", "ef_construction"]
+      "method": "hash",
+      "requires_extension": null,
+      "description": "Hash index. Equality comparisons only.",
+      "with_options": []
     },
     {
-      "name": "gin",
+      "method": "gist",
       "requires_extension": null,
-      "with_options": ["fastupdate", "gin_pending_list_limit"]
+      "description": "Generalised Search Tree. Geometric, range, and full-text types.",
+      "with_options": []
+    },
+    {
+      "method": "gin",
+      "requires_extension": null,
+      "description": "Generalised Inverted Index. Best for JSONB, arrays, full-text.",
+      "with_options": []
+    },
+    {
+      "method": "spgist",
+      "requires_extension": null,
+      "description": "Space-partitioned GiST. IP ranges, geometric, text.",
+      "with_options": []
+    },
+    {
+      "method": "brin",
+      "requires_extension": null,
+      "description": "Block Range Index. Very large, naturally-ordered tables.",
+      "with_options": []
+    },
+    {
+      "method": "ivfflat",
+      "requires_extension": "vector",
+      "description": "Approximate nearest-neighbour via IVFFlat. Requires pgvector. Faster build, lower recall than HNSW.",
+      "with_options": ["vector_lists"]
+    },
+    {
+      "method": "hnsw",
+      "requires_extension": "vector",
+      "description": "Approximate nearest-neighbour via HNSW. Requires pgvector. Higher recall than IVFFlat, slower build.",
+      "with_options": ["vector_m", "vector_ef_construction"]
+    },
+    {
+      "method": "rum",
+      "requires_extension": "rum",
+      "description": "RUM index. Faster full-text search than GIN for phrase search and ranking queries.",
+      "with_options": []
+    },
+    {
+      "method": "bloom",
+      "requires_extension": "bloom",
+      "description": "Bloom filter index. Low-storage equality index across many columns. Ships with PostgreSQL as an extension.",
+      "with_options": []
     }
   ]
 }
@@ -286,6 +331,10 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `index_methods` | array | List of supported index method definitions. |
+| `index_methods[].method` | string | Method key, e.g. `"btree"`, `"hnsw"`. This is the value to send as `index.method` in `POST /{connection_id}/indexes`. |
+| `index_methods[].requires_extension` | string \| null | Extension name required for this method (e.g. `"vector"`, `"rum"`, `"bloom"`), or `null` for built-in methods. |
+| `index_methods[].description` | string | One-line summary for the index-method picker UI. |
+| `index_methods[].with_options` | array of strings | `IndexDefinition` field names this method accepts (currently only `vector_lists` for `ivfflat`, `vector_m` / `vector_ef_construction` for `hnsw`; empty array otherwise). These are the contractual `POST /{connection_id}/indexes` keys — flat fields on the `index` object, not a nested `with_options` object and not the short Postgres spellings (`lists`, `m`, `ef_construction`). The backend maps them to the Postgres `WITH` parameter names (`lists`, `m`, `ef_construction`) when generating SQL. |
 
 ### Backend behavior
 
@@ -313,7 +362,7 @@ Call on bootstrap before rendering any RLS/policy UI controls. The response tell
 
 ### Authentication
 
-Bearer token required.
+No authentication required. Static contract with no database access.
 
 ### Request
 
@@ -328,9 +377,9 @@ Status: `200`
   "policy_commands": ["ALL", "SELECT", "INSERT", "UPDATE", "DELETE"],
   "policy_modes": ["PERMISSIVE", "RESTRICTIVE"],
   "expression_operators": ["=", "!=", "<", ">", "<=", ">=", "AND", "OR", "NOT", "IN", "IS NULL", "IS NOT NULL"],
-  "operand_kinds": ["column", "auth_uid", "jwt_claim", "literal", "current_setting"],
+  "operand_kinds": ["column", "literal", "auth_uid", "auth_jwt_claim", "current_user", "current_role"],
   "limits": {
-    "max_expression_depth": 5,
+    "max_expression_depth": 12,
     "jwt_claim_max_length": 128,
     "literal_string_max_length": 4096
   },
@@ -366,7 +415,7 @@ Status: `200`
 | `policy_commands` | array of strings | Supported policy commands (ALL, SELECT, INSERT, UPDATE, DELETE). |
 | `policy_modes` | array of strings | Supported policy modes (PERMISSIVE, RESTRICTIVE). |
 | `expression_operators` | array of strings | Operators available in policy expression AST. |
-| `operand_kinds` | array of strings | Operand kinds for expression leaves. |
+| `operand_kinds` | array of strings | Operand kinds for expression leaves: `column`, `literal`, `auth_uid`, `auth_jwt_claim`, `current_user`, `current_role`. |
 | `limits` | object | Safety limits for expression depth and string lengths. |
 | `features` | object | Feature flags for the visual editor. |
 | `security_decreasing_operations_require_confirmation` | array of strings | Operations that use the two-phase confirmation flow. |
@@ -422,9 +471,14 @@ Status: `200`
 
 ```json
 {
+  "database": "mydb",
+  "pg_version": "PostgreSQL 16.1",
+  "schemas": ["public"],
   "tables": [
     {
       "name": "users",
+      "schema": "public",
+      "kind": "table",
       "columns": [
         {
           "name": "id",
@@ -434,19 +488,38 @@ Status: `200`
           "is_primary_key": true
         }
       ],
-      "indexes": [],
+      "primary_key": ["id"],
       "foreign_keys": [],
+      "indexes": [],
+      "unique_constraints": [],
       "check_constraints": [],
       "rls": {"enabled": false, "forced": false},
-      "policies": []
+      "policies": [],
+      "row_count_estimate": 15000,
+      "comment": null,
+      "view_definition": null,
+      "owning_extension": null
     }
   ],
   "enums": [],
   "sequences": [],
-  "extensions": ["plpgsql", "uuid-ossp"],
-  "pg_version": "PostgreSQL 16.1"
+  "extensions": [
+    {"name": "plpgsql", "default_version": "1.0", "installed_version": "1.0", "comment": null}
+  ],
+  "unreadable_entities": []
 }
 ```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `database` | string | Database name. |
+| `pg_version` | string | PostgreSQL version string. |
+| `schemas` | array of strings | Schema names present in the database. |
+| `tables` | array | Full `TableInfo` objects (same shape as `GET /{connection_id}/tables/{table_name}` minus epoch/projection keys). `kind` is `"table"`, `"view"`, or `"materialized_view"`. |
+| `enums` | array | Enum type objects with `name`, `schema`, and `values`. |
+| `sequences` | array | Sequence objects (same shape as `GET /{connection_id}/sequences` items). |
+| `extensions` | array of objects | Installed/available extensions from `pg_available_extensions`: each has `name`, `default_version`, `installed_version`, `comment`. |
+| `unreadable_entities` | array | Entities introspection could not read. |
 
 ### Backend behavior
 
@@ -504,13 +577,17 @@ Status: `200`
   "tables": [
     {
       "name": "users",
-      "kind": "r",
-      "row_estimate": 15000
+      "schema": "public",
+      "kind": "table",
+      "row_count_estimate": 15000,
+      "comment": null
     },
     {
       "name": "orders",
-      "kind": "r",
-      "row_estimate": 250000
+      "schema": "public",
+      "kind": "table",
+      "row_count_estimate": 250000,
+      "comment": null
     }
   ],
   "total": 2,
@@ -535,7 +612,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `tables` | array | Blueprint table objects with `name`, `kind`, `row_estimate`. |
+| `tables` | array | Blueprint table objects with `name`, `schema`, `kind`, `row_count_estimate`, `comment`. `kind` is `"table"`, `"view"`, or `"materialized_view"` (never the raw `relkind` code). |
 | `total` | integer | Total table count. |
 | `pending_schema_changes` | array | Pending migration summaries for the schema. |
 | `projection_banner` | object | Pending projection impact summary for UI banners. |
@@ -543,7 +620,7 @@ Status: `200`
 ### Backend behavior
 
 - Single pg_class query, returns in under 5ms.
-- Fetches pending schema changes and projection banner in parallel.
+- Fetches pending schema changes, then the projection banner.
 
 ### Frontend behavior
 
@@ -555,6 +632,56 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Table list returned. |
+| `401` | No workspace context. |
+| `404` | Connection not found. |
+
+---
+
+## GET /{connection_id}/schemas
+
+List every real schema (namespace) in the target database. Single `pg_namespace` query with no table/column introspection — cheap enough to call whenever the schema switcher needs its options.
+
+### Frontend intent
+
+Call to populate the schema switcher dropdown.
+
+### Authentication
+
+Bearer token required. Read-only introspection: no owner/admin/editor role check.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection to introspect. |
+
+No query parameters.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "schemas": ["public", "information_schema", "pg_catalog"]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemas` | array of strings | Schema names, `public` first, then alphabetical. Excludes per-backend temp namespaces (`pg_temp_*`, `pg_toast_temp_*`). No `total`, pending changes, or projection banner (unlike `GET /{connection_id}/tables`). |
+
+### Backend behavior
+
+- Single `pg_namespace` query via the pool manager. No table/column introspection.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Schema list returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
 
@@ -619,20 +746,39 @@ Status: `200`
       "name": "orders_select_own",
       "command": "SELECT",
       "roles": ["authenticated"],
+      "permissive": "PERMISSIVE",
       "using": "(owner_id = auth.uid())",
       "with_check": null,
-      "visual_metadata": {
-        "policy_ast": {},
-        "round_trippable": true
-      }
+      "source": "visual_editor",
+      "editable_visual": true,
+      "policy_ast": {},
+      "metadata_sql_hash": null,
+      "metadata_updated_at": null
     }
   ],
   "schema_epoch": 5,
-  "object_schema_epochs": {},
+  "object_schema_epochs": [
+    {
+      "schema_name": "public",
+      "table_name": "orders",
+      "object_type": "table",
+      "object_name": "orders",
+      "epoch": 3
+    }
+  ],
   "schema_epochs": {
+    "schema_name": "public",
+    "table_name": "orders",
     "schema_epoch": 5,
-    "table_epoch": 3,
-    "object_schema_epochs": {}
+    "object_schema_epochs": [
+      {
+        "schema_name": "public",
+        "table_name": "orders",
+        "object_type": "table",
+        "object_name": "orders",
+        "epoch": 3
+      }
+    ]
   },
   "pending_schema_changes": [],
   "projection_banner": {},
@@ -657,10 +803,10 @@ Status: `200`
 | `foreign_keys` | array | Foreign key definitions. |
 | `check_constraints` | array | Check constraint definitions. |
 | `rls` | object | RLS status: `{"enabled": boolean, "forced": boolean}`. `forced` reflects `relforcerowsecurity` — whether RLS applies even to the table owner. |
-| `policies` | array | RLS policies with visual metadata attached. |
+| `policies` | array | RLS policies with flat visual-metadata fields: `source` (`"visual_editor"` \| `"database"`), `editable_visual` (boolean — use this, not a `round_trippable` key, to decide if the policy can be visually edited), `policy_ast` (object \| null), `metadata_sql_hash`, `metadata_updated_at`. There is no nested `visual_metadata` object. |
 | `schema_epoch` | integer | Current schema epoch. |
-| `object_schema_epochs` | object | Per-object epoch map. |
-| `schema_epochs` | object | Full epoch metadata. |
+| `object_schema_epochs` | array | Per-object epoch rows, each `{schema_name, table_name, object_type, object_name, epoch}`. |
+| `schema_epochs` | object | Full epoch metadata: `{schema_name, table_name, schema_epoch, object_schema_epochs}` (same row shape as above). |
 | `pending_schema_changes` | array | Pending migration summaries for this table. |
 | `projection_banner` | object | Pending projection impact summary. |
 | `projected_stale_schema_decision` | object | Staleness decision including projection context. |
@@ -724,9 +870,10 @@ Without `base_schema_epoch`:
 
 ```json
 {
+  "schema_name": "public",
+  "table_name": null,
   "schema_epoch": 5,
-  "table_epoch": 3,
-  "object_schema_epochs": {}
+  "object_schema_epochs": []
 }
 ```
 
@@ -734,9 +881,10 @@ With `base_schema_epoch`:
 
 ```json
 {
+  "schema_name": "public",
+  "table_name": null,
   "schema_epoch": 5,
-  "table_epoch": 3,
-  "object_schema_epochs": {},
+  "object_schema_epochs": [],
   "projected_stale_schema_decision": {
     "contract": "projected_stale_schema_decision.v1",
     "current_schema_epoch": 5,
@@ -1170,12 +1318,11 @@ Status: `200`
       "name": "users_id_seq",
       "schema_name": "public",
       "data_type": "bigint",
-      "start_value": 1,
+      "start": 1,
       "increment": 1,
       "min_value": 1,
       "max_value": 9223372036854775807,
-      "cycle": false,
-      "last_value": 42
+      "cycle": false
     }
   ],
   "total": 1
@@ -1184,7 +1331,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `sequences` | array | List of sequence objects. |
+| `sequences` | array | List of sequence objects (`name`, `schema_name`, `data_type`, `start`, `increment`, `min_value`, `max_value`, `cycle`). Note `start`, not `start_value`. |
 | `total` | integer | Total count. |
 
 ### Status Codes
@@ -1341,16 +1488,18 @@ Status: `200`
       "name": "orders_select_own",
       "command": "SELECT",
       "roles": ["authenticated"],
+      "permissive": "PERMISSIVE",
       "using": "(owner_id = auth.uid())",
       "with_check": null,
-      "visual_metadata": {
-        "policy_ast": {
-          "operator": "=",
-          "left": {"kind": "column", "column": "owner_id"},
-          "right": {"kind": "auth_uid"}
-        },
-        "round_trippable": true
-      }
+      "source": "visual_editor",
+      "editable_visual": true,
+      "policy_ast": {
+        "operator": "=",
+        "left": {"kind": "column", "column": "owner_id"},
+        "right": {"kind": "auth_uid"}
+      },
+      "metadata_sql_hash": null,
+      "metadata_updated_at": null
     }
   ],
   "total": 1
@@ -1360,7 +1509,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `rls` | object | RLS status: `{"enabled": boolean, "forced": boolean}`. `forced` reflects `relforcerowsecurity` — whether RLS applies even to the table owner (e.g. after `POST .../rls/force`). |
-| `policies` | array | List of policies with visual metadata. |
+| `policies` | array | List of policies with flat visual-metadata fields (`source`, `editable_visual`, `policy_ast`, `metadata_sql_hash`, `metadata_updated_at`). There is no nested `visual_metadata` object. |
 | `total` | integer | Policy count. |
 
 ### Backend behavior
@@ -1370,8 +1519,8 @@ Status: `200`
 
 ### Frontend behavior
 
-- Use `visual_metadata.round_trippable` to determine if the policy can be visually edited.
-- Show raw SQL view when `round_trippable` is false.
+- Use `editable_visual` to determine if the policy can be visually edited.
+- Show raw SQL view when `editable_visual` is false.
 
 ### Status Codes
 
@@ -1513,6 +1662,7 @@ Returns `SqlPreviewResponse`.
 | `400` | Invalid column definitions, expression validation failed, or concurrent index in bundle. |
 | `403` | Read-only connection or table quota reached. |
 | `401` | No workspace context. |
+| `404` | Connection not found. |
 | `409` | Migration registration required. |
 
 ### Error Codes
@@ -1624,52 +1774,43 @@ Query parameters:
 
 Status: `200`
 
-Phase 1 (`confirmed=false`):
+`dry_run=true` preview:
 
 ```json
 {
   "sql": ["DROP TABLE \"public\".\"orders\";"],
+  "status": null,
   "dry_run": true,
-  "requires_confirmation": true,
-  "confirm_token": "abc123...",
-  "message": "This is a destructive operation. Review the SQL above, then re-submit with confirmed=true and the confirm_token to execute. Token expires in 15 minutes.",
+  "error": null,
   "risk_level": "destructive",
   "risk_reasons": ["Drops a table and its data."]
 }
 ```
 
-Phase 2 (`confirmed=true`):
-
-```json
-{
-  "sql": ["DROP TABLE \"public\".\"orders\";"],
-  "status": "applied",
-  "dry_run": false,
-  "requires_confirmation": false,
-  "risk_level": "destructive"
-}
-```
+With `dry_run=false`, the request is routed through the migration registry first: expect a registry-shaped `SqlPreviewResponse` (`status`, `code`, `migration_id`, `requires_confirmation`/`confirm_token`, `projected_stale_schema_decision`) rather than direct execution. Resubmit with `confirmed=true` and the returned confirmation token to complete the registry flow.
 
 ### Backend behavior
 
-- Phase 1: Stores SQL in Redis under a 15-minute TTL token.
-- Phase 2: Verifies token, executes SQL, deletes token.
+- Non-`dry_run` requests are intercepted by the migration registry before any direct execution path.
+- Confirmation uses registry `confirmed`/`confirmation_token` semantics; a stale `base_schema_epoch` yields a registry `STALE_SCHEMA` outcome.
 - Broadcasts `table_dropped` WebSocket event on success.
 
 ### Frontend behavior
 
-- Phase 1: Show a destructive confirmation dialog with the SQL preview.
-- Phase 2: On success, remove the table from the sidebar and navigate away.
+- Preview with `dry_run=true`, then handle the registry response shape (`status`/`code`/`migration_id`) on `dry_run=false`.
+- Show a destructive confirmation dialog with the SQL preview.
+- On success, remove the table from the sidebar and navigate away.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | Table dropped, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token, or SQL mismatch. |
+| `200` | Table dropped, preview returned, or registry confirmation requested. |
+| `400` | Invalid `base_schema_epoch`, or missing/expired confirmation token. |
 | `403` | Read-only connection. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `409` | Migration registration required (`MIGRATION_REGISTRATION_REQUIRED`) or stale schema (`STALE_SCHEMA`). |
 
 ---
 
@@ -1834,7 +1975,7 @@ Path parameters:
 
 Body: `application/json`
 
-Same fields as `PATCH /{connection_id}/columns`. At least one change field must be provided.
+Same fields as `PATCH /{connection_id}/columns`. At least one change field must be provided. **`body.table_name` and `body.column_name` must exactly match the `table_name`/`column_name` path parameters** — the body still carries these fields because the request schema is shared with `PATCH /columns` (which has no path segments for them), but on this route they are validated against the URL and a mismatch is rejected with `400` before any other processing, rather than silently using one source over the other.
 
 ```json
 {
@@ -1863,7 +2004,7 @@ Returns `SqlPreviewResponse`. Same risk classification as `PATCH /columns`.
 | Code | When |
 | --- | --- |
 | `200` | Column altered atomically or SQL previewed. |
-| `400` | No changes specified, invalid type, or expression validation failed. |
+| `400` | No changes specified, invalid type, expression validation failed, or `body.table_name`/`body.column_name` don't match the path parameters. |
 | `403` | Read-only connection. |
 
 ---
@@ -1908,20 +2049,24 @@ Body: `application/json`
 
 Status: `200`
 
-Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons: ["Drops a column and its data."]`. Follows the two-phase confirmation flow.
+Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons: ["Drops a column and its data."`.
+
+With `dry_run=false`, the request is routed through the migration registry first: expect a registry-shaped response (`status`, `code`, `migration_id`, confirmation token fields) rather than direct execution. Confirmation uses registry `confirmed`/confirmation-token semantics.
 
 ### Backend behavior
 
 - Generates `ALTER TABLE ... DROP COLUMN ...`.
+- Non-`dry_run` requests are intercepted by the migration registry before any direct execution path.
 - Broadcasts `column_dropped` WebSocket event on success.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | Column dropped, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token, or SQL mismatch. |
+| `200` | Column dropped, preview returned, or registry confirmation requested. |
+| `400` | Invalid `base_schema_epoch`, or missing/expired confirmation token. |
 | `403` | Read-only connection. |
+| `409` | Migration registration required (`MIGRATION_REGISTRATION_REQUIRED`) or stale schema (`STALE_SCHEMA`). |
 
 ---
 
@@ -1945,7 +2090,7 @@ Body: `application/json`
 | --- | --- | --- | --- | --- |
 | `table_name` | string | Yes | — | Target table. |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
-| `index` | object | Yes | — | Index definition: `name`, `columns`, `method`, `unique`, `predicate`, `with_options`, `opclass`. |
+| `index` | object | Yes | — | Index definition: `name`, `columns`, `method`, `unique`, `predicate`, `concurrently`, plus flat vector option fields `vector_lists` (ivfflat), `vector_m` / `vector_ef_construction` (hnsw). There is no nested `with_options` object and no `opclass` field. The contractual keys are the `vector_*` spellings advertised by `GET /index-methods` `with_options` — the short Postgres spellings (`lists`, `m`, `ef_construction`) are not accepted and are silently ignored. |
 | `concurrently` | boolean | No | `false` | Build index concurrently (non-blocking). Routed to background when not dry_run. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
@@ -1960,6 +2105,22 @@ Body: `application/json`
     "unique": false
   },
   "concurrently": false,
+  "dry_run": true
+}
+```
+
+Vector index example (contractual `vector_*` keys — flat on `index`):
+
+```json
+{
+  "table_name": "documents",
+  "index": {
+    "name": "ix_documents_embedding",
+    "columns": ["embedding"],
+    "method": "hnsw",
+    "vector_m": 16,
+    "vector_ef_construction": 64
+  },
   "dry_run": true
 }
 ```
@@ -2203,7 +2364,7 @@ Body: `application/json`
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `table` | string | Yes | — | Source table. |
-| `constraint_name` | string | Yes | — | Constraint name (must match path). |
+| `constraint_name` | string | Yes | — | Constraint name. This is the authoritative value — the `{constraint_name}` path segment is accepted but not compared, so send the same name in both. |
 | `columns` | array of strings | Yes | — | Source columns. |
 | `ref_table` | string | Yes | — | Referenced table. |
 | `ref_columns` | array of strings | Yes | — | Referenced columns. |
@@ -2275,7 +2436,7 @@ Body: `application/json`
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `table` | string | Yes | — | Table owning the constraint. |
-| `old_name` | string | Yes | — | Current name. |
+| `old_name` | string | Yes | — | Current name. Accepted but ignored — the `{constraint_name}` path segment is authoritative, so send the same name in both. |
 | `new_name` | string | Yes | — | New name. |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
@@ -2601,8 +2762,9 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | Code | When |
 | --- | --- |
 | `200` | Sequence created or SQL previewed. |
-| `400` | Increment is zero. |
+| `400` | Invalid sequence definition. |
 | `403` | Read-only connection. |
+| `422` | Field validation failure (e.g. increment is zero). |
 
 ---
 
@@ -2784,6 +2946,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 | `200` | RLS enabled or SQL previewed. |
 | `400` | Invalid table name. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -2822,6 +2985,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the t
 | `200` | RLS disabled, preview returned, or confirmation requested. |
 | `400` | Missing or expired confirm_token. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -2859,6 +3023,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 | `200` | RLS forced or SQL previewed. |
 | `400` | Invalid table name. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -2897,6 +3062,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the t
 | `200` | No-force applied, preview returned, or confirmation requested. |
 | `400` | Missing or expired confirm_token. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -2926,7 +3092,7 @@ Body: `application/json`
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
-| `policy` | PolicyDefinition | Yes | — | Policy AST with `name`, `command`, `mode`, `roles`, `using`, `with_check`. |
+| `policy` | PolicyDefinition | Yes | — | Policy AST with `name`, `command` (default `"ALL"`), `mode` (default `"PERMISSIVE"`), `roles` (default `[]`), `using`, `with_check`. `using`/`with_check` are expression-AST objects, never raw SQL strings. Per-command rules (`400` on violation): `SELECT`/`DELETE` require `using`, forbid `with_check`; `INSERT` requires `with_check`, forbids `using`; `UPDATE`/`ALL` require at least one of the two. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | `save_as_migration` | boolean | No | `false` | Save as pending migration. |
 | `migration_label` | string or null | No | `null` | Custom migration label (1-255 chars). |
@@ -2970,8 +3136,9 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 | Code | When |
 | --- | --- |
 | `200` | Policy created or SQL previewed. |
-| `400` | Invalid policy definition. |
+| `400` | Invalid policy definition (including per-command `using`/`with_check` rule violations). |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -3048,6 +3215,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. May return
 | `200` | Policy altered or SQL previewed. |
 | `400` | No changes provided, or invalid expression. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -3112,6 +3280,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the t
 | `200` | Policy dropped, preview returned, or confirmation requested. |
 | `400` | Missing or expired confirm_token, invalid identifier, or SQL mismatch. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
 
 ---
 
@@ -3194,8 +3363,8 @@ Body: `application/json`
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `value` | string | Yes | — | New enum value. |
-| `after` | string or null | No | `null` | Insert after this existing value. |
-| `before` | string or null | No | `null` | Insert before this existing value. |
+| `after` | string or null | No | `null` | Insert after this existing value. Mutually exclusive with `before` (`400` if both are set). |
+| `before` | string or null | No | `null` | Insert before this existing value. Mutually exclusive with `after`. |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
@@ -3291,7 +3460,7 @@ Returns `SqlPreviewResponse` with `risk_level: "risky"` and `risk_reasons: ["Ren
 
 ## DELETE /{connection_id}/enums/{enum_name}/values/{value}
 
-Drop an enum value. BLOCKED by design. Always returns 409 with `ENUM_VALUE_DROP_UNSUPPORTED`.
+Drop an enum value. BLOCKED by design. Always returns `200` with `status: "blocked"` and `code: ENUM_VALUE_DROP_UNSUPPORTED` in the body (never an HTTP error).
 
 ### Frontend intent
 
@@ -3319,7 +3488,7 @@ Query parameters:
 
 ### Response
 
-Status: `200` (returns successfully but with `status: "blocked"`)
+Status: `200` (once `connection_id` is validated — returns successfully but with `status: "blocked"`) or `404` (see Status Codes)
 
 ```json
 {
@@ -3347,7 +3516,8 @@ Status: `200` (returns successfully but with `status: "blocked"`)
 
 ### Backend behavior
 
-- Always returns a blocked response. No SQL is generated or executed.
+- Validates `connection_id` belongs to the caller's workspace first, same as every other endpoint in this domain — returns `404` for a missing or foreign connection.
+- Otherwise always returns the blocked response. No SQL is generated or executed.
 
 ### Frontend behavior
 
@@ -3358,7 +3528,8 @@ Status: `200` (returns successfully but with `status: "blocked"`)
 
 | Code | When |
 | --- | --- |
-| `200` | Always. Response body contains `status: "blocked"`. |
+| `200` | Connection is valid and belongs to the caller's workspace. Response body contains `status: "blocked"`. |
+| `404` | `connection_id` not found or not in this workspace. |
 
 ### Error Codes
 
@@ -3455,7 +3626,7 @@ Body: `application/json`
 
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
-| `comment` | string or null | No | `null` | Comment text. Null clears the comment. |
+| `comment` | string or null | No | `null` | Comment text. Null or empty string clears the comment. |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
@@ -3514,7 +3685,7 @@ Body: `application/json`
 
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
-| `comment` | string or null | No | `null` | Comment text. Null clears the comment. |
+| `comment` | string or null | No | `null` | Comment text. Null or empty string clears the comment. |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
@@ -3549,7 +3720,7 @@ Returns `SqlPreviewResponse` with `risk_level: "safe"`.
 
 ## POST /diff
 
-Start an asynchronous schema diff between two connections. Returns a job_id for polling. Rate-limited by billing tier.
+Start an asynchronous schema diff between two connections. Returns a job_id for polling. Rate-limited to a flat 5/minute for every workspace regardless of billing tier.
 
 ### Frontend intent
 
@@ -3584,7 +3755,7 @@ Status: `202`
 ```json
 {
   "job_id": "ccc-333-...",
-  "status": "pending",
+  "status": "PENDING",
   "result": null,
   "error": null
 }
@@ -3593,15 +3764,15 @@ Status: `202`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `job_id` | string | Job ID for status polling. |
-| `status` | string | `"pending"`, `"running"`, `"completed"`, or `"failed"`. |
-| `result` | object or null | Diff result when completed. |
+| `status` | string | `"PENDING"`, `"PROCESSING"`, `"COMPLETED"`, `"TIMEOUT"`, or `"FAILED"` (uppercase). |
+| `result` | array or null | List of schema-change objects (`kind`, `object_type`, `object_name`, `table_name`, `detail`, `is_destructive`, `sql`) when completed. |
 | `error` | string or null | Error message when failed. |
 
 ### Backend behavior
 
 - Validates both connection IDs belong to the workspace.
-- Stores job state in Redis (1-hour TTL).
-- Dispatches the diff to a Celery background worker.
+- Stores job state in Redis (1-hour TTL), tagged internally with the requesting workspace so `GET /diff/{job_id}/status` can only be read back by that same workspace.
+- Dispatches the diff to a background worker.
 - Business/Enterprise users are routed to a dedicated queue to prevent worker pool starvation.
 - Rate limit: flat `5/minute` for every workspace regardless of billing tier. The previous dynamic per-tier rate limit (business/enterprise = 60/minute, team = 20/minute) was removed — this is a deliberate accepted regression for business/enterprise users on this endpoint.
 
@@ -3628,7 +3799,7 @@ Poll the status of an async diff job.
 
 ### Frontend intent
 
-Poll this endpoint on a reasonable interval (e.g. every 2-3 seconds) after receiving a job_id from `POST /diff`. Stop polling when `status` is `"completed"` or `"failed"`.
+Poll this endpoint on a reasonable interval (e.g. every 2-3 seconds) after receiving a job_id from `POST /diff`. Stop polling when `status` is `"COMPLETED"`, `"FAILED"`, or `"TIMEOUT"`.
 
 ### Authentication
 
@@ -3649,19 +3820,18 @@ Status: `200`
 ```json
 {
   "job_id": "ccc-333-...",
-  "status": "completed",
-  "result": {
-    "tables_added": ["new_table"],
-    "tables_removed": [],
-    "tables_modified": [
-      {
-        "name": "users",
-        "columns_added": ["avatar_url"],
-        "columns_removed": [],
-        "columns_modified": []
-      }
-    ]
-  },
+  "status": "COMPLETED",
+  "result": [
+    {
+      "kind": "column_added",
+      "object_type": "column",
+      "object_name": "avatar_url",
+      "table_name": "users",
+      "detail": "Column avatar_url added to users.",
+      "is_destructive": false,
+      "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"avatar_url\" TEXT;"
+    }
+  ],
   "error": null
 }
 ```
@@ -3669,20 +3839,22 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `job_id` | string | Job ID. |
-| `status` | string | `"pending"`, `"running"`, `"completed"`, or `"failed"`. |
-| `result` | object or null | Diff result when completed. |
+| `status` | string | `"PENDING"`, `"PROCESSING"`, `"COMPLETED"`, `"TIMEOUT"`, or `"FAILED"` (uppercase). |
+| `result` | array or null | List of schema-change objects (`kind`, `object_type`, `object_name`, `table_name`, `detail`, `is_destructive`, `sql`) when completed. |
 | `error` | string or null | Error message when failed. |
 
 ### Backend behavior
 
 - Reads job state from Redis.
-- Returns 404 if the job has expired (1-hour TTL) or does not exist.
+- Returns 404 if the job has expired (1-hour TTL), does not exist, **or was created by a different workspace than the caller's**. A job from another workspace looks identical to an expired/nonexistent job — the response never reveals that a job exists for someone else, only that it either exists here or doesn't.
+- Do not rely on `job_id` as a secret or capability token: it is not one — a leaked `job_id` grants nothing beyond what its owning workspace could already see, since a caller from a different workspace always gets 404 regardless of the `job_id`'s validity elsewhere.
 
 ### Frontend behavior
 
-- Stop polling when `status` is `"completed"` or `"failed"`.
+- Stop polling when `status` is `"COMPLETED"`, `"FAILED"`, or `"TIMEOUT"`.
 - Render the diff result when completed.
 - Show the error when failed.
+- A 404 on a `job_id` you just received from `POST /diff` (as opposed to one that's simply old) most likely means the session's workspace context changed between the two calls — re-request the diff rather than retrying the same `job_id`.
 
 ### Status Codes
 
@@ -3690,7 +3862,7 @@ Status: `200`
 | --- | --- |
 | `200` | Job status returned. |
 | `401` | No workspace context. |
-| `404` | Job not found or expired. |
+| `404` | Job not found, expired, or belongs to a different workspace than the caller's. |
 
 ---
 
@@ -3780,7 +3952,7 @@ Body: `application/json`
 | `privilege` | string | Yes | — | One of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`. |
 | `with_grant_option` | boolean | No | `false` | Whether the grantee can re-grant this privilege to others. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
-| *SchemaChangeRequestFields* | — | — | — | See common fields. |
+| *SchemaChangeRequestFields* | — | — | — | See common fields. Only `apply_mode`/`base_schema_epoch` take effect here — `confirmed`/`confirm_token`/`save_as_migration` are accepted but ignored. |
 
 ```json
 {
@@ -3836,10 +4008,10 @@ Body: `application/json`
 | --- | --- | --- | --- | --- |
 | `table` | string | Yes | — | Target table. |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
-| `grantee` | string | Yes | — | Role name. |
+| `grantee` | string | Yes | — | Role name. Must already exist on the connected database — validated against `pg_roles` before revoking, same as `POST /grants`. |
 | `privilege` | string | Yes | — | One of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL`. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
-| *SchemaChangeRequestFields* | — | — | — | See common fields. |
+| *SchemaChangeRequestFields* | — | — | — | See common fields. `confirmed`/`confirm_token` are honored; `save_as_migration` is accepted but ignored. |
 
 ```json
 {
@@ -3858,8 +4030,9 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 
 ### Backend behavior
 
+- Validates `grantee` exists via `pg_roles` before executing (non-dry-run only) — returns `400` if the role does not exist.
 - Generates `REVOKE ... ON ... FROM ...`.
-- Revoking a privilege the grantee does not hold is a no-op in PostgreSQL — not an error.
+- Revoking a privilege the grantee does not hold is a no-op in PostgreSQL — not an error, as long as the grantee role itself exists.
 - Broadcasts `grant_revoked` WebSocket event on success.
 
 ### Status Codes
@@ -3867,7 +4040,7 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | Code | When |
 | --- | --- |
 | `200` | Privilege revoked or SQL previewed. |
-| `400` | Invalid privilege or invalid identifier. |
+| `400` | Invalid privilege, invalid identifier, or grantee role does not exist. |
 | `403` | Read-only connection. |
 
 ---
@@ -3923,15 +4096,19 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `referencing_foreign_keys` | array | One entry per incoming FK constraint. |
+| `referencing_foreign_keys[].name` | string or null | Constraint name. |
+| `referencing_foreign_keys[].referencing_schema` | string | Schema of the child table. |
 | `referencing_foreign_keys[].referencing_table` | string | The child table that owns the FK (not the table in the path). |
 | `referencing_foreign_keys[].referencing_columns` | array of strings | Columns on the referencing table. |
 | `referencing_foreign_keys[].referred_columns` | array of strings | Columns on this table that are referenced. |
+| `referencing_foreign_keys[].on_delete` | string | `ON DELETE` action. |
+| `referencing_foreign_keys[].on_update` | string | `ON UPDATE` action. |
 | `total` | integer | Referencing FK count. |
 
 ### Backend behavior
 
 - Queries `pg_constraint` filtered on `contype = 'f'` and the *referenced* side (`confrelid`), the mirror image of the outgoing-FK introspection query.
-- Returns an empty list (not 404) when no other table references this one.
+- Returns an empty list (not 404) when no other table references this one. A nonexistent table also returns `200` with an empty list — the endpoint does not check table existence, so `404` covers only the connection case.
 
 ### Status Codes
 
@@ -3943,6 +4120,43 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-10-06 (2) — BREAKING
+
+**Added**
+- `GET /{connection_id}/schemas`: new section. Was live (single `pg_namespace` query returning `{"schemas": [...]}`) but undocumented.
+
+**Fixed**
+- `GET /column-types`, `GET /index-methods`, `GET /policy-capabilities`: documented as Bearer-required; all three handlers take no auth params and are unauthenticated.
+- `GET /policy-capabilities`: `operand_kinds` was `["column", "auth_uid", "jwt_claim", "literal", "current_setting"]`; wire values are `["column", "literal", "auth_uid", "auth_jwt_claim", "current_user", "current_role"]`. `limits.max_expression_depth` was `5`; the backend enforces `12`.
+- `GET /index-methods`: response entries use `method` (not `name`), include `description`, use `vector_*` `with_options` spellings, and cover all 10 methods including `rum`/`bloom`.
+- `GET /{connection_id}`: `extensions` is an array of objects (`name`, `default_version`, `installed_version`, `comment`), not strings; top-level `database`, `schemas`, `unreadable_entities` were undocumented.
+- `GET /{connection_id}/tables`: items are `{name, schema, kind, row_count_estimate, comment}` with `kind` mapped to `"table"`/`"view"`/`"materialized_view"` — not `{name, kind: "r", row_estimate}`.
+- `GET /{connection_id}/tables/{table_name}` and `GET /{connection_id}/tables/{table_name}/policies`: policies carry flat `source`/`editable_visual`/`policy_ast`/`metadata_sql_hash`/`metadata_updated_at` — there is no nested `visual_metadata` object and no `round_trippable` key. `schema_epochs` is `{schema_name, table_name, schema_epoch, object_schema_epochs[]}` (no `table_epoch`); `object_schema_epochs` is an array of `{schema_name, table_name, object_type, object_name, epoch}` rows.
+- `GET /{connection_id}/schema-epochs`: same epoch-shape fix as above.
+- `GET /{connection_id}/sequences`: items use `start` (not `start_value`) and never include `last_value`.
+- `POST /diff`, `GET /diff/{job_id}/status`: `status` values are uppercase `PENDING`/`PROCESSING`/`COMPLETED`/`TIMEOUT`/`FAILED` (not lowercase `pending`/`running`/`completed`/`failed`); `result` is an array of schema-change objects, not a `tables_added` object.
+- `DELETE /{connection_id}/enums/{enum_name}/values/{value}`: returns HTTP `200` with body `status: "blocked"`, not HTTP `409`.
+- `POST /{connection_id}/sequences`: increment-zero surfaces as `422`, not `400`.
+- `DELETE /{connection_id}/tables/{table_name}`, `DELETE /{connection_id}/columns`: non-`dry_run` requests are intercepted by the migration registry (registry `confirmed`/token semantics, `STALE_SCHEMA` outcomes) — the documented Redis TTL-token flow described unreachable code.
+- `PUT /{connection_id}/constraints/fk/{constraint_name}`: the body `constraint_name` is authoritative; the path segment is not compared. `PATCH .../rename`: the path segment is authoritative; body `old_name` is ignored.
+- `save_as_migration` is honored only on `POST /tables`, the four RLS toggles, and the three policy routes — accepted but silently ignored everywhere else (including `POST /grants`, where `confirmed`/`confirm_token` are also ignored).
+
+**Frontend Migration**
+- Drop auth headers on the three static catalogue calls (harmless if kept, but no longer required).
+- Read policy visual-editability from `editable_visual`, not `visual_metadata.round_trippable`; stop reading `table_epoch`, `row_estimate`, `start_value`, `last_value`, lowercase diff statuses, and `result.tables_added` — none exist on the wire.
+- Send contractual `vector_*` keys (flat on `index`) for vector index options; send identical names in FK alter/rename path and body.
+- Poll diff `status` against uppercase values and handle `TIMEOUT`; render `result` as a list.
+- Expect registry-shaped responses (`status`/`code`/`migration_id`) on `dry_run=false` deletes.
+
+### 2026-10-06 — NON-BREAKING
+
+**Added**
+- `GET /column-types`: 11 column-usable built-in types from the production type inventory — `timetz`, `bit`, `varbit`, `jsonpath`, `xml`, `int4multirange`, `int8multirange`, `nummultirange`, `tsmultirange`, `tstzmultirange`, `datemultirange`. Catalogue grows 49 → 60. All return `requires_extension: null`; `timetz` returns the `current_time` smart default (same as `time`), the rest return `smart_defaults: []`.
+
+**Frontend Migration**
+- Append the 11 `name` values above to `COLUMN_TYPES` in `column-types.ts` to match the backend snapshot; no extension badges for the new types.
+- Offer the `current_time` quick-pick for `timetz` as already done for `time`.
 
 ### 2026-07-05 (2)
 

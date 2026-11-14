@@ -215,10 +215,13 @@ patterns, per item.
 
 ### 4.4 Rollback
 
-`POST /migrations/{connection_id}/{migration_id}/rollback`. Only offer
+`POST /migrations/{connection_id}/{migration_id}/rollback` with
+`{reason, confirmed, confirm_token, backup_id, idempotency_key}`. Only offer
 this button when `status == "applied"` AND `down_sql` is non-null. If
 `down_sql` is missing, communicate that at authoring time, not by hiding
-the button after the fact.
+the button after the fact. Collect `reason` (min 10 chars, trimmed before length-check — shape failures are `422`) before calling;
+surface `ROLLBACK_ORDER_VIOLATION` as head-first guidance (`detail.next_actions`: `rollback_head_first`, `provide_confirmation`, `provide_backup`, `retry_with_new_key`). Never offer
+delete for rows with `rolled_back_at` set — that history is immutable.
 
 ### 4.5 Observe
 
@@ -433,12 +436,12 @@ than letting them hit the error.
 
 `GET/POST/PATCH/DELETE /migrations/{connection_id}/apply-windows`.
 
-An apply window is a day-of-week + same-day time range (e.g. "Tuesdays
-02:00–04:00 UTC") plus `applies_to_risk_levels` — a window can restrict
-only destructive migrations, leaving safer ones apply-anytime. Overnight
-(end-before-start) windows are explicitly not supported in the current
-contract; validate that client-side so the user gets instant feedback
-instead of a 422.
+An apply window is a day-of-week + time range (e.g. "Tuesdays
+02:00–04:00 UTC" or overnight "Wednesdays 23:00–03:00 UTC") plus
+`applies_to_risk_levels` — a window can restrict only destructive migrations,
+leaving safer ones apply-anytime. Overnight (end-before-start) windows
+are fully supported; the backend treats them as spanning midnight to the
+following morning. Start and end times must be distinct.
 
 Build the editor as a weekly grid, not a cron field. Deletion requires
 `confirm_delete: true` in the body — always confirm before calling.
@@ -564,17 +567,17 @@ Relevant event names for this domain:
   `migration_label`. Handle this the same way as `migration_applied` —
   patch the row from the payload; invalidate schema-domain caches for
   the affected objects.
-
-There is no WebSocket event for approval-request state changes,
-conflict-resolution actions, series activation/rebase/merge, or
-governance policy updates. Those are picked up on the next fetch of the
-relevant endpoint, or from the governance events log (§9).
+- `governance_event` — emitted on approval reviews/requests/cancellations,
+  comments, apply window mutations, policy changes, and series operations
+  (activation, merge, rebase). Payload: `connection_id`, `migration_id`,
+  `actor_id`, `event` (specific event type), `data` (structured event payload).
 
 Usage:
 - Subscribe once per workspace connection at app startup. Do not open a
   socket per migrations page.
 - Filter by `connection_id` client-side.
-- Use these events to patch the specific row that changed, not to
+- Use these events to patch the specific row or approval state that changed,
+  not to refetch the list.
   refetch the list.
 - Use `schema_epoch` / `object_schema_epochs` on `migration_applied` to
   invalidate Schema-domain caches (table lists, column info) precisely,

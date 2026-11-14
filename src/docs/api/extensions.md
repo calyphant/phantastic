@@ -60,8 +60,9 @@ Validation errors (422) include structured detail:
 | `HTTP_ERROR` | 403 | Caller has no active workspace context. Message: `"Workspace context is required."` |
 | `HTTP_ERROR` | 404 | Connection ID does not exist or caller does not have access. Message: `"Connection not found."` |
 | `HTTP_ERROR` | 503 | Could not establish a connection pool to the target database. Message: `"Database pool unreachable: {reason}"` |
+| `HTTP_ERROR` | 503 | Extension catalogue read failed on the target database. Message: `"Extension catalogue unavailable: {reason}"` or `"Database pool unavailable for extensions."` — `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` failures to 503 instead of 500. |
 | `UNAUTHENTICATED` | 401 | Missing, expired, or invalid bearer token. |
-| `VALIDATION_ERROR` | 422 | Pydantic validation failure on request body or path parameter. `detail` contains per-field errors. |
+| `VALIDATION_ERROR` | 422 | Pydantic validation failure on request body or path parameter. `detail` contains per-field errors. DELETE with no body no longer 422 — body is optional. |
 | `INTERNAL_ERROR` | 500 | Unexpected server error. |
 
 ---
@@ -161,7 +162,7 @@ Status: `200`
 | `401` | Missing, expired, or invalid bearer token. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
-| `503` | Database pool unreachable. |
+| `503` | Database pool unreachable **or** extension catalogue unavailable (`pg_available_extensions` failure). |
 
 ---
 
@@ -233,7 +234,7 @@ Status: `200`
 | `401` | Missing, expired, or invalid bearer token. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
-| `503` | Database pool unreachable. |
+| `503` | Database pool unreachable **or** extension catalogue unavailable. |
 
 ---
 
@@ -302,7 +303,7 @@ Status: `200`
 | `403` | No workspace context. |
 | `404` | Extension name not found in `pg_available_extensions` on this server, or connection not found. |
 | `422` | `extension_name` path parameter fails pattern validation. |
-| `503` | Database pool unreachable. |
+| `503` | Database pool unreachable **or** extension catalogue unavailable. |
 
 ### Error Response Shape
 
@@ -417,12 +418,12 @@ When `dry_run: false`, the response is the schema-change result from the governa
 
 ### Backend behavior
 
-- Validates `name` and `schema_name` via Pydantic pattern constraints at the boundary.
+- Validates `name` and `schema_name` via Pydantic pattern constraints at the boundary; quoting uses `_quote_ident` (doubled double-quotes) for defense-in-depth.
 - In dry-run mode: returns the SQL preview and risk assessment without registering a schema change.
 - In apply mode: creates a `SchemaChangePlan` with `source_domain: "extension"`, `source_action: "install_extension"`, risk level `security_sensitive`, and registers it through the governance system.
 - The governance system handles confirmation flow, stale-epoch detection, and DDL execution.
 - Rollback SQL (`DROP EXTENSION IF EXISTS ... RESTRICT`) is recorded for reversibility.
-- After successful registration, increments the platform catalogue install count asynchronously.
+- After successful registration, increments the platform catalogue install count via bounded `create_task` + 5s `wait_for` with logged failure (previously `ensure_future` with no timeout).
 
 ### Frontend behavior
 
@@ -458,7 +459,7 @@ Bearer token required. Caller must have workspace context. User identity is reco
 
 ### Request
 
-Body: `application/json`
+Body: `application/json` — **optional**. Callers may omit the body entirely; defaults apply. When a body is present it is authoritative. `cascade` may also be supplied as a query parameter as a fallback for clients that cannot send a DELETE body.
 
 **Path Parameters**
 
@@ -467,11 +468,17 @@ Body: `application/json`
 | `connection_id`  | UUID string | Valid UUID v4                              | The database connection.            |
 | `extension_name` | string      | `^[\w\-]+$`                               | Extension to uninstall.             |
 
-**Body Fields**
+**Query Parameters**
+
+| Parameter | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `cascade` | boolean | No | `false` | When `true`, appends `CASCADE` to `DROP EXTENSION`. Ignored when a JSON body with `cascade` is present (body wins). Allows `DELETE` with empty body. |
+
+**Body Fields** (all optional; entire body may be omitted)
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `cascade` | boolean | No | Default `false` | `true` drops dependent objects. Frontend must default to `false`. |
+| `cascade` | boolean | No | Default `false` | `true` drops dependent objects. Frontend must default to `false`. Body value takes precedence over query param when both are sent. |
 | `extension_dependencies` | string[] | No | Default `[]` | Other extensions that depend on this one. Informational for UI. |
 | `dry_run` | boolean | No | Default `false` | Preview SQL and risk without executing. |
 | `apply_mode` | string or null | No | One of: `now`, `pending`, `review_required`, `background`, `queued`. Default `null` (backend defaults to `now`). | Schema-change apply mode. |
@@ -484,6 +491,15 @@ Body: `application/json`
   "cascade": false,
   "dry_run": true
 }
+```
+
+Empty-body example (uses query param):
+
+```http
+DELETE /api/v1/extensions/{connection_id}/vector?cascade=true
+Content-Length: 0
+
+// equivalent to body {"cascade": true}
 ```
 
 ### Response
@@ -525,10 +541,13 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 ### Backend behavior
 
 - Validates `extension_name` via path parameter pattern constraint (`^[\w\-]+$`).
+- Quoting: extension identifiers are quoted with doubled embedded double-quotes (`_quote_ident`) — defense-in-depth beyond the regex.
+- Effective request is merged as: if JSON body is present, it is authoritative; otherwise a `DisableRequest` is built from the `cascade` query param and defaults. This allows `DELETE` with no body without 422.
 - In dry-run mode: returns the SQL preview and risk assessment.
 - In apply mode: creates a `SchemaChangePlan` with `source_action: "uninstall_extension"` and registers it through the governance system.
 - Default `RESTRICT` mode: the database rejects the drop if dependent objects exist. The governance system surfaces this as a failure.
 - `CASCADE` mode: drops all dependent objects. Risk reasons include a cascade warning.
+- Telemetry: no install-count bump on uninstall (install path uses bounded `create_task` + 5s timeout).
 
 ### Frontend behavior
 
@@ -553,6 +572,12 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-09-24 | Hardened | No | Platform catalogue: `CheckConstraint ck_extension_catalog_category`, atomic `install_count+1`, naive-`last_verified_at` fix, `enrich_extension` `^[\w\-]+$` validation, no fabricated `pgxn.org/dist/{slug}/`, shared `httpx` client, `_run` loop reuse, `ON CONFLICT` seed race handling, distributed `enrich:cooldown` dedup. Migration `e8f9a0b1c2d3`. |
+| 2026-09-22 | Fixed | No | C1: `install_count` telemetry now bounded (`create_task` + `wait_for 5s` + done-callback) instead of `ensure_future` with no timeout. |
+| 2026-09-22 | Fixed | No | C2: SQL quoting now uses `_quote_ident` (doubled `""`) for `CREATE/DROP EXTENSION` on both `enable` and `disable` — defense-in-depth beyond regex. |
+| 2026-09-22 | Changed | No | C3: `DELETE /{connection_id}/{extension_name}` now accepts empty body; `cascade` may be supplied as `?cascade=true` query param. Body (when present) remains authoritative. Fixes 422 on DELETE with no body. |
+| 2026-09-22 | Fixed | No | C4: `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` / pool failures to `503 Extension catalogue unavailable` instead of 500. |
+| 2026-09-22 | Fixed | No | C5: `STATIC_EXTENSION_CATALOGUE` dedup is now first-wins (was last-wins via dict-comp, diverged from `get_unique_seed_extensions`); enrichment dedup now always evicts expired keys and hard-caps at 500. |
 | 2026-06-29 | Fixed | Yes | Error envelope corrected from `{field, meta}` shape to actual `{error, code, detail, request_id}` shape. Error codes changed to uppercase (`VALIDATION_ERROR`, `HTTP_ERROR`, `UNAUTHENTICATED`, `INTERNAL_ERROR`). |
 | 2026-06-29 | Fixed | No | `400` status code removed from POST enable and DELETE routes — governance blocks are returned as `201`/`200` with `status: "blocked"` in the body, not as HTTP 400. |
 | 2026-06-29 | Added | No | Applied response now documents all `SchemaChangeResult` fields: `code`, `parent_id`, `series_id`, `applied`, `schema_epoch`, `current_schema_epoch`, `client_schema_epoch`, `object_schema_epochs`, `next_actions`, `conflicts`, `warnings`. |

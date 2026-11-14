@@ -598,11 +598,11 @@ This route defines no route-specific machine-readable error code. On `403`, hand
 
 ## DELETE /{connection_id}/{migration_id}
 
-Delete an unapplied migration. Applied migrations must be rolled back first.
+Delete an unapplied migration. Applied migrations must be rolled back first. Rolled-back migrations are immutable history and cannot be deleted.
 
 ### Frontend intent
 
-Call when the user confirms deletion. On 204, remove from the list and refetch.
+Call when the user confirms deletion. On 204, remove from the list and refetch. Never offer delete for rows with `rolled_back_at` set — show them as history.
 
 ### Authentication
 
@@ -621,19 +621,20 @@ No response body.
 ### Backend behavior
 
 - Returns 400 if the migration is already applied.
-- Deletes the migration record.
+- Returns 400 with `ROLLED_BACK_HISTORY_IMMUTABLE` if `rolled_back_at` is set — timeline history is append-only.
+- Deletes the migration record. Approval requests/reviews/comments and force-audits cascade; governance events survive with `migration_id` nulled.
 
 ### Frontend behavior
 
 - On 204, remove the migration from the local list and refetch.
-- On 400, suggest rolling back before deleting.
+- On 400, suggest rolling back before deleting. If `rolled_back_at` is set, explain history cannot be deleted.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
 | `204` | Deleted. |
-| `400` | Migration is applied — must be rolled back before deletion. |
+| `400` | Migration is applied — must be rolled back before deletion. Rolled-back history is immutable. |
 | `403` | Insufficient workspace role. |
 | `404` | Connection or migration not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
@@ -669,6 +670,8 @@ Body: `application/json`
 | `confirmed` | boolean | No | Default: `false` | Required for destructive migrations. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` for destructive migrations. |
 | `backup_id` | UUID or null | No | — | Required when backup-before-apply policy applies. |
+| `auto_backup` | boolean | No | Default: `false` | When true, automatically orchestrates snapshot-then-apply before running migration. |
+| `async_apply` | boolean | No | Default: `false` | When true, queues execution in background worker and returns 202 Accepted. |
 | `idempotency_key` | string or null | No | 8–160 chars | For safely retrying apply. |
 
 ```json
@@ -705,7 +708,8 @@ Returns a `MigrationResponse` with `applied: true`.
 
 | Code | When |
 | --- | --- |
-| `200` | Applied successfully. |
+| `200` | Applied synchronously and successfully. |
+| `202` | Queued for background apply (when `async_apply=true`). Returns task_id. |
 | `400` | Validation failure. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or migration not found. |
@@ -732,11 +736,11 @@ Returns a `MigrationResponse` with `applied: true`.
 
 ## POST /{connection_id}/{migration_id}/rollback
 
-Roll back an applied migration by executing its `down_sql`.
+Roll back an applied migration by executing its `down_sql`. Requires explicit intent plus governance parity with apply.
 
 ### Frontend intent
 
-Call when the user clicks "Rollback". On success, update status back to pending. On 400, show the error.
+Call when the user confirms rollback in a dialog requiring a reason (min 10 chars). On success, update status back to pending. On 400/409, show the error.
 
 ### Authentication
 
@@ -744,7 +748,15 @@ Bearer token required. Minimum workspace role: **admin**.
 
 ### Request
 
-No request body. Path parameters only.
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `reason` | string | Yes | 10-2000 chars | Explicit intent for audit trail. |
+| `confirmed` | boolean | No | Default: `false` | Required for destructive rollbacks. |
+| `confirm_token` | string or null | No | 8-512 chars | Required with `confirmed`. |
+| `backup_id` | UUID or null | No | — | Required when backup policy applies. |
+| `idempotency_key` | string or null | No | 8-160 chars | For safely retrying rollback. |
 
 ### Response
 
@@ -754,24 +766,30 @@ Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populat
 
 ### Backend behavior
 
-- Acquires an apply lease. Returns 409 on contention, proceeds without lease if Redis is unavailable.
-- Executes `down_sql` against the target database.
-- On success: updates record, broadcasts `migration_rolled_back` WebSocket event.
+- Requires `reason` (leading/trailing whitespace is trimmed first, then 10-2000 chars enforced — shape failures surface as `422`, not `400`); enforces approval, apply-window, backup, and confirmation governance.
+- Rejects head-first ordering violations with `ROLLBACK_ORDER_VIOLATION` when a later migration is still applied. Ordering-check DB failures fail closed (`500`), never silent rollback.
+- Idempotent by `idempotency_key` (`migration_rollback` scope, keyed per requesting user).
+- Acquires an apply lease. Returns 409 on contention.
+- Executes `down_sql` with `lock_timeout=2s` and `statement_timeout=30s`.
+- On success: updates record + schema epochs, invalidates caches, broadcasts `migration_rolled_back`.
 - Returns 400 if: not applied, no `down_sql`, or restore record.
 - Returns 409 with `BASELINE_ROLLBACK_FORBIDDEN` if the migration is a baseline record.
 
 ### Frontend behavior
 
+- Gate the button on `status == applied AND down_sql != null`; collect `reason` first.
 - On 200, mark as unapplied, refetch timeline, invalidate schema caches.
 - On 400, show the error message.
 - On 409 with `BASELINE_ROLLBACK_FORBIDDEN`, show "Baseline migrations cannot be rolled back" and suggest using the operator recovery flow.
+- On 409 with `ROLLBACK_ORDER_VIOLATION`, prompt head-first rollback (`detail.next_actions: rollback_head_first`).
+- On 409 with `CONFIRMATION_REQUIRED`, prompt for a confirmation token (`provide_confirmation`); with `BACKUP_REQUIRED`, direct to fresh backup (`provide_backup`); with `STALE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH`, or `CONCURRENT_STATE_TRANSITION_CONFLICT`, retry with a new key (`retry_with_new_key`).
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
 | `200` | Rollback completed. |
-| `400` | Not applied, no `down_sql`, or restore record. |
+| `400` | Not applied, no `down_sql`, or restore record. (`reason` shape failures — missing, too short after trimming, oversized — are `422`.) |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or migration not found. |
 | `409` | Rollback blocked. See `detail.code`. |
@@ -783,8 +801,209 @@ Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populat
 | Code | HTTP | When |
 | --- | --- | --- |
 | `BASELINE_ROLLBACK_FORBIDDEN` | 409 | Cannot roll back a baseline migration. Use operator recovery flow instead. |
+| `ROLLBACK_ORDER_VIOLATION` | 409 | A later migration in the same series is still applied — roll back head-first. |
 | `APPLY_LOCK_CONTENTION` | 409 | Another apply/rollback in progress. |
+| `CONFIRMATION_REQUIRED` | 409 | Confirmation challenge required for this rollback. |
+| `BACKUP_REQUIRED` | 409 | A fresh backup is required before rollback per governance policy. |
+| `STALE_IDEMPOTENCY_KEY` | 409 | Rollback already completed for this idempotency key. |
+| `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH` | 409 | Idempotency key reused with different rollback parameters — retry with a new key. |
+| `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Idempotency key is locked by an in-flight rollback — wait, then retry (with a new key if it persists). |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+
+---
+
+## POST /{connection_id}/rollback-to/{target_migration_id}
+
+Roll back all applied migrations after `target_migration_id` sequentially in reverse order (`order_index DESC`) inside a single atomic PostgreSQL transaction.
+
+### Frontend intent
+
+Call when an operator needs to revert back to a known-good migration milestone without manually executing multiple sequential rollback requests.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `reason` | string | Yes | 10-2000 chars | Explicit intent for audit trail. |
+| `confirmed` | boolean | No | Default: `false` | Required when any rolled-back migration is destructive. |
+| `confirm_token` | string or null | No | 8-512 chars | Required with `confirmed`. |
+| `backup_id` | UUID or null | No | — | Required when backup policy applies. |
+| `idempotency_key` | string or null | No | 8-160 chars | For safely retrying rollback-to. |
+
+### Response
+
+Status: `200`
+
+Returns a list of `MigrationResponse` objects for all migrations that were rolled back in reverse order. Returns `[]` if `target_migration_id` is already the applied head.
+
+### Backend behavior
+
+- Validates that `target_migration_id` is currently applied.
+- Selects all applied migrations on the connection with `order_index > target.order_index` in `order_index DESC` order.
+- Validates that no migration in the chain is baseline or lacks `down_sql`. If any lacks `down_sql`, rejects with `409` (`IRREVERSIBLE_CHAIN_MIGRATION`) before executing any SQL.
+- Executes all `down_sql` statements in sequence within a single atomic PostgreSQL transaction block.
+- Updates registry status, timestamps, and schema epochs atomically.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Rollback-to completed successfully. |
+| `400` | Target migration not applied, or invalid parameters. |
+| `403` | Insufficient workspace role or database privileges. |
+| `404` | Connection or target migration not found. |
+| `409` | Rollback blocked by governance, baseline constraint, or irreversible migration in chain. |
+| `500` | Multi-step rollback execution failed. |
+
+---
+
+## POST /{connection_id}/rewind-plan
+
+Generate a forward-only compensating rewind plan from the current live head down to a target migration milestone without executing any mutations.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `target_migration_id` | UUID | Yes | Target migration milestone to rewind to. |
+
+### Response
+
+Status: `200`
+
+Returns a `RewindPlanResponse` containing:
+- `target_migration_id`: UUID
+- `live_head_migration_id`: UUID
+- `hops`: number of migration steps in reverse chain
+- `requires_snapshot`: boolean
+- `reversibility`: `"reversible"`, `"snapshot_required"`, or `"noop"`
+- `migration_ids`: list of UUIDs in reverse order
+- `versions`: list of migration versions in reverse order
+- `sql`: list of compensating SQL statements
+- `combined_sql`: joined SQL string
+- `risk_level`: assessed risk level (`low`, `moderate`, `destructive`, etc.)
+- `risk_reasons`: list of risk reasons
+
+---
+
+## POST /{connection_id}/rewind-apply
+
+Synthesize and apply a forward-only compensating migration (`generated_by="rewind"`) that executes the compensating DDL down to the target anchor, preserving append-only audit history.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `target_migration_id` | UUID | Yes | Target migration milestone to rewind to. |
+| `reason` | string | Yes | 10–2000 chars audit explanation. |
+| `confirmed` | boolean | No | Default: `false`. Required for destructive compensating DDL. |
+| `confirm_token` | string or null | No | Required with `confirmed`. |
+| `auto_backup` | boolean | No | Default: `false`. Orchestrates snapshot before apply. |
+| `backup_id` | UUID or null | No | Pre-existing backup ID if required. |
+| `idempotency_key` | string or null | No | For safe retries. |
+
+### Response
+
+Status: `200`
+
+Returns the applied `MigrationResponse` for the newly created forward compensating migration.
+
+---
+
+## POST /{connection_id}/rollback-to/{target_migration_id}/simulate
+
+Simulate schema changes and estimate data loss for rolling back to a target migration milestone without modifying the database.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Response
+
+Status: `200`
+
+Returns a `RollbackSimulationResponse`:
+- `target_migration_id`: UUID
+- `live_head_migration_id`: UUID
+- `hops`: number of migration steps
+- `requires_snapshot`: boolean
+- `projection_complete`: boolean
+- `data_loss_estimate`: data loss risk analysis
+- `reason_codes`: list of reason codes
+- `projected_schema`: schema state after rollback
+- `dropped_objects`: tables dropped by the rollback
+- `restored_objects`: tables restored by the rollback
+
+---
+
+## POST /{connection_id}/rewind-plan/simulate
+
+Simulate schema changes and estimate data loss for a compensating rewind plan without modifying the database.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `target_migration_id` | UUID | Yes | Target migration milestone to rewind to. |
+
+### Response
+
+Status: `200`
+
+Returns a `RollbackSimulationResponse` identical in structure to `/rollback-to/.../simulate`.
+
+---
+
+## POST /{connection_id}/drift/adopt
+
+Introspect uncaptured external schema changes on the live database and adopt them as a tracked migration record.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **editor**.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | string or null | No | Optional human-readable label for the adopted drift migration. |
+| `custom_sql` | string or null | No | Optional custom DDL override representing the drift. |
+
+### Response
+
+Status: `200`
+
+Returns an `AdoptDriftResponse`:
+- `status`: `"adopted"` or `"no_drift"`
+- `message`: status description
+- `drift_operations_count`: number of detected drift operations
+- `migration`: `MigrationResponse` (when `status="adopted"`)
 
 ---
 
@@ -888,6 +1107,8 @@ Body: `application/json`
 | `confirmed` | boolean | No | Default: `false` | Required when any pending migration is destructive. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed`. |
 | `backup_id` | UUID or null | No | — | Required when backup policy applies. |
+| `auto_backup` | boolean | No | Default: `false` | When true, automatically orchestrates snapshot-then-apply before running migration batch. |
+| `async_apply` | boolean | No | Default: `false` | When true, queues batch apply in background worker and returns 202 Accepted. |
 | `idempotency_key` | string or null | No | 8–160 chars | For safely retrying the batch. |
 
 ```json
@@ -922,7 +1143,8 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 
 | Code | When |
 | --- | --- |
-| `200` | All pending applied. |
+| `200` | All pending applied synchronously. |
+| `202` | Queued for background batch apply (when `async_apply=true`). Returns task_id. |
 | `400` | Validation failure. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection not found. |
@@ -1730,7 +1952,7 @@ Status: `200`
 | `timezone` | string | IANA timezone name for schedule evaluation. |
 | `days_of_week` | list of int | 0 = Monday through 6 = Sunday. |
 | `start_time` | time string | Start of the window (HH:MM:SS). |
-| `end_time` | time string | End of the window (HH:MM:SS). Must be after `start_time` (overnight windows not supported). |
+| `end_time` | time string | End of the window (HH:MM:SS). Must be distinct from `start_time` (supports overnight windows spanning midnight). |
 | `applies_to_risk_levels` | list of string | Risk levels this window governs. Empty means all risk levels. |
 | `is_active` | boolean | Whether this window is currently enforced. |
 
@@ -1849,7 +2071,7 @@ Returns the created `ApplyWindowResponse`.
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
 | `409` | State conflict (e.g. idempotency key collision with different payload). |
-| `422` | Validation failure (overnight window, invalid days, etc.). |
+| `422` | Validation failure (identical start/end time, invalid days, etc.). |
 
 ### Error Codes
 
@@ -1857,7 +2079,7 @@ Returns the created `ApplyWindowResponse`.
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
 | `CONNECTION_NOT_FOUND` | 404 | Connection not found in workspace. |
-| `GOVERNANCE_POLICY_MALFORMED` | 409 | Invalid timezone or overnight window (end_time must be after start_time). |
+| `GOVERNANCE_POLICY_MALFORMED` | 409 | Invalid timezone or identical start_time and end_time. |
 
 ---
 
@@ -1922,7 +2144,7 @@ Returns the updated `ApplyWindowResponse`.
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection or window not found. |
 | `409` | State conflict. |
-| `422` | Validation failure (e.g. no fields provided, overnight window). |
+| `422` | Validation failure (e.g. no fields provided, identical start/end time). |
 
 ### Error Codes
 
@@ -1930,7 +2152,7 @@ Returns the updated `ApplyWindowResponse`.
 | --- | --- | --- |
 | `APPLY_WINDOW_NOT_FOUND` | 404 | Window does not exist for this connection/workspace. |
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
-| `GOVERNANCE_POLICY_MALFORMED` | 409 | Invalid timezone or overnight window (end_time must be after start_time). |
+| `GOVERNANCE_POLICY_MALFORMED` | 409 | Invalid timezone or identical start_time and end_time. |
 
 ---
 
@@ -4535,6 +4757,67 @@ Returns the updated `MigrationSeriesResponse`.
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
 | `CONNECTION_NOT_FOUND` | 404 | Connection not found. |
 | `INVALID_MIGRATION_SERIES_REQUEST` | 400 | No fields provided or name validation failed. |
+| `SERIES_NAME_NOT_UNIQUE` | 409 | A series with this name already exists for the connection. |
+
+---
+
+## DELETE /{connection_id}/series/{series_id}
+
+Delete an unreferenced leaf migration series and its unapplied draft migrations.
+
+### Frontend intent
+
+Call this route from the series settings or canvas context menu when the user deletes a scratch or abandoned branch. On success, remove the branch from the series canvas.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+| `series_id` | UUID | Yes | Valid UUID | The series to delete. |
+
+### Response
+
+Status: `200`
+
+Returns a `DeleteMigrationSeriesResponse`:
+- `status`: `"deleted"`
+- `series_id`: UUID
+- `series_name`: string
+
+### Backend behavior
+
+- Validates admin role and connection ownership.
+- Rejects deletion with 409 `ACTIVE_SERIES_CANNOT_BE_DELETED` if the series is currently the active branch.
+- Rejects deletion with 409 `SERIES_HAS_APPLIED_MIGRATIONS` if any applied migrations belong to this series.
+- Rejects deletion with 409 `SERIES_HAS_CHILD_BRANCHES` if any child branches or descendant migrations reference this series.
+- Deletes all unapplied draft migrations belonging to this series.
+- Deletes the `MigrationSeries` database row and emits a `migration_series_deleted` governance audit event.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Series successfully deleted. |
+| `403` | Insufficient role (requires admin). |
+| `404` | Connection or series not found. |
+| `409` | Conflict (active series, applied migrations, or child branches exist). |
+
+### Error Codes
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `MIGRATION_SERIES_NOT_FOUND` | 404 | Series not found. |
+| `ACTIVE_SERIES_CANNOT_BE_DELETED` | 409 | Series is the active branch. |
+| `SERIES_HAS_APPLIED_MIGRATIONS` | 409 | Series contains applied migrations. |
+| `SERIES_HAS_CHILD_BRANCHES` | 409 | Child branches reference this series. |
 
 ---
 
@@ -4950,6 +5233,48 @@ Status: `200`
 
 ---
 
+## GET /{connection_id}/series/{source_series_id}/merge-conflicts/{target_series_id}
+
+Inspect fine-grained object collisions and merge conflicts between two migration series before merging.
+
+### Authentication
+
+Bearer token required. Minimum workspace role: **viewer**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Target connection UUID |
+| `source_series_id` | UUID | Yes | Source series to merge from |
+| `target_series_id` | UUID | Yes | Target series to merge into |
+
+### Response
+
+Status: `200`
+
+Returns a `MergeConflictsResponse`:
+- `source_series_id`: UUID
+- `target_series_id`: UUID
+- `merge_status`: `"safe"`, `"requires_review"`, `"hard_blocked"`, or `"resolved"`
+- `can_merge`: boolean (`true` if not hard-blocked)
+- `conflicts`: list of `MergeConflictItem` objects:
+  - `conflict_id`: deterministic 32-character SHA-256 identifier for resolution targeting
+  - `type`: object type (`table`, `view`, etc.)
+  - `schema_name`: PostgreSQL schema
+  - `table_name`: relation name
+  - `name`: object name
+  - `severity`: `"review"` or `"hard_blocked"`
+  - `is_destructive`: boolean
+  - `source_migrations`: migrations touching object in source branch
+  - `target_migrations`: migrations touching object in target branch
+  - `suggested_strategies`: `["rebase", "squash", "rename", "accept"]`
+- `total_conflicts`: integer count of collisions
+
+---
+
 ## POST /{connection_id}/series/{source_series_id}/merge
 
 Merge a source series into a target series. Supports `move` mode (re-parent migrations) and `squash` mode (combine into a single migration).
@@ -4979,6 +5304,7 @@ Body: `application/json`
 | `mode` | string | No | `move` or `squash`. Defaults to `move`. | `move` re-parents migrations individually. `squash` combines all source migrations into a single migration. |
 | `squash_label` | string | No | 1-255 characters, trimmed | Label for the squashed migration. Only used in `squash` mode. |
 | `idempotency_key` | string | No | 8-128 characters, trimmed | Prevents duplicate merge on retry. |
+| `resolutions` | array of objects | No | -- | List of conflict resolution strategies. Each item: `{ "conflict_id": str, "strategy": "rebase"|"squash"|"rename"|"accept"|"custom_sql", "target_object_rename"?: str, "custom_sql"?: str }`. |
 
 ```json
 {
@@ -5645,6 +5971,23 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-10-04 — BREAKING
+
+**Changed**
+
+- `POST /{connection_id}/{migration_id}/rollback` now requires a JSON body: `reason` (10–2000 chars, required), plus optional `confirmed`, `confirm_token` (8–512 chars), `backup_id`, `idempotency_key` (8–160 chars). Calls without a body fail with `422`.
+- Rollback now enforces governance parity with apply (approval, apply-window, backup, confirmation), head-first ordering (`ROLLBACK_ORDER_VIOLATION` 409 when a later same-series migration is still applied), `migration_rollback`-scoped idempotency, and `lock_timeout=2s` / `statement_timeout=30s` bounds on `down_sql`. Successful rollbacks record `rollback_reason/actor_id` and advance schema epochs with cache invalidation.
+- `DELETE /{connection_id}/{migration_id}` now rejects rolled-back rows with `400 ROLLED_BACK_HISTORY_IMMUTABLE` — timeline history is append-only. Approval requests/reviews/comments and force-audits cascade on delete; governance events survive with `migration_id` nulled.
+- `POST /admin/migrations/{migration_id}/rollback` is restricted to informational records without executable `down_sql` (and never baseline records); records with `down_sql` must use the workspace rollback endpoint. See `docs/api-doc/admin.md`.
+
+**Frontend Migration**
+
+- Gate rollback behind a confirm dialog that collects `reason` before calling; pass `confirmed`/`confirm_token`/`backup_id` through for destructive rollbacks.
+- Surface `ROLLBACK_ORDER_VIOLATION` as "roll back newer migrations first".
+- Never offer delete for rows with `rolled_back_at` set.
+
+---
 
 ### 2026-09-13 — BREAKING
 

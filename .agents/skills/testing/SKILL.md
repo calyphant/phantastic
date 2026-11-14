@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Write and run tests for phantastic. Use when adding features, fixing bugs, or asked to test. Covers Vitest unit tests, `.svelte.ts` rune modules, the scripted API contract checks in `scripts/`, and Playwright.
+description: Write and run tests for the console. Use when adding features, fixing bugs, or asked to test. Covers Vitest (browser and server projects), `.svelte.ts` rune modules, msw API mocking, Playwright e2e and axe checks.
 ---
 
 # Testing
@@ -9,25 +9,29 @@ description: Write and run tests for phantastic. Use when adding features, fixin
 
 | Kind | File | Runner |
 | --- | --- | --- |
-| Pure logic, domain, viewmodels, utils | `foo.test.ts` next to the code | Vitest (`vitest.config.ts`, `src/**/*.test.ts`) |
-| Rune modules (`*.svelte.ts` stores) | `foo.test.ts` next to the store | Vitest with the Svelte plugin (already in `vitest.config.ts`) |
-| API contract of one route | `scripts/test-<domain>-<route>-contract.mjs` | `vite-node`, also run by `scripts/contracts.test.mjs` |
-| Redirect table | `scripts/check-redirects.mjs` | `pnpm test:redirects` |
-| User flows | Playwright `e2e/*.e2e.ts` (add when a flow needs a real browser) | `playwright` is installed |
+| Svelte component | `Foo.svelte.spec.ts` next to it | Vitest `client` project (real Chromium via `vitest-browser-svelte`) |
+| Pure logic, server code, API wrappers, rune modules | `foo.spec.ts` next to it | Vitest `server` project (node) |
+| User flows | `e2e/*.e2e.ts` | Playwright against a production build |
 
-Commands: `pnpm test` runs the chain of domain scripts. Prefer `pnpm exec vitest --run <paths>` for the files you changed, then the full set before finishing.
+Commands: `pnpm test:unit`, `pnpm test:e2e`, `pnpm test`; `pnpm exec vitest --run <paths>` for a subset. Every test has an assertion (`requireAssertions` is on).
 
 ## Practices
 
 - A bug fix starts with a failing test that reproduces it (C35).
-- Test the state machine, not the pixels: a store test feeds responses and asserts blockers, status mapping and teardown (`detail-state.test.ts`, `series-state.test.ts` are the model).
-- Assert on every status in an exhaustive mapping, including the unknown fallback (A6).
-- Streams: fake the reader with split, CRLF and aborted frames (`realtime-streams`).
-- Auth: cover each row of the 401 table (`auth-session`).
-- Mock at the network boundary (a fake `fetch` returning the documented shape). Do not mock the API module under test.
-- Every test has an assertion. Do not skip or weaken a test to get green.
-- Scripts that read docs or routes break when files move: update them in the same commit.
+- Test the state machine, not the pixels: feed a store or function responses and assert blockers, status mapping and teardown.
+- An exhaustive status mapping gets a test per status plus the unknown fallback (A6).
+- Mock at the network boundary: a fake `fetch`, or `msw` handlers shaped by the generated types and the examples in `openapi.json`, so mocks cannot drift from the schema. Do not mock the module under test or the generated client.
+- Tighten stubs to the schema. A stub that accepts what the API would refuse hides bugs (`client-validation-weaker-than-api-limits`).
+- Auth: cover each row of the 401 table in `src/lib/server/session.spec.ts` (`auth-session`). Never assert on token values in the browser.
+- Streams: fake the reader and feed split frames, CRLF frames and an abort mid-frame. Assert teardown ran and a second subscription did not double-deliver (`realtime-streams`).
+- Components: query by role and accessible name, not CSS classes. A component containing `superForm` needs `applyAction: false` in tests (`superforms-spa-form-defaults-and-blur-validation`).
+- Do not skip, weaken or delete a test to get green.
+- Navigation lists held as data get a test that every link resolves (`nav-links-to-pages-that-do-not-exist`).
+
+## Run order
+
+Run heavy commands one at a time: `pnpm check`, `pnpm lint`, `pnpm knip`, Vitest, then e2e alone (`e2e-run-disturbed-by-concurrent-commands`).
 
 ## Environment note
 
-Vitest needs no browser. Playwright uses the pre-installed Chromium (`/opt/pw-browsers/chromium`); pass `--trace off`.
+The Vitest `client` project and Playwright need Chromium. In a sandbox with a pre-installed browser, set `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium` and pass `--trace off` to Playwright.

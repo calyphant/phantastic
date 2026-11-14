@@ -41,7 +41,7 @@ Two mechanisms combine to produce the failure:
 Two-part:
 
 - Move parent resolution into the domain layer
-  (`src/lib/domain/migrations/series-tree-view-model.ts`), where the
+  (the series tree view model), where the
   same `migration_id → series_id` index is built but a lookup miss
   produces a **structured** `TreeAnomaly { code:
   "orphan_base_migration", label: "Fork point missing", message: … }`

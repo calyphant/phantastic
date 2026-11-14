@@ -750,6 +750,138 @@ The response is a list of plans with their normalized codes, prices, entitlement
 - This endpoint does not call payment providers or return user-specific billing state.
 
 
+## GET /billing/me/{workspace_id}
+
+Returns a workspace's current plan tier plus its active subscription and resolved entitlements in one call — the "what tier is this workspace, and what does it get" endpoint.
+
+### Frontend intent
+
+Call this route for a single-request summary of a workspace's billing state: tier, subscription lifecycle snapshot, and entitlements together. For subscription-lifecycle detail alone (grace period, pending plan change, cancellation schedule) without entitlements, use `GET /workspace/{workspace_id}/subscription`. For entitlement limits/features alone without subscription detail, use `GET /billing/limits/{workspace_id}`.
+
+### Authentication
+
+Bearer token required. The caller must be a member of `workspace_id` (any role — not admin-only, unlike the billing-account and subscription-lifecycle endpoints).
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `workspace_id` | UUID | Yes | Valid UUID | The workspace to summarize. |
+
+No request body or query parameters.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "tier": "team",
+  "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "status": "active",
+  "billing_currency": "USD",
+  "subscription": {
+    "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+    "plan_code": "team",
+    "status": "active",
+    "current_period_start": "2026-06-01T00:00:00+00:00",
+    "current_period_end": "2026-07-01T00:00:00+00:00",
+    "grace_period_started_at": null,
+    "grace_period_ends_at": null,
+    "pending_plan_code": null,
+    "cancel_at_period_end": false,
+    "cancelled_at": null
+  },
+  "entitlements": {
+    "tier": "team",
+    "limits": { "connections": 30, "workspace_members": 15 },
+    "features": ["basic_editor", "ai_assist", "team_collab"],
+    "source": "entitlement_snapshot"
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `tier` | string | Resolved plan tier from `resolve_workspace_entitlements()`. |
+| `workspace_id` | string or null | The requested workspace id, as a string. |
+| `status` | string | Active subscription status, or `"explorer"` when there is no active subscription row (free tier). |
+| `billing_currency` | string or null | Currency of the active subscription, if any. |
+| `subscription` | object | Same shape as `GET /workspace/{workspace_id}/subscription`'s response — see that section for the full field table. |
+| `entitlements` | object or null | The resolved entitlement snapshot: `tier`, `limits`, `features`, and a `source` marker. |
+
+### Backend behavior
+
+- Requires workspace membership via `_require_workspace_member()` — any active member, not just owner/admin.
+- Calls `get_active_subscription()` (same query as `GET /workspace/{workspace_id}/subscription`) and `resolve_workspace_entitlements()`.
+- Logs `billing_me_read` billing event for observability.
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid bearer token. |
+| `404` | `workspace_id` does not exist, or the caller is not an active member of it (membership check fails closed, so this is indistinguishable from a genuinely missing workspace). |
+
+
+## GET /billing/limits/{workspace_id}
+
+Returns a workspace's resolved entitlement limits and enabled features without subscription lifecycle detail — the lightweight counterpart to `GET /billing/me/{workspace_id}`.
+
+### Frontend intent
+
+Call this route when the UI only needs to check limits or feature flags (e.g. gating a "create connection" button against `limits.connections`) and doesn't need subscription/period detail.
+
+### Authentication
+
+Bearer token required. The caller must be a member of `workspace_id` (any role).
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `workspace_id` | UUID | Yes | Valid UUID | The workspace to resolve entitlements for. |
+
+No request body or query parameters.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "tier": "team",
+  "limits": { "connections": 30, "workspace_members": 15 },
+  "features": ["basic_editor", "ai_assist", "team_collab"]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `tier` | string | Resolved plan tier from `resolve_workspace_entitlements()`. |
+| `limits` | object | Entitlement limits map for the workspace's current tier. |
+| `features` | array | Feature flags enabled for the workspace's current tier. |
+
+### Backend behavior
+
+- Requires workspace membership via `_require_workspace_member()` — any active member.
+- Calls `resolve_workspace_entitlements()` and returns its `tier`/`limits`/`features` directly.
+- Logs `limits_read` billing event for observability.
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid bearer token. |
+| `404` | `workspace_id` does not exist, or the caller is not an active member of it. |
+
+
 ## POST /purchase-intents
 
 Creates or reuses a durable `PurchaseIntent` without creating a provider checkout session.
@@ -2711,7 +2843,8 @@ Returns the updated subscription record with `pending_plan_code` set to the targ
 - Sets `pending_plan_code` to the target plan. No tier change occurs immediately.
 - Sends an in-app and email notification: "Subscription downgrade scheduled".
 - Logs `subscription_downgrade_requested` billing event with `changed`, `target_plan_code`, and `idempotency_key`.
-- A periodic Celery task (`fulfill_pending_plan_transitions`, every 15 minutes) queries subscriptions where `pending_plan_code IS NOT NULL AND current_period_end <= now()` and transitions each to the target plan with `FOR UPDATE SKIP LOCKED`. Each transition rotates entitlement snapshots, updates `workspace.billing_tier`, bumps auth cache, and dispatches a notification.
+- A periodic background task (`fulfill_pending_plan_transitions`, every 15 minutes) queries subscriptions where `pending_plan_code IS NOT NULL AND current_period_end <= now()` and transitions each to the target plan with `FOR UPDATE SKIP LOCKED`. Each transition rotates entitlement snapshots (`write_entitlement_snapshot` — the single writer of `workspace.billing_tier`, kept in sync as a byproduct rather than written directly), bumps auth cache, and dispatches a notification.
+- A separate periodic task (`renew_due_subscriptions`, also every 15 minutes) handles the common case — a subscription staying on the same plan. It charges the workspace's linked payment instrument for subscriptions where `pending_plan_code IS NULL AND current_period_end <= now()` (mutually exclusive with the task above by that filter), advancing `current_period_end` by 30 days and issuing an invoice on success. A `past_due`/`grace_period` subscription is retried every cycle, not just left to decay: a successful charge on any cycle returns it to `active` and clears the dunning fields automatically, without the customer needing to call `POST /billing/workspace/{workspace_id}/subscription/resume` (that endpoint is for the case where the fix should apply immediately rather than waiting for the next sweep). A decline, or a subscription with no linked payment instrument, advances the dunning state instead (`active → past_due → grace_period → suspended`).
 - Rate-limited to 5 requests per minute per identity/key.
 
 ### Frontend behavior
@@ -3689,23 +3822,301 @@ Status: `200`
 
 ## Rollout Controls
 
-Rollout controls are lightweight feature-gating records used to enable, disable, or change the availability mode for billing product flows (checkout, webhooks, ai_refill, etc.) at global, workspace, or user scope. These endpoints are intended for operator/admin use and require the caller to have appropriate admin privileges.
+Rollout controls are lightweight feature-gating records used to enable, disable, or change the availability mode for billing product flows (checkout, webhooks, ai_refill, etc.) at global, workspace, or user scope. Every endpoint below requires `user.is_superadmin` — there is no lesser admin role that can manage rollout controls.
 
-### Endpoints
+`key` must be one of: `ai_refill_checkout`, `checkout`, `subscription_checkout`, `webhook_fulfillment`, `workspace_slot_checkout`. `scope_type` is `global`, `workspace`, or `user`; use `scope_id` to target the chosen scope when applicable. `mode` values are `enabled`, `disabled`, `sales_only`, `maintenance` (see catalog availability semantics).
 
-- `GET /billing/rollout-controls` — List rollout controls (paged). Query: `limit`, `offset`.
-- `GET /billing/rollout-controls/{key}` — Get a single rollout control. Query: `scope_type=global|workspace|user`, optional `scope_id`.
-- `GET /billing/rollout-controls/{key}/audit` — List audit records for a rollout control. Query: `limit`, `cursor`, optional `scope_type`, `scope_id`. Responses are paginated and include `next_cursor` when more records exist.
-- `POST /billing/rollout-controls` — Create a rollout control. Body fields: `key`, `scope_type`, `scope_id`, `enabled`, `mode`, `reason`, optional `ticket_ref`, `starts_at`, `expires_at`. Returns `201` on create or `200` with existing control if already present (idempotent-on-key+scope behavior).
-- `PATCH /billing/rollout-controls/{key}` — Update a rollout control. Body fields: any of `enabled`, `mode`, `reason`, `ticket_ref`, `starts_at`, `expires_at`. To clear `ticket_ref` set it to the literal string `"__clear__"`.
 
-### Notes
+## GET /billing/rollout-controls
 
-- `key` must be one of: `ai_refill_checkout`, `checkout`, `subscription_checkout`, `webhook_fulfillment`, `workspace_slot_checkout`.
-- `scope_type` controls whether the rollout applies globally, to a workspace, or to a user. Use `scope_id` to target the chosen scope when applicable.
-- Audit entries track who changed a control, previous/next enabled flags and modes, reason and ticket references, and a `request_id`. Use `GET /billing/rollout-controls/{key}/audit` to inspect history; the `next_cursor` value uses the pattern `"{last_id}:{last_created_at}"` for subsequent pages.
-- Creating a control that already exists returns `200` with the existing record; creating a new control returns `201`.
-- The `mode` field values are `enabled`, `disabled`, `sales_only`, and `maintenance` (see catalog availability semantics).
+Lists rollout controls across all keys/scopes, paginated.
+
+### Authentication
+
+Bearer token required. Caller must have `is_superadmin = true`.
+
+### Request
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `limit` | int | No | `1`-`500`, default `100` | Page size. |
+| `offset` | int | No | `>= 0`, default `0` | Page offset. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+      "key": "checkout",
+      "scope_type": "global",
+      "scope_id": null,
+      "enabled": true,
+      "mode": "enabled",
+      "is_active": true,
+      "starts_at": null,
+      "expires_at": null,
+      "reason": "Re-enabled after incident INC-142 resolved",
+      "ticket_ref": "INC-142",
+      "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+      "created_at": "2026-05-01T00:00:00+00:00",
+      "updated_at": "2026-06-10T12:00:00+00:00"
+    }
+  ],
+  "has_more": false
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items[].id` | UUID | Rollout control record id. |
+| `items[].key` | string | One of the five product-flow keys. |
+| `items[].scope_type` | string | `global`, `workspace`, or `user`. |
+| `items[].scope_id` | string or null | Set when `scope_type` is not `global`. |
+| `items[].enabled` | boolean | Whether the flow is currently allowed. |
+| `items[].mode` | string | `enabled`, `disabled`, `sales_only`, `maintenance`. |
+| `items[].is_active` | boolean or null | Whether the control is within its `starts_at`/`expires_at` window right now. |
+| `items[].starts_at` / `expires_at` | ISO-8601 string or null | Optional activation window. |
+| `items[].reason` | string or null | Free-text justification recorded at create/update time. |
+| `items[].ticket_ref` | string or null | Associated ticket reference (e.g. `INC-142`). |
+| `items[].updated_by` | UUID or null | Actor who last changed this control. |
+| `items[].created_at` / `updated_at` | ISO-8601 string | Record timestamps. |
+| `has_more` | boolean | `true` when additional pages exist beyond `limit`+`offset`. |
+
+### Backend behavior
+
+- Rejects with `403 operator_required` if the caller is not `is_superadmin`.
+- Orders by `(key, scope_type, scope_id, id)` for stable pagination.
+- Rate-limited to 60 requests per minute.
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid bearer token. |
+| `403` | Caller is not a superadmin (`operator_required`). |
+
+
+## GET /billing/rollout-controls/{key}
+
+Fetches a single rollout control by key and scope.
+
+### Authentication
+
+Bearer token required. Caller must have `is_superadmin = true`.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | string | Yes | One of the five product-flow keys. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `scope_type` | string | No | `global`\|`workspace`\|`user`, default `global` | Scope to look up. |
+| `scope_id` | UUID | No | — | Required in practice when `scope_type != global`. |
+
+### Response
+
+Status: `200`. Same item shape as one entry in `GET /billing/rollout-controls`'s `items` array.
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid bearer token. |
+| `403` | Caller is not a superadmin (`operator_required`). |
+| `404` | No control exists for this `key`+`scope_type`+`scope_id` combination (`rollout_control_not_found`). |
+
+
+## GET /billing/rollout-controls/{key}/audit
+
+Lists audit records for a rollout control — who changed it, when, and what changed.
+
+### Authentication
+
+Bearer token required. Caller must have `is_superadmin = true`.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | string | Yes | One of the five product-flow keys. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `scope_type` | string | No | `global`\|`workspace`\|`user` | Filter by scope. |
+| `scope_id` | UUID | No | — | Filter by scope id. |
+| `limit` | int | No | `1`-`100`, default `100` | Page size. |
+| `cursor` | string | No | Pattern `"{last_id}:{last_created_at}"` | From a prior response's `next_cursor`. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef0123456789",
+      "control_key": "checkout",
+      "scope_type": "global",
+      "scope_id": null,
+      "old_enabled": false,
+      "new_enabled": true,
+      "old_mode": "maintenance",
+      "new_mode": "enabled",
+      "changed_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+      "reason": "Re-enabled after incident INC-142 resolved",
+      "ticket_ref": "INC-142",
+      "request_id": "req_8f3e2a1b",
+      "created_at": "2026-06-10T12:00:00+00:00"
+    }
+  ],
+  "has_more": false,
+  "next_cursor": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `items[].id` | UUID | Audit record id. |
+| `items[].control_key` | string | The rollout control key this entry belongs to. |
+| `items[].scope_type` / `scope_id` | string / string or null | Scope of the change. |
+| `items[].old_enabled` / `new_enabled` | boolean or null | Enabled flag before/after the change. |
+| `items[].old_mode` / `new_mode` | string or null | Mode before/after the change. |
+| `items[].changed_by` | UUID or null | Actor who made the change. |
+| `items[].reason` | string | Justification recorded at change time. |
+| `items[].ticket_ref` | string or null | Associated ticket reference. |
+| `items[].request_id` | string or null | Request id the change was made under, for cross-referencing logs. |
+| `items[].created_at` | ISO-8601 string | When the change was recorded. |
+| `has_more` | boolean | `true` when additional pages exist. |
+| `next_cursor` | string or null | Pass as `cursor` to fetch the next page; pattern `"{last_id}:{last_created_at}"`. |
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid bearer token. |
+| `403` | Caller is not a superadmin (`operator_required`). |
+
+
+## POST /billing/rollout-controls
+
+Creates a rollout control. Idempotent on `(key, scope_type, scope_id)` — creating a control that already exists returns the existing record rather than erroring.
+
+### Authentication
+
+Bearer token required. Caller must have `is_superadmin = true`.
+
+### Request
+
+Body:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `key` | string | Yes | One of the five product-flow keys | Which flow this control gates. |
+| `scope_type` | string | No | `global`\|`workspace`\|`user`, default `global` | — |
+| `scope_id` | UUID | No | — | Required when `scope_type != global`. |
+| `enabled` | boolean | Yes | — | Whether the flow is allowed. |
+| `mode` | string | No | `enabled`\|`disabled`\|`sales_only`\|`maintenance`, default `disabled` | — |
+| `reason` | string | Yes | 1-1000 chars | Justification, stored on the control and its audit trail. |
+| `ticket_ref` | string | No | — | Associated ticket reference. |
+| `starts_at` / `expires_at` | ISO-8601 string | No | — | Optional activation window. |
+
+### Response
+
+- `201` with the created control (same shape as `GET /billing/rollout-controls/{key}`) when no control existed for this `(key, scope_type, scope_id)`.
+- `200` with the existing control when one already exists — no new record is created and no audit entry is written for this call.
+
+### Backend behavior
+
+- Rejects with `403 operator_required` if the caller is not `is_superadmin`.
+- Logs `rollout_control_created` billing event including old/new `enabled`/`mode` for observability.
+- Rate-limited to 20 requests per minute.
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `201` | Control created. |
+| `200` | Control with this key+scope already existed; returned as-is. |
+| `401` | Missing or invalid bearer token. |
+| `403` | Caller is not a superadmin (`operator_required`). |
+| `422` | Validation failure (e.g. invalid `key`, `reason` too short/long). |
+
+
+## PATCH /billing/rollout-controls/{key}
+
+Updates an existing rollout control's enabled state, mode, or metadata.
+
+### Authentication
+
+Bearer token required. Caller must have `is_superadmin = true`.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | string | Yes | One of the five product-flow keys. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `scope_type` | string | No | `global`\|`workspace`\|`user`\|`provider`\|`cohort`, default `global` | Scope of the control to update. |
+| `scope_id` | UUID | No | — | Scope id to update. |
+
+Body (all fields optional — only supplied fields change):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `enabled` | boolean or null | New enabled state. |
+| `mode` | string or null | New mode. |
+| `reason` | string or null | Justification for this change, recorded on the audit entry. |
+| `ticket_ref` | string or null | Set to the literal string `"__clear__"` to clear an existing ticket reference; any other value replaces it. |
+| `starts_at` / `expires_at` | ISO-8601 string or null | Update the activation window. |
+
+Extra/unknown body fields are rejected (`extra="forbid"`).
+
+### Response
+
+Status: `200`. Updated control, same shape as `GET /billing/rollout-controls/{key}`.
+
+### Backend behavior
+
+- Rejects with `403 operator_required` if the caller is not `is_superadmin`.
+- Writes an audit entry capturing `old_enabled`/`new_enabled` and `old_mode`/`new_mode`.
+- Logs `rollout_control_updated` billing event.
+- Rate-limited to 20 requests per minute.
+
+### Status Codes
+
+| Status | Condition |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid bearer token. |
+| `403` | Caller is not a superadmin (`operator_required`). |
+| `404` | No control exists for this `key`+`scope_type`+`scope_id` combination. |
+| `422` | Validation failure, or an unknown body field. |
 
 
 ## Changelog
@@ -3721,7 +4132,7 @@ Rollout controls are lightweight feature-gating records used to enable, disable,
 | 2026-07-07 | Changed | Yes | Provider-error taxonomy split by retryability on all three checkout routes (`POST /checkout`, `POST /workspace-slots/checkout`, `POST /workspace/{workspace_id}/ai-credits/refills/checkout`). **Changed (breaking):** a Flutterwave **4xx** rejection previously returned `503 payment_provider_unavailable` with `meta.can_retry: true`; it now returns **`502 payment_provider_rejected`** with `meta.can_retry: false` and `meta.provider_status` (the upstream status). `payment_provider_unavailable` (503) and `payment_provider_timeout` (504) are now scoped to provider 5xx/network failures and timeouts respectively — both still `can_retry: true`. **Added (non-breaking):** `payment_provider_rejected` error code; `provider_status` field in its `meta`. **Fixed (docs):** backend-behavior notes for all checkout routes previously said the flow "creates a customer" on every checkout — corrected to reflect that the provider customer is now created once per `(user, provider)`, cached, and resolved idempotently (a provider "customer already exists" conflict is transparently resolved and never surfaces to the client). No request or response schema changed. **Frontend migration:** stop auto-retrying on `503`/`can_retry` alone — a `502 payment_provider_rejected` (`can_retry: false`) is permanent for that request and must be surfaced to the user (e.g. invalid redirect URL or card), not retried; add a handler for HTTP `502` / code `payment_provider_rejected` alongside the existing `503`/`504` handling. |
 | 2026-07-06 | Breaking | Yes | Flutterwave migrated to API v4 direct card charges. **Added (breaking):** required `card` object (`card_number`, `expiry_month`, `expiry_year`, `cvv`) on `POST /checkout`, `POST /workspace-slots/checkout`, and `POST /workspace/{workspace_id}/ai-credits/refills/checkout` — requests without it now fail with 422. **Changed (breaking):** checkout response `payment_link` is now `string \| null` (null when the charge completes synchronously) and a required `status` field was added (`succeeded`, `pending`, `failed`, `voided`); `tx_ref` is now the Flutterwave charge id instead of the `caly_…` transaction reference. **Changed (non-breaking):** webhook charge verification now uses v4 `GET /charges/{id}` with OAuth2 client-credentials; the `flutterwave-signature` scheme is unchanged. **Frontend migration:** collect card fields in the checkout UI and send them in `card`; replace unconditional redirects to `payment_link` with: redirect only when `payment_link` is non-null, otherwise branch on `status`; treat `tx_ref` as an opaque charge id. |
 | 2026-06-29 | Fixed | No | Documentation sync: added missing error codes to global error table (`idempotency_key_too_long`, `checkout_intent_consumed`, `redirect_url_required`, `unsupported_product_type`, `unsupported_product`, `checkout_plan_unsupported`, `checkout_product_type_unsupported`, `product_price_unavailable`, `workspace_id_required`, `payment_instrument_access_denied`, `card_fingerprint_owner_conflict`, `card_fingerprint_payload_conflict`). Added per-route error code tables to `POST /checkout`, `POST /purchase-intents`, and `POST /payment-instruments`. Fixed `payment_provider_timeout` and `payment_provider_unavailable` meta from `{}` to `{"can_retry": true, "checkout_intent_id": "..."}`. Fixed response status codes for `POST /workspace-slots/checkout` and `POST /ai-credits/refills/checkout` from `202` to `200`. |
-| 2026-06-26 | Breaking | Yes | Webhook signature verification upgraded to Flutterwave v3 (`flutterwave-signature` header, base64-encoded HMAC-SHA256). Legacy `verif-hash` header removed. Auth failures on workspace-scoped billing routes now return `404` instead of `403` to prevent workspace enumeration. All response `meta` fields filtered through per-entity allowlists. AI usage `status` query param validated against `Literal["settled", "pending", "failed"]`. `checkout_failed` added to purchase intent status enum. Rollout audit `next_cursor` now returned in paginated responses. Pending plan transitions (`pending_plan_code`) are now fulfilled by a periodic Celery task every 15 minutes. |
+| 2026-06-26 | Breaking | Yes | Webhook signature verification upgraded to Flutterwave v3 (`flutterwave-signature` header, base64-encoded HMAC-SHA256). Legacy `verif-hash` header removed. Auth failures on workspace-scoped billing routes now return `404` instead of `403` to prevent workspace enumeration. All response `meta` fields filtered through per-entity allowlists. AI usage `status` query param validated against `Literal["settled", "pending", "failed"]`. `checkout_failed` added to purchase intent status enum. Rollout audit `next_cursor` now returned in paginated responses. Pending plan transitions (`pending_plan_code`) are now fulfilled by a periodic background task every 15 minutes. |
 | 2026-06-24 | Breaking | No | `POST /resume` and `POST /downgrade` now use `SELECT FOR UPDATE` locking, rate-limited (5/min), include `idempotency_key` in request, return no-op instead of error for already-active/already-scheduled state, and reject non-downgrade targets with directional validation. |
 | 2026-06-25 | Fix | No | `POST /webhooks/flutterwave` hardened: atomic `INSERT ... ON CONFLICT` webhook claim (no double-fulfillment); `FOR UPDATE` on subscription upgrades and subdomain allocation; `IntegrityError` retry on billing account creation; failed payments mark intent/checkout terminal (no retry storms); notifications deferred until fulfillment commit; `ai_refill` product_code parsing now raises descriptive errors; explicit missing-header check; rate-limited (120/min); `event_status` internal state no longer exposed; HTTP 202 for non-terminal. Flutterwave keys split into sandbox/production pairs; `FLUTTERWAVE_ENV=production` blocks startup unless both `FLUTTERWAVE_PRODUCTION_SECRET_KEY` and `FLUTTERWAVE_PRODUCTION_WEBHOOK_SECRET` are set. |
 | 2026-06-19 | Breaking | Yes | `idempotency_key` is required for checkout requests; `amount` is returned as a decimal string; `/billing/checkout` is subscription-only and rate-limited. |

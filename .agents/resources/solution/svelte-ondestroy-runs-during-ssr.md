@@ -51,7 +51,7 @@ state.refresh(); })` — a no-op on plain client nav, where the initial
 
 ## Where it recurs
 
-- Every `onDestroy` under `src/routes/(app)/w/**/connections/**` that
+- Every `onDestroy` under `src/routes/**` that
   touches `document`/`window` — grep `onDestroy` + `document\.|window\.`.
 - Every `*.svelte.ts` store that fetches at construction and is
   instantiated from a route (`series-state`, `timeline-state`,

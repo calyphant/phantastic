@@ -27,6 +27,15 @@ All routes require `Authorization: Bearer <access_token>`.
 
 Table names, schema names, column names, and PK column names must match `^[a-zA-Z0-9_]+$`. Any value containing spaces, dashes, quotes, or special characters is rejected with `422 Unprocessable Entity`. This is a strict security boundary against SQL injection.
 
+### Permission Guard
+
+Every row-mutating endpoint (insert, update, delete, bulk delete, bulk update, undo, claim/renew row lock, import init, import chunk, and the `import/schema/*` shortcuts) enforces two checks before touching data, in this order:
+
+1. **Actor authorization.** The calling principal must hold workspace role `owner`, `admin`, or `editor`. Share-link guests and `viewer`-role members are rejected with `403`. This applies uniformly regardless of any preview/dry-run flag the specific endpoint supports.
+2. **Connection write privilege.** If the connection's stored capabilities mark it `is_read_only`, the request is rejected with `403` and `code: "READ_ONLY_CONNECTION"` — a connection you can't write to through the schema editor can't be written to through the row editor either.
+
+Read-only endpoints (row fetch, stream, export, list locks) are not gated by either check and remain open to any workspace member. `DELETE .../rows/{pk_value}/lock` (release your own lock) and `POST /import/complete` (free the import concurrency slot) are also ungated, since they only ever affect state the calling user themself created.
+
 ### Error Codes
 
 | Code | HTTP | When |
@@ -346,6 +355,7 @@ The full inserted row as returned by `RETURNING *`.
 | --- | --- |
 | `201` | Row inserted. |
 | `400` | Empty data, invalid column names, or type mismatch. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Unique constraint violation, FK violation, or stale schema. |
 | `429` | Rate limit exceeded (60/minute). |
 | `503` | Target database unreachable. |
@@ -417,6 +427,7 @@ The full updated row as returned by `RETURNING *`.
 | --- | --- |
 | `200` | Row updated. |
 | `400` | Empty data, invalid column names, or type mismatch. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | Row not found. |
 | `409` | Row locked, stale row version, FK violation, or stale schema. |
 | `429` | Rate limit exceeded (60/minute). |
@@ -485,6 +496,7 @@ Status: `200`
 | --- | --- |
 | `200` | Preview returned or row deleted. |
 | `400` | Invalid PK value or type mismatch. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | FK constraint blocks delete. |
 | `429` | Rate limit exceeded (60/minute). |
 
@@ -544,6 +556,7 @@ Body: `application/json`
 | --- | --- |
 | `200` | Preview returned or rows deleted. |
 | `400` | Exceeds 1000-row limit or invalid PK column. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | FK constraint blocks delete. |
 | `429` | Rate limit exceeded (20/minute). |
 
@@ -617,6 +630,7 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 | --- | --- |
 | `200` | Preview returned or rows updated. |
 | `400` | Exceeds 500-row limit, missing PK column, or invalid column names. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Row locked, stale row version (execute mode only), or stale schema. |
 | `429` | Rate limit exceeded (20/minute). |
 
@@ -673,6 +687,7 @@ Status: `200`
 | --- | --- |
 | `200` | Row restored. |
 | `400` | Row was deleted after the update, or before snapshot is empty. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | No undoable audit record exists for this row. |
 | `429` | Rate limit exceeded (30/minute). |
 | `500` | Internal error during undo. |
@@ -779,6 +794,7 @@ On conflict (another user holds the lock):
 | Code | When |
 | --- | --- |
 | `200` | Lock claimed or conflict returned. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Row is being edited by another user. `holder` contains their identity. |
 | `429` | User has >= 50 concurrent locks, or rate limit exceeded (60/minute). |
 
@@ -837,6 +853,7 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Lock renewed or not found. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `429` | Rate limit exceeded (120/minute). |
 
 ---
@@ -947,6 +964,7 @@ Body: `application/json`
 | --- | --- |
 | `200` | Session created or schema changes required. |
 | `400` | Workspace ID missing or invalid request. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Schema migration conflict. |
 | `429` | Rate limit exceeded (30/minute). Concurrent import limit exceeded. |
 
@@ -997,7 +1015,7 @@ Status: `202`
 | `202` | Chunk accepted and inserted. |
 | `400` | Invalid session, type coercion failure, or invalid column names. |
 | `402` | Tier row limit exceeded. Stop sending chunks and prompt upgrade. |
-| `403` | Session belongs to a different connection/workspace. |
+| `403` | Caller lacks owner/admin/editor role, the connection is read-only, or the session belongs to a different connection/workspace. |
 | `404` | Session expired or invalid. |
 | `409` | FK violation in chunk data, or schema migrations still required. |
 | `429` | Rate limit exceeded (60/minute). |
@@ -1230,6 +1248,7 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 | --- | --- |
 | `200` | Plan registered (and applied when `apply_mode` allows). |
 | `400` | Workspace ID missing or invalid request. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Migration conflict. See `conflicts` in the response. |
 | `422` | Field validation failure. |
 | `429` | Rate limit exceeded (20/minute). |
@@ -1280,6 +1299,7 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 | --- | --- |
 | `200` | Plan registered (and applied when `apply_mode` allows). |
 | `400` | Workspace ID missing or invalid request. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Migration conflict. See `conflicts` in the response. |
 | `422` | Field validation failure. |
 | `429` | Rate limit exceeded (20/minute). |
@@ -1344,6 +1364,7 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 | --- | --- |
 | `200` | Plan registered (and applied when `apply_mode` allows). |
 | `400` | Workspace ID missing or invalid request. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Migration conflict. See `conflicts` in the response. |
 | `422` | Field validation failure. |
 | `429` | Rate limit exceeded (20/minute). |

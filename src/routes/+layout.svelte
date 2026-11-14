@@ -1,14 +1,23 @@
-<!-- src/routes/+layout.svelte -->
 <script lang="ts">
-  import "../app.css";
-  import type { Snippet } from "svelte";
+  import "./layout.css";
+  import { ModeWatcher } from "mode-watcher";
+  import { Toaster } from "svelte-sonner";
+  import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
+  import { m } from "#paraglide/messages.js";
+  import { localizeHref } from "#paraglide/runtime.js";
+  import type { LayoutProps } from "./$types";
 
-  let { children }: { children: Snippet } = $props();
+  let { children }: LayoutProps = $props();
 </script>
 
-<svelte:head>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-</svelte:head>
+<ModeWatcher />
+<Toaster />
 
-{@render children()}
+<header class="flex items-center justify-between border-b px-4 py-3">
+  <a href={localizeHref("/")} class="font-semibold">{m.app_name()}</a>
+  <LocaleSwitcher />
+</header>
+
+<main class="mx-auto max-w-3xl px-4 py-10">
+  {@render children()}
+</main>

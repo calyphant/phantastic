@@ -1,3 +1,13 @@
-starter
-openapi.json
+src/paraglide
+worker-configuration.d.ts
 pnpm-lock.yaml
+.svelte-kit
+build
+project.inlang/cache
+.agents
+AGENTS.md
+openapi.json
+skills-lock.json
+src/docs/api
+project.inlang/.meta.json
+project.inlang/README.md

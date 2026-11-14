@@ -2,7 +2,7 @@
 
 ## Overview
 
-The notifications domain manages in-app notification state, email delivery orchestration, and transient WebSocket toast dispatch for all system events. It owns the user's notification inbox (list, read, pin, archive, delete), controls delivery routing through the Event Matrix, and provides durable outbox-based email dispatch via Celery. The frontend uses this domain to render the notification inbox, badge counts, and handle notification lifecycle actions.
+The notifications domain manages in-app notification state, email delivery orchestration, and transient WebSocket toast dispatch for all system events. It owns the user's notification inbox (list, read, pin, archive, delete), controls delivery routing through the Event Matrix, and provides durable outbox-based email dispatch via Taskiq background workers. The frontend uses this domain to render the notification inbox, badge counts, and handle notification lifecycle actions.
 
 ### Base URL
 

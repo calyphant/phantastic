@@ -1,0 +1,278 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   COLOUR SYSTEM
+   Raw values live here, once, for light (:root) and dark (.dark). Components use the Tailwind
+   classes mapped in `@theme inline` below (bg-surface, text-text-muted, border-border, ...), never
+   a hex value (C27). Dark mode is a `.dark` ancestor.
+   ============================================================ */
+
+:root {
+  /* Foundation */
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-subtle: #f1f3f6;
+  --border: oklch(0.922 0 0);
+  --border-strong: #d0d5df;
+
+  /* Text */
+  --text-primary: #1a1d23;
+  --text-secondary: #5b6472;
+  --text-muted: #8a93a3;
+  --text-inverse: #ffffff;
+
+  /* Brand */
+  --brand: #4f7cff;
+  --brand-hover: #3d6eff;
+  --brand-subtle: #4f7cff1a;
+  --brand-border: #4f7cff4d;
+
+  /* State */
+  --success: #22c55e;
+  --success-subtle: #22c55e1f;
+  --success-border: #22c55e40;
+  --error: #ef4444;
+  --error-subtle: #ef444426;
+  --error-border: #ef444440;
+  --warning: #f59e0b;
+  --warning-subtle: #f59e0b26;
+  --warning-border: #f59e0b40;
+  --info: #3b82f6;
+  --info-subtle: #3b82f61a;
+  --info-border: #3b82f640;
+
+  /* Database object kinds */
+  --dv-table: #6366f1;
+  --dv-column: #0ea5e9;
+  --dv-index: #a855f7;
+  --dv-relation: #14b8a6;
+
+  /* AI and smart-feature accent */
+  --pulse: #a855f7;
+  --pulse-subtle: #a855f71a;
+  --pulse-border: #a855f740;
+
+  /* Elevation */
+  --elevation-xs: 0 1px 2px rgba(26, 29, 35, 0.04);
+  --elevation-sm: 0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
+  --elevation-md: 0 4px 8px rgba(26, 29, 35, 0.08), 0 2px 4px rgba(26, 29, 35, 0.04);
+  --elevation-lg: 0 8px 24px rgba(26, 29, 35, 0.1), 0 2px 8px rgba(26, 29, 35, 0.05);
+  --elevation-xl: 0 16px 48px rgba(26, 29, 35, 0.12), 0 4px 16px rgba(26, 29, 35, 0.06);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+
+  /* Layering scale shared by every overlay, so a menu opened inside a drawer sits above it (C25). */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-overlay: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* shadcn-svelte, remapped onto the tokens above so its components share this palette */
+  --radius: 0.625rem;
+  --background: var(--bg);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand);
+  --primary-foreground: var(--text-inverse);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--brand-subtle);
+  --accent-foreground: var(--brand);
+  --destructive: var(--error);
+  --destructive-foreground: var(--text-inverse);
+  --input: var(--border);
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: var(--info);
+  --chart-3: var(--success);
+  --chart-4: var(--warning);
+  --chart-5: var(--pulse);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--text-inverse);
+  --sidebar-accent: var(--surface-subtle);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--brand);
+}
+
+.dark {
+  --bg: #0b0f14;
+  --surface: #11161c;
+  --surface-subtle: #161c23;
+  --border: oklch(1 0 0 / 10%);
+  --border-strong: #2e3844;
+
+  --text-primary: #e6eaf0;
+  --text-secondary: #a3acb8;
+  --text-muted: #6b7280;
+  --text-inverse: #0b0f14;
+
+  --brand: #5b8cff;
+  --brand-hover: #4f7cff;
+  --brand-subtle: #5b8cff18;
+  --brand-border: #5b8cff4d;
+
+  --error: #f87171;
+  --error-border: #f8717140;
+  --warning: #fbbf24;
+  --warning-border: #fbbf2440;
+  --info: #60a5fa;
+  --info-border: #60a5fa40;
+
+  --dv-table: #818cf8;
+  --dv-column: #38bdf8;
+  --dv-index: #c084fc;
+  --dv-relation: #2dd4bf;
+
+  /* Shadows lose contrast on dark surfaces, so they get heavier rather than lighter. */
+  --elevation-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --elevation-sm: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --elevation-md: 0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.2);
+  --elevation-lg: 0 8px 24px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --elevation-xl: 0 16px 48px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+/* `inline` makes each utility read the variable at use, so a `.dark` override reaches it. */
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-xl: var(--elevation-xl);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-inverse: var(--text-inverse);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-border: var(--brand-border);
+
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+  --color-error: var(--error);
+  --color-error-subtle: var(--error-subtle);
+  --color-error-border: var(--error-border);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+
+  --color-dv-table: var(--dv-table);
+  --color-dv-column: var(--dv-column);
+  --color-dv-index: var(--dv-index);
+  --color-dv-relation: var(--dv-relation);
+
+  --color-pulse: var(--pulse);
+  --color-pulse-subtle: var(--pulse-subtle);
+  --color-pulse-border: var(--pulse-border);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  /* A dense, technical tool: a 14px root makes every rem-based size one step tighter. */
+  html {
+    @apply font-sans;
+    font-size: 14px;
+    scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply min-h-dvh bg-background text-foreground antialiased;
+  }
+
+  ::selection {
+    background: var(--brand-subtle);
+    color: var(--text-primary);
+  }
+
+  @supports (scrollbar-width: thin) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+  }
+}

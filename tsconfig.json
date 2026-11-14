@@ -1,22 +1,10 @@
 {
-  "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "$app/tsconfig",
-  // The scripts are plain Node ES modules that vite-node runs; type checking them is not the point.
-  "exclude": ["scripts", "starter", "src/service-worker"],
   "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true,
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true,
-    "sourceMap": true,
     "strict": true,
-    "moduleResolution": "bundler"
-  }
-  // Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
-  // except $lib which is handled by https://svelte.dev/docs/kit/configuration#files
-  //
-  // To make changes to top-level options such as include and exclude, we recommend extending
-  // the generated config; see https://svelte.dev/docs/kit/configuration#typescript
+    // Generated Paraglide JS is not written for Workers request types; the project itself is TypeScript.
+    "checkJs": false,
+    "types": ["$app/types", "node", "./worker-configuration.d.ts"]
+  },
+  "include": ["src", "vite.config.ts", "playwright.config.ts", "e2e"]
 }

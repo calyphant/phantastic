@@ -36,7 +36,7 @@ For a PR use the GitHub MCP `pull_request_read` (get_diff). Open every changed f
 | The change touches | Open |
 | --- | --- |
 | schema editor, migrations, series, approvals, apply, `apply_mode`, epochs, blockers | `references/schema-and-migrations.md` |
-| `hooks.*`, cookies, tokens, refresh, scope, `/admin`, API keys, Sentry, logs, connection strings | `references/auth-and-privacy.md` |
+| `hooks.*`, cookies, tokens, refresh, scope, staff routes, API keys, Sentry, logs, connection strings | `references/auth-and-privacy.md` |
 | `src/lib/api/**`, `openapi.json`, `src/docs/api/**`, error handling, request shapes | `references/api-and-data.md` |
 | any `.svelte`, `.svelte.ts`, runes, effects, SSR, SSE, WebSocket, polling, abort | `references/svelte-and-state.md` |
 | markup, styles, dialogs, menus, tables, charts, dark mode | `references/ui-a11y-perf.md` |
@@ -49,10 +49,11 @@ Every review also opens `references/known-traps.md`.
 ## Step 4: Run the gate
 
 ```bash
-pnpm check                           # svelte-kit sync, svelte-check
+pnpm check                           # wrangler types, paraglide compile, svelte-check
 pnpm lint                            # prettier --check and eslint
+pnpm knip                            # unused files, exports, dependencies
 pnpm exec vitest --run <paths>       # specs for what changed
-pnpm test                            # contract scripts, before finishing
+pnpm test:e2e                        # Playwright, alone, when a flow changed
 ```
 
 Run heavy commands one at a time. Stop every process you started before you report. Tool output is evidence; a check you did not run is a claim you cannot make. Say "not run, and why" under Not verified.
@@ -63,9 +64,9 @@ For each candidate finding: name the entry point, follow the data with `file:lin
 
 ## Step 6: Check the contracts around the change
 
-- Route or shape changed: `openapi.json` and the generated client moved with it (once generation is in place), and the matching `src/docs/api/<domain>.md` was updated (C34).
+- Route or shape changed: `openapi.json` and the generated client moved with it (`pnpm api:check`), and the matching `src/docs/api/<domain>.md` was updated (C34).
 - A rule changed: `principles.md` first, then `AGENTS.md`, the skill, and the test or guard (C35).
-- A route moved: `scripts/check-redirects.mjs` and the deep-link scripts still pass.
+- A route moved: the redirect table, nav lists and deep links still resolve, with a test that proves it.
 - A bug was fixed: a failing test came first, and a non-obvious root cause has an archive entry (C36).
 
 ## Severity
@@ -98,7 +99,7 @@ No em dashes. Use the atomic style of `task-generator`.
 
 ## Verdict: [CLEAN | CHANGES REQUIRED | BLOCKED]
 **Summary**: [1 to 3 sentences]
-**Reviewed**: [N files opened. Gate: check [pass|fail|not run], lint [..], unit [..], contracts [..]]
+**Reviewed**: [N files opened. Gate: check [pass|fail|not run], lint [..], knip [..], unit [..], e2e [..]]
 
 ## Fix Tasks ([N])
 [1]. [VERB] [thing] in [file:function]

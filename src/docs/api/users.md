@@ -37,7 +37,7 @@ Return the authenticated account user's profile. This route is the frontend's so
 - Does not accept a request body, query parameters, or path parameters.
 - Rejects share-link guest sessions because share-link guests are synthetic workspace viewers, not account users.
 - Reads the active user row for the authenticated principal and returns a bounded public profile.
-- Does not mutate user state, workspace state, preferences, API keys, auth versions, or telemetry-visible profile data.
+- Does not mutate user state, workspace state, preferences, API keys, auth versions, or telemetry-visible profile data. (API-key-authenticated calls still trigger a best-effort `last_used_at` telemetry write on the credential row inside the auth dependency — see `GET /me/api-keys`.)
 
 **Request**
 
@@ -57,6 +57,11 @@ No request body.
     "platform_avatar_slug": null
   },
   "is_verified": true,
+  "onboarded": true,
+  "onboarded_at": "2026-01-16T10:30:00+00:00",
+  "onboarding_started_at": "2026-01-15T10:30:00+00:00",
+  "onboarding_completed_at": "2026-01-16T10:30:00+00:00",
+  "workspace_slots_total": 1,
   "created_at": "2026-01-15T10:30:00+00:00"
 }
 ```
@@ -66,9 +71,14 @@ No request body.
 | `id` | UUID string | Stable user account identifier. |
 | `email` | string | Current account email address. |
 | `full_name` | string | User-controlled display name. Always present; never `null`. |
-| `avatar_url` | string \| null | Backend-resolved active display avatar URL. This is output-only; the frontend never submits it. |
-| `avatar` | object \| null | Backend-resolved active avatar. If `source` is `custom`, platform fallback details are not included. If `source` is `platform`, `platform_avatar_slug` identifies the selected platform avatar. |
+| `avatar_url` | string \| null | Backend-resolved active display avatar URL. This is output-only; the frontend never submits it. **Deprecated alias of `avatar.url`** — kept for legacy clients. New clients must read `avatar.url` first and fall back to `avatar_url` only when `avatar` is `null`. Both fields always carry the same URL when `avatar` is present (`domains/users/service.py:997-1006`). |
+| `avatar` | object \| null | Backend-resolved active avatar. If `source` is `custom`, platform fallback details are not included. If `source` is `platform`, `platform_avatar_slug` identifies the selected platform avatar. **Priority: `avatar.url` > `avatar_url`**. |
 | `is_verified` | boolean | Whether the account email/security state is verified. Normal JWT access already requires a verified active account. |
+| `onboarded` | boolean | Whether the account has completed onboarding. |
+| `onboarded_at` | ISO 8601 datetime string \| null | When onboarding completed. `null` when not onboarded. |
+| `onboarding_started_at` | ISO 8601 datetime string \| null | When onboarding started. |
+| `onboarding_completed_at` | ISO 8601 datetime string \| null | When onboarding completed. |
+| `workspace_slots_total` | integer | Total workspace slots (entitlement). |
 | `created_at` | ISO 8601 datetime string | Account creation timestamp. |
 
 **Status Codes**
@@ -108,7 +118,8 @@ Users routes do not currently expose a stable application error-code enum. The f
 **Frontend Contract**
 
 - Use this route to hydrate the current account profile after login, refresh, or app boot.
-- Treat `full_name` as an always-present display field and `avatar_url` as a nullable display field.
+- Display `avatar?.url ?? avatar_url`. `avatar_url` is a deprecated alias kept for legacy clients; `avatar` is the source of truth (`avatar.source` is `custom` or `platform`). `PATCH /me` `domains/users/service.py:829` never accepts `avatar_url` — display URLs are backend-owned.
+- Treat `full_name` as an always-present display field and `avatar_url` as a nullable legacy alias.
 - Do not infer workspace role, workspace membership, notification preferences, API keys, or account deletion state from this response.
 - On `401`, clear the current auth session and send the user through login or token refresh flow as appropriate.
 - On `403` with `"Share-link guests cannot perform account operations."`, keep the user in the share-link viewer experience instead of account settings.
@@ -130,6 +141,7 @@ Soft-delete the authenticated account user. This is a destructive account operat
 - Does not accept API-key authentication, even when the API key belongs to the same account.
 - Does not accept share-link guest sessions.
 - Does not accept a request body, query parameters, or path parameters.
+- Blocks deletion with `409` when the authenticated user is the sole active owner of one or more active workspaces (no other `owner`-role member exists on that workspace). No account state is mutated when this check fails; the caller must transfer ownership to another member, or delete the workspace, first. This mirrors the sole-owner block on `DELETE /workspaces/{workspace_id}/leave` in the Teams domain.
 - Marks the user inactive, sets `deleted_at`, anonymizes the account email, replaces `full_name` with `"Deleted User"`, clears `avatar_url`, clears custom avatar display fields, and increments `auth_version` so previously issued user tokens stop validating.
 - If the user has a persisted custom avatar R2 key, commits account deletion before deleting that object from storage; the persisted key is cleared only after storage deletion succeeds.
 - Returns `204 No Content` on successful deletion.
@@ -151,6 +163,7 @@ No response body.
 | `204` | The interactive access token is valid and the delete operation completes. |
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, or uses the wrong token type. |
 | `403` | The credential is valid but is an API key, a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
+| `409` | The authenticated user is the sole active owner of one or more active workspaces. |
 | `500` | API-key authentication cannot validate current key state because the database is not ready. |
 | `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready, or the user's custom avatar object cannot be deleted from storage. |
 
@@ -174,6 +187,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `403` | `"Interactive access token required for account deletion."` | An API key or other non-interactive credential attempts account deletion. |
 | `403` | `"Account is not verified. API access is suspended."` | API-key authentication succeeds for an unverified account before the route rejects API-key account deletion. |
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session tries to delete an account. |
+| `409` | `"You are the only owner of one or more workspaces. Transfer ownership to another member or delete the workspace before deleting your account."` | The user is the sole active owner of at least one active workspace. |
 | `500` | `"Database not ready."` | API-key auth cannot start because the database session factory is unavailable. |
 | `503` | `"Database not ready."` | JWT/share-link auth cannot start because the database session factory is unavailable. |
 | `503` | `"Custom avatar cleanup failed; account deletion was not completed."` | The account has a custom avatar R2 key, but backend storage cleanup failed. The account deletion is aborted and the persisted key is not cleared. |
@@ -185,11 +199,12 @@ Users routes do not currently expose a stable application error-code enum. The f
 - Send no request body; the authenticated principal is the account being deleted.
 - On `204`, clear local auth state, discard cached profile/workspace data, stop using existing tokens, and move the user out of the signed-in app shell.
 - On `403` with `"Interactive access token required for account deletion."`, retry only after obtaining an interactive access token; do not retry with an API key.
+- On `409` with the sole-owner detail, keep the user in the account-deletion flow and route them to workspace ownership transfer (Teams domain `POST /workspaces/{workspace_id}/transfer-ownership`) or workspace deletion (`DELETE /workspaces/{workspace_id}`) before allowing retry; do not clear local auth state because the account remains active.
 - On `503` with `"Custom avatar cleanup failed; account deletion was not completed."`, keep the user in the account-deletion flow and allow retry after backend storage recovers; do not clear local auth state because the account remains active.
 
 **Domain Spec**
 
-`DELETE /me` means the account owner intentionally removes their own account from active use. The backend keeps the user row for referential integrity and audit continuity, but the account can no longer authenticate after deletion because it is inactive and its auth version changes. Custom avatar storage cleanup is part of the account-deletion transaction boundary from the frontend's perspective: the backend does not delete the stored object until the account-deletion row update commits, and if cleanup cannot be confirmed, account deletion does not complete and the persisted storage key is retained. Machine credentials are deliberately less powerful than an interactive account session: an API key can automate workspace/API workflows, but it cannot express the user's interactive intent to delete the account.
+`DELETE /me` means the account owner intentionally removes their own account from active use. The backend keeps the user row for referential integrity and audit continuity, but the account can no longer authenticate after deletion because it is inactive and its auth version changes. Custom avatar storage cleanup is part of the account-deletion transaction boundary from the frontend's perspective: the backend does not delete the stored object until the account-deletion row update commits, and if cleanup cannot be confirmed, account deletion does not complete and the persisted storage key is retained. Machine credentials are deliberately less powerful than an interactive account session: an API key can automate workspace/API workflows, but it cannot express the user's interactive intent to delete the account. Account deletion cannot silently orphan a workspace: the same sole-owner invariant that blocks `DELETE /workspaces/{workspace_id}/leave` in the Teams domain is enforced here too, so a workspace can never end up with zero active owners as a side effect of its owner deleting their account.
 
 ---
 
@@ -227,7 +242,7 @@ At least one supported field must be present. Do not send `avatar_url`; it is ba
 
 **Response — `200 OK`**
 
-Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url` always describe exactly one active display avatar. If a custom avatar is active, platform avatar details are filtered out of the response.
+Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url` always carry the same URL when `avatar` is present — `avatar_url` is the deprecated alias. If a custom avatar is active, platform avatar details are filtered out of the response.
 
 ```json
 {
@@ -241,6 +256,11 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
     "platform_avatar_slug": "owl-indigo"
   },
   "is_verified": true,
+  "onboarded": true,
+  "onboarded_at": "2026-01-16T10:30:00+00:00",
+  "onboarding_started_at": "2026-01-15T10:30:00+00:00",
+  "onboarding_completed_at": "2026-01-16T10:30:00+00:00",
+  "workspace_slots_total": 1,
   "created_at": "2026-01-15T10:30:00+00:00"
 }
 ```
@@ -253,7 +273,9 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, or uses the wrong token type. |
 | `403` | The credential is valid but represents a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
 | `404` | The credential authenticated, but the active user row no longer exists by the time the route reads it. |
-| `422` | The body is empty, contains unknown fields such as `avatar_url`, contains `null`, violates field bounds, or references an unavailable platform avatar. |
+| `422` | The body is empty, contains unknown fields such as `avatar_url`, contains `null`, violates field bounds, or references an unavailable platform avatar. Details: `"At least one profile field must be provided."`, `"<field> cannot be null."`, `"Platform avatar is not available."` (plus FastAPI validation arrays for unknown-field/bound violations). |
+| `500` | API-key authentication cannot validate current key state because the database is not ready. |
+| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
 
 **Frontend Contract**
 
@@ -272,6 +294,8 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
 #### GET /avatar-options
 
 List active platform-owned illustration avatars the user can choose as their fallback or active avatar.
+
+Accepts a JWT access token or a valid Calyphant API key; share-link guest sessions are rejected. Reads active rows from the platform avatar catalog (not a static list); an empty catalog returns `{"avatars": []}` with `200`.
 
 **Response — `200 OK`**
 
@@ -300,6 +324,8 @@ List active platform-owned illustration avatars the user can choose as their fal
 | `200` | Active platform avatar options are returned. |
 | `401` | The authorization header is missing or invalid. |
 | `403` | A share-link guest session tries to list account avatar options. |
+| `500` | API-key authentication cannot validate current key state because the database is not ready. |
+| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
 
 ---
 
@@ -317,7 +343,7 @@ Body: `multipart/form-data`
 
 **Frontend Contract**
 
-- Send only the `file` form field. The file may be up to 5MB; the backend allows normal multipart envelope overhead for this route, but extra form fields or additional blobs are outside the upload contract.
+- Send only the `file` form field. The file may be up to 5MB; the backend allows normal multipart envelope overhead for this route. Extra form fields are ignored (only the total-body ingress cap applies), not rejected.
 
 **Response — `200 OK`**
 
@@ -331,7 +357,7 @@ Returns the same profile shape as `GET /me` with `avatar.source = "custom"`. Pla
 | `401` | The authorization header is missing or invalid. |
 | `403` | A share-link guest session tries to upload an account avatar. |
 | `404` | The authenticated active user row cannot be found. |
-| `413` | The file exceeds 5MB or image dimensions are too large. |
+| `413` | The file exceeds 5MB, image dimensions are too large, or the whole multipart body exceeds the 5MB + envelope-overhead ingress cap (detail `"Payload Too Large. Ingress connection severed."` — severed at the middleware layer before the handler runs). |
 | `415` | The upload content type is not JPEG, PNG, or WebP. |
 | `422` | The file is empty, corrupted, or cannot be decoded as a supported image. |
 | `503` | Avatar image processing, avatar storage upload, previous-avatar storage cleanup, or public R2 URL configuration is unavailable. |
@@ -344,13 +370,13 @@ Remove the active custom avatar and fall back to the user's selected platform av
 
 **Response — `200 OK`**
 
-Returns the same profile shape as `GET /me` with `avatar.source = "platform"`.
+Returns the same profile shape as `GET /me` with `avatar.source = "platform"`. Degraded case: if the platform catalog row is missing, `avatar` and `avatar_url` are both `null` (still `200`).
 
 **Status Codes**
 
 | Code | When |
 | --- | --- |
-| `200` | The custom avatar object is deleted from storage, custom avatar state is cleared, and the response falls back to the platform avatar. |
+| `200` | The custom avatar object is deleted from storage, custom avatar state is cleared, and the response falls back to the platform avatar. Also returned (no-op, storage untouched) when no custom avatar was active. |
 | `401` | The authorization header is missing or invalid. |
 | `403` | A share-link guest session tries to delete an account avatar. |
 | `404` | The authenticated active user row cannot be found. |
@@ -795,6 +821,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-09-14 | Contract | No | `DELETE /me` now returns `409` and blocks deletion when the caller is the sole active owner of one or more active workspaces, mirroring the existing sole-owner block on `DELETE /workspaces/{workspace_id}/leave` in the Teams domain. |
 | 2026-06-02 | Documentation | No | Documented `GET /me` request behavior, response shape, status codes, error response shapes, frontend contract, and domain behavior. |
 | 2026-06-02 | Contract | No | Documented and enforced `DELETE /me` as an interactive-access-token-only account deletion route. |
 | 2026-06-03 | Contract | Yes | Reworked profile/avatar contracts: `PATCH /me` now rejects empty bodies, nulls, unknown fields, and arbitrary avatar URLs; added platform avatar choices, custom avatar upload, and custom avatar deletion fallback behavior. |
@@ -810,3 +837,4 @@ Users routes do not currently expose a stable application error-code enum. The f
 | 2026-06-05 | Documentation | No | Completed the Users API top-level authentication and error-response guidance, and ordered the changelog oldest first. |
 | 2026-06-05 | Documentation | No | Corrected API-key documentation to note auth-side `last_used_at` telemetry and require refetching the key list after creation instead of inserting the one-time creation response directly. |
 | 2026-06-05 | Contract | No | Enforced and documented timezone-explicit API-key expiration values, with accepted aware datetimes normalized to UTC before persistence. |
+| 2026-10-06 | Documentation | No | Fixed `GET /me` and `PATCH /me` response shapes: added the five always-serialized `UserResponse` fields the examples omitted (`onboarded`, `onboarded_at`, `onboarding_started_at`, `onboarding_completed_at`, `workspace_slots_total`). Qualified the `GET /me` "does not mutate" claim with the auth-dependency `last_used_at` telemetry write. Added `500`/`503` auth-layer rows and literal `422` detail strings to `PATCH /me`. Documented `GET /avatar-options` auth options, empty-catalog `200`, and `500`/`503` rows. Documented the second `413` shape on `POST /me/avatar` (middleware ingress cap), extra-form-field tolerance, the `DELETE /me/avatar` no-op `200` and null-avatar degraded case. |

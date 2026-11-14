@@ -2,7 +2,7 @@
 
 ## Overview
 
-The AI domain provides AI-powered SQL assistance for database workspaces. It translates natural language to SQL, explains queries in plain English, suggests query optimizations, runs typed context-aware AI tasks, registers AI-generated schema changes, and registers AI-generated SQL as migration records. All AI calls are powered by Google Gemini. Every AI request burns quota from the caller's daily allowance, enforced atomically via Redis. All connection-scoped endpoints verify workspace ownership before execution to prevent IDOR.
+The AI domain provides AI-powered SQL assistance for database workspaces. It translates natural language to SQL, explains queries in plain English, suggests query optimizations, runs typed context-aware AI tasks, registers AI-generated schema changes, and registers AI-generated SQL as migration records. All AI calls are powered by Google Gemini. Every AI generation request burns quota from the caller's daily allowance, enforced atomically via Redis (`GET /status` and `GET /quota` are quota-free reads). All connection-scoped endpoints verify workspace ownership before execution to prevent IDOR.
 
 ### Base URL
 
@@ -12,7 +12,7 @@ The AI domain provides AI-powered SQL assistance for database workspaces. It tra
 
 ### Authentication
 
-All routes require `Authorization: Bearer <access_token>` except `GET /ai/status`, which is public (rate-limited).
+All routes require `Authorization: Bearer <token>` — a JWT access token or a valid Calyphant API key — except `GET /ai/status`, which is public (rate-limited).
 
 ### Headers
 
@@ -23,7 +23,7 @@ All routes require `Authorization: Bearer <access_token>` except `GET /ai/status
 
 ### Quota
 
-Every AI request burns quota from the caller's daily allowance. Standard requests cost 1 unit. Thinking model requests (`use_thinking_model: true`) cost 3 units. Quota resets at midnight UTC.
+Every AI request burns quota from the caller's daily allowance. Standard requests cost 1 unit. Thinking model requests (`use_thinking_model: true`) cost 3 units. Quota resets at midnight UTC. Quota is burned only after cheap validation passes — `400` (schema cache not ready), `413` (context too large), and `422` (invalid safety / missing `context.sql`) do **not** consume quota (fail-fast ordering `safety → governance → sql-required → quota`). Tier resolution is cached 60s (allowlist/denylist) and 5 min (workspace tier, with immediate invalidation on billing tier change via `write_entitlement_snapshot`).
 
 | Field | Description |
 | --- | --- |
@@ -80,19 +80,15 @@ Status: `200`
 {
   "available": true,
   "default_model": "gemini-2.5-flash",
-  "thinking_model": "gemini-2.5-flash-thinking",
-  "chat_enabled": false,
-  "free_tasks": ["query_explain", "table_explain"]
+  "thinking_model": "gemini-2.5-flash-thinking"
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `available` | boolean | `false` means all AI endpoints will return `503` |
+| `available` | boolean | `false` means AI generation endpoints return `503` (`GET /quota` still returns `200`) |
 | `default_model` | string | Model used for standard requests |
 | `thinking_model` | string | Model used when `use_thinking_model: true` |
-| `chat_enabled` | boolean | Whether the multi-turn chat endpoints are live. This is the exact gate the chat routes enforce — do not mount chat UI when `false` (the routes return `503`). May change between this call and a later turn; the routes stay authoritative. |
-| `free_tasks` | string[] | Task names that run free (rate-capped only, no credit debit). Every other task debits AI credits and returns `402` at zero balance. Use to show a credit badge / gate paid actions. |
 
 ### Status Codes
 
@@ -153,6 +149,7 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Always (even if Redis is down) |
+| `401` | Missing, expired, or invalid credential |
 | `429` | Rate limit exceeded |
 
 ---
@@ -212,8 +209,8 @@ The initial `: <4096 spaces>` comment line forces proxy buffers to flush.
 ### Backend behavior
 
 - Validates `AI_AVAILABLE`.
-- Burns quota atomically (1 or 3 units).
-- Fetches Google Prompt Cache URI from Redis. If missing, returns `400`.
+- Fetches Google Prompt Cache URI from Redis. If missing, returns `400`; if Redis is unavailable, returns `503` (distinguishes genuine miss from infrastructure failure).
+- Burns quota atomically (1 or 3 units) **only after** cache validation — `400` does not consume quota.
 - Opens a streaming connection to Gemini `streamGenerateContent`.
 - Proxies token chunks as SSE events.
 - On upstream failure, yields an `error` event (does not close with an HTTP error, since the stream is already open).
@@ -232,8 +229,10 @@ The initial `: <4096 spaces>` comment line forces proxy buffers to flush.
 | --- | --- |
 | `200` | Stream opened (errors delivered as SSE events) |
 | `400` | Schema cache not ready |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
-| `429` | Quota exhausted |
+| `422` | Body validation fails (`natural_language` missing or outside 1–2000 chars) |
+| `429` | Quota exhausted (also: pre-stream rate limiter) |
 | `503` | AI disabled or quota service unavailable |
 
 ---
@@ -296,18 +295,20 @@ data: {"type": "done"}
 | Code | When |
 | --- | --- |
 | `200` | Stream opened (errors delivered as SSE events) |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 
 The following error conditions are delivered as SSE `error` events (with a `status` field) rather than HTTP status codes, since the stream is already open:
 
 | SSE `status` | When |
 | --- | --- |
-| `400` | Schema cache not ready |
-| `413` | Context payload too large |
-| `422` | Missing `context.sql` or invalid safety mode |
+| `413` | Context payload too large (unreachable via this route — `sql` is capped at 15000 chars; listed for prologue completeness) |
+| `422` | Missing `context.sql` or invalid safety mode (unreachable via this route — safety is hardcoded and `sql` is always non-empty) |
 | `429` | Quota exhausted |
 | `502` | Upstream AI error |
 | `503` | AI disabled, task router disabled, or quota service unavailable |
+
+Note: `POST /{connection_id}/explain` never returns `400` — it does not require a schema cache (only `POST /{connection_id}/optimize` and `POST /{connection_id}/sql` do). The `400` row applies to `optimize`/`task` with `query_optimize` only.
 
 If an unexpected error occurs, the SSE error event contains only an `error` field with no `status`.
 
@@ -524,11 +525,11 @@ Status: `200`
 ### Backend behavior
 
 - Validates safety policy (must be read-only).
-- Burns quota atomically (1 or 3 units).
-- Sanitizes context: masks sensitive keys, caps sample rows at 20, applies denylist.
-- Enforces context size limit (default 50KB).
+- Sanitizes context: masks sensitive keys, caps sample rows at 20, applies denylist; governance is deduplicated via `_filter_and_encode_context` and allowlist/denylist are TTL-cached (60s, Principle 44 Half-Life).
+- Enforces context size limit (default 50KB, `413` on overflow) — validation occurs before quota.
+- Burns quota atomically (1 or 3 units) **last**, so `413`/`422` do not consume quota.
 - Dispatches to the appropriate AI helper based on task type.
-- Wraps the AI response in the ai.v1 envelope.
+- Wraps the AI response in the ai.v1 envelope (includes `meta.context_bytes` computed without re-serialization).
 
 ### Status Codes
 
@@ -623,12 +624,196 @@ The following error conditions are delivered as SSE `error` events (with a `stat
 | --- | --- |
 | `400` | Schema cache not ready (optimize task) |
 | `413` | Context payload too large |
-| `422` | Missing `context.sql`, unsupported task, or invalid safety mode |
+| `422` | Missing `context.sql` or invalid safety mode. Note: an unsupported `task` value never reaches the stream — `task` is a closed enum, so FastAPI rejects it with HTTP `422` before the stream opens. |
 | `429` | Quota exhausted |
-| `502` | Upstream AI error |
+| `502` | Upstream AI error (provider rejection, timeout, or connection failure) |
 | `503` | AI disabled, task router disabled, or quota service unavailable |
 
-If an unexpected error occurs, the SSE error event contains only an `error` field with no `status`.
+Every in-stream failure carries a `status` field — there is no status-less `error` shape on this route. Errors that occur before the stream opens (auth, unknown connection, invalid `task`/body) surface as plain HTTP status codes instead of SSE events.
+
+---
+
+## Chat Sessions — Ephemeral Redis (flag `AI_CHAT_ENABLED`)
+
+Chat is multi-turn, scoped to one connection and one workspace, stored server-side in Redis with sliding TTL (`AI_CHAT_SESSION_TTL_SECONDS=86400`), capped `AI_CHAT_MAX_SESSIONS_PER_USER=5` per user per workspace, `AI_CHAT_MAX_TURNS=20`, `AI_CHAT_MAX_TRANSCRIPT_BYTES=100000`. Transcript is user/model alternating — scope stored once at creation, turns appended as atomic user+model pairs via WATCH/MULTI. Sessions are private to creator (`workspace_id`+`user_id` both re-checked, 404 on miss). Disabled when `AI_CHAT_ENABLED=false` → all chat routes return `503`.
+
+## POST /{connection_id}/chat/sessions
+
+Create a chat session anchored to a connection with governed scope stored once.
+
+### Frontend intent
+
+Call when user starts a new AI chat for a connection. Scope (sql/schema_snapshot etc.) is sent once here, not per turn, keeping turns small and avoiding `413`.
+
+### Authentication
+
+Bearer token required. Connection must belong to caller's active workspace.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `context` | object | No | `AIContextPayload` | Governed scope; allowed keys `sql,schema_snapshot,table_profile,sample_rows,execution_plan,runtime_metrics,error_payload,user_constraints`; sensitive columns masked, max 50KB |
+| `use_thinking_model` | boolean | No | default `false` | Burns 3x quota per turn if true |
+
+```json
+{
+  "context": {"schema_snapshot": {"table": "orders", "columns": ["id","total"]}},
+  "use_thinking_model": false
+}
+```
+
+### Response
+
+Status: `201`
+
+```json
+{
+  "session_id": "uuid",
+  "workspace_id": "uuid",
+  "connection_id": "uuid",
+  "user_id": "uuid",
+  "scope": {"schema_snapshot": {"table": "orders"}},
+  "turns": [],
+  "created_at": "2026-09-23T00:00:00+00:00",
+  "updated_at": "2026-09-23T00:00:00+00:00"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `session_id` | string | UUID for subsequent turn/list/get/delete |
+| `scope` | object | Governed scope as stored (filtered+masked) |
+| `turns` | object[] | Empty at creation; each turn `{role:"user"|"model", text, ts}` |
+
+### Backend behavior
+
+- Validates `AI_CHAT_ENABLED`, sanitizes context, enforces `AI_CONTEXT_MAX_BYTES` (`413` without quota burn), checks `AI_CHAT_MAX_SESSIONS_PER_USER` (`429` if cap reached), pipeline `SETEX+SADD+EXPIRE` in 1 RTT.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `201` | Session created |
+| `403` | Connection not in workspace |
+| `413` | Context too large |
+| `429` | Session cap reached |
+| `503` | Chat disabled |
+
+## GET /{connection_id}/chat/sessions
+
+List caller's live chat sessions for this connection, newest first.
+
+### Authentication
+
+Bearer token required. Connection must belong to workspace.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "sessions": [{"session_id":"uuid", "connection_id":"uuid", "turns":[…], "updated_at":"…"}],
+  "total": 2
+}
+```
+
+Pipeline `MGET` 1 RTT, prunes dead ids via `EXISTS` pipeline.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Always |
+| `403` | Connection not in workspace |
+| `503` | Chat disabled |
+
+## GET /chat/sessions
+
+List all caller's live sessions in workspace (across connections), newest first. Same as above without `connection_id` filter.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Always |
+| `503` | Chat disabled |
+
+## GET /chat/sessions/{session_id}
+
+Fetch single session owned by caller, including full message history. Private to creator — other user/workspace gets `404` (not `403`). A session under another connection in the same workspace is still readable — connection is not an auth boundary here.
+
+### Response
+
+Status: `200` — same shape as `POST /{connection_id}/chat/sessions` (`session_id`, `workspace_id`, `connection_id`, `user_id`, `scope`, `turns`, `created_at`, `updated_at`), with `turns` as `{role: "user" | "model", text, ts}` objects in chronological order.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Found |
+| `404` | Not found / not yours / expired |
+| `503` | Chat disabled |
+
+## DELETE /chat/sessions/{session_id}
+
+Delete owned session and remove from per-user index. Deleting a missing session returns `404` (not idempotent).
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `204` | Deleted |
+| `404` | Not found |
+| `503` | Chat disabled |
+
+## POST /chat/sessions/{session_id}/turn
+
+Append user turn and stream model reply via SSE. Burns quota per turn (1 or 3).
+
+### Frontend intent
+
+Open `EventSource` to stream. Each `chunk` is incremental text; `done` ends; `error` with `status` on failure.
+
+### Request
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `message` | string | Yes | 1-4000 chars, non-whitespace (whitespace-only → 422) | User message |
+| `use_thinking_model` | boolean | No | default `false` | 3x quota |
+
+### Response
+
+Status: `200` `text/event-stream`
+
+```
+: <4096 spaces>
+
+data: {"type":"chunk","text":"The orders"}
+data: {"type":"done"}
+data: {"type":"error","error":"…","status":429}
+```
+
+### Backend behavior
+
+- Loads `session` via `load_session_owned` (404 if not yours), burns quota via `consume_quota_atomic` (tier cached 5min) **before** Gemini call — even `502`/`503` after burn still counts (fail-after-burn, same as `POST /task`); `413`/`422` do not burn (fail-before-burn). Builds Gemini `contents` from `scope` + transcript + new message (strict user/model alternation), streams `streamGenerateContent`, persists `user`+`model` pair atomically via WATCH (retries 10), enforces `AI_CHAT_MAX_TURNS` + `AI_CHAT_MAX_TRANSCRIPT_BYTES` (pop 2 at a time).
+
+### Status Codes (SSE `status`)
+
+| SSE `status` | When |
+| --- | --- |
+| `404` | Session not found / vanished mid-turn |
+| `409` | Contention too high |
+| `413` | Context too large |
+| `422` | Empty message |
+| `429` | Quota exhausted (session cap is enforced only at creation, never on turn) |
+| `502` | Upstream Gemini error |
+| `503` | Chat disabled or quota service unavailable |
+
+Errors before the stream opens (missing session, disabled flag — checked up front) surface as plain HTTP `404`/`503`, not SSE `error` events: an `EventSource` to a dead session fails at open. Message size is enforced by request validation (HTTP `422` pre-stream); the in-stream `413`/`422` handlers are effectively unreachable today.
 
 ---
 
@@ -702,6 +887,7 @@ Returns the schema change registration result from the migrations domain. Shape 
 - If `create_policy`, sets `risk_level` to `security_sensitive`.
 - If `dry_run`, returns the SQL without touching the database.
 - Otherwise, creates a `SchemaChangePlan` and delegates to `register_schema_change`.
+- `confirmed`/`confirm_token` pass straight into the registry's confirmation gating — when the registry requires confirmation, resubmit with the returned token and `confirmed: true`.
 
 ### Status Codes
 
@@ -800,198 +986,25 @@ Status: `200`
 | --- | --- |
 | `200` | Migration registered |
 | `400` | SQL validation failure or other value error |
-| `403` | Insufficient privileges or connection not in workspace |
+| `403` | Insufficient privileges (`{"code": "INSUFFICIENT_PRIVILEGES", "message": ...}` envelope) or connection not in workspace |
 | `404` | Connection not found |
-
----
-
-## Multi-Turn Chat (ai.chat.v1)
-
-A floating assistant scoped to one database connection: pick schema/table context, ask, and reply
-to answers in a conversation the server remembers. Shipped **dark** — every route below returns
-`503` unless both `AI_AVAILABLE` and `AI_CHAT_ENABLED` are true. Check `chat_enabled` on
-`GET /status` before mounting chat UI.
-
-**Session model.** A session is pinned to one connection and holds the transcript **server-side**,
-so each turn sends only the new message (never the whole history — that is what avoids a mid-chat
-`413`). The context scope is governed **once** at create with the same allowed-keys and
-sensitive-column denylist as `POST /{connection_id}/task`. Sessions live in Redis with a sliding
-24h TTL (each turn resets it), are bounded (max 20 turns / 100 KB transcript — oldest turns drop,
-scope is kept), and are capped at 5 active sessions per user.
-
-**Safety.** Read-only is enforced on **every** turn, not just create; `safety` must be
-`{ "mode": "read_only_assistant", "allow_execution": false, "allow_destructive_sql": false }`.
-Chat has **no apply path** — actionable suggestions are advisory; to actually change schema, use
-`POST /{connection_id}/schema-change`. `safety.execution_performed` in the terminal frame is always
-the literal `false`.
-
-**Cost.** A chat turn is credit-gated (not in `free_tasks`): it consumes one quota unit and one AI
-credit, settled only after the stream completes. A zero-credit workspace gets `402` before the
-model is called. A failed or aborted turn is charged nothing.
-
-**Ownership.** A session is private to the user who created it — not shared workspace-wide.
-Sharing a session with other workspace members is not supported yet. A session owned by another
-workspace, owned by another user in the same workspace, or missing/expired, all return `404` —
-existence is never confirmed either way.
-
-### POST /{connection_id}/chat/sessions
-
-Open a chat session pinned to `connection_id`. Governs the scope once and returns a session id.
-
-**Request** — Body: `application/json`
-
-| Field | Type | Required | Constraints | Notes |
-| --- | --- | --- | --- | --- |
-| `scope` | object | No | Same keys as `context` on `/task` | Schema/table context the whole conversation is grounded in. Governed and denylist-masked once here. |
-| `safety` | object | Yes | Must be the read-only literal (see above) | Rejected with `422` otherwise. |
-
-**Response** — Status `201`
-
-```json
-{
-  "contract_version": "ai.chat.v1",
-  "session_id": "uuid",
-  "connection_id": "uuid",
-  "scope_summary": { "keys": ["schema_snapshot", "sql"] },
-  "expires_at": "2026-07-18T10:30:00Z"
-}
-```
-
-**Status Codes**
-
-| Code | When |
-| --- | --- |
-| `201` | Session created |
-| `402` | (on first turn, not create) — see the turn route |
-| `409` | User already has 5 active sessions (`AI_CHAT_MAX_SESSIONS_PER_USER`) |
-| `413` | Governed scope exceeds `AI_CONTEXT_MAX_BYTES` |
-| `422` | `safety` is not the read-only literal |
-| `503` | Chat disabled (`AI_CHAT_ENABLED` / `AI_AVAILABLE` false) |
-
-### POST /{connection_id}/chat/sessions/{session_id}
-
-Send one user message. Streams the model reply as SSE, then a terminal envelope frame. Response
-media type `text/event-stream`.
-
-**Request** — Body: `application/json`
-
-| Field | Type | Required | Constraints | Notes |
-| --- | --- | --- | --- | --- |
-| `message` | string | Yes | 1–8000 chars | The user's new turn. |
-| `safety` | object | Yes | Read-only literal | Re-validated on every turn. |
-| `use_thinking_model` | boolean | No | — | Defaults `false`. `true` burns 3× quota/credit. |
-
-Optional `Idempotency-Key` header — a retry of the same turn does not double-charge credit.
-
-**SSE frames** (each is a `data:` line with a JSON object):
-
-| `type` | Fields | Meaning |
-| --- | --- | --- |
-| `chunk` | `text` | Incremental model output. Concatenate in order. |
-| `envelope` | `suggested_actions`, `confidence`, `warnings`, `safety` | Terminal structured frame after the last chunk. `suggested_actions` is advisory (no apply path); `safety.execution_performed` is always `false`. |
-| `done` | — | Stream complete. The turn is now persisted. |
-| `error` | `error`, `status?` | Provider/stream failure. Nothing is persisted; the transcript is unchanged. |
-
-The user + model turn pair is persisted **only** after `done`. On `error` or client disconnect,
-nothing is appended.
-
-**Status Codes** (pre-stream; once streaming starts, failures arrive as an `error` frame)
-
-| Code | When |
-| --- | --- |
-| `200` | Stream opened |
-| `402` | Workspace has no AI credit |
-| `404` | Session missing, expired, cross-workspace, or not pinned to this connection |
-| `422` | `safety` not read-only |
-| `429` | Daily AI quota exhausted |
-| `503` | Chat disabled |
-
-### GET /{connection_id}/chat/sessions/{session_id}
-
-Fetch a session transcript for reload / reconnect.
-
-**Response** — Status `200`
-
-```json
-{
-  "contract_version": "ai.chat.v1",
-  "session_id": "uuid",
-  "connection_id": "uuid",
-  "turns": [
-    { "role": "user", "text": "why is this query slow?", "ts": "2026-07-17T10:30:00Z" },
-    { "role": "model", "text": "the WHERE clause is unindexed...", "ts": "2026-07-17T10:30:04Z" }
-  ],
-  "created_at": "2026-07-17T10:29:00Z",
-  "updated_at": "2026-07-17T10:30:04Z",
-  "expires_at": "2026-07-18T10:30:04Z"
-}
-```
-
-| Code | When |
-| --- | --- |
-| `200` | Transcript returned |
-| `404` | Session missing, expired, cross-workspace, or not on this connection |
-| `503` | Chat disabled |
-
-### DELETE /{connection_id}/chat/sessions/{session_id}
-
-End a session. Returns `204` with no body.
-
-| Code | When |
-| --- | --- |
-| `204` | Session deleted |
-| `404` | Session missing, expired, cross-workspace, or not on this connection |
-| `503` | Chat disabled |
-
-### GET /{connection_id}/chat/sessions
-
-List the caller's active sessions on this connection, newest first.
-
-**Response** — Status `200`
-
-```json
-{
-  "contract_version": "ai.chat.v1",
-  "sessions": [
-    {
-      "session_id": "uuid",
-      "connection_id": "uuid",
-      "turn_count": 4,
-      "created_at": "2026-07-17T10:29:00Z",
-      "updated_at": "2026-07-17T10:35:00Z"
-    }
-  ]
-}
-```
-
-| Code | When |
-| --- | --- |
-| `200` | List returned (may be empty) |
-| `503` | Chat disabled |
 
 ---
 
 ## Changelog
 
-### 2026-07-17 — NON-BREAKING
+### 2026-10-13 — Contract audit (BREAKING)
 
-**Added**
+**Fixed**
+- `POST /{connection_id}/task/stream`: upstream provider rejections/timeouts streamed as status-less `error` events, contradicting the documented `status: 502`. Fixed in `domains/ai/router.py` — both branches now yield `status: 502`. Invalid `task` values never reach the stream (`task` is a closed enum → HTTP `422` pre-stream); removed from the SSE-`422` row, and the "unexpected errors carry no `status`" sentence deleted — every in-stream failure now carries `status`.
+- Chat timestamps use `+00:00` suffix (server `isoformat()`), not `Z`. `DELETE /chat/sessions/{session_id}` is not idempotent (missing → `404`). Turn `429` is quota-only (session cap enforced at creation). Turn errors before stream open surface as HTTP `404`/`503`, not SSE events; in-stream `413`/`422` handlers effectively unreachable (size enforced pre-stream). `GET /chat/sessions/{session_id}` now documents its response shape.
+- `POST /{connection_id}/sql/migration`: `403` detail envelope (`INSUFFICIENT_PRIVILEGES`) documented. `POST /{connection_id}/schema-change`: `confirmed`/`confirm_token` registry pass-through documented.
+- `GET /ai/status`: `available: false` no longer claimed to 503 `GET /quota`. `GET /quota`, `POST /sql`, `POST /explain`: missing `401` (and `422`/`429` where applicable) rows added; unreachable `413`/`422` rows on `/explain` annotated. Overview quota/auth wording corrected (quota-free reads; API keys accepted).
 
-- **Multi-turn chat (`ai.chat.v1`)** — five new routes under `/{connection_id}/chat/sessions` (create, turn, transcript, delete, list). Sessions are connection-pinned, server-held in Redis, read-only on every turn, and have no apply path. Shipped **dark** behind `AI_CHAT_ENABLED` (default off) — all five return `503` until enabled. See the Multi-Turn Chat section.
-- `GET /status` response: `chat_enabled` (boolean) and `free_tasks` (string[]) fields.
-
-**Changed**
-
-- **Credit metering** — AI tasks now debit the workspace AI credit ledger. `query_explain` and `table_explain` remain free (rate-capped only, `free_tasks`). Every other task (`query_optimize`, `table_explain`'s siblings `schema_assist`, `result_analyze`, `error_fix`, plus chat) is credit-gated: it returns `402` when the workspace balance is zero and debits one credit on success. A failed generation is not charged. Previously no AI task touched the credit ledger.
-
-**Impact**
-
-- **New `402` on credit-gated tasks** — handle `402 Payment Required` on `POST /{connection_id}/task`, `/task/stream`, `/optimize`, `/sql`, and chat turns: surface an "add AI credits" prompt. `query_explain` / `table_explain` never return `402`.
-- Read `free_tasks` from `GET /status` to know which features are free rather than hard-coding the list.
-- Chat is a purely additive dark-launched feature — no existing route changed shape. Gate chat UI on `chat_enabled`.
-- Send an `Idempotency-Key` on chat turns and credit-gated task requests to make network retries safe against double-charge.
-
----
+**Frontend Migration**
+- Switch `task/stream` failure handling to `status === 502` for all upstream failures; expect HTTP `422` (not SSE) for bad `task` values.
+- Parse chat timestamps as ISO 8601 with offset, not `Z`-suffixed.
+- Do not rely on turn `429` for session-cap UX; handle pre-stream HTTP errors on the turn `EventSource` open.
 
 ### 2026-07-05
 
@@ -999,6 +1012,32 @@ List the caller's active sessions on this connection, newest first.
 
 - `POST /{connection_id}/task/stream` — streaming variant of `POST /{connection_id}/task`. Same ai.v1 request contract; delivers `query_explain`, `table_explain`, `schema_assist`, `result_analyze`, and `error_fix` as incremental SSE `chunk` events instead of one blocking response. `query_optimize` still returns as a single `chunk` (structured JSON output does not stream token-by-token).
 
+### 2026-07-06 — Fail-fast + caching hardening (Principles 52, 44, 1, 59)
+
+**Changed**
+
+- Quota burn moved last: `safety → governance/size → sql-required → quota` (`domains/ai/providers.py: _ai_v1_task_prologue`). `413`/`422` no longer burn quota (saves quota on cheap validation failures). `meta.context_bytes` now returned from governance without re-serialization.
+- `POST /{connection_id}/sql` (and `optimize`/`task` paths) now distinguish Redis `503` from genuine `400` cache miss (`get_cached_schema_name` raises `AIQuotaUnavailableError` on Redis failure).
+- Workspace tier resolved via 5-min Redis cache with immediate invalidation on `write_entitlement_snapshot` (`domains/billing/entitlements.py`); allowlist/denylist now TTL-cached 60s with `clear_ai_context_caches()` (`domains/ai/system.py`).
+- `workers/tasks/sync.py: sync_google_schema_cache` reuses global `_ai_client` per worker (fork-safe re-init) and restores distinct `httpx.HTTPStatusError` vs generic logging.
+- `_gemini_headers` now returns defensive copy (immutability fix).
+
 **Impact**
 
-- `POST /{connection_id}/task` and `POST /{connection_id}/explain` are unchanged — this is a new, opt-in endpoint, not a breaking change. Frontends wanting real incremental token reveal for AI Explain / AI panels should migrate to `/task/stream`; `/explain`'s SSE stream still delivers its explanation as a single `chunk` event.
+- `POST /{connection_id}/task` and `POST /{connection_id}/explain` are unchanged in shape — this is a correctness/perf hardening, not a breaking change. Frontends may see fewer `429`s (validation failures no longer consume quota) and correct `503` vs `400` for NL-to-SQL when Redis is down.
+
+### 2026-09-23 — Single router per domain + chat (NON-BREAKING)
+
+**Added**
+
+- `domains/ai/router.py` — single mount for AI domain; `domains/ai/providers.py` is now pure service (no `APIRouter`). `main.py:314` imports `ai.router`.
+- Chat (flag `AI_CHAT_ENABLED`, default `false`): `POST /{id}/chat/sessions` (201), `GET /{id}/chat/sessions`, `GET /chat/sessions`, `GET /chat/sessions/{id}`, `DELETE /chat/sessions/{id}` (204), `POST /chat/sessions/{id}/turn` (SSE). All enforce `verify_connection_ownership` / `load_session_owned` (404 vs 403), `RATE_LIMIT_AI`, quota per turn, `AI_CHAT_MAX_TURNS/BYTES` via `_enforce_transcript_bounds`.
+
+**Changed**
+
+- `POST /{id}/task`, `POST /{id}/sql` etc. moved verbatim — response shapes, status codes unchanged.
+
+**Frontend Migration**
+
+- Update import if directly importing `ai.providers.router` in tests — now `ai.router`.
+- Chat is opt-in: hide UI when `GET /ai/status` still `available` but `AI_CHAT_ENABLED=false` → chat routes `503`; show when flag enabled.

@@ -1,17 +1,21 @@
 import prettier from "eslint-config-prettier";
-import path from "node:path";
-import { includeIgnoreFile } from "@eslint/compat";
 import js from "@eslint/js";
 import svelte from "eslint-plugin-svelte";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import ts from "typescript-eslint";
 
-const gitignorePath = path.resolve(import.meta.dirname, ".gitignore");
-
 export default defineConfig(
-  includeIgnoreFile(gitignorePath),
-  { ignores: ["starter/**"] },
+  {
+    ignores: [
+      "src/paraglide/**",
+      "src/lib/api/generated/**",
+      "worker-configuration.d.ts",
+      ".svelte-kit/**",
+      ".wrangler/**",
+      "test-results/**",
+    ],
+  },
   js.configs.recommended,
   ts.configs.recommended,
   svelte.configs.recommended,
@@ -21,14 +25,28 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: {
       "no-undef": "off",
-      // Standard <a href> links are fine — we don't require goto() for all navigation
-      "svelte/no-navigation-without-resolve": "off",
+      // Locale-prefixed links are built with localizeHref(), which the rule cannot see through.
+      "svelte/no-navigation-without-resolve": ["error", { ignoreLinks: true }],
       "@typescript-eslint/no-unused-vars": [
         "error",
+        { varsIgnorePattern: "^_", argsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    // The generated client is wrapped once in src/lib/api so auth, errors and token scope are
+    // applied in one place. Everything else imports from #lib/api/index.ts.
+    ignores: ["src/lib/api/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
         {
-          varsIgnorePattern: "^_",
-          argsIgnorePattern: "^_",
-          caughtErrorsIgnorePattern: "^_",
+          patterns: [
+            {
+              group: ["**/api/generated", "**/api/generated/*"],
+              message: "Import from #lib/api/index.ts, never from the generated client.",
+            },
+          ],
         },
       ],
     },
@@ -42,5 +60,5 @@ export default defineConfig(
         parser: ts.parser,
       },
     },
-  },
+  }
 );

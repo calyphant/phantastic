@@ -732,6 +732,10 @@ This route does not return a stable application-level `code` field yet. The fron
 
 Confirms the pending email change using the single-use token sent to the requested new email address.
 
+**Email link target (frontend route)**
+
+The confirmation email links to `{APP_BASE_URL}/change-email/confirm?token=<token>` — Next.js route `(auth)/change-email/confirm`, mirroring `verify-email` at `{APP_BASE_URL}/verify-email?token=`. That page is a `GET` UI shell; it must extract `?token=` from the URL and `POST` it as JSON to this endpoint. The API route itself is `POST /api/v1/auth/change-email/confirm` only — there is no `GET /auth/change-email/confirm` handler.
+
 **Frontend intent**
 
 Use this route from the email-change confirmation screen opened by the link in the new inbox. A successful response means the account email changed and old sessions were invalidated.
@@ -771,6 +775,7 @@ No response body is returned.
 
 **Frontend behavior**
 
+- The email links to `GET {APP_BASE_URL}/change-email/confirm?token=<token>` (not `POST` directly). On page load, read `?token=` and call `POST /api/v1/auth/change-email/confirm` with `{"token": "<token>"}`. No `Authorization` header.
 - On `204`, show success and send the user to login.
 - Do not keep using old tokens after success; the account auth version changed.
 - On `400`, show an invalid/expired-link state and tell the user to restart email change from account settings.

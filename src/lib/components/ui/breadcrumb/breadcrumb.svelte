@@ -1,22 +1,22 @@
 <script lang="ts">
-	import type { WithElementRef } from "#lib/utils.ts";
-	import type { HTMLAttributes } from "svelte/elements";
-	import { cn } from "#lib/utils.ts";
+  import type { WithElementRef } from "#lib/utils.ts";
+  import { cn } from "#lib/utils.ts";
+  import type { HTMLAttributes } from "svelte/elements";
 
-	let {
-		ref = $bindable(null),
-		class: className,
-		children,
-		...restProps
-	}: WithElementRef<HTMLAttributes<HTMLElement>> = $props();
+  let {
+    ref = $bindable(null),
+    class: className,
+    children,
+    ...restProps
+  }: WithElementRef<HTMLAttributes<HTMLElement>> = $props();
 </script>
 
 <nav
-	bind:this={ref}
-	data-slot="breadcrumb"
-	aria-label="breadcrumb"
-	class={cn("cn-breadcrumb", className)}
-	{...restProps}
+  bind:this={ref}
+  data-slot="breadcrumb"
+  aria-label="breadcrumb"
+  class={cn(className)}
+  {...restProps}
 >
-	{@render children?.()}
+  {@render children?.()}
 </nav>

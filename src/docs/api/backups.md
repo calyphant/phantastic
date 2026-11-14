@@ -4,7 +4,7 @@
 
 The backups domain handles full-database backup creation, multi-part storage, restore with conflict detection, schema diffing between backup snapshots, download with egress metering, scheduled automated backups, and retention lifecycle. Backups are stored in R2 object storage in either `.calyph` format (JSON-lines with embedded schema + data + manifest checksum) or raw SQL via `pg_dump`. Restores run as background jobs with a two-phase conflict resolution protocol: phase 1 scans for PK conflicts without writing, phase 2 executes with a user-chosen strategy.
 
-All backup and restore operations run asynchronously in Celery workers. The API returns immediately with a pending record or job ID; the frontend polls for completion.
+All backup and restore operations run asynchronously in background workers (Taskiq). The API returns immediately with a pending record or job ID; the frontend polls for completion.
 
 A newer, parallel restore path — the `RestoreSession` lifecycle (`restore-proposal` through `restore-sessions/{id}/*`) — layers schema reconciliation, durable idempotent state, pre-restore/pre-rewind snapshots, and a rewind-then-restore strategy on top of the same execution primitives. It does not replace `POST /{connection_id}/{backup_id}/restore`; both exist today. Use the `RestoreSession` routes for any restore where the live schema may have drifted from the backup, or where the user needs a rewind. See **Restore Session States** below and the route block starting at `POST /{connection_id}/{backup_id}/restore-proposal`.
 
@@ -99,7 +99,7 @@ Regardless of tier, `rewind_allowed` on the workspace's governance policy defaul
 
 | Status | Meaning |
 | --- | --- |
-| `pending` | Record created, Celery task queued |
+| `pending` | Record created, background task queued |
 | `running` | Worker is executing the backup |
 | `completed` | Backup finished, stored in R2 |
 | `failed` | Backup failed, `error` field populated |
@@ -344,7 +344,7 @@ Status: `200`
 
 ## POST /{connection_id}
 
-Create a new backup. Returns immediately with a `pending` record. The actual backup runs in a Celery worker.
+Create a new backup. Returns immediately with a `pending` record. The actual backup runs in a background Taskiq worker.
 
 ### Frontend intent
 
@@ -412,7 +412,7 @@ Status: `202 Accepted`
 8. Resolve the workspace's current storage policy and pin `storage_id` for this record — the location this backup writes to is fixed here and never re-derived later.
 9. **Two-gate preflight (every non-schema-only backup)** — run `SELECT pg_database_size(current_database())` via the connection. First: **physical gate** — refuse with `409` and the **Backup Admission Payload** if the estimate exceeds the pinned storage target's `max_object_size_bytes` for `format: "sql"`. Second, only when `storage_id` is external and the workspace set `storage_limit_bytes`: **policy gate** — refuse with `409` and the payload's `suggested_deletions` / `recovery_window_after` if `current external usage + estimate > limit`.
 10. Create `BackupRecord` with status `pending` and the pinned `storage_id`, commit immediately.
-11. Dispatch `execute_background_backup` Celery task to `backups` queue.
+11. Dispatch `execute_background_backup` task to Taskiq `backups` queue.
 12. Worker checks privilege completeness (`check_backup_privileges`), stores warnings in `record.meta.privilege_warnings`.
 13. Worker resolves the pinned storage target and streams the dump: for `sql` format, one multipart upload with adaptive `part_size` sized from the preflight estimate so the 10,000-part ceiling is never approached, uniform parts throughout except the last; for `calyph`, chunked `.calyph.gz` parts (50 MB each). All uploads target the pinned `(client, bucket)`, never an ambient default.
 14. Worker updates record to `completed` or `failed`, and — only for managed backups — increments the Redis storage counter. External backups never touch that counter.
@@ -696,7 +696,7 @@ Status: `202 Accepted`
 2. Role check (editor minimum; admin for `rewind_then_restore`).
 3. Session must be in state `proposed`; any other state → `409 RESTORE_SESSION_TRANSITION_INVALID`.
 4. Acquires `restore_lock:{connection_id}`, which is mutually exclusive with an active `apply_lock` on the same connection. Failure to acquire → `409 RESTORE_LOCK_CONTENTION`.
-5. Enqueues `execute_background_restore` on the `backups` Celery queue with no conflict strategy — this run only re-validates, it does not write.
+5. Enqueues `execute_background_restore` on the `backups` Taskiq queue with no conflict strategy — this run only re-validates, it does not write.
 6. This route does not itself transition `restore_session.state`; the worker does, on the job it enqueues.
 
 ### Frontend behavior
@@ -1375,7 +1375,7 @@ Poll `GET /restore/{job_id}/status`. When Phase 2 completes:
 4. Check Redis restore lock for this connection (`active_restore_lock:{workspace}:{connection}`). Reject with 409 if locked.
 5. Set Redis restore lock with 4-hour TTL.
 6. Create job state in Redis with 1-hour TTL.
-7. Dispatch `execute_background_restore` Celery task to `backups` queue. Return immediately with `PENDING` job state.
+7. Dispatch `execute_background_restore` Taskiq task to `backups` queue. Return immediately with `PENDING` job state.
 8. Worker streams backup parts from R2 (decompresses on the fly, never loads full part into memory).
 9. Phase 1: streams each block, runs PK conflict detection per table, stores conflict report in encrypted Redis session (30m TTL).
 10. Phase 2: streams each block within a single Postgres transaction, applies rows per the chosen strategy.
@@ -2078,7 +2078,7 @@ Health records are append-only in `backup_health_checks` — one row per check, 
 
 ### Lite check cadence
 
-The weekly Celery beat task `run_weekly_backup_health_checks` picks every completed backup whose last `lite` check is older than 7 days (or that has never been checked) and runs the lite check once. Cadence is deliberately weekly, not daily: a backup's health does not decay meaningfully hour-to-hour, and cutting the cadence 7x reduces outbound HEADs against every customer's bucket by the same factor. Never reads the full object — payload integrity is a deliberate non-goal of the lite tier; only the full drill closes that gap.
+The weekly background maintenance task `run_weekly_backup_health_checks` picks every completed backup whose last `lite` check is older than 7 days (or that has never been checked) and runs the lite check once. Cadence is deliberately weekly, not daily: a backup's health does not decay meaningfully hour-to-hour, and cutting the cadence 7x reduces outbound HEADs against every customer's bucket by the same factor. Never reads the full object — payload integrity is a deliberate non-goal of the lite tier; only the full drill closes that gap.
 
 ### Drill rate limiting
 
@@ -2178,7 +2178,7 @@ Status: `202 Accepted`
 { "status": "queued", "backup_id": "uuid" }
 ```
 
-The drill runs asynchronously in a Celery worker on the `ephemeral_compute` queue. Result lands as a new row in `GET .../health`'s `checks[]` with `kind: "full_drill"` and one of `restore_succeeded` / `restore_failed`.
+The drill runs asynchronously in a Taskiq worker on the `ephemeral_compute` queue. Result lands as a new row in `GET .../health`'s `checks[]` with `kind: "full_drill"` and one of `restore_succeeded` / `restore_failed`.
 
 ### Backend behavior
 
@@ -2209,7 +2209,7 @@ These are not API routes but affect the frontend's view of backup state.
 
 ### Scheduled backup dispatch
 
-Runs every minute via Celery beat. For each enabled schedule whose `next_run` is in the past, dispatches a backup task and advances `next_run`. The frontend sees new backup records appear in the list without user action.
+Runs every minute via background scheduler / pull worker. For each enabled schedule whose `next_run` is in the past, dispatches a backup task and advances `next_run`. The frontend sees new backup records appear in the list without user action.
 
 ### Backup retention cleanup
 
@@ -2292,8 +2292,8 @@ When a backup runs, the worker checks whether the connected database role can SE
 
 **Changed — retention & storage counter (safety, not a contract change)**
 
-- `worker.celery.cleanup_old_backups` now filters to `storage_id IS NULL`. External (BYO-S3) backups are never touched by retention, at any tier. Previously, if a workspace had BYO-S3 configured, retention would issue `delete_object` against Calyphant's managed bucket for keys that don't exist there (both S3 and R2 return 204), then hard-delete the record — destroying the only map to an object still in the customer's bucket. This was the single most damaging site in the whole design; it now fails closed.
-- `worker.celery.reconcile_storage_quotas` and the cache-miss rebuild path both now go through `compute_storage_usage(...)["calyphant"]["total_bytes"]`. An unfiltered rebuild had been turning a workspace's own paid-for external storage into a 402 refusal against Calyphant's tier limit on the next backup after a Redis eviction.
+- The scheduled retention sweep (`cleanup_old_backups`) now filters to `storage_id IS NULL`. External (BYO-S3) backups are never touched by retention, at any tier. Previously, if a workspace had BYO-S3 configured, retention would issue `delete_object` against Calyphant's managed bucket for keys that don't exist there (both S3 and R2 return 204), then hard-delete the record — destroying the only map to an object still in the customer's bucket. This was the single most damaging site in the whole design; it now fails closed.
+- Storage quota reconciliation (`reconcile_storage_quotas`) and the cache-miss rebuild path both now go through `compute_storage_usage(...)["calyphant"]["total_bytes"]`. An unfiltered rebuild had been turning a workspace's own paid-for external storage into a 402 refusal against Calyphant's tier limit on the next backup after a Redis eviction.
 
 **Added — new tier / drill limits**
 

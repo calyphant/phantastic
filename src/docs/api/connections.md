@@ -1,4 +1,4 @@
-# Connections Documentation
+# Connections API
 
 ## Overview
 
@@ -298,7 +298,7 @@ Body: `application/json`
 | --- | --- | --- | --- | --- |
 | `url` | string | Yes | Valid PostgreSQL DSN | Same validation as `/test`. |
 | `name` | string | Yes | 1-120 characters | Display name. Must be unique within the workspace. |
-| `keep_alive_enabled` | boolean | No | Defaults to `false` | Enables background Celery keep-alive pings. Premium-only: free tier users are rejected with 403. |
+| `keep_alive_enabled` | boolean | No | Defaults to `false` | Enables background keep-alive pings. Premium-only: free tier users are rejected with 403. |
 | `keep_alive_interval_seconds` | integer | No | 60-3600, defaults to 300 | Interval between background pings. |
 | `acknowledged_sslmode` | string or null | No | One of `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` | Explicit acknowledgment used only when `url` has no `sslmode` query parameter. See "Layer-1 no-silent-coercion" below. |
 | `default_schema` | string or null | No | 1–63 ASCII letters, digits, or underscores (`^[a-zA-Z0-9_]+$`) | Schema used for baseline and downstream connection-scoped workflows. If omitted, the backend uses the workspace default, then `public`. |
@@ -650,9 +650,9 @@ No response body.
 ### Backend behavior
 
 - Rejects share-link users and non-owner/admin roles.
-- Sets `is_active = False` and replaces `encrypted_url` with a scrubbed ciphertext to prevent credential hoarding.
+- Sets `is_active = False`, replaces `encrypted_url` with a scrubbed ciphertext, and clears `ca_bundle_encrypted` + `ca_bundle_fingerprint` to prevent credential hoarding.
 - Only deletes connections with `is_active == True` — re-deleting an already-deleted connection returns 404.
-- Invalidates the Redis URL cache for this connection immediately.
+- Invalidates both Redis cache keys `calyphant:conn_url:{workspace_id}:{connection_id}` and `calyphant:conn_ca:{workspace_id}:{connection_id}` immediately.
 
 ### Frontend behavior
 
@@ -705,7 +705,7 @@ Status: `200`
 ### Backend behavior
 
 - Decrypts the stored URL and, when present, the per-connection CA bundle (Stage 3) and the workspace-level CA bundle (Stage 4). Both are threaded into the ping so keep-alive traffic goes through the same trust story the persisted `/refresh` / `/test` paths use.
-- Resolves DNS before connecting and pins the resolved IP as the host on `asyncpg.connect` (TOCTOU protection). Unlike `/test`, this route does not fall back to hostname-based routing; providers that require SNI on keep-alive traffic will therefore fail this route and should be pinged via `/refresh` or `/test` instead.
+- Resolves DNS for SSRF validation, then connects by hostname (SNI-preserving, same as `/test` and `/refresh`). The `resolved_ip` is no longer pinned as `host` on `asyncpg.connect` — this avoids hangs on SNI-routed providers (Aiven, Neon pooler) where connecting to the raw IP bypasses the hostname-routed edge.
 - Fires a raw asyncpg `SELECT 1` with a 15-second timeout.
 - Updates the connection status to `active` (on success) or `unreachable` (on failure).
 - Updates `last_connected_at` on success.
@@ -753,11 +753,10 @@ Status: `202`
 
 ### Backend behavior
 
-- Checks Redis for a cached encrypted URL (5-minute TTL, matching the 4-minute frontend poll).
-- On cache miss, fetches from DB, caches the encrypted ciphertext in Redis. Plaintext never touches Redis.
-- Decrypts in-process and fires `SELECT 1` in a background task with a 3-second timeout.
-- Deliberately does NOT thread the per-connection or workspace CA bundle. The heartbeat is a fire-and-forget pulse and threading a CA read would either add a DB hop on every cache-hit pulse (defeating the URL cache) or require an extra Redis entry. Consequence for pinned-CA workspaces (`require_ca_bundle_pinned = true`) whose leaf cannot be validated by the system store: the heartbeat can silently fail even when `/ping`, `/refresh`, and `/test` succeed. The other three routes still keep the database awake.
-- Resolves DNS before connecting and pins the resolved IP as the host on `asyncpg.connect` (TOCTOU protection). This is the same shape `/ping` uses and differs from `/test`, which connects by hostname.
+- Checks Redis for cached encrypted URL (`calyphant:conn_url:{workspace_id}:{connection_id}`) and per-connection CA ciphertext (`calyphant:conn_ca:{workspace_id}:{connection_id}`) — 5-minute TTL, matching the 4-minute frontend poll.
+- On cache miss, fetches `encrypted_url` + `ca_bundle_encrypted` from DB, caches both ciphertexts in Redis (CA key deleted when null to evict stale pins). Plaintext never touches Redis.
+- Decrypts both in-process and fires `SELECT 1` in a background task with a 3-second timeout, threading `ca_bundle_pem` into `execute_presence_heartbeat` so pinned-CA workspaces share the same trust story as `/ping`/`/refresh`/`/test`. Workspace-level CA is not co-cached here — rotations are rare and the plaintext must not persist beyond the request-scoped SSLContext; a future iteration can add `calyphant:workspace_ca:{workspace_id}` if heartbeat noise appears.
+- Resolves DNS for SSRF validation, then connects by hostname (SNI-preserving). The `resolved_ip` is no longer pinned as `host`.
 - Exceptions in the background task are silently swallowed — heartbeats are best-effort.
 
 ### Frontend behavior
@@ -942,7 +941,7 @@ Returns the updated `ConnectionResponse` with `baseline_state` reflecting the re
 ### Backend behavior
 
 - Validates role (owner/admin only).
-- Decrypts the stored URL and runs baseline introspection with a 20-second timeout.
+- Decrypts the stored URL, fetches workspace + per-connection CA bundles, and runs baseline introspection with a 20-second timeout via `pool_manager.get_engine` (CA-aware engine bypasses the plain `connection_id` cache so verify-full pinned-CA baselines succeed where they previously failed).
 - On success: creates or returns existing baseline migration, sets status to `active`, clears `last_error`.
 - On failure: sets status to `degraded`, records the error in `capabilities.baseline_introspection`.
 - Dispatches workspace notifications for both success and failure outcomes.
@@ -1211,11 +1210,23 @@ The backend layers them additively in that same order — system → `EXTRA_CA_B
 
 ## Background: Keep-Alive Worker
 
-Connections with `keep_alive_enabled: true` are pinged at the configured `keep_alive_interval_seconds` (default 300s / 5 minutes, range 60–3600) by a Celery Beat task on the `keep_alive` queue. Each ping decrypts the URL, fires `SELECT 1`, and updates the connection status. Keep-alive is a premium feature — free tier (`explorer`) users are rejected at the API boundary.
+Connections with `keep_alive_enabled: true` are pinged at the configured `keep_alive_interval_seconds` (default 300s / 5 minutes, range 60–3600) by a scheduled background sweep task (`keepalive_pings`). Each ping decrypts the URL, fires `SELECT 1`, and updates the connection status. Keep-alive is a premium feature — free tier (`explorer`) users are rejected at the API boundary.
 
 ---
 
 ## Changelog
+
+### 2026-09-21 — NON-BREAKING
+
+#### Fixed
+- `DELETE /{connection_id}` now scrubs `ca_bundle_encrypted` + `ca_bundle_fingerprint` alongside `encrypted_url` and invalidates both `calyphant:conn_url` and `calyphant:conn_ca` Redis keys — prevents credential hoarding per `principle.md:4 Safety`.
+- `POST /{connection_id}/ping` now connects by hostname (SNI-preserving) rather than pre-resolved IP — same shape as `/test`/`/refresh` — and threads workspace + per-connection CA bundles. Avoids hangs on SNI-routed providers (Aiven, Neon pooler).
+- `POST /{connection_id}/heartbeat` now co-caches per-connection CA ciphertext (`calyphant:conn_ca`) alongside the URL, decrypts in-process, and threads `ca_bundle_pem` into the background `SELECT 1`. Pinned-CA workspaces no longer see silent heartbeat failure; plaintext never touches Redis.
+- `POST /{connection_id}/baseline/retry` and `POST /{connection_id}/baseline/reonboard` now fetch workspace + per-connection CA PEMs and pass them through `validate_baseline_introspection` → `introspection.introspect_database` → `pool_manager.get_engine` (CA-aware engine bypasses plain `connection_id` cache). Verify-full baselines that require a pinned CA now succeed on retry.
+- `POST /{connection_id}/ca-bundle` routes no longer double-commit — single `get_db` transaction boundary.
+
+#### Frontend Migration
+- No wire change. On pinned-CA workspaces, `heartbeat` will now keep the DB awake (previously best-effort failure); no fallback to `ping` needed for trust reasons. `DELETE` still `204`, but `ca_bundle_fingerprint` is now `null` on any re-fetch of a soft-deleted id that 404s.
 
 ### 2026-09-12 — NON-BREAKING
 

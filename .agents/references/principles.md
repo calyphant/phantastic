@@ -170,7 +170,7 @@ where they are applied; this list must change with them.
   mid-flow is surfaced, not retried silently.
 - **C48.** Raw SQL migration risk comes from the backend's classification. SQL the backend could
   not parse is shown as risky, never as normal.
-- **C49.** Retriable operations carry an idempotency key from `src/lib/utils/idempotency.ts`, stable
+- **C49.** Retriable operations carry an idempotency key generated once per submission in `src/lib/api`, stable
   across a double click and a retry of the same intent.
 
 ### Every path to a target database
@@ -216,7 +216,7 @@ where they are applied; this list must change with them.
 - **C25.** Dialogs trap and restore focus, close on Esc and overlay unless a flight is running, and
   say why they cannot close. A portaled menu stacks above the highest overlay it can open from.
 - **C26.** Timestamps and durations go through the shared formatter, never a raw ISO string.
-- **C27.** Colour, spacing and type come from tokens in `src/app.css`, not raw values. One primitive
+- **C27.** Colour, spacing and type come from tokens in `src/routes/layout.css`, not raw values. One primitive
   stack: bits-ui through shadcn-svelte. Dark mode is supported wherever light mode is.
 - **C28.** Large result sets and tables are virtualised and bounded. A view never renders an
   unbounded list.
@@ -228,7 +228,7 @@ where they are applied; this list must change with them.
   holds UI policy.
 - **C31.** Import from `#lib` (SvelteKit 3 removed `$lib`). Prettier formats (double quotes, semicolons); ESLint and
   `svelte-check` must pass.
-- **C32.** Public build config is `PUBLIC_*` read one key at a time. Never pass the whole env to
+- **C32.** Public build config is `VITE_*` read one key at a time through `import.meta.env` (typed in `src/env.d.ts`), so a missing value disables a feature instead of failing the build. Never pass the whole env to
   anything.
 - **C33.** Comments explain why, never what, and move with their code.
 - **C34.** A route change updates `src/docs/api` and, once generated, `openapi.json` and the client

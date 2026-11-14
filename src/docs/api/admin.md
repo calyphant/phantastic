@@ -35,6 +35,7 @@ These codes may appear on any route in this domain.
 | `not_found` | 404 | Resource does not exist. |
 | `validation_error` | 422 | Pydantic field validation failure. See `detail` for field information. |
 | `bad_request` | 400 | Request violates a business rule. See `detail` for specifics. |
+| `rate_limited` | 429 | Too many requests. Destructive admin routes (`DELETE /admin/users/{id}`, `DELETE /admin/workspaces/{id}`, `DELETE /admin/connections/{id}`, `POST /admin/users/bulk/ban`, `POST /admin/temp-users`, `POST /admin/migrations/{id}/force-apply`) and diagnostics (`GET /admin/diagnostics`) are rate-limited with `10/minute` or `30s` per-admin cooldown. |
 | `internal_error` | 500 | Unexpected server error. Do not retry automatically. |
 
 ---
@@ -223,8 +224,8 @@ Status: `200`
 
 - Blocked if `target_user_id` equals the calling admin's own ID.
 - Blocked if the target user is a superadmin.
-- Sets `is_active` to `false` (ban) or `true` (unban).
-- Written to the audit log as `admin.user_banned` or `admin.user_unbanned`.
+- Sets `is_active` to `false` (ban) or `true` (unban) and **bumps `auth_version`** (`auth_version = (auth_version or 0)+1`) so all existing JWTs (access + refresh + share) are revoked immediately — a banned user cannot continue with a pre-ban token until `exp`.
+- Written to the audit log as `admin.user_banned` or `admin.user_unbanned`. `bulk_ban` also writes `admin.user_ban_attempt_failed` for skipped superadmin/self/not-found targets.
 
 ### Status Codes
 
@@ -330,7 +331,9 @@ Status: `200`
 - Blocked if the target user is a superadmin.
 - Blocked if the target is a temporary user — use `DELETE /admin/temp-users/{id}` instead.
 - If `confirm_email` does not match the user's actual email, returns `400`.
-- Hard deletes the user row. Cascades to associated data per database FK rules.
+- **Before delete**, iterates every `Workspace` where `created_by == target_user_id` and calls `billing_cancel_subscription(immediate=True)` for each — billing subscriptions are cancelled even though the workspace rows cascade-delete (previously subscriptions were leaked).
+- Explicitly deletes `ApiKey` rows for the user before `db.delete(user)`; workspace/connection cascades then follow FK `ON DELETE`.
+- Hard deletes the user row (workspaces/connections follow FK cascade).
 - Written to the audit log with `deleted_email`.
 
 ### Frontend behavior
@@ -347,6 +350,7 @@ Status: `200`
 | `404` | User does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `429` | Rate limited — `10/minute` per IP+user on this route (`@limiter.limit`). |
 
 ### Error Codes
 
@@ -487,14 +491,14 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `token` | string | JWT access token. Valid for at most 15 minutes. |
-| `expires_at` | ISO 8601 UTC string | Hard cap at 15 minutes from issue time regardless of platform `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`. |
+| `token` | string | JWT access token. Valid for `IMPERSONATION_TOKEN_EXPIRE_MINUTES` (default 15 minutes) from `core/config.py`. |
+| `expires_at` | ISO 8601 UTC string | Fixed to `IMPERSONATION_TOKEN_EXPIRE_MINUTES` from issue time — independent of `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`. |
 
 ### Backend behavior
 
 - Blocked if the target user is a superadmin.
 - The token carries `impersonated_by: <admin_user_id>` in its claims.
-- TTL is capped at `min(platform_token_expiry, 15 minutes)`.
+- TTL is `IMPERSONATION_TOKEN_EXPIRE_MINUTES` (default 15 minutes) from `core/config.py:135` — no longer `min(JWT_ACCESS_TOKEN_EXPIRE_MINUTES, 15)`. Changing the platform JWT expiry does not silently change impersonation TTL.
 - Written to the audit log as `admin.user_impersonated`.
 
 ### Frontend behavior
@@ -563,6 +567,40 @@ Status: `200`
       "workspace_id": "uuid"
     }
   ],
+  "invoices": [
+    {
+      "id": "uuid",
+      "number": "INV-0001",
+      "status": "paid",
+      "total_minor": 4900,
+      "currency": "USD",
+      "created_at": "2025-06-01T00:00:00Z"
+    }
+  ],
+  "payments": [
+    {
+      "id": "uuid",
+      "invoice_id": "uuid",
+      "amount_minor": 4900,
+      "currency": "USD",
+      "status": "succeeded",
+      "provider": "flutterwave"
+    }
+  ],
+  "backups": [
+    {
+      "id": "uuid",
+      "status": "completed",
+      "created_at": "2025-06-01T00:00:00Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "uuid",
+      "kind": "admin_diagnostic_success",
+      "created_at": "2025-06-01T00:00:00Z"
+    }
+  ],
   "audit_logs": [
     {
       "action": "admin.user_banned",
@@ -578,12 +616,17 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `workspaces` | array | Owned workspaces include `name` and `tier` (sourced from that workspace's `billing_tier`). Non-owned memberships include `role` only (no `name`/`tier`). |
+| `invoices` | array | All invoices for workspaces owned or membered by this user (via `Invoice.workspace_id`). |
+| `payments` | array | All payments linked to those invoices (`BillingPayment.invoice_id`). |
+| `backups` | array | Up to 500 `BackupRecord` rows where `created_by_user_id == user_id` (or workspace-owned). |
+| `notifications` | array | Up to 500 `Notification` rows for the user. |
 | `audit_logs_truncated` | boolean | `true` if the user has more than 1000 audit log entries — only the first 1000 are returned. |
 
 ### Backend behavior
 
+- Includes `invoices`/`payments`/`backups`/`notifications` sections beyond workspaces/connections (previously audit-only). Each billing/backups/notifications section is capped at 500 rows; failures in a section are logged as warnings and that section returns `[]` rather than failing the whole export.
 - Written to the audit log as `admin.user_data_exported`.
-- Audit log export is capped at 1000 entries.
+- Audit log export is capped at 1000 entries (`audit_logs_truncated` signals truncation).
 
 ### Status Codes
 
@@ -720,6 +763,7 @@ Status: `201`
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
 | `422` | `expires_in_days` out of range or `fake_tier` invalid. |
+| `429` | Rate limited — `10/minute` on `POST /admin/temp-users`. |
 
 ### Error Codes
 
@@ -757,7 +801,8 @@ Status: `200`
 ### Backend behavior
 
 - Returns `400` if `temp_user_id` refers to a non-temporary user — use `DELETE /admin/users/{id}` instead.
-- Deletes the user and all workspaces they own. Does not cascade to other users' workspaces.
+- Deletes the user and all workspaces they own (explicitly deletes `ApiKey` + `Connection` rows for the user before `User` delete; remaining cascades follow FK `ON DELETE`).
+- Password for temp users is an Argon2 hash of a random 32-byte token (not plaintext `"temporary-user"`).
 - Written to the audit log as `admin.temp_user_deleted`.
 
 ### Status Codes
@@ -875,6 +920,7 @@ Status: `200`
 | `404` | Workspace does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `429` | Rate limited — `10/minute` on `DELETE /admin/workspaces/{id}`. |
 
 ### Error Codes
 
@@ -922,9 +968,10 @@ Status: `200`
 
 ### Backend behavior
 
-- Returns `400` if `new_owner_id` is already the workspace owner.
+- **Resolves live owner** via `select(WorkspaceMember.user_id where role=="owner")` falling back to `Workspace.created_by` — not just `created_by` (which is stale after a prior transfer).
+- Returns `400` if `new_owner_id` is already the live workspace owner.
 - Returns `404` if the workspace or the new owner user does not exist.
-- Delegates to the teams service `transfer_workspace_ownership` function.
+- Delegates to the teams service `transfer_workspace_ownership` with the live `current_owner_id`.
 - Written to the audit log as `admin.workspace_ownership_transferred`.
 
 ### Status Codes
@@ -978,6 +1025,40 @@ Status: `200`
       "type": "postgres"
     }
   ],
+  "invoices": [
+    {
+      "id": "uuid",
+      "number": "INV-0001",
+      "status": "paid",
+      "total_minor": 4900,
+      "currency": "USD",
+      "created_at": "2025-06-01T00:00:00Z"
+    }
+  ],
+  "payments": [
+    {
+      "id": "uuid",
+      "invoice_id": "uuid",
+      "amount_minor": 4900,
+      "currency": "USD",
+      "status": "succeeded",
+      "provider": "flutterwave"
+    }
+  ],
+  "backups": [
+    {
+      "id": "uuid",
+      "status": "completed",
+      "created_at": "2025-06-01T00:00:00Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "uuid",
+      "kind": "backup_completed",
+      "created_at": "2025-06-01T00:00:00Z"
+    }
+  ],
   "audit_logs": [
     {
       "action": "admin.workspace_deleted",
@@ -992,6 +1073,10 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
+| `invoices` | array | `Invoice` rows where `workspace_id == workspace_id`. |
+| `payments` | array | `BillingPayment` rows linked to those invoices. |
+| `backups` | array | Up to 500 `BackupRecord` rows for the workspace. |
+| `notifications` | array | Up to 500 notifications scoped to the workspace. |
 | `audit_logs_truncated` | boolean | `true` if the workspace has more than 1000 audit entries — only the first 1000 are included. |
 
 ### Status Codes
@@ -1367,6 +1452,7 @@ Status: `200`
 | `404` | Connection does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `429` | Rate limited — `10/minute` on `DELETE /admin/connections/{id}`. |
 
 ---
 
@@ -1437,19 +1523,37 @@ Status: `200`
 ```json
 {
   "id": "uuid",
+  "workspace_id": "uuid",
   "connection_id": "uuid",
+  "version": "20250601120000",
+  "label": "add_users_table",
   "name": "add_users_table",
+  "execution_status": "applied",
   "status": "applied",
   "applied": true,
   "rolled_back": false,
+  "rolled_back_at": null,
   "applied_at": "2025-06-01T12:00:00Z",
-  "created_at": "2025-05-30T09:00:00Z"
+  "created_at": "2025-05-30T09:00:00Z",
+  "error": null,
+  "has_rollback_sql": true,
+  "is_baseline": false
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
+| `workspace_id` | UUID string | Owning workspace. |
+| `version` | string | Migration version (ordering identity). |
+| `label` | string | Human-readable label. `name` is a legacy alias of `label`. |
+| `execution_status` | enum string | Canonical status from the migration domain: `superseded`, `skipped`, `applied`, `failed`, `pending`. Same helper as workspace surfaces. |
+| `status` | enum string | `rolled_back` when `rolled_back_at` is set, else equal to `execution_status`. Kept for back-compat. |
+| `rolled_back` | boolean | `true` when `rolled_back_at` is set. |
+| `rolled_back_at` | ISO 8601 UTC string \| null | null unless rolled back. |
 | `applied_at` | ISO 8601 UTC string \| null | null if not yet applied. |
+| `error` | string \| null | Last apply/rollback failure, if any. |
+| `has_rollback_sql` | boolean | `true` when `down_sql` is present. Never exposes the SQL itself. `true` → use workspace rollback; `false` → admin rollback may apply. |
+| `is_baseline` | boolean | `true` for the lineage anchor, which can never be rolled back. |
 
 ### Status Codes
 
@@ -1464,11 +1568,18 @@ Status: `200`
 
 ## POST /admin/migrations/{migration_id}/rollback
 
-Roll back an applied migration.
+Mark an informational migration record as rolled back without executing SQL.
+
+> Scope guard: this endpoint never executes target-database SQL. Records with
+> executable `down_sql` must go through the workspace rollback endpoint
+> (`POST /migrations/{connection_id}/{migration_id}/rollback`), which runs
+> `down_sql` under lease + governance. Admin rollback is restricted to
+> informational records without executable rollback SQL (e.g. orphaned
+> restore markers). Baseline records are always rejected.
 
 ### Frontend intent
 
-Used to undo a migration that was applied incorrectly or caused a problem.
+Used only for orphaned informational records that have no executable rollback SQL. For any record with `down_sql`, use the workspace rollback flow instead.
 
 ### Authentication
 
@@ -1504,7 +1615,9 @@ Status: `200`
 
 - Returns `400` if the migration is not currently applied.
 - Returns `400` if the migration has already been rolled back.
-- Sets `applied = false`, `rolled_back = true`, and records `rolled_back_at`.
+- Returns `400` if the migration has executable `down_sql` — use the workspace rollback endpoint so SQL runs under lease and governance.
+- Returns `400` for baseline records — the lineage anchor cannot be rolled back.
+- Otherwise sets `applied = false`, records `rolled_back_at` plus `admin_rollback_reason/actor_id` in `meta` with `admin_rollback_no_sql_executed: true`.
 - Written to the audit log as `admin.migration_rollback`.
 
 ### Status Codes
@@ -1512,7 +1625,7 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Rolled back. |
-| `400` | Migration is not applied, or is already rolled back. |
+| `400` | Migration is not applied, is already rolled back, has executable `down_sql` (use workspace rollback), or is a baseline record. |
 | `404` | Migration does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
@@ -1571,6 +1684,7 @@ Status: `200`
 | `404` | Migration does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `429` | Rate limited — `10/minute` on `POST /admin/migrations/{id}/force-apply`. |
 
 ---
 
@@ -1867,13 +1981,13 @@ Query parameters:
 | Parameter | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `filter_user_id` | UUID | No | — | Filter to entries by this user |
-| `action` | string | No | Max 100 chars | ILIKE match against action name |
+| `action` | string | No | Max 100 chars | Exact match when no `%`/`_` wildcards, else `ILIKE` with `gin_trgm` index (`ix_audit_logs_action_trgm`); `%`/`_`/`\` are escaped with `escape '\'`. Use plain `admin.user_` for exact, or `%user%` for substring. |
 | `limit` | integer | No | Max 500, default 100 | — |
 | `offset` | integer | No | Min 0, default 0 | — |
 | `exclude_temporary_users` | boolean | No | Default false | Exclude entries from temporary users |
 | `only_temporary_users` | boolean | No | Default false | Only show entries from temporary users |
 
-`exclude_temporary_users` and `only_temporary_users` cannot both be `true` — returns `400`.
+`exclude_temporary_users` and `only_temporary_users` cannot both be `true` — returns `400`. Backend uses `ILIKE` only when the `action` string contains `%`/`_`; otherwise exact `=` — avoids seq scan via `ix_audit_logs_action_trgm` (`pg_trgm` GIN).
 
 ### Response
 
@@ -1986,7 +2100,7 @@ Bearer token — superadmin only.
 
 ### Request
 
-No parameters. A cooldown of 30 seconds is enforced globally — concurrent or rapid requests return `429`.
+No parameters. A cooldown of 30 seconds is enforced **per admin** (`admin:diag:{user_id}:last_run` in Redis, not a global key) — the same admin calling twice within 30s gets `429`; a different admin is not blocked.
 
 ### Response
 
@@ -2511,6 +2625,7 @@ Status: `200`
 | `422` | `user_ids` is empty or exceeds 100 items. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `429` | Rate limited — `10/minute` on `POST /admin/users/bulk/ban`. |
 
 ---
 
@@ -2667,8 +2782,8 @@ Status: `200`
 
 ### Backend behavior
 
-- Always re-seeds the catalogue from internal definitions.
-- External refresh is capped at 50 entries per run.
+- Always re-seeds the catalogue from internal definitions (idempotent `ON CONFLICT DO NOTHING` — concurrent seeds do not race).
+- External refresh is capped at 50 entries per run and now executes **in parallel with `Semaphore(5)` + `gather(return_exceptions=True)`** (previously serial, held DB session up to 250s). Refresh count counts only successful fetches.
 - Written to the audit log as `admin.extensions.recalculate`.
 
 ### Status Codes
@@ -2682,6 +2797,28 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-09-24 NON-BREAKING (compliance hardening)
+
+**Fixed**
+- `GET /admin/system-flags/{name}`, `POST /admin/system-flags/list`, `GET /admin/system-settings/{key}` now correctly decode Redis `bytes→str` (was always `enabled:false` / bytes leak).
+- `PATCH /admin/users/{id}/ban` and `POST /admin/users/bulk/ban` now bump `auth_version` — banned tokens are revoked immediately.
+- `DELETE /admin/users/{id}` now cancels billing subscriptions for owned workspaces before hard delete (was leaked).
+- `DELETE /admin/temp-users/{id}` explicitly deletes `ApiKey`/`Connection` rows; temp password is now Argon2 hash of random token (was plaintext).
+- `POST /admin/workspaces/{id}/transfer` resolves live owner via `WorkspaceMember role=owner` (was stale `created_by`).
+- `GET /admin/users` count uses filtered `User` query not `subquery()` (perf).
+- `GET /admin/audit?action=` now exact-match vs `ILIKE` with `gin_trgm` index `ix_audit_logs_action_trgm`; added `pg_trgm` extension.
+- `GET /admin/stats` coerces `null` `billing_tier` → `"unknown"`.
+- `DELETE /admin/connections/{id}` and `POST /admin/connections/{id}/unlock` now fail-closed on lock-release failure (was swallowed warning).
+- Platform `extension_catalog.category` now `CheckConstraint` `ck_extension_catalog_category` + `pg_trgm` migration `e8f9a0b1c2d3`.
+
+**Changed**
+- Diagnostics cooldown is now per-admin `admin:diag:{user_id}:last_run` (was global `admin:diag:last_run` — one admin blocked all).
+- Rate limiting: `DELETE /admin/users/{id}`, `DELETE /admin/workspaces/{id}`, `DELETE /admin/connections/{id}`, `POST /admin/users/bulk/ban`, `POST /admin/temp-users`, `POST /admin/migrations/{id}/force-apply` now `10/minute` (`@limiter.limit`).
+- Impersonation TTL is `IMPERSONATION_TOKEN_EXPIRE_MINUTES=15` from `core/config.py` (was `min(JWT_ACCESS_TOKEN_EXPIRE_MINUTES,15)`).
+- GDPR exports `GET /admin/users/{id}/export` and `GET /admin/workspaces/{id}/export` now include `invoices`/`payments`/`backups`/`notifications` (previously audit-only).
+- `POST /admin/extensions/recalculate` external refresh is parallel (`Semaphore(5)`) not serial.
+- Catalogue `is_stale` now handles naive `last_verified_at`; `increment_install_count` is atomic `UPDATE … +1`; `enrich_extension` validates `^[\w\-]+$` and no longer fabricates `pgxn.org/dist/{slug}/`.
 
 ### 2026-07-01 NON-BREAKING
 

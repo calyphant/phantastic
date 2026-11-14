@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/hooks*.ts"],
+  "ignoreIssues": {
+    "src/lib/api/generated/**": ["exports", "types"],
+    "tsconfig.json": ["unlisted"]
+  },
+  "ignoreFiles": ["src/lib/api/generated/**", "src/lib/components/ui/**", "src/lib/utils.ts"],
+  "ignoreDependencies": [
+    "@internationalized/date",
+    "@tanstack/svelte-query",
+    "@tanstack/svelte-query-devtools",
+    "formsnap",
+    "runed",
+    "sveltekit-superforms",
+    "@axe-core/playwright",
+    "msw",
+    "@lucide/svelte",
+    "bits-ui",
+    "clsx",
+    "tailwind-merge",
+    "tailwind-variants",
+    "@codemirror/autocomplete",
+    "@codemirror/commands",
+    "@codemirror/lang-sql",
+    "@codemirror/language",
+    "@codemirror/lint",
+    "@codemirror/state",
+    "@codemirror/theme-one-dark",
+    "@codemirror/view",
+    "@tanstack/svelte-virtual",
+    "@xyflow/svelte",
+    "d3-scale",
+    "@types/d3-scale",
+    "elkjs",
+    "html-to-image",
+    "jsonc-parser",
+    "layerchart",
+    "marked",
+    "pgsql-ast-parser"
+  ]
+}

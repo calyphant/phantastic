@@ -27,17 +27,27 @@ All diff responses share a common `changes` array. Each change has a `kind` valu
 
 `table_added`, `table_dropped`, `column_added`, `column_dropped`, `column_modified`, `column_type_changed`, `column_renamed`, `index_added`, `index_dropped`, `constraint_added`, `constraint_modified`, `constraint_dropped`, `extension_added`, `extension_dropped`, `enum_added`, `enum_modified`, `enum_dropped`, `sequence_added`, `sequence_dropped`, `foreign_key_added`, `foreign_key_dropped`, `foreign_key_modified`
 
+`POST /{connection_id}/auto-migrate`'s `changes` array (see below) is produced by a separate structural-diff engine and can additionally emit: `vector_dimension_changed`, `column_not_null_added`, `column_not_null_dropped`, `column_default_changed`, `primary_key_changed`, `index_modified`, `enum_value_added`, `enum_value_removed`. Treat unrecognized `kind` values as a generic change rather than erroring — this set may grow.
+
 ### Error Codes
 
-| Code | HTTP | `field` | `meta` | When |
-| --- | --- | --- | --- | --- |
-| `connection_not_found` | 404 | `connection_id` | `{}` | Connection ID does not exist in the workspace. |
-| `workspace_required` | 403 | -- | `{}` | Request has no active workspace context. |
-| `invalid_snapshot` | 400 | `snapshot_id` | `{}` | Snapshot ID is missing, expired (2-hour TTL), or invalid. |
-| `scratch_url_required` | 400 | `scratch_url` | `{}` | Semantic history diff requested without a scratch database URL. |
-| `invalid_calyph_file` | 400 | `backup_file` | `{}` | Uploaded file is not a valid .calyph.gz backup or contains no schema DDL. |
-| `redis_unavailable` | 503 | -- | `{}` | Redis is down; snapshot and auto-migrate operations cannot proceed. |
-| `export_metadata_failed` | 502 | -- | `{}` | Database connectivity issue when loading export metadata. |
+Errors in this domain use a plain-string envelope — there is no machine-readable `code`/`field`/`meta` object. Branch on HTTP status; `detail` carries the human-readable reason.
+
+```json
+{
+  "detail": "Connection not found."
+}
+```
+
+| HTTP | When |
+| --- | --- |
+| `404` | Connection ID does not exist in the workspace. |
+| `403` | Request has no active workspace context. |
+| `400` | Snapshot ID is missing, expired (2-hour TTL), or invalid. |
+| `400` | Semantic history diff requested without a scratch database URL (`scratch_url`). |
+| `400` | Uploaded file is not a valid gzip backup, is empty, or contains no schema DDL. |
+| `502` | Database connectivity issue when loading export metadata (`Failed to load export metadata: ...`). |
+| `503` | Redis unavailable at auto-migrate diff time. `POST /snapshot` never 503s — it degrades to `200` with `redis_available: false` and an empty `snapshot_id`. |
 
 ---
 
@@ -196,14 +206,14 @@ Status: `202`
 | --- | --- | --- |
 | `job_id` | string (UUID) | Unique identifier for the background diff job. |
 | `status` | string | One of: `PENDING`, `PROCESSING`, `COMPLETED`, `TIMEOUT`, `FAILED`. |
-| `result` | object or null | Null on initial response. Populated with the full diff result when `COMPLETED`. |
+| `result` | object or null | Null on initial response. On `COMPLETED`, the full diff object: `source_label`, `target_label`, `changes` (same change shape as `POST /{connection_id}/diff`), `sql`, `has_destructive_changes`, `summary`, `diff_source`. |
 | `error` | string or null | Null unless the job failed. |
 
 ### Backend behavior
 
 - Validates connection ownership via SSRF-safe workspace URL resolution.
 - Creates a Redis-backed job state entry with a 1-hour TTL.
-- Dispatches the diff to a Celery background worker to avoid blocking the web thread.
+- Dispatches the diff to a background worker to avoid blocking the web thread.
 - The worker spins up an ephemeral database, loads the SQL, runs migra, and writes the result back to Redis.
 
 ### Frontend behavior
@@ -254,7 +264,7 @@ Body: `multipart/form-data`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `backup_file` | file | Yes | Must be a `.calyph.gz` file, non-empty | The backup file to extract DDL from. |
+| `backup_file` | file | Yes | Must be a gzip (`.gz`) file, non-empty | The backup file to extract DDL from. |
 | `live_label` | string | No | -- | Display label for the live database side. Defaults to `"live"`. |
 | `calyph_label` | string | No | -- | Display label for the backup side. Defaults to `"backup schema"`. |
 | `schema_name` | string | No | -- | PostgreSQL schema to compare. Defaults to `"public"`. |
@@ -285,7 +295,7 @@ Status: `202`
 | --- | --- | --- |
 | `job_id` | string (UUID) | Unique identifier for the background diff job. |
 | `status` | string | One of: `PENDING`, `PROCESSING`, `COMPLETED`, `TIMEOUT`, `FAILED`. |
-| `result` | object or null | Null on initial response. Populated with the full diff result when `COMPLETED`. |
+| `result` | object or null | Null on initial response. On `COMPLETED`, the full diff object: `source_label`, `target_label`, `changes` (same change shape as `POST /{connection_id}/diff`), `sql`, `has_destructive_changes`, `summary`, `diff_source`. |
 | `error` | string or null | Null unless the job failed. |
 
 ### Backend behavior
@@ -294,7 +304,7 @@ Status: `202`
 - Parses the `.calyph` backup synchronously on the web thread (fast JSON extraction, no heavy AST work).
 - Rejects the file with 400 if it contains no schema DDL (only v2 backups include full DDL).
 - Validates connection ownership via SSRF-safe workspace URL resolution.
-- Creates a Redis-backed job state and dispatches the diff to a Celery background worker.
+- Creates a Redis-backed job state and dispatches the diff to a background worker.
 
 ### Frontend behavior
 
@@ -349,7 +359,7 @@ Body: `application/json`
 | `label` | string | Yes | 1-255 characters | Human-readable label for the migration. |
 | `up_sql` | string | Yes | 1-250,000 characters | The forward migration SQL. |
 | `down_sql` | string or null | No | Max 250,000 characters | The rollback SQL. Null if no rollback is available. |
-| `diff_source` | string | No | 1-64 characters | Origin tag. Defaults to `"schema_diff"`. |
+| `diff_source` | string | No | 1-64 characters | Accepted but currently ignored (reserved origin tag). `generated_by` in the response is always `"diff"`. Defaults to `"schema_diff"`. |
 
 ```json
 {
@@ -452,7 +462,7 @@ Query params:
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `schema_name` | string | No | -- | PostgreSQL schema to export. Defaults to `"public"`. |
+| `schema_name` | string | No | Must match `^[a-zA-Z0-9_]+$` | PostgreSQL schema to export. Defaults to `"public"`. A value that doesn't match the pattern is rejected before any handler code runs. |
 
 ```
 GET /api/v1/schema/{connection_id}/export?schema_name=public
@@ -510,6 +520,7 @@ CREATE TABLE public.users (
 | `200` | Export streamed successfully. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
+| `422` | `schema_name` doesn't match `^[a-zA-Z0-9_]+$`. |
 | `502` | Failed to load export metadata (database connectivity issue). |
 
 ### Error Response Shape
@@ -540,11 +551,17 @@ Bearer token required.
 
 ### Request
 
+Path params:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `table_name` | string | Yes | Must match `^[a-zA-Z0-9_]+$` | Table to export. A value that doesn't match the pattern is rejected before any handler code runs. |
+
 Query params:
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `schema_name` | string | No | -- | PostgreSQL schema. Defaults to `"public"`. |
+| `schema_name` | string | No | Must match `^[a-zA-Z0-9_]+$` | PostgreSQL schema. Defaults to `"public"`. |
 | `include_indexes` | boolean | No | -- | Include CREATE INDEX statements. Defaults to `true`. |
 | `include_constraints` | boolean | No | -- | Include FK, check, and unique constraints. Defaults to `true`. |
 | `include_drop` | boolean | No | -- | Prepend DROP TABLE IF EXISTS. Defaults to `false`. |
@@ -642,6 +659,7 @@ Status: `200`
 | `200` | Export completed successfully. |
 | `403` | No workspace context. |
 | `404` | Table or connection not found. |
+| `422` | `table_name` or `schema_name` doesn't match `^[a-zA-Z0-9_]+$`. |
 
 ### Error Response Shape
 
@@ -840,7 +858,7 @@ When no changes are detected:
 | `200` | Diff completed and migration created (or no changes detected). |
 | `400` | Invalid or expired snapshot ID. |
 | `403` | No workspace context. |
-| `404` | Connection not found. |
+| `422` | Missing required body field (e.g. `snapshot_id` omitted). |
 | `503` | Redis unavailable at diff time. |
 
 ### Error Response Shape
@@ -918,9 +936,9 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `from_version` | string or null | Resolved starting version. |
-| `to_version` | string or null | Resolved ending version. |
-| `migration_count` | integer | Number of migrations between the two points. |
+| `from_version` | string or null | Resolved starting version in structural mode; echoes the request value (stays `null` with `order_index` input) in semantic mode. |
+| `to_version` | string or null | Resolved ending version in structural mode; echoes the request value in semantic mode. |
+| `migration_count` | integer | Number of migrations between the two points in structural mode; number of diff changes in semantic mode. |
 | `changes` | array | List of structured changes. Same shape as other diff endpoints. |
 | `up_sql` | string | Combined forward SQL for all migrations in the range. |
 | `down_sql` | string or null | Combined rollback SQL. Null for semantic diffs. |
@@ -962,3 +980,24 @@ Status: `200`
 ### Error Codes
 
 The frontend should branch on HTTP status. The `detail` string provides context for 400 errors.
+
+---
+
+## Changelog
+
+### 2026-10-06 — BREAKING
+
+**Fixed**
+- `POST /{connection_id}/diff-against-sql`, `POST /{connection_id}/diff-against-calyph`: jobs were unpollable — Redis state omitted `workspace_id`, so `GET /schema/diff/{job_id}/status` returned 404 for every job from these routes. Fixed in `domains/schema/router/intelligence.py` (workspace-tagged state, stripped from the response like the editor-router path).
+- `DiffJobResponse.result` was typed `Optional[List[Any]]` while the worker writes a diff object on completion — completed polls would 500 on validation. Widened to `Optional[Any]` in `shared/types.py`; both doc `result` rows now describe the object shape (`source_label`, `target_label`, `changes`, `sql`, `has_destructive_changes`, `summary`, `diff_source`).
+- Top-level Error Codes table invented a `code`/`field`/`meta` envelope the backend never emits (plain-string `detail` only) and claimed snapshot 503s on Redis outage — it degrades to `200` with `redis_available: false`. Table rewritten status-first.
+- `POST /{connection_id}/auto-migrate`: documented HTTP `404` the handler cannot produce (no connection lookup on that path). Replaced with the real `422` for a missing body field.
+- `POST /{connection_id}/history-diff`: `migration_count` and `from_version`/`to_version` are resolved values only in structural mode; semantic mode returns the diff-change count and echoes request input. Field notes qualified per branch.
+- `POST /{connection_id}/diff-migration`: `diff_source` is accepted but silently ignored (`generated_by` is always `"diff"`). Noted as reserved.
+- `POST /{connection_id}/diff-against-calyph`: file check is any `.gz` upload, not strictly `.calyph.gz`. Note relaxed to match.
+
+**Frontend Migration**
+- Resume polling intelligence-router async diffs to `COMPLETED` — no more spurious 404s; read `result` as an object, not an array.
+- Branch errors on HTTP status + `detail` string; drop any `error.code`/`error.field` handling in this domain.
+- Do not expect `404` from auto-migrate; handle `422` for missing fields.
+- In semantic history-diff mode, treat `migration_count` as a change count and `from_version`/`to_version` as echoes.

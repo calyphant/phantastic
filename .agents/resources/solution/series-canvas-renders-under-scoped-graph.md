@@ -25,7 +25,7 @@ land: the layout module didn't accept those inputs, no components paint
 them, and the code has no fallback to demote a "missing" render to a
 recorded anomaly.
 
-`src/docs/api/migrations-frontend-guide.md` §6.2 spells out four edge
+the migrations domain doc in `src/docs/api/` §6.2 spells out four edge
 classes the canvas is supposed to draw (chain, fork, merge, conflict),
 and the render granularity that supports them (migration-per-node with
 series as swim-lanes). The old renderer implemented one out of four.
@@ -34,11 +34,11 @@ series as swim-lanes). The old renderer implemented one out of four.
 
 Rebuild the canvas around a derived view model:
 
-- `src/lib/domain/migrations/series-tree-view-model.ts` —
+- the series tree view model —
   `toSeriesTreeViewModel(tree)` emits `lanes`, `chainEdges`,
   `forkEdges`, `mergeArcs`, `conflictEdges`, `presentSeverities`,
   `anomalies`. Pure function; no DOM, no runes, no async.
-- `src/lib/components/migrations/series-tree/lane-layout.ts` —
+- the lane layout module —
   positions every element of the VM into oriented canvas coordinates,
   with one component per edge class (`ChainEdge`, `ForkEdge`,
   `MergeArc`, `ConflictEdge`) and one per node kind (`MigrationNode`,
