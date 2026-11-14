@@ -13,6 +13,7 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 - `Scope` (`src/lib/api/scope.ts`) is `ACCOUNT` or `workspace(id)`. Every authenticated call names one.
 - Cookies are set by the server only: `caly_account_access` (account), `caly_ws_<workspace id>` (one per workspace, at most five, so two tabs on two workspaces do not evict each other) and `caly_refresh`. All are httpOnly, `Secure` outside dev, `SameSite=Lax`. Browser code never reads or stores a token (C10).
 - Next to each access token sits `caly_exp_<account|workspace id>`: the second it expires. The browser may read it. It is a time, not a secret, and lets the browser refresh ahead of expiry.
+- A share-link guest is a third, weaker credential: `caly_guest_<workspace id>` (httpOnly), set by `POST /api/session/share` through `Session.openShareLink`. It is read-only access to one workspace, used only when the person has no token of their own for it; minting their own token deletes it. A refused guest session answers `401 guest_session_ended` and leaves the account session alone. `caly_share_<digest>` remembers which workspace a link was redeemed into, so reopening it resumes the session instead of consuming another use.
 - `Session` (`src/lib/server/session.ts`) is created per request in `hooks.server.ts` as `locals.session`. It owns refresh, retry, sign in and sign out.
 
 ## Where each piece is
@@ -25,7 +26,7 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 | Browser allowlist for the proxy | `src/lib/server/proxy-allowlist.ts` |
 | Sign in, sign out, workspace entry (browser side) | `src/lib/api/browser.ts` |
 | The browser's refresh, one at a time across tabs | `src/lib/api/session-refresh.ts`, `src/lib/api/proxy-fetch.ts` |
-| `POST /api/session/login`, `/logout`, `/refresh` | `src/routes/api/session/*/+server.ts` |
+| `POST /api/session/login`, `/logout`, `/refresh`, `/share` | `src/routes/api/session/*/+server.ts` |
 | Token-attaching proxy | `src/routes/api/v1/[...path]/+server.ts` |
 
 ## Rules

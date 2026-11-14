@@ -21,13 +21,17 @@ export {
   workspace,
   type Scope,
 } from "./scope";
-export { REFRESH_REQUIRED, SESSION_ENDED } from "./proxy-fetch";
+export { GUEST_SESSION_ENDED, REFRESH_REQUIRED, SESSION_ENDED } from "./proxy-fetch";
+export { newIdempotencyKey } from "./idempotency";
+export { redeemShareLink, type ShareRedemption } from "./share";
 export {
   browserClient,
   enterWorkspace,
   keepSessionFresh,
   onSessionEnded,
+  openShareLink,
   signIn,
   signOut,
+  type ShareAccess,
 } from "./browser";
 export * from "./auth";

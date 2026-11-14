@@ -19,6 +19,12 @@ export const SESSION_ENDED = "session_ended";
  */
 export const REFRESH_REQUIRED = "token_refresh_required";
 
+/**
+ * The code our proxy answers with when a share-link guest session is no longer accepted (expired,
+ * or the link was revoked). The account session, if there is one, is untouched.
+ */
+export const GUEST_SESSION_ENDED = "guest_session_ended";
+
 const isCode = async (response: Response, code: string): Promise<boolean> =>
   response.status === 401 && (await codeOf(response)) === code;
 

@@ -1,7 +1,7 @@
 import type { Cookies } from "@sveltejs/kit";
 import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT, expiryCookie, workspace } from "#lib/api/index.ts";
-import { COOKIES, Session, workspaceCookie } from "./session.ts";
+import { COOKIES, Session, guestCookie, workspaceCookie } from "./session.ts";
 
 vi.stubEnv("VITE_API_URL", "https://api.test");
 
@@ -403,6 +403,175 @@ describe("Session", () => {
       )("https://api.test/api/v1/users/me");
       expect(response.status).toBe(200);
       expect(calls).toEqual([{ path: "/users/me", auth: `Bearer ${access}`, body: null }]);
+    });
+  });
+
+  describe("share-link guest sessions", () => {
+    const redeemed = (workspaceId: string, guest = "guest-1", expires: string | null = null) =>
+      json(200, {
+        workspace_id: workspaceId,
+        guest_session_token: guest,
+        token: "raw-share-token",
+        expires_at: expires,
+        redemption: { expires_at: expires },
+      });
+    const shareMappings = (jar: Map<string, string>) =>
+      [...jar.keys()].filter((name) => name.startsWith("caly_share_"));
+
+    it("keeps the guest session in cookies and returns no token", async () => {
+      const { cookies, jar } = fakeCookies();
+      const { fetchFn, calls } = backend(() => redeemed(WS_A));
+      const access = await new Session(cookies, fetchFn).openShareLink("raw-share-token", "key-1");
+      expect(access).toEqual({ workspaceId: WS_A, access: "guest", expiresAt: null });
+      expect(JSON.stringify(access)).not.toContain("guest-1");
+      expect(calls).toEqual([
+        { path: "/teams/share-links/raw-share-token/redeem", auth: null, body: null },
+      ]);
+      expect(jar.get(guestCookie(WS_A))).toBe("guest-1");
+      expect(jar.has(expiryCookie(workspace(WS_A)))).toBe(true);
+      // The mapping is keyed by a digest, so the share link itself is not in a cookie name.
+      expect(shareMappings(jar)).toHaveLength(1);
+      expect(shareMappings(jar)[0]).not.toContain("raw-share-token");
+    });
+
+    it("resumes the earlier guest session when the same link is opened again", async () => {
+      const { cookies } = fakeCookies();
+      const { fetchFn, calls } = backend(() => redeemed(WS_A));
+      const session = new Session(cookies, fetchFn);
+      await session.openShareLink("raw-share-token", "key-1");
+      await session.openShareLink("raw-share-token", "key-2");
+      expect(calls[1].body).toEqual({ guest_session_token: "guest-1" });
+    });
+
+    it("sends the guest token to its own workspace only, in either mode", async () => {
+      const { cookies } = fakeCookies({ [guestCookie(WS_A)]: "guest-1" });
+      const { fetchFn, calls } = backend(() => json(200, {}));
+      const session = new Session(cookies, fetchFn);
+      await session.fetchFor(workspace(WS_A), "defer")("https://api.test/api/v1/connections");
+      await session.fetchFor(workspace(WS_A))("https://api.test/api/v1/connections");
+      expect(calls.map((c) => c.auth)).toEqual(["Bearer guest-1", "Bearer guest-1"]);
+      expect(session.currentToken(workspace(WS_B))).toBeNull();
+      expect(session.currentToken(ACCOUNT)).toBeNull();
+    });
+
+    it("drops a refused guest session and leaves the account session alone", async () => {
+      const account = token(3600);
+      const { cookies, jar } = fakeCookies({
+        [COOKIES.account]: account,
+        [COOKIES.refresh]: "r1",
+        [guestCookie(WS_A)]: "guest-1",
+        [expiryCookie(workspace(WS_A))]: "9999999999",
+      });
+      const { fetchFn, calls } = backend(() =>
+        json(401, { detail: "Invalid or expired share guest session." })
+      );
+      const response = await new Session(cookies, fetchFn).fetchFor(
+        workspace(WS_A),
+        "defer"
+      )("https://api.test/api/v1/connections");
+      expect(response.status).toBe(401);
+      expect(((await response.json()) as { code: string }).code).toBe("guest_session_ended");
+      expect(calls).toHaveLength(1);
+      expect(jar.has(guestCookie(WS_A))).toBe(false);
+      expect(jar.has(expiryCookie(workspace(WS_A)))).toBe(false);
+      expect(jar.get(COOKIES.account)).toBe(account);
+      expect(jar.get(COOKIES.refresh)).toBe("r1");
+    });
+
+    it("gives a signed-in member their own access and stores no guest session", async () => {
+      const member = token(3600, WS_A);
+      const { cookies, jar } = fakeCookies({
+        [COOKIES.account]: token(3600),
+        [COOKIES.refresh]: "r1",
+      });
+      const { fetchFn, calls } = backend((path) =>
+        path === "/auth/refresh"
+          ? json(200, { access_token: member, refresh_token: "r2", token_type: "bearer" })
+          : redeemed(WS_A)
+      );
+      const session = new Session(cookies, fetchFn);
+      expect(await session.openShareLink("raw-share-token", "key-1")).toEqual({
+        workspaceId: WS_A,
+        access: "member",
+        expiresAt: null,
+      });
+      expect(jar.has(guestCookie(WS_A))).toBe(false);
+      expect(jar.get(workspaceCookie(WS_A))).toBe(member);
+      // Opening the link again redeems nothing: a member does not consume the link's uses.
+      await session.openShareLink("raw-share-token", "key-2");
+      expect(calls.filter((c) => c.path.endsWith("/redeem"))).toHaveLength(1);
+    });
+
+    it("keeps a signed-in non-member as a guest", async () => {
+      const { cookies, jar } = fakeCookies({
+        [COOKIES.account]: token(3600),
+        [COOKIES.refresh]: "r1",
+      });
+      const { fetchFn } = backend((path) =>
+        path === "/auth/refresh"
+          ? json(403, { detail: "Not a member of the requested workspace." })
+          : redeemed(WS_A)
+      );
+      const session = new Session(cookies, fetchFn);
+      expect((await session.openShareLink("raw-share-token", "key-1")).access).toBe("guest");
+      expect(await session.ensure(workspace(WS_A))).toBe("ok");
+      expect(jar.get(guestCookie(WS_A))).toBe("guest-1");
+      expect(jar.get(COOKIES.refresh)).toBe("r1");
+    });
+
+    it("replaces a guest session with the person's own token once they can get one", async () => {
+      const member = token(3600, WS_A);
+      const { cookies, jar } = fakeCookies({
+        [COOKIES.refresh]: "r1",
+        [guestCookie(WS_A)]: "guest-1",
+      });
+      const { fetchFn } = backend(() =>
+        json(200, { access_token: member, refresh_token: "r2", token_type: "bearer" })
+      );
+      const session = new Session(cookies, fetchFn);
+      expect(await session.ensure(workspace(WS_A))).toBe("ok");
+      expect(jar.has(guestCookie(WS_A))).toBe(false);
+      expect(session.currentToken(workspace(WS_A))).toBe(member);
+    });
+
+    it("bounds the guest cookie by the link's expiry", async () => {
+      const set = vi.fn();
+      const { cookies } = fakeCookies();
+      (cookies as unknown as { set: typeof set }).set = set;
+      const soon = new Date(Date.now() + 3600_000).toISOString();
+      const { fetchFn } = backend(() => redeemed(WS_A, "guest-1", soon));
+      const access = await new Session(cookies, fetchFn).openShareLink("raw-share-token", "key-1");
+      expect(access.expiresAt).toBe(soon);
+      const guest = set.mock.calls.find(([name]) => name === guestCookie(WS_A));
+      expect(guest?.[2]).toMatchObject({ httpOnly: true, sameSite: "lax" });
+      expect(guest?.[2].maxAge).toBeGreaterThan(3500);
+      expect(guest?.[2].maxAge).toBeLessThanOrEqual(3600);
+    });
+
+    it("passes on the backend's refusal for a dead link and stores nothing", async () => {
+      const { cookies, jar } = fakeCookies();
+      const { fetchFn } = backend(() =>
+        json(404, { detail: "Share link not found or exhausted." })
+      );
+      await expect(
+        new Session(cookies, fetchFn).openShareLink("raw-share-token", "key-1")
+      ).rejects.toMatchObject({ status: 404 });
+      expect(jar.size).toBe(0);
+    });
+
+    it("rejects a response without the fields it relies on", async () => {
+      const { cookies, jar } = fakeCookies();
+      const { fetchFn } = backend(() => json(200, { workspace_id: "nope" }));
+      await expect(
+        new Session(cookies, fetchFn).openShareLink("raw-share-token", "key-1")
+      ).rejects.toMatchObject({ status: 502, code: "invalid_response" });
+      expect(jar.size).toBe(0);
+    });
+
+    it("sign-out removes guest sessions too", async () => {
+      const { cookies, jar } = fakeCookies({ [guestCookie(WS_A)]: "guest-1" });
+      await new Session(cookies, backend(() => json(200, {})).fetchFn).signOut();
+      expect(jar.size).toBe(0);
     });
   });
 

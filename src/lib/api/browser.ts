@@ -1,5 +1,6 @@
 import { createApiClient, type Client } from "./client";
 import { toApiError } from "./errors";
+import { newIdempotencyKey } from "./idempotency";
 import { SESSION_ENDED, createProxyFetch } from "./proxy-fetch";
 import { ACCOUNT, WORKSPACE_HEADER, scopeKey, type Scope } from "./scope";
 import { isFresh, refreshSession } from "./session-refresh";
@@ -97,6 +98,34 @@ export function keepSessionFresh(): () => void {
   };
   document.addEventListener("visibilitychange", onVisible);
   return () => document.removeEventListener("visibilitychange", onVisible);
+}
+
+/** What opening a share link gave this browser. */
+export interface ShareAccess {
+  workspaceId: string;
+  /** `member` when the signed-in person already belongs to the workspace; otherwise a read-only guest. */
+  access: "guest" | "member";
+  /** When guest access ends, or `null` when it has no end or the person is a member. */
+  expiresAt: string | null;
+}
+
+/**
+ * Open a public share link. Our server redeems it and keeps the guest session in an httpOnly
+ * cookie; the browser never holds it. Pass the same `idempotencyKey` when retrying one attempt, so
+ * the retry does not consume another use of the link (C49).
+ */
+export async function openShareLink(
+  token: string,
+  idempotencyKey: string = newIdempotencyKey()
+): Promise<ShareAccess> {
+  const response = await post("/api/session/share", { token, idempotency_key: idempotencyKey });
+  const body = (await response.json().catch(() => null)) as {
+    workspace_id: string;
+    access: ShareAccess["access"];
+    expires_at: string | null;
+  } | null;
+  if (!response.ok || !body) throw toApiError(body, response);
+  return { workspaceId: body.workspace_id, access: body.access, expiresAt: body.expires_at };
 }
 
 export async function signOut(): Promise<void> {
