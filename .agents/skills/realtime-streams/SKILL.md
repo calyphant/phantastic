@@ -23,6 +23,9 @@ Read `src/docs/api/sse-pubsub-websocket.md` (events, SSE and WebSocket routes). 
 - An `$effect` that opens a connection returns its cleanup. It must not write the state it reads (C20, `svelte5-effect-self-reference-loop`).
 - Thread the `AbortSignal` all the way to `fetch` (C15, `unguarded-abort-signal-plumbing`).
 - Poll with a deadline and a visible timeout, and stop when the tab is hidden if the data is not urgent (C16).
+- The workspace WebSocket is opened against our own route, `/api/ws/<workspace id>` (`src/routes/api/ws/[workspaceId]/+server.ts`), never against the backend: the backend wants the token in `?token=` and the browser holds no token (C10). The route attaches it and hands the upstream socket back, so frames and close codes arrive unchanged.
+  - A handshake cannot show the browser a status. Call `enterWorkspace(id)` (the refresh endpoint) before connecting and after a handshake that fails, then reconnect within the usual bound. That call is also what reports a session that has ended.
+  - The route runs on the Workers runtime only. `pnpm dev` (Vite) does not pass WebSocket upgrades to it; use `pnpm build` and `pnpm preview` to exercise realtime.
 - A WebSocket close code of 4003 is an auth failure: follow the table in `auth-session`, do not reconnect in a loop.
 - Streaming data is bounded in memory: cap the buffer and virtualise the view (C28).
 - Through the `/api/v1` proxy a stream passes as a body stream. If a route needs a header the proxy does not forward, add it to the proxy's list on purpose.

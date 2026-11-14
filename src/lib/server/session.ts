@@ -93,6 +93,9 @@ const cookieOptions = (maxAge: number, httpOnly = true) => ({
   maxAge: Math.max(1, Math.floor(maxAge)),
 });
 
+/** Whether a session could still be refreshed, for routes that must tell "refresh" from "sign in". */
+export const hasRefreshToken = (cookies: Cookies): boolean => Boolean(cookies.get(COOKIES.refresh));
+
 /** What the browser wrappers act on: the same envelope the backend uses, with our own code. */
 const unauthorized = (code: string, error: string): Response =>
   Response.json({ code, error, detail: null, request_id: null }, { status: 401 });
