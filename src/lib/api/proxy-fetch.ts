@@ -1,3 +1,5 @@
+import type { Scope } from "./scope";
+
 async function codeOf(response: Response): Promise<string | null> {
   try {
     const body = (await response.clone().json()) as { code?: unknown };
@@ -11,15 +13,46 @@ async function codeOf(response: Response): Promise<string | null> {
 export const SESSION_ENDED = "session_ended";
 
 /**
- * `fetch` for calls through our token-attaching proxy. The proxy refreshes tokens itself, so the
- * browser only has to notice the end: `session_ended` means the cookies are gone, and `onEnd`
- * tells the UI. There is deliberately no retry here (C14): the one documented refresh-and-retry
- * happens on the server, where the tokens are.
+ * The code our proxy answers with when the token for the scope is missing or spent but the session
+ * may still be refreshable. The proxy never refreshes on the browser's behalf: refresh tokens are
+ * single-use, a replay revokes the whole session, and two proxy requests cannot see each other.
  */
-export function createProxyFetch(onEnd: () => void) {
-  return async function proxyFetch(input: Request): Promise<Response> {
-    const response = await fetch(input);
-    if (response.status === 401 && (await codeOf(response)) === SESSION_ENDED) onEnd();
+export const REFRESH_REQUIRED = "token_refresh_required";
+
+const isCode = async (response: Response, code: string): Promise<boolean> =>
+  response.status === 401 && (await codeOf(response)) === code;
+
+export interface ProxyFetchHooks {
+  /** The session is gone: drop account state, caches and timers. */
+  onEnd: () => void;
+  /** Whether the browser knows the scope's token is good for a while yet. */
+  isFresh: (scope: Scope) => boolean;
+  /** Refresh the scope's token, one caller at a time across tabs. Resolves with our endpoint's response. */
+  refresh: (scope: Scope) => Promise<Response>;
+}
+
+/**
+ * `fetch` for calls through our token-attaching proxy.
+ *
+ * A token is refreshed before the call when it is close to expiry, and once more if the proxy
+ * still asks for it. The request that follows a refresh is not a blind retry (C14): the proxy
+ * refused the first one before it reached the backend, or the backend refused it for the token
+ * alone, so nothing ran.
+ */
+export function createProxyFetch(hooks: ProxyFetchHooks) {
+  return async function proxyFetch(input: Request, scope: Scope): Promise<Response> {
+    // A failure here is not this call's answer: the call itself reports what is wrong.
+    if (!hooks.isFresh(scope)) await hooks.refresh(scope).catch(() => undefined);
+
+    // The Workers `Request` type that `clone()` returns here differs from the DOM one only in `cf`.
+    const again = input.clone() as unknown as Request;
+    let response = await fetch(input);
+    if (await isCode(response, REFRESH_REQUIRED)) {
+      const refreshed = await hooks.refresh(scope);
+      // A refusal to refresh (session over, not a member) is the answer the caller needs.
+      response = refreshed.ok ? await fetch(again) : refreshed;
+    }
+    if (await isCode(response, SESSION_ENDED)) hooks.onEnd();
     return response;
   };
 }

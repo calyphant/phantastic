@@ -11,7 +11,8 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 
 - The API issues **account-scoped** tokens at login. A **workspace-scoped** token comes from `POST /auth/refresh` with a `workspace_id`. Account routes reject workspace tokens and workspace routes reject account tokens, both as a hard 403 (C5).
 - `Scope` (`src/lib/api/scope.ts`) is `ACCOUNT` or `workspace(id)`. Every authenticated call names one.
-- Cookies are set by the server only: `caly_account_access` (account), `caly_access` (the one workspace the browser works in), `caly_refresh`. All are httpOnly, `Secure` outside dev, `SameSite=Lax`. Browser code never reads or stores a token (C10).
+- Cookies are set by the server only: `caly_account_access` (account), `caly_ws_<workspace id>` (one per workspace, at most five, so two tabs on two workspaces do not evict each other) and `caly_refresh`. All are httpOnly, `Secure` outside dev, `SameSite=Lax`. Browser code never reads or stores a token (C10).
+- Next to each access token sits `caly_exp_<account|workspace id>`: the second it expires. The browser may read it. It is a time, not a secret, and lets the browser refresh ahead of expiry.
 - `Session` (`src/lib/server/session.ts`) is created per request in `hooks.server.ts` as `locals.session`. It owns refresh, retry, sign in and sign out.
 
 ## Where each piece is
@@ -23,15 +24,20 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 | Origin check, error responses | `src/lib/server/http.ts` |
 | Browser allowlist for the proxy | `src/lib/server/proxy-allowlist.ts` |
 | Sign in, sign out, workspace entry (browser side) | `src/lib/api/browser.ts` |
-| `POST /api/session/login`, `/logout`, `/workspace` | `src/routes/api/session/*/+server.ts` |
+| The browser's refresh, one at a time across tabs | `src/lib/api/session-refresh.ts`, `src/lib/api/proxy-fetch.ts` |
+| `POST /api/session/login`, `/logout`, `/refresh` | `src/routes/api/session/*/+server.ts` |
 | Token-attaching proxy | `src/routes/api/v1/[...path]/+server.ts` |
 
 ## Rules
 
 1. A request carries the token its scope needs. A workspace token is only sent for the workspace it was minted for (it carries a `workspace_id` claim). Never reuse one across workspaces (C5).
 2. Refresh once. The retry is pinned to the token the refresh minted. Re-reading the cookie after a refresh of the other scope sends the stale token again (the archived bug).
-3. Refreshes run one at a time, because a refresh may rotate the refresh token. Parallel callers for one scope share one refresh (C14).
-   **Open risk:** `Session` is per request, so this covers one server request only. `auth.md` says refresh tokens are single-use and that a replayed one bumps `user_auth_version`, which revokes the whole session. Two parallel browser requests with an expiring access token can each refresh with the same cookie. Before building screens that fire parallel calls, move refresh to one single-flight path (for example one `/api/session/refresh` the browser shares, with a retry) and add a test for two concurrent expiries.
+3. Refreshes run one at a time, because a refresh rotates the single-use refresh token and a replayed one bumps `user_auth_version`, which revokes the whole session (C14).
+   - `Session` is per request, so inside one request parallel callers share one refresh. That is all a server `load` needs (`fetchFor(scope)`, mode `refresh`).
+   - Browser calls arrive as separate requests that cannot see each other, so the `/api/v1` proxy never refreshes (`fetchFor(scope, "defer")`). With no usable token it answers `401 token_refresh_required`. The browser then calls `POST /api/session/refresh` while holding a Web Lock shared by every tab (`refreshSession`), and sends the call again once. The endpoint spends nothing when another tab already renewed the token (`Session.ensure`).
+   - The browser also refreshes before a call when `caly_exp_*` shows under 120 seconds left, and when a tab comes back into view (`keepSessionFresh`), so a navigation rarely finds a stale token.
+   - Entering a workspace is the same call with a `workspace_id` (`enterWorkspace`).
+   **Open risk:** a server `load` still refreshes outside the browser lock. If it meets a stale token at the same moment as a browser refresh, one of them replays. The window is small but not zero; closing it needs a short reuse grace window on the backend's refresh route.
 4. Read the 401 detail before refreshing (C6):
 
    | Detail | Action |
@@ -57,4 +63,5 @@ Read `src/docs/api/auth.md` and `teams.md`, then `.agents/resources/solution/aut
 - Which scope does each touched route need, and does the call site pass it?
 - What happens on each row of the 401 table? `src/lib/server/session.spec.ts` is the home for these tests.
 - After logout or `session_ended`, are the query cache, workspace stores and timers cleared?
+- Does any new browser-facing server route spend the refresh token? It must not: use `defer` or `ensure`.
 - Does the proxy still reject cross-site writes and unlisted paths?

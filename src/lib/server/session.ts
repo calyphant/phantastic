@@ -3,12 +3,16 @@ import { dev } from "$app/env";
 import { jwtDecode } from "jwt-decode";
 import {
   ACCOUNT,
+  REFRESH_REQUIRED,
+  SESSION_ENDED,
   apiBase,
   createApiClient,
+  expiryCookie,
   getMe,
   isApiError,
   logout as apiLogout,
   refresh as apiRefresh,
+  scopeKey,
   workspace,
   type Client,
   type Scope,
@@ -20,17 +24,36 @@ import { classifyAuthFailure, endsSession } from "./auth-failure.ts";
 export const COOKIES = {
   /** Account-scoped access token. */
   account: "caly_account_access",
-  /** Access token for the one workspace the browser is working in. */
-  workspace: "caly_access",
   refresh: "caly_refresh",
 } as const;
+
+const WORKSPACE_PREFIX = "caly_ws_";
+/** Every cookie this module owns starts with this, which is how sign-out finds them all. */
+const OWN_PREFIX = "caly_";
+
+/**
+ * One access-token cookie per workspace. A single shared cookie made two tabs on two workspaces
+ * swap it on every request, and each swap spends the single-use refresh token.
+ */
+export const workspaceCookie = (workspaceId: string): string => `${WORKSPACE_PREFIX}${workspaceId}`;
+
+const accessCookie = (scope: Scope): string =>
+  scope.kind === "account" ? COOKIES.account : workspaceCookie(scope.workspaceId);
+
+/** Cookies ride on every request, so only the most recently minted workspace tokens are kept. */
+const MAX_WORKSPACE_TOKENS = 5;
 
 // The schema carries no lifetimes. The access cookie follows the token's own `exp`; the refresh
 // cookie only has to outlive it, and the backend revokes the token itself when it is done.
 const REFRESH_COOKIE_SECONDS = 30 * 24 * 60 * 60;
 const FALLBACK_ACCESS_SECONDS = 15 * 60;
-/** Refresh when this few seconds remain, so a long request is never cut off halfway. */
-const REFRESH_AHEAD_SECONDS = 60;
+/** A token with less life than this is not sent: the backend may see it expire on arrival. */
+const MIN_USABLE_SECONDS = 10;
+/**
+ * How far ahead the browser's own refresh call renews a token. It must exceed the browser's
+ * threshold in `session-refresh.ts` (120s), or the browser would ask and be told nothing is due.
+ */
+const RENEW_AHEAD_SECONDS = 150;
 
 interface Claims {
   exp?: number;
@@ -50,23 +73,34 @@ const secondsLeft = (token: string): number => {
   return exp === undefined ? 0 : exp - Date.now() / 1000;
 };
 
-const cookieOptions = (maxAge: number) => ({
+const cookieOptions = (maxAge: number, httpOnly = true) => ({
   path: "/",
-  httpOnly: true,
+  httpOnly,
   secure: !dev,
   sameSite: "lax" as const,
   maxAge: Math.max(1, Math.floor(maxAge)),
 });
 
 /** What the browser wrappers act on: the same envelope the backend uses, with our own code. */
-function sessionEnded(): Response {
-  return Response.json(
-    { code: "session_ended", error: "Session ended", detail: null, request_id: null },
-    { status: 401 }
-  );
-}
+const unauthorized = (code: string, error: string): Response =>
+  Response.json({ code, error, detail: null, request_id: null }, { status: 401 });
+const sessionEnded = () => unauthorized(SESSION_ENDED, "Session ended");
+const refreshRequired = () => unauthorized(REFRESH_REQUIRED, "Token refresh required");
 
-const keyOf = (scope: Scope): string => (scope.kind === "account" ? "account" : scope.workspaceId);
+/**
+ * How a request for a usable token ended. `forbidden` is about the workspace (not a member), not
+ * the session; `unavailable` is a failure that says nothing about either.
+ */
+export type TokenOutcome = "ok" | "ended" | "forbidden" | "unavailable";
+
+type Refreshed = { token: string } | { failure: Exclude<TokenOutcome, "ok"> };
+
+/**
+ * `refresh`: this request may spend the refresh token (a page's server `load`).
+ * `defer`: it may not, and answers `token_refresh_required` instead (the browser's proxy, where
+ * parallel requests cannot see each other and the browser refreshes under one lock).
+ */
+export type TokenMode = "refresh" | "defer";
 
 /**
  * One per request. Holds the person's tokens (read from httpOnly cookies, never exposed to the
@@ -77,14 +111,15 @@ const keyOf = (scope: Scope): string => (scope.kind === "account" ? "account" : 
  * - on `Token has expired.` refresh once and retry with the token the refresh minted, never one
  *   re-read from the cookies (the archived `auth-retry-refreshes-wrong-token-scope` bug);
  * - refreshes run one at a time, because a refresh may rotate the refresh token, and parallel
- *   callers for the same scope share one (C14);
+ *   callers for the same scope share one (C14). That holds inside one request only, so the proxy
+ *   never refreshes (`defer`): the browser does, under a lock shared by its tabs;
  * - a revoked token, or any 401 from the refresh route, clears every cookie and ends the session.
  */
 export class Session {
   #cookies: Cookies;
   #fetch: typeof fetch;
   #queue: Promise<unknown> = Promise.resolve();
-  #inflight = new Map<string, Promise<string | null>>();
+  #inflight = new Map<string, Promise<Refreshed>>();
   #clients = new Map<string, Client>();
   #user: Promise<UserResponse | null> | null = null;
   #ended = false;
@@ -96,45 +131,85 @@ export class Session {
 
   /** Store a sign-in. A new account token starts with no workspace chosen. */
   storeLogin(tokens: TokenResponse): void {
-    this.#cookies.delete(COOKIES.workspace, { path: "/" });
-    this.#storeAccount(tokens);
+    for (const { name } of this.#cookies.getAll()) {
+      if (name.startsWith(WORKSPACE_PREFIX))
+        this.#drop(workspace(name.slice(WORKSPACE_PREFIX.length)));
+    }
+    this.#store(ACCOUNT, tokens);
     this.#ended = false;
     this.#user = null;
   }
 
-  #storeAccount(tokens: TokenResponse): void {
+  #store(scope: Scope, tokens: TokenResponse): void {
+    const life = secondsLeft(tokens.access_token) || FALLBACK_ACCESS_SECONDS;
+    this.#cookies.set(accessCookie(scope), tokens.access_token, cookieOptions(life));
+    // Readable by the browser on purpose: it holds a time, not a token (see `expiryCookie`).
     this.#cookies.set(
-      COOKIES.account,
-      tokens.access_token,
-      cookieOptions(secondsLeft(tokens.access_token) || FALLBACK_ACCESS_SECONDS)
+      expiryCookie(scope),
+      String(Math.floor(Date.now() / 1000 + life)),
+      cookieOptions(life, false)
     );
-    this.#storeRefresh(tokens);
+    this.#cookies.set(COOKIES.refresh, tokens.refresh_token, cookieOptions(REFRESH_COOKIE_SECONDS));
+    if (scope.kind === "workspace") this.#trimWorkspaceTokens(scope.workspaceId);
   }
 
-  #storeRefresh(tokens: TokenResponse): void {
-    this.#cookies.set(COOKIES.refresh, tokens.refresh_token, cookieOptions(REFRESH_COOKIE_SECONDS));
+  #trimWorkspaceTokens(keep: string): void {
+    const others = this.#cookies
+      .getAll()
+      .filter(({ name }) => name.startsWith(WORKSPACE_PREFIX) && name !== workspaceCookie(keep))
+      .map(({ name, value }) => ({
+        id: name.slice(WORKSPACE_PREFIX.length),
+        left: secondsLeft(value),
+      }))
+      .sort((a, b) => b.left - a.left);
+    for (const { id } of others.slice(MAX_WORKSPACE_TOKENS - 1)) this.#drop(workspace(id));
+  }
+
+  /** Forget one scope's access token, for example after the backend called it expired. */
+  #drop(scope: Scope): void {
+    this.#cookies.delete(accessCookie(scope), { path: "/" });
+    this.#cookies.delete(expiryCookie(scope), { path: "/" });
   }
 
   #clear(): void {
-    for (const name of Object.values(COOKIES)) this.#cookies.delete(name, { path: "/" });
+    for (const { name } of this.#cookies.getAll()) {
+      if (name.startsWith(OWN_PREFIX)) this.#cookies.delete(name, { path: "/" });
+    }
     this.#ended = true;
     this.#user = null;
   }
 
-  /** A usable access token for the scope, refreshing first when it is missing, wrong or about to expire. */
-  async accessToken(scope: Scope): Promise<string | null> {
-    const token = this.#cookies.get(scope.kind === "account" ? COOKIES.account : COOKIES.workspace);
-    const fits =
-      token &&
-      secondsLeft(token) > REFRESH_AHEAD_SECONDS &&
-      (scope.kind === "account" || claims(token).workspace_id === scope.workspaceId);
-    if (fits) return token;
-    if (!this.#cookies.get(COOKIES.refresh)) return null;
-    return this.#refresh(scope);
+  /** The stored token for the scope when it has at least `minSeconds` left. Never refreshes. */
+  #peek(scope: Scope, minSeconds = MIN_USABLE_SECONDS): string | null {
+    const token = this.#cookies.get(accessCookie(scope));
+    if (!token || secondsLeft(token) <= minSeconds) return null;
+    // A workspace token is only ever sent to the workspace it was minted for (C5).
+    if (scope.kind === "workspace" && claims(token).workspace_id !== scope.workspaceId) return null;
+    return token;
   }
 
-  #refresh(scope: Scope): Promise<string | null> {
-    const key = keyOf(scope);
+  /** A usable access token for the scope, refreshing first when it is missing or about to expire. */
+  async accessToken(scope: Scope): Promise<string | null> {
+    const token = this.#peek(scope);
+    if (token) return token;
+    if (!this.#cookies.get(COOKIES.refresh)) return null;
+    const refreshed = await this.#refresh(scope);
+    return "token" in refreshed ? refreshed.token : null;
+  }
+
+  /**
+   * Make sure the scope has a token with plenty of life left, and say how that went. This is the
+   * browser's refresh call: when another tab renewed the token a moment ago, nothing is spent.
+   */
+  async ensure(scope: Scope): Promise<TokenOutcome> {
+    if (this.#peek(scope, RENEW_AHEAD_SECONDS)) return "ok";
+    if (!this.#cookies.get(COOKIES.refresh)) return "ended";
+    const refreshed = await this.#refresh(scope);
+    return "token" in refreshed ? "ok" : refreshed.failure;
+  }
+
+  #refresh(scope: Scope): Promise<Refreshed> {
+    const key = scopeKey(scope);
     const existing = this.#inflight.get(key);
     if (existing) return existing;
     const run = this.#queue.then(() => this.#doRefresh(scope));
@@ -144,48 +219,49 @@ export class Session {
     return shared;
   }
 
-  async #doRefresh(scope: Scope): Promise<string | null> {
+  async #doRefresh(scope: Scope): Promise<Refreshed> {
     // Read after any earlier refresh in the queue finished: it may have rotated this token.
     const refreshToken = this.#cookies.get(COOKIES.refresh);
-    if (!refreshToken) return null;
+    if (!refreshToken) return { failure: "ended" };
     try {
       const tokens = await apiRefresh(
         createApiClient({ baseUrl: apiBase(), fetch: this.#fetch }),
         refreshToken,
         scope.kind === "workspace" ? scope.workspaceId : undefined
       );
-      if (scope.kind === "account") {
-        this.#storeAccount(tokens);
-      } else {
-        this.#cookies.set(
-          COOKIES.workspace,
-          tokens.access_token,
-          cookieOptions(secondsLeft(tokens.access_token) || FALLBACK_ACCESS_SECONDS)
-        );
-        this.#storeRefresh(tokens);
-      }
-      return tokens.access_token;
+      this.#store(scope, tokens);
+      return { token: tokens.access_token };
     } catch (error) {
+      if (!isApiError(error)) return { failure: "unavailable" };
       // Every 401 from the refresh route means this refresh token is spent (expired, replayed,
       // revoked, account gone), so keeping the cookies would only retry a dead token (C6). A 403
       // is about the workspace, not the session, and leaves it alone.
-      if (isApiError(error) && error.status === 401) this.#clear();
-      return null;
+      if (error.status === 401) {
+        this.#clear();
+        return { failure: "ended" };
+      }
+      return { failure: error.status === 403 ? "forbidden" : "unavailable" };
     }
   }
 
   /** `fetch` for a scope: adds the bearer token, and on a 401 acts on what the backend said. */
-  fetchFor(scope: Scope): typeof fetch {
+  fetchFor(scope: Scope, mode: TokenMode = "refresh"): typeof fetch {
     return async (input, init) => {
       const request = new Request(input, init);
-      const retry = request.clone() as unknown as typeof request;
+      // Only a request that may refresh is ever sent twice.
+      const retry = mode === "refresh" ? (request.clone() as unknown as typeof request) : null;
       const send = (req: Request, token: string | null) => {
         if (token) req.headers.set("Authorization", `Bearer ${token}`);
         // The Workers `Request` type and the DOM one differ only in `cf` metadata.
         return this.#fetch(req as unknown as Parameters<typeof fetch>[0]);
       };
 
-      const response = await send(request, await this.accessToken(scope));
+      const token = mode === "refresh" ? await this.accessToken(scope) : this.#peek(scope);
+      if (!token && mode === "defer") {
+        return this.#cookies.get(COOKIES.refresh) ? refreshRequired() : sessionEnded();
+      }
+
+      const response = await send(request, token);
       if (response.status !== 401) return response;
       if (this.#ended) return sessionEnded();
 
@@ -203,17 +279,23 @@ export class Session {
         failure === "expired" || (failure === "workspace_revoked" && scope.kind === "workspace");
       if (!refreshable) return response;
 
-      const minted = await this.#refresh(scope);
-      if (minted) return send(retry, minted);
-      // A revoked workspace token whose refresh also fails leaves only a new sign in.
-      if (failure === "workspace_revoked") this.#clear();
+      if (!retry) {
+        // The backend has just called this token dead, whatever its `exp` says. Dropping it makes
+        // the browser's refresh call mint a new one instead of finding this one still "fresh".
+        this.#drop(scope);
+        return refreshRequired();
+      }
+      const refreshed = await this.#refresh(scope);
+      if ("token" in refreshed) return send(retry, refreshed.token);
+      // A refresh refused with 401 has already ended the session. Any other failure (no longer a
+      // member, backend down) leaves the session alone and the original answer stands.
       return this.#ended ? sessionEnded() : response;
     };
   }
 
   /** The API client for signed-in calls from server code. */
   client(scope: Scope = ACCOUNT): Client {
-    const key = keyOf(scope);
+    const key = scopeKey(scope);
     let client = this.#clients.get(key);
     if (!client) {
       client = createApiClient({ baseUrl: apiBase(), fetch: this.fetchFor(scope) });
@@ -241,11 +323,6 @@ export class Session {
       // render. Cookies stay as they are: only a revoked token clears them.
       return null;
     }
-  }
-
-  /** Switch to a workspace-scoped token. `false` when the backend refuses (not a member, signed out). */
-  async enterWorkspace(workspaceId: string): Promise<boolean> {
-    return (await this.#refresh(workspace(workspaceId))) !== null;
   }
 
   /** Sign out: the API call may fail, the cookies go regardless. */
