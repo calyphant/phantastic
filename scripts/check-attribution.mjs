@@ -1,20 +1,19 @@
 #!/usr/bin/env node
-// Commits and PRs in this repo carry the owner's name and no AI attribution
-// (`.claude/settings.json` sets `attribution` to empty). That setting only stops the lines Claude
-// Code adds by itself; it cannot stop an agent from typing a trailer or committing under its own
-// name, so this script refuses them at commit time (lefthook `commit-msg`) and again in CI.
+// Commits in this repo carry the owner's name and no AI attribution (`.claude/settings.json` sets
+// `attribution` to empty). That setting only stops the lines Claude Code adds by itself; it cannot
+// stop an agent from typing a trailer or committing under its own name, so lefthook refuses them:
 //
-//   node scripts/check-attribution.mjs --message <file>   a commit message about to be written
-//   node scripts/check-attribution.mjs --range <a>..<b>   every commit in a range (CI)
-//   node scripts/check-attribution.mjs --env <NAME>       text in an env var, e.g. a PR body (CI)
+//   node scripts/check-attribution.mjs --message <file>   commit-msg: the message, author and committer
+//   node scripts/check-attribution.mjs --unpushed         pre-push: every local commit no remote has,
+//                                                         which catches a commit made with --no-verify
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const BANNED_LINES = [
   [/^\s*Claude-Session:/im, 'a "Claude-Session:" trailer'],
-  [/^\s*Co-Authored-By:.*(claude|anthropic)/im, 'a Claude "Co-Authored-By:" trailer'],
-  [/claude\.ai\/code\/session_/i, "a claude.ai session link"],
-  [/Generated (with|by) \[?Claude Code/i, 'a "Generated with/by Claude Code" line'],
+  [/^\s*Co-Authored-By:.*(claude|anthropic)/im, 'a Claude or Anthropic "Co-Authored-By:" trailer'],
+  [/claude\.ai\/code/i, "a claude.ai session link"],
+  [/Generated (with|by) \[?Claude/i, 'a "Generated with/by Claude" line'],
 ];
 
 /** @param {string} text @returns {string[]} */
@@ -23,8 +22,7 @@ function textProblems(text) {
 }
 
 /**
- * Git drops `#` comment lines from a message being written, so they cannot leak. Only that mode
- * strips them: in a PR body a `#` line is a markdown heading and is checked like any other.
+ * Git drops `#` comment lines from a message being written, so they cannot leak and are not checked.
  * @param {string} text
  */
 function withoutGitComments(text) {
@@ -36,7 +34,7 @@ function withoutGitComments(text) {
 
 /** @param {string} role @param {string} name @param {string} email @returns {string[]} */
 function identityProblems(role, name, email) {
-  const bot = /^claude$/i.test(name.trim()) || /@anthropic\.com$/i.test(email.trim());
+  const bot = /claude|anthropic/i.test(name) || /claude|anthropic/i.test(email);
   return bot ? [`${role} is "${name} <${email}>", not the repo owner`] : [];
 }
 
@@ -69,8 +67,14 @@ if (mode === "--message" && value) {
     const { name, email } = parseIdent(git("var", `GIT_${role.toUpperCase()}_IDENT`).trim());
     failures += report("commit", identityProblems(role, name, email));
   }
-} else if (mode === "--range" && value) {
-  const log = git("log", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e", value);
+} else if (mode === "--unpushed") {
+  const log = git(
+    "log",
+    "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e",
+    "HEAD",
+    "--not",
+    "--remotes"
+  );
   for (const record of log.split("\x1e")) {
     const [sha, an, ae, cn, ce, body] = record.replace(/^\n/, "").split("\x00");
     if (!sha) continue;
@@ -80,10 +84,8 @@ if (mode === "--message" && value) {
       ...textProblems(body ?? ""),
     ]);
   }
-} else if (mode === "--env" && value) {
-  failures += report(value, textProblems(process.env[value] ?? ""));
 } else {
-  console.error("usage: check-attribution.mjs --message <file> | --range <a>..<b> | --env <NAME>");
+  console.error("usage: check-attribution.mjs --message <file> | --unpushed");
   process.exit(2);
 }
 
