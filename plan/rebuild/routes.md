@@ -33,7 +33,20 @@ On phones, a Panel or Popover becomes a bottom sheet. Tooltips and context menus
 - `/admin/*`: superadmin.
 - "Shell" names a piece of the frame: account menu, workspace switcher, connection switcher, schema picker, branch switcher, bell, plan badge.
 - "AI panel" is one slide-in panel available on every connection page. It knows which page opened it.
-- "shared schema-change flow" is one state machine used by every route that returns `SqlPreviewResponse`.
+- "schema-change flow" is one state machine used by every route that returns `SqlPreviewResponse`: form, SQL preview with risk, confirm with token, result.
+
+## The Database explorer
+
+A table is one object with one address. Its rows and its structure are two views of the same thing, so they are tabs on one page, not two sections that each list tables.
+
+- `/database` has one object rail: a schema picker, then Tables, Types and Sequences for that schema. This rail is the only place tables are listed.
+- `/database/[schema]` is the schema as a whole: Map (diagram of tables and foreign keys, live or projected) and Access (RLS, policy and grant exposure per table).
+- `/database/[schema]/tables/[table]` is one table. Tabs: Rows, Columns, Indexes, Constraints (keys, checks, outgoing and incoming references), Security (RLS, policies, grants, masked columns), Definition (DDL, live against projected).
+- `/database/[schema]/types` and `/sequences` hold enums and sequences.
+- `/database/[schema]/import` is the import wizard.
+- `/database/extensions` and `/database/compare` are database-wide, so they sit outside a schema.
+
+The API splits this into a `tables` domain (rows) and a `schema` domain (structure). That is a backend boundary; the console does not repeat it.
 
 ## Routes used in more than one place
 
@@ -41,21 +54,21 @@ A route can feed several pages, and a component can sit on several pages. The ru
 
 In the tables, "Used in" lists every place, separated by `;`. The first entry is the primary one. Surface describes the primary use. Shared components are named instead of listing each page they sit on:
 
-| Shared component     | Sits on                                                                       | Routes behind it                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Workspace switcher   | Shell, `/workspaces`                                                          | `GET /teams/workspaces`, `POST /auth/refresh`                                                              |
-| Connection switcher  | Shell inside a connection                                                     | `GET /connections`                                                                                         |
-| Connection card      | board, `/w/[workspaceId]/connections`                                         | `GET /connections`, `POST /connections/{id}/ping`                                                          |
-| Schema picker        | tables, schema, query                                                         | `GET /schema/{id}/schemas`, workspace default schema                                                       |
-| Branch switcher      | every migrations page, schema editor                                          | `GET /migrations/{id}/series`                                                                              |
-| Bell                 | Shell, every signed-in page                                                   | `GET /notifications/unread-count`, `GET /notifications`, row actions                                       |
-| AI panel             | every connection page                                                         | `/ai/*`, `POST /query/{id}/explain-ai`                                                                     |
-| Schema-change flow   | schema editor, extensions, table import, AI schema change, monitoring actions | every route returning `SqlPreviewResponse`                                                                 |
-| Confirm-token dialog | apply, rollback, restore, destructive schema changes                          | the mutation it wraps                                                                                      |
-| Access module        | every gated control                                                           | `GET /billing/limits/{id}`, role from `GET /teams/workspaces`, `capabilities` from `GET /connections/{id}` |
-| Apply-lease banner   | every migrations page, schema editor                                          | `GET /migrations/{id}/apply-status`                                                                        |
-| Job poller           | backups, restore, schema diff jobs                                            | the job status routes                                                                                      |
-| Workspace socket     | every workspace page                                                          | `GET /api/ws/[workspaceId]` (our route), drives refetches                                                  |
+| Shared component     | Sits on                                                                           | Routes behind it                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Workspace switcher   | Shell, `/workspaces`                                                              | `GET /teams/workspaces`, `POST /auth/refresh`                                                              |
+| Connection switcher  | Shell inside a connection                                                         | `GET /connections`                                                                                         |
+| Connection card      | board, `/w/[workspaceId]/connections`                                             | `GET /connections`, `POST /connections/{id}/ping`                                                          |
+| Object rail          | every Database explorer page                                                      | `GET /schema/{id}/tables`, `GET /schema/{id}/schemas`, workspace default schema                            |
+| Branch switcher      | every migrations page, Database explorer                                          | `GET /migrations/{id}/series`                                                                              |
+| Bell                 | Shell, every signed-in page                                                       | `GET /notifications/unread-count`, `GET /notifications`, row actions                                       |
+| AI panel             | every connection page                                                             | `/ai/*`, `POST /query/{id}/explain-ai`                                                                     |
+| Schema-change flow   | Database explorer, extensions, table import, AI schema change, monitoring actions | every route returning `SqlPreviewResponse`                                                                 |
+| Confirm-token dialog | apply, rollback, restore, destructive schema changes                              | the mutation it wraps                                                                                      |
+| Access module        | every gated control                                                               | `GET /billing/limits/{id}`, role from `GET /teams/workspaces`, `capabilities` from `GET /connections/{id}` |
+| Apply-lease banner   | every migrations page, Database explorer                                          | `GET /migrations/{id}/apply-status`                                                                        |
+| Job poller           | backups, restore, schema diff jobs                                                | the job status routes                                                                                      |
+| Workspace socket     | every workspace page                                                              | `GET /api/ws/[workspaceId]` (our route), drives refetches                                                  |
 
 ## admin (47)
 
@@ -111,23 +124,23 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## ai (15)
 
-| Operation                                  | Used in                                                                          | Surface    | Note                                                            |
-| ------------------------------------------ | -------------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------- |
-| `GET /ai/chat/sessions`                    | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                                          |
-| `GET /ai/chat/sessions/{session_id}`       | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                                          |
-| `DELETE /ai/chat/sessions/{session_id}`    | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                                          |
-| `POST /ai/chat/sessions/{session_id}/turn` | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                                          |
-| `GET /ai/quota`                            | AI panel (inside a connection); board card                                       | Panel      |                                                                 |
-| `GET /ai/status`                           | Shell                                                                            | Background | public; hides AI entry points when off                          |
-| `GET /ai/{connection_id}/chat/sessions`    | AI panel (inside a connection)                                                   | Panel      |                                                                 |
-| `POST /ai/{connection_id}/chat/sessions`   | AI panel (inside a connection)                                                   | Panel      |                                                                 |
-| `POST /ai/{connection_id}/explain`         | AI panel (inside a connection)                                                   | Panel      |                                                                 |
-| `POST /ai/{connection_id}/optimize`        | /w/[workspaceId]/c/[connectionId]/query; AI panel (inside a connection)          | Panel      |                                                                 |
-| `POST /ai/{connection_id}/schema-change`   | /w/[workspaceId]/c/[connectionId]/schema; AI panel (inside a connection)         | Panel      | feeds the shared schema-change flow: form, SQL preview, confirm |
-| `POST /ai/{connection_id}/sql`             | /w/[workspaceId]/c/[connectionId]/query; AI panel (inside a connection)          | Panel      | SSE; result lands in the editor                                 |
-| `POST /ai/{connection_id}/sql/migration`   | /w/[workspaceId]/c/[connectionId]/migrations/new; AI panel (inside a connection) | Panel      |                                                                 |
-| `POST /ai/{connection_id}/task`            | AI panel (inside a connection)                                                   | Panel      | structured answer; task/stream for streamed text                |
-| `POST /ai/{connection_id}/task/stream`     | AI panel (inside a connection)                                                   | Panel      |                                                                 |
+| Operation                                  | Used in                                                                          | Surface    | Note                                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------- | ---------- | ------------------------------------------------ |
+| `GET /ai/chat/sessions`                    | AI panel (inside a connection); command palette                                  | Panel      | history across connections                       |
+| `GET /ai/chat/sessions/{session_id}`       | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                           |
+| `DELETE /ai/chat/sessions/{session_id}`    | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                           |
+| `POST /ai/chat/sessions/{session_id}/turn` | AI panel (inside a connection)                                                   | Panel      | behind AI_CHAT_ENABLED                           |
+| `GET /ai/quota`                            | AI panel (inside a connection); board card                                       | Panel      |                                                  |
+| `GET /ai/status`                           | Shell                                                                            | Background | public; hides AI entry points when off           |
+| `GET /ai/{connection_id}/chat/sessions`    | AI panel (inside a connection)                                                   | Panel      |                                                  |
+| `POST /ai/{connection_id}/chat/sessions`   | AI panel (inside a connection)                                                   | Panel      |                                                  |
+| `POST /ai/{connection_id}/explain`         | AI panel (inside a connection)                                                   | Panel      |                                                  |
+| `POST /ai/{connection_id}/optimize`        | /w/[workspaceId]/c/[connectionId]/query; AI panel (inside a connection)          | Panel      |                                                  |
+| `POST /ai/{connection_id}/schema-change`   | /w/[workspaceId]/c/[connectionId]/schema; AI panel (inside a connection)         | Panel      | feeds the schema-change flow                     |
+| `POST /ai/{connection_id}/sql`             | /w/[workspaceId]/c/[connectionId]/query; AI panel (inside a connection)          | Panel      | SSE; result lands in the editor                  |
+| `POST /ai/{connection_id}/sql/migration`   | /w/[workspaceId]/c/[connectionId]/migrations/new; AI panel (inside a connection) | Panel      |                                                  |
+| `POST /ai/{connection_id}/task`            | AI panel (inside a connection)                                                   | Panel      | structured answer; task/stream for streamed text |
+| `POST /ai/{connection_id}/task/stream`     | AI panel (inside a connection)                                                   | Panel      |                                                  |
 
 ## audit (1)
 
@@ -154,37 +167,37 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## backups (29)
 
-| Operation                                                             | Used in                                                      | Surface    | Note                                                                |
-| --------------------------------------------------------------------- | ------------------------------------------------------------ | ---------- | ------------------------------------------------------------------- |
-| `POST /backups/import`                                                | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | re-upload a .calyph file under 5 MiB; editor                        |
-| `POST /backups/restore-sessions/{restore_session_id}/abort`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Dialog     |                                                                     |
-| `POST /backups/restore-sessions/{restore_session_id}/preflight`       | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page          |
-| `POST /backups/restore-sessions/{restore_session_id}/simulate-rewind` | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page          |
-| `POST /backups/restore-sessions/{restore_session_id}/snapshot`        | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page          |
-| `POST /backups/restore-sessions/{restore_session_id}/snapshot-ack`    | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page          |
-| `POST /backups/restore-sessions/{restore_session_id}/start`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page          |
-| `GET /backups/restore/{job_id}/status`                                | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Background | job poller, every 3 to 5 seconds, bounded                           |
-| `GET /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                              |
-| `PUT /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                              |
-| `DELETE /backups/storage`                                             | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                              |
-| `PATCH /backups/storage/credentials`                                  | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                              |
-| `PATCH /backups/storage/limit`                                        | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                              |
-| `GET /backups/storage/summary`                                        | /w/[workspaceId]/settings/backup-storage; board card         | Page       |                                                                     |
-| `GET /backups/{connection_id}`                                        | /w/[workspaceId]/c/[connectionId]/backups; board card        | Page       | bounded polling for running jobs                                    |
-| `POST /backups/{connection_id}`                                       | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | 409 admission payload with suggested_deletions                      |
-| `POST /backups/{connection_id}/diff`                                  | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Tab        |                                                                     |
-| `GET /backups/{connection_id}/schedule`                               | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                            |
-| `POST /backups/{connection_id}/schedule`                              | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                            |
-| `DELETE /backups/{connection_id}/schedule`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                            |
-| `GET /backups/{connection_id}/{backup_id}`                            | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Page       |                                                                     |
-| `DELETE /backups/{connection_id}/{backup_id}`                         | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Dialog     |                                                                     |
-| `GET /backups/{connection_id}/{backup_id}/download`                   | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Popover    |                                                                     |
-| `GET /backups/{connection_id}/{backup_id}/health`                     | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Card       |                                                                     |
-| `POST /backups/{connection_id}/{backup_id}/health/drill`              | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Dialog     |                                                                     |
-| `POST /backups/{connection_id}/{backup_id}/recreate-tables`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Panel      | on RESTORE_TABLE_MISSING_LIVE; shared schema-change flow; admin     |
-| `POST /backups/{connection_id}/{backup_id}/restore`                   | /w/[workspaceId]/c/[connectionId]/backups/[backupId]         | Undecided  | legacy two-phase restore; recommend Not used, restore sessions only |
-| `POST /backups/{connection_id}/{backup_id}/restore-proposal`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                                        |
-| `POST /backups/{connection_id}/{backup_id}/restore-sessions`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                                        |
+| Operation                                                             | Used in                                                      | Surface    | Note                                                       |
+| --------------------------------------------------------------------- | ------------------------------------------------------------ | ---------- | ---------------------------------------------------------- |
+| `POST /backups/import`                                                | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | re-upload a .calyph file under 5 MiB; editor               |
+| `POST /backups/restore-sessions/{restore_session_id}/abort`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Dialog     |                                                            |
+| `POST /backups/restore-sessions/{restore_session_id}/preflight`       | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
+| `POST /backups/restore-sessions/{restore_session_id}/simulate-rewind` | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
+| `POST /backups/restore-sessions/{restore_session_id}/snapshot`        | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
+| `POST /backups/restore-sessions/{restore_session_id}/snapshot-ack`    | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
+| `POST /backups/restore-sessions/{restore_session_id}/start`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
+| `GET /backups/restore/{job_id}/status`                                | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Background | job poller, every 3 to 5 seconds, bounded                  |
+| `GET /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
+| `PUT /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
+| `DELETE /backups/storage`                                             | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
+| `PATCH /backups/storage/credentials`                                  | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
+| `PATCH /backups/storage/limit`                                        | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
+| `GET /backups/storage/summary`                                        | /w/[workspaceId]/settings/backup-storage; board card         | Page       |                                                            |
+| `GET /backups/{connection_id}`                                        | /w/[workspaceId]/c/[connectionId]/backups; board card        | Page       | bounded polling for running jobs                           |
+| `POST /backups/{connection_id}`                                       | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | 409 admission payload with suggested_deletions             |
+| `POST /backups/{connection_id}/diff`                                  | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Tab        |                                                            |
+| `GET /backups/{connection_id}/schedule`                               | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                   |
+| `POST /backups/{connection_id}/schedule`                              | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                   |
+| `DELETE /backups/{connection_id}/schedule`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                   |
+| `GET /backups/{connection_id}/{backup_id}`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Panel      | backup drawer                                              |
+| `DELETE /backups/{connection_id}/{backup_id}`                         | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Dialog     |                                                            |
+| `GET /backups/{connection_id}/{backup_id}/download`                   | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Popover    |                                                            |
+| `GET /backups/{connection_id}/{backup_id}/health`                     | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Card       |                                                            |
+| `POST /backups/{connection_id}/{backup_id}/health/drill`              | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Dialog     |                                                            |
+| `POST /backups/{connection_id}/{backup_id}/recreate-tables`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Panel      | on RESTORE_TABLE_MISSING_LIVE; schema-change flow; admin   |
+| `POST /backups/{connection_id}/{backup_id}/restore`                   | none                                                         | Not used   | legacy two-phase restore dropped; restore sessions only    |
+| `POST /backups/{connection_id}/{backup_id}/restore-proposal`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                               |
+| `POST /backups/{connection_id}/{backup_id}/restore-sessions`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                               |
 
 ## billing (44)
 
@@ -249,20 +262,20 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /connections/{connection_id}/baseline/retry`     | /w/[workspaceId]/c/[connectionId] overview                                   | Banner     | baseline_required state                                        |
 | `POST /connections/{connection_id}/ca-bundle`          | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                |
 | `DELETE /connections/{connection_id}/ca-bundle`        | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                |
-| `POST /connections/{connection_id}/heartbeat`          | /w/[workspaceId]/c/[connectionId] layout                                     | Background | keep-alive is paid                                             |
+| `POST /connections/{connection_id}/heartbeat`          | /w/[workspaceId]/c/[connectionId] layout                                     | Background | every 4 minutes while the tab is visible; silent               |
 | `POST /connections/{connection_id}/ping`               | connection card; /w/[workspaceId]/c/[connectionId] overview                  | Card       |                                                                |
 | `POST /connections/{connection_id}/refresh`            | /w/[workspaceId]/c/[connectionId] overview                                   | Card       | refresh metadata                                               |
 | `POST /connections/{connection_id}/ssl-mode`           | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     | acknowledge sslmode                                            |
 
 ## extensions (5)
 
-| Operation                                             | Used in                                      | Surface | Note                                                  |
-| ----------------------------------------------------- | -------------------------------------------- | ------- | ----------------------------------------------------- |
-| `GET /extensions/{connection_id}`                     | /w/[workspaceId]/c/[connectionId]/extensions | Page    |                                                       |
-| `POST /extensions/{connection_id}/enable`             | /w/[workspaceId]/c/[connectionId]/extensions | Panel   | shared schema-change flow: form, SQL preview, confirm |
-| `GET /extensions/{connection_id}/installed`           | /w/[workspaceId]/c/[connectionId]/extensions | Page    |                                                       |
-| `GET /extensions/{connection_id}/{extension_name}`    | /w/[workspaceId]/c/[connectionId]/extensions | Panel   |                                                       |
-| `DELETE /extensions/{connection_id}/{extension_name}` | /w/[workspaceId]/c/[connectionId]/extensions | Panel   | shared schema-change flow: form, SQL preview, confirm |
+| Operation                                             | Used in                                                                                           | Surface | Note               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- | ------------------ |
+| `GET /extensions/{connection_id}`                     | /w/[workspaceId]/c/[connectionId]/database/extensions; /w/[workspaceId]/c/[connectionId] overview | Page    |                    |
+| `POST /extensions/{connection_id}/enable`             | /w/[workspaceId]/c/[connectionId]/database/extensions                                             | Panel   | schema-change flow |
+| `GET /extensions/{connection_id}/installed`           | /w/[workspaceId]/c/[connectionId]/database/extensions; /w/[workspaceId]/c/[connectionId] overview | Page    |                    |
+| `GET /extensions/{connection_id}/{extension_name}`    | /w/[workspaceId]/c/[connectionId]/database/extensions                                             | Panel   |                    |
+| `DELETE /extensions/{connection_id}/{extension_name}` | /w/[workspaceId]/c/[connectionId]/database/extensions                                             | Panel   | schema-change flow |
 
 ## internal (29)
 
@@ -387,7 +400,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `GET /monitoring/{connection_id}/connections`                        | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Tab     | one chart group; restricted envelope shown as a state |
 | `POST /monitoring/{connection_id}/findings/{metric}/actions/execute` | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Dialog  |                                                       |
 | `GET /monitoring/{connection_id}/findings/{metric}/actions/preview`  | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Panel   |                                                       |
-| `GET /monitoring/{connection_id}/health-report`                      | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Tab     | Business plan                                         |
+| `GET /monitoring/{connection_id}/health-report`                      | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Page    | primary dashboard; Business plan                      |
 | `GET /monitoring/{connection_id}/history`                            | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Tab     | Business plan                                         |
 | `GET /monitoring/{connection_id}/indexes`                            | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Tab     | one chart group; restricted envelope shown as a state |
 | `GET /monitoring/{connection_id}/locks`                              | /w/[workspaceId]/c/[connectionId]/monitoring                                             | Tab     | one chart group; restricted envelope shown as a state |
@@ -420,96 +433,96 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## query (11)
 
-| Operation                                        | Used in                                 | Surface    | Note                   |
-| ------------------------------------------------ | --------------------------------------- | ---------- | ---------------------- |
-| `POST /query/{connection_id}/cancel`             | /w/[workspaceId]/c/[connectionId]/query | Page       | stream is SSE          |
-| `POST /query/{connection_id}/describe`           | /w/[workspaceId]/c/[connectionId]/query | Background | result column metadata |
-| `POST /query/{connection_id}/execute`            | /w/[workspaceId]/c/[connectionId]/query | Page       | stream is SSE          |
-| `POST /query/{connection_id}/explain`            | /w/[workspaceId]/c/[connectionId]/query | Tab        | plan tab in results    |
-| `POST /query/{connection_id}/explain-ai`         | /w/[workspaceId]/c/[connectionId]/query | Panel      | AI panel, SSE          |
-| `GET /query/{connection_id}/history`             | /w/[workspaceId]/c/[connectionId]/query | Tab        |                        |
-| `DELETE /query/{connection_id}/history`          | /w/[workspaceId]/c/[connectionId]/query | Dialog     |                        |
-| `GET /query/{connection_id}/saved`               | /w/[workspaceId]/c/[connectionId]/query | Tab        |                        |
-| `POST /query/{connection_id}/saved`              | /w/[workspaceId]/c/[connectionId]/query | Dialog     |                        |
-| `DELETE /query/{connection_id}/saved/{query_id}` | /w/[workspaceId]/c/[connectionId]/query | Dialog     |                        |
-| `POST /query/{connection_id}/stream`             | /w/[workspaceId]/c/[connectionId]/query | Page       | stream is SSE          |
+| Operation                                        | Used in                                 | Surface | Note                             |
+| ------------------------------------------------ | --------------------------------------- | ------- | -------------------------------- |
+| `POST /query/{connection_id}/cancel`             | /w/[workspaceId]/c/[connectionId]/query | Page    | stream is SSE                    |
+| `POST /query/{connection_id}/describe`           | /w/[workspaceId]/c/[connectionId]/query | Tab     | Chart tab; column kinds for axes |
+| `POST /query/{connection_id}/execute`            | /w/[workspaceId]/c/[connectionId]/query | Page    | stream is SSE                    |
+| `POST /query/{connection_id}/explain`            | /w/[workspaceId]/c/[connectionId]/query | Tab     | plan tab in results              |
+| `POST /query/{connection_id}/explain-ai`         | /w/[workspaceId]/c/[connectionId]/query | Panel   | AI panel, SSE                    |
+| `GET /query/{connection_id}/history`             | /w/[workspaceId]/c/[connectionId]/query | Tab     |                                  |
+| `DELETE /query/{connection_id}/history`          | /w/[workspaceId]/c/[connectionId]/query | Dialog  |                                  |
+| `GET /query/{connection_id}/saved`               | /w/[workspaceId]/c/[connectionId]/query | Tab     |                                  |
+| `POST /query/{connection_id}/saved`              | /w/[workspaceId]/c/[connectionId]/query | Dialog  |                                  |
+| `DELETE /query/{connection_id}/saved/{query_id}` | /w/[workspaceId]/c/[connectionId]/query | Dialog  |                                  |
+| `POST /query/{connection_id}/stream`             | /w/[workspaceId]/c/[connectionId]/query | Page    | stream is SSE                    |
 
 ## schema-editor (58)
 
-| Operation                                                                       | Used in                                          | Surface    | Note                                                  |
-| ------------------------------------------------------------------------------- | ------------------------------------------------ | ---------- | ----------------------------------------------------- |
-| `GET /schema/column-types`                                                      | /w/[workspaceId]/c/[connectionId]/schema         | Background | form options                                          |
-| `POST /schema/diff`                                                             | /w/[workspaceId]/c/[connectionId]/schema/compare | Page       | compare two connections; 202 then poll; 5 per minute  |
-| `GET /schema/diff/{job_id}/status`                                              | /w/[workspaceId]/c/[connectionId]/schema/compare | Background | job poller                                            |
-| `GET /schema/index-methods`                                                     | /w/[workspaceId]/c/[connectionId]/schema         | Background | form options                                          |
-| `GET /schema/policy-capabilities`                                               | /w/[workspaceId]/c/[connectionId]/schema         | Background | form options                                          |
-| `GET /schema/{connection_id}`                                                   | /w/[workspaceId]/c/[connectionId]/schema         | Page       | diagram and object list                               |
-| `GET /schema/{connection_id}/access-matrix`                                     | /w/[workspaceId]/c/[connectionId]/schema         | Tab        | Access                                                |
-| `POST /schema/{connection_id}/columns`                                          | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PATCH /schema/{connection_id}/columns`                                         | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/columns`                                        | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/constraints`                                       | /w/[workspaceId]/c/[connectionId]/schema         | Tab        |                                                       |
-| `POST /schema/{connection_id}/constraints/check`                                | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/constraints/fk`                                   | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PUT /schema/{connection_id}/constraints/fk/{constraint_name}`                  | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PATCH /schema/{connection_id}/constraints/fk/{constraint_name}/rename`         | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/constraints/pk`                                   | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/constraints/unique`                               | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/constraints/{constraint_name}`                     | /w/[workspaceId]/c/[connectionId]/schema         | Panel      |                                                       |
-| `DELETE /schema/{connection_id}/constraints/{constraint_name}`                  | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/enums`                                             | /w/[workspaceId]/c/[connectionId]/schema         | Tab        |                                                       |
-| `POST /schema/{connection_id}/enums`                                            | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/enums/{enum_name}`                              | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/enums/{enum_name}/values`                         | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PATCH /schema/{connection_id}/enums/{enum_name}/values`                        | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/enums/{enum_name}/values/{value}`               | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/grants`                                           | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/grants`                                         | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/indexes`                                          | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/indexes/{index_name}`                           | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PATCH /schema/{connection_id}/indexes/{index_name}/rename`                     | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/pending-changes`                                   | /w/[workspaceId]/c/[connectionId]/schema         | Banner     | opens the pending changes panel                       |
-| `GET /schema/{connection_id}/projected`                                         | /w/[workspaceId]/c/[connectionId]/schema         | Page       | live or projected toggle                              |
-| `GET /schema/{connection_id}/schema-epochs`                                     | /w/[workspaceId]/c/[connectionId]/schema         | Background | source of base_schema_epoch                           |
-| `GET /schema/{connection_id}/schemas`                                           | Shell: schema picker                             | Popover    |                                                       |
-| `GET /schema/{connection_id}/sequences`                                         | /w/[workspaceId]/c/[connectionId]/schema         | Tab        |                                                       |
-| `POST /schema/{connection_id}/sequences`                                        | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/sequences/{sequence_name}`                         | /w/[workspaceId]/c/[connectionId]/schema         | Panel      |                                                       |
-| `PATCH /schema/{connection_id}/sequences/{sequence_name}`                       | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/sequences/{sequence_name}`                      | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/tables`                                            | /w/[workspaceId]/c/[connectionId]/schema         | Page       |                                                       |
-| `POST /schema/{connection_id}/tables`                                           | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/tables/{table_name}`                               | /w/[workspaceId]/c/[connectionId]/schema/[table] | Page       |                                                       |
-| `DELETE /schema/{connection_id}/tables/{table_name}`                            | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PUT /schema/{connection_id}/tables/{table_name}/columns/{column_name}`         | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PUT /schema/{connection_id}/tables/{table_name}/columns/{column_name}/comment` | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PUT /schema/{connection_id}/tables/{table_name}/comment`                       | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/tables/{table_name}/grants`                        | /w/[workspaceId]/c/[connectionId]/schema/[table] | Tab        |                                                       |
-| `GET /schema/{connection_id}/tables/{table_name}/policies`                      | /w/[workspaceId]/c/[connectionId]/schema/[table] | Tab        |                                                       |
-| `POST /schema/{connection_id}/tables/{table_name}/policies`                     | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `PATCH /schema/{connection_id}/tables/{table_name}/policies/{policy_name}`      | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `DELETE /schema/{connection_id}/tables/{table_name}/policies/{policy_name}`     | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `GET /schema/{connection_id}/tables/{table_name}/projected`                     | /w/[workspaceId]/c/[connectionId]/schema/[table] | Page       |                                                       |
-| `GET /schema/{connection_id}/tables/{table_name}/referencing-foreign-keys`      | /w/[workspaceId]/c/[connectionId]/schema/[table] | Dialog     | impact before drop or rename                          |
-| `PATCH /schema/{connection_id}/tables/{table_name}/rename`                      | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/disable`                  | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/enable`                   | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/force`                    | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
-| `POST /schema/{connection_id}/tables/{table_name}/rls/no-force`                 | /w/[workspaceId]/c/[connectionId]/schema         | Panel      | shared schema-change flow: form, SQL preview, confirm |
+| Operation                                                                       | Used in                                                                       | Surface    | Note                                                                                        |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
+| `GET /schema/column-types`                                                      | none                                                                          | Not used   | backend reference only per the doc; the catalogue is static in code                         |
+| `POST /schema/diff`                                                             | /w/[workspaceId]/c/[connectionId]/database/compare                            | Page       | compare two connections; 202 then poll; 5 per minute                                        |
+| `GET /schema/diff/{job_id}/status`                                              | /w/[workspaceId]/c/[connectionId]/database/compare                            | Background | job poller                                                                                  |
+| `GET /schema/index-methods`                                                     | /w/[workspaceId]/c/[connectionId]/database                                    | Background | loaded once, cached for the session                                                         |
+| `GET /schema/policy-capabilities`                                               | /w/[workspaceId]/c/[connectionId]/database                                    | Background | loaded once, cached for the session                                                         |
+| `GET /schema/{connection_id}`                                                   | /w/[workspaceId]/c/[connectionId]/database/[schema]                           | Page       | Map: diagram of the schema; refetch on schema_changed, never poll                           |
+| `GET /schema/{connection_id}/access-matrix`                                     | /w/[workspaceId]/c/[connectionId]/database/[schema]                           | Tab        | Access tab                                                                                  |
+| `POST /schema/{connection_id}/columns`                                          | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Columns tab; schema-change flow                                                             |
+| `PATCH /schema/{connection_id}/columns`                                         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Columns tab; schema-change flow                                                             |
+| `DELETE /schema/{connection_id}/columns`                                        | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Columns tab; schema-change flow                                                             |
+| `GET /schema/{connection_id}/constraints`                                       | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Tab        | Constraints tab, filtered to the table                                                      |
+| `POST /schema/{connection_id}/constraints/check`                                | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `POST /schema/{connection_id}/constraints/fk`                                   | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `PUT /schema/{connection_id}/constraints/fk/{constraint_name}`                  | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `PATCH /schema/{connection_id}/constraints/fk/{constraint_name}/rename`         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `POST /schema/{connection_id}/constraints/pk`                                   | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `POST /schema/{connection_id}/constraints/unique`                               | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `GET /schema/{connection_id}/constraints/{constraint_name}`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab                                                                             |
+| `DELETE /schema/{connection_id}/constraints/{constraint_name}`                  | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Constraints tab; schema-change flow                                                         |
+| `GET /schema/{connection_id}/enums`                                             | /w/[workspaceId]/c/[connectionId]/database/[schema]/types; column type picker | Page       |                                                                                             |
+| `POST /schema/{connection_id}/enums`                                            | /w/[workspaceId]/c/[connectionId]/database/[schema]/types                     | Panel      | schema-change flow                                                                          |
+| `DELETE /schema/{connection_id}/enums/{enum_name}`                              | /w/[workspaceId]/c/[connectionId]/database/[schema]/types                     | Panel      | schema-change flow                                                                          |
+| `POST /schema/{connection_id}/enums/{enum_name}/values`                         | /w/[workspaceId]/c/[connectionId]/database/[schema]/types                     | Panel      | schema-change flow                                                                          |
+| `PATCH /schema/{connection_id}/enums/{enum_name}/values`                        | /w/[workspaceId]/c/[connectionId]/database/[schema]/types                     | Panel      | schema-change flow                                                                          |
+| `DELETE /schema/{connection_id}/enums/{enum_name}/values/{value}`               | /w/[workspaceId]/c/[connectionId]/database/[schema]/types                     | Not used   | always blocked (ENUM_VALUE_DROP_UNSUPPORTED); the control is shown disabled with the reason |
+| `POST /schema/{connection_id}/grants`                                           | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `DELETE /schema/{connection_id}/grants`                                         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `POST /schema/{connection_id}/indexes`                                          | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Indexes tab; schema-change flow                                                             |
+| `DELETE /schema/{connection_id}/indexes/{index_name}`                           | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Indexes tab; schema-change flow                                                             |
+| `PATCH /schema/{connection_id}/indexes/{index_name}/rename`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Indexes tab; schema-change flow                                                             |
+| `GET /schema/{connection_id}/pending-changes`                                   | /w/[workspaceId]/c/[connectionId]/database                                    | Banner     | schema, table and object level                                                              |
+| `GET /schema/{connection_id}/projected`                                         | /w/[workspaceId]/c/[connectionId]/database/[schema]                           | Page       | Map: live or projected toggle                                                               |
+| `GET /schema/{connection_id}/schema-epochs`                                     | /w/[workspaceId]/c/[connectionId]/database                                    | Background | source of base_schema_epoch                                                                 |
+| `GET /schema/{connection_id}/schemas`                                           | Object rail (Database explorer): schema picker; query                         | Popover    |                                                                                             |
+| `GET /schema/{connection_id}/sequences`                                         | /w/[workspaceId]/c/[connectionId]/database/[schema]/sequences                 | Page       |                                                                                             |
+| `POST /schema/{connection_id}/sequences`                                        | /w/[workspaceId]/c/[connectionId]/database/[schema]/sequences                 | Panel      | schema-change flow                                                                          |
+| `GET /schema/{connection_id}/sequences/{sequence_name}`                         | /w/[workspaceId]/c/[connectionId]/database/[schema]/sequences                 | Panel      |                                                                                             |
+| `PATCH /schema/{connection_id}/sequences/{sequence_name}`                       | /w/[workspaceId]/c/[connectionId]/database/[schema]/sequences                 | Panel      | schema-change flow                                                                          |
+| `DELETE /schema/{connection_id}/sequences/{sequence_name}`                      | /w/[workspaceId]/c/[connectionId]/database/[schema]/sequences                 | Panel      | schema-change flow                                                                          |
+| `GET /schema/{connection_id}/tables`                                            | Object rail (Database explorer)                                               | Shell      | the only table list; no per-table follow-up calls                                           |
+| `POST /schema/{connection_id}/tables`                                           | /w/[workspaceId]/c/[connectionId]/database/[schema]                           | Panel      | create table; schema-change flow                                                            |
+| `GET /schema/{connection_id}/tables/{table_name}`                               | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Page       | one fetch feeds the header and the Columns, Indexes, Constraints and Security tabs          |
+| `DELETE /schema/{connection_id}/tables/{table_name}`                            | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | table header; schema-change flow                                                            |
+| `PUT /schema/{connection_id}/tables/{table_name}/columns/{column_name}`         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Columns tab; schema-change flow                                                             |
+| `PUT /schema/{connection_id}/tables/{table_name}/columns/{column_name}/comment` | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Columns tab; schema-change flow                                                             |
+| `PUT /schema/{connection_id}/tables/{table_name}/comment`                       | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | table header; schema-change flow                                                            |
+| `GET /schema/{connection_id}/tables/{table_name}/grants`                        | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Tab        | Security tab                                                                                |
+| `GET /schema/{connection_id}/tables/{table_name}/policies`                      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Tab        | Security tab                                                                                |
+| `POST /schema/{connection_id}/tables/{table_name}/policies`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `PATCH /schema/{connection_id}/tables/{table_name}/policies/{policy_name}`      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `DELETE /schema/{connection_id}/tables/{table_name}/policies/{policy_name}`     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `GET /schema/{connection_id}/tables/{table_name}/projected`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Tab        | Definition tab; live against projected                                                      |
+| `GET /schema/{connection_id}/tables/{table_name}/referencing-foreign-keys`      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Tab        | Constraints tab; incoming references                                                        |
+| `PATCH /schema/{connection_id}/tables/{table_name}/rename`                      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | table header; schema-change flow                                                            |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/disable`                  | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/enable`                   | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/force`                    | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
+| `POST /schema/{connection_id}/tables/{table_name}/rls/no-force`                 | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table]            | Panel      | Security tab; schema-change flow                                                            |
 
 ## schema-intelligence (9)
 
-| Operation                                                | Used in                                          | Surface | Note                           |
-| -------------------------------------------------------- | ------------------------------------------------ | ------- | ------------------------------ |
-| `POST /schema/{connection_id}/auto-migrate`              | /w/[workspaceId]/c/[connectionId]/schema/compare | Dialog  | creates migrations from a diff |
-| `POST /schema/{connection_id}/diff`                      | /w/[workspaceId]/c/[connectionId]/schema/compare | Page    | one tab per diff source        |
-| `POST /schema/{connection_id}/diff-against-calyph`       | /w/[workspaceId]/c/[connectionId]/schema/compare | Page    | one tab per diff source        |
-| `POST /schema/{connection_id}/diff-against-sql`          | /w/[workspaceId]/c/[connectionId]/schema/compare | Page    | one tab per diff source        |
-| `POST /schema/{connection_id}/diff-migration`            | /w/[workspaceId]/c/[connectionId]/schema/compare | Page    | one tab per diff source        |
-| `GET /schema/{connection_id}/export`                     | /w/[workspaceId]/c/[connectionId]/schema         | Popover | export menu                    |
-| `POST /schema/{connection_id}/history-diff`              | /w/[workspaceId]/c/[connectionId]/schema/compare | Page    | one tab per diff source        |
-| `POST /schema/{connection_id}/snapshot`                  | /w/[workspaceId]/c/[connectionId]/schema/compare | Page    | one tab per diff source        |
-| `GET /schema/{connection_id}/tables/{table_name}/export` | /w/[workspaceId]/c/[connectionId]/schema/[table] | Popover |                                |
+| Operation                                                | Used in                                                            | Surface    | Note                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------ | ---------- | -------------------------------------------------- |
+| `POST /schema/{connection_id}/auto-migrate`              | /w/[workspaceId]/c/[connectionId]/database                         | Dialog     | generate a migration from edits since the snapshot |
+| `POST /schema/{connection_id}/diff`                      | /w/[workspaceId]/c/[connectionId]/database/compare                 | Page       | one tab per source: connection, SQL, backup file   |
+| `POST /schema/{connection_id}/diff-against-calyph`       | /w/[workspaceId]/c/[connectionId]/database/compare                 | Page       | one tab per source: connection, SQL, backup file   |
+| `POST /schema/{connection_id}/diff-against-sql`          | /w/[workspaceId]/c/[connectionId]/database/compare                 | Page       | one tab per source: connection, SQL, backup file   |
+| `POST /schema/{connection_id}/diff-migration`            | /w/[workspaceId]/c/[connectionId]/database/compare                 | Dialog     | save a reviewed diff as a migration                |
+| `GET /schema/{connection_id}/export`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]                | Popover    | export schema as SQL; not JSON                     |
+| `POST /schema/{connection_id}/history-diff`              | /w/[workspaceId]/c/[connectionId]/migrations                       | Panel      | compare two versions from the timeline             |
+| `POST /schema/{connection_id}/snapshot`                  | /w/[workspaceId]/c/[connectionId]/database                         | Background | taken when structure editing starts                |
+| `GET /schema/{connection_id}/tables/{table_name}/export` | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Tab        | Definition tab; DDL                                |
 
 ## system (4)
 
@@ -522,32 +535,32 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## tables (24)
 
-| Operation                                                            | Used in                                                   | Surface    | Note                                                          |
-| -------------------------------------------------------------------- | --------------------------------------------------------- | ---------- | ------------------------------------------------------------- |
-| `GET /tables/{connection_id}`                                        | /w/[workspaceId]/c/[connectionId]/tables                  | Page       | table list in the section rail                                |
-| `POST /tables/{connection_id}/import/chunk`                          | /w/[workspaceId]/c/[connectionId]/tables/import           | Page       | wizard: file, mapping, schema fixes, chunked upload, complete |
-| `POST /tables/{connection_id}/import/complete`                       | /w/[workspaceId]/c/[connectionId]/tables/import           | Page       | wizard: file, mapping, schema fixes, chunked upload, complete |
-| `POST /tables/{connection_id}/import/init`                           | /w/[workspaceId]/c/[connectionId]/tables/import           | Page       | wizard: file, mapping, schema fixes, chunked upload, complete |
-| `POST /tables/{connection_id}/import/schema/add-missing-columns`     | /w/[workspaceId]/c/[connectionId]/tables/import           | Page       | wizard: file, mapping, schema fixes, chunked upload, complete |
-| `POST /tables/{connection_id}/import/schema/add-post-import-indexes` | /w/[workspaceId]/c/[connectionId]/tables/import           | Page       | wizard: file, mapping, schema fixes, chunked upload, complete |
-| `POST /tables/{connection_id}/import/schema/create-table`            | /w/[workspaceId]/c/[connectionId]/tables/import           | Page       | wizard: file, mapping, schema fixes, chunked upload, complete |
-| `GET /tables/{connection_id}/sensitive-columns`                      | /w/[workspaceId]/c/[connectionId]/tables                  | Panel      | masking settings                                              |
-| `PUT /tables/{connection_id}/sensitive-columns`                      | /w/[workspaceId]/c/[connectionId]/tables                  | Panel      | masking settings                                              |
-| `GET /tables/{connection_id}/{table_name}/export/csv`                | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Popover    | export menu                                                   |
-| `GET /tables/{connection_id}/{table_name}/export/json`               | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Popover    | export menu                                                   |
-| `GET /tables/{connection_id}/{table_name}/locks`                     | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Background | row presence                                                  |
-| `GET /tables/{connection_id}/{table_name}/pk`                        | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Background |                                                               |
-| `POST /tables/{connection_id}/{table_name}/rows`                     | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Panel      | new row form                                                  |
-| `POST /tables/{connection_id}/{table_name}/rows/bulk-delete`         | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Dialog     |                                                               |
-| `POST /tables/{connection_id}/{table_name}/rows/bulk-update`         | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Dialog     |                                                               |
-| `POST /tables/{connection_id}/{table_name}/rows/query`               | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Page       | grid                                                          |
-| `PATCH /tables/{connection_id}/{table_name}/rows/{pk_value}`         | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Page       | inline cell edit                                              |
-| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}`        | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Dialog     |                                                               |
-| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`     | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Background | claim, heartbeat about every 15s, release                     |
-| `PUT /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`      | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Background | claim, heartbeat about every 15s, release                     |
-| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`   | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Background | claim, heartbeat about every 15s, release                     |
-| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/undo`     | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Toast      | undo action                                                   |
-| `GET /tables/{connection_id}/{table_name}/stream`                    | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] | Page       | SSE                                                           |
+| Operation                                                            | Used in                                                            | Surface    | Note                                                                                             |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------ |
+| `GET /tables/{connection_id}`                                        | none                                                               | Not used   | same list as GET /schema/{id}/tables, which feeds the object rail; one source for the table list |
+| `POST /tables/{connection_id}/import/chunk`                          | /w/[workspaceId]/c/[connectionId]/database/[schema]/import         | Page       | wizard: file parsed locally, mapping, chunked upload, complete                                   |
+| `POST /tables/{connection_id}/import/complete`                       | /w/[workspaceId]/c/[connectionId]/database/[schema]/import         | Page       | wizard: file parsed locally, mapping, chunked upload, complete                                   |
+| `POST /tables/{connection_id}/import/init`                           | /w/[workspaceId]/c/[connectionId]/database/[schema]/import         | Page       | wizard: file parsed locally, mapping, chunked upload, complete                                   |
+| `POST /tables/{connection_id}/import/schema/add-missing-columns`     | /w/[workspaceId]/c/[connectionId]/database/[schema]/import         | Panel      | wizard step; schema-change flow                                                                  |
+| `POST /tables/{connection_id}/import/schema/add-post-import-indexes` | /w/[workspaceId]/c/[connectionId]/database/[schema]/import         | Panel      | wizard step; schema-change flow                                                                  |
+| `POST /tables/{connection_id}/import/schema/create-table`            | /w/[workspaceId]/c/[connectionId]/database/[schema]/import         | Panel      | wizard step; schema-change flow                                                                  |
+| `GET /tables/{connection_id}/sensitive-columns`                      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Tab        | Security tab                                                                                     |
+| `PUT /tables/{connection_id}/sensitive-columns`                      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Dialog     | Security tab; admin and owner                                                                    |
+| `GET /tables/{connection_id}/{table_name}/export/csv`                | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Popover    | Rows tab export menu; truncation headers shown                                                   |
+| `GET /tables/{connection_id}/{table_name}/export/json`               | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Popover    | Rows tab export menu; truncation headers shown                                                   |
+| `GET /tables/{connection_id}/{table_name}/locks`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Background | Rows tab; who is editing which row                                                               |
+| `GET /tables/{connection_id}/{table_name}/pk`                        | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Background | Rows tab; primary key, epoch and pending changes                                                 |
+| `POST /tables/{connection_id}/{table_name}/rows`                     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Panel      | Rows tab; new row form                                                                           |
+| `POST /tables/{connection_id}/{table_name}/rows/bulk-delete`         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Dialog     | Rows tab; preview then confirm                                                                   |
+| `POST /tables/{connection_id}/{table_name}/rows/bulk-update`         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Dialog     | Rows tab; preview then confirm                                                                   |
+| `POST /tables/{connection_id}/{table_name}/rows/query`               | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Tab        | Rows tab; the grid                                                                               |
+| `PATCH /tables/{connection_id}/{table_name}/rows/{pk_value}`         | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Tab        | Rows tab; inline edit with row_version                                                           |
+| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}`        | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Dialog     | Rows tab; preview then confirm                                                                   |
+| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Background | Rows tab; claim, renew about every 15s, release                                                  |
+| `PUT /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`      | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Background | Rows tab; claim, renew about every 15s, release                                                  |
+| `DELETE /tables/{connection_id}/{table_name}/rows/{pk_value}/lock`   | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Background | Rows tab; claim, renew about every 15s, release                                                  |
+| `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/undo`     | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Toast      | Rows tab; undo action                                                                            |
+| `GET /tables/{connection_id}/{table_name}/stream`                    | /w/[workspaceId]/c/[connectionId]/database/[schema]/tables/[table] | Tab        | Rows tab; load everything (SSE)                                                                  |
 
 ## teams (23)
 
