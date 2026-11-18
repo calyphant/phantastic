@@ -6,7 +6,7 @@ Sources: `src/docs/api/tables.md`, `src/docs/api/schema-editor.md` (`GET /{conne
 
 ## Where a table's structure lives
 
-The structure views (Columns, Indexes, Relationships, Security, Definition) are built once and shown in two places:
+The structure views (Columns, Indexes, Constraints, Relationships, Security, Definition) are built once and shown in two places:
 
 - **Schema table page** `/schema/[schema]/[table]`: the full page, one tab per view. A "Browse data" link goes to the spreadsheet.
 - **Structure panel** on the spreadsheet: a slide-in panel that pushes the grid aside, with the same tabs and an "Open in Schema" link. The grid keeps its filters, selection and unsaved edits while it is open.
