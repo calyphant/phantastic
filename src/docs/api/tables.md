@@ -756,11 +756,12 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `pk_column` | string | Yes | Must match identifier regex. | Primary key column name. |
-| `pk_values` | array | Yes | 1-1000 items. | PK values to delete. |
+| `pk_column` | string | With `pk_values` | Must match identifier regex. | Primary key column name, for a single-column key. |
+| `pk_values` | array | With `pk_column` | 1-1000 items. | PK values to delete. |
+| `pks` | array of objects | Instead of `pk_column` and `pk_values` | 1-1000 items; every object names the same 1-32 columns. | Whole keys to delete, for a **composite primary key** (each object maps every key column to its value, in the [value encoding](#value-encoding)). Sending both forms is a `422`. |
 | `confirmed` | boolean | No | Default `false`. | `false` = preview, `true` = execute. |
 | `cascade` | boolean | No | Default `false`. | `true` = allow FK-cascaded deletes. |
-| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use, bound to `pk_column`, the exact set of `pk_values` and `cascade`. |
+| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use, bound to `pk_column`, the exact set of `pk_values` (or `pks`) and `cascade`. |
 | `base_schema_epoch`, `base_table_epoch`, `base_object_epochs` | — | No | — | Stale schema checks. |
 
 ### Response
@@ -799,6 +800,7 @@ Body: `application/json`
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), or FK constraint blocks delete. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (no preview count or token is returned). |
+| `422` | `PK_MISMATCH` (`pks` does not name exactly the primary key columns, listed in `expected_columns`) or `NO_PRIMARY_KEY`. Also when both key forms are sent, or the keys name different columns. |
 | `429` | Rate limit exceeded (20/minute). |
 
 ---
@@ -821,10 +823,11 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `pk_column` | string | Yes | Must match identifier regex. | PK column name. |
-| `rows` | array of objects | Yes | 1-500 items. Each must include `pk_column`. | `__version__` key for per-row optimistic locking. Key values may be sent in their read form (`"42"` for a `bigint` key); each result echoes `pk` exactly as sent. |
+| `pk_column` | string | One of `pk_column` or `pk_columns` | Must match identifier regex. | PK column name, for a single-column key. |
+| `pk_columns` | array of strings | One of `pk_column` or `pk_columns` | 2-32 distinct identifiers. | Key columns of a **composite primary key**. They must equal the table's primary key columns exactly (`GET .../pk`). Every row carries all of them, next to the values to write; each preview and result `pk` is then an object of the key as sent. |
+| `rows` | array of objects | Yes | 1-500 items. Each must include `pk_column` (or every column of `pk_columns`). | `__version__` key for per-row optimistic locking. Key values may be sent in their read form (`"42"` for a `bigint` key); each result echoes `pk` exactly as sent. |
 | `confirmed` | boolean | No | Default `false`. | Preview vs execute. |
-| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use, bound to `pk_column` and the exact `rows` sent (sensitive columns in `__version__` excluded). Resend the same `rows`. |
+| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use, bound to `pk_column` or `pk_columns` and the exact `rows` sent (sensitive columns in `__version__` excluded). Resend the same `rows`. |
 | `base_schema_epoch` | integer | No | >= 0 | Stale schema check. |
 | `base_table_epoch`, `base_object_epochs` | — | No | — | Stale table and object epoch checks. |
 
@@ -883,6 +886,7 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 | `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column in any row. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
+| `422` | `PK_MISMATCH` or `NO_PRIMARY_KEY` for `pk_columns`, which must name exactly the primary key columns. Also when both `pk_column` and `pk_columns` are sent, or neither. |
 | `429` | Rate limit exceeded (20/minute). |
 
 ---
@@ -2263,3 +2267,4 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 |---|---|---|---|
 | 2026-11-19 | Contract | No | Remaining list, row page, lock, delete, bulk update, undo, epoch, primary key, import and column-setting routes declare response schemas; stream and CSV export declare their content types. Wire shapes unchanged. |
 | 2026-11-19 | Fixed | No | Empty arrays of multirange columns read as `[]` (they were the string `"{}"`). |
+| 2026-11-19 | Added | No | `rows/bulk-delete` accepts `pks` (whole keys) and `rows/bulk-update` accepts `pk_columns`, so tables with a composite primary key can be edited and deleted in bulk. A key that does not name exactly the primary key columns is `422 PK_MISMATCH`. Single-column requests are unchanged. |

@@ -67,6 +67,7 @@ Status: `200 OK`
     "platform_avatar_slug": null
   },
   "is_verified": true,
+  "is_superadmin": false,
   "onboarded": true,
   "onboarded_at": "2026-01-16T10:30:00+00:00",
   "onboarding_started_at": "2026-01-15T10:30:00+00:00",
@@ -84,6 +85,7 @@ Status: `200 OK`
 | `avatar_url` | string \| null | Backend-resolved active display avatar URL. This is output-only; the frontend never submits it. **Deprecated alias of `avatar.url`** — kept for legacy clients. New clients must read `avatar.url` first and fall back to `avatar_url` only when `avatar` is `null`. Both fields always carry the same URL when `avatar` is present (`domains/users/service.py:997-1006`). |
 | `avatar` | object \| null | Backend-resolved active avatar. If `source` is `custom`, platform fallback details are not included. If `source` is `platform`, `platform_avatar_slug` identifies the selected platform avatar. **Priority: `avatar.url` > `avatar_url`**. |
 | `is_verified` | boolean | Whether the account email/security state is verified. Normal JWT access already requires a verified active account. |
+| `is_superadmin` | boolean | Whether the account is platform staff. A display hint for showing staff navigation; every `/admin` route enforces it on the server. Always `false` on an impersonation token's account. |
 | `onboarded` | boolean | Whether the account has completed onboarding. |
 | `onboarded_at` | ISO 8601 datetime string \| null | When onboarding completed. `null` when not onboarded. |
 | `onboarding_started_at` | ISO 8601 datetime string \| null | When onboarding started. |
@@ -290,6 +292,7 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
     "platform_avatar_slug": "owl-indigo"
   },
   "is_verified": true,
+  "is_superadmin": false,
   "onboarded": true,
   "onboarded_at": "2026-01-16T10:30:00+00:00",
   "onboarding_started_at": "2026-01-15T10:30:00+00:00",
@@ -438,6 +441,7 @@ Returns the same profile shape as `GET /me` with `avatar.source = "custom"`. Pla
     "platform_avatar_slug": null
   },
   "is_verified": true,
+  "is_superadmin": false,
   "onboarded": true,
   "onboarded_at": "2026-01-16T10:30:00+00:00",
   "onboarding_started_at": "2026-01-15T10:30:00+00:00",
@@ -496,6 +500,7 @@ Returns the same profile shape as `GET /me` with `avatar.source = "platform"`. D
     "platform_avatar_slug": "owl-indigo"
   },
   "is_verified": true,
+  "is_superadmin": false,
   "onboarded": true,
   "onboarded_at": "2026-01-16T10:30:00+00:00",
   "onboarding_started_at": "2026-01-15T10:30:00+00:00",
@@ -1052,3 +1057,4 @@ Users routes do not currently expose a stable application error-code enum. The f
 | 2026-06-05 | Contract | No | Enforced and documented timezone-explicit API-key expiration values, with accepted aware datetimes normalized to UTC before persistence. |
 | 2026-10-06 | Documentation | No | Fixed `GET /me` and `PATCH /me` response shapes: added the five always-serialized `UserResponse` fields the examples omitted (`onboarded`, `onboarded_at`, `onboarding_started_at`, `onboarding_completed_at`, `workspace_slots_total`). Qualified the `GET /me` "does not mutate" claim with the auth-dependency `last_used_at` telemetry write. Added `500`/`503` auth-layer rows and literal `422` detail strings to `PATCH /me`. Documented `GET /avatar-options` auth options, empty-catalog `200`, and `500`/`503` rows. Documented the second `413` shape on `POST /me/avatar` (middleware ingress cap), extra-form-field tolerance, the `DELETE /me/avatar` no-op `200` and null-avatar degraded case. |
 | 2026-11-19 | Contract | No | API key list and create routes declare response schemas. Wire shapes unchanged. |
+| 2026-11-19 | Added | No | `is_superadmin` on `UserResponse` (`GET /me`, `PATCH /me`). |

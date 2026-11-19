@@ -904,7 +904,7 @@ Returns a list of `MigrationResponse` objects for all migrations that were rolle
 | `400` | Target migration not applied, or invalid parameters. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or target migration not found. |
-| `409` | Rollback blocked by governance, baseline constraint, or irreversible migration in chain. |
+| `409` | `ROLLBACK_TO_NOT_ALLOWED` (policy keeps history forward-only), or rollback blocked by governance, baseline constraint, or irreversible migration in chain. |
 | `500` | Multi-step rollback execution failed. |
 
 ---
@@ -2892,6 +2892,7 @@ Status: `200`
 
 ```json
 {
+  "drift": {"last_scan_at": "2026-11-19T10:07:00+00:00", "detected_at": null},
   "requested_scope": {
     "workspace_id": "UUID",
     "connection_id": "UUID",
@@ -2938,6 +2939,7 @@ Status: `200`
     "rewind_backup_freshness_minutes": null,
     "restore_notification_channels": [],
     "emergency_force_rewind_allowed": false,
+    "rollback_to_allowed": true,
     "created_by": "UUID",
     "created_at": "2026-06-01T12:00:00+00:00",
     "updated_at": "2026-06-15T12:00:00+00:00"
@@ -2950,6 +2952,9 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
+| `drift` | object | Out-of-band schema change state for the connection, from the scheduled drift scan. Not part of the policy. |
+| `drift.last_scan_at` | datetime or null | When the connection was last scanned. `null` until the first scan: unknown, not clean. |
+| `drift.detected_at` | datetime or null | When the scan found drift that nobody has adopted. Stays set across later scans until `POST .../drift/adopt` runs (or reports `no_drift`). Show an "Adopt changes" banner while it is non-null. |
 | `requested_scope` | object | The scope that was queried: workspace, connection, and optional environment. |
 | `requested_scope.scope_kind` | string | One of: `workspace`, `connection`, `environment`, `connection_environment`. |
 | `policy` | object or null | The policy explicitly configured at this scope. Null if no policy exists at this exact scope. |
@@ -2982,6 +2987,7 @@ Status: `200`
 | `rewind_backup_freshness_minutes` | integer or null | Maximum backup age in minutes for a rewind to proceed. |
 | `restore_notification_channels` | list of string | Channels notified on restore lifecycle events. Defaults to `[]`. |
 | `emergency_force_rewind_allowed` | boolean | Whether emergency force-rewind is permitted. Defaults to `false`. |
+| `rollback_to_allowed` | boolean | `false` keeps the connection's history forward-only: `POST .../rollback-to/{target_migration_id}` is refused with `409` `ROLLBACK_TO_NOT_ALLOWED`. Defaults to `true`. Offer `rollback-to` in the console only when this is `true`. Single-migration rollback and rewind are unaffected. |
 
 ### Scope note — workspace policy has no direct HTTP route
 
@@ -3062,6 +3068,7 @@ Body: `application/json`
 | `rewind_backup_freshness_minutes` | integer | No | 1-525600 | Maximum backup age in minutes for a rewind to proceed. |
 | `restore_notification_channels` | list of string | No | No blanks, no duplicates | Channels notified on restore lifecycle events. |
 | `emergency_force_rewind_allowed` | boolean | No | — | Whether emergency force-rewind (bypassing normal rewind gates) is permitted. |
+| `rollback_to_allowed` | boolean | No | — | Set `false` to forbid `rollback-to` on this scope. |
 
 At least one policy field besides `idempotency_key` and `expected_version` must be provided.
 
@@ -6354,6 +6361,8 @@ Status: `200`
 
 **Added**
 - Workspace socket event `migration_apply_started`.
+- `GET /{connection_id}/governance-policy` returns a `drift` block (`last_scan_at`, `detected_at`).
+- Governance policy field `rollback_to_allowed` (default `true`) and the `ROLLBACK_TO_NOT_ALLOWED` error on `rollback-to`.
 
 **Fixed (docs)**
 - Overnight apply windows are accepted; only identical start and end are rejected.
