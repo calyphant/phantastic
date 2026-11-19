@@ -47,6 +47,29 @@ All under `/w/[workspaceId]/c/[connectionId]/migrations`. A sub-navigation sits 
 
 Workspace level: `/w/[workspaceId]/settings/environments` holds promotion environments (`GET`/`POST`/`PATCH`/`DELETE /migrations/environments`).
 
+## Timeline and branches in detail
+
+A sample of both views is in [samples/migrations.html](./samples/migrations.html).
+
+**How they relate.** The timeline is the list of migrations; the branches view is the same migrations grouped into series and drawn as lanes. A row's `series_id`, `series_name`, `is_active_series` and `is_archived_series` tie the two together, and `GET .../series/tree` returns each series with its own `migrations[]`.
+
+**Timeline**
+
+- **Scope**: "Active branch" by default (`is_active_series`), with "All branches" beside it. Rows of archived, merged or abandoned series (`is_archived_series`) are dimmed and have no actions.
+- **Order**: as returned. Paging uses `limit` (up to 500) and `offset`; "Load more" appends the next page below without re-sorting, and the list is reloaded from the start on socket reconnect.
+- **Rail**: a vertical line with one node per row, styled by `execution_status`: applied filled, pending outlined, failed red, skipped grey with strikethrough, superseded dashed and linked to its replacement.
+- **"Database is here" marker**: drawn after the last row of the active branch whose `execution_status` is `applied`. It only places a line; it never changes or infers a status.
+- **Row content**: label, `version`, branch, origin badge from `generated_by` (`manual`, `diff`, `ai`, `auto`, `restore`, `promotion`, `baseline`), the display `status` badge, `risk_level`, approval progress (`received_approvals` of `required_approvals`), and "N earlier migrations must apply first" from `pending_predecessor_count`. The display badge uses `status`; actions use `execution_status` only.
+- **Filters**: status, origin, and "affects table" (`table_name`, server-side). Filters hide rows; they never reorder them.
+
+**Branches**
+
+- **Switcher**: a pill in the page header, always showing the active branch. It lists branches from the tree, active first is not assumed: the order is the tree's. Archived and merged branches are greyed. "Make active" is a confirm dialog saying new migrations from everyone will join that branch; the response's `pending_count` and `warnings` are shown after.
+- **Canvas**: one lane per series, coloured; nodes styled like the rail. Edges, as the guide defines them: chain edges (`parent_id`), fork edges (`base_migration_id` to the series' first migration), merge arcs (`merged_into_series_id`, and `merged_into_migration_id` when set), conflict edges (`conflict_edges`, weighted by `severity`: `hard_block`, `review_required`, `ordering`, `info`), and dashed lineage from superseded nodes to `superseded_by_migration_id`. `limit=500` for the canvas, the default 100 for the switcher.
+- **List view** beside the canvas for keyboard and screen-reader users: one row per series with status, pending, applied and failed counts, last activity, and the same actions.
+- **Branch panel** on selection: fork point, counts, conflict and approval summaries, then Simulate, Compare with..., Promote..., Make active, Rename, Archive or Restore, Delete (leaf and unreferenced only).
+- **New branch**: name, description, fork point (`base_migration_id`, default the active head), "Copy pending changes" (`copy_pending_changes`), and "Make active now" (`activate`).
+
 ## Data rules
 
 These come straight from the guide's "never do" list and are tested, not just followed.
@@ -193,3 +216,5 @@ From the workspace socket, filtered by `connection_id`. Payload fields as given 
 3. **Forward-only history (product decision).** If some connections must never have history rewritten, the backend needs a policy gate or field for rollback-to. Until then rollback-to is always offered to admins.
 4. **Drift that survives a reload.** Ask for a `drift_detected` field with the scan time on the connection or governance-policy read. Until then the banner is rebuilt from the event log, which cannot tell whether the drift was already adopted unless adopting also leaves an event; the backend should confirm what adopting records.
 5. **Stale doc lines.** The `migrations.md` changelog entry about overnight window rejection, the `apply-status` instruction to poll every 2 to 5 seconds, and the guide's export path (section 11 and the actions table).
+6. **Order across branches.** With "All branches", how is the list ordered: grouped by series in lineage order, or interleaved by `order_index` across series? The console renders the returned order either way, but the rail can only draw one continuous line when rows of one series are contiguous.
+7. **Display status values.** `status` is "derived status with schema-change overrides (for example `needs-review`)". What is the full set of values, so each gets a defined badge rather than the generic one?

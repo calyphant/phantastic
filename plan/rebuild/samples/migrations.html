@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Migrations sample</title>
+    <style>
+      :root {
+        --bg: #f7f8fa;
+        --surface: #fff;
+        --surface-subtle: #f1f3f6;
+        --border: #e5e7eb;
+        --border-strong: #d0d5df;
+        --text-primary: #1a1d23;
+        --text-secondary: #5b6472;
+        --text-muted: #8a93a3;
+        --brand: #4f7cff;
+        --brand-subtle: #4f7cff1a;
+        --brand-border: #4f7cff4d;
+        --success: #16a34a;
+        --success-subtle: #22c55e1f;
+        --error: #dc2626;
+        --error-subtle: #ef444420;
+        --warning: #b45309;
+        --warning-subtle: #f59e0b26;
+        --info: #2563eb;
+        --info-subtle: #3b82f61a;
+        --pulse: #9333ea;
+        --pulse-subtle: #a855f71a;
+        --lane-a: #4f7cff;
+        --lane-b: #14b8a6;
+        --lane-c: #a855f7;
+        --shadow: 0 1px 3px rgba(26, 29, 35, 0.08), 0 1px 2px rgba(26, 29, 35, 0.04);
+      }
+      :root[data-theme="dark"] {
+        --bg: #0b0f14;
+        --surface: #11161c;
+        --surface-subtle: #161c23;
+        --border: #ffffff1a;
+        --border-strong: #2e3844;
+        --text-primary: #e6eaf0;
+        --text-secondary: #a3acb8;
+        --text-muted: #6b7280;
+        --brand: #5b8cff;
+        --brand-subtle: #5b8cff18;
+        --brand-border: #5b8cff4d;
+        --success: #4ade80;
+        --error: #f87171;
+        --warning: #fbbf24;
+        --info: #60a5fa;
+        --pulse: #c084fc;
+        --lane-a: #5b8cff;
+        --lane-b: #2dd4bf;
+        --lane-c: #c084fc;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text-primary);
+        font:
+          14px/1.45 "Geist",
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      .mono {
+        font-family: "Geist Mono", ui-monospace, Menlo, monospace;
+        font-size: 12px;
+      }
+      .muted {
+        color: var(--text-muted);
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        min-height: 100vh;
+      }
+
+      /* Connection sidebar (Cloudflare-style swap) */
+      .side {
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .back {
+        color: var(--text-secondary);
+        font-size: 12px;
+        padding: 4px 8px;
+      }
+      .conn {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+      .prov {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--surface-subtle);
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+      .nav a {
+        display: block;
+        padding: 7px 8px;
+        border-radius: 8px;
+        color: var(--text-secondary);
+        text-decoration: none;
+      }
+      .nav a[aria-current] {
+        background: var(--brand-subtle);
+        color: var(--brand);
+        font-weight: 500;
+      }
+
+      main {
+        padding: 20px 24px;
+        max-width: 1180px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0;
+        font-weight: 600;
+      }
+      .branch {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--brand-border);
+        background: var(--brand-subtle);
+        color: var(--brand);
+        border-radius: 999px;
+        padding: 4px 10px 4px 8px;
+        font-weight: 500;
+      }
+      .branch i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--lane-a);
+      }
+      .spacer {
+        flex: 1;
+      }
+      .btn {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        border-radius: 8px;
+        padding: 7px 12px;
+        font-weight: 500;
+      }
+      .btn.primary {
+        background: var(--brand);
+        border-color: var(--brand);
+        color: #fff;
+      }
+      .btn[disabled] {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .subnav {
+        display: flex;
+        gap: 4px;
+        border-bottom: 1px solid var(--border);
+        margin: 14px 0 16px;
+      }
+      .subnav button {
+        border: 0;
+        background: none;
+        padding: 8px 12px;
+        color: var(--text-secondary);
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+      }
+      .subnav button[aria-selected="true"] {
+        color: var(--text-primary);
+        border-bottom-color: var(--brand);
+        font-weight: 500;
+      }
+      .count {
+        font-size: 11px;
+        background: var(--surface-subtle);
+        border-radius: 999px;
+        padding: 1px 7px;
+        margin-left: 4px;
+      }
+
+      .banner {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+      .banner.warn {
+        background: var(--warning-subtle);
+      }
+      .banner.info {
+        background: var(--info-subtle);
+      }
+      .banner .btn {
+        margin-left: auto;
+        padding: 4px 10px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        border-radius: 999px;
+        padding: 2px 8px;
+        white-space: nowrap;
+      }
+      .b-neutral {
+        background: var(--surface-subtle);
+        color: var(--text-secondary);
+      }
+      .b-ok {
+        background: var(--success-subtle);
+        color: var(--success);
+      }
+      .b-warn {
+        background: var(--warning-subtle);
+        color: var(--warning);
+      }
+      .b-err {
+        background: var(--error-subtle);
+        color: var(--error);
+      }
+      .b-info {
+        background: var(--info-subtle);
+        color: var(--info);
+      }
+      .b-pulse {
+        background: var(--pulse-subtle);
+        color: var(--pulse);
+      }
+
+      .tools {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .seg {
+        display: flex;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+      .seg button {
+        border: 0;
+        background: none;
+        padding: 6px 10px;
+        color: var(--text-secondary);
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--surface-subtle);
+        color: var(--text-primary);
+        font-weight: 500;
+      }
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: 8px;
+        padding: 6px 8px;
+      }
+
+      /* Timeline */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr) auto;
+        gap: 10px;
+        padding: 10px 14px 10px 6px;
+        border-bottom: 1px solid var(--border);
+        align-items: center;
+      }
+      .row:last-child {
+        border-bottom: 0;
+      }
+      .rail {
+        position: relative;
+        height: 100%;
+        min-height: 40px;
+      }
+      .rail::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: -10px;
+        bottom: -10px;
+        width: 2px;
+        background: var(--border-strong);
+        transform: translateX(-50%);
+      }
+      .row:first-child .rail::before {
+        top: 50%;
+      }
+      .row:last-child .rail::before {
+        bottom: 50%;
+      }
+      .node {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        border: 2px solid var(--lane-a);
+        background: var(--surface);
+      }
+      .node.applied {
+        background: var(--lane-a);
+      }
+      .node.failed {
+        border-color: var(--error);
+        background: var(--error);
+      }
+      .node.superseded {
+        border-style: dashed;
+        border-color: var(--text-muted);
+      }
+      .node.other {
+        border-color: var(--lane-b);
+      }
+      .title {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .title b {
+        font-weight: 500;
+      }
+      .sub {
+        display: flex;
+        gap: 10px;
+        color: var(--text-muted);
+        font-size: 12px;
+        margin-top: 2px;
+        flex-wrap: wrap;
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+      }
+      .actions .btn {
+        padding: 4px 10px;
+        font-size: 13px;
+      }
+      .struck b {
+        text-decoration: line-through;
+        color: var(--text-muted);
+      }
+      .dim {
+        opacity: 0.55;
+      }
+      .here {
+        display: grid;
+        grid-template-columns: 34px 1fr;
+        gap: 10px;
+        padding: 0 14px 0 6px;
+        align-items: center;
+        background: var(--success-subtle);
+        color: var(--success);
+        font-size: 12px;
+        font-weight: 500;
+        height: 28px;
+        border-bottom: 1px solid var(--border);
+      }
+      .here span:first-child {
+        text-align: center;
+      }
+
+      /* Canvas */
+      .canvas-wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 16px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--text-secondary);
+        padding: 10px 14px;
+        border-top: 1px solid var(--border);
+      }
+      .legend span {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .panel {
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .panel h2 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 12px;
+        font-size: 13px;
+      }
+      .kv dt {
+        color: var(--text-muted);
+      }
+      .kv dd {
+        margin: 0;
+      }
+      .stack {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 960px) {
+        .app {
+          grid-template-columns: 1fr;
+        }
+        .side {
+          display: none;
+        }
+        .canvas-wrap {
+          grid-template-columns: 1fr;
+        }
+        .row {
+          grid-template-columns: 28px minmax(0, 1fr);
+        }
+        .actions {
+          grid-column: 2;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="side">
+        <a class="back" href="#">← Acme Data</a>
+        <div class="conn">
+          <span class="prov">NEON</span>
+          <div>
+            <b>production</b>
+            <div class="muted" style="font-size: 12px">Postgres 16.4</div>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Connection">
+          <a href="#">Overview</a>
+          <a href="#">Tables</a>
+          <a href="#">Schema</a>
+          <a href="#">Query</a>
+          <a href="#" aria-current="page">Migrations</a>
+          <a href="#">Backups</a>
+          <a href="#">Monitoring</a>
+          <a href="#">Settings</a>
+        </nav>
+      </aside>
+
+      <main>
+        <div class="head">
+          <h1>Migrations</h1>
+          <button class="branch" aria-label="Active branch: main. Switch branch">
+            <i></i>main <span aria-hidden="true">⌄</span>
+          </button>
+          <span class="muted">Active branch: new migrations join it, for everyone</span>
+          <span class="spacer"></span>
+          <button class="btn" disabled title="Someone is applying a migration on this connection">
+            Apply all (3)
+          </button>
+          <button class="btn primary">New migration</button>
+        </div>
+
+        <div class="subnav" role="tablist">
+          <button role="tab" aria-selected="true" data-tab="timeline">Timeline</button>
+          <button role="tab" aria-selected="false" data-tab="branches">
+            Branches<span class="count">3</span>
+          </button>
+          <button role="tab" aria-selected="false">Approvals<span class="count">1</span></button>
+          <button role="tab" aria-selected="false">Governance</button>
+          <button role="tab" aria-selected="false">Activity</button>
+        </div>
+
+        <!-- TIMELINE -->
+        <section data-panel="timeline">
+          <div class="banner info" role="status">
+            <span class="badge b-info">Applying</span>
+            Dayo is applying <span class="mono">0042_add_invoices</span>. Apply and rollback are
+            paused on this connection until it finishes.
+          </div>
+          <div class="banner warn" role="status">
+            <span class="badge b-warn">Conflict</span>
+            1 pending migration conflicts with another pending change.
+            <button class="btn">Review</button>
+          </div>
+
+          <div class="tools">
+            <div class="seg" role="group" aria-label="Branch scope">
+              <button aria-pressed="true">Active branch</button>
+              <button aria-pressed="false">All branches</button>
+            </div>
+            <select aria-label="Status">
+              <option>Any status</option>
+              <option>Pending</option>
+              <option>Applied</option>
+              <option>Failed</option>
+            </select>
+            <select aria-label="Origin">
+              <option>Any origin</option>
+              <option>Written by hand</option>
+              <option>Schema editor</option>
+              <option>AI</option>
+              <option>Diff</option>
+              <option>Restore</option>
+              <option>Promotion</option>
+            </select>
+            <input placeholder="Affects table…" aria-label="Filter by table" />
+            <span class="spacer"></span>
+            <span class="muted" style="font-size: 12px">Order is the database's apply order</span>
+          </div>
+
+          <div class="card" role="list" aria-label="Migrations, oldest first">
+            <div class="row" role="listitem">
+              <div class="rail"><span class="node applied"></span></div>
+              <div>
+                <div class="title">
+                  <b>Baseline</b><span class="badge b-neutral">baseline</span
+                  ><span class="badge b-ok">Applied</span>
+                </div>
+                <div class="sub">
+                  <span class="mono">20260601_0000</span><span>main</span><span>Jun 1</span>
+                </div>
+              </div>
+              <div class="actions"></div>
+            </div>
+
+            <div class="row" role="listitem">
+              <div class="rail"><span class="node applied"></span></div>
+              <div>
+                <div class="title">
+                  <b>Add invoices table</b><span class="badge b-neutral">schema editor</span
+                  ><span class="badge b-ok">Applied</span
+                  ><span class="badge b-neutral">normal risk</span>
+                </div>
+                <div class="sub">
+                  <span class="mono">0042_add_invoices</span><span>main</span
+                  ><span>by Dayo · 4 min ago</span>
+                </div>
+              </div>
+              <div class="actions"><button class="btn" disabled>Roll back</button></div>
+            </div>
+
+            <div class="here" aria-label="The database is at this point">
+              <span>▲</span><span>Database is here · everything below is not applied yet</span>
+            </div>
+
+            <div class="row" role="listitem">
+              <div class="rail"><span class="node"></span></div>
+              <div>
+                <div class="title">
+                  <b>Index invoices by customer</b><span class="badge b-pulse">AI</span
+                  ><span class="badge b-neutral">Pending</span
+                  ><span class="badge b-neutral">safe</span>
+                </div>
+                <div class="sub">
+                  <span class="mono">0043_idx_invoices</span><span>main</span
+                  ><span>by Ife · 1h ago</span>
+                </div>
+              </div>
+              <div class="actions">
+                <button
+                  class="btn"
+                  disabled
+                  title="Someone is applying a migration on this connection"
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
+
+            <div class="row" role="listitem">
+              <div class="rail"><span class="node"></span></div>
+              <div>
+                <div class="title">
+                  <b>Drop legacy_payments</b><span class="badge b-neutral">written by hand</span
+                  ><span class="badge b-neutral">Pending</span
+                  ><span class="badge b-err">destructive</span
+                  ><span class="badge b-warn">Needs approval 0/2</span>
+                </div>
+                <div class="sub">
+                  <span class="mono">0044_drop_legacy</span><span>main</span
+                  ><span>1 earlier migration must apply first</span>
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn">Request approval</button>
+              </div>
+            </div>
+
+            <div class="row" role="listitem">
+              <div class="rail"><span class="node"></span></div>
+              <div>
+                <div class="title">
+                  <b>Rename customer.email</b><span class="badge b-neutral">Pending</span
+                  ><span class="badge b-warn">Conflict</span
+                  ><span class="badge b-neutral">risky</span>
+                </div>
+                <div class="sub"><span class="mono">0045_rename_email</span><span>main</span></div>
+              </div>
+              <div class="actions"><button class="btn">Resolve</button></div>
+            </div>
+
+            <div class="row struck" role="listitem">
+              <div class="rail"><span class="node superseded"></span></div>
+              <div>
+                <div class="title">
+                  <b>Big billing refactor</b><span class="badge b-neutral">Superseded</span>
+                </div>
+                <div class="sub"><span>Split into 0047 and 0048 →</span></div>
+              </div>
+              <div class="actions"></div>
+            </div>
+          </div>
+          <p class="muted" style="font-size: 12px; text-align: center">
+            Showing 6 of 6 · Load more appears past 100
+          </p>
+        </section>
+
+        <!-- BRANCHES -->
+        <section data-panel="branches" hidden>
+          <div class="tools">
+            <div class="seg" role="group" aria-label="View">
+              <button aria-pressed="true">Canvas</button>
+              <button aria-pressed="false">List</button>
+            </div>
+            <label class="muted" style="font-size: 13px"
+              ><input type="checkbox" /> Show archived and merged</label
+            >
+            <span class="spacer"></span>
+            <button class="btn">New branch</button>
+          </div>
+
+          <div class="canvas-wrap">
+            <div class="card">
+              <svg viewBox="0 0 760 300" role="img" aria-label="Branch graph of 3 branches">
+                <!-- lane labels -->
+                <g font-size="12" font-family="system-ui" fill="currentColor">
+                  <text x="12" y="64" font-weight="600">main</text>
+                  <text x="12" y="76" font-size="10" opacity=".6">active</text>
+                  <text x="12" y="154" font-weight="600">billing-v2</text>
+                  <text x="12" y="244" font-weight="600" opacity=".55">hotfix-idx</text>
+                  <text x="12" y="256" font-size="10" opacity=".5">merged</text>
+                </g>
+                <!-- chain edges -->
+                <g stroke-width="2.5" fill="none">
+                  <path d="M110 66 H650" stroke="var(--lane-a)" />
+                  <path d="M330 156 H590" stroke="var(--lane-b)" />
+                  <path d="M250 246 H390" stroke="var(--lane-c)" opacity=".55" />
+                </g>
+                <!-- fork edges -->
+                <g stroke-width="2" fill="none">
+                  <path d="M270 66 C 300 66, 300 156, 330 156" stroke="var(--lane-b)" />
+                  <path
+                    d="M190 66 C 220 66, 220 246, 250 246"
+                    stroke="var(--lane-c)"
+                    opacity=".55"
+                  />
+                </g>
+                <!-- merge arc -->
+                <path
+                  d="M390 246 C 440 246, 440 66, 490 66"
+                  stroke="var(--lane-c)"
+                  stroke-width="2"
+                  fill="none"
+                  stroke-dasharray="2 4"
+                  opacity=".7"
+                />
+                <!-- conflict edge -->
+                <path d="M570 66 L 590 156" stroke="var(--error)" stroke-width="2.5" />
+                <!-- superseded lineage -->
+                <path
+                  d="M650 66 C 680 66, 690 40, 720 40"
+                  stroke="var(--text-muted)"
+                  stroke-width="1.5"
+                  fill="none"
+                  stroke-dasharray="4 3"
+                />
+                <!-- nodes main -->
+                <g stroke="var(--lane-a)" stroke-width="2.5">
+                  <circle cx="110" cy="66" r="8" fill="var(--lane-a)" />
+                  <circle cx="190" cy="66" r="8" fill="var(--lane-a)" />
+                  <circle cx="270" cy="66" r="8" fill="var(--lane-a)" />
+                  <circle cx="490" cy="66" r="8" fill="var(--lane-a)" />
+                  <circle cx="570" cy="66" r="8" fill="var(--surface)" />
+                  <circle
+                    cx="650"
+                    cy="66"
+                    r="8"
+                    fill="var(--surface)"
+                    stroke="var(--text-muted)"
+                    stroke-dasharray="3 2"
+                  />
+                </g>
+                <circle
+                  cx="720"
+                  cy="40"
+                  r="7"
+                  fill="var(--surface)"
+                  stroke="var(--lane-a)"
+                  stroke-width="2.5"
+                />
+                <!-- nodes billing-v2 -->
+                <g stroke="var(--lane-b)" stroke-width="2.5">
+                  <circle cx="330" cy="156" r="8" fill="var(--surface)" />
+                  <circle cx="420" cy="156" r="8" fill="var(--surface)" />
+                  <circle cx="500" cy="156" r="8" fill="var(--error)" stroke="var(--error)" />
+                  <circle cx="590" cy="156" r="8" fill="var(--surface)" />
+                </g>
+                <!-- nodes hotfix -->
+                <g stroke="var(--lane-c)" stroke-width="2.5" opacity=".55">
+                  <circle cx="250" cy="246" r="8" fill="var(--lane-c)" />
+                  <circle cx="320" cy="246" r="8" fill="var(--lane-c)" />
+                  <circle cx="390" cy="246" r="8" fill="var(--lane-c)" />
+                </g>
+                <!-- selection ring -->
+                <rect
+                  x="318"
+                  y="134"
+                  width="284"
+                  height="44"
+                  rx="10"
+                  fill="none"
+                  stroke="var(--lane-b)"
+                  stroke-width="1.5"
+                  stroke-dasharray="4 3"
+                />
+              </svg>
+              <div class="legend">
+                <span
+                  ><svg width="14" height="14">
+                    <circle cx="7" cy="7" r="5" fill="var(--lane-a)" /></svg
+                  >applied</span
+                >
+                <span
+                  ><svg width="14" height="14">
+                    <circle
+                      cx="7"
+                      cy="7"
+                      r="5"
+                      fill="none"
+                      stroke="var(--lane-a)"
+                      stroke-width="2"
+                    /></svg
+                  >pending</span
+                >
+                <span
+                  ><svg width="14" height="14">
+                    <circle cx="7" cy="7" r="5" fill="var(--error)" /></svg
+                  >failed</span
+                >
+                <span
+                  ><svg width="22" height="10">
+                    <path
+                      d="M1 5 H21"
+                      stroke="var(--text-muted)"
+                      stroke-dasharray="4 3"
+                      stroke-width="1.5"
+                    /></svg
+                  >superseded by</span
+                >
+                <span
+                  ><svg width="22" height="10">
+                    <path
+                      d="M1 5 H21"
+                      stroke="var(--lane-c)"
+                      stroke-dasharray="2 4"
+                      stroke-width="2"
+                    /></svg
+                  >merged into</span
+                >
+                <span
+                  ><svg width="22" height="10">
+                    <path d="M1 5 H21" stroke="var(--error)" stroke-width="2.5" /></svg
+                  >conflict</span
+                >
+              </div>
+            </div>
+
+            <aside class="card panel" aria-label="Selected branch">
+              <h2>billing-v2</h2>
+              <div class="stack">
+                <span class="badge b-neutral">active status</span
+                ><span class="badge b-warn">1 conflict</span
+                ><span class="badge b-err">1 failed</span>
+              </div>
+              <dl class="kv">
+                <dt>Forked from</dt>
+                <dd class="mono">0041 on main</dd>
+                <dt>Pending</dt>
+                <dd>3</dd>
+                <dt>Applied</dt>
+                <dd>0</dd>
+                <dt>Last activity</dt>
+                <dd>2h ago by Ife</dd>
+              </dl>
+              <button class="btn">Simulate on live schema</button>
+              <button class="btn">Compare with main…</button>
+              <button class="btn">Promote…</button>
+              <button class="btn">Make active</button>
+              <p class="muted" style="font-size: 12px; margin: 0">
+                Making it active changes where everyone's new migrations go on this connection.
+              </p>
+              <div class="stack">
+                <button class="btn">Rename</button><button class="btn">Archive</button>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script>
+      const root = document.documentElement;
+      if (matchMedia("(prefers-color-scheme: dark)").matches) root.dataset.theme = "dark";
+      document.querySelectorAll("[data-tab]").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          document
+            .querySelectorAll("[data-tab]")
+            .forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+          document
+            .querySelectorAll("[data-panel]")
+            .forEach((p) => (p.hidden = p.dataset.panel !== tab.dataset.tab));
+        });
+      });
+    </script>
+  </body>
+</html>
