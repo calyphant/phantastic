@@ -57,7 +57,7 @@ Unknown values render as "Unknown" with no actions (A6).
 - `connection_capabilities_changed`: refetch the connection (privileges, version, TLS).
 - Toasts `db_connection_success` and `db_connection_failed`; notifications for baseline events refresh the overview.
 
-## Open backend questions
+## Backend answers
 
-1. **Baseline progress.** Is there a socket event when `lifecycle_state` changes, so the overview does not need its bounded check? The event matrix has the `connection_baseline_*` notifications, but those are per user and not a socket event. _Until answered: the bounded check described in step 5._
-   Answered in `connections.md`: `POST /connections` runs the test first and returns 422 without saving when it fails.
+- **Baseline progress**: no socket event when `lifecycle_state` changes (`connection_capabilities_changed` only fires on migration refresh). The bounded check in step 5 stays.
+- **Test before save**: `POST /connections` runs the test itself and returns 422 without saving when it fails, so Test is an optional preview.

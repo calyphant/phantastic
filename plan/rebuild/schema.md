@@ -51,7 +51,7 @@ draft -> previewing -> previewed -> submitting -> applied | pending | needs_conf
 
 1. **Draft**: the form holds what the user wants. It never computes SQL, risk or conflicts.
 2. **Preview**: the same body with `dry_run: true`. The panel renders exactly what returns: `sql`, `risk_level` and `risk_reasons`, `affected_objects`, `warnings`, `conflicts`, `extensions_required` (with a link to enable), `next_actions`, and the projection notes. A preview never authorises an apply; its token, if any, is ignored.
-3. **Choose how to apply**: the `apply_mode` options the backend allows for this change (open question 1): apply now, save as a pending migration, send for review, or run in the background for long index builds. Never `save_as_migration`.
+3. **Choose how to apply**: `null` means `now`. The modes are `now` (register and apply), `pending` (register and leave), `review_required` (register and wait for review), `background` (register and apply in the background; the default for concurrent index builds) and `queued` (register and apply later). Every mode registers a migration. No field lists the allowed modes, so the console offers them from the preview's `risk_level` and `next_actions` together with the governance policy's `review_required_risk_levels`: when the risk level is listed there, `now` and `background` are not offered and review is. Never `save_as_migration`.
 4. **Submit**: `dry_run: false`, the chosen `apply_mode`, `base_schema_epoch`. One flight at a time, cancelled if the panel closes.
 5. **Answer**:
 
@@ -62,7 +62,7 @@ draft -> previewing -> previewed -> submitting -> applied | pending | needs_conf
 | `requires_confirmation` with `confirm_token`   | Confirmation step: the SQL and risk again, the confirmation text from the response, a typed confirmation for destructive and security-decreasing changes; resend the same body with `confirmed: true` and the token. The token lasts 15 minutes; past that, preview again |
 | `STALE_SCHEMA` (409 or `code`)                 | Refetch the epoch and the object, show what changed, return to preview                                                                                                                                                                                                    |
 | `READ_ONLY_CONNECTION` (403)                   | Show `hint`, `current_role` and `missing_privileges`; disable further edits on this connection                                                                                                                                                                            |
-| `MIGRATION_REGISTRATION_REQUIRED`              | The change cannot run directly here; offer to save it as a pending migration (open question 2)                                                                                                                                                                            |
+| `MIGRATION_REGISTRATION_REQUIRED`              | Resubmit with an explicit `apply_mode`, `pending` by default, after telling the user it will be saved as a pending migration                                                                                                                                              |
 | `ENUM_VALUE_DROP_UNSUPPORTED`                  | Explain that enum values cannot be dropped; suggest a replacement migration                                                                                                                                                                                               |
 | `status: "blocked"` or `"failed"` with `error` | Show `message` and `error`; keep the draft for editing                                                                                                                                                                                                                    |
 | 422 field errors                               | On the fields named                                                                                                                                                                                                                                                       |
@@ -93,9 +93,7 @@ The result is a change list grouped by object, destructive changes badged, the S
 
 ## Snapshot and generated migrations
 
-- On entering the Schema section, the console takes a snapshot (`POST .../snapshot`, kept 2 hours) and holds its id for the session.
-- "Generate migration from my changes" (`auto-migrate`) creates a migration from everything changed since the snapshot. Hidden when `redis_available` is false. "No changes detected" when nothing changed.
-- How this relates to changes already saved as pending migrations is open question 3.
+Every editor change registers a migration, so `auto-migrate` only catches changes made outside the console between a snapshot and the diff. It is not part of the normal flow: the console takes no snapshot on entry and offers no "Generate migration" button. If drift adoption needs it later, it belongs with the drift banner on the migrations page.
 
 ## Roles
 
@@ -105,9 +103,13 @@ The result is a change list grouped by object, destructive changes badged, the S
 | Preview or make any structural change, compare, save a diff as a migration | editor, on a connection that is not read-only |
 | Masked columns, display column                                             | admin                                         |
 
-## Open backend questions
+## Backend answers
 
-1. **What each `apply_mode` does.** The request field lists `now`, `pending`, `review_required`, `background` and `null`, but no doc says what each does, which is the default for `null`, or how the console learns which modes are allowed for a given change (for example when governance requires review for risky changes, or when only `background` suits a concurrent index). Is there a field on the preview, or should the console read `review_required_risk_levels` from the governance policy?
-2. **`MIGRATION_REGISTRATION_REQUIRED`.** When this comes back, is resubmitting with `apply_mode: "pending"` the right next step, or does `next_actions` say so?
-3. **Snapshot and auto-migrate.** If schema changes already create pending migrations through `apply_mode`, what does `auto-migrate` add: is it only for changes applied with `now`, which otherwise leave no migration? Should the console offer it at all when every change goes through the registry?
-4. **Idempotency for schema changes.** Schema-change bodies take no idempotency key. If a submit times out and the user retries, can the same change be registered twice, and how should the console guard against that?
+| Question                                | Answer                                                                                                                                                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What each `apply_mode` does             | As in step 3; `queued` exists besides the four documented modes. No allowed-modes field.                                                                                                 |
+| After `MIGRATION_REGISTRATION_REQUIRED` | Resubmit with an explicit `apply_mode`, normally `pending`.                                                                                                                              |
+| Auto-migrate                            | Only for changes made outside the editor; hidden from the normal flow.                                                                                                                   |
+| Retries                                 | No idempotency key, but a retry with the same label and identical SQL returns the existing migration. Sending `base_schema_epoch` makes a stale retry fail instead of registering twice. |
+
+The doc's request-field table lists four modes; `openapi.json` also has `queued`. The schema wins.

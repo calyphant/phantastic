@@ -41,7 +41,7 @@ One flow for subscriptions, AI credit bundles and workspace slots.
 | `status: pending`                                | The return page's waiting state                                                                                       |
 | `status: failed` or `voided`                     | Show the reason; the user may try again with a new attempt                                                            |
 
-4. **Return page.** Reads the purchase intent. Settlement arrives by webhook, so the page waits with a bounded check of the intent (every few seconds, stopping after about two minutes), then says "We'll notify you when the payment completes". The `billing_payment_succeeded` and `billing_payment_failed` notifications and toasts confirm it later.
+4. **Return page.** The console stores the `purchase_intent_id` before redirecting and puts it in `redirect_url` itself; the backend reads no query parameters from the return. The page reads the purchase intent and, because settlement arrives by webhook, waits with a bounded check (every few seconds, stopping after about two minutes), then says "We'll notify you when the payment completes". The `billing_payment_succeeded` and `billing_payment_failed` notifications and toasts confirm it later.
 5. **Errors** carry `code`, `field` and `meta`:
 
 | Code                                                                                                      | What the console does                                                 |
@@ -57,7 +57,7 @@ One flow for subscriptions, AI credit bundles and workspace slots.
 ## Subscription changes
 
 - **From the free plan** (`explorer`), a paid plan is bought through checkout.
-- **Upgrade** (`POST .../subscription/upgrade`) records `pending_plan_code`; the tier changes after the next successful payment, around `current_period_end`. The page says so plainly (open question 1).
+- **Upgrade** (`POST .../subscription/upgrade`) records `pending_plan_code`; the plan changes after the next successful renewal payment, with no proration and no way to pay now. The dialog says so plainly and shows `current_period_end`.
 - **Downgrade** is scheduled for the end of the period. Before confirming, the dialog compares current usage with the lower plan's limits from the catalogue and lists what would be over the limit.
 - `upgrade_in_progress` and `downgrade_in_progress` (409) mean another change is already scheduled; the page shows it instead.
 - **Cancel** offers end of period (default) or immediately; immediately needs a typed confirmation.
@@ -79,11 +79,11 @@ Legal name, address, tax ID and VAT number, for the workspace or the person. `PA
 
 ## Payment methods
 
-Listed and deleted on `/account/billing` (deletion confirmed). Only tokenized references from the provider can be saved, so the console offers no "add card" form until the provider's tokenization is in place (open question 2).
+Listed and deleted on `/account/billing` (deletion confirmed). There is no route to save a card or to charge a saved one, so checkout always takes card details and the console offers no "add card" form.
 
-## Open backend questions
+## Backend answers
 
-1. **Paying for an upgrade.** An upgrade only records `pending_plan_code` and takes effect "after the next successful payment". Does the next renewal charge the new plan's price in full, is there proration, and is there a way to upgrade immediately with a payment now? The answer decides whether "Upgrade" is a scheduled change or a checkout.
-2. **Saving a card.** `POST /billing/payment-instruments` accepts only provider references (a card fingerprint or provider session id), and checkout takes raw card details. Is there a provider tokenization step the console should run to save a card, and can checkout charge a saved instrument instead of new card details?
-3. **Return page key.** After 3D Secure the provider redirects to `redirect_url`. Which query parameters does it add (for example `tx_ref` or `status`), and should the return page look the attempt up by `purchase_intent_id` (which the console must then put in `redirect_url` itself) or by `tx_ref`?
-4. **Plan names.** `billing.md` uses `explorer`, `team`, `business`, `enterprise`; `query.md` and monitoring docs mention Explorer, Builder, Scale, Enterprise, and "Team plan" or "Business plan" gates. Which names are current, and is the catalogue's display name the one to show?
+- **Upgrades**: scheduled, applied after the next successful payment, no proration, no immediate upgrade.
+- **Saving a card**: not possible; saved instruments can only be listed and deleted.
+- **3D Secure return**: look the attempt up by the `purchase_intent_id` the console stored and put in `redirect_url`.
+- **Plan names**: the codes are `explorer`, `team`, `business`, `enterprise`. `GET /plans` returns codes only, so the console keeps one map from code to display name. "Builder" and "Scale" in `query.md` are stale.

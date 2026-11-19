@@ -7,7 +7,7 @@ Sources: `src/docs/api/admin.md`, the rollout-control section of `billing.md`.
 ## Access
 
 - Every admin route needs `is_superadmin`. Impersonation tokens are issued with `is_superadmin: false`, so admin routes refuse them.
-- `/admin` is a separate area with its own layout, outside any workspace. Its `+layout.server.ts` checks the caller is a superadmin and returns 404 otherwise, so the area's existence is not revealed (open question 1 asks where that flag is read).
+- `/admin` is a separate area with its own layout, outside any workspace. The access token carries an `is_superadmin` claim; the server session layer reads it when it stores the token and exposes only the boolean to layouts, never the token. `+layout.server.ts` returns 404 to everyone else, so the area's existence is not revealed.
 - Every destructive action is a confirm dialog naming the target, with a typed confirmation for anything irreversible (permanent user delete, workspace force-delete, refunds, bulk ban).
 - Every action is recorded in the platform audit log by the backend; the console shows the reason field where a route takes one.
 
@@ -32,10 +32,10 @@ Sources: `src/docs/api/admin.md`, the rollout-control section of `billing.md`.
 - "Impersonate" returns a token valid for 15 minutes, carrying `impersonated_by`. Superadmins cannot be impersonated (400).
 - The console keeps it like any other token: a server route stores it in its own httpOnly cookie, separate from the staff member's session, and never hands it to the browser.
 - While it is active, every page shows a fixed banner: "Viewing as {user}, ends in mm:ss", with "Stop". Stopping, or expiry, clears the impersonation cookie and returns to the user's admin page with the staff session intact.
-- Whether the impersonated session can enter the user's workspaces is open question 2.
+- The impersonation token is account-scoped with no refresh token, and workspace tokens only come from a refresh, so staff can see the user's account pages but not their workspace pages. The banner says so.
 
-## Open backend questions
+## Backend answers
 
-1. **Knowing who is staff.** `GET /users/me` has no `is_superadmin` field. How should the console learn whether the signed-in user is a superadmin: a field on `/users/me`, a claim it can read server-side, or by calling an admin route and treating 403 as "not staff"?
-2. **Impersonating inside a workspace.** The impersonation route returns an access token only, with no refresh token. Most of the console needs a workspace-scoped token from `POST /auth/refresh`. Is the impersonation token account-scoped, and how does staff see the user's workspace pages: can the token be exchanged for a workspace token, or should the route take a `workspace_id`?
-3. **Lists for workspaces, connections and migrations.** There are detail routes for a workspace, connection or migration by id, but no list or search for them. How does staff find a workspace by name or owner, or a stuck connection, without already knowing its id?
+- **Who is staff**: an `is_superadmin` claim in the access token, read server-side.
+- **Impersonation**: account pages only, until the route takes a `workspace_id`.
+- **Finding things**: only `GET /admin/users` searches. Workspaces, connections and migrations are reached from a user's detail page or by pasting an id into a "Go to id" field on the dashboard. List and search routes are a request for the backend.

@@ -10,10 +10,10 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 
 **Run**
 
-- **Run** (`POST .../execute`) with `requested_limit` from the user's preference (`query_limit`), clamped by the server to the plan. The answer is always 200: a non-null `error` is a failed query shown in the results area, not an HTTP failure.
+- **Run** (`POST .../execute`) with `requested_limit` from the user's preference (`query_limit`), clamped by the server to the plan. Reads need workspace membership. Writes and DDL are accepted for owner, admin and editor; share-link guests get 403 and a read-only connection answers `CONNECTION_READ_ONLY`. DDL, `DELETE` or `UPDATE` without a `WHERE`, and SQL the backend cannot parse need a single-use confirm token: the console shows the statement and the reason, and resends with `confirm_token` (open question 1 asks how the token is delivered). DDL is refused while an apply holds the connection's lock. Writes here bypass migrations and approvals, so the editor shows a permanent notice saying so. A non-null `error` (and `error_code`) is a failed query shown in the results area, not an HTTP failure.
 - Results: a virtualised grid from `columns` and `rows`, `row_count` (never `rows.length`), `duration_ms`, and "Showing the first N rows" when `truncated`.
 - Values are shown in the same encodings as the spreadsheet (`bigint` and `numeric` as strings, timestamps as ISO 8601), with the same masking.
-- **Run all rows** (`POST .../stream`, SSE) for large results: `meta` carries the backend `pid`, `chunk` appends rows, `done` ends, `error` arrives as an event after HTTP 200. **Cancel** sends `POST .../cancel` with that `pid` and shows the answer's message. The stream is closed on cancel, page leave and tab close.
+- **Run all rows** (`POST .../stream`, SSE, in a read-only transaction, 5 per minute, no row or byte cap beyond the plan's time limit): `meta` carries the backend `pid`, `chunk` appends rows, `done` ends, and failures arrive as an `error` event after HTTP 200. **Cancel** sends `POST .../cancel` with that `pid` and shows the answer's message. The stream is closed on cancel, page leave and tab close.
 - **Timeouts** count against the user: 20 in one hour flags the account. After a timeout the console says so and suggests narrowing the query.
 
 **Explain**
@@ -57,5 +57,6 @@ One slide-in panel available on every connection page, as decided. It knows whic
 
 ## Open backend questions
 
-1. **What the query editor may run.** `execute` does not say whether it accepts writes and DDL (`INSERT`, `UPDATE`, `ALTER`, `DROP`) or only reads, or which roles may run them. If writes are allowed, they bypass migrations, governance and the read-only role check the schema editor applies. Which statements are allowed, for whom, and does a read-only connection refuse them? _Until answered: the editor shows a permanent notice that statements run directly against the database, outside migrations and governance; Run is offered to the same roles the backend accepts, and its refusals are shown as they come. The console does not classify statements itself._
-2. **Stream and the plan's row limit.** `POST .../stream` streams "all rows". Is there a plan cap on streamed rows or bytes, and how is it reported? _Until answered: the stream shows rows as they arrive and stops on the `error` event with its message._
+1. **How a write asks for confirmation.** `ExecuteRequest` takes `confirm_token`, and `ExecuteResponse` has `error_code` but no token field. When a DDL or unqualified write needs confirmation, what comes back: which `error_code`, and where is the token?
+
+Answered by the backend: which statements the editor may run and for whom (above); the stream has no row or byte cap, is read-only and limited to 5 a minute.

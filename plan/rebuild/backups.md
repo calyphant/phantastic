@@ -50,7 +50,7 @@ Restore uses restore sessions only. A session moves through `proposed`, `preflig
 
 Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `RESTORE_LOCK_CONTENTION` (another restore is running), `ENTITLEMENT_EXCEEDED` (plan or policy limit, with the reason) and `REWIND_ANCHOR_REQUIRED` each map to a message and next step.
 
-**The wizard must survive a reload.** The doc says to persist the session `id` immediately and that no route lists or searches sessions. The id goes into the page URL (`?session=`) the moment the session is created, and into the browser's storage for that connection as a fallback, so a reload or a reopened tab finds it. The state is then rebuilt from the next action's answer, since there is no read route (open question 1).
+**The wizard must survive a reload.** The doc says to persist the session `id` immediately and that no route lists or searches sessions. The id goes into the page URL (`?session=`) the moment the session is created, and into the browser's storage for that connection as a fallback, so a reload or a reopened tab finds it. The state is then rebuilt from the next action's answer, since there is no read route (requested from the backend).
 
 ## Backup storage (own bucket)
 
@@ -59,7 +59,7 @@ Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `R
 - **Rotate credentials**, **Disable** (old external backups keep working), **Storage limit** (`null` for unlimited; the `message` is shown when the new limit is below current usage).
 - **Usage**: two panels, managed (counts toward the plan) and own bucket (your cost), with `over_limit` shown prominently.
 
-## Open backend questions
+## Backend answers
 
-1. **Reading a restore session.** There is no `GET` for a restore session. After a reload, a closed tab or a second admin opening the page, how does the console learn a session's current state and its pending decision? Can a read route (and a list of open sessions per connection) be added?
-2. **Backup progress events.** Is there a socket event when a backup or drill changes state, so the list does not need its bounded check? _Until answered: the bounded checks described above._
+- **Reading a restore session**: there is no read route and no list route. The wizard keeps the session id as described; a request for both routes stays open.
+- **Backup and drill progress**: no socket events; the bounded checks stay.

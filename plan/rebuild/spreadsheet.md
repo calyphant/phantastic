@@ -26,7 +26,7 @@ Every single-row action has a path form (`/rows/{pk_value}`) and a body form (`p
 | No primary key (`pk_columns` empty)            | None: rows are read-only                                                           | None                                       | None                                                                                              |
 | A key column is masked                         | None: every keyed call returns 422 `SENSITIVE_COLUMN_QUERY`, so rows are read-only | None                                       | None                                                                                              |
 
-Bulk update and bulk delete take a single `pk_column`, so they are offered only on one-column keys. The backend has offered to design a composite form (`pks: [{col: value}]`); see open question 1.
+Bulk update and bulk delete take a single `pk_column`, so they are offered only on one-column keys. The backend has offered to design a composite form (`pks: [{col: value}]`); see open item 1.
 
 ## Editing
 
@@ -166,6 +166,5 @@ Answered by the backend (`tables.md`, `schema-editor.md`, and the backend engine
 
 ## Open items
 
-1. **Bulk actions on composite keys (decision for us).** The backend has no composite form for `rows/bulk-update` and `rows/bulk-delete`, and offered to design one using `pks: [{col: value, ...}]`, mirroring the body `pk`. Until then, bulk actions are hidden on composite-key tables. Recommendation: ask for it, since composite keys are common in join tables.
-2. **Docs gaps reported by the backend.** `tables.md` does not yet state the 1 MiB body limit, the 413 body shape, or the bulk and chunk row caps.
-3. **Import chunk size.** Import chunks are capped at 5000 rows and 1 MiB; the import wizard sizes each chunk by encoded bytes, not by row count.
+1. **Bulk actions on composite keys (decision for us).** The backend has designed `pks: [{col: value, ...}]` for bulk update and bulk delete, with each key naming exactly the primary key columns and the same caps, confirm token, sensitive-column check and per-row `pk` in errors. It is waiting for our go-ahead. Until it ships, bulk actions are hidden on composite-key tables.
+2. **Import chunk size.** Import chunks are capped at 5000 rows and 1 MiB; the import wizard sizes each chunk by encoded bytes (see [import.md](./import.md)).
