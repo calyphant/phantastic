@@ -1200,6 +1200,11 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Status, quota, optimize, schema-change and SQL-migration routes declare response schemas; the four streaming routes declare `text/event-stream`. Wire shapes are unchanged.
 ### 2026-10-13 — Contract audit (BREAKING)
 
 **Fixed**

@@ -1388,3 +1388,4 @@ This route does not return a stable application-level `code` field yet. The fron
 | 2026-05-31 | Added | No | Documented `POST /resend-verification` generic response contract, email limits, rate limits, pending-token reuse behavior, stale-email prevention, and frontend resend rules. |
 | 2026-05-31 | Added | No | Documented `POST /verify-email` request token limits, response token contract, state transition behavior, frontend behavior, and public rate-limit errors. |
 | 2026-05-31 | Added | No | Documented `POST /register` request, response, validation limits, side effects, and frontend behavior. |
+| 2026-11-19 | Contract | No | Registration and message-only routes declare response schemas. Wire shapes unchanged. |

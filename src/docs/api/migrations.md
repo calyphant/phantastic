@@ -6350,6 +6350,11 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Pending conflicts, series simulation, event-chain verification and export routes declare response schemas. Wire shapes are unchanged.
 ### 2026-10-04 — BREAKING
 
 **Changed**

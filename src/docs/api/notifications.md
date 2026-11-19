@@ -670,6 +670,11 @@ High-priority events (`priority: "High"`) bypass in-app rate limits and repeat s
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Count, read, pin, archive and restore routes declare response schemas. Wire shapes are unchanged.
 ### 2026-07-07 NON-BREAKING
 
 #### Added

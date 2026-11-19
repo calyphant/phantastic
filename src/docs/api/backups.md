@@ -2407,6 +2407,11 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- All backup, schedule, health, drill and storage-config routes now declare response schemas; the download link also declares its gzip alternative. Wire shapes are unchanged.
 ### 2026-09-24 — NON-BREAKING (additive, per principle.md Safety Before Speed + State Must Be Legible)
 
 **Added — new route**

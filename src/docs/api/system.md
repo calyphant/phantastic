@@ -33,7 +33,11 @@ None. All system routes are public and do not require an `Authorization` header.
 | `GET /ready` | 30/minute |
 | `GET /metrics` | 30/minute |
 
-Rate-limited requests return `429` with the standard error envelope and a `Retry-After` header.
+Rate-limited requests return `429` with the standard error envelope (`code: "RATE_LIMITED"`) and a `Retry-After` header in seconds. Authenticated callers are counted per user, everyone else per client address. Routes without their own limit share the default of `RATE_LIMIT_DEFAULT` (100/minute), so OpenAPI lists `429` on every operation.
+
+Counters live in Redis and are shared across workers. If Redis is unreachable the limiter keeps serving on per-process counters, logs the outage, and returns to Redis when it answers again, so limits can briefly be looser than documented across workers but requests are never refused because of the limiter backend.
+
+Behind a proxy or CDN, set `RATE_LIMIT_CLIENT_IP_HEADER` (for example `CF-Connecting-IP`, or `X-Forwarded-For` with `RATE_LIMIT_TRUSTED_PROXY_HOPS`) so callers are not counted as one address. Leave it empty when clients connect directly.
 
 ---
 
@@ -357,6 +361,12 @@ There are no domain-wide error codes for system routes. These endpoints do not u
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Health, readiness and service-identity routes declare response schemas, and the ready routes declare 503. Wire shapes are unchanged.
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
 | 2026-06-29 | Added | No | Initial documentation for all system endpoints: `GET /health` (60/min), `GET /health/ready` (30/min), `GET /metrics` (30/min). Rate limits added to all system routes. No frontend changes required — these routes are consumed by infrastructure tooling. |
+| 2026-11-19 | Changed | No | Rate limiting now runs on an async limiter. `429` responses use the standard error envelope with `code: "RATE_LIMITED"` and `Retry-After`; previously the body was `{"error": "Rate limit exceeded: ..."}` with no `code`. OpenAPI now lists `429` on `/`, `/health`, `/health/ready` and `/ready`. |

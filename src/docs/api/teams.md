@@ -2043,3 +2043,4 @@ Some events close affected sockets instead of only delivering a message:
 | 2026-06-05 | Fixed | No | Made `GET /workspaces/{workspace_id}/resolve` read-only and moved automatic subdomain allocation to owner-only `PATCH /workspaces/{workspace_id}/subdomain` with a 48-character product subdomain cap, post-sanitization custom validation, and DNS-safe collision handling. |
 | 2026-06-05 | Fixed | No | Documented and enforced `POST /workspaces` as an interactive access-token route so workspace-scoped API keys cannot create account workspaces. |
 | 2026-06-05 | Fixed | No | Documented `GET /workspaces` as an interactive access-token route and clarified that workspace-scoped API keys cannot enumerate account workspaces. |
+| 2026-11-19 | Contract | No | Workspace, member, invite and share-link routes declare response schemas. Wire shapes unchanged. |

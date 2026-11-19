@@ -987,6 +987,11 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 
 ## Changelog
 
+### 2026-11-19
+
+**Changed**
+- `POST /{connection_id}/diff` (`DiffResponse`, with `changes[].kind` as an enum), `GET /{connection_id}/tables/{table_name}/export` (`TableExportResponse`) and `GET /{connection_id}/export` (declared as an `application/sql` download) now have response schemas in OpenAPI. The wire shapes are unchanged.
+
 ### 2026-10-06 — BREAKING
 
 **Fixed**

@@ -40,12 +40,22 @@ Read-only endpoints (row fetch, stream, export, list locks) are not gated by eit
 
 ### Error Codes
 
+Every error response is the standard envelope `{"error": message, "code": code, "detail": ..., "request_id": ...}`. The `{"detail": ...}` bodies shown below and elsewhere in this document are that envelope's `detail` field; `code` repeats `detail.code` when `detail` has one.
+
 | Code | HTTP | When |
 | --- | --- | --- |
 | `STALE_SCHEMA` | 409 | Client's schema epoch is behind the current epoch. Row write blocked until client refreshes. |
 | `IMPORT_SCHEMA_NOT_READY` | 409 | Import chunks submitted before required schema migrations are applied. |
 | `INVALID_VALUE` | 400 | A written value does not fit its column type. See [Value encoding](#value-encoding). |
 | `UNKNOWN_COLUMN` | 400 | A written key is not a column of the table. |
+| `CONFIRMATION_REQUIRED` | 409 | A delete or bulk write was sent with `confirmed=true` without the `confirm_token` its preview returned, or with one bound to a different request. Run the preview again and resend with the new token. Tokens are single use. |
+| `CHECK_VIOLATION` | 422 | A write breaks a check constraint, or the check of a domain type. See [Constraint violations](#constraint-violations). |
+| `NOT_NULL_VIOLATION` | 422 | A write sets a `NOT NULL` column to `null`. |
+| `VALUE_TOO_LONG` | 422 | A value exceeds a `varchar(n)` / `char(n)` limit. |
+| `UNIQUE_VIOLATION` | 409 | An insert, update or bulk update gives a row a value another row already holds (unique or primary key). |
+| `EXCLUSION_VIOLATION` | 409 | A write conflicts with another row under an exclusion constraint. |
+| `VALUE_OUT_OF_RANGE` | 422 | A numeric value is outside what its column can hold (e.g. `numeric(5,2)` given `1000`). `columns` is `null`. |
+| `INVALID_INPUT_SYNTAX` | 422 | The database rejected a value's text form for its type (invalid enum label, malformed range text). `columns` is `null`. |
 | `PK_MISMATCH` | 422 | A body `pk` does not name exactly the table's primary key columns. `expected_columns` lists them. |
 | `NO_PRIMARY_KEY` | 422 | The table has no primary key, so a row cannot be addressed by key. |
 | `INVALID_DEFAULT` | 422 | A value contains `"$default"` but is not exactly `{"$default": true}`. |
@@ -59,11 +69,34 @@ Read-only endpoints (row fetch, stream, export, list locks) are not gated by eit
 | --- | --- | --- |
 | `RowLockConflict` | 409 | `{"detail": {"message": str, "holder": dict or null}}` |
 | `StaleRowError` | 409 | `{"detail": {"message": str, "conflicts": [{"column", "expected", "actual"}]}}`. `actual` follows [Value encoding](#value-encoding); timestamps are ISO 8601 strings. |
-| `DuplicateRowError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
 | `FKViolationError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
 | `InsertFKViolationError` | 409 | `{"detail": {"message": str, "column": str, "constraint": str, "db_detail": str}}` |
 | `UpdateFKViolationError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
 | `StructuredFKBlockedError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
+
+### Constraint violations
+
+Insert, update (path and body key), bulk update and undo return a typed error when a write breaks a database rule, in place of a generic `400`:
+
+```json
+{
+  "error": "A value violates check constraint 'qty_positive' on 'orders'.",
+  "code": "CHECK_VIOLATION",
+  "detail": {"code": "CHECK_VIOLATION", "message": "A value violates check constraint 'qty_positive' on 'orders'.", "table": "orders", "constraint": "qty_positive", "columns": ["qty"]},
+  "request_id": "…"
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `code` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`, `VALUE_TOO_LONG`, `VALUE_OUT_OF_RANGE`, `INVALID_INPUT_SYNTAX` (all `422`) or `UNIQUE_VIOLATION`, `EXCLUSION_VIOLATION` (`409`). |
+| `table` | The table written. |
+| `constraint` | The constraint name, or `null` when the database names none (`NOT_NULL_VIOLATION`, `VALUE_TOO_LONG`, `VALUE_OUT_OF_RANGE`, `INVALID_INPUT_SYNTAX`). |
+| `columns` | The columns involved, in constraint order. `null` means they could not be determined: a domain check, an expression index, a value too long for a column the server could not identify. `[]` means the constraint involves no column. A check on one column lists it. |
+| `domain` | Only on a `CHECK_VIOLATION` from a domain type: the domain's name. `columns` is then `null`. |
+| `pk` | Only on bulk update: the key of the row that failed, as you sent it. The whole batch is rolled back. |
+
+Row values are never in the body, and the database's own detail text (which quotes them) is not forwarded. Highlight `columns` when present and show `message` otherwise.
 
 ### Value encoding
 
@@ -76,7 +109,7 @@ Row values use one JSON representation per PostgreSQL type, both in responses (`
 | `smallint`, `integer` | JSON number. | JSON integer, or a string of digits. Fractional values (`1.9`, `"1.9"`) and booleans are rejected, never truncated. A value outside the column's range (`smallint` -32768 to 32767, `integer` -2147483648 to 2147483647) returns 400 `INVALID_VALUE` naming the column and the range. |
 | `bigint` (incl. `bigserial`) | **String**, e.g. `"9007199254740993"`. | String of digits or JSON integer. Fractional values and booleans are rejected. A value beyond -9223372036854775808 to 9223372036854775807 returns 400 `INVALID_VALUE`. |
 | `numeric` | **String** with the stored scale, e.g. `"1234.50"`, never in exponent form. `"NaN"` / `"Infinity"` when stored. | Decimal string or JSON number. Send a string to keep full precision. |
-| `real`, `double precision` | JSON number. | JSON number or numeric string (`"NaN"`, `"Infinity"` accepted). |
+| `real`, `double precision` | JSON number. `NaN` and `±Infinity` have no JSON form and are the strings `"NaN"`, `"Infinity"`, `"-Infinity"`. | JSON number or numeric string (`"NaN"`, `"Infinity"`, `"-Infinity"` accepted), so a value read as text is written back unchanged. |
 | `timestamptz` | ISO 8601 in UTC, e.g. `"2026-03-04T03:06:07.123000+00:00"`. | ISO 8601 string. `Z` or an offset is honoured; a value without an offset is taken as UTC. |
 | `timestamp` | ISO 8601 without offset, e.g. `"2026-03-04T05:06:07"`. | ISO 8601 string. An offset, if sent, is ignored (PostgreSQL's own rule for this type). |
 | `date` | `"2026-03-04"`. | ISO 8601 date. A full timestamp string is accepted and truncated to its date. |
@@ -85,10 +118,12 @@ Row values use one JSON representation per PostgreSQL type, both in responses (`
 | `uuid` | String. | UUID string. |
 | `vector`, `halfvec` (pgvector) | Text form, e.g. `"[1,2,3]"`; a `vector[]` column is an array of those strings. | The text form or a JSON array of finite numbers (`[1, 2, 3]`); in a `vector[]` column each element may be either. The dimension must match the column (`vector(3)` takes exactly 3 numbers), otherwise 400 `INVALID_VALUE` naming the column. In `row_version`, either form compares by value. `sparsevec` is passed through as its text form (`"{1:1.5}/5"`). |
 | `boolean` | `true` / `false`. | JSON boolean only. |
-| arrays | JSON array (nested for multi-dimensional), `null` elements allowed. | JSON array; each element follows its element type's rule. |
+| arrays | JSON array (nested for multi-dimensional), `null` elements allowed. | JSON array; each element follows its element type's rule (an `int4range[]` is an array of range texts). |
 | enums, domains, text and other types | As PostgreSQL's text form. | String. Domains follow their base type's rule. |
 | `json`, `jsonb` | The JSON value itself (object, array, number, boolean, string). | Any JSON value. A **string** is taken as JSON **text** and parsed, so `"{\"a\": 1}"` stores the object `{"a": 1}`; to store the JSON string scalar `hello`, send `"\"hello\""`. |
 | `bytea` | Base64 string, e.g. `"3q2+7w=="` for `\xdeadbeef`. | Base64 string. |
+| ranges (`int4range`, `int8range`, `numrange`, `daterange`, `tsrange`, `tstzrange` and custom range types) | PostgreSQL range text, e.g. `"[1,5)"`, `"(,10)"`, `"empty"`. Bounds use the element type's text form, so an `int8range` bound is digits and a `tstzrange` bound is ISO 8601. Discrete ranges (`int4range`, `int8range`, `daterange`) read in PostgreSQL's canonical form, so a written `"(,10]"` reads back as `"(,11)"`. | The same text. A value that is not a string returns 400 `INVALID_VALUE`; text PostgreSQL cannot parse returns 422 `INVALID_INPUT_SYNTAX`. In `row_version`, send the text as read. Filters on a range column are rejected with 400. |
+| multiranges (`int4multirange` and the like) | PostgreSQL multirange text, e.g. `"{[1,3),[5,9)}"`, `"{}"`. | The same text, or an array of range texts. |
 
 `export/csv` writes `json`/`jsonb` cells as JSON text, whatever the document is (`{"a": 1}`, `[1, true]`, `"hello"`, `3`), so every cell parses as JSON; a `json[]`/`jsonb[]` cell is an array of such texts. `bytea` cells are base64.
 
@@ -397,14 +432,14 @@ The full inserted row as returned by `RETURNING *`.
 - Executes `INSERT ... RETURNING *` via asyncpg.
 - The returned row masks sensitive columns with `••••••`, even though the caller just wrote them.
 - Rejects `••••••` as the value of a sensitive column with 422 `MASKED_VALUE_WRITE`.
-- Catches `UniqueViolationError` → `DuplicateRowError` (409).
+- Maps a unique or primary key conflict to `UNIQUE_VIOLATION` (409), the same body an update returns.
 - Catches `ForeignKeyViolationError` → `InsertFKViolationError` (409) with the violating column.
 - Writes an audit entry (`table_row.insert`).
 
 ### Frontend behavior
 
 - On 201, append the returned row to the grid.
-- On 409 `DuplicateRowError`, highlight the conflicting field and show the constraint name.
+- On 409 `UNIQUE_VIOLATION`, highlight `columns` and show the constraint name.
 - On 409 `InsertFKViolationError`, highlight the FK column and explain the referenced row is missing.
 - On 409 `STALE_SCHEMA`, prompt the user to refresh.
 
@@ -413,9 +448,10 @@ The full inserted row as returned by `RETURNING *`.
 | Code | When |
 | --- | --- |
 | `201` | Row inserted. |
-| `400` | Empty data, invalid column names, or type mismatch. |
+| `400` | Empty data, invalid column names, type mismatch, or another database error (generic message). Constraint, range and input-syntax failures are 422 or 409, see [Constraint violations](#constraint-violations). |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | Unique constraint violation, FK violation, or stale schema. |
+| `409` | `UNIQUE_VIOLATION`, `EXCLUSION_VIOLATION`, FK violation, or stale schema. |
+| `422` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`, `VALUE_TOO_LONG`, `VALUE_OUT_OF_RANGE` or `INVALID_INPUT_SYNTAX`: see [Constraint violations](#constraint-violations). |
 | `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column. |
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
 | `429` | Rate limit exceeded (60/minute). |
@@ -490,10 +526,11 @@ The full updated row as returned by `RETURNING *`.
 | Code | When |
 | --- | --- |
 | `200` | Row updated. |
-| `400` | Empty data, invalid column names, or type mismatch. |
+| `400` | Empty data, invalid column names, type mismatch, or another database error (generic message). Constraint, range and input-syntax failures are 422 or 409, see [Constraint violations](#constraint-violations). |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | Row not found. |
-| `409` | Row locked, stale row version, FK violation, or stale schema. |
+| `409` | Row locked, stale row version, FK violation, `UNIQUE_VIOLATION`, or stale schema. |
+| `422` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`, `VALUE_TOO_LONG`, `VALUE_OUT_OF_RANGE` or `INVALID_INPUT_SYNTAX`: see [Constraint violations](#constraint-violations). |
 | `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column. |
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
@@ -525,6 +562,8 @@ No body.
 | `pk_column` | string | No | `id` | Must match identifier regex. |
 | `confirmed` | boolean | No | `false` | `false` = preview, `true` = execute. |
 | `cascade` | boolean | No | `false` | `true` = allow FK-cascaded deletes. |
+| `confirm_token` | string | With `confirmed=true` | — | Returned by the preview (≤ 128 chars). Single use, bound to this `pk_column`, `pk_value` and `cascade`. Without it, `confirmed=true` returns 409 `CONFIRMATION_REQUIRED`. |
+| `base_schema_epoch`, `base_table_epoch` | integer | No | — | Stale schema checks (>= 0). |
 
 ### Response
 
@@ -536,6 +575,7 @@ Status: `200`
 {
   "confirmed": false,
   "row": {"id": 1, "name": "Alice"},
+  "confirm_token": "<opaque token, send it back with confirmed=true>",
   "message": "This will permanently delete 1 row from 'users' where id=1. Re-submit with confirmed=true to proceed."
 }
 ```
@@ -552,8 +592,8 @@ Status: `200`
 
 ### Backend behavior
 
-- Preview: `SELECT *` without writing.
-- Execute: `DELETE ... RETURNING *` with audit trail.
+- Preview: `SELECT *` without writing. When the row exists the response carries a `confirm_token`.
+- Execute: needs that token (409 `CONFIRMATION_REQUIRED` otherwise), then `DELETE ... RETURNING *` with audit trail.
 - `row` in both the preview and the executed response masks sensitive columns with `••••••`.
 - `cascade=false` (default): catches `ForeignKeyViolationError` → structured 409.
 - `cascade=true`: if FK constraint lacks `ON DELETE CASCADE`, raises `StructuredFKBlockedError` (409).
@@ -565,7 +605,7 @@ Status: `200`
 | `200` | Preview returned or row deleted. |
 | `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | FK constraint blocks delete. |
+| `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), or FK constraint blocks delete. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (checked before the preview, so no `confirm_token` is issued). |
 | `429` | Rate limit exceeded (60/minute). |
 
@@ -622,7 +662,8 @@ Status: `200`. The updated row, as for the path route.
 | `400` | `INVALID_VALUE` / `UNKNOWN_COLUMN`, or empty data. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | No row has this key. |
-| `409` | Row locked, stale row version, FK violation, or stale schema. |
+| `409` | Row locked, stale row version, FK violation, `UNIQUE_VIOLATION`, or stale schema. |
+| `422` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`, `VALUE_TOO_LONG`, `VALUE_OUT_OF_RANGE` or `INVALID_INPUT_SYNTAX`: see [Constraint violations](#constraint-violations). |
 | `422` | `SENSITIVE_COLUMN_QUERY` (a `pk` key is a sensitive column; checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, `MASKED_VALUE_WRITE`, `COLUMN_NOT_WRITABLE`, or an invalid `pk` shape. |
 | `429` | Rate limit exceeded (60/minute). |
 
@@ -709,6 +750,8 @@ Body: `application/json`
 | `pk_values` | array | Yes | 1-1000 items. | PK values to delete. |
 | `confirmed` | boolean | No | Default `false`. | `false` = preview, `true` = execute. |
 | `cascade` | boolean | No | Default `false`. | `true` = allow FK-cascaded deletes. |
+| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use, bound to `pk_column`, the exact set of `pk_values` and `cascade`. |
+| `base_schema_epoch`, `base_table_epoch`, `base_object_epochs` | — | No | — | Stale schema checks. |
 
 ### Response
 
@@ -719,6 +762,7 @@ Body: `application/json`
   "confirmed": false,
   "would_delete": 5,
   "sample_pks": [1, 2, 3],
+  "confirm_token": "<opaque token, send it back with confirmed=true>",
   "message": "This will permanently delete 5 row(s) from 'users'. Re-submit with confirmed=true to proceed."
 }
 ```
@@ -732,6 +776,7 @@ Body: `application/json`
 ### Backend behavior
 
 - Hard cap: 1000 rows per request.
+- The preview returns a `confirm_token` when it found rows to delete; `confirmed=true` without it returns 409 `CONFIRMATION_REQUIRED`.
 - `pk_values` are coerced to the key column's type (same forms as [Value encoding](#value-encoding); 400 `INVALID_VALUE` otherwise) and matched with a typed `WHERE pk_column = ANY($1)`, so `"2026-03-04T05:06:07Z"` or `"1.50"` find their rows. `sample_pks` are in the read form (a `bigint` key is a string).
 - Batch audit logs written for all deleted rows in a single transaction.
 
@@ -742,7 +787,7 @@ Body: `application/json`
 | `200` | Preview returned or rows deleted. |
 | `400` | Exceeds 1000-row limit or invalid PK column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | FK constraint blocks delete. |
+| `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), or FK constraint blocks delete. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (no preview count or token is returned). |
 | `429` | Rate limit exceeded (20/minute). |
 
@@ -769,7 +814,9 @@ Body: `application/json`
 | `pk_column` | string | Yes | Must match identifier regex. | PK column name. |
 | `rows` | array of objects | Yes | 1-500 items. Each must include `pk_column`. | `__version__` key for per-row optimistic locking. Key values may be sent in their read form (`"42"` for a `bigint` key); each result echoes `pk` exactly as sent. |
 | `confirmed` | boolean | No | Default `false`. | Preview vs execute. |
+| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use, bound to `pk_column` and the exact `rows` sent (sensitive columns in `__version__` excluded). Resend the same `rows`. |
 | `base_schema_epoch` | integer | No | >= 0 | Stale schema check. |
+| `base_table_epoch`, `base_object_epochs` | — | No | — | Stale table and object epoch checks. |
 
 ### Response
 
@@ -789,7 +836,8 @@ Body: `application/json`
       "stale_conflicts": []
     }
   ],
-  "summary": {"would_update": 1, "not_found": 0, "locked": 0, "stale": 0}
+  "summary": {"would_update": 1, "not_found": 0, "locked": 0, "stale": 0},
+  "confirm_token": "<opaque token, send it back with confirmed=true>"
 }
 ```
 
@@ -806,6 +854,7 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 
 ### Backend behavior
 
+- Execute needs the `confirm_token` the preview returned, for the same `rows`; otherwise 409 `CONFIRMATION_REQUIRED`.
 - Preview: batched Redis MGET for presence locks + batched PostgreSQL fetch under `REPEATABLE READ`. No writes. Keys are coerced to the key column's type before both lookups, so a row and its lock are found whatever form the key was sent in (see [Lock keys](#lock-keys)); a key that does not fit the type returns 400 `INVALID_VALUE`.
 - Execute: all updates in one transaction. Any `RowLockConflict` or `StaleRowError` rolls back the entire batch.
 - Any row carrying `••••••` for a sensitive column is rejected with 422 `MASKED_VALUE_WRITE` before the preview or execution. Sensitive columns in a row's `__version__` are ignored.
@@ -819,7 +868,8 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 | `200` | Preview returned or rows updated. |
 | `400` | Exceeds 500-row limit, missing PK column, or invalid column names. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | Row locked, stale row version (execute mode only), or stale schema. |
+| `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), row locked, stale row version (execute mode only), `UNIQUE_VIOLATION`, or stale schema. |
+| `422` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION` or `VALUE_TOO_LONG`, with `pk` naming the failing row: see [Constraint violations](#constraint-violations). |
 | `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column in any row. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
@@ -888,7 +938,8 @@ Status: `200`
 | `400` | Row was deleted after the update, or the before snapshot has no restorable column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | No undoable audit record exists for this row. |
-| `409` | The row is locked by another transaction (`{"detail": {"message", "holder"}}`). |
+| `409` | The row is locked by another transaction (`{"detail": {"message", "holder"}}`), or restoring the snapshot gives another row's unique value (`UNIQUE_VIOLATION`). |
+| `422` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION` or `VALUE_TOO_LONG`: the snapshot no longer satisfies the table's rules. See [Constraint violations](#constraint-violations). |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (30/minute). |
 | `500` | Internal error during undo. |
@@ -943,8 +994,8 @@ Status: `200`
 | `400` | `INVALID_VALUE` for a key part, the row was deleted after the update, or the snapshot has no restorable column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | No undoable audit record exists for this row. |
-| `409` | The row is locked by another transaction. |
-| `422` | `SENSITIVE_COLUMN_QUERY` (checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
+| `409` | The row is locked by another transaction, or `UNIQUE_VIOLATION` on restore. |
+| `422` | `SENSITIVE_COLUMN_QUERY` (checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, an invalid `pk` shape, or `CHECK_VIOLATION` / `NOT_NULL_VIOLATION` / `VALUE_TOO_LONG` (see [Constraint violations](#constraint-violations)). |
 | `429` | Rate limit exceeded (30/minute). |
 | `500` | Internal error during undo. |
 
@@ -1079,7 +1130,9 @@ A row's lock is stored under one string, so the lock routes, the 409 `RowLockCon
 
 Locks claimed before this format (numeric and temporal keys only) expire within 30 seconds and are not seen by the new lookups.
 
-**Renew and release.** Send the key as the claim's `pk_value` returned it, or any spelling that already is that form (always so for integer, text and uuid keys). The lock is then found in Redis directly, without a connection to the customer database, which keeps the 15-second heartbeat cheap. Another spelling of a numeric or temporal key, and any composite key, is first resolved from the key columns' types in the customer database, as the claim did; if that database is unreachable, a release returns `{"released": false}` (the lock expires on its own within 30 seconds) and a renew returns `503`. A renew or release that finds the caller's own lock under the key it was sent does not validate that key against the table.
+A key is never shortened or trimmed to make the lock key: two rows whose text differs late, or only in leading or trailing whitespace, hold separate locks. Internally a key longer than 200 characters, or with surrounding whitespace, is stored as a hash; `GET .../locks` still reports the row's real `pk_value`. (Earlier versions cut keys at 200 characters and trimmed them, so such rows shared one lock.)
+
+**Renew and release.** Send the key as the claim's `pk_value` returned it, or any spelling that already is that form (always so for integer, text and uuid keys). The lock is then found in Redis directly, without a connection to the customer database, which keeps the 15-second heartbeat cheap. For a composite key, send the claim's `pk_value` in the body of `PUT` and `DELETE .../rows/lock`. Another spelling of a numeric or temporal key, and a composite key sent only as `pk`, is first resolved from the key columns' types in the customer database, as the claim did; if that database is unreachable, both return `503` (a release does not answer `released: false`, because nothing was checked: the lock is untouched and expires on its own within 30 seconds, and you can retry). A renew or release that finds the caller's own lock under the key it was sent does not validate that key against the table. A body with only `pk_value` is never validated: it can reach no lock but the caller's own and reveals nothing about any row, so it skips the sensitive-column and primary-key checks that `pk` gets (a `pk` sent beside it is still checked).
 
 ---
 
@@ -1127,11 +1180,18 @@ Use instead of `PUT .../rows/{pk_value}/lock` for rows whose lock was claimed wi
 
 ### Request
 
+Body: `application/json`. Send `pk`, `pk_value`, or both.
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `pk` | object | One of `pk` / `pk_value` | As on `POST .../rows/lock`: names exactly the primary key columns. | The row by its full key. |
+| `pk_value` | string | One of `pk` / `pk_value` | 1-1024 chars. | The `pk_value` the claim returned (see [Lock keys](#lock-keys)). |
+
 ```json
-{"pk": {"a": 1, "b": "x/y"}}
+{"pk_value": "[\"1\", \"x/y\"]"}
 ```
 
-`pk` must name exactly the primary key columns, as on `POST .../rows/lock`.
+Heartbeats should send the claim's `pk_value`: the lock is then found in Redis without a connection to the customer database, which a composite key otherwise needs on every call. `pk` alone still works and is resolved from the key columns' types. With both, `pk_value` is tried first and `pk` is used only if no lock is found under it. Neither field returns `422`.
 
 ### Response
 
@@ -1145,7 +1205,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Resolves the lock key from `pk` the same way the claim did (see [Lock keys](#lock-keys)).
+- Looks the lock up under `pk_value` when sent, else under what a single-column `pk` spells; only a miss resolves the canonical key from `pk` the way the claim did (see [Lock keys](#lock-keys)).
 - Requires owner/admin/editor role on a writable connection, like the path route.
 
 ### Status Codes
@@ -1155,7 +1215,7 @@ Status: `200`
 | `200` | `{"renewed": bool}`. |
 | `400` | `INVALID_VALUE` for a key part. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
+| `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, an invalid `pk` shape, or neither `pk` nor `pk_value`. |
 | `429` | Rate limit exceeded (120/minute). |
 | `503` | The key needed resolving from the customer database and it is unreachable. |
 
@@ -1171,11 +1231,18 @@ Use instead of `DELETE .../rows/{pk_value}/lock` for rows whose lock was claimed
 
 ### Request
 
+Body: `application/json`. Send `pk`, `pk_value`, or both.
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `pk` | object | One of `pk` / `pk_value` | As on `POST .../rows/lock`: names exactly the primary key columns. | The row by its full key. |
+| `pk_value` | string | One of `pk` / `pk_value` | 1-1024 chars. | The `pk_value` the claim returned (see [Lock keys](#lock-keys)). |
+
 ```json
-{"pk": {"a": 1, "b": "x/y"}}
+{"pk_value": "[\"1\", \"x/y\"]"}
 ```
 
-`pk` must name exactly the primary key columns, as on `POST .../rows/lock`.
+Heartbeats should send the claim's `pk_value`: the lock is then found in Redis without a connection to the customer database, which a composite key otherwise needs on every call. `pk` alone still works and is resolved from the key columns' types. With both, `pk_value` is tried first and `pk` is used only if no lock is found under it. Neither field returns `422`.
 
 ### Response
 
@@ -1189,7 +1256,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Resolves the lock key from `pk` the same way the claim did (see [Lock keys](#lock-keys)).
+- Looks the lock up under `pk_value` when sent, else under what a single-column `pk` spells; only a miss resolves the canonical key from `pk` the way the claim did (see [Lock keys](#lock-keys)).
 - Not role-gated, like the path route: it only removes the caller's own lock.
 
 ### Status Codes
@@ -1198,8 +1265,9 @@ Status: `200`
 | --- | --- |
 | `200` | `{"released": bool}`. |
 | `400` | `INVALID_VALUE` for a key part. |
-| `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
+| `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, an invalid `pk` shape, or neither `pk` nor `pk_value`. |
 | `429` | Rate limit exceeded (60/minute). |
+| `503` | The key needed resolving from the customer database and it is unreachable. The lock is untouched; retry. |
 
 ---
 
@@ -1230,7 +1298,7 @@ Status: `200`
 ### Backend behavior
 
 - Only deletes the Redis key if it belongs to the requesting user.
-- Looks the lock up under `pk_value` as sent first; only a miss resolves the canonical key from the customer database (see [Lock keys](#lock-keys)). If that lookup fails because the database is unreachable, returns `{"released": false}` instead of an error.
+- Looks the lock up under `pk_value` as sent first; only a miss resolves the canonical key from the customer database (see [Lock keys](#lock-keys)). If that lookup fails because the database is unreachable, returns `503`; the lock is untouched.
 - Broadcasts `row_lock_released` to the workspace WebSocket channel.
 
 ### Status Codes
@@ -1241,6 +1309,7 @@ Status: `200`
 | `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (60/minute). |
+| `503` | The key needed resolving from the customer database and it is unreachable. The lock is untouched; retry. |
 
 ---
 
@@ -2177,3 +2246,10 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Sensitive columns mgmt | set_sensitive_columns | 20/minute |
 | Display columns mgmt | set_display_column | 20/minute |
 | Exports / Stream | export/csv, export/json, stream | 10/minute |
+
+### Changelog
+
+| Date | Type | Breaking | Change |
+|---|---|---|---|
+| 2026-11-19 | Contract | No | Remaining list, row page, lock, delete, bulk update, undo, epoch, primary key, import and column-setting routes declare response schemas; stream and CSV export declare their content types. Wire shapes unchanged. |
+| 2026-11-19 | Fixed | No | Empty arrays of multirange columns read as `[]` (they were the string `"{}"`). |

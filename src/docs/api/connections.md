@@ -1323,6 +1323,11 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- The heartbeat route declares a response schema. Wire shapes are unchanged.
 ### 2026-09-21 — NON-BREAKING
 
 #### Fixed

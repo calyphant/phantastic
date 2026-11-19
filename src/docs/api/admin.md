@@ -1240,7 +1240,8 @@ Status: `201`
 
 ### Backend behavior
 
-- Returns `400` if the workspace has insufficient credits.
+- Spends the workspace's unexpired grants (any type, soonest expiry first) under a row lock, one usage ledger entry per grant touched. Returns `400` if the balance is below `quantity`, and spends nothing.
+- `grant_id` is the first grant debited.
 - Written to the audit log as `admin.ai_credit_deduct`.
 
 ### Status Codes
@@ -2798,6 +2799,15 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Fixed**
+- `POST /admin/workspaces/{id}/ai-credits/deduct` always failed with `500` once the workspace existed (it called a missing balance helper and tried to insert a negative grant). It now debits existing grants.
+
+**Changed**
+- `POST /admin/workspaces/{id}/transfer` declares its `404`.
+- All 43 routes now declare a response schema (`Admin*Response` components), so OpenAPI codegen gets typed clients. Wire shapes are unchanged.
 ### 2026-09-24 NON-BREAKING (compliance hardening)
 
 **Fixed**

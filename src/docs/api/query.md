@@ -863,6 +863,11 @@ Status: `204 No Content` — empty body.
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Execute, cancel, explain, describe, history and saved-query routes declare response schemas; the stream route declares `text/event-stream`. Wire shapes are unchanged.
 ### 2026-06-27 BREAKING
 
 **Changed**
