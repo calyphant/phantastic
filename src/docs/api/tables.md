@@ -98,6 +98,16 @@ Insert, update (path and body key), bulk update and undo return a typed error wh
 
 Row values are never in the body, and the database's own detail text (which quotes them) is not forwarded. Highlight `columns` when present and show `message` otherwise.
 
+### Request size and row limits
+
+Every JSON body is capped at **1 MiB** (the avatar upload route has its own cap). A larger body is refused before the route runs with `413` and this body, which is **not** the standard error envelope (no `code`, no `request_id`):
+
+```json
+{"detail": "Payload Too Large. Ingress connection severed."}
+```
+
+There is no separate per-value limit for `bytea`, `json`/`jsonb` or `text`; the body cap and PostgreSQL's own limits apply. Row caps per request: bulk update 500 rows (`rows`), bulk delete 1000 keys (`pk_values`), import chunk 5000 rows. A batch of large rows reaches the 1 MiB cap before the row cap, so size chunks by bytes.
+
 ### Value encoding
 
 > **Breaking change:** `bigint` and `numeric` values are JSON strings, not numbers, so values above 2^53 and high-precision decimals arrive exactly. The choice is made per column type, never per value: a `bigint` column is a string in every row, including a primary key such as `"id": "42"`. Domains and arrays follow their base or element type (`bigint[]` is an array of strings).

@@ -254,7 +254,7 @@ Check whether a migration is currently being applied on this connection.
 
 ### Frontend intent
 
-Poll this route to show a real-time "apply in progress" indicator. When `applying` is true, disable apply/rollback buttons. Poll every 2–5 seconds during active operations.
+Call this route on page load, on window focus and after a socket reconnect to show an "apply in progress" indicator. When `applying` is true, disable apply/rollback buttons. Do not poll on a timer: the workspace socket sends `migration_apply_started`, `migration_applied`, `migration_failed` and `migration_rolled_back`.
 
 ### Authentication
 
@@ -6350,6 +6350,14 @@ Status: `200`
 
 ## Changelog
 
+### 2026-11-19 NON-BREAKING
+
+**Added**
+- Workspace socket event `migration_apply_started`.
+
+**Fixed (docs)**
+- Overnight apply windows are accepted; only identical start and end are rejected.
+- `GET .../apply-status` is no longer documented as a poll target.
 
 ### 2026-11-19 NON-BREAKING
 
@@ -6447,8 +6455,8 @@ Status: `200`
 - `DELETE /{connection_id}/{migration_id}`: added error codes section with `INSUFFICIENT_ROLE`.
 - `POST /{connection_id}/{migration_id}/approval-requests` error codes: added `APPROVAL_NOT_REQUIRED` (409) — raised when the governance policy does not require approval for this migration's risk level.
 - `POST /{connection_id}/{migration_id}/approval-reviews` error codes: added `REVIEWER_REQUIRED` and `REJECTION_COMMENT_REQUIRED` — these validation blocks were enforced but undocumented.
-- `POST /{connection_id}/apply-windows` error codes: added `GOVERNANCE_POLICY_MALFORMED` for invalid timezone or overnight window rejection.
-- `PATCH /{connection_id}/apply-windows/{window_id}` error codes: added `GOVERNANCE_POLICY_MALFORMED` for invalid timezone or overnight window rejection.
+- `POST /{connection_id}/apply-windows` error codes: added `GOVERNANCE_POLICY_MALFORMED` for an invalid timezone or identical `start_time` and `end_time`. Overnight windows (end before start) are accepted.
+- `PATCH /{connection_id}/apply-windows/{window_id}` error codes: added `GOVERNANCE_POLICY_MALFORMED` for an invalid timezone or identical `start_time` and `end_time`. Overnight windows (end before start) are accepted.
 - `POST /{connection_id}/notifications/{notification_id}/sent` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` for dispatch token mismatch.
 - `POST /{connection_id}/notifications/{notification_id}/failed` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` for dispatch token mismatch.
 - `POST /{connection_id}/notifications/{notification_id}/retry` error codes: added `CONCURRENT_STATE_TRANSITION_CONFLICT` — sent or cancelled notifications cannot be retried.

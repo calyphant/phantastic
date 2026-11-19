@@ -567,10 +567,15 @@ Relevant event names for this domain:
   `migration_label`. Handle this the same way as `migration_applied` —
   patch the row from the payload; invalidate schema-domain caches for
   the affected objects.
-- `governance_event` — emitted on approval reviews/requests/cancellations,
-  comments, apply window mutations, policy changes, and series operations
-  (activation, merge, rebase). Payload: `connection_id`, `migration_id`,
-  `actor_id`, `event` (specific event type), `data` (structured event payload).
+- `migration_apply_started` — an apply began. Payload: `connection_id`,
+  `migration_id`, `migration_version`, `migration_label`, `migration_status`
+  (`applying`). Disable Apply for other viewers on receipt.
+- Governance events — emitted on approval requests, reviews, comments,
+  cancellations and expiry, apply window mutations, policy changes, series
+  and promotion operations, and `external_drift_detected`. The specific type
+  is in `event` (for example `approval_approved`); `type` is the constant
+  `governance_event`. Payload: `connection_id`, `migration_id`, `actor_id`,
+  `data` (structured event payload), `event_id`.
 
 Usage:
 - Subscribe once per workspace connection at app startup. Do not open a
@@ -597,7 +602,7 @@ projection caches, retention policy gaps, and similar internal health
 signals. Surface this in an internal ops dashboard behind an admin
 role. Not a customer-facing feature.
 
-**Export to Alembic** — `GET /migrations/{migration_id}/export`. Returns
+**Export to Alembic** — `GET /migrations/{connection_id}/{migration_id}/export`. Returns
 one migration as a standalone Alembic-style Python file for teams that
 mirror changes into their own Alembic history. Simple download; no
 state changes.
@@ -646,8 +651,8 @@ building URLs.
 | Activity tab | `GET /{connection_id}/events` |
 | Notification bell | `GET /{connection_id}/notifications` |
 | Admin diagnostics | `GET /{connection_id}/admin/diagnostics` |
-| Export button | `GET /{id}/export` |
-| Real-time updates | Workspace WebSocket (`migration_applied`, `migration_failed`) |
+| Export button | `GET /{connection_id}/{migration_id}/export` |
+| Real-time updates | Workspace WebSocket (`migration_applied`, `migration_failed`, `migration_apply_started`, governance events) |
 
 ---
 
