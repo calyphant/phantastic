@@ -40,6 +40,7 @@ On phones, a Panel or Popover becomes a bottom sheet. Tooltips and context menus
 How the routes of one area behave together, beyond where each one sits:
 
 - [spreadsheet.md](./spreadsheet.md): the table grid, row editing, field editors and grid states.
+- [schema.md](./schema.md): schema list, diagram and access, table structure tabs, types, sequences, compare, and the schema-change flow every structural edit uses.
 - [migrations.md](./migrations.md): timeline, apply and revert flows, conflicts, branches, governance, promotion.
 - [account.md](./account.md): sign-in pages, session rules, profile, security, preferences, API keys, notifications.
 - [workspace.md](./workspace.md): workspace picker and entry, the board, members, invites, share links, settings, audit.
