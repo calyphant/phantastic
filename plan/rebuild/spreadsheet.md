@@ -167,6 +167,5 @@ Answered by the backend (`tables.md`, `schema-editor.md`, and the backend engine
 ## Open items
 
 1. **Bulk actions on composite keys (decision for us).** The backend has no composite form for `rows/bulk-update` and `rows/bulk-delete`, and offered to design one using `pks: [{col: value, ...}]`, mirroring the body `pk`. Until then, bulk actions are hidden on composite-key tables. Recommendation: ask for it, since composite keys are common in join tables.
-2. **`openapi.json` sync.** The answers say `type_kind`, `base_type`, the `element_*` fields and the constraint error shapes are declared in OpenAPI, but the `openapi.json` in this repo does not have them yet. Export it from the backend and regenerate the client before building the field editors.
-3. **Docs gaps reported by the backend.** `tables.md` does not yet state the 1 MiB body limit, the 413 body shape, or the bulk and chunk row caps.
-4. **Import chunk size.** Import chunks are capped at 5000 rows and 1 MiB; the import wizard sizes each chunk by encoded bytes, not by row count.
+2. **Docs gaps reported by the backend.** `tables.md` does not yet state the 1 MiB body limit, the 413 body shape, or the bulk and chunk row caps.
+3. **Import chunk size.** Import chunks are capped at 5000 rows and 1 MiB; the import wizard sizes each chunk by encoded bytes, not by row count.

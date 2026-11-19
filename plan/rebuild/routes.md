@@ -41,6 +41,10 @@ How the routes of one area behave together, beyond where each one sits:
 
 - [spreadsheet.md](./spreadsheet.md): the table grid, row editing, field editors and grid states.
 - [migrations.md](./migrations.md): timeline, apply and revert flows, conflicts, branches, governance, promotion.
+- [account.md](./account.md): sign-in pages, session rules, profile, security, preferences, API keys, notifications.
+- [workspace.md](./workspace.md): workspace picker and entry, the board, members, invites, share links, settings, audit.
+- [billing.md](./billing.md): plans, checkout, subscription changes, plan limits, invoices, AI credits, workspace slots.
+- [admin.md](./admin.md): the staff console and impersonation.
 
 ## Tables and Schema
 
@@ -614,16 +618,16 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## users (11)
 
-| Operation                            | Used in                               | Surface | Note                     |
-| ------------------------------------ | ------------------------------------- | ------- | ------------------------ |
-| `GET /users/avatar-options`          | /account/profile                      | Popover |                          |
-| `GET /users/me`                      | Shell: account menu; /account/profile | Shell   |                          |
-| `PATCH /users/me`                    | /account/profile                      | Page    |                          |
-| `DELETE /users/me`                   | /account/security                     | Dialog  | needs an interactive JWT |
-| `GET /users/me/api-keys`             | /account/api-keys                     | Page    |                          |
-| `POST /users/me/api-keys`            | /account/api-keys                     | Dialog  | secret shown once        |
-| `DELETE /users/me/api-keys/{key_id}` | /account/api-keys                     | Dialog  |                          |
-| `POST /users/me/avatar`              | /account/profile                      | Popover |                          |
-| `DELETE /users/me/avatar`            | /account/profile                      | Popover |                          |
-| `GET /users/me/preferences`          | /account/preferences; Shell: theme    | Page    |                          |
-| `PATCH /users/me/preferences`        | /account/preferences; Shell: theme    | Page    |                          |
+| Operation                            | Used in                                               | Surface | Note                                                                               |
+| ------------------------------------ | ----------------------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `GET /users/avatar-options`          | /account/profile                                      | Popover |                                                                                    |
+| `GET /users/me`                      | Shell: account menu; /account/profile                 | Shell   |                                                                                    |
+| `PATCH /users/me`                    | /account/profile                                      | Page    |                                                                                    |
+| `DELETE /users/me`                   | /account/security                                     | Dialog  | needs an interactive JWT                                                           |
+| `GET /users/me/api-keys`             | /account/api-keys; /w/[workspaceId]/settings/api-keys | Page    | account token lists every workspace's keys; workspace token lists this workspace's |
+| `POST /users/me/api-keys`            | /w/[workspaceId]/settings/api-keys                    | Dialog  | secret shown once; created in the workspace (account.md open question 1)           |
+| `DELETE /users/me/api-keys/{key_id}` | /account/api-keys; /w/[workspaceId]/settings/api-keys | Dialog  |                                                                                    |
+| `POST /users/me/avatar`              | /account/profile                                      | Popover |                                                                                    |
+| `DELETE /users/me/avatar`            | /account/profile                                      | Popover |                                                                                    |
+| `GET /users/me/preferences`          | /account/preferences; Shell: theme                    | Page    |                                                                                    |
+| `PATCH /users/me/preferences`        | /account/preferences; Shell: theme                    | Page    |                                                                                    |
