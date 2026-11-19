@@ -16,7 +16,7 @@ Sources: `src/docs/api/connections.md`, `CA-BUNDLES.md`, `teams.md` (workspace s
 ## Adding a connection
 
 1. **URL.** One field for the connection URL, never echoed into logs or the page address. Name and default schema (pre-filled from the workspace default schema, else `public`).
-2. **Test** (`POST /connections/test`). On success: provider badge, Postgres version, effective `sslmode`, and the privilege report, with a warning when the role is read-only (the console will then allow reading but no writes). A sleeping database that woke (`was_sleeping`) says so.
+2. **Test** (`POST /connections/test`, optional: Save also runs the full test and refuses with 422 without saving, so Test is a preview the user may skip). On success: provider badge, Postgres version, effective `sslmode`, and the privilege report, with a warning when the role is read-only (the console will then allow reading but no writes). A sleeping database that woke (`was_sleeping`) says so.
 3. **TLS answers**, from the test's `error_code`:
 
 | Answer                                                                                     | What the console does                                                                                            |
@@ -59,5 +59,5 @@ Unknown values render as "Unknown" with no actions (A6).
 
 ## Open backend questions
 
-1. **Baseline progress.** Is there a socket event when `lifecycle_state` changes, so the overview does not need its bounded check? The event matrix has the `connection_baseline_*` notifications, but those are per user and not a socket event.
-2. **Test before save.** Does `POST /connections` re-run the full test, so the console can skip a separate Test step when the user presses Save directly, or must Test always come first?
+1. **Baseline progress.**\1 _Until answered: the bounded check described in step 5._
+   Answered in `connections.md`: `POST /connections` runs the test first and returns 422 without saving when it fails.
