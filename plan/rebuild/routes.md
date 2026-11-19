@@ -37,6 +37,8 @@ On phones, a Panel or Popover becomes a bottom sheet. Tooltips and context menus
 
 ## Plans by area
 
+Every open question for the backend is collected in [backend-questions.md](./backend-questions.md).
+
 How the routes of one area behave together, beyond where each one sits:
 
 - [spreadsheet.md](./spreadsheet.md): the table grid, row editing, field editors and grid states.

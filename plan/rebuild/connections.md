@@ -59,5 +59,5 @@ Unknown values render as "Unknown" with no actions (A6).
 
 ## Open backend questions
 
-1. **Baseline progress.**\1 _Until answered: the bounded check described in step 5._
+1. **Baseline progress.** Is there a socket event when `lifecycle_state` changes, so the overview does not need its bounded check? The event matrix has the `connection_baseline_*` notifications, but those are per user and not a socket event. _Until answered: the bounded check described in step 5._
    Answered in `connections.md`: `POST /connections` runs the test first and returns 422 without saving when it fails.

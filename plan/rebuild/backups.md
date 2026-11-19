@@ -62,4 +62,4 @@ Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `R
 ## Open backend questions
 
 1. **Reading a restore session.** There is no `GET` for a restore session. After a reload, a closed tab or a second admin opening the page, how does the console learn a session's current state and its pending decision? Can a read route (and a list of open sessions per connection) be added?
-2. **Backup progress events.**\1 _Until answered: the bounded checks described above._
+2. **Backup progress events.** Is there a socket event when a backup or drill changes state, so the list does not need its bounded check? _Until answered: the bounded checks described above._

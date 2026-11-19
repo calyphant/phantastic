@@ -49,4 +49,4 @@ Sources: `src/docs/api/monitoring.md` (tier gating, authorization matrix, privil
 
 ## Open backend questions
 
-1. **Who may run finding actions.**\1 _Until answered: \"Run\" is shown to editors and above; a 403 (including `INSUFFICIENT_PRIVILEGES` when the database role lacks rights) is shown with its message._
+1. **Who may run finding actions.** The authorization matrix lists plan gates; is `findings/.../execute` limited to a role (editor, admin), and does it respect the read-only connection check? _Until answered: "Run" is shown to editors and above; a 403 (including `INSUFFICIENT_PRIVILEGES` when the database role lacks rights) is shown with its message._

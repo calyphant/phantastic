@@ -57,5 +57,5 @@ One slide-in panel available on every connection page, as decided. It knows whic
 
 ## Open backend questions
 
-1. **What the query editor may run.**\1 _Until answered: the editor shows a permanent notice that statements run directly against the database, outside migrations and governance; Run is offered to the same roles the backend accepts, and its refusals are shown as they come. The console does not classify statements itself._
-2. **Stream and the plan's row limit.**\1 _Until answered: the stream shows rows as they arrive and stops on the `error` event with its message._
+1. **What the query editor may run.** `execute` does not say whether it accepts writes and DDL (`INSERT`, `UPDATE`, `ALTER`, `DROP`) or only reads, or which roles may run them. If writes are allowed, they bypass migrations, governance and the read-only role check the schema editor applies. Which statements are allowed, for whom, and does a read-only connection refuse them? _Until answered: the editor shows a permanent notice that statements run directly against the database, outside migrations and governance; Run is offered to the same roles the backend accepts, and its refusals are shown as they come. The console does not classify statements itself._
+2. **Stream and the plan's row limit.** `POST .../stream` streams "all rows". Is there a plan cap on streamed rows or bytes, and how is it reported? _Until answered: the stream shows rows as they arrive and stops on the `error` event with its message._
