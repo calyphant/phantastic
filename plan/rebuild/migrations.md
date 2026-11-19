@@ -126,13 +126,13 @@ One flow serves a single row, "Apply all" and the last step of promotion.
 
 ## Going back
 
-| Need                                                                                    | Route                                                                                                                                               | Who                                                                                        |
-| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Undo one applied migration                                                              | `POST .../{migration_id}/rollback` with `reason` (10 or more characters after trimming), `confirmed`, `confirm_token`, `backup_id`, idempotency key | admin                                                                                      |
-| Return to a known point                                                                 | `rollback-to/{target}/simulate`, then `rollback-to/{target}` (one transaction, newest first)                                                        | admin; always offered                                                                      |
-| Return to a known point with a forward-only compensating migration (time-travel rewind) | `rewind-plan`, `rewind-plan/simulate`, then `rewind-apply` with `auto_backup` or `backup_id` when `requires_snapshot`                               | offered only when the policy's `rewind_allowed` is true; admin to apply, viewer to preview |
+| Need                                                                                    | Route                                                                                                                                               | Who                                                                                                           |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Undo one applied migration                                                              | `POST .../{migration_id}/rollback` with `reason` (10 or more characters after trimming), `confirmed`, `confirm_token`, `backup_id`, idempotency key | admin                                                                                                         |
+| Return to a known point                                                                 | `rollback-to/{target}/simulate`, then `rollback-to/{target}` (one transaction, newest first)                                                        | admin; offered only when the policy's `rollback_to_allowed` is true (`409 ROLLBACK_TO_NOT_ALLOWED` otherwise) |
+| Return to a known point with a forward-only compensating migration (time-travel rewind) | `rewind-plan`, `rewind-plan/simulate`, then `rewind-apply` with `auto_backup` or `backup_id` when `requires_snapshot`                               | offered only when the policy's `rewind_allowed` is true; admin to apply, viewer to preview                    |
 
-`ROLLBACK_ORDER_VIOLATION` returns `next_actions` such as `rollback_head_first`; the dialog shows them. `BASELINE_ROLLBACK_FORBIDDEN` and `IRREVERSIBLE_CHAIN_MIGRATION` explain why a target cannot be reached. No field says a connection must only move forward, so rollback-to is not hidden by policy (open item 3).
+`ROLLBACK_ORDER_VIOLATION` returns `next_actions` such as `rollback_head_first`; the dialog shows them. `BASELINE_ROLLBACK_FORBIDDEN` and `IRREVERSIBLE_CHAIN_MIGRATION` explain why a target cannot be reached.
 
 ## Conflicts
 
@@ -187,7 +187,7 @@ From the workspace socket, filtered by `connection_id`. Payload fields as given 
 | `ui_toast`                                                                                                                                                                                                                                                                          | not yet documented                                                                                                     | Show as a toast                                                                                                                                                                         |
 | Reconnect                                                                                                                                                                                                                                                                           |                                                                                                                        | Reload the timeline and read `apply-status`                                                                                                                                             |
 
-**Drift banner.** No read route says whether out-of-band changes exist. The banner shows from the newest `external_drift_detected` event (socket while open, `GET .../events?event_type=external_drift_detected` on load) and hides when a later `external_drift_captured` event (written by `drift/adopt`) exists. Its action is "Adopt changes" (`POST .../drift/adopt`).
+**Drift banner.** The governance policy read carries `drift` (`last_scan_at`, `detected_at`), which is not part of the policy itself. While `detected_at` is set, the timeline shows "Changes were made outside Calyphant on {date}" with "Adopt changes" (`POST .../drift/adopt`); adopting clears it. `last_scan_at: null` means never scanned, shown as unknown, not as clean. An `external_drift_detected` socket event refetches the policy so the banner appears without a reload.
 
 ## Roles
 
@@ -207,12 +207,11 @@ From the workspace socket, filtered by `connection_id`. Payload fields as given 
 | Approval updates         | Broadcast as governance events (`type: "governance_event"`, name in `event`).                                                                |
 | Socket event catalogue   | Lifecycle events are in the guide's section 10; the console should also handle the three refresh events, governance events and `ui_toast`.   |
 | Detecting drift          | No readable field; the scan's result reaches the console only as the `external_drift_detected` event, notification and event log entry.      |
-| Rollback-to or rewind    | No forward-only field. `rewind_allowed` (default false) gates rewind; rollback-to is open to admins.                                         |
+| Rollback-to or rewind    | `rollback_to_allowed` (default true) gates rollback-to; `rewind_allowed` (default false) gates rewind.                                       |
 | Export path              | `GET /migrations/{connection_id}/{migration_id}/export`; the guide is wrong.                                                                 |
 
 ## Open items
 
-1. **Forward-only history (decision for us).** The backend proposes a policy field such as `rollback_to_allowed`, checked by `rollback-to`. Until it exists, rollback-to is offered to admins.
-2. **Durable drift field (decision for us).** The backend proposes `drift_detected` with the scan time on the governance-policy read. Until then the banner is rebuilt from events as above.
+None for the backend. Shipped in 1703d88: `rollback_to_allowed` on the governance policy (rollback-to is offered only when it is `true`; `409 ROLLBACK_TO_NOT_ALLOWED` otherwise) and the `drift` block used by the drift banner.
 
-Answered by the backend: overnight windows are allowed; `migration_apply_started` is now on the socket; approvals and other governance changes arrive as governance events; the socket doc lists every domain event; `drift/adopt` writes `external_drift_captured`; the timeline is ordered by `order_index` across branches; the display status values are listed above; the export path is `/{connection_id}/{migration_id}/export`.
+Answered by the backend: overnight windows are allowed; `migration_apply_started` is on the socket; approvals and other governance changes arrive as governance events; the socket doc lists every domain event; `drift/adopt` writes `external_drift_captured`; the timeline is ordered by `order_index` across branches; the display status values are listed above; the export path is `/{connection_id}/{migration_id}/export`.

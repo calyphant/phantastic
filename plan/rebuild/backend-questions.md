@@ -1,15 +1,10 @@
 # Questions for the backend
 
-The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19; their answers are applied in the plan files. What is left is below: decisions waiting on us, requests for new backend work, and new questions.
+The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19; their answers are applied in the plan files. What is left is below: requests for new backend work, new questions and doc fixes.
 
-## Decisions waiting on us
+## Shipped
 
-The backend has designed or proposed these and is waiting for a go-ahead.
-
-1. **Composite-key bulk actions** (`pks: [{col: value, ...}]` on bulk update and bulk delete). Recommendation: yes. Plan: [spreadsheet.md](./spreadsheet.md).
-2. **Forward-only history**: a policy field such as `rollback_to_allowed`, checked by `rollback-to`. Recommendation: yes, with that name. Plan: [migrations.md](./migrations.md).
-3. **Durable drift field**: `drift_detected` with the scan time on the governance-policy read. Recommendation: yes. Plan: [migrations.md](./migrations.md).
-4. **`is_superadmin` on `GET /users/me`**: the claim is in the token, which the server can read today. Recommendation: not needed; the server reads the claim. Plan: [admin.md](./admin.md).
+The four proposals waiting on us were built in 1703d88 and are applied in the plans: composite-key bulk actions (`pks`, `pk_columns`), `rollback_to_allowed` on the governance policy, the `drift` block on the policy read, and `is_superadmin` on `GET /users/me`.
 
 ## Requests for new backend work
 

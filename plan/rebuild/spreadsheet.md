@@ -26,7 +26,7 @@ Every single-row action has a path form (`/rows/{pk_value}`) and a body form (`p
 | No primary key (`pk_columns` empty)            | None: rows are read-only                                                           | None                                       | None                                                                                              |
 | A key column is masked                         | None: every keyed call returns 422 `SENSITIVE_COLUMN_QUERY`, so rows are read-only | None                                       | None                                                                                              |
 
-Bulk update and bulk delete take a single `pk_column`, so they are offered only on one-column keys. The backend has offered to design a composite form (`pks: [{col: value}]`); see open item 1.
+Bulk actions work on every keyed table. One-column keys send `pk_column` (with `pk_values` for delete); composite keys send `pk_columns` with every key column in each row for bulk update, and `pks` (whole keys) for bulk delete. `PK_MISMATCH` and `NO_PRIMARY_KEY` (422) mean the table's key changed: refetch `GET .../pk`. The confirm token is bound to the exact rows or keys sent, so the confirm step resends them unchanged.
 
 ## Editing
 
@@ -137,11 +137,11 @@ The grid holds fetched rows in TanStack Query and unsaved edits in a separate la
 
 **Bulk and export**
 
-| State                                                      | Source                                                                                           |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Selection, preview with per-row conflicts, running, result | `rows/bulk-update`, `rows/bulk-delete` with `confirmed=false`, then `true`; one-column keys only |
-| Output cut off at the plan's limit                         | `X-Export-Truncated-At` header on export                                                         |
-| Loading all rows, with progress and cancel                 | `GET .../stream` (SSE)                                                                           |
+| State                                                      | Source                                                                     |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Selection, preview with per-row conflicts, running, result | `rows/bulk-update`, `rows/bulk-delete` with `confirmed=false`, then `true` |
+| Output cut off at the plan's limit                         | `X-Export-Truncated-At` header on export                                   |
+| Loading all rows, with progress and cancel                 | `GET .../stream` (SSE)                                                     |
 
 ## Answered backend questions
 
@@ -166,5 +166,6 @@ Answered by the backend (`tables.md`, `schema-editor.md`, and the backend engine
 
 ## Open items
 
-1. **Bulk actions on composite keys (decision for us).** The backend has designed `pks: [{col: value, ...}]` for bulk update and bulk delete, with each key naming exactly the primary key columns and the same caps, confirm token, sensitive-column check and per-row `pk` in errors. It is waiting for our go-ahead. Until it ships, bulk actions are hidden on composite-key tables.
-2. **Import chunk size.** Import chunks are capped at 5000 rows and 1 MiB; the import wizard sizes each chunk by encoded bytes (see [import.md](./import.md)).
+1. **Import chunk size.** Import chunks are capped at 5000 rows and 1 MiB; the import wizard sizes each chunk by encoded bytes (see [import.md](./import.md)).
+
+Composite-key bulk actions shipped in 1703d88 (`pks` on bulk delete, `pk_columns` on bulk update).

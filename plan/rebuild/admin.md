@@ -7,7 +7,7 @@ Sources: `src/docs/api/admin.md`, the rollout-control section of `billing.md`.
 ## Access
 
 - Every admin route needs `is_superadmin`. Impersonation tokens are issued with `is_superadmin: false`, so admin routes refuse them.
-- `/admin` is a separate area with its own layout, outside any workspace. The access token carries an `is_superadmin` claim; the server session layer reads it when it stores the token and exposes only the boolean to layouts, never the token. `+layout.server.ts` returns 404 to everyone else, so the area's existence is not revealed.
+- `/admin` is a separate area with its own layout, outside any workspace. `GET /users/me` returns `is_superadmin` (false on an impersonated account); the shell uses it only to show the Admin link. Every `/admin` route enforces it on the server, and `+layout.server.ts` returns 404 when it is false, so the area's existence is not revealed.
 - Every destructive action is a confirm dialog naming the target, with a typed confirmation for anything irreversible (permanent user delete, workspace force-delete, refunds, bulk ban).
 - Every action is recorded in the platform audit log by the backend; the console shows the reason field where a route takes one.
 
@@ -36,6 +36,6 @@ Sources: `src/docs/api/admin.md`, the rollout-control section of `billing.md`.
 
 ## Backend answers
 
-- **Who is staff**: an `is_superadmin` claim in the access token, read server-side.
+- **Who is staff**: `is_superadmin` on `GET /users/me`, a display hint; the backend enforces it on every admin route.
 - **Impersonation**: account pages only, until the route takes a `workspace_id`.
 - **Finding things**: only `GET /admin/users` searches. Workspaces, connections and migrations are reached from a user's detail page or by pasting an id into a "Go to id" field on the dashboard. List and search routes are a request for the backend.

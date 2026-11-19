@@ -4504,6 +4504,8 @@ export type BulkBanRequest = {
 
 /**
  * BulkDeleteRequest
+ *
+ * Rows to delete: one key column with `pk_values`, or whole keys in `pks` (composite primary keys).
  */
 export type BulkDeleteRequest = {
   /**
@@ -4538,12 +4540,22 @@ export type BulkDeleteRequest = {
   confirmed?: boolean;
   /**
    * Pk Column
+   *
+   * Key column, with pk_values.
    */
-  pk_column: string;
+  pk_column?: string | null;
   /**
    * Pk Values
    */
-  pk_values: Array<unknown>;
+  pk_values?: Array<unknown> | null;
+  /**
+   * Pks
+   *
+   * Keys to delete, each naming every primary key column. Use for composite keys.
+   */
+  pks?: Array<{
+    [key: string]: unknown;
+  }> | null;
 };
 
 /**
@@ -4635,6 +4647,8 @@ export type BulkUpdatePreviewItem = {
 
 /**
  * BulkUpdateRequest
+ *
+ * Rows to update. Each row carries its key column(s) inline next to the values to write.
  */
 export type BulkUpdateRequest = {
   /**
@@ -4665,8 +4679,16 @@ export type BulkUpdateRequest = {
   confirmed?: boolean;
   /**
    * Pk Column
+   *
+   * Key column of a single-column key.
    */
-  pk_column: string;
+  pk_column?: string | null;
+  /**
+   * Pk Columns
+   *
+   * Key columns of a composite primary key; every row must carry all of them.
+   */
+  pk_columns?: Array<string> | null;
   /**
    * Rows
    */
@@ -6977,6 +6999,26 @@ export type DisplayColumnsMap = {
 };
 
 /**
+ * DriftStatusResponse
+ *
+ * Out-of-band schema change state for the connection, from the scheduled drift scan.
+ */
+export type DriftStatusResponse = {
+  /**
+   * Detected At
+   *
+   * When the scan found drift that has not been adopted. Null when none is outstanding.
+   */
+  detected_at?: string | null;
+  /**
+   * Last Scan At
+   *
+   * When the connection was last scanned. Null until the first scan: unknown, not clean.
+   */
+  last_scan_at?: string | null;
+};
+
+/**
  * DropColumnBody
  */
 export type DropColumnBody = {
@@ -8046,6 +8088,7 @@ export type GaugeMetric = {
  * GovernancePolicyReadResponse
  */
 export type GovernancePolicyReadResponse = {
+  drift?: DriftStatusResponse;
   effective_policy: GovernancePolicyResponse | null;
   policy: GovernancePolicyResponse | null;
   requested_scope: GovernancePolicyScope;
@@ -8171,6 +8214,10 @@ export type GovernancePolicyResponse = {
    * Rewind Requires Reversible Only
    */
   rewind_requires_reversible_only?: boolean;
+  /**
+   * Rollback To Allowed
+   */
+  rollback_to_allowed?: boolean;
   scope_kind: GovernancePolicyScopeKind;
   /**
    * Self Approval Allowed
@@ -8331,6 +8378,10 @@ export type GovernancePolicyUpdateRequest = {
    * Rewind Requires Reversible Only
    */
   rewind_requires_reversible_only?: boolean | null;
+  /**
+   * Rollback To Allowed
+   */
+  rollback_to_allowed?: boolean | null;
   /**
    * Self Approval Allowed
    */
@@ -17453,6 +17504,10 @@ export type UserResponse = {
    * Id
    */
   id: string;
+  /**
+   * Is Superadmin
+   */
+  is_superadmin?: boolean;
   /**
    * Is Verified
    */

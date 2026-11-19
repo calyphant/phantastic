@@ -1218,6 +1218,7 @@ export type {
   DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors,
   DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetResponse,
   DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetResponses,
+  DriftStatusResponse,
   DropColumnApiV1SchemaConnectionIdColumnsDeleteData,
   DropColumnApiV1SchemaConnectionIdColumnsDeleteError,
   DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors,
