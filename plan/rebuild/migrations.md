@@ -1,0 +1,180 @@
+# Migrations
+
+How a connection's migrations are viewed, written, applied, reverted, branched, governed and promoted. Routes are placed in [routes.md](./routes.md); this file says how they behave together.
+
+Sources: `src/docs/api/migrations-frontend-guide.md` (the mental model and the rules the console must not break), `src/docs/api/migrations.md` (every route), `src/docs/api/sse-pubsub-websocket.md`.
+
+## The model in one paragraph
+
+A connection has one or more **series** (branches); exactly one is active, and new migrations always join the tail of the active series. A **migration** is `up_sql` plus optional `down_sql` at a fixed position. Its `execution_status` is `pending`, `applied`, `failed`, `skipped` or `superseded`; `has_conflict` and `apply_lease_state` cut across it. Applying runs `up_sql` on the real database, behind an optional per-connection **governance** stack (approvals, apply windows, backup requirement, force-apply audit). The backend owns every one of these facts; the console displays them and asks for actions.
+
+## Where migrations come from
+
+Every path that changes a schema ends in this one timeline, so the timeline is the place to see what is about to happen to a database.
+
+| Origin                                                           | Route that creates the migration                    |
+| ---------------------------------------------------------------- | --------------------------------------------------- |
+| Written by hand                                                  | `POST /migrations/{id}` from the new migration page |
+| Schema section, with `apply_mode` `pending` or `review_required` | any schema-change route                             |
+| A reviewed diff                                                  | `POST /schema/{id}/diff-migration`                  |
+| Edits since the editing snapshot                                 | `POST /schema/{id}/auto-migrate`                    |
+| AI-generated SQL                                                 | `POST /ai/{id}/sql/migration`                       |
+| Import schema shortcuts                                          | `POST /tables/{id}/import/schema/*`                 |
+| Monitoring recommendation                                        | `POST /monitoring/{id}/recommendations/apply`       |
+| Out-of-band DDL adopted                                          | `POST /migrations/{id}/drift/adopt`                 |
+| Restore needing dropped tables back                              | `POST /backups/{id}/{backup_id}/recreate-tables`    |
+| Rewind                                                           | `POST /migrations/{id}/rewind-apply`                |
+| Promotion from another connection                                | `POST /migrations/promotion-runs/{run}/import`      |
+
+Rows carry `actor_kind`, `provenance` and `is_external_capture`, so the timeline shows each row's origin as a badge and can filter by it.
+
+## Pages
+
+All under `/w/[workspaceId]/c/[connectionId]/migrations`. A sub-navigation sits under the section header: Timeline, Branches, Approvals, Governance, Activity. The branch switcher sits in the section header on every migrations page and on the Schema section.
+
+| Page                                           | What it is                                                                                                                                                                                                                                                                                                                                      | Main routes                                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/migrations` (Timeline)                       | Every migration of the connection in the order returned. Header: pending count, "Apply all", "New migration", conflict banner, apply-lease banner. Facet filters (status, branch, origin) without reordering. Row actions by status (below). A row opens its detail page. Selecting two rows opens "Compare schema at these points" in a panel. | `GET /migrations/{id}`, `GET .../conflicts`, `POST .../apply-all`, `POST /schema/{id}/history-diff`                                 |
+| `/migrations/new`                              | SQL editor for `up_sql` and `down_sql`, label, "Validate", "Create". An AI tab writes SQL from a sentence. Warns when `down_sql` is empty that rollback will not be possible.                                                                                                                                                                   | `POST .../validate`, `POST /migrations/{id}`, `POST /ai/{id}/sql`                                                                   |
+| `/migrations/[migrationId]`                    | One migration. Header: status, risk, branch, origin, actions. Tabs: SQL (up and down), Conflicts (when `has_conflict`), Approval (when governance asks for it), History (events for this migration). Menu: Split, Export as Alembic, Delete.                                                                                                    | `GET .../{migration_id}`, `GET .../conflict-diff`, approval routes, `POST .../split`, `GET .../export`, `DELETE .../{migration_id}` |
+| `/migrations/revert`                           | Go back to an earlier point: pick a target on the timeline, see what would be dropped and how much data is at risk, confirm. Offers rollback-to or rewind depending on the connection's policy (below).                                                                                                                                         | `rollback-to` and `rewind-plan` with their `simulate` routes, `rewind-apply`                                                        |
+| `/migrations/branches`                         | Canvas of the series tree (four edge kinds) with a list view beside it. Selecting a branch opens its panel: details, pending count, Simulate, Activate, Archive or Restore, Rename, Delete, "Compare with...", "Promote...".                                                                                                                    | `GET .../series/tree?limit=500`, `GET .../series/{series_id}`, `POST .../simulate`, series mutations                                |
+| `/migrations/branches/compare?source=&target=` | Merge preview: common ancestor, divergent migrations, object collisions, whether merge is safe. Actions: Rebase, Merge (move or squash).                                                                                                                                                                                                        | `GET .../compare/{target}`, `GET .../merge-conflicts/{target}`, `POST .../rebase`, `POST .../merge`                                 |
+| `/migrations/approvals`                        | Approval requests for the connection, filtered to pending by default, by risk and age. A row opens the migration's Approval tab.                                                                                                                                                                                                                | `GET .../approval-requests`                                                                                                         |
+| `/migrations/governance`                       | Tabs: Policy (owner edits, everyone reads the effective policy), Apply windows (weekly grid), Force-apply log, Diagnostics (admin).                                                                                                                                                                                                             | `GET`/`PUT .../governance-policy`, apply-window routes, `GET .../force-audits`, `GET .../admin/diagnostics`                         |
+| `/migrations/activity`                         | Tabs: Events (hash-chained log with "Verify chain" and retention holds) and Deliveries (admin: notification outbox with retry, cancel, dead-letter and "Dispatch now").                                                                                                                                                                         | `GET .../events`, `GET .../events/verify`, retention routes, `GET .../notifications` and its admin actions                          |
+| `/migrations/promote/[runId]`                  | Promotion wizard (below). Started from a branch's "Promote..." action.                                                                                                                                                                                                                                                                          | promotion-run routes                                                                                                                |
+
+Workspace level: `/w/[workspaceId]/settings/environments` holds promotion environments (`GET`/`POST`/`PATCH`/`DELETE /migrations/environments`).
+
+## Data rules
+
+These come straight from the guide's "never do" list and are tested, not just followed.
+
+- **One load, then patches.** `GET /migrations/{id}` is the ground truth on page load and on socket reconnect. A mutation's response replaces the row it touched; socket events patch rows other people touched. The list is never refetched on every event.
+- **Order is the backend's.** The returned order is rendered as is. Filters hide rows; nothing sorts them.
+- **Status is the backend's.** `execution_status` is read, never computed from other fields. A status value the console does not know renders as "Unknown" with no actions (A6).
+- **Governance is optional.** Approval, window and backup UI appears only when the row carries `approval_status`, `apply_window_status` or `backup_requirement`.
+- **No polling** for state changes. Waiting happens on the action response or the socket (see open question 2 for the one route that says otherwise).
+- **Schema caches follow epochs.** `migration_applied` carries `schema_epoch` and `object_schema_epochs`; the Schema and Tables queries for those objects are invalidated from them.
+- **Idempotency keys** are generated once per user intent (one dialog), kept across retries of that intent, and sent in the body.
+
+## Row actions
+
+| `execution_status` | Actions offered                                                              |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `pending`          | Apply (unless a blocker below), Resolve (when `has_conflict`), Split, Delete |
+| `applied`          | Rollback (only when `down_sql` exists; admin)                                |
+| `failed`           | Retry apply, view `error`, Rollback when partly applied                      |
+| `skipped`          | None                                                                         |
+| `superseded`       | None; struck through, linked to `superseded_by_migration_id`                 |
+| anything else      | None; shown as unknown                                                       |
+
+Across every row:
+
+- `apply_lease_state?.applying === true` on any row disables Apply and Rollback on every row, with "Someone is applying a migration on this connection".
+- `has_conflict` blocks Apply and shows the conflict badge.
+- Rows with `rolled_back_at` never offer Delete; they are history.
+- Viewers and share-link guests see no actions.
+
+## Apply
+
+One flow serves a single row, "Apply all" and the last step of promotion.
+
+1. **Before the click**, the button explains what will stop it, from the row: needs approval, outside a window (with the next opening), backup required, apply in progress, conflict, parent not applied.
+2. **The request** carries an idempotency key, and `confirmed` plus `confirm_token` when the previous answer asked for confirmation.
+3. **The answer:**
+
+| Answer                                                                             | What the console does                                                                                                                    |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 200                                                                                | Replace the row; ignore the matching socket event if it arrives after                                                                    |
+| 409 with `next_actions`                                                            | Show each action as a button: request approval, wait for the window, take or pick a backup, apply the parent first, resolve the conflict |
+| `CONFIRMATION_REQUIRED`                                                            | Confirm dialog showing the SQL and risk; resend with the token                                                                           |
+| `BACKUP_REQUIRED`                                                                  | Take a backup now, or pick a recent one; resend with `backup_id`                                                                         |
+| `OUTSIDE_APPLY_WINDOW`                                                             | Show when the next window opens                                                                                                          |
+| `PENDING_PREDECESSORS`, `PARENT_NOT_APPLIED`                                       | Link to the migration that must go first                                                                                                 |
+| `UNRESOLVED_CONFLICTS`                                                             | Open the Conflicts tab                                                                                                                   |
+| `APPLY_LOCK_CONTENTION`                                                            | "Someone else is applying"; the lease clears over the socket                                                                             |
+| `PROJECTED_CHAIN_VALIDATION_FAILED`, `BATCH_GOVERNANCE_INPUT_REQUIRED` (apply all) | Show which migration in the chain fails, or ask for the batch input                                                                      |
+| `STALE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH`      | New key, ask the user to confirm again                                                                                                   |
+| any other code                                                                     | Show `message`; no automatic retry                                                                                                       |
+
+4. **Force apply** is a second, separate step. It appears only after a 409 and only when `force_apply_allowed` is true. Its dialog needs a typed reason (1 to 2000 characters) before the button enables, and `force_apply` is never preset. Every use lands in the Force-apply log.
+
+## Going back
+
+| Need                                                    | Route                                                                                                                                               | Who                               |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Undo one applied migration                              | `POST .../{migration_id}/rollback` with `reason` (10 or more characters after trimming), `confirmed`, `confirm_token`, `backup_id`, idempotency key | admin                             |
+| Return to a known point, history may be rewritten       | `rollback-to/{target}/simulate`, then `rollback-to/{target}` (one transaction, newest first)                                                        | admin                             |
+| Return to a known point, history must only move forward | `rewind-plan`, `rewind-plan/simulate`, then `rewind-apply` with `auto_backup` or `backup_id` when `requires_snapshot`                               | admin to apply, viewer to preview |
+
+`ROLLBACK_ORDER_VIOLATION` returns `next_actions` such as `rollback_head_first`; the dialog shows them. `BASELINE_ROLLBACK_FORBIDDEN` and `IRREVERSIBLE_CHAIN_MIGRATION` explain why a target cannot be reached. Which of rollback-to and rewind is offered depends on the connection's policy (open question 6).
+
+## Conflicts
+
+- **Banner**: `GET .../conflicts` on the timeline when any pending row has a conflict.
+- **Diff**: the Conflicts tab renders `conflict-diff`: affected objects before and after, and the recommended actions.
+- **Resolve**: exactly the six strategies the backend accepts (`accept`, `rebase`, `skip`, `squash`, `split`, `convert_to_rename`), ordered by the recommendation. `convert_to_rename` uses `suggest-rename-resolution` to fill its choices.
+- **Explain with AI** (`explain-conflicts`) is advisory only, needs editor role and AI quota, and never resolves anything itself.
+- **Split** partitions the SQL into groups the user chooses; the original becomes `superseded`.
+
+## Branches
+
+- **Switcher**: in the section header; lists branches from the tree with the active one marked.
+- **Activate** affects everyone on the workspace, so it is a confirm dialog that says so (admin).
+- **Canvas**: the tree from `series/tree?limit=500`, drawn with the four edge kinds from the guide; pan, zoom, select.
+- **Compare, rebase, merge**: always through the compare page, which loads `compare` and `merge-conflicts` first and only enables Merge when `can_merge` is true.
+- **Delete** only for unreferenced leaf branches; `ACTIVE_SERIES_CANNOT_BE_DELETED`, `SERIES_HAS_CHILD_BRANCHES` and `SERIES_HAS_APPLIED_MIGRATIONS` explain refusals.
+- **Simulate** shows the schema after the branch's pending migrations, before anything is applied.
+
+## Governance
+
+- **Policy**: shows `effective_policy` to everyone and the explicitly set `policy` beside it. The owner edits and saves with `expected_version`; `OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH` reloads it and asks the owner to reapply their change.
+- **Approvals**: request (editor), review (admin; no self-approval, a rejection needs a comment), cancel (admin), and a comment thread. Approval changes are not broadcast, so the Approval tab reloads when opened and after each action.
+- **Apply windows**: a weekly grid, not a cron field; each window lists the risk levels it covers. Delete sends `confirm_delete: true` after a confirm dialog. Whether a window may cross midnight is open question 1.
+- **Force-apply log**: read-only, admin; retention holds per record.
+- **Diagnostics**: admin-only pass and warning checks.
+
+## Promotion
+
+A wizard at `/migrations/promote/[runId]`, resumable because the run lives on the backend (`GET /migrations/promotion-runs/{run}`):
+
+1. **Select**: source branch and target environment (from the environments list); `POST /{source}/series/{series}/promotion-runs`.
+2. **Drift check**: `POST .../drift-check`; a `blocked` result stops the wizard and shows the drift report.
+3. **Review**: drift report, bundle contents and checksum (`GET .../bundle`).
+4. **Import**: `POST .../import`; items gain `target_migration_id`.
+5. **Apply**: `POST .../apply` through the same apply flow, with the current target schema epoch and checksum. `PROMOTION_DRIFT_STALE` sends the user back to step 2.
+
+"Cancel promotion" is available on every step until apply succeeds.
+
+## Realtime
+
+From the workspace socket, filtered by `connection_id`:
+
+| Event                   | Effect                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `migration_applied`     | Patch the row; invalidate Schema and Tables queries by the epochs it carries |
+| `migration_failed`      | Patch the row to `failed`; notify if the current user started it             |
+| `migration_rolled_back` | Patch the row back to `pending`                                              |
+| `schema_changed`        | Debounced refetch of schema data                                             |
+| Reconnect               | Reload the timeline                                                          |
+
+## Roles
+
+| Action                                                                                                                                                                                                    | Minimum role |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Read anything, validate SQL, simulate, preview rewind, compare branches                                                                                                                                   | viewer       |
+| Create, apply, apply all, resolve, split, delete a migration, create a branch, request approval, comment, adopt drift                                                                                     | editor       |
+| Rollback, rollback-to, rewind apply, review or cancel approvals, activate, archive, restore, rename, delete, rebase or merge branches, apply windows, force-apply log, deliveries, diagnostics, promotion | admin        |
+| Governance policy                                                                                                                                                                                         | owner        |
+
+## Open backend questions
+
+1. **Overnight apply windows.** The frontend guide (section 7.2) says windows that end before they start are supported and span midnight. `POST` and `PATCH .../apply-windows` say they are rejected with `GOVERNANCE_POLICY_MALFORMED`, and the changelog says the same. Which is current? _Affects: whether the weekly grid lets a window cross midnight._
+2. **Apply status and polling.** `GET .../apply-status` says to poll every 2 to 5 seconds during active operations, while the guide says never to poll and to read `apply_lease_state` from the rows. Is there a socket event when someone starts an apply (takes the lease), so other viewers can disable Apply without polling? If not, is the route meant to be called once on page focus rather than on a timer? _Affects: how other viewers learn an apply has started._
+3. **Approval updates.** The guide says approval changes are not broadcast, and `approval-status` suggests polling after a request. How should a requester's open page learn that a reviewer approved or rejected? Is there, or could there be, a socket event for governance changes? _Affects: whether the Approval tab updates by itself._
+4. **Socket event catalogue.** `sse-pubsub-websocket.md` lists only the kill events and row lock events. Where are `migration_applied`, `migration_failed`, `migration_rolled_back` and `schema_changed` documented with their payloads (`connection_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs`)? Are there others the console should handle? _Affects: realtime patching across the console._
+5. **Detecting drift.** `drift/adopt` is for "when a drift inspection warning detects untracked DDL". Which route or field tells the console that out-of-band changes exist, so it can show an "Adopt changes" banner? Is the result of the `scan-connection-drift` job exposed anywhere? _Blocks: the drift banner._
+6. **Rollback-to or rewind.** Which field of the governance policy (or of the connection) says history must only move forward, so the console offers rewind instead of rollback-to? _Affects: which revert path the revert page offers._
+7. **Export path in the guide.** The guide lists `GET /migrations/{migration_id}/export`; the schema has `GET /migrations/{connection_id}/{migration_id}/export`. The console follows the schema; the guide needs correcting.
