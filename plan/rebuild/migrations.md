@@ -55,7 +55,7 @@ These come straight from the guide's "never do" list and are tested, not just fo
 - **Order is the backend's.** The returned order is rendered as is. Filters hide rows; nothing sorts them.
 - **Status is the backend's.** `execution_status` is read, never computed from other fields. A status value the console does not know renders as "Unknown" with no actions (A6).
 - **Governance is optional.** Approval, window and backup UI appears only when the row carries `approval_status`, `apply_window_status` or `backup_requirement`.
-- **No polling** for state changes. Waiting happens on the action response or the socket (see open question 2 for the one route that says otherwise).
+- **No polling** for state changes. Waiting happens on the action response or the socket. The one exception is the apply lease, which has no socket event: `GET .../apply-status` is read once on page load, on window focus and on socket reconnect, never on a timer (open item 1).
 - **Schema caches follow epochs.** `migration_applied` carries `schema_epoch` and `object_schema_epochs`; the Schema and Tables queries for those objects are invalidated from them.
 - **Idempotency keys** are generated once per user intent (one dialog), kept across retries of that intent, and sent in the body.
 
@@ -72,7 +72,7 @@ These come straight from the guide's "never do" list and are tested, not just fo
 
 Across every row:
 
-- `apply_lease_state?.applying === true` on any row disables Apply and Rollback on every row, with "Someone is applying a migration on this connection".
+- `apply_lease_state?.applying === true` on any row, or `applying` from `GET .../apply-status`, disables Apply and Rollback on every row, with "Someone is applying a migration on this connection".
 - `has_conflict` blocks Apply and shows the conflict badge.
 - Rows with `rolled_back_at` never offer Delete; they are history.
 - Viewers and share-link guests see no actions.
@@ -103,13 +103,13 @@ One flow serves a single row, "Apply all" and the last step of promotion.
 
 ## Going back
 
-| Need                                                    | Route                                                                                                                                               | Who                               |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Undo one applied migration                              | `POST .../{migration_id}/rollback` with `reason` (10 or more characters after trimming), `confirmed`, `confirm_token`, `backup_id`, idempotency key | admin                             |
-| Return to a known point, history may be rewritten       | `rollback-to/{target}/simulate`, then `rollback-to/{target}` (one transaction, newest first)                                                        | admin                             |
-| Return to a known point, history must only move forward | `rewind-plan`, `rewind-plan/simulate`, then `rewind-apply` with `auto_backup` or `backup_id` when `requires_snapshot`                               | admin to apply, viewer to preview |
+| Need                                                                                    | Route                                                                                                                                               | Who                                                                                        |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Undo one applied migration                                                              | `POST .../{migration_id}/rollback` with `reason` (10 or more characters after trimming), `confirmed`, `confirm_token`, `backup_id`, idempotency key | admin                                                                                      |
+| Return to a known point                                                                 | `rollback-to/{target}/simulate`, then `rollback-to/{target}` (one transaction, newest first)                                                        | admin; always offered                                                                      |
+| Return to a known point with a forward-only compensating migration (time-travel rewind) | `rewind-plan`, `rewind-plan/simulate`, then `rewind-apply` with `auto_backup` or `backup_id` when `requires_snapshot`                               | offered only when the policy's `rewind_allowed` is true; admin to apply, viewer to preview |
 
-`ROLLBACK_ORDER_VIOLATION` returns `next_actions` such as `rollback_head_first`; the dialog shows them. `BASELINE_ROLLBACK_FORBIDDEN` and `IRREVERSIBLE_CHAIN_MIGRATION` explain why a target cannot be reached. Which of rollback-to and rewind is offered depends on the connection's policy (open question 6).
+`ROLLBACK_ORDER_VIOLATION` returns `next_actions` such as `rollback_head_first`; the dialog shows them. `BASELINE_ROLLBACK_FORBIDDEN` and `IRREVERSIBLE_CHAIN_MIGRATION` explain why a target cannot be reached. No field says a connection must only move forward, so rollback-to is not hidden by policy (open item 3).
 
 ## Conflicts
 
@@ -131,8 +131,8 @@ One flow serves a single row, "Apply all" and the last step of promotion.
 ## Governance
 
 - **Policy**: shows `effective_policy` to everyone and the explicitly set `policy` beside it. The owner edits and saves with `expected_version`; `OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH` reloads it and asks the owner to reapply their change.
-- **Approvals**: request (editor), review (admin; no self-approval, a rejection needs a comment), cancel (admin), and a comment thread. Approval changes are not broadcast, so the Approval tab reloads when opened and after each action.
-- **Apply windows**: a weekly grid, not a cron field; each window lists the risk levels it covers. Delete sends `confirm_delete: true` after a confirm dialog. Whether a window may cross midnight is open question 1.
+- **Approvals**: request (editor), review (admin; no self-approval, a rejection needs a comment), cancel (admin), and a comment thread. Approval changes arrive on the socket as governance events (below); an open Approval tab matching the event's `migration_id` refetches `approval-status`.
+- **Apply windows**: a weekly grid, not a cron field; each window lists the risk levels it covers and its time zone. A window may cross midnight (end before start); only equal start and end times are refused (`GOVERNANCE_POLICY_MALFORMED`, 409), as is an unknown time zone. Delete sends `confirm_delete: true` after a confirm dialog.
 - **Force-apply log**: read-only, admin; retention holds per record.
 - **Diagnostics**: admin-only pass and warning checks.
 
@@ -150,15 +150,20 @@ A wizard at `/migrations/promote/[runId]`, resumable because the run lives on th
 
 ## Realtime
 
-From the workspace socket, filtered by `connection_id`:
+From the workspace socket, filtered by `connection_id`. Payload fields as given by the backend; the socket doc does not list them yet (open item 2).
 
-| Event                   | Effect                                                                       |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `migration_applied`     | Patch the row; invalidate Schema and Tables queries by the epochs it carries |
-| `migration_failed`      | Patch the row to `failed`; notify if the current user started it             |
-| `migration_rolled_back` | Patch the row back to `pending`                                              |
-| `schema_changed`        | Debounced refetch of schema data                                             |
-| Reconnect               | Reload the timeline                                                          |
+| Event                                                                                                                                                                                                                                                                               | Payload                                                                                         | Effect                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `migration_applied`                                                                                                                                                                                                                                                                 | `connection_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs` | Patch the row; invalidate Schema and Tables queries by the epochs                                                                                                                       |
+| `migration_failed`                                                                                                                                                                                                                                                                  | as above, with `error` instead of the epochs                                                    | Patch the row to `failed`; notify if the current user started it                                                                                                                        |
+| `migration_rolled_back`                                                                                                                                                                                                                                                             | `connection_id`, `migration_version`, `migration_label`                                         | Patch the row back to `pending`                                                                                                                                                         |
+| `schema_changed`                                                                                                                                                                                                                                                                    | `connection_id`, `change_kind`, `object_name`, `table_name`                                     | Debounced refetch of the affected schema data                                                                                                                                           |
+| `table_schema_epoch_changed`, `policy_metadata_refresh_required`, `connection_capabilities_changed`                                                                                                                                                                                 | not yet documented                                                                              | Refetch the table's structure, its policies, or the connection's capabilities                                                                                                           |
+| Governance events: `type: "governance_event"`, with `event` one of `approval_requested`, `approval_approved`, `approval_rejected`, `approval_commented`, `approval_cancelled`, `approval_expired`, apply window, policy, series and promotion events, and `external_drift_detected` | `event`, `connection_id`, `migration_id`, `actor_id`, `data`, `event_id`                        | Match on `event` and `migration_id`; refetch `approval-status`, the policy, windows, the branch tree or the promotion run as fitting. `external_drift_detected` shows the drift banner. |
+| `ui_toast`                                                                                                                                                                                                                                                                          | not yet documented                                                                              | Show as a toast                                                                                                                                                                         |
+| Reconnect                                                                                                                                                                                                                                                                           |                                                                                                 | Reload the timeline and read `apply-status`                                                                                                                                             |
+
+**Drift banner.** No route says whether out-of-band changes exist. Until one does, the banner comes from the `external_drift_detected` socket event while the page is open, and on load from the newest `GET .../events?event_type=external_drift_detected` entry (open item 4). Its action is "Adopt changes" (`POST .../drift/adopt`).
 
 ## Roles
 
@@ -169,12 +174,22 @@ From the workspace socket, filtered by `connection_id`:
 | Rollback, rollback-to, rewind apply, review or cancel approvals, activate, archive, restore, rename, delete, rebase or merge branches, apply windows, force-apply log, deliveries, diagnostics, promotion | admin        |
 | Governance policy                                                                                                                                                                                         | owner        |
 
-## Open backend questions
+## Answered backend questions
 
-1. **Overnight apply windows.** The frontend guide (section 7.2) says windows that end before they start are supported and span midnight. `POST` and `PATCH .../apply-windows` say they are rejected with `GOVERNANCE_POLICY_MALFORMED`, and the changelog says the same. Which is current? _Affects: whether the weekly grid lets a window cross midnight._
-2. **Apply status and polling.** `GET .../apply-status` says to poll every 2 to 5 seconds during active operations, while the guide says never to poll and to read `apply_lease_state` from the rows. Is there a socket event when someone starts an apply (takes the lease), so other viewers can disable Apply without polling? If not, is the route meant to be called once on page focus rather than on a timer? _Affects: how other viewers learn an apply has started._
-3. **Approval updates.** The guide says approval changes are not broadcast, and `approval-status` suggests polling after a request. How should a requester's open page learn that a reviewer approved or rejected? Is there, or could there be, a socket event for governance changes? _Affects: whether the Approval tab updates by itself._
-4. **Socket event catalogue.** `sse-pubsub-websocket.md` lists only the kill events and row lock events. Where are `migration_applied`, `migration_failed`, `migration_rolled_back` and `schema_changed` documented with their payloads (`connection_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs`)? Are there others the console should handle? _Affects: realtime patching across the console._
-5. **Detecting drift.** `drift/adopt` is for "when a drift inspection warning detects untracked DDL". Which route or field tells the console that out-of-band changes exist, so it can show an "Adopt changes" banner? Is the result of the `scan-connection-drift` job exposed anywhere? _Blocks: the drift banner._
-6. **Rollback-to or rewind.** Which field of the governance policy (or of the connection) says history must only move forward, so the console offers rewind instead of rollback-to? _Affects: which revert path the revert page offers._
-7. **Export path in the guide.** The guide lists `GET /migrations/{migration_id}/export`; the schema has `GET /migrations/{connection_id}/{migration_id}/export`. The console follows the schema; the guide needs correcting.
+| Question                 | Answer                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overnight apply windows  | Supported; the guide is right. Only equal start and end, or an unknown time zone, are refused. The changelog line saying otherwise is stale. |
+| Apply status and polling | No socket event for an apply starting. Read `apply-status` on load, focus and reconnect, not on a timer.                                     |
+| Approval updates         | Broadcast as governance events (`type: "governance_event"`, name in `event`).                                                                |
+| Socket event catalogue   | Lifecycle events are in the guide's section 10; the console should also handle the three refresh events, governance events and `ui_toast`.   |
+| Detecting drift          | No readable field; the scan's result reaches the console only as the `external_drift_detected` event, notification and event log entry.      |
+| Rollback-to or rewind    | No forward-only field. `rewind_allowed` (default false) gates rewind; rollback-to is open to admins.                                         |
+| Export path              | `GET /migrations/{connection_id}/{migration_id}/export`; the guide is wrong.                                                                 |
+
+## Open items
+
+1. **An event for apply start (decision for us).** The backend raises `migration_apply_started` internally but does not forward it to the socket. Recommendation: ask for it to be forwarded, so other viewers disable Apply the moment someone starts, and the focus and reconnect reads become a fallback.
+2. **Socket doc gaps.** `sse-pubsub-websocket.md` needs the payloads of the three lifecycle events, `schema_changed`, the three refresh events, governance events and `ui_toast`, or a cross-reference to the guide's section 10. Also, the guide names the event `governance_event`, which is really the value of `type`.
+3. **Forward-only history (product decision).** If some connections must never have history rewritten, the backend needs a policy gate or field for rollback-to. Until then rollback-to is always offered to admins.
+4. **Drift that survives a reload.** Ask for a `drift_detected` field with the scan time on the connection or governance-policy read. Until then the banner is rebuilt from the event log, which cannot tell whether the drift was already adopted unless adopting also leaves an event; the backend should confirm what adopting records.
+5. **Stale doc lines.** The `migrations.md` changelog entry about overnight window rejection, the `apply-status` instruction to poll every 2 to 5 seconds, and the guide's export path (section 11 and the actions table).
