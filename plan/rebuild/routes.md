@@ -45,6 +45,11 @@ How the routes of one area behave together, beyond where each one sits:
 - [workspace.md](./workspace.md): workspace picker and entry, the board, members, invites, share links, settings, audit.
 - [billing.md](./billing.md): plans, checkout, subscription changes, plan limits, invoices, AI credits, workspace slots.
 - [admin.md](./admin.md): the staff console and impersonation.
+- [connections.md](./connections.md): adding a connection, TLS answers, baseline, status, keep-alive, settings.
+- [query-and-ai.md](./query-and-ai.md): the SQL editor, streaming and cancel, explain, charts, history, and the AI panel.
+- [backups.md](./backups.md): backup jobs, health and drills, the restore wizard, own-bucket storage.
+- [monitoring.md](./monitoring.md): the health report, metric tabs, restricted answers, recommendations and finding actions.
+- [extensions.md](./extensions.md): the catalogue and enabling or removing through the schema-change flow.
 
 ## Tables and Schema
 
