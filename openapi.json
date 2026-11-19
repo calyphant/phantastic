@@ -6250,6 +6250,80 @@
         "title": "DeleteMigrationSeriesResponse",
         "type": "object"
       },
+      "DeleteRowByKeyRequest": {
+        "properties": {
+          "base_object_epochs": {
+            "description": "Optional client-observed durable object epochs for table/object scopes.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Base Object Epochs",
+            "type": "array"
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Schema Epoch"
+          },
+          "base_table_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed durable table/object schema epoch for this table. When supplied, stale row-write checks compare it with connection_schema_epochs before falling back to legacy migration metadata.",
+            "title": "Base Table Epoch"
+          },
+          "cascade": {
+            "default": false,
+            "title": "Cascade",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "description": "false (default): preview the row and receive a confirm_token. true: execute with that token.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "pk": {
+            "additionalProperties": true,
+            "description": "Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.",
+            "maxProperties": 32,
+            "minProperties": 1,
+            "title": "Pk",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pk"
+        ],
+        "title": "DeleteRowByKeyRequest",
+        "type": "object"
+      },
       "DescribeRequest": {
         "properties": {
           "sql": {
@@ -6680,6 +6754,40 @@
           }
         },
         "title": "DisableRequest",
+        "type": "object"
+      },
+      "DisplayColumnRequest": {
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9_]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Column a foreign key dropdown should show for rows of this table. null clears it.",
+            "title": "Column"
+          },
+          "schema_name": {
+            "default": "public",
+            "pattern": "^[a-zA-Z0-9_]+$",
+            "title": "Schema Name",
+            "type": "string"
+          },
+          "table_name": {
+            "pattern": "^[a-zA-Z0-9_]+$",
+            "title": "Table Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_name",
+          "column"
+        ],
+        "title": "DisplayColumnRequest",
         "type": "object"
       },
       "DropColumnBody": {
@@ -9724,6 +9832,23 @@
           "flag_names"
         ],
         "title": "ListSystemFlagsRequest",
+        "type": "object"
+      },
+      "LockRowByKeyRequest": {
+        "properties": {
+          "pk": {
+            "additionalProperties": true,
+            "description": "Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.",
+            "maxProperties": 32,
+            "minProperties": 1,
+            "title": "Pk",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pk"
+        ],
+        "title": "LockRowByKeyRequest",
         "type": "object"
       },
       "LoginRequest": {
@@ -18210,6 +18335,23 @@
         "title": "TransferWorkspaceRequest",
         "type": "object"
       },
+      "UndoRowByKeyRequest": {
+        "properties": {
+          "pk": {
+            "additionalProperties": true,
+            "description": "Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.",
+            "maxProperties": 32,
+            "minProperties": 1,
+            "title": "Pk",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pk"
+        ],
+        "title": "UndoRowByKeyRequest",
+        "type": "object"
+      },
       "UniqueConstraintDefinition": {
         "properties": {
           "columns": {
@@ -18377,6 +18519,76 @@
           }
         },
         "title": "UpdateProfileRequest",
+        "type": "object"
+      },
+      "UpdateRowByKeyRequest": {
+        "properties": {
+          "base_object_epochs": {
+            "description": "Optional client-observed durable object epochs for table/object scopes.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Base Object Epochs",
+            "type": "array"
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Schema Epoch"
+          },
+          "base_table_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed durable table/object schema epoch for this table. When supplied, stale row-write checks compare it with connection_schema_epochs before falling back to legacy migration metadata.",
+            "title": "Base Table Epoch"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "pk": {
+            "additionalProperties": true,
+            "description": "Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.",
+            "maxProperties": 32,
+            "minProperties": 1,
+            "title": "Pk",
+            "type": "object"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot of column values the client last read for this row. When supplied, the server verifies no column changed since the snapshot was taken before writing. Omit only for programmatic / internal callers.",
+            "title": "Row Version"
+          }
+        },
+        "required": [
+          "data",
+          "pk"
+        ],
+        "title": "UpdateRowByKeyRequest",
         "type": "object"
       },
       "UpdateRowRequest": {
@@ -45485,6 +45697,144 @@
         ]
       }
     },
+    "/api/v1/tables/{connection_id}/display-columns": {
+      "get": {
+        "description": "Get display columns for all tables",
+        "operationId": "get_display_columns_endpoint_api_v1_tables__connection_id__display_columns_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Display Columns Endpoint",
+        "tags": [
+          "tables"
+        ]
+      },
+      "put": {
+        "description": "Set the display column for a table",
+        "operationId": "set_display_column_api_v1_tables__connection_id__display_columns_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisplayColumnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Display Column",
+        "tags": [
+          "tables"
+        ]
+      }
+    },
     "/api/v1/tables/{connection_id}/import/chunk": {
       "post": {
         "description": "Create ... Import Chunk",
@@ -46442,6 +46792,105 @@
       }
     },
     "/api/v1/tables/{connection_id}/{table_name}/rows": {
+      "patch": {
+        "description": "Update a row identified by its full primary key in the body",
+        "operationId": "update_row_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Schema Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRowByKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Row By Key Endpoint",
+        "tags": [
+          "tables"
+        ]
+      },
       "post": {
         "description": "Create ... ... Rows",
         "operationId": "insert_row_endpoint_api_v1_tables__connection_id___table_name__rows_post",
@@ -46744,6 +47193,406 @@
         ]
       }
     },
+    "/api/v1/tables/{connection_id}/{table_name}/rows/delete": {
+      "post": {
+        "description": "Delete a row identified by its full primary key in the body",
+        "operationId": "delete_row_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Schema Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRowByKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Row By Key Endpoint",
+        "tags": [
+          "tables"
+        ]
+      }
+    },
+    "/api/v1/tables/{connection_id}/{table_name}/rows/lock": {
+      "delete": {
+        "description": "Release the editing lock on a row identified by its full primary key in the body.",
+        "operationId": "release_row_lock_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_lock_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Schema Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockRowByKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Release Row Lock By Key Endpoint",
+        "tags": [
+          "tables"
+        ]
+      },
+      "post": {
+        "description": "Claim an editing lock on a row identified by its full primary key in the body.",
+        "operationId": "claim_row_lock_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_lock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Schema Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockRowByKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Claim Row Lock By Key Endpoint",
+        "tags": [
+          "tables"
+        ]
+      },
+      "put": {
+        "description": "Renew the editing lock on a row identified by its full primary key in the body.",
+        "operationId": "renew_row_lock_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_lock_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Schema Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockRowByKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Renew Row Lock By Key Endpoint",
+        "tags": [
+          "tables"
+        ]
+      }
+    },
     "/api/v1/tables/{connection_id}/{table_name}/rows/query": {
       "post": {
         "description": "Create ... ... Rows Query",
@@ -46840,6 +47689,107 @@
           }
         ],
         "summary": "Fetch Rows Endpoint",
+        "tags": [
+          "tables"
+        ]
+      }
+    },
+    "/api/v1/tables/{connection_id}/{table_name}/rows/undo": {
+      "post": {
+        "description": "Undo the last update of a row identified by its full primary key in the body",
+        "operationId": "undo_row_update_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Schema Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRowByKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Undo Row Update By Key Endpoint",
         "tags": [
           "tables"
         ]
@@ -47184,6 +48134,17 @@
               "title": "Schema Name",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "pk_column",
+            "required": false,
+            "schema": {
+              "default": "id",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Pk Column",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -47272,6 +48233,17 @@
               "title": "Schema Name",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "pk_column",
+            "required": false,
+            "schema": {
+              "default": "id",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Pk Column",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -47358,6 +48330,17 @@
               "default": "public",
               "pattern": "^[a-zA-Z0-9_]+$",
               "title": "Schema Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pk_column",
+            "required": false,
+            "schema": {
+              "default": "id",
+              "pattern": "^[a-zA-Z0-9_]+$",
+              "title": "Pk Column",
               "type": "string"
             }
           }

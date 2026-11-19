@@ -4,7 +4,7 @@
 
 The tables domain is the spreadsheet-style data editor for live PostgreSQL databases. It exposes paginated reads, single and bulk row mutations with optimistic concurrency, two-phase confirmation gates on destructive operations, server-sent event streaming, chunked data import with tier metering, streaming CSV/JSON export with tier-based row caps, row-level editing presence via Redis, visual schema mutations through the migration registry, single-level undo via audit log snapshots, and sensitive column masking.
 
-All read responses mask columns marked sensitive on the connection. All write operations are audited. All destructive operations require explicit confirmation. All endpoints are rate-limited.
+Every response that carries row values masks columns marked sensitive on the connection with `••••••`. This includes reads, streams, exports, and the rows returned by insert, update, delete (preview and executed), bulk update preview, and undo. All write operations are audited. All destructive operations require explicit confirmation. All endpoints are rate-limited.
 
 ### Base URL
 
@@ -34,7 +34,9 @@ Every row-mutating endpoint (insert, update, delete, bulk delete, bulk update, u
 1. **Actor authorization.** The calling principal must hold workspace role `owner`, `admin`, or `editor`. Share-link guests and `viewer`-role members are rejected with `403`. This applies uniformly regardless of any preview/dry-run flag the specific endpoint supports.
 2. **Connection write privilege.** If the connection's stored capabilities mark it `is_read_only`, the request is rejected with `403` and `code: "READ_ONLY_CONNECTION"` — a connection you can't write to through the schema editor can't be written to through the row editor either.
 
-Read-only endpoints (row fetch, stream, export, list locks) are not gated by either check and remain open to any workspace member. `DELETE .../rows/{pk_value}/lock` (release your own lock) and `POST /import/complete` (free the import concurrency slot) are also ungated, since they only ever affect state the calling user themself created.
+**Sensitive columns** (set with `PUT /{connection_id}/sensitive-columns`) are masked on every read and cannot shape a result either: a `rows/query` filter or sort on one, or a sensitive column used to identify rows (`pk_column` on the path, bulk-delete and bulk-update routes, or a key in a body `pk`), returns 422 `SENSITIVE_COLUMN_QUERY` before the target database is read. This also applies when the sensitive column is the table's real primary key: such rows can be read (masked) but not edited, deleted or undone through the row editor.
+
+Read-only endpoints (row fetch, stream, export, list locks) are not gated by either check and remain open to any workspace member. `DELETE .../rows/{pk_value}/lock` and `DELETE .../rows/lock` (release your own lock) and `POST /import/complete` (free the import concurrency slot) are also ungated, since they only ever affect state the calling user themself created.
 
 ### Error Codes
 
@@ -42,18 +44,66 @@ Read-only endpoints (row fetch, stream, export, list locks) are not gated by eit
 | --- | --- | --- |
 | `STALE_SCHEMA` | 409 | Client's schema epoch is behind the current epoch. Row write blocked until client refreshes. |
 | `IMPORT_SCHEMA_NOT_READY` | 409 | Import chunks submitted before required schema migrations are applied. |
+| `INVALID_VALUE` | 400 | A written value does not fit its column type. See [Value encoding](#value-encoding). |
+| `UNKNOWN_COLUMN` | 400 | A written key is not a column of the table. |
+| `PK_MISMATCH` | 422 | A body `pk` does not name exactly the table's primary key columns. `expected_columns` lists them. |
+| `NO_PRIMARY_KEY` | 422 | The table has no primary key, so a row cannot be addressed by key. |
+| `INVALID_DEFAULT` | 422 | A value contains `"$default"` but is not exactly `{"$default": true}`. |
+| `COLUMN_NOT_WRITABLE` | 422 | A write included an identity `GENERATED ALWAYS` or a generated column (stored, or `VIRTUAL` on PostgreSQL 18); PostgreSQL computes these. Body: `{"detail": {"code", "column", "message"}}`. Leave the column out; `is_updatable: false` on the column metadata marks them in advance. |
+| `SENSITIVE_COLUMN_QUERY` | 422 | A `rows/query` filter or sort, or the column that identifies rows on a write, delete, undo or lock, names a sensitive column. Body: `{"detail": {"code", "column", "message"}}`. Nothing is read or written. |
+| `MASKED_VALUE_WRITE` | 422 | A write sent the mask placeholder `••••••` as the value of a sensitive column. Body: `{"detail": {"code", "column", "message"}}`. Nothing is written. |
 
 ### Concurrency Error Shapes
 
 | Exception | HTTP | Response shape |
 | --- | --- | --- |
 | `RowLockConflict` | 409 | `{"detail": {"message": str, "holder": dict or null}}` |
-| `StaleRowError` | 409 | `{"detail": {"message": str, "conflicts": [{"column", "expected", "actual"}]}}` |
+| `StaleRowError` | 409 | `{"detail": {"message": str, "conflicts": [{"column", "expected", "actual"}]}}`. `actual` follows [Value encoding](#value-encoding); timestamps are ISO 8601 strings. |
 | `DuplicateRowError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
 | `FKViolationError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
 | `InsertFKViolationError` | 409 | `{"detail": {"message": str, "column": str, "constraint": str, "db_detail": str}}` |
 | `UpdateFKViolationError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
 | `StructuredFKBlockedError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
+
+### Value encoding
+
+> **Breaking change:** `bigint` and `numeric` values are JSON strings, not numbers, so values above 2^53 and high-precision decimals arrive exactly. The choice is made per column type, never per value: a `bigint` column is a string in every row, including a primary key such as `"id": "42"`. Domains and arrays follow their base or element type (`bigint[]` is an array of strings).
+
+Row values use one JSON representation per PostgreSQL type, both in responses (`rows/query`, `stream`, `export/json`, and rows returned by writes) and in request bodies (`data`, `row_version`, bulk `rows`). Send values back in the same form you read them.
+
+| PostgreSQL type | Read as | Write as |
+| --- | --- | --- |
+| `smallint`, `integer` | JSON number. | JSON integer, or a string of digits. Fractional values (`1.9`, `"1.9"`) and booleans are rejected, never truncated. A value outside the column's range (`smallint` -32768 to 32767, `integer` -2147483648 to 2147483647) returns 400 `INVALID_VALUE` naming the column and the range. |
+| `bigint` (incl. `bigserial`) | **String**, e.g. `"9007199254740993"`. | String of digits or JSON integer. Fractional values and booleans are rejected. A value beyond -9223372036854775808 to 9223372036854775807 returns 400 `INVALID_VALUE`. |
+| `numeric` | **String** with the stored scale, e.g. `"1234.50"`, never in exponent form. `"NaN"` / `"Infinity"` when stored. | Decimal string or JSON number. Send a string to keep full precision. |
+| `real`, `double precision` | JSON number. | JSON number or numeric string (`"NaN"`, `"Infinity"` accepted). |
+| `timestamptz` | ISO 8601 in UTC, e.g. `"2026-03-04T03:06:07.123000+00:00"`. | ISO 8601 string. `Z` or an offset is honoured; a value without an offset is taken as UTC. |
+| `timestamp` | ISO 8601 without offset, e.g. `"2026-03-04T05:06:07"`. | ISO 8601 string. An offset, if sent, is ignored (PostgreSQL's own rule for this type). |
+| `date` | `"2026-03-04"`. | ISO 8601 date. A full timestamp string is accepted and truncated to its date. |
+| `time`, `timetz` | `"05:06:07"` (`timetz` with offset). | ISO 8601 time string. A `timetz` without an offset is taken as UTC. |
+| `interval` | ISO 8601 duration, e.g. `"P1M2DT3H4M5S"`. Months are kept, not flattened into days. (Previously a number of seconds.) | ISO 8601 duration (`"P1DT2H"`), PostgreSQL interval text (`"1 mon 2 days"`), or a number of seconds. |
+| `uuid` | String. | UUID string. |
+| `vector`, `halfvec` (pgvector) | Text form, e.g. `"[1,2,3]"`; a `vector[]` column is an array of those strings. | The text form or a JSON array of finite numbers (`[1, 2, 3]`); in a `vector[]` column each element may be either. The dimension must match the column (`vector(3)` takes exactly 3 numbers), otherwise 400 `INVALID_VALUE` naming the column. In `row_version`, either form compares by value. `sparsevec` is passed through as its text form (`"{1:1.5}/5"`). |
+| `boolean` | `true` / `false`. | JSON boolean only. |
+| arrays | JSON array (nested for multi-dimensional), `null` elements allowed. | JSON array; each element follows its element type's rule. |
+| enums, domains, text and other types | As PostgreSQL's text form. | String. Domains follow their base type's rule. |
+| `json`, `jsonb` | The JSON value itself (object, array, number, boolean, string). | Any JSON value. A **string** is taken as JSON **text** and parsed, so `"{\"a\": 1}"` stores the object `{"a": 1}`; to store the JSON string scalar `hello`, send `"\"hello\""`. |
+| `bytea` | Base64 string, e.g. `"3q2+7w=="` for `\xdeadbeef`. | Base64 string. |
+
+`export/csv` writes `json`/`jsonb` cells as JSON text, whatever the document is (`{"a": 1}`, `[1, true]`, `"hello"`, `3`), so every cell parses as JSON; a `json[]`/`jsonb[]` cell is an array of such texts. `bytea` cells are base64.
+
+A `{pk_value}` path segment is converted with the same rules as a written value of `pk_column`, in its string form (`"42"`, `"2026-03-04T05:06:07Z"`). A value that does not fit returns 400 `INVALID_VALUE`; a `pk_column` that is not a column returns 400 `UNKNOWN_COLUMN`.
+
+#### Missing keys, `null` and DEFAULT
+
+- **Insert:** a column left out of `data` gets its database default (literal defaults, sequences, identity, generated columns).
+- **Update:** a column left out of `data` is not touched.
+- **`null`** always writes SQL `NULL`.
+- **Explicit DEFAULT:** send `{"$default": true}` as a column's value to write SQL `DEFAULT` on insert, update or bulk update, e.g. `{"data": {"status": {"$default": true}}}` resets `status` to its default. It is also accepted for identity and generated columns. Any other object containing `"$default"` (`{"$default": false}`, extra keys, non-boolean values) is rejected with `422 {"detail": {"code": "INVALID_DEFAULT", "column", "message"}}`. To store that literal object in a `json`/`jsonb` column, send it as JSON text: `"{\"$default\": true}"`.
+
+A primary key in the URL path (`/rows/{pk_value}`) uses the same text forms as a written value: digits for integer keys, an exact decimal string for `numeric` keys, a UUID string, or ISO 8601 for `date`, `time` and `timestamp[tz]` keys (e.g. `2026-03-04T05:06:07Z`). URL-encode it with `encodeURIComponent`. An unparseable key returns `400` naming the expected form. A key containing `/` cannot be sent in the path (`%2F` is decoded before routing and the request returns 404), and the path takes one column only: use `PATCH .../rows` and `POST .../rows/delete` with the key in the body for those rows and for composite keys.
+
+A value that does not fit its column is rejected before anything is written with `400 {"detail": {"code": "INVALID_VALUE", "column", "expected", "message"}}`, where `expected` describes the accepted form (e.g. `"an ISO 8601 date, e.g. 2026-03-04"`). A key that is not a column of the table returns `400 {"detail": {"code": "UNKNOWN_COLUMN", "column", "message"}}`. Bulk update applies the same checks to every row during the preview, so a confirmed run cannot fail on input its preview accepted.
 
 ---
 
@@ -161,6 +211,10 @@ Body: `application/json`
 
 **Filter operators:** `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is_null`, `is_not_null`, `in`.
 
+Comparison operators (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`) take values in the column's [Value encoding](#value-encoding), so filter with what you read, e.g. `{"column": "id", "operator": "in", "value": ["41", "42"]}` on a `bigint` column. A value that does not fit the column returns 400 `INVALID_VALUE`; a filter on a column that does not exist returns 400 `UNKNOWN_COLUMN`.
+
+`like` and `ilike` work on any column type: the column is cast to text (`"col"::text ILIKE $1`), so a foreign key type-ahead can search `bigint`, `uuid` or `timestamp` columns against their text form (`2026-03%`). The other operators compare in the column's own type and can use its indexes. `rows/query` is limited to 300 requests per minute per user; debounce type-ahead input.
+
 ```json
 {
   "filters": [{"column": "status", "operator": "eq", "value": "active"}],
@@ -202,13 +256,15 @@ Status: `200`
 ### Backend behavior
 
 - Both SELECT and COUNT run inside a single `REPEATABLE READ` transaction for snapshot consistency.
-- Sensitive columns (configured via `PUT /{connection_id}/sensitive-columns`) are masked after fetch.
+- Sensitive columns (configured via `PUT /{connection_id}/sensitive-columns`) are masked after fetch. Listing one in `columns` is allowed (it comes back masked).
+- A filter or sort entry naming a sensitive column returns 422 `SENSITIVE_COLUMN_QUERY` before the target database is queried: a filter (`gt`, `ilike`, `is_null`, `in`, ...) or a sort would reveal the masked value without reading it.
 - Filter column names and sort column names are validated against injection before SQL formatting.
 
 ### Frontend behavior
 
 - Use `total` to compute pagination controls.
 - Sensitive columns appear as `••••••` — render them as redacted, do not allow editing.
+- Do not offer filter or sort controls on sensitive columns.
 - Retry on 503; do not retry on 400 (bad filter/sort).
 
 ### Status Codes
@@ -217,6 +273,7 @@ Status: `200`
 | --- | --- |
 | `200` | Rows returned. |
 | `400` | Invalid filter operator, column name, or query shape. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: a filter or sort names a sensitive column. |
 | `429` | Rate limit exceeded (300/minute). |
 | `503` | Target database unreachable. |
 
@@ -338,6 +395,8 @@ The full inserted row as returned by `RETURNING *`.
 
 - Checks stale schema epoch before writing.
 - Executes `INSERT ... RETURNING *` via asyncpg.
+- The returned row masks sensitive columns with `••••••`, even though the caller just wrote them.
+- Rejects `••••••` as the value of a sensitive column with 422 `MASKED_VALUE_WRITE`.
 - Catches `UniqueViolationError` → `DuplicateRowError` (409).
 - Catches `ForeignKeyViolationError` → `InsertFKViolationError` (409) with the violating column.
 - Writes an audit entry (`table_row.insert`).
@@ -357,6 +416,8 @@ The full inserted row as returned by `RETURNING *`.
 | `400` | Empty data, invalid column names, or type mismatch. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Unique constraint violation, FK violation, or stale schema. |
+| `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column. |
+| `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
 | `429` | Rate limit exceeded (60/minute). |
 | `503` | Target database unreachable. |
 
@@ -414,6 +475,9 @@ The full updated row as returned by `RETURNING *`.
 - Compares each `row_version` column against the live row using type-aware comparison (`_values_equal`). Raises `StaleRowError` with per-column conflict details on mismatch.
 - Catches `ForeignKeyViolationError` → `UpdateFKViolationError` (409).
 - Writes an audit entry (`table_row.update`) with before/after snapshots.
+- The returned row masks sensitive columns with `••••••`.
+- Rejects `••••••` as the value of a sensitive column in `data` with 422 `MASKED_VALUE_WRITE`. To keep a masked column's stored value, leave it out of `data`; a column left out is never touched.
+- Sensitive columns in `row_version` are ignored, so sending the `••••••` the client read never raises a false `StaleRowError`. Leave them out.
 
 ### Frontend behavior
 
@@ -430,6 +494,9 @@ The full updated row as returned by `RETURNING *`.
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | Row not found. |
 | `409` | Row locked, stale row version, FK violation, or stale schema. |
+| `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column. |
+| `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (60/minute). |
 
 ---
@@ -487,6 +554,7 @@ Status: `200`
 
 - Preview: `SELECT *` without writing.
 - Execute: `DELETE ... RETURNING *` with audit trail.
+- `row` in both the preview and the executed response masks sensitive columns with `••••••`.
 - `cascade=false` (default): catches `ForeignKeyViolationError` → structured 409.
 - `cascade=true`: if FK constraint lacks `ON DELETE CASCADE`, raises `StructuredFKBlockedError` (409).
 
@@ -495,9 +563,126 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Preview returned or row deleted. |
-| `400` | Invalid PK value or type mismatch. |
+| `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | FK constraint blocks delete. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (checked before the preview, so no `confirm_token` is issued). |
+| `429` | Rate limit exceeded (60/minute). |
+
+---
+
+## PATCH /{connection_id}/{table_name}/rows
+
+Update a single row identified by its **full primary key in the body**. Same contract as `PATCH .../rows/{pk_value}` (optimistic concurrency, masking, value encoding, error shapes), for keys the URL path cannot carry.
+
+### Frontend intent
+
+Use for tables with a composite primary key, or when a key value contains `/` (a `%2F` in the path is decoded before routing, so such rows return 404 on the path route). Read the key columns from `GET .../pk` `pk_columns`.
+
+### Authentication
+
+Bearer token required. Same permission guard as the path route.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `pk` | object | Yes | 1-32 keys, names match identifier regex, no `null` values. | Every primary key column mapped to its value (see [Value encoding](#value-encoding)). Keys must equal `pk_columns` exactly. |
+| `data` | object | Yes | As for the path route. | Columns to update. |
+| `row_version` | object or null | No | — | As for the path route. |
+| `base_schema_epoch`, `base_table_epoch`, `base_object_epochs` | — | No | — | Stale schema checks, as for the path route. |
+
+**Query Parameters:** `schema_name` (default `public`).
+
+```json
+{
+  "pk": {"order_id": "42", "line_no": 3},
+  "data": {"quantity": 5},
+  "row_version": {"quantity": 4}
+}
+```
+
+### Response
+
+Status: `200`. The updated row, as for the path route.
+
+### Backend behavior
+
+- Runs every check of the path route: permission guard, stale schema, `MASKED_VALUE_WRITE`, sensitive columns stripped from `row_version`, `COLUMN_NOT_WRITABLE`, value coercion.
+- Rejects a `pk` that names anything other than exactly the primary key columns with 422 `PK_MISMATCH` (`expected_columns` lists them); a partial key could match several rows. A table without a primary key returns 422 `NO_PRIMARY_KEY`.
+- Locks and updates with `WHERE` on every key column. Audit entries for a composite key record `pk_column` as `"a,b"` and `pk_value` as a JSON array of the values.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Row updated. |
+| `400` | `INVALID_VALUE` / `UNKNOWN_COLUMN`, or empty data. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
+| `404` | No row has this key. |
+| `409` | Row locked, stale row version, FK violation, or stale schema. |
+| `422` | `SENSITIVE_COLUMN_QUERY` (a `pk` key is a sensitive column; checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, `MASKED_VALUE_WRITE`, `COLUMN_NOT_WRITABLE`, or an invalid `pk` shape. |
+| `429` | Rate limit exceeded (60/minute). |
+
+Composite keys also have body-key routes for row locks (`POST`/`PUT`/`DELETE .../rows/lock`) and undo (`POST .../rows/undo`).
+
+---
+
+## POST /{connection_id}/{table_name}/rows/delete
+
+Delete a single row identified by its **full primary key in the body**. Same two-phase contract as `DELETE .../rows/{pk_value}`.
+
+### Frontend intent
+
+Call with `confirmed=false` (default) to preview the row and receive a `confirm_token`. Call again with the **same** `pk` and `cascade`, `confirmed=true`, and that token to execute.
+
+### Authentication
+
+Bearer token required. Same permission guard as the path route.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `pk` | object | Yes | As for `PATCH .../rows`. | Full primary key. |
+| `confirmed` | boolean | No | Default `false`. | `false` = preview, `true` = execute. |
+| `confirm_token` | string | With `confirmed=true` | ≤ 128 chars. | Returned by the preview. Single use. |
+| `cascade` | boolean | No | Default `false`. | `true` = allow FK-cascaded deletes. |
+| `base_schema_epoch`, `base_table_epoch`, `base_object_epochs` | — | No | — | Stale schema checks. |
+
+**Query Parameters:** `schema_name` (default `public`).
+
+```json
+{
+  "pk": {"order_id": "42", "line_no": 3},
+  "confirmed": true,
+  "confirm_token": "<token from the preview>",
+  "cascade": false
+}
+```
+
+### Response
+
+Same shapes as `DELETE .../rows/{pk_value}`: the preview adds `confirm_token` when the row exists; the executed response has `deleted`. `row` is masked and value-encoded.
+
+### Backend behavior
+
+- The `confirm_token` is bound to the user, connection, table, the exact `pk` object and `cascade`. A token previewed for one key, or for a non-cascading delete, is rejected for any other key or for `cascade=true` with 409 `CONFIRMATION_REQUIRED`. A token is burned on any confirm attempt, so a rejected attempt needs a new preview.
+- Key validation (`PK_MISMATCH`, `NO_PRIMARY_KEY`) and FK handling match `PATCH .../rows` and the path delete.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Preview returned or row deleted. |
+| `400` | `INVALID_VALUE` for a key part. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
+| `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), FK constraint blocks delete, or stale schema. |
+| `422` | `SENSITIVE_COLUMN_QUERY` (a `pk` key is a sensitive column; checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
 | `429` | Rate limit exceeded (60/minute). |
 
 ---
@@ -547,7 +732,7 @@ Body: `application/json`
 ### Backend behavior
 
 - Hard cap: 1000 rows per request.
-- PK values are cast to text for cross-type matching (`WHERE pk_column::text = ANY($1::text[])`).
+- `pk_values` are coerced to the key column's type (same forms as [Value encoding](#value-encoding); 400 `INVALID_VALUE` otherwise) and matched with a typed `WHERE pk_column = ANY($1)`, so `"2026-03-04T05:06:07Z"` or `"1.50"` find their rows. `sample_pks` are in the read form (a `bigint` key is a string).
 - Batch audit logs written for all deleted rows in a single transaction.
 
 ### Status Codes
@@ -558,6 +743,7 @@ Body: `application/json`
 | `400` | Exceeds 1000-row limit or invalid PK column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | FK constraint blocks delete. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (no preview count or token is returned). |
 | `429` | Rate limit exceeded (20/minute). |
 
 ---
@@ -581,7 +767,7 @@ Body: `application/json`
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `pk_column` | string | Yes | Must match identifier regex. | PK column name. |
-| `rows` | array of objects | Yes | 1-500 items. Each must include `pk_column`. | `__version__` key for per-row optimistic locking. |
+| `rows` | array of objects | Yes | 1-500 items. Each must include `pk_column`. | `__version__` key for per-row optimistic locking. Key values may be sent in their read form (`"42"` for a `bigint` key); each result echoes `pk` exactly as sent. |
 | `confirmed` | boolean | No | Default `false`. | Preview vs execute. |
 | `base_schema_epoch` | integer | No | >= 0 | Stale schema check. |
 
@@ -620,8 +806,10 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 
 ### Backend behavior
 
-- Preview: batched Redis MGET for presence locks + batched PostgreSQL fetch under `REPEATABLE READ`. No writes.
+- Preview: batched Redis MGET for presence locks + batched PostgreSQL fetch under `REPEATABLE READ`. No writes. Keys are coerced to the key column's type before both lookups, so a row and its lock are found whatever form the key was sent in (see [Lock keys](#lock-keys)); a key that does not fit the type returns 400 `INVALID_VALUE`.
 - Execute: all updates in one transaction. Any `RowLockConflict` or `StaleRowError` rolls back the entire batch.
+- Any row carrying `••••••` for a sensitive column is rejected with 422 `MASKED_VALUE_WRITE` before the preview or execution. Sensitive columns in a row's `__version__` are ignored.
+- Preview entries mask sensitive columns in `current` and `proposed`; a sensitive column's `changes` entry is `{"from": "••••••", "to": "••••••"}`, and its `stale_conflicts` entry reports `expected` and `actual` as `••••••`.
 - Batch audit logs written in a single transaction after commit.
 
 ### Status Codes
@@ -632,6 +820,9 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 | `400` | Exceeds 500-row limit, missing PK column, or invalid column names. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Row locked, stale row version (execute mode only), or stale schema. |
+| `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column in any row. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
+| `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
 | `429` | Rate limit exceeded (20/minute). |
 
 ---
@@ -670,15 +861,23 @@ Status: `200`
   "pk_value": "1",
   "table": "users",
   "schema": "public",
-  "restored_row": {"id": 1, "name": "Alice", "email": "alice@example.com"}
+  "restored_row": {"id": 1, "name": "Alice", "email": "alice@example.com"},
+  "skipped_columns": []
 }
 ```
+
+`skipped_columns` lists columns the snapshot could not restore; they keep their current value. Only columns of audit entries recorded before snapshots kept exact values appear here: bytea columns, and numeric columns whose stored float has more than 15 significant digits and so may have been rounded.
 
 ### Backend behavior
 
 - Reads the most recent `table_row.update` audit log entry for this row.
 - Re-applies the `before` snapshot as a blind UPDATE (no row_version check).
+- Leaves out the key columns, identity `GENERATED ALWAYS` columns and generated columns (stored or virtual): PostgreSQL computes those, and a generated column is recomputed from the restored values. Identity `BY DEFAULT` and serial columns are restored.
+- Audit snapshots store values in the write form of [Value encoding](#value-encoding) (bytea as base64, numeric as an exact decimal string), so they restore unchanged.
+- A json/jsonb value is restored as the document it was, including a JSON string scalar such as `"hello"`.
+- Older audit entries stored bytea as the placeholder `"<binary>"` and numeric as a float. Undo of such an entry restores every other column and lists the bytea columns in `skipped_columns`. A numeric stored as a float with up to 15 significant digits (`12.34`) is exact and is restored; one with more digits may have been rounded when the entry was taken, so it is listed in `skipped_columns` and keeps its current value. A text column holding the string `"<binary>"` is a real value and is restored.
 - Records an `undo` audit entry.
+- `restored_row` masks sensitive columns with `••••••`.
 - Single-level only — cannot undo an undo.
 
 ### Status Codes
@@ -686,9 +885,66 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Row restored. |
-| `400` | Row was deleted after the update, or before snapshot is empty. |
+| `400` | Row was deleted after the update, or the before snapshot has no restorable column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `404` | No undoable audit record exists for this row. |
+| `409` | The row is locked by another transaction (`{"detail": {"message", "holder"}}`). |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
+| `429` | Rate limit exceeded (30/minute). |
+| `500` | Internal error during undo. |
+
+---
+
+## POST /{connection_id}/{table_name}/rows/undo
+
+Undo the most recent update of a row identified by its full primary key in the body.
+
+### Frontend intent
+
+Use instead of `POST .../rows/{pk_value}/undo` for composite keys and key values the URL path cannot carry. Works for updates made through either `PATCH .../rows` or `PATCH .../rows/{pk_value}`.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+```json
+{"pk": {"a": 1, "b": "x/y"}}
+```
+
+`pk` must name exactly the primary key columns, as on `PATCH .../rows`.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "undone": true,
+  "pk": {"a": 1, "b": "x/y"},
+  "table": "line_items",
+  "schema": "public",
+  "restored_row": {"a": 1, "b": "x/y", "v": "before"},
+  "skipped_columns": []
+}
+```
+
+### Backend behavior
+
+- Same restore rules as the path undo: key, identity `ALWAYS` and generated columns are left out; legacy bytea placeholders are skipped and listed in `skipped_columns`; `restored_row` masks sensitive columns.
+- Finds the audit entry by the same resource id the body update records (`schema.table:<JSON array of key values>` for a composite key, the plain value for a single-column key), with the key coerced first, so `{"a": "1"}` and `{"a": 1}` find the same entry.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Row restored. |
+| `400` | `INVALID_VALUE` for a key part, the row was deleted after the update, or the snapshot has no restorable column. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
+| `404` | No undoable audit record exists for this row. |
+| `409` | The row is locked by another transaction. |
+| `422` | `SENSITIVE_COLUMN_QUERY` (checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
 | `429` | Rate limit exceeded (30/minute). |
 | `500` | Internal error during undo. |
 
@@ -717,7 +973,9 @@ Status: `200`
 ```json
 {
   "pk_column": "id",
+  "pk_columns": ["id"],
   "columns": ["id", "name", "email", "created_at"],
+  "display_column": "email",
   "schema_epoch": 5,
   "object_schema_epochs": [
     {"schema_name": "public", "table_name": "users", "object_type": "table", "object_name": "users", "epoch": 3}
@@ -731,7 +989,7 @@ Status: `200`
 
 | Code | When |
 | --- | --- |
-| `200` | PK detected. `pk_column` is `null` if table has no primary key. |
+| `200` | PK detected. `pk_column` is the first key column (`null` if the table has no primary key); `pk_columns` lists every key column in order, so more than one entry means a composite key (use the body-key routes). `display_column` is the configured dropdown label column or `null`. |
 | `429` | Rate limit exceeded (300/minute). |
 | `503` | Target database unreachable. |
 
@@ -758,6 +1016,7 @@ No body.
 | Parameter | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | `public` | Must match identifier regex. |
+| `pk_column` | string | No | `id` | The key column `pk_value` belongs to. Send the same value as on the update, so the lock and the update agree on the row. |
 
 ### Response
 
@@ -766,6 +1025,7 @@ Status: `200`
 ```json
 {
   "conflict": false,
+  "pk_value": "42",
   "holder": {"user_id": "uuid", "user_email": "alice@example.com", "claimed_at": "2026-06-26T12:00:00Z"},
   "lock_key": "calyphant:row_lock:...",
   "ttl": 30,
@@ -787,6 +1047,7 @@ On conflict (another user holds the lock):
 
 ### Backend behavior
 
+- The lock is stored under one canonical string per row, built from the key coerced to its column type (see [Lock keys](#lock-keys)). The response's `pk_value` is that string.
 - Uses atomic `SET NX EX 30` in Redis — no race window between check and claim.
 - Same user re-claiming refreshes TTL silently.
 - Per-user cap of 50 concurrent locks per table (429 if exceeded).
@@ -799,8 +1060,146 @@ On conflict (another user holds the lock):
 | --- | --- |
 | `200` | Lock claimed or conflict returned. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
+| `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
 | `409` | Row is being edited by another user. `holder` contains their identity. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | User has >= 50 concurrent locks, or rate limit exceeded (60/minute). |
+
+### Lock keys
+
+A row's lock is stored under one string, so the lock routes, the 409 `RowLockConflict` on update, and `GET .../locks` all name the same row the same way, however the client wrote the key:
+
+| Key | Lock `pk_value` |
+| --- | --- |
+| integer, text, uuid | The value as text: `"42"`, `"abc"`, `"1234...-5678"` (uuid lowercase). |
+| numeric | No trailing zeros: `"1.50"` and `1.5` both give `"1.5"`. |
+| timestamptz | ISO 8601 in UTC: `"2026-03-04T05:06:07Z"` and `"2026-03-04T06:06:07+01:00"` both give `"2026-03-04T05:06:07+00:00"`. |
+| timestamp, date, time | ISO 8601. |
+| composite | A JSON array of the parts above, in key column order: `"[\"1\", \"x/y\"]"`. |
+
+Locks claimed before this format (numeric and temporal keys only) expire within 30 seconds and are not seen by the new lookups.
+
+**Renew and release.** Send the key as the claim's `pk_value` returned it, or any spelling that already is that form (always so for integer, text and uuid keys). The lock is then found in Redis directly, without a connection to the customer database, which keeps the 15-second heartbeat cheap. Another spelling of a numeric or temporal key, and any composite key, is first resolved from the key columns' types in the customer database, as the claim did; if that database is unreachable, a release returns `{"released": false}` (the lock expires on its own within 30 seconds) and a renew returns `503`. A renew or release that finds the caller's own lock under the key it was sent does not validate that key against the table.
+
+---
+
+## POST /{connection_id}/{table_name}/rows/lock
+
+Claim a row lock by the row's full primary key in the body. Use this, and the `PUT` and `DELETE` below, for composite keys and key values the URL path cannot carry.
+
+### Request
+
+```json
+{"pk": {"a": 1, "b": "x/y"}}
+```
+
+`pk` follows the same rules as `PATCH .../rows`: it must name exactly the primary key columns.
+
+### Response
+
+Same as the path routes: `POST` returns the claim (with `pk_value` in the [Lock keys](#lock-keys) form), `PUT` returns `{"renewed": bool}`, `DELETE` returns `{"released": bool}`.
+
+### Backend behavior
+
+- Same permission gate, 50-lock cap, conflict handling and Redis behavior as the path routes.
+- A lock claimed here and one claimed on the path route for the same single-column row are the same lock.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Lock claimed, renewed or released. |
+| `400` | `INVALID_VALUE` for a key part. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only (`POST`, `PUT`). |
+| `409` | Row is being edited by another user (`POST`). |
+| `422` | `SENSITIVE_COLUMN_QUERY` (checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
+| `429` | User has >= 50 concurrent locks, or rate limit exceeded (60/minute; `PUT` 120/minute). |
+
+---
+
+## PUT /{connection_id}/{table_name}/rows/lock
+
+Heartbeat for a lock claimed by full primary key.
+
+### Frontend intent
+
+Use instead of `PUT .../rows/{pk_value}/lock` for rows whose lock was claimed with `POST .../rows/lock`.
+
+### Request
+
+```json
+{"pk": {"a": 1, "b": "x/y"}}
+```
+
+`pk` must name exactly the primary key columns, as on `POST .../rows/lock`.
+
+### Response
+
+Status: `200`
+
+```json
+{"renewed": true}
+```
+
+`renewed: false` means the lock expired or belongs to someone else.
+
+### Backend behavior
+
+- Resolves the lock key from `pk` the same way the claim did (see [Lock keys](#lock-keys)).
+- Requires owner/admin/editor role on a writable connection, like the path route.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | `{"renewed": bool}`. |
+| `400` | `INVALID_VALUE` for a key part. |
+| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
+| `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
+| `429` | Rate limit exceeded (120/minute). |
+| `503` | The key needed resolving from the customer database and it is unreachable. |
+
+---
+
+## DELETE /{connection_id}/{table_name}/rows/lock
+
+Release a lock claimed by full primary key.
+
+### Frontend intent
+
+Use instead of `DELETE .../rows/{pk_value}/lock` for rows whose lock was claimed with `POST .../rows/lock`.
+
+### Request
+
+```json
+{"pk": {"a": 1, "b": "x/y"}}
+```
+
+`pk` must name exactly the primary key columns, as on `POST .../rows/lock`.
+
+### Response
+
+Status: `200`
+
+```json
+{"released": true}
+```
+
+`released: false` means there was no lock held by the caller.
+
+### Backend behavior
+
+- Resolves the lock key from `pk` the same way the claim did (see [Lock keys](#lock-keys)).
+- Not role-gated, like the path route: it only removes the caller's own lock.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | `{"released": bool}`. |
+| `400` | `INVALID_VALUE` for a key part. |
+| `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
+| `429` | Rate limit exceeded (60/minute). |
 
 ---
 
@@ -818,7 +1217,7 @@ Bearer token required.
 
 ### Request
 
-No query parameters or request body. Path parameters identify connection, table, and row primary key.
+No body. Query parameters `schema_name` and `pk_column` as on the claim route.
 
 ### Response
 
@@ -831,6 +1230,7 @@ Status: `200`
 ### Backend behavior
 
 - Only deletes the Redis key if it belongs to the requesting user.
+- Looks the lock up under `pk_value` as sent first; only a miss resolves the canonical key from the customer database (see [Lock keys](#lock-keys)). If that lookup fails because the database is unreachable, returns `{"released": false}` instead of an error.
 - Broadcasts `row_lock_released` to the workspace WebSocket channel.
 
 ### Status Codes
@@ -838,6 +1238,8 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Lock released or was already absent. |
+| `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (60/minute). |
 
 ---
@@ -856,7 +1258,7 @@ Bearer token required.
 
 ### Request
 
-No query parameters or request body. Path parameters identify connection, table, and row primary key.
+No body. Query parameters `schema_name` and `pk_column` as on the claim route.
 
 ### Response
 
@@ -870,7 +1272,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Verifies the caller owns the lock on the target row in Redis.
+- Verifies the caller owns the lock on the target row in Redis, looking under `pk_value` as sent first and resolving the canonical key from the customer database only on a miss (see [Lock keys](#lock-keys)).
 - Renews the lock TTL to 30 seconds.
 - Returns `{"renewed": true}` on success, or `{"renewed": false}` if the lock expired or belongs to another user.
 
@@ -884,8 +1286,11 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Lock renewed or not found. |
+| `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
+| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (120/minute). |
+| `503` | The key needed resolving from the customer database and it is unreachable (see [Lock keys](#lock-keys)). |
 
 ---
 
@@ -912,7 +1317,7 @@ No query parameters or request body. Path parameters identify connection and tab
 
 ### Frontend behavior
 
-- Render locked badges or editing avatars on corresponding rows in the table grid.
+- Render locked badges or editing avatars on corresponding rows in the table grid. Match rows by `pk_value` in the [Lock keys](#lock-keys) form.
 
 ### Response
 
@@ -1247,6 +1652,7 @@ Status: `200`, `Content-Type: application/json`
 
 - Effective limit = `min(requested, tier.export_max_rows)`.
 - Uses a server-side cursor for streaming JSON array output.
+- Values follow [Value encoding](#value-encoding): `json`/`jsonb` columns are nested JSON values (previously JSON text strings), `bytea` is base64.
 - Sensitive columns are masked in the output.
 - Writes an audit entry (`table.export` format `json`) with row count and truncation flag.
 
@@ -1597,16 +2003,20 @@ Status: `200`
 {
   "connection_id": "uuid",
   "table": "public.users",
-  "sensitive_columns": ["ssn", "salary", "date_of_birth"]
+  "sensitive_columns": ["ssn", "salary", "date_of_birth"],
+  "display_column_cleared": null
 }
 ```
 
+`display_column_cleared` names the table's display column when this request marked it sensitive and so cleared it; otherwise `null`.
+
 ### Backend behavior
 
-- Checks caller role via `get_member_role()`. Rejects viewer/editor with 403.
+- Rejects share-link guests with 403, then checks caller role via `get_member_role()`. Rejects viewer/editor with 403.
 - Stores the column list in the connection's `capabilities` JSONB under `sensitive_columns.{schema}.{table}`.
 - Uses `flag_modified()` to ensure SQLAlchemy detects the JSONB mutation.
-- Affects all subsequent reads: `fetch_rows`, `stream_table`, `export/csv`, `export/json`.
+- Affects all subsequent reads: `fetch_rows`, `stream_table`, `export/csv`, `export/json`; sensitive columns can no longer be filtered, sorted on, or used to identify rows (422 `SENSITIVE_COLUMN_QUERY`).
+- If the table's display column is in `columns`, it is cleared in the same write (a masked dropdown label is useless). Removing a column from the sensitive list later does not restore it; set it again with `PUT /display-columns`.
 
 ### Status Codes
 
@@ -1614,7 +2024,7 @@ Status: `200`
 | --- | --- |
 | `200` | Sensitive columns updated. |
 | `400` | Workspace ID missing or invalid column names. |
-| `403` | Caller is not an admin or owner. |
+| `403` | Caller is not an admin or owner, or is a share-link guest. |
 | `404` | Connection not found or not owned by workspace. |
 | `429` | Rate limit exceeded (20/minute). |
 
@@ -1660,13 +2070,104 @@ Status: `200`
 
 ---
 
+## PUT /{connection_id}/display-columns
+
+Set or clear the display column of a table: the column a foreign key dropdown shows for its rows instead of the raw key (e.g. `users` shows `email`).
+
+### Frontend intent
+
+Call from table settings. When rendering a foreign key cell or dropdown for a column that references this table, read `display_column` from `GET .../pk` or `GET /schema/{id}/tables/{table}` and search it with `rows/query` `ilike`.
+
+### Authentication
+
+Bearer token required. Requires workspace role `owner` or `admin`, the same gate as sensitive columns. Share-link guests receive `403`.
+
+### Request
+
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | Identifier regex. Default `public`. | |
+| `table_name` | string | Yes | Identifier regex. | |
+| `column` | string or null | Yes | Identifier regex. | Column to display. `null` clears the setting. |
+
+```json
+{"table_name": "users", "column": "email"}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{"connection_id": "uuid", "table": "public.users", "display_column": "email"}
+```
+
+### Backend behavior
+
+- Stored in the connection's capabilities under `display_columns` as `"schema.table" -> column`.
+- Rejects a column that does not exist on the table (422 `UNKNOWN_COLUMN`) and a sensitive column (422 `DISPLAY_COLUMN_SENSITIVE`), since a masked label is useless.
+- Marking the display column sensitive later with `PUT /sensitive-columns` clears it (that response's `display_column_cleared` names it).
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Display column set or cleared. |
+| `400` | Workspace ID missing. |
+| `403` | Caller is not owner/admin, or is a share-link guest. |
+| `404` | Connection not found. |
+| `422` | `UNKNOWN_COLUMN`, `DISPLAY_COLUMN_SENSITIVE`, or an invalid identifier. |
+| `429` | Rate limit exceeded (20/minute). |
+| `503` | Target database unreachable while checking the column. |
+
+---
+
+## GET /{connection_id}/display-columns
+
+List the display column configuration for a connection.
+
+### Frontend intent
+
+Load once per connection to label every foreign key dropdown without a per-table call.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameter `connection_id` specifies the database connection.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "connection_id": "uuid",
+  "display_columns": {"public.users": "email", "public.orgs": "name"}
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Configuration returned. Empty map if none set. |
+| `400` | Workspace ID missing. |
+| `429` | Rate limit exceeded (300/minute). |
+
+---
+
 ## Rate Limits
 
 All endpoints are rate-limited per user (authenticated) or per IP (unauthenticated). Exceeding the limit returns `429 Too Many Requests`.
 
 | Category | Endpoints | Limit |
 | --- | --- | --- |
-| Reads | list_tables, fetch_rows, get_pk, list_locks, get_sensitive_columns | 300/minute |
+| Reads | list_tables, fetch_rows, get_pk, list_locks, get_sensitive_columns, get_display_columns | 300/minute |
 | Heartbeat | renew lock | 120/minute |
 | Writes | insert, update, delete, claim/release lock | 60/minute |
 | Import chunks | import/chunk | 60/minute |
@@ -1674,4 +2175,5 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Undo | undo | 30/minute |
 | Schema changes | all schema/import schema endpoints | 20/minute |
 | Sensitive columns mgmt | set_sensitive_columns | 20/minute |
+| Display columns mgmt | set_display_column | 20/minute |
 | Exports / Stream | export/csv, export/json, stream | 10/minute |
