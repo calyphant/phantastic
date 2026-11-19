@@ -154,6 +154,9 @@ import type {
   ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsClaimPostData,
   ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsClaimPostErrors,
   ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsClaimPostResponses,
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostData,
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors,
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses,
   ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostData,
   ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostErrors,
   ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostResponses,
@@ -283,6 +286,9 @@ import type {
   DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteData,
   DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteErrors,
   DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteResponses,
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostData,
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors,
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses,
   DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteData,
   DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteErrors,
   DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteResponses,
@@ -463,6 +469,9 @@ import type {
   GetDiffStatusApiV1SchemaDiffJobIdStatusGetData,
   GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors,
   GetDiffStatusApiV1SchemaDiffJobIdStatusGetResponses,
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetData,
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors,
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses,
   GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetData,
   GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors,
   GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetResponses,
@@ -910,6 +919,9 @@ import type {
   RegisterApiV1AuthRegisterPostData,
   RegisterApiV1AuthRegisterPostErrors,
   RegisterApiV1AuthRegisterPostResponses,
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteData,
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors,
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses,
   ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteData,
   ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteErrors,
   ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteResponses,
@@ -940,6 +952,9 @@ import type {
   RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchData,
   RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors,
   RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchResponses,
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutData,
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors,
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses,
   RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutData,
   RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutErrors,
   RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponses,
@@ -1041,6 +1056,9 @@ import type {
   SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutData,
   SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutErrors,
   SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutResponses,
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutData,
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors,
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses,
   SetFeatureFlagApiV1AdminFlagsPostData,
   SetFeatureFlagApiV1AdminFlagsPostErrors,
   SetFeatureFlagApiV1AdminFlagsPostResponses,
@@ -1146,6 +1164,9 @@ import type {
   TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostData,
   TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostErrors,
   TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostResponses,
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData,
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors,
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses,
   UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostData,
   UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors,
   UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses,
@@ -1170,6 +1191,9 @@ import type {
   UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPatchData,
   UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPatchErrors,
   UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPatchResponses,
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchData,
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors,
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses,
   UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchData,
   UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErrors,
   UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchResponses,
@@ -10553,6 +10577,61 @@ export const listTablesApiV1TablesConnectionIdGet = <ThrowOnError extends boolea
   });
 
 /**
+ * Get Display Columns Endpoint
+ *
+ * Get display columns for all tables
+ */
+export const getDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetData,
+    ThrowOnError
+  >
+): RequestResult<
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses,
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses,
+    GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/display-columns",
+    ...options,
+  });
+
+/**
+ * Set Display Column
+ *
+ * Set the display column for a table
+ */
+export const setDisplayColumnApiV1TablesConnectionIdDisplayColumnsPut = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutData, ThrowOnError>
+): RequestResult<
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses,
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses,
+    SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/display-columns",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Process Import Chunk
  *
  * Create ... Import Chunk
@@ -10876,6 +10955,37 @@ export const getPrimaryKeyApiV1TablesConnectionIdTableNamePkGet = <
   });
 
 /**
+ * Update Row By Key Endpoint
+ *
+ * Update a row identified by its full primary key in the body
+ */
+export const updateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatch = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchData,
+    ThrowOnError
+  >
+): RequestResult<
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses,
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses,
+    UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/{table_name}/rows",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Insert Row Endpoint
  *
  * Create ... ... Rows
@@ -10966,6 +11076,130 @@ export const bulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePos
   });
 
 /**
+ * Delete Row By Key Endpoint
+ *
+ * Delete a row identified by its full primary key in the body
+ */
+export const deleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostData,
+    ThrowOnError
+  >
+): RequestResult<
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses,
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses,
+    DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/{table_name}/rows/delete",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Release Row Lock By Key Endpoint
+ *
+ * Release the editing lock on a row identified by its full primary key in the body.
+ */
+export const releaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDelete = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteData,
+    ThrowOnError
+  >
+): RequestResult<
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses,
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses,
+    ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Claim Row Lock By Key Endpoint
+ *
+ * Claim an editing lock on a row identified by its full primary key in the body.
+ */
+export const claimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses,
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses,
+    ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Renew Row Lock By Key Endpoint
+ *
+ * Renew the editing lock on a row identified by its full primary key in the body.
+ */
+export const renewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPut = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutData,
+    ThrowOnError
+  >
+): RequestResult<
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses,
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses,
+    RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Fetch Rows Endpoint
  *
  * Create ... ... Rows Query
@@ -10986,6 +11220,37 @@ export const fetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPost = <
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/tables/{connection_id}/{table_name}/rows/query",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Undo Row Update By Key Endpoint
+ *
+ * Undo the last update of a row identified by its full primary key in the body
+ */
+export const undoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses,
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses,
+    UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tables/{connection_id}/{table_name}/rows/undo",
     ...options,
     headers: {
       "Content-Type": "application/json",

@@ -3568,6 +3568,52 @@ export type DeleteMigrationSeriesResponse = {
 };
 
 /**
+ * DeleteRowByKeyRequest
+ */
+export type DeleteRowByKeyRequest = {
+  /**
+   * Base Object Epochs
+   *
+   * Optional client-observed durable object epochs for table/object scopes.
+   */
+  base_object_epochs?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Base Table Epoch
+   *
+   * Client-observed durable table/object schema epoch for this table. When supplied, stale row-write checks compare it with connection_schema_epochs before falling back to legacy migration metadata.
+   */
+  base_table_epoch?: number | null;
+  /**
+   * Cascade
+   */
+  cascade?: boolean;
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * false (default): preview the row and receive a confirm_token. true: execute with that token.
+   */
+  confirmed?: boolean;
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+};
+
+/**
  * DescribeRequest
  */
 export type DescribeRequest = {
@@ -3832,6 +3878,26 @@ export type DisableRequest = {
    * Extension Dependencies
    */
   extension_dependencies?: Array<string>;
+};
+
+/**
+ * DisplayColumnRequest
+ */
+export type DisplayColumnRequest = {
+  /**
+   * Column
+   *
+   * Column a foreign key dropdown should show for rows of this table. null clears it.
+   */
+  column: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
 };
 
 /**
@@ -5452,6 +5518,20 @@ export type ListSystemFlagsRequest = {
    * List of flag names to check
    */
   flag_names: Array<string>;
+};
+
+/**
+ * LockRowByKeyRequest
+ */
+export type LockRowByKeyRequest = {
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
 };
 
 /**
@@ -10108,6 +10188,20 @@ export type TransferWorkspaceRequest = {
 };
 
 /**
+ * UndoRowByKeyRequest
+ */
+export type UndoRowByKeyRequest = {
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+};
+
+/**
  * UniqueConstraintDefinition
  */
 export type UniqueConstraintDefinition = {
@@ -10184,6 +10278,52 @@ export type UpdateProfileRequest = {
    * Platform Avatar Slug
    */
   platform_avatar_slug?: string;
+};
+
+/**
+ * UpdateRowByKeyRequest
+ */
+export type UpdateRowByKeyRequest = {
+  /**
+   * Base Object Epochs
+   *
+   * Optional client-observed durable object epochs for table/object scopes.
+   */
+  base_object_epochs?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Base Table Epoch
+   *
+   * Client-observed durable table/object schema epoch for this table. When supplied, stale row-write checks compare it with connection_schema_epochs before falling back to legacy migration metadata.
+   */
+  base_table_epoch?: number | null;
+  /**
+   * Data
+   */
+  data: {
+    [key: string]: unknown;
+  };
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+  /**
+   * Row Version
+   *
+   * Snapshot of column values the client last read for this row. When supplied, the server verifies no column changed since the snapshot was taken before writing. Omit only for programmatic / internal callers.
+   */
+  row_version?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /**
@@ -25802,6 +25942,84 @@ export type ListTablesApiV1TablesConnectionIdGetResponses = {
   200: unknown;
 };
 
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/tables/{connection_id}/display-columns";
+};
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetError =
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors[keyof GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors];
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutData = {
+  body: DisplayColumnRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/tables/{connection_id}/display-columns";
+};
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutError =
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors[keyof SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors];
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
 export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostData = {
   body: ImportChunkRequest;
   path: {
@@ -26326,6 +26544,56 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetResponses = {
   200: unknown;
 };
 
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchData = {
+  body: UpdateRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows";
+};
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError =
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors[keyof UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors];
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
 export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostData = {
   body: InsertRowRequest;
   path: {
@@ -26476,6 +26744,206 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
   200: unknown;
 };
 
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostData = {
+  body: DeleteRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/delete";
+};
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostError =
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors[keyof DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors];
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteData = {
+  body: LockRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock";
+};
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteError =
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors[keyof ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors];
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostData = {
+  body: LockRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock";
+};
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostError =
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors[keyof ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors];
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutData = {
+  body: LockRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock";
+};
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutError =
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors[keyof RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors];
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
 export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostData = {
   body: FetchRowsRequest;
   path: {
@@ -26520,6 +26988,56 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostError 
   FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors[keyof FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors];
 
 export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData = {
+  body: UndoRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/undo";
+};
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostError =
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors[keyof UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors];
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses = {
   /**
    * Successful Response
    */
@@ -26683,6 +27201,10 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
      * Schema Name
      */
     schema_name?: string;
+    /**
+     * Pk Column
+     */
+    pk_column?: string;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock";
 };
@@ -26733,6 +27255,10 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
      * Schema Name
      */
     schema_name?: string;
+    /**
+     * Pk Column
+     */
+    pk_column?: string;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock";
 };
@@ -26783,6 +27309,10 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
      * Schema Name
      */
     schema_name?: string;
+    /**
+     * Pk Column
+     */
+    pk_column?: string;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock";
 };
