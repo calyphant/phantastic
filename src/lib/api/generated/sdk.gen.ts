@@ -605,6 +605,7 @@ import type {
   HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDeleteErrors,
   HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDeleteResponses,
   HealthCheckHealthGetData,
+  HealthCheckHealthGetErrors,
   HealthCheckHealthGetResponses,
   HealthReportApiV1MonitoringConnectionIdHealthReportGetData,
   HealthReportApiV1MonitoringConnectionIdHealthReportGetErrors,
@@ -880,8 +881,10 @@ import type {
   PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutErrors,
   PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutResponses,
   ReadinessCheckHealthReadyGetData,
+  ReadinessCheckHealthReadyGetErrors,
   ReadinessCheckHealthReadyGetResponses,
   ReadinessCheckReadyGetData,
+  ReadinessCheckReadyGetErrors,
   ReadinessCheckReadyGetResponses,
   ReadIntentApiV1BillingPurchaseIntentsIntentIdGetData,
   ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors,
@@ -1037,6 +1040,7 @@ import type {
   RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchErrors,
   RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchResponses,
   RootGetData,
+  RootGetErrors,
   RootGetResponses,
   RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchData,
   RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors,
@@ -1293,8 +1297,8 @@ export type Options<
  */
 export const rootGet = <ThrowOnError extends boolean = false>(
   options?: Options<RootGetData, ThrowOnError>
-): RequestResult<RootGetResponses, unknown, ThrowOnError> =>
-  (options?.client ?? client).get<RootGetResponses, unknown, ThrowOnError>({
+): RequestResult<RootGetResponses, RootGetErrors, ThrowOnError> =>
+  (options?.client ?? client).get<RootGetResponses, RootGetErrors, ThrowOnError>({
     url: "/",
     ...options,
   });
@@ -12351,11 +12355,12 @@ export const updateUserPreferencesApiV1UsersMePreferencesPatch = <
  */
 export const healthCheckHealthGet = <ThrowOnError extends boolean = false>(
   options?: Options<HealthCheckHealthGetData, ThrowOnError>
-): RequestResult<HealthCheckHealthGetResponses, unknown, ThrowOnError> =>
-  (options?.client ?? client).get<HealthCheckHealthGetResponses, unknown, ThrowOnError>({
-    url: "/health",
-    ...options,
-  });
+): RequestResult<HealthCheckHealthGetResponses, HealthCheckHealthGetErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    HealthCheckHealthGetResponses,
+    HealthCheckHealthGetErrors,
+    ThrowOnError
+  >({ url: "/health", ...options });
 
 /**
  * Readiness Check
@@ -12364,11 +12369,16 @@ export const healthCheckHealthGet = <ThrowOnError extends boolean = false>(
  */
 export const readinessCheckHealthReadyGet = <ThrowOnError extends boolean = false>(
   options?: Options<ReadinessCheckHealthReadyGetData, ThrowOnError>
-): RequestResult<ReadinessCheckHealthReadyGetResponses, unknown, ThrowOnError> =>
-  (options?.client ?? client).get<ReadinessCheckHealthReadyGetResponses, unknown, ThrowOnError>({
-    url: "/health/ready",
-    ...options,
-  });
+): RequestResult<
+  ReadinessCheckHealthReadyGetResponses,
+  ReadinessCheckHealthReadyGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ReadinessCheckHealthReadyGetResponses,
+    ReadinessCheckHealthReadyGetErrors,
+    ThrowOnError
+  >({ url: "/health/ready", ...options });
 
 /**
  * Readiness Check
@@ -12377,8 +12387,9 @@ export const readinessCheckHealthReadyGet = <ThrowOnError extends boolean = fals
  */
 export const readinessCheckReadyGet = <ThrowOnError extends boolean = false>(
   options?: Options<ReadinessCheckReadyGetData, ThrowOnError>
-): RequestResult<ReadinessCheckReadyGetResponses, unknown, ThrowOnError> =>
-  (options?.client ?? client).get<ReadinessCheckReadyGetResponses, unknown, ThrowOnError>({
-    url: "/ready",
-    ...options,
-  });
+): RequestResult<ReadinessCheckReadyGetResponses, ReadinessCheckReadyGetErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ReadinessCheckReadyGetResponses,
+    ReadinessCheckReadyGetErrors,
+    ThrowOnError
+  >({ url: "/ready", ...options });
