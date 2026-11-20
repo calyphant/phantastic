@@ -1,6 +1,6 @@
 # Questions for the backend
 
-The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19, and questions 15 to 17 on 2026-11-20; every answer is applied in the plan files.
+The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19, and questions 15 to 20 on 2026-11-20; every answer is applied in the plan files.
 
 ## Shipped
 
@@ -24,8 +24,10 @@ The three doc fixes are done.
 - **45a996d**: the import row cap is metered per table over one hour across sessions, and completing an expired import frees its slot. ([import.md](./import.md))
 - **bb86c41**: impersonation is read-only (`403 IMPERSONATION_READ_ONLY` on every write). ([admin.md](./admin.md))
 
-## New questions (support, bb86c41)
+## Answered on 2026-11-20 (support, 41ee80a)
 
-18. **Finding recovery work.** There is no list of recovery cases and no read of an email change. How does a second superadmin find a change awaiting approval (`case_id`, `change_id`), and how does the case page learn that a held change was cancelled or applied? ([support.md](./support.md))
-19. **Email link paths.** Which console URLs do the cancel and apply-now emails link to, and what is the token parameter called? The plan assumes `/account-recovery/cancel?token=` and `/account-recovery/apply?token=`. ([support.md](./support.md))
-20. **A lost grant id.** There is no list of a staff member's own pending access requests. The console keeps `grant_id` in the URL; is a list or a read of one grant planned, or is filing a new request the intended recovery? ([support.md](./support.md))
+18. **Finding recovery work**: `GET .../cases?awaiting_my_approval=true`, `email_change` on each case, and email-change list and read routes. ([support.md](./support.md))
+19. **Email link paths**: `/account-recovery/email-change/cancel` and `/account-recovery/email-change/apply`, with `token`. ([support.md](./support.md))
+20. **A lost grant id**: list and read of the caller's own access requests. ([support.md](./support.md))
+
+Nothing is open.

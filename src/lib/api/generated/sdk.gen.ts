@@ -696,6 +696,9 @@ import type {
   LimitsApiV1BillingLimitsWorkspaceIdGetData,
   LimitsApiV1BillingLimitsWorkspaceIdGetErrors,
   LimitsApiV1BillingLimitsWorkspaceIdGetResponses,
+  ListAccessRequestsApiV1SupportAccessRequestsGetData,
+  ListAccessRequestsApiV1SupportAccessRequestsGetErrors,
+  ListAccessRequestsApiV1SupportAccessRequestsGetResponses,
   ListAllChatSessionsApiV1AiChatSessionsGetData,
   ListAllChatSessionsApiV1AiChatSessionsGetErrors,
   ListAllChatSessionsApiV1AiChatSessionsGetResponses,
@@ -714,6 +717,9 @@ import type {
   ListBackupsApiV1SupportSessionBackupsGetData,
   ListBackupsApiV1SupportSessionBackupsGetErrors,
   ListBackupsApiV1SupportSessionBackupsGetResponses,
+  ListCasesApiV1SupportAccountRecoveryCasesGetData,
+  ListCasesApiV1SupportAccountRecoveryCasesGetErrors,
+  ListCasesApiV1SupportAccountRecoveryCasesGetResponses,
   ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetData,
   ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetErrors,
   ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetResponses,
@@ -732,6 +738,9 @@ import type {
   ListConstraintsApiV1SchemaConnectionIdConstraintsGetData,
   ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors,
   ListConstraintsApiV1SchemaConnectionIdConstraintsGetResponses,
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetData,
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors,
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses,
   ListEnumsApiV1SchemaConnectionIdEnumsGetData,
   ListEnumsApiV1SchemaConnectionIdEnumsGetErrors,
   ListEnumsApiV1SchemaConnectionIdEnumsGetResponses,
@@ -958,6 +967,12 @@ import type {
   PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutData,
   PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutErrors,
   PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutResponses,
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetData,
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors,
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses,
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetData,
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors,
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses,
   ReadinessCheckHealthReadyGetData,
   ReadinessCheckHealthReadyGetErrors,
   ReadinessCheckHealthReadyGetResponses,
@@ -10850,6 +10865,30 @@ export const noForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePost = <
   });
 
 /**
+ * List Access Requests
+ *
+ * List your own access requests, newest first, so a lost request id can be found again.
+ */
+export const listAccessRequestsApiV1SupportAccessRequestsGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListAccessRequestsApiV1SupportAccessRequestsGetData, ThrowOnError>
+): RequestResult<
+  ListAccessRequestsApiV1SupportAccessRequestsGetResponses,
+  ListAccessRequestsApiV1SupportAccessRequestsGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListAccessRequestsApiV1SupportAccessRequestsGetResponses,
+    ListAccessRequestsApiV1SupportAccessRequestsGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/access-requests",
+    ...options,
+  });
+
+/**
  * Request Access
  *
  * Ask a workspace for support access. A one-time code is emailed to its owners and admins.
@@ -10873,6 +10912,30 @@ export const requestAccessApiV1SupportAccessRequestsPost = <ThrowOnError extends
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Read Access Request
+ *
+ * Read one of your own access requests. The code is never returned.
+ */
+export const readAccessRequestApiV1SupportAccessRequestsGrantIdGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetData, ThrowOnError>
+): RequestResult<
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses,
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses,
+    ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/access-requests/{grant_id}",
+    ...options,
   });
 
 /**
@@ -10901,6 +10964,28 @@ export const verifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPost = <
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * List Cases
+ *
+ * List recovery cases, newest first, each with its latest email change. `awaiting_my_approval` shows email changes you may approve, which excludes your own.
+ */
+export const listCasesApiV1SupportAccountRecoveryCasesGet = <ThrowOnError extends boolean = false>(
+  options?: Options<ListCasesApiV1SupportAccountRecoveryCasesGetData, ThrowOnError>
+): RequestResult<
+  ListCasesApiV1SupportAccountRecoveryCasesGetResponses,
+  ListCasesApiV1SupportAccountRecoveryCasesGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListCasesApiV1SupportAccountRecoveryCasesGetResponses,
+    ListCasesApiV1SupportAccountRecoveryCasesGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases",
+    ...options,
   });
 
 /**
@@ -10978,6 +11063,33 @@ export const closeCaseApiV1SupportAccountRecoveryCasesCaseIdClosePost = <
   });
 
 /**
+ * List Email Changes
+ *
+ * List a case's email changes, newest first. Addresses are masked.
+ */
+export const listEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetData,
+    ThrowOnError
+  >
+): RequestResult<
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses,
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses,
+    ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes",
+    ...options,
+  });
+
+/**
  * Request Email Change
  *
  * Propose a new email for the account. A different superadmin must approve it.
@@ -11006,6 +11118,33 @@ export const requestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChange
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Read Email Change
+ *
+ * Read one email change: its status, who proposed and approved it, and when it applies.
+ */
+export const readEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetData,
+    ThrowOnError
+  >
+): RequestResult<
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses,
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses,
+    ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}",
+    ...options,
   });
 
 /**

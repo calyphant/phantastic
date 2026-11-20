@@ -365,6 +365,24 @@ export type AccessRequestBody = {
 };
 
 /**
+ * AccessRequestListResponse
+ */
+export type AccessRequestListResponse = {
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Requests
+   */
+  requests: Array<AccessRequestView>;
+};
+
+/**
  * AccessRequestResponse
  */
 export type AccessRequestResponse = {
@@ -386,6 +404,60 @@ export type AccessRequestResponse = {
    * Status
    */
   status: string;
+};
+
+/**
+ * AccessRequestView
+ *
+ * A request as its author sees it. The code is never part of it.
+ */
+export type AccessRequestView = {
+  /**
+   * Approved At
+   */
+  approved_at: string | null;
+  /**
+   * Attempts Remaining
+   *
+   * Wrong codes still allowed. Null once the request is not awaiting a code.
+   */
+  attempts_remaining?: number | null;
+  /**
+   * Code Expires At
+   */
+  code_expires_at: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Revoked At
+   */
+  revoked_at: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -5280,6 +5352,24 @@ export type CardFields = {
 };
 
 /**
+ * CaseListResponse
+ */
+export type CaseListResponse = {
+  /**
+   * Cases
+   */
+  cases: Array<CaseResponse>;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+};
+
+/**
  * CaseResponse
  */
 export type CaseResponse = {
@@ -5291,6 +5381,10 @@ export type CaseResponse = {
    * Created At
    */
   created_at: string;
+  /**
+   * The case's latest email change, or null if there is none.
+   */
+  email_change?: EmailChangeResponse | null;
   /**
    * Status
    */
@@ -7751,6 +7845,16 @@ export type EmailChangeConfirmRequest = {
 };
 
 /**
+ * EmailChangeListResponse
+ */
+export type EmailChangeListResponse = {
+  /**
+   * Changes
+   */
+  changes: Array<EmailChangeResponse>;
+};
+
+/**
  * EmailChangeOutcome
  */
 export type EmailChangeOutcome = {
@@ -7779,6 +7883,10 @@ export type EmailChangeRequest = {
  */
 export type EmailChangeResponse = {
   /**
+   * Applied At
+   */
+  applied_at: string | null;
+  /**
    * Apply After
    */
   apply_after: string | null;
@@ -7787,6 +7895,10 @@ export type EmailChangeResponse = {
    */
   approved_by: string | null;
   /**
+   * Cancelled At
+   */
+  cancelled_at: string | null;
+  /**
    * Case Id
    */
   case_id: string;
@@ -7794,6 +7906,10 @@ export type EmailChangeResponse = {
    * Change Id
    */
   change_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
   /**
    * New Email Masked
    */
@@ -7805,7 +7921,7 @@ export type EmailChangeResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "awaiting_approval" | "held" | "applied" | "cancelled" | "failed";
 };
 
 /**
@@ -36435,6 +36551,58 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostRespon
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses[keyof NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses];
 
+export type ListAccessRequestsApiV1SupportAccessRequestsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Workspace Id
+     */
+    workspace_id?: string | null;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/support/access-requests";
+};
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetError =
+  ListAccessRequestsApiV1SupportAccessRequestsGetErrors[keyof ListAccessRequestsApiV1SupportAccessRequestsGetErrors];
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRequestListResponse;
+};
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetResponse =
+  ListAccessRequestsApiV1SupportAccessRequestsGetResponses[keyof ListAccessRequestsApiV1SupportAccessRequestsGetResponses];
+
 export type RequestAccessApiV1SupportAccessRequestsPostData = {
   body: AccessRequestBody;
   path?: never;
@@ -36485,6 +36653,54 @@ export type RequestAccessApiV1SupportAccessRequestsPostResponses = {
 
 export type RequestAccessApiV1SupportAccessRequestsPostResponse =
   RequestAccessApiV1SupportAccessRequestsPostResponses[keyof RequestAccessApiV1SupportAccessRequestsPostResponses];
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Grant Id
+     */
+    grant_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/access-requests/{grant_id}";
+};
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Request not found, or not yours
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetError =
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors[keyof ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors];
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRequestView;
+};
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponse =
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses[keyof ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses];
 
 export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostData = {
   body: VerifyCodeBody;
@@ -36545,6 +36761,68 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses
 
 export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponse =
   VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses[keyof VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses];
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Status
+     */
+    status?: "open" | "closed" | null;
+    /**
+     * User Id
+     *
+     * Only cases for this account.
+     */
+    user_id?: string | null;
+    /**
+     * Awaiting My Approval
+     */
+    awaiting_my_approval?: boolean;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/support/account-recovery/cases";
+};
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetError =
+  ListCasesApiV1SupportAccountRecoveryCasesGetErrors[keyof ListCasesApiV1SupportAccountRecoveryCasesGetErrors];
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseListResponse;
+};
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetResponse =
+  ListCasesApiV1SupportAccountRecoveryCasesGetResponses[keyof ListCasesApiV1SupportAccountRecoveryCasesGetResponses];
 
 export type OpenCaseApiV1SupportAccountRecoveryCasesPostData = {
   body: OpenCaseBody;
@@ -36689,6 +36967,54 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses = 
 export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponse =
   CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses[keyof CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses];
 
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes";
+};
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetError =
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors[keyof ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors];
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: EmailChangeListResponse;
+};
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponse =
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses[keyof ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses];
+
 export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostData = {
   body: EmailChangeBody;
   path: {
@@ -36744,6 +37070,59 @@ export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
 
 export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponse =
   RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses[keyof RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses];
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Change Id
+     */
+    change_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}";
+};
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case or email change not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetError =
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors[keyof ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors];
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: EmailChangeResponse;
+  };
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponse =
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses[keyof ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses];
 
 export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostData =
   {
