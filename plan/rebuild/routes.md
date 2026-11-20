@@ -37,6 +37,8 @@ On phones, a Panel or Popover becomes a bottom sheet. Tooltips and context menus
 
 ## Plans by area
 
+Start with [foundations.md](./foundations.md) (the shared pieces every page uses) and [pages.md](./pages.md) (every page, its guard and data, and the build order).
+
 Every open question for the backend is collected in [backend-questions.md](./backend-questions.md).
 
 How the routes of one area behave together, beyond where each one sits:
