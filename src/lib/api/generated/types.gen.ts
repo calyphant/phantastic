@@ -347,6 +347,48 @@ export type AccessMatrixTable = {
 };
 
 /**
+ * AccessRequestBody
+ */
+export type AccessRequestBody = {
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AccessRequestResponse
+ */
+export type AccessRequestResponse = {
+  /**
+   * Code Expires At
+   */
+  code_expires_at: string;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Recipient Count
+   *
+   * How many owners and admins were emailed. Addresses are never returned.
+   */
+  recipient_count: number;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
  * ActionExecuteRequest
  */
 export type ActionExecuteRequest = {
@@ -422,6 +464,24 @@ export type ActionPreviewResponse = {
    * Metric
    */
   metric: string;
+};
+
+/**
+ * ActionResponse
+ */
+export type ActionResponse = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Case Id
+   */
+  case_id: string;
+  /**
+   * Done
+   */
+  done?: boolean;
 };
 
 /**
@@ -3228,6 +3288,28 @@ export type ApplyAllRequest = {
 };
 
 /**
+ * ApplyLeaseView
+ */
+export type ApplyLeaseView = {
+  /**
+   * Age Seconds
+   *
+   * Null when the start time is unreadable.
+   */
+  age_seconds?: number | null;
+  /**
+   * Held
+   */
+  held: boolean;
+  /**
+   * Renewing
+   *
+   * True while the holder is renewing the lease. Null when it could not be determined.
+   */
+  renewing?: boolean | null;
+};
+
+/**
  * ApplyLockDetail
  *
  * `detail` of a `409` with code APPLY_LOCK_CONTENTION: a migration is applying, so DDL is paused.
@@ -5195,6 +5277,44 @@ export type CardFields = {
    * Expiry Year
    */
   expiry_year: string;
+};
+
+/**
+ * CaseResponse
+ */
+export type CaseResponse = {
+  /**
+   * Case Id
+   */
+  case_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+  /**
+   * Verification Method
+   */
+  verification_method: string | null;
+  /**
+   * Verified
+   */
+  verified: boolean;
+  /**
+   * Verified At
+   */
+  verified_at: string | null;
 };
 
 /**
@@ -7611,6 +7731,16 @@ export type DropSequenceBody = {
 };
 
 /**
+ * EmailChangeBody
+ */
+export type EmailChangeBody = {
+  /**
+   * New Email
+   */
+  new_email: string;
+};
+
+/**
  * EmailChangeConfirmRequest
  */
 export type EmailChangeConfirmRequest = {
@@ -7618,6 +7748,16 @@ export type EmailChangeConfirmRequest = {
    * Token
    */
   token: string;
+};
+
+/**
+ * EmailChangeOutcome
+ */
+export type EmailChangeOutcome = {
+  /**
+   * Status
+   */
+  status: string;
 };
 
 /**
@@ -7632,6 +7772,40 @@ export type EmailChangeRequest = {
    * New Email
    */
   new_email: string;
+};
+
+/**
+ * EmailChangeResponse
+ */
+export type EmailChangeResponse = {
+  /**
+   * Apply After
+   */
+  apply_after: string | null;
+  /**
+   * Approved By
+   */
+  approved_by: string | null;
+  /**
+   * Case Id
+   */
+  case_id: string;
+  /**
+   * Change Id
+   */
+  change_id: string;
+  /**
+   * New Email Masked
+   */
+  new_email_masked: string;
+  /**
+   * Requested By
+   */
+  requested_by: string;
+  /**
+   * Status
+   */
+  status: string;
 };
 
 /**
@@ -8838,24 +9012,6 @@ export type GrantInfo = {
 };
 
 /**
- * GrantListResponse
- */
-export type GrantListResponse = {
-  /**
-   * Grants
-   */
-  grants: Array<GrantResponse>;
-  /**
-   * Grants Known
-   */
-  grants_known: boolean;
-  /**
-   * Total
-   */
-  total: number;
-};
-
-/**
  * GrantPrivilegeBody
  */
 export type GrantPrivilegeBody = {
@@ -8911,28 +9067,6 @@ export type GrantPrivilegeBody = {
    * With Grant Option
    */
   with_grant_option?: boolean;
-};
-
-/**
- * GrantResponse
- */
-export type GrantResponse = {
-  /**
-   * Column
-   */
-  column?: string | null;
-  /**
-   * Grantee
-   */
-  grantee: string;
-  /**
-   * Is Grantable
-   */
-  is_grantable: boolean;
-  /**
-   * Privilege Type
-   */
-  privilege_type: string;
 };
 
 /**
@@ -11962,6 +12096,24 @@ export type OnboardingStep = {
    * Key
    */
   key: "name" | "connection";
+};
+
+/**
+ * OpenCaseBody
+ */
+export type OpenCaseBody = {
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * User Id
+   */
+  user_id: string;
 };
 
 /**
@@ -17069,6 +17221,278 @@ export type SummaryPendingApprovals = {
 };
 
 /**
+ * SupportActionResult
+ */
+export type SupportActionResult = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Changed
+   *
+   * False when there was nothing to do. Repeating an action is safe.
+   */
+  changed: boolean;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Count
+   *
+   * How many leases or slots were released.
+   */
+  count?: number;
+};
+
+/**
+ * SupportBackupList
+ */
+export type SupportBackupList = {
+  /**
+   * Backups
+   */
+  backups: Array<SupportBackupView>;
+  /**
+   * Restores
+   */
+  restores: Array<SupportRestoreView>;
+};
+
+/**
+ * SupportBackupView
+ */
+export type SupportBackupView = {
+  /**
+   * Backup Id
+   */
+  backup_id: string;
+  /**
+   * Completed At
+   */
+  completed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Has Error
+   */
+  has_error: boolean;
+  /**
+   * Size Bytes
+   */
+  size_bytes: number | null;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
+ * SupportConnectionList
+ */
+export type SupportConnectionList = {
+  /**
+   * Connections
+   */
+  connections: Array<SupportConnectionView>;
+};
+
+/**
+ * SupportConnectionView
+ */
+export type SupportConnectionView = {
+  /**
+   * Null when the lease store could not be read.
+   */
+  apply_lease?: ApplyLeaseView | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Has Error
+   */
+  has_error: boolean;
+  /**
+   * Import Slots In Use
+   *
+   * Null when the import slot store could not be read.
+   */
+  import_slots_in_use?: number | null;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Last Connected At
+   */
+  last_connected_at: string | null;
+  /**
+   * Lifecycle State
+   */
+  lifecycle_state: string;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
+ * SupportMigrationList
+ */
+export type SupportMigrationList = {
+  /**
+   * Migrations
+   */
+  migrations: Array<SupportMigrationView>;
+};
+
+/**
+ * SupportMigrationView
+ */
+export type SupportMigrationView = {
+  /**
+   * Applied
+   */
+  applied: boolean;
+  /**
+   * Applied At
+   */
+  applied_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Has Error
+   */
+  has_error: boolean;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Rolled Back At
+   */
+  rolled_back_at: string | null;
+};
+
+/**
+ * SupportRestoreView
+ */
+export type SupportRestoreView = {
+  /**
+   * Completed At
+   */
+  completed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Failure Code
+   */
+  failure_code: string | null;
+  /**
+   * Restore Id
+   */
+  restore_id: string;
+  /**
+   * State
+   */
+  state: string;
+  /**
+   * Updated At
+   */
+  updated_at: string;
+};
+
+/**
+ * SupportSessionOpenedResponse
+ */
+export type SupportSessionOpenedResponse = {
+  /**
+   * Access Token
+   *
+   * Bearer token for /support/session* only. Shown once.
+   */
+  access_token: string;
+  /**
+   * Approved At
+   */
+  approved_at: string | null;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Revoked At
+   */
+  revoked_at: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Token Type
+   */
+  token_type?: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SupportSessionResponse
+ */
+export type SupportSessionResponse = {
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Seconds Remaining
+   */
+  seconds_remaining: number;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
  * SwitchSslModeRequest
  */
 export type SwitchSslModeRequest = {
@@ -17661,6 +18085,16 @@ export type ToastBloatItem = {
    * Toast Schema
    */
   toast_schema: string;
+};
+
+/**
+ * TokenBody
+ */
+export type TokenBody = {
+  /**
+   * Token
+   */
+  token: string;
 };
 
 /**
@@ -18321,6 +18755,32 @@ export type ValidationError = {
 };
 
 /**
+ * VerificationBody
+ */
+export type VerificationBody = {
+  /**
+   * Method
+   */
+  method: "government_id" | "video_call" | "billing_record" | "other";
+  /**
+   * Note
+   *
+   * What was checked and how it matched. Do not paste document contents.
+   */
+  note: string;
+};
+
+/**
+ * VerifyCodeBody
+ */
+export type VerifyCodeBody = {
+  /**
+   * Code
+   */
+  code: string;
+};
+
+/**
  * VerifyEmailRequest
  */
 export type VerifyEmailRequest = {
@@ -18476,6 +18936,54 @@ export type WorkspaceMemberListResponse = {
    * Members
    */
   members: Array<WorkspaceMemberItem>;
+};
+
+/**
+ * WorkspaceOverview
+ */
+export type WorkspaceOverview = {
+  /**
+   * Admin Count
+   */
+  admin_count: number;
+  /**
+   * Backups By Status
+   */
+  backups_by_status: {
+    [key: string]: number;
+  };
+  /**
+   * Billing Tier
+   */
+  billing_tier: string;
+  /**
+   * Connection Count
+   */
+  connection_count: number;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Member Count
+   */
+  member_count: number;
+  /**
+   * Migrations Applied
+   */
+  migrations_applied: number;
+  /**
+   * Migrations Pending
+   */
+  migrations_pending: number;
+  /**
+   * Owner Count
+   */
+  owner_count: number;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -18820,6 +19328,90 @@ export type DomainsMigrationsRouterRollbackMigrationRequest = {
    * Reason
    */
   reason: string;
+};
+
+/**
+ * GrantListResponse
+ */
+export type DomainsSchemaRouterEditorGrantListResponse = {
+  /**
+   * Grants
+   */
+  grants: Array<DomainsSchemaRouterEditorGrantResponse>;
+  /**
+   * Grants Known
+   */
+  grants_known: boolean;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * GrantResponse
+ */
+export type DomainsSchemaRouterEditorGrantResponse = {
+  /**
+   * Column
+   */
+  column?: string | null;
+  /**
+   * Grantee
+   */
+  grantee: string;
+  /**
+   * Is Grantable
+   */
+  is_grantable: boolean;
+  /**
+   * Privilege Type
+   */
+  privilege_type: string;
+};
+
+/**
+ * GrantListResponse
+ */
+export type DomainsSupportRouterGrantListResponse = {
+  /**
+   * Grants
+   */
+  grants: Array<DomainsSupportRouterGrantResponse>;
+};
+
+/**
+ * GrantResponse
+ */
+export type DomainsSupportRouterGrantResponse = {
+  /**
+   * Approved At
+   */
+  approved_at: string | null;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Revoked At
+   */
+  revoked_at: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 export type RootGetData = {
@@ -35263,7 +35855,7 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetRespon
   /**
    * Successful Response
    */
-  200: GrantListResponse;
+  200: DomainsSchemaRouterEditorGrantListResponse;
 };
 
 export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetResponse =
@@ -35842,6 +36434,914 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostRespon
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses[keyof NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses];
+
+export type RequestAccessApiV1SupportAccessRequestsPostData = {
+  body: AccessRequestBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/access-requests";
+};
+
+export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Workspace not found
+   */
+  404: unknown;
+  /**
+   * No active owner or admin can approve, or a session is already active
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RequestAccessApiV1SupportAccessRequestsPostError =
+  RequestAccessApiV1SupportAccessRequestsPostErrors[keyof RequestAccessApiV1SupportAccessRequestsPostErrors];
+
+export type RequestAccessApiV1SupportAccessRequestsPostResponses = {
+  /**
+   * Successful Response
+   */
+  202: AccessRequestResponse;
+};
+
+export type RequestAccessApiV1SupportAccessRequestsPostResponse =
+  RequestAccessApiV1SupportAccessRequestsPostResponses[keyof RequestAccessApiV1SupportAccessRequestsPostResponses];
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostData = {
+  body: VerifyCodeBody;
+  path: {
+    /**
+     * Grant Id
+     */
+    grant_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/access-requests/{grant_id}/verify";
+};
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Request not found
+   */
+  404: unknown;
+  /**
+   * Request is no longer awaiting a code
+   */
+  409: unknown;
+  /**
+   * The code has expired
+   */
+  410: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Too many wrong codes
+   */
+  429: unknown;
+};
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostError =
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors[keyof VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors];
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportSessionOpenedResponse;
+};
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponse =
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses[keyof VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses];
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostData = {
+  body: OpenCaseBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases";
+};
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the account cannot be recovered
+   */
+  403: unknown;
+  /**
+   * User not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostError =
+  OpenCaseApiV1SupportAccountRecoveryCasesPostErrors[keyof OpenCaseApiV1SupportAccountRecoveryCasesPostErrors];
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostResponses = {
+  /**
+   * Successful Response
+   */
+  201: CaseResponse;
+};
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostResponse =
+  OpenCaseApiV1SupportAccountRecoveryCasesPostResponses[keyof OpenCaseApiV1SupportAccountRecoveryCasesPostResponses];
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}";
+};
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetError =
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors[keyof GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors];
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseResponse;
+};
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponse =
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses[keyof GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses];
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/close";
+};
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostError =
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors[keyof CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors];
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseResponse;
+};
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponse =
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses[keyof CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses];
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostData = {
+  body: EmailChangeBody;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes";
+};
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Invalid email
+   */
+  422: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostError =
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors[keyof RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors];
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses = {
+  /**
+   * Successful Response
+   */
+  201: EmailChangeResponse;
+};
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponse =
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses[keyof RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses];
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostData =
+  {
+    body?: never;
+    path: {
+      /**
+       * Case Id
+       */
+      case_id: string;
+      /**
+       * Change Id
+       */
+      change_id: string;
+    };
+    query?: never;
+    url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}/approve";
+  };
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors =
+  {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * A different superadmin must approve
+     */
+    403: unknown;
+    /**
+     * Case not found
+     */
+    404: unknown;
+    /**
+     * Identity not verified or verification expired, or case closed
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
+    /**
+     * The owner could not be notified
+     */
+    503: unknown;
+  };
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostError =
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors[keyof ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors];
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: EmailChangeResponse;
+  };
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponse =
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses[keyof ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses];
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/password-reset";
+};
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * The reset link could not be sent
+   */
+  503: unknown;
+};
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostError =
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors[keyof SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors];
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: ActionResponse;
+};
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponse =
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses[keyof SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses];
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/revoke-sessions";
+};
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostError =
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors[keyof RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors];
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: ActionResponse;
+};
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponse =
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses[keyof RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses];
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostData = {
+  body: VerificationBody;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/verification";
+};
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Invalid body
+   */
+  422: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostError =
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors[keyof RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors];
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseResponse;
+};
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponse =
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses[keyof RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses];
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostData = {
+  body: TokenBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/account-recovery/email-changes/apply-now";
+};
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors = {
+  /**
+   * Invalid, expired or already used link
+   */
+  400: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Too many attempts
+   */
+  429: unknown;
+  /**
+   * Temporarily unavailable
+   */
+  503: unknown;
+};
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostError =
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors[keyof ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors];
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: EmailChangeOutcome;
+};
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponse =
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses[keyof ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses];
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostData = {
+  body: TokenBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/account-recovery/email-changes/cancel";
+};
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors = {
+  /**
+   * Invalid, expired or already used link
+   */
+  400: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Too many attempts
+   */
+  429: unknown;
+  /**
+   * Temporarily unavailable
+   */
+  503: unknown;
+};
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostError =
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors[keyof CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors];
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: EmailChangeOutcome;
+};
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponse =
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses[keyof CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses];
+
+export type GetSessionApiV1SupportSessionGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session";
+};
+
+export type GetSessionApiV1SupportSessionGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetSessionApiV1SupportSessionGetError =
+  GetSessionApiV1SupportSessionGetErrors[keyof GetSessionApiV1SupportSessionGetErrors];
+
+export type GetSessionApiV1SupportSessionGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportSessionResponse;
+};
+
+export type GetSessionApiV1SupportSessionGetResponse =
+  GetSessionApiV1SupportSessionGetResponses[keyof GetSessionApiV1SupportSessionGetResponses];
+
+export type ListBackupsApiV1SupportSessionBackupsGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/backups";
+};
+
+export type ListBackupsApiV1SupportSessionBackupsGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListBackupsApiV1SupportSessionBackupsGetError =
+  ListBackupsApiV1SupportSessionBackupsGetErrors[keyof ListBackupsApiV1SupportSessionBackupsGetErrors];
+
+export type ListBackupsApiV1SupportSessionBackupsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportBackupList;
+};
+
+export type ListBackupsApiV1SupportSessionBackupsGetResponse =
+  ListBackupsApiV1SupportSessionBackupsGetResponses[keyof ListBackupsApiV1SupportSessionBackupsGetResponses];
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/connections";
+};
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetError =
+  ListConnectionsApiV1SupportSessionConnectionsGetErrors[keyof ListConnectionsApiV1SupportSessionConnectionsGetErrors];
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportConnectionList;
+};
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetResponse =
+  ListConnectionsApiV1SupportSessionConnectionsGetResponses[keyof ListConnectionsApiV1SupportSessionConnectionsGetResponses];
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/session/connections/{connection_id}/free-import-slots";
+};
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Connection not found in this session's workspace
+   */
+  404: unknown;
+  /**
+   * The lease is held by a running migration, or its state is unknown
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * The lease store could not be reached
+   */
+  503: unknown;
+};
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostError =
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors[keyof FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors];
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: SupportActionResult;
+  };
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponse =
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses[keyof FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses];
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/session/connections/{connection_id}/release-apply-lease";
+};
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors =
+  {
+    /**
+     * Support session missing, invalid or ended
+     */
+    401: unknown;
+    /**
+     * Connection not found in this session's workspace
+     */
+    404: unknown;
+    /**
+     * The lease is held by a running migration, or its state is unknown
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
+    /**
+     * The lease store could not be reached
+     */
+    503: unknown;
+  };
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostError =
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors[keyof ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors];
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: SupportActionResult;
+  };
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponse =
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses[keyof ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses];
+
+export type EndSessionApiV1SupportSessionEndPostData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/end";
+};
+
+export type EndSessionApiV1SupportSessionEndPostErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type EndSessionApiV1SupportSessionEndPostError =
+  EndSessionApiV1SupportSessionEndPostErrors[keyof EndSessionApiV1SupportSessionEndPostErrors];
+
+export type EndSessionApiV1SupportSessionEndPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: DomainsSupportRouterGrantResponse;
+};
+
+export type EndSessionApiV1SupportSessionEndPostResponse =
+  EndSessionApiV1SupportSessionEndPostResponses[keyof EndSessionApiV1SupportSessionEndPostResponses];
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/migrations";
+};
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetError =
+  ListMigrationsApiV1SupportSessionMigrationsGetErrors[keyof ListMigrationsApiV1SupportSessionMigrationsGetErrors];
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportMigrationList;
+};
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetResponse =
+  ListMigrationsApiV1SupportSessionMigrationsGetResponses[keyof ListMigrationsApiV1SupportSessionMigrationsGetResponses];
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/workspace";
+};
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetError =
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors[keyof GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors];
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: WorkspaceOverview;
+};
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponse =
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses[keyof GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses];
 
 export type ListTablesApiV1TablesConnectionIdGetData = {
   body?: never;
@@ -39306,6 +40806,102 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchResponses = {
 
 export type UpdateUserPreferencesApiV1UsersMePreferencesPatchResponse =
   UpdateUserPreferencesApiV1UsersMePreferencesPatchResponses[keyof UpdateUserPreferencesApiV1UsersMePreferencesPatchResponses];
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+  };
+  query?: never;
+  url: "/api/v1/workspaces/{workspace_id}/support-access";
+};
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Owner or admin role required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetError =
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors[keyof ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors];
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DomainsSupportRouterGrantListResponse;
+};
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponse =
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses[keyof ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses];
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+    /**
+     * Grant Id
+     */
+    grant_id: string;
+  };
+  query?: never;
+  url: "/api/v1/workspaces/{workspace_id}/support-access/{grant_id}/revoke";
+};
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Owner or admin role required
+   */
+  403: unknown;
+  /**
+   * Request not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostError =
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors[keyof RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors];
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: DomainsSupportRouterGrantResponse;
+};
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponse =
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses[keyof RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses];
 
 export type HealthCheckHealthGetData = {
   body?: never;

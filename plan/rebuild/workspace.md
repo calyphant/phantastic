@@ -55,6 +55,7 @@ The three summary cards come from one call. Each shows the exact `count` and up 
 | `api-keys`       | the key's owner                      | Create a key for this workspace (secret shown once), list and revoke this workspace's keys                                                     |
 | `environments`   | admin                                | Promotion environments (see [migrations.md](./migrations.md))                                                                                  |
 | `backup-storage` | admin                                | Bring-your-own S3 storage and its limit                                                                                                        |
+| `support-access` | owner and admin                      | Support requests and sessions with Revoke (see [support.md](./support.md))                                                                     |
 | `billing`        | owner and admin                      | See [billing.md](./billing.md)                                                                                                                 |
 
 - **Rename**: 1 to 120 characters, trimmed. The answer's `changed: false` means nothing changed. The subdomain does not follow the name, and the form says so. Other tabs refetch the workspace on `workspace_updated`.
@@ -67,6 +68,7 @@ The three summary cards come from one call. Each shows the exact `count` and up 
 - Owner and admin. `GET /audit` with filters for action, resource type, actor and "since"; 100 per page, up to 200.
 - Rows show actor (resolved to a member name when possible), action, resource with a link when the console has a page for it, time, and an expandable `meta` and `diff`.
 - Share-link guests are refused by the backend and never see the link.
+- Entries made by Calyphant support (`support.*`) show the actor "Calyphant support" and the ticket, with a filter for them.
 
 ## Roles
 

@@ -30,7 +30,7 @@ file -> target -> mapping -> schema (only when needed) -> upload -> done
 | Answer                                            | What the wizard does                                                                                      |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 400 (type coercion, bad column)                   | Stop; show the chunk's row range and the message; the user can fix the mapping and resume from that chunk |
-| 402 (plan row limit)                              | Stop; rows sent so far stay; show the plan limit and a link to plans; call `complete`                     |
+| 402 (plan row cap for this table this hour)       | Stop; rows sent so far stay; show the cap, when it frees, and a link to plans; call `complete`            |
 | 404 (session expired, 1 hour after init)          | Stop; offer a new session that sends only the rows not yet accepted (see Resuming)                        |
 | 409 foreign key violation                         | Stop; show the constraint and row range                                                                   |
 | 409 `IMPORT_SCHEMA_NOT_READY`                     | The schema change is not applied yet; return to the schema step                                           |
@@ -47,8 +47,8 @@ There is no resume on the server: `init` always makes a new session, and a sessi
 - It keeps the sum of `inserted` from every accepted chunk. Those rows are committed and stay in the table.
 - A new session sends only the rows after that count, with `chunk_index` restarting at 0 (the server only echoes it).
 - A chunk with no answer (network loss) is unknown: it may have committed. The wizard does not resend it blindly. It says so and offers to resend only when the table has a unique key, since otherwise a resend duplicates rows.
-- `complete` is not called on an expired session: it frees nothing. The import slot frees itself an hour after init, so a new init may answer 429 for the concurrency limit; the wizard says another import slot is still held and when it frees.
-- The plan's per-import row limit is shown against the whole file, not per session, so splitting a file across sessions is never offered as a way past it.
+- `complete` is called on an expired session too, since it frees the slot; a new `init` also frees slots held by expired sessions.
+- The plan's row cap is metered per table over one hour across all sessions, so rows from the expired session still count. The wizard shows what is left of the cap before resuming, and a `402` means the cap for this table is used up for the hour.
 - Long imports warn before starting when the file will clearly not fit in an hour at the measured rate.
 
 ## Rules
@@ -61,4 +61,4 @@ There is no resume on the server: `init` always makes a new session, and a sessi
 ## Backend answers
 
 - **`apply_mode`**: the shared `ApplyMode`; `manual` returns 422.
-- **Expired sessions**: no resume; the client tracks accepted rows. Rows from the expired session are not counted on the new session's meter.
+- **Expired sessions**: no resume; the client tracks accepted rows. The row meter is per table over one hour across sessions, and completing an expired session frees its slot (both fixed in 45a996d).

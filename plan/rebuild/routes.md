@@ -49,6 +49,7 @@ How the routes of one area behave together, beyond where each one sits:
 - [workspace.md](./workspace.md): workspace picker and entry, the board, members, invites, share links, settings, audit.
 - [billing.md](./billing.md): plans, checkout, subscription changes, plan limits, invoices, AI credits, workspace slots.
 - [admin.md](./admin.md): the staff console and impersonation.
+- [support.md](./support.md): owner-approved support sessions, the workspace's control over them, and account recovery.
 - [connections.md](./connections.md): adding a connection, TLS answers, baseline, status, keep-alive, settings.
 - [query-and-ai.md](./query-and-ai.md): the SQL editor, streaming and cancel, explain, charts, history, and the AI panel.
 - [backups.md](./backups.md): backup jobs, health and drills, the restore wizard, own-bucket storage.
@@ -311,10 +312,11 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `GET /extensions/{connection_id}/{extension_name}`    | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   |                    |
 | `DELETE /extensions/{connection_id}/{extension_name}` | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   | schema-change flow |
 
-## internal (29)
+## internal (31)
 
 | Operation                                                         | Used in | Surface  | Note                                       |
 | ----------------------------------------------------------------- | ------- | -------- | ------------------------------------------ |
+| `POST /internal/sync/apply-due-account-email-changes`             | none    | Not used | backend sweep                              |
 | `POST /internal/sync/archive-notifications-lifecycle`             | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/cleanup-expired-invoice-pdfs`                | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/cleanup-migration-retention-records`         | none    | Not used | worker-facing, not in the generated client |
@@ -335,6 +337,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /internal/sync/keep-alive-pings`                            | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/mark-abandoned-migration-promotion-runs`     | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/monitoring-snapshots`                        | none    | Not used | worker-facing, not in the generated client |
+| `POST /internal/sync/notify-ended-support-sessions`               | none    | Not used | backend sweep                              |
 | `POST /internal/sync/prune-migration-projection-cache`            | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/prune-notification-outbox`                   | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/reap-zombie-mutations`                       | none    | Not used | worker-facing, not in the generated client |
@@ -557,6 +560,33 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /schema/{connection_id}/history-diff`              | /w/[workspaceId]/c/[connectionId]/migrations                                                                                           | Panel      | compare two versions from the timeline             |
 | `POST /schema/{connection_id}/snapshot`                  | /w/[workspaceId]/c/[connectionId]/schema                                                                                               | Background | taken on entering the Schema section               |
 | `GET /schema/{connection_id}/tables/{table_name}/export` | /w/[workspaceId]/c/[connectionId]/schema/[schema]/[table]; /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table] (Structure panel) | Tab        | Definition tab; DDL                                |
+
+## support (22)
+
+| Operation                                                                          | Used in                                                         | Surface | Note                                                                      |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- | ------------------------------------------------------------------------- |
+| `POST /support/access-requests`                                                    | /admin/support                                                  | Page    | request: workspace id, ticket, reason; grant_id kept in the URL           |
+| `POST /support/access-requests/{grant_id}/verify`                                  | /admin/support                                                  | Page    | code step; through /api/session/support, token kept in an httpOnly cookie |
+| `POST /support/account-recovery/cases`                                             | /admin/users/[userId]                                           | Dialog  | Start recovery; hidden for superadmins and self                           |
+| `GET /support/account-recovery/cases/{case_id}`                                    | /admin/recovery/[caseId]                                        | Page    | case, verification and actions                                            |
+| `POST /support/account-recovery/cases/{case_id}/close`                             | /admin/recovery/[caseId]                                        | Dialog  | a held email change still applies                                         |
+| `POST /support/account-recovery/cases/{case_id}/email-changes`                     | /admin/recovery/[caseId]                                        | Dialog  | masked address only; needs a second approver                              |
+| `POST /support/account-recovery/cases/{case_id}/email-changes/{change_id}/approve` | /admin/recovery/[caseId]                                        | Dialog  | a different superadmin; typed confirmation                                |
+| `POST /support/account-recovery/cases/{case_id}/password-reset`                    | /admin/recovery/[caseId]                                        | Dialog  | needs a verification under 24 hours                                       |
+| `POST /support/account-recovery/cases/{case_id}/revoke-sessions`                   | /admin/recovery/[caseId]                                        | Dialog  | needs a verification under 24 hours                                       |
+| `POST /support/account-recovery/cases/{case_id}/verification`                      | /admin/recovery/[caseId]                                        | Dialog  | method and mandatory note                                                 |
+| `POST /support/account-recovery/email-changes/apply-now`                           | /account-recovery/apply                                         | Page    | public; POST on click, never on load                                      |
+| `POST /support/account-recovery/email-changes/cancel`                              | /account-recovery/cancel                                        | Page    | public; POST on click, never on load                                      |
+| `GET /support/session`                                                             | /admin/support/session                                          | Banner  | ticket and countdown; 401 SUPPORT_SESSION_ENDED ends it                   |
+| `GET /support/session/backups`                                                     | /admin/support/session                                          | Tab     | backups and restores; failure_code as given                               |
+| `GET /support/session/connections`                                                 | /admin/support/session                                          | Page    | lease and import slot state; null is Unknown                              |
+| `POST /support/session/connections/{connection_id}/free-import-slots`              | /admin/support/session                                          | Dialog  | only when import_slots_in_use > 0                                         |
+| `POST /support/session/connections/{connection_id}/release-apply-lease`            | /admin/support/session                                          | Dialog  | only when apply_lease.renewing is false                                   |
+| `POST /support/session/end`                                                        | /admin/support/session                                          | Dialog  | clears the support cookie                                                 |
+| `GET /support/session/migrations`                                                  | /admin/support/session                                          | Tab     | ids and states only                                                       |
+| `GET /support/session/workspace`                                                   | /admin/support/session                                          | Card    | counts only                                                               |
+| `GET /workspaces/{workspace_id}/support-access`                                    | /w/[workspaceId]/settings/support-access; Shell: support banner | Page    | owner and admin; banner while a session is active                         |
+| `POST /workspaces/{workspace_id}/support-access/{grant_id}/revoke`                 | /w/[workspaceId]/settings/support-access; Shell: support banner | Dialog  | ends an active session at once                                            |
 
 ## system (4)
 

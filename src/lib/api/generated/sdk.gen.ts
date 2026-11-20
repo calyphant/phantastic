@@ -80,6 +80,9 @@ import type {
   ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostData,
   ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors,
   ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses,
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostData,
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors,
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses,
   ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostData,
   ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors,
   ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostResponses,
@@ -89,6 +92,9 @@ import type {
   ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostData,
   ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostErrors,
   ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostResponses,
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostData,
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors,
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses,
   ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePostData,
   ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePostErrors,
   ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePostResponses,
@@ -119,6 +125,9 @@ import type {
   CacheStatsApiV1MonitoringConnectionIdCacheGetData,
   CacheStatsApiV1MonitoringConnectionIdCacheGetErrors,
   CacheStatsApiV1MonitoringConnectionIdCacheGetResponses,
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostData,
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors,
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses,
   CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPostData,
   CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPostErrors,
   CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPostResponses,
@@ -164,6 +173,9 @@ import type {
   ClearHistoryApiV1QueryConnectionIdHistoryDeleteData,
   ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors,
   ClearHistoryApiV1QueryConnectionIdHistoryDeleteResponses,
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostData,
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors,
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses,
   CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetData,
   CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetErrors,
   CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetResponses,
@@ -377,6 +389,9 @@ import type {
   EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostData,
   EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors,
   EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostResponses,
+  EndSessionApiV1SupportSessionEndPostData,
+  EndSessionApiV1SupportSessionEndPostErrors,
+  EndSessionApiV1SupportSessionEndPostResponses,
   ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActionsExecutePostData,
   ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActionsExecutePostErrors,
   ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActionsExecutePostResponses,
@@ -438,6 +453,9 @@ import type {
   ForgotPasswordApiV1AuthForgotPasswordPostData,
   ForgotPasswordApiV1AuthForgotPasswordPostErrors,
   ForgotPasswordApiV1AuthForgotPasswordPostResponses,
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostData,
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors,
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses,
   GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetData,
   GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors,
   GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetResponses,
@@ -456,6 +474,9 @@ import type {
   GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetData,
   GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors,
   GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetResponses,
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetData,
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors,
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses,
   GetChatSessionApiV1AiChatSessionsSessionIdGetData,
   GetChatSessionApiV1AiChatSessionsSessionIdGetErrors,
   GetChatSessionApiV1AiChatSessionsSessionIdGetResponses,
@@ -564,6 +585,9 @@ import type {
   GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetData,
   GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors,
   GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses,
+  GetSessionApiV1SupportSessionGetData,
+  GetSessionApiV1SupportSessionGetErrors,
+  GetSessionApiV1SupportSessionGetResponses,
   GetStorageConfigApiV1BackupsStorageGetData,
   GetStorageConfigApiV1BackupsStorageGetErrors,
   GetStorageConfigApiV1BackupsStorageGetResponses,
@@ -600,6 +624,9 @@ import type {
   GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetData,
   GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors,
   GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetResponses,
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetData,
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors,
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses,
   GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetData,
   GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetErrors,
   GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetResponses,
@@ -684,6 +711,9 @@ import type {
   ListBackupsApiV1BackupsConnectionIdGetData,
   ListBackupsApiV1BackupsConnectionIdGetErrors,
   ListBackupsApiV1BackupsConnectionIdGetResponses,
+  ListBackupsApiV1SupportSessionBackupsGetData,
+  ListBackupsApiV1SupportSessionBackupsGetErrors,
+  ListBackupsApiV1SupportSessionBackupsGetResponses,
   ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetData,
   ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetErrors,
   ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetResponses,
@@ -696,6 +726,9 @@ import type {
   ListConnectionsApiV1ConnectionsGetData,
   ListConnectionsApiV1ConnectionsGetErrors,
   ListConnectionsApiV1ConnectionsGetResponses,
+  ListConnectionsApiV1SupportSessionConnectionsGetData,
+  ListConnectionsApiV1SupportSessionConnectionsGetErrors,
+  ListConnectionsApiV1SupportSessionConnectionsGetResponses,
   ListConstraintsApiV1SchemaConnectionIdConstraintsGetData,
   ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors,
   ListConstraintsApiV1SchemaConnectionIdConstraintsGetResponses,
@@ -732,6 +765,9 @@ import type {
   ListMigrationsApiV1MigrationsConnectionIdGetData,
   ListMigrationsApiV1MigrationsConnectionIdGetErrors,
   ListMigrationsApiV1MigrationsConnectionIdGetResponses,
+  ListMigrationsApiV1SupportSessionMigrationsGetData,
+  ListMigrationsApiV1SupportSessionMigrationsGetErrors,
+  ListMigrationsApiV1SupportSessionMigrationsGetResponses,
   ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetData,
   ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors,
   ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetResponses,
@@ -762,6 +798,9 @@ import type {
   ListSequencesApiV1SchemaConnectionIdSequencesGetData,
   ListSequencesApiV1SchemaConnectionIdSequencesGetErrors,
   ListSequencesApiV1SchemaConnectionIdSequencesGetResponses,
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetData,
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors,
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses,
   ListSystemFlagsApiV1AdminSystemFlagsListPostData,
   ListSystemFlagsApiV1AdminSystemFlagsListPostErrors,
   ListSystemFlagsApiV1AdminSystemFlagsListPostResponses,
@@ -852,6 +891,9 @@ import type {
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostData,
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors,
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses,
+  OpenCaseApiV1SupportAccountRecoveryCasesPostData,
+  OpenCaseApiV1SupportAccountRecoveryCasesPostErrors,
+  OpenCaseApiV1SupportAccountRecoveryCasesPostResponses,
   OptimizeQueryApiV1AiConnectionIdOptimizePostData,
   OptimizeQueryApiV1AiConnectionIdOptimizePostErrors,
   OptimizeQueryApiV1AiConnectionIdOptimizePostResponses,
@@ -931,6 +973,9 @@ import type {
   RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostData,
   RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors,
   RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses,
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostData,
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors,
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses,
   RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostData,
   RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostErrors,
   RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostResponses,
@@ -958,6 +1003,9 @@ import type {
   RegisterApiV1AuthRegisterPostData,
   RegisterApiV1AuthRegisterPostErrors,
   RegisterApiV1AuthRegisterPostResponses,
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostData,
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors,
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses,
   ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteData,
   ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors,
   ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses,
@@ -1006,9 +1054,15 @@ import type {
   ReplicationLagApiV1MonitoringConnectionIdReplicationGetData,
   ReplicationLagApiV1MonitoringConnectionIdReplicationGetErrors,
   ReplicationLagApiV1MonitoringConnectionIdReplicationGetResponses,
+  RequestAccessApiV1SupportAccessRequestsPostData,
+  RequestAccessApiV1SupportAccessRequestsPostErrors,
+  RequestAccessApiV1SupportAccessRequestsPostResponses,
   RequestEmailChangeApiV1AuthChangeEmailRequestPostData,
   RequestEmailChangeApiV1AuthChangeEmailRequestPostErrors,
   RequestEmailChangeApiV1AuthChangeEmailRequestPostResponses,
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostData,
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors,
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses,
   RequestSchemaDiffApiV1SchemaDiffPostData,
   RequestSchemaDiffApiV1SchemaDiffPostErrors,
   RequestSchemaDiffApiV1SchemaDiffPostResponses,
@@ -1048,6 +1102,12 @@ import type {
   RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteData,
   RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors,
   RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteResponses,
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostData,
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors,
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses,
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostData,
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors,
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses,
   RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteData,
   RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors,
   RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteResponses,
@@ -1100,6 +1160,9 @@ import type {
   SaveQueryApiV1QueryConnectionIdSavedPostData,
   SaveQueryApiV1QueryConnectionIdSavedPostErrors,
   SaveQueryApiV1QueryConnectionIdSavedPostResponses,
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostData,
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors,
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses,
   SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetData,
   SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetErrors,
   SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetResponses,
@@ -1292,6 +1355,9 @@ import type {
   ValidateMigrationApiV1MigrationsConnectionIdValidatePostData,
   ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors,
   ValidateMigrationApiV1MigrationsConnectionIdValidatePostResponses,
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostData,
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors,
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses,
   VerifyEmailApiV1AuthVerifyEmailPostData,
   VerifyEmailApiV1AuthVerifyEmailPostErrors,
   VerifyEmailApiV1AuthVerifyEmailPostResponses,
@@ -10784,6 +10850,528 @@ export const noForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePost = <
   });
 
 /**
+ * Request Access
+ *
+ * Ask a workspace for support access. A one-time code is emailed to its owners and admins.
+ */
+export const requestAccessApiV1SupportAccessRequestsPost = <ThrowOnError extends boolean = false>(
+  options: Options<RequestAccessApiV1SupportAccessRequestsPostData, ThrowOnError>
+): RequestResult<
+  RequestAccessApiV1SupportAccessRequestsPostResponses,
+  RequestAccessApiV1SupportAccessRequestsPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RequestAccessApiV1SupportAccessRequestsPostResponses,
+    RequestAccessApiV1SupportAccessRequestsPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/access-requests",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Verify Access Code
+ *
+ * Enter the emailed code to open a support session. The code works once.
+ */
+export const verifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostData, ThrowOnError>
+): RequestResult<
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses,
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses,
+    VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/access-requests/{grant_id}/verify",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Open Case
+ *
+ * Open a recovery case for an account. Nothing can be done until identity is verified.
+ */
+export const openCaseApiV1SupportAccountRecoveryCasesPost = <ThrowOnError extends boolean = false>(
+  options: Options<OpenCaseApiV1SupportAccountRecoveryCasesPostData, ThrowOnError>
+): RequestResult<
+  OpenCaseApiV1SupportAccountRecoveryCasesPostResponses,
+  OpenCaseApiV1SupportAccountRecoveryCasesPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    OpenCaseApiV1SupportAccountRecoveryCasesPostResponses,
+    OpenCaseApiV1SupportAccountRecoveryCasesPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Get Case
+ *
+ * Read a recovery case.
+ */
+export const getCaseApiV1SupportAccountRecoveryCasesCaseIdGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetData, ThrowOnError>
+): RequestResult<
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses,
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses,
+    GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}",
+    ...options,
+  });
+
+/**
+ * Close Case
+ *
+ * Close a recovery case. A closed case allows no further actions.
+ */
+export const closeCaseApiV1SupportAccountRecoveryCasesCaseIdClosePost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostData, ThrowOnError>
+): RequestResult<
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses,
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses,
+    CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/close",
+    ...options,
+  });
+
+/**
+ * Request Email Change
+ *
+ * Propose a new email for the account. A different superadmin must approve it.
+ */
+export const requestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses,
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses,
+    RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Approve Email Change
+ *
+ * Approve an email change as a second superadmin. The change then waits out the hold period unless the owner cancels it or applies it from the email.
+ */
+export const approveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePost =
+  <ThrowOnError extends boolean = false>(
+    options: Options<
+      ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostData,
+      ThrowOnError
+    >
+  ): RequestResult<
+    ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses,
+    ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors,
+    ThrowOnError
+  > =>
+    (options.client ?? client).post<
+      ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses,
+      ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors,
+      ThrowOnError
+    >({
+      security: [{ scheme: "bearer", type: "http" }],
+      url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}/approve",
+      ...options,
+    });
+
+/**
+ * Send Password Reset
+ *
+ * Email a password reset link to the address on the account. It must be a verified address.
+ */
+export const sendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses,
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses,
+    SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/password-reset",
+    ...options,
+  });
+
+/**
+ * Revoke Sessions
+ *
+ * Sign the account out everywhere. Existing access and refresh tokens stop working.
+ */
+export const revokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses,
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses,
+    RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/revoke-sessions",
+    ...options,
+  });
+
+/**
+ * Record Verification
+ *
+ * Record that the account owner's identity was verified, and how.
+ */
+export const recordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses,
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses,
+    RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/account-recovery/cases/{case_id}/verification",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Apply Email Change Now
+ *
+ * Apply a pending account email change at once, from the link in the email. No sign-in needed.
+ */
+export const applyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses,
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses,
+    ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors,
+    ThrowOnError
+  >({
+    url: "/api/v1/support/account-recovery/email-changes/apply-now",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Cancel Email Change
+ *
+ * Cancel a pending account email change from the link in the email. No sign-in needed.
+ */
+export const cancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses,
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses,
+    CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors,
+    ThrowOnError
+  >({
+    url: "/api/v1/support/account-recovery/email-changes/cancel",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Get Session
+ *
+ * Describe the current support session. Fails with 401 once the grant ends.
+ */
+export const getSessionApiV1SupportSessionGet = <ThrowOnError extends boolean = false>(
+  options?: Options<GetSessionApiV1SupportSessionGetData, ThrowOnError>
+): RequestResult<
+  GetSessionApiV1SupportSessionGetResponses,
+  GetSessionApiV1SupportSessionGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetSessionApiV1SupportSessionGetResponses,
+    GetSessionApiV1SupportSessionGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session",
+    ...options,
+  });
+
+/**
+ * List Backups
+ *
+ * Backup and restore states for the session's workspace. No labels, keys or error text.
+ */
+export const listBackupsApiV1SupportSessionBackupsGet = <ThrowOnError extends boolean = false>(
+  options?: Options<ListBackupsApiV1SupportSessionBackupsGetData, ThrowOnError>
+): RequestResult<
+  ListBackupsApiV1SupportSessionBackupsGetResponses,
+  ListBackupsApiV1SupportSessionBackupsGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListBackupsApiV1SupportSessionBackupsGetResponses,
+    ListBackupsApiV1SupportSessionBackupsGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/backups",
+    ...options,
+  });
+
+/**
+ * List Connections
+ *
+ * Connection states for the session's workspace, with apply lease and import slot state. Never returns names, hosts, URLs or certificates.
+ */
+export const listConnectionsApiV1SupportSessionConnectionsGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListConnectionsApiV1SupportSessionConnectionsGetData, ThrowOnError>
+): RequestResult<
+  ListConnectionsApiV1SupportSessionConnectionsGetResponses,
+  ListConnectionsApiV1SupportSessionConnectionsGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListConnectionsApiV1SupportSessionConnectionsGetResponses,
+    ListConnectionsApiV1SupportSessionConnectionsGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/connections",
+    ...options,
+  });
+
+/**
+ * Free Import Slots
+ *
+ * Free the import concurrency slots on a connection. Row metering is untouched. Safe to repeat.
+ */
+export const freeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses,
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses,
+    FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/connections/{connection_id}/free-import-slots",
+    ...options,
+  });
+
+/**
+ * Release Apply Lease
+ *
+ * Release a migration apply lease that no running migration is renewing. Refused while the lease is live. Safe to repeat.
+ */
+export const releaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostData,
+    ThrowOnError
+  >
+): RequestResult<
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses,
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses,
+    ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/connections/{connection_id}/release-apply-lease",
+    ...options,
+  });
+
+/**
+ * End Session
+ *
+ * End this support session now. The grant cannot be reopened; ask again for a new code.
+ */
+export const endSessionApiV1SupportSessionEndPost = <ThrowOnError extends boolean = false>(
+  options?: Options<EndSessionApiV1SupportSessionEndPostData, ThrowOnError>
+): RequestResult<
+  EndSessionApiV1SupportSessionEndPostResponses,
+  EndSessionApiV1SupportSessionEndPostErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).post<
+    EndSessionApiV1SupportSessionEndPostResponses,
+    EndSessionApiV1SupportSessionEndPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/end",
+    ...options,
+  });
+
+/**
+ * List Migrations
+ *
+ * Migration states for the session's workspace. No versions, labels or SQL.
+ */
+export const listMigrationsApiV1SupportSessionMigrationsGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListMigrationsApiV1SupportSessionMigrationsGetData, ThrowOnError>
+): RequestResult<
+  ListMigrationsApiV1SupportSessionMigrationsGetResponses,
+  ListMigrationsApiV1SupportSessionMigrationsGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListMigrationsApiV1SupportSessionMigrationsGetResponses,
+    ListMigrationsApiV1SupportSessionMigrationsGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/migrations",
+    ...options,
+  });
+
+/**
+ * Get Workspace Overview
+ *
+ * Counts and states for the session's workspace. No names, emails or schema details.
+ */
+export const getWorkspaceOverviewApiV1SupportSessionWorkspaceGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetData, ThrowOnError>
+): RequestResult<
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses,
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses,
+    GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/support/session/workspace",
+    ...options,
+  });
+
+/**
  * List Tables
  *
  * Get ...
@@ -12776,6 +13364,57 @@ export const updateUserPreferencesApiV1UsersMePreferencesPatch = <
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * List Support Access
+ *
+ * List support access requests for this workspace, newest first. Codes are never shown.
+ */
+export const listSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetData, ThrowOnError>
+): RequestResult<
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses,
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses,
+    ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/workspaces/{workspace_id}/support-access",
+    ...options,
+  });
+
+/**
+ * Revoke Support Access
+ *
+ * End a support request or session immediately. Safe to call twice.
+ */
+export const revokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostData,
+    ThrowOnError
+  >
+): RequestResult<
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses,
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses,
+    RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/workspaces/{workspace_id}/support-access/{grant_id}/revoke",
+    ...options,
   });
 
 /**

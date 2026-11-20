@@ -19,7 +19,13 @@ The three doc fixes are done.
 
 10. **Impersonation into a workspace**: intentionally not built. Entering a user's workspace without the members' permission is a privacy problem and a loophole attackers could use. Impersonation stays account-only. ([admin.md](./admin.md))
 
-## Bugs reported by the backend, not yet fixed
+## Fixed
 
-- **The import row cap is per session, not per import.** `max_import_rows_per_job` (10,000 on Explorer, 500,000 on Team) resets with every `init`, so a large file can be loaded past the cap across sessions. The console never offers splitting as a way around it. ([import.md](./import.md))
-- **`/import/complete` on an expired session** returns `already_completed` without releasing the concurrency slot, which frees only when its own 1-hour TTL lapses. The wizard tells the user when a new import is blocked by it. ([import.md](./import.md))
+- **45a996d**: the import row cap is metered per table over one hour across sessions, and completing an expired import frees its slot. ([import.md](./import.md))
+- **bb86c41**: impersonation is read-only (`403 IMPERSONATION_READ_ONLY` on every write). ([admin.md](./admin.md))
+
+## New questions (support, bb86c41)
+
+18. **Finding recovery work.** There is no list of recovery cases and no read of an email change. How does a second superadmin find a change awaiting approval (`case_id`, `change_id`), and how does the case page learn that a held change was cancelled or applied? ([support.md](./support.md))
+19. **Email link paths.** Which console URLs do the cancel and apply-now emails link to, and what is the token parameter called? The plan assumes `/account-recovery/cancel?token=` and `/account-recovery/apply?token=`. ([support.md](./support.md))
+20. **A lost grant id.** There is no list of a staff member's own pending access requests. The console keeps `grant_id` in the URL; is a list or a read of one grant planned, or is filing a new request the intended recovery? ([support.md](./support.md))
