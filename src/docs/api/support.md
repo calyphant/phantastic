@@ -44,6 +44,7 @@ Errors on these routes use `detail: { "code": "...", "message": "..." }`.
 | `TOO_MANY_ATTEMPTS` | 429 | Five wrong codes were entered. The request is closed. |
 | `CONNECTION_NOT_FOUND` | 404 | The connection is not in the session's workspace. |
 | `LEASE_IN_USE` | 409 | The apply lease is being renewed, or its state is unknown. |
+| `IMPORT_IN_PROGRESS` | 409 | Every import slot belongs to a session that is still active. |
 | `STORE_UNAVAILABLE` | 503 | The lease store could not be read or the change could not be confirmed. |
 | `USER_NOT_FOUND` | 404 | The account does not exist or was deleted. |
 | `CANNOT_RECOVER_SUPERADMIN` | 403 | The account is a superadmin. These are never recovered through support. |
@@ -141,16 +142,20 @@ Status: `202`
   "grant_id": "uuid",
   "status": "pending",
   "code_expires_at": "2026-11-20T10:15:00Z",
-  "recipient_count": 2
+  "recipient_count": 2,
+  "notified": [
+    { "role": "owner", "email_masked": "o***@a***.com" },
+    { "role": "admin", "email_masked": "a***@a***.com" }
+  ]
 }
 ```
 
-`recipient_count` is how many owners and admins were emailed. Their addresses and the code are never returned.
+`notified` lists who was emailed by role and masked address, so support can tell the workspace contact which inbox to check. Full addresses and the code are never returned. This is the only support response that carries masked addresses; the session views carry no email at all.
 
 ### Backend behavior
 
 - The code is 8 random digits, valid for 15 minutes, and stored only as a keyed hash bound to the grant, workspace, support admin and ticket.
-- Recipients are the workspace's active members with the `owner` or `admin` role. A workspace with one person emails that one owner. If nobody can receive it, the request fails with `NO_APPROVER`; there is no override.
+- Recipients are the workspace's active members with the `owner` or `admin` role. A workspace with one person emails that one owner. If nobody can receive it, the request fails with `409 NO_APPROVER`; there is no override. The message says why (the workspace has no owner, or its owner's account is inactive, and it has no active admin) and what fixes it: restore an owner through the admin workspace detail and transfer, then ask again. It never names anyone.
 - The email is written to the notification outbox in the same transaction as the grant, so a rolled-back request never sends a code. The outbox row holds the email body, so the code sits there until the normal outbox pruning removes sent rows (7 days). The code is single use and expires after 15 minutes, and no support route can read the outbox.
 - A workspace can receive at most 5 access requests per hour, because each one emails every owner and admin. The limiter fails closed.
 - Audit: `support.access_requested`.
@@ -738,11 +743,11 @@ Status: `200`
 
 ## POST /api/v1/support/session/connections/{connection_id}/free-import-slots
 
-Free the import concurrency slots on a connection.
+Free import concurrency slots that belong to sessions that no longer exist.
 
 ### Frontend intent
 
-An import was abandoned and its slot is still counted, so the owner is told another import is running. Support frees the slot.
+An import session expired or was abandoned and its slot is still counted, so the owner is told another import is running. Support frees the dead slot.
 
 ### Authentication
 
@@ -769,23 +774,26 @@ Status: `200`
 
 ### Backend behavior
 
-- Clears only the slot bookkeeping. The row meter that enforces the plan's import row cap is untouched, so this cannot be used to get past the cap.
-- Freeing zero slots returns `changed: false` and is not an error.
+- A slot is freed only if its import session no longer exists. A slot whose session is still alive belongs to an import that may be running, and freeing it would let another import start past the plan's concurrency limit, so live slots are never touched.
+- If every slot is live, the action returns `409 IMPORT_IN_PROGRESS`. Those slots free themselves when their session ends or expires.
+- If there are no slots, or only dead ones were freed earlier, it returns `changed: false` and is not an error.
+- Row metering is untouched, so this cannot be used to get past the import row cap.
 - If the store cannot be read, it returns `503 STORE_UNAVAILABLE`.
 - A connection from another workspace returns `404 CONNECTION_NOT_FOUND`.
 - Audit: `support.action`, or `support.action_refused` with the reason.
 
 ### Frontend behavior
 
-- Offer the button when the connection's `import_slots_in_use` is above zero.
+- Offer the button when the connection's `import_slots_in_use` is above zero. Expect `IMPORT_IN_PROGRESS` while an import is running.
 
 ### Status Codes
 
 | Status | Meaning |
 | --- | --- |
-| `200` | Slots freed, or there were none. |
+| `200` | Dead slots freed, or there were none. |
 | `401` | Missing or invalid token, or `SUPPORT_SESSION_ENDED`. |
 | `404` | `CONNECTION_NOT_FOUND`. |
+| `409` | `IMPORT_IN_PROGRESS`. |
 | `503` | `STORE_UNAVAILABLE`. |
 
 ---
@@ -1743,12 +1751,13 @@ Status: `200`
 ### Backend behavior
 
 - Only a held change can be applied. A wrong, used or expired token returns `400 INVALID_TOKEN`.
-- Applying sets the new email, ends every session, voids both links, and emails both addresses.
+- Applying sets the new email, ends every session, voids both links, and emails both addresses. These happen together or not at all: if the two notices cannot be queued, nothing changes, the change stays held, the owner's link keeps working, and the call returns `503 NOTICE_UNAVAILABLE`. The sweep retries the change on its next run, so an address is never changed without the owner being told.
 - The same application happens automatically when the hold runs out, through the `apply-due-account-email-changes` sweep.
 - Audit: `recovery.email_change_applied` or `recovery.email_change_failed`, with the actor recorded as the account owner.
 
 ### Frontend behavior
 
+- On `503`, ask the owner to try again; the link is still valid.
 - After `applied`, send the owner to sign in with the new address.
 
 ### Status Codes
@@ -1758,7 +1767,7 @@ Status: `200`
 | `200` | Change applied, or `failed` as described. |
 | `400` | `INVALID_TOKEN`. |
 | `429` | Too many attempts. |
-| `503` | Rate limiting is temporarily unavailable. |
+| `503` | `NOTICE_UNAVAILABLE`, or rate limiting is temporarily unavailable. |
 
 ---
 

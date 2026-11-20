@@ -330,6 +330,7 @@ Status: `200`
 - Blocked if `target_user_id` is the calling admin's own ID.
 - Blocked if the target user is a superadmin.
 - Blocked if the target is a temporary user — use `DELETE /admin/temp-users/{id}` instead.
+- **Blocked if the target is the only owner of an active workspace.** Deleting the user removes their memberships, which would leave the workspace with no owner. The `400` message lists the workspace ids. Transfer ownership (`POST /workspaces/{workspace_id}/transfer`) or delete the workspace first. Account self-deletion refuses the same state.
 - If `confirm_email` does not match the user's actual email, returns `400`.
 - **Before delete**, iterates every `Workspace` where `created_by == target_user_id` and calls `billing_cancel_subscription(immediate=True)` for each — billing subscriptions are cancelled even though the workspace rows cascade-delete (previously subscriptions were leaked).
 - Explicitly deletes `ApiKey` rows for the user before `db.delete(user)`; workspace/connection cascades then follow FK `ON DELETE`.
@@ -346,7 +347,7 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | User deleted. |
-| `400` | Trying to delete yourself, target is a superadmin, target is a temp user, or email confirmation does not match. |
+| `400` | Trying to delete yourself, target is a superadmin, target is a temp user, target is the only owner of an active workspace, or email confirmation does not match. |
 | `404` | User does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
@@ -845,6 +846,7 @@ Query parameters:
 | --- | --- | --- | --- | --- |
 | `search` | string | No | 1 to 100 chars | Matches workspace `name` or `slug` |
 | `is_active` | boolean | No | | Filter by active flag |
+| `needs_owner` | boolean | No | default `false` | `true` shows only active workspaces with no active owner: nobody holds the owner role, or the owner's account is deactivated or deleted. Use it as the "fix these" list. |
 | `limit` | integer | No | 1 to 100, default 50 | Page size |
 | `offset` | integer | No | Min 0, default 0 | Pagination offset |
 
@@ -1039,11 +1041,11 @@ Status: `200`
 
 ## GET /workspaces/{workspace_id}
 
-Get details for any workspace.
+Get details for any workspace, including who owns it.
 
 ### Frontend intent
 
-Used on the admin workspace detail page.
+Used on the admin workspace detail page. Staff see the owner, with a link to `/admin/users/{owner.user_id}`, so transfers, billing questions and support requests do not start with searching users one by one. `GET /admin/workspaces` stays lean and does not include the owner.
 
 ### Authentication
 
@@ -1060,12 +1062,40 @@ Status: `200`
 ```json
 {
   "id": "uuid",
-  "name": "Acme Corp",
+  "name": "Acme Data",
   "is_active": true,
   "tier": "team",
-  "created_at": "2025-01-01T00:00:00Z"
+  "created_at": "2026-06-01T12:00:00+00:00",
+  "owner": {
+    "user_id": "uuid",
+    "full_name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "is_active": true
+  },
+  "owner_status": "ok",
+  "member_count": 12,
+  "member_limit": 50
 }
 ```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `owner` | object or `null` | The workspace's owner. `null` only when the workspace has no member with the `owner` role at all, which the console should flag as a problem. |
+| `owner_status` | string | `ok`, `owner_inactive` (the owner's account is off) or `no_owner` (nobody holds the role). Branch on this instead of inferring it from `owner`. |
+| `owner.is_active` | boolean | `false` when the owner's account is deactivated or deleted. Check it: an inactive owner is also a problem. |
+| `member_count` | integer | Members whose accounts are active. Pending invites are not counted. |
+| `member_limit` | integer or `null` | The tier's `workspace_members` allowance. `null` if the tier has none. |
+
+### Backend behavior
+
+- The owner is the oldest-joined member with the `owner` role, preferring one whose account is active. If the only owner's account is deactivated or deleted, that owner is still returned with `is_active: false` so staff can see the problem. A deleted account shows its anonymised email.
+- Only the owner is returned. Other members are counted, not listed.
+- The response includes the owner's email, so every call is written to the audit log as `admin.workspace_viewed` with the superadmin and the workspace id. It is recorded at platform level and does not appear in the workspace's own audit log.
+
+### Frontend behavior
+
+- Show `member_count` against `member_limit`. If `member_count` is at or above the limit, flag it.
+- Flag any `owner_status` other than `ok`, and offer "Restore owner" through `POST /workspaces/{workspace_id}/transfer`.
 
 ### Status Codes
 
@@ -1254,24 +1284,38 @@ Status: `200`
 {
   "workspace_id": "uuid",
   "new_owner_id": "uuid",
-  "new_owner_email": "newowner@example.com"
+  "new_owner_email": "newowner@example.com",
+  "previous_owner": {
+    "user_id": "uuid",
+    "full_name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "is_active": true
+  },
+  "restored": false
 }
 ```
 
+| Field | Type | Notes |
+| --- | --- | --- |
+| `previous_owner` | object or `null` | The owner before the call, so staff can confirm who lost the role. `null` when the workspace had no owner. |
+| `restored` | boolean | `true` when the workspace had no owner and the new owner was simply promoted. |
+
 ### Backend behavior
 
+- **Doubles as the repair for an ownerless workspace.** If nobody holds the owner role there is no one to demote, so the new owner is promoted and `restored` is `true`. The audit action is then `admin.workspace_owner_restored`.
+- The new owner must already be a member of the workspace and have an active account. Otherwise `400`.
 - **Resolves live owner** via `select(WorkspaceMember.user_id where role=="owner")` falling back to `Workspace.created_by` — not just `created_by` (which is stale after a prior transfer).
 - Returns `400` if `new_owner_id` is already the live workspace owner.
 - Returns `404` if the workspace or the new owner user does not exist.
 - Delegates to the teams service `transfer_workspace_ownership` with the live `current_owner_id`.
-- Written to the audit log as `admin.workspace_ownership_transferred`.
+- Written to the audit log as `admin.workspace_ownership_transferred`, or `admin.workspace_owner_restored` for a repair.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
 | `200` | Ownership transferred. |
-| `400` | `new_owner_id` is already the owner. |
+| `400` | `new_owner_id` is already the owner, is not a member of the workspace, or has an inactive account. |
 | `404` | Workspace or new owner user not found. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
@@ -1465,9 +1509,21 @@ Status: `201`
 {
   "grant_id": "uuid",
   "quantity_granted": 10000,
-  "expires_at": null
+  "expires_at": null,
+  "workspace": {
+    "id": "uuid",
+    "name": "Acme Data",
+    "owner": {
+      "user_id": "uuid",
+      "full_name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "is_active": true
+    }
+  }
 }
 ```
+
+`workspace` names the workspace and its owner (`null` if it has none), so staff can confirm they credited the right one.
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -1527,9 +1583,21 @@ Status: `201`
 {
   "grant_id": "uuid",
   "quantity_deducted": 5000,
-  "new_balance": 62000
+  "new_balance": 62000,
+  "workspace": {
+    "id": "uuid",
+    "name": "Acme Data",
+    "owner": {
+      "user_id": "uuid",
+      "full_name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "is_active": true
+    }
+  }
 }
 ```
+
+`workspace` names the workspace and its owner (`null` if it has none), so staff can confirm they debited the right one.
 
 ### Backend behavior
 
@@ -3099,6 +3167,13 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-20 NON-BREAKING
+
+**Added**
+- Ownership guard, flag and repair: hard-deleting the only owner of an active workspace is refused; workspace detail returns `owner_status`; `GET /admin/workspaces?needs_owner=true` lists workspaces with no active owner; `POST /workspaces/{id}/transfer` restores an ownerless workspace and returns `previous_owner` and `restored`.
+- AI credit grant and deduction responses include `workspace` (name and owner).
+- `GET /admin/workspaces/{workspace_id}` returns `owner` (`user_id`, `full_name`, `email`, `is_active`), `member_count` and `member_limit`. The read is now audited as `admin.workspace_viewed`.
 
 ### 2026-11-19 NON-BREAKING
 

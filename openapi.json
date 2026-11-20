@@ -570,8 +570,16 @@
             "title": "Grant Id",
             "type": "string"
           },
+          "notified": {
+            "description": "Who was emailed, by role and masked address, so support can say which inbox to check.",
+            "items": {
+              "$ref": "#/components/schemas/NotifiedApprover"
+            },
+            "title": "Notified",
+            "type": "array"
+          },
           "recipient_count": {
-            "description": "How many owners and admins were emailed. Addresses are never returned.",
+            "description": "How many owners and admins were emailed.",
             "title": "Recipient Count",
             "type": "integer"
           },
@@ -584,7 +592,8 @@
           "grant_id",
           "status",
           "code_expires_at",
-          "recipient_count"
+          "recipient_count",
+          "notified"
         ],
         "title": "AccessRequestResponse",
         "type": "object"
@@ -2082,12 +2091,16 @@
           "quantity_deducted": {
             "title": "Quantity Deducted",
             "type": "integer"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/AdminWorkspaceRef"
           }
         },
         "required": [
           "grant_id",
           "quantity_deducted",
-          "new_balance"
+          "new_balance",
+          "workspace"
         ],
         "title": "AdminCreditDeductionResponse",
         "type": "object"
@@ -2112,11 +2125,15 @@
           "quantity_granted": {
             "title": "Quantity Granted",
             "type": "integer"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/AdminWorkspaceRef"
           }
         },
         "required": [
           "grant_id",
-          "quantity_granted"
+          "quantity_granted",
+          "workspace"
         ],
         "title": "AdminCreditGrantResponse",
         "type": "object"
@@ -3599,8 +3616,42 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "member_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Limit"
+          },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminWorkspaceOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_status": {
+            "enum": [
+              "ok",
+              "owner_inactive",
+              "no_owner"
+            ],
+            "title": "Owner Status",
             "type": "string"
           },
           "tier": {
@@ -3618,7 +3669,9 @@
         "required": [
           "id",
           "name",
-          "is_active"
+          "is_active",
+          "owner_status",
+          "member_count"
         ],
         "title": "AdminWorkspaceDetailResponse",
         "type": "object"
@@ -3879,6 +3932,69 @@
         "title": "AdminWorkspaceMembership",
         "type": "object"
       },
+      "AdminWorkspaceOwner": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "is_active"
+        ],
+        "title": "AdminWorkspaceOwner",
+        "type": "object"
+      },
+      "AdminWorkspaceRef": {
+        "description": "A workspace's name and owner, so staff can confirm they acted on the right one.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminWorkspaceOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AdminWorkspaceRef",
+        "type": "object"
+      },
       "AdminWorkspaceStats": {
         "properties": {
           "by_tier": {
@@ -3909,6 +4025,21 @@
           "new_owner_id": {
             "title": "New Owner Id",
             "type": "string"
+          },
+          "previous_owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminWorkspaceOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restored": {
+            "default": false,
+            "title": "Restored",
+            "type": "boolean"
           },
           "workspace_id": {
             "title": "Workspace Id",
@@ -21478,6 +21609,29 @@
         "title": "NotificationResponse",
         "type": "object"
       },
+      "NotifiedApprover": {
+        "properties": {
+          "email_masked": {
+            "description": "For example a***@e***.com. Never the full address.",
+            "title": "Email Masked",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "email_masked"
+        ],
+        "title": "NotifiedApprover",
+        "type": "object"
+      },
       "OnboardingResponse": {
         "properties": {
           "complete": {
@@ -36909,7 +37063,7 @@
             "description": "Successful Response"
           },
           "400": {
-            "description": "Cannot delete yourself or superadmin"
+            "description": "Cannot delete yourself or a superadmin, or the user is the only owner of an active workspace"
           },
           "401": {
             "description": "Authentication required"
@@ -37620,6 +37774,18 @@
                 }
               ],
               "title": "Is Active"
+            }
+          },
+          {
+            "description": "Only active workspaces with no active owner.",
+            "in": "query",
+            "name": "needs_owner",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only active workspaces with no active owner.",
+              "title": "Needs Owner",
+              "type": "boolean"
             }
           },
           {
@@ -65902,7 +66068,7 @@
     },
     "/api/v1/support/session/connections/{connection_id}/free-import-slots": {
       "post": {
-        "description": "Free the import concurrency slots on a connection. Row metering is untouched. Safe to repeat.",
+        "description": "Free import slots whose session no longer exists. Live slots are never freed. Safe to repeat.",
         "operationId": "free_import_slots_api_v1_support_session_connections__connection_id__free_import_slots_post",
         "parameters": [
           {
@@ -65934,7 +66100,7 @@
             "description": "Connection not found in this session's workspace"
           },
           "409": {
-            "description": "The lease is held by a running migration, or its state is unknown"
+            "description": "The lease is held by a running migration, or every import slot is live"
           },
           "422": {
             "content": {
@@ -66005,7 +66171,7 @@
             "description": "Connection not found in this session's workspace"
           },
           "409": {
-            "description": "The lease is held by a running migration, or its state is unknown"
+            "description": "The lease is held by a running migration, or every import slot is live"
           },
           "422": {
             "content": {
