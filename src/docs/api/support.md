@@ -76,6 +76,20 @@ Errors on these routes use `detail: { "code": "...", "message": "..." }`.
 
 Every audit entry carries `actor: "Calyphant support"`, the ticket and the support admin's user id, and appears in the workspace audit log (`GET /api/v1/audit`), which owners and admins can read. The end email is sent once per session. If it cannot be queued, a sweep (`notify-ended-support-sessions`, every five minutes) sends it later, which also covers sessions that simply ran out of time. A failed email never fails the request that caused it.
 
+### The emails
+
+Six emails are sent. All are mandatory security notices, so none has an unsubscribe link, and each says in its footer why the recipient got it.
+
+| Email | To | Action it asks for |
+| --- | --- | --- |
+| Support access request | Workspace owners and admins | Share the one-time code with support, or do nothing. |
+| Support session started | Workspace owners and admins | None. Says when it ends. |
+| Support session ended | Workspace owners and admins | None. Lists what support did. |
+| Account email about to change | The account's old address | Cancel (prominent) or apply now (quieter). |
+| Account email changed | Old and new address | None. |
+
+Subjects for workspace notices end with the ticket, for example `(T-1001)`. The access code is shown large and as one unbroken run of digits, so it can be selected and pasted. Addresses are masked, and workspace names and tickets are HTML-escaped. Only the two account-recovery buttons link to the console, at the paths in the table under Account recovery. The other emails contain no links to console pages.
+
 ### Grant lifecycle
 
 | Status | Meaning |
@@ -157,6 +171,127 @@ Status: `202`
 | `422` | Invalid body. |
 | `429` | More than 5 requests for this workspace in an hour. |
 | `503` | The rate limiter is temporarily unavailable. |
+
+---
+
+## GET /api/v1/support/access-requests
+
+List your own support access requests.
+
+### Frontend intent
+
+Staff who lose the request id, for example a closed tab, find it here instead of filing a new request and emailing the owners again.
+
+### Authentication
+
+Bearer access token, superadmin only.
+
+### Request
+
+Query parameters, all optional: `workspace_id`, `limit` (1 to 100, default 50), `offset` (default 0).
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "requests": [
+    {
+      "grant_id": "uuid",
+      "workspace_id": "uuid",
+      "ticket": "T-1001",
+      "status": "pending",
+      "approved_at": null,
+      "expires_at": null,
+      "revoked_at": null,
+      "reason": "Customer cannot apply migrations",
+      "created_at": "2026-11-20T10:00:00Z",
+      "code_expires_at": "2026-11-20T10:15:00Z",
+      "attempts_remaining": 5
+    }
+  ],
+  "limit": 50,
+  "offset": 0
+}
+```
+
+### Backend behavior
+
+- Only requests you filed are listed. Other staff's requests are never shown.
+- The code and its hash are never returned. `attempts_remaining` is `null` once the request is no longer awaiting a code.
+- The workspace name is not returned.
+
+### Frontend behavior
+
+- Offer "enter code" for `pending` entries whose `code_expires_at` is in the future.
+
+### Status Codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | List returned. |
+| `401` | Authentication required. |
+| `403` | Not a superadmin. |
+| `422` | Invalid query parameter. |
+
+---
+
+## GET /api/v1/support/access-requests/{grant_id}
+
+Read one of your own support access requests.
+
+### Frontend intent
+
+Reload a request page from its id, as the console keeps it in the URL, to see its status, expiry and remaining attempts.
+
+### Authentication
+
+Bearer access token, superadmin only.
+
+### Request
+
+Path parameter: `grant_id`.
+
+### Response
+
+Status: `200`
+
+The same object as one entry of the list above.
+
+```json
+{
+  "grant_id": "uuid",
+  "workspace_id": "uuid",
+  "ticket": "T-1001",
+  "status": "active",
+  "approved_at": "2026-11-20T10:05:00Z",
+  "expires_at": "2026-11-20T11:05:00Z",
+  "revoked_at": null,
+  "reason": "Customer cannot apply migrations",
+  "created_at": "2026-11-20T10:00:00Z",
+  "code_expires_at": "2026-11-20T10:15:00Z",
+  "attempts_remaining": null
+}
+```
+
+### Backend behavior
+
+- Someone else's request is indistinguishable from a missing one: both return `404 GRANT_NOT_FOUND`.
+- The session token is never returned again. If it was lost, file a new request.
+
+### Frontend behavior
+
+- A `404` on a stored id means the id is wrong or was never yours. Send the user back to the list.
+
+### Status Codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Request returned. |
+| `401` | Authentication required. |
+| `403` | Not a superadmin. |
+| `404` | `GRANT_NOT_FOUND`. |
 
 ---
 
@@ -834,6 +969,23 @@ An email change is the sharpest action, so it has the most friction:
 - The **old address** is emailed two single-use links: **"This wasn't me, cancel"** and **"Yes, apply it now"**. The links exist only in that email. The API stores hashes and never returns them.
 - When it applies, by the owner's link or by the hold running out, every session ends and both addresses are told.
 
+### Console pages the emails link to
+
+The email-change email goes to the account's old address and links to two console pages. Each page reads the `token` query parameter and posts it to a public API route. The token is never sent anywhere else.
+
+| Email button | Console page | Posts to |
+| --- | --- | --- |
+| This wasn't me, cancel | `{APP_BASE_URL}/account-recovery/email-change/cancel?token=<token>` | `POST /api/v1/support/account-recovery/email-changes/cancel` |
+| Yes, apply it now | `{APP_BASE_URL}/account-recovery/email-change/apply?token=<token>` | `POST /api/v1/support/account-recovery/email-changes/apply-now` |
+
+Note that the apply page is `/apply` while the API route is `/apply-now`. `APP_BASE_URL` is the console origin from the server settings. Both pages must work without a signed-in session, because the owner has lost access. They should show the result (`cancelled`, `applied` or `failed`) and never display the token. The access-code and session emails do not link to a console page.
+
+### Finding work and following a change
+
+- A second superadmin lists `GET /api/v1/support/account-recovery/cases?awaiting_my_approval=true` to find email changes they may approve. Changes they proposed themselves are excluded.
+- Every case carries an `email_change` summary (its latest change), so a case page can show `awaiting_approval`, `held`, `applied`, `cancelled` or `failed`, and when it applies, without a second call.
+- Changes are always shown with a masked address. Tokens and hashes are never returned.
+
 Recovery actions are audited with the support admin's id, the ticket and the case, under `recovery.*`.
 
 ---
@@ -905,6 +1057,201 @@ Status: `201`
 
 ---
 
+## GET /api/v1/support/account-recovery/cases
+
+List recovery cases.
+
+### Frontend intent
+
+The recovery inbox. A second superadmin opens it with `awaiting_my_approval=true` to find email changes that need their approval. Any superadmin uses it to find an account's cases or to see which are still open.
+
+### Authentication
+
+Bearer access token, superadmin only.
+
+### Request
+
+Query parameters, all optional:
+
+| Parameter | Meaning |
+| --- | --- |
+| `status` | `open` or `closed`. |
+| `user_id` | Only cases for this account. |
+| `awaiting_my_approval` | `true` to show only cases whose latest change waits for approval and was not proposed by you. Default `false`. |
+| `limit` | 1 to 100. Default 50. |
+| `offset` | Default 0. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "cases": [
+    {
+      "case_id": "uuid",
+      "user_id": "uuid",
+      "ticket": "T-2001",
+      "status": "open",
+      "verified": true,
+      "verified_at": "2026-11-20T10:05:00Z",
+      "verification_method": "video_call",
+      "created_at": "2026-11-20T10:00:00Z",
+      "email_change": {
+        "change_id": "uuid",
+        "case_id": "uuid",
+        "status": "awaiting_approval",
+        "new_email_masked": "o***@n***.example",
+        "requested_by": "uuid",
+        "approved_by": null,
+        "apply_after": null,
+        "applied_at": null,
+        "cancelled_at": null,
+        "created_at": "2026-11-20T10:30:00Z"
+      }
+    }
+  ],
+  "limit": 50,
+  "offset": 0
+}
+```
+
+### Backend behavior
+
+- Newest first. Each case carries its latest email change, or `null`.
+- `awaiting_my_approval` never lists a change you proposed, since you cannot approve it.
+- Emails are masked. Verification notes, tokens and hashes are never returned.
+
+### Frontend behavior
+
+- Poll or refresh this list to see a change move from `awaiting_approval` to `held`, then to `applied` or `cancelled`.
+
+### Status Codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | List returned. |
+| `401` | Authentication required. |
+| `403` | Not a superadmin. |
+| `422` | Invalid query parameter. |
+
+---
+
+## GET /api/v1/support/account-recovery/cases/{case_id}/email-changes
+
+List a case's email changes.
+
+### Frontend intent
+
+The history of email changes on a case: a cancelled one and the replacement that followed, for example.
+
+### Authentication
+
+Bearer access token, superadmin only.
+
+### Request
+
+Path parameter: `case_id`.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "changes": [
+    {
+      "change_id": "uuid",
+      "case_id": "uuid",
+      "status": "cancelled",
+      "new_email_masked": "o***@n***.example",
+      "requested_by": "uuid",
+      "approved_by": "uuid",
+      "apply_after": "2026-11-20T11:10:00Z",
+      "applied_at": null,
+      "cancelled_at": "2026-11-20T10:40:00Z",
+      "created_at": "2026-11-20T10:30:00Z"
+    }
+  ]
+}
+```
+
+### Backend behavior
+
+- Newest first. Addresses are masked. Tokens and hashes are never returned.
+- An unknown case returns `404 CASE_NOT_FOUND`.
+
+### Frontend behavior
+
+- Show `cancelled_at` or `applied_at` as the end of the change.
+
+### Status Codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | List returned. |
+| `401` | Authentication required. |
+| `403` | Not a superadmin. |
+| `404` | `CASE_NOT_FOUND`. |
+
+---
+
+## GET /api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}
+
+Read one email change.
+
+### Frontend intent
+
+The approval screen for the second superadmin, and the status line on a case page.
+
+### Authentication
+
+Bearer access token, superadmin only.
+
+### Request
+
+Path parameters: `case_id`, `change_id`.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "change_id": "uuid",
+  "case_id": "uuid",
+  "status": "held",
+  "new_email_masked": "o***@n***.example",
+  "requested_by": "uuid",
+  "approved_by": "uuid",
+  "apply_after": "2026-11-20T11:10:00Z",
+  "applied_at": null,
+  "cancelled_at": null,
+  "created_at": "2026-11-20T10:30:00Z"
+}
+```
+
+### Backend behavior
+
+- `status` is one of `awaiting_approval`, `held`, `applied`, `cancelled` or `failed`.
+- A change that belongs to another case returns `404 CHANGE_NOT_FOUND`.
+- `failed` means the account no longer matched what was approved when the change was applied, so nothing changed on the account.
+
+### Frontend behavior
+
+- Show the Approve button only when `status` is `awaiting_approval` and the signed-in superadmin is not `requested_by`.
+
+### Status Codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Change returned. |
+| `401` | Authentication required. |
+| `403` | Not a superadmin. |
+| `404` | `CASE_NOT_FOUND` or `CHANGE_NOT_FOUND`. |
+
+---
+
 ## GET /api/v1/support/account-recovery/cases/{case_id}
 
 Read a recovery case.
@@ -934,9 +1281,23 @@ Status: `200`
   "verified": true,
   "verified_at": "2026-11-20T10:05:00Z",
   "verification_method": "video_call",
-  "created_at": "2026-11-20T10:00:00Z"
+  "created_at": "2026-11-20T10:00:00Z",
+  "email_change": {
+    "change_id": "uuid",
+    "case_id": "uuid",
+    "status": "held",
+    "new_email_masked": "o***@n***.example",
+    "requested_by": "uuid",
+    "approved_by": "uuid",
+    "apply_after": "2026-11-20T11:10:00Z",
+    "applied_at": null,
+    "cancelled_at": null,
+    "created_at": "2026-11-20T10:30:00Z"
+  }
 }
 ```
+
+`email_change` is the case's latest email change, or `null` if there is none. Every route that returns a case includes it.
 
 ### Backend behavior
 
@@ -1159,7 +1520,10 @@ Status: `201`
   "new_email_masked": "o***@n***.example",
   "requested_by": "uuid",
   "approved_by": null,
-  "apply_after": null
+  "apply_after": null,
+  "applied_at": null,
+  "cancelled_at": null,
+  "created_at": "2026-11-20T10:30:00Z"
 }
 ```
 
@@ -1215,7 +1579,10 @@ Status: `200`
   "new_email_masked": "o***@n***.example",
   "requested_by": "uuid",
   "approved_by": "uuid",
-  "apply_after": "2026-11-20T11:10:00Z"
+  "apply_after": "2026-11-20T11:10:00Z",
+  "applied_at": null,
+  "cancelled_at": null,
+  "created_at": "2026-11-20T10:30:00Z"
 }
 ```
 
@@ -1398,6 +1765,7 @@ Status: `200`
 ## Changelog
 
 - Added owner-approved support access: access requests, a one-time emailed code, a 60-minute session, and owner revocation.
+- Added reads for staff: your own access requests (list and read), recovery cases (list, with an awaiting-my-approval filter), and email changes (list and read). Cases now carry their latest `email_change`, and the console pages the emails link to are documented.
 - Added account recovery: identity verification, session revocation, password reset links, and a two-superadmin email change with a hold and cancel or apply-now links.
 - Added owner visibility: start and end emails, audit entries labelled as Calyphant support, and an expiry sweep so a session that times out is still reported.
 - Added support fix actions: release a stale apply lease and free import slots.
