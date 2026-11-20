@@ -1,9 +1,37 @@
 // The only public surface of the API layer. Generated code is imported nowhere else (lint enforces it).
-export { ApiError, errorEnvelope, isApiError, toApiError } from "./errors";
+export {
+  ApiError,
+  errorEnvelope,
+  fieldErrorsOf,
+  isApiError,
+  nextActionsOf,
+  toApiError,
+  type FieldError,
+  type NextAction,
+} from "./errors";
 export { apiBase } from "./config";
 export { publicClient } from "./public";
 export { createApiClient, type Client } from "./client";
-export { ACCOUNT, WORKSPACE_HEADER, isWorkspaceId, workspace, type Scope } from "./scope";
-export { SESSION_ENDED } from "./proxy-fetch";
-export { browserClient, enterWorkspace, onSessionEnded, signIn, signOut } from "./browser";
+export {
+  ACCOUNT,
+  WORKSPACE_HEADER,
+  expiryCookie,
+  isWorkspaceId,
+  scopeKey,
+  workspace,
+  type Scope,
+} from "./scope";
+export { GUEST_SESSION_ENDED, REFRESH_REQUIRED, SESSION_ENDED } from "./proxy-fetch";
+export { newIdempotencyKey } from "./idempotency";
+export { redeemShareLink, type ShareRedemption } from "./share";
+export {
+  browserClient,
+  enterWorkspace,
+  keepSessionFresh,
+  onSessionEnded,
+  openShareLink,
+  signIn,
+  signOut,
+  type ShareAccess,
+} from "./browser";
 export * from "./auth";

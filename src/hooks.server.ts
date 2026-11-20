@@ -5,6 +5,7 @@ import {
   isInitialized,
 } from "@sentry/sveltekit";
 import { APP_ENV, SENTRY_DSN } from "#lib/env.ts";
+import { scrubbing } from "#lib/sentry-scrub.ts";
 import { Session } from "#lib/server/session.ts";
 import { paraglideMiddleware } from "./paraglide/server";
 
@@ -18,6 +19,7 @@ const sentry: Handle =
         environment: APP_ENV,
         enabled: APP_ENV === "production",
         tracesSampleRate: 0.1,
+        ...scrubbing,
       });
 
 const localize: Handle = ({ event, resolve }) =>

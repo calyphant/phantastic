@@ -40,7 +40,7 @@ These codes may appear on any route in this domain.
 
 ---
 
-## GET /admin/users
+## GET /users
 
 List all users across the platform with optional filters.
 
@@ -118,7 +118,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/users/{target_user_id}
+## GET /users/{target_user_id}
 
 Get detailed information for a single user by ID.
 
@@ -184,7 +184,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## PATCH /admin/users/{target_user_id}/ban
+## PATCH /users/{target_user_id}/ban
 
 Ban or unban a user account.
 
@@ -243,7 +243,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## PATCH /admin/users/{target_user_id}/verify
+## PATCH /users/{target_user_id}/verify
 
 Force-verify a user's email address.
 
@@ -288,7 +288,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## DELETE /admin/users/{target_user_id}
+## DELETE /users/{target_user_id}
 
 Permanently and irreversibly delete a user and all associated data.
 
@@ -330,6 +330,7 @@ Status: `200`
 - Blocked if `target_user_id` is the calling admin's own ID.
 - Blocked if the target user is a superadmin.
 - Blocked if the target is a temporary user — use `DELETE /admin/temp-users/{id}` instead.
+- **Blocked if the target is the only owner of an active workspace.** Deleting the user removes their memberships, which would leave the workspace with no owner. The `400` message lists the workspace ids. Transfer ownership (`POST /workspaces/{workspace_id}/transfer`) or delete the workspace first. Account self-deletion refuses the same state.
 - If `confirm_email` does not match the user's actual email, returns `400`.
 - **Before delete**, iterates every `Workspace` where `created_by == target_user_id` and calls `billing_cancel_subscription(immediate=True)` for each — billing subscriptions are cancelled even though the workspace rows cascade-delete (previously subscriptions were leaked).
 - Explicitly deletes `ApiKey` rows for the user before `db.delete(user)`; workspace/connection cascades then follow FK `ON DELETE`.
@@ -346,7 +347,7 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | User deleted. |
-| `400` | Trying to delete yourself, target is a superadmin, target is a temp user, or email confirmation does not match. |
+| `400` | Trying to delete yourself, target is a superadmin, target is a temp user, target is the only owner of an active workspace, or email confirmation does not match. |
 | `404` | User does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
@@ -358,7 +359,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/users/{target_user_id}/api-keys
+## GET /users/{target_user_id}/api-keys
 
 List all API keys for a user.
 
@@ -415,7 +416,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## DELETE /admin/users/{target_user_id}/api-keys/{key_id}
+## DELETE /users/{target_user_id}/api-keys/{key_id}
 
 Revoke a specific API key for any user.
 
@@ -461,13 +462,13 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## POST /admin/users/{target_user_id}/impersonate
+## POST /users/{target_user_id}/impersonate
 
 Generate a short-lived impersonation token to act as another user.
 
 ### Frontend intent
 
-Used by support staff to debug user-specific issues by logging in as that user. The returned token is used in place of a normal access token.
+Used by support staff to see what a user sees at the account level (their profile, workspace list and onboarding state) when debugging a report. The returned token is used in place of a normal access token. The session is read-only: any `POST`, `PUT`, `PATCH` or `DELETE` made with it is refused.
 
 ### Authentication
 
@@ -497,13 +498,17 @@ Status: `200`
 ### Backend behavior
 
 - Blocked if the target user is a superadmin.
-- The token carries `impersonated_by: <admin_user_id>` in its claims.
+- The token carries `impersonated_by: <admin_user_id>` in its claims, and it is account-level (`workspace_id: null`), so it cannot reach any workspace's data.
+- Authentication reads the claim on every request. An impersonated session may only use `GET`, `HEAD` and `OPTIONS`; anything else returns `403` with `code: IMPERSONATION_READ_ONLY`. This covers account deletion, logout-everywhere and profile changes, on every route, with no per-route opt-in. A malformed `impersonated_by` claim is a `401`, not a normal session.
+- Every request made with the token is logged as `impersonation.request` with the admin id, the user id, the method and the path.
 - TTL is `IMPERSONATION_TOKEN_EXPIRE_MINUTES` (default 15 minutes) from `core/config.py:135` — no longer `min(JWT_ACCESS_TOKEN_EXPIRE_MINUTES, 15)`. Changing the platform JWT expiry does not silently change impersonation TTL.
 - Written to the audit log as `admin.user_impersonated`.
+- Impersonation is account-level and read-only. To help with a workspace, support uses an owner-approved support session instead, and to fix an account it uses account recovery. See `support.md`.
 
 ### Frontend behavior
 
 - Do not store this token in long-lived storage. Use it for a single session.
+- Show a persistent "viewing as <user>, read-only" banner. A write attempt returns `403 IMPERSONATION_READ_ONLY`; do not offer write actions in this mode.
 - The impersonation session will expire in at most 15 minutes — inform the support user.
 
 ### Status Codes
@@ -522,7 +527,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/users/{user_id}/export
+## GET /users/{user_id}/export
 
 Export all data for a user (GDPR compliance).
 
@@ -643,7 +648,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/temp-users
+## GET /temp-users
 
 List all temporary users.
 
@@ -698,7 +703,7 @@ Status: `200`
 
 ---
 
-## POST /admin/temp-users
+## POST /temp-users
 
 Create a temporary user with a fake tier for testing or demo purposes.
 
@@ -771,7 +776,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## DELETE /admin/temp-users/{temp_user_id}
+## DELETE /temp-users/{temp_user_id}
 
 Delete a temporary user and all their owned workspaces immediately.
 
@@ -821,13 +826,226 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/workspaces/{workspace_id}
+## GET /workspaces
 
-Get details for any workspace.
+Search and list workspaces across the platform, newest first.
 
 ### Frontend intent
 
-Used on the admin workspace detail page.
+Use it on the admin workspace finder so staff can reach a workspace without already knowing its id. Link each row to `GET /workspaces/{workspace_id}`.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `search` | string | No | 1 to 100 chars | Matches workspace `name` or `slug` |
+| `is_active` | boolean | No | | Filter by active flag |
+| `needs_owner` | boolean | No | default `false` | `true` shows only active workspaces with no active owner: nobody holds the owner role, or the owner's account is deactivated or deleted. Use it as the "fix these" list. |
+| `limit` | integer | No | 1 to 100, default 50 | Page size |
+| `offset` | integer | No | Min 0, default 0 | Pagination offset |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "workspaces": [
+    {
+      "id": "uuid",
+      "name": "Acme",
+      "slug": "acme",
+      "tier": "team",
+      "is_active": true,
+      "created_at": "2026-06-01T12:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `workspaces` | array | Page of workspace summaries |
+| `total` | integer | Matches across all pages |
+| `limit`, `offset` | integer | The values applied |
+
+### Backend behavior
+
+- Ordered by `created_at` descending, then `id`, so pages do not shift.
+- `search` is a case-insensitive substring match. `%`, `_` and `\` are escaped, so they match themselves. A search runs a sequential scan, so keep it for support lookups, not for polling.
+- Includes inactive (soft-deleted) workspaces unless `is_active` is set.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid token. |
+| `403` | Caller is not a superadmin. |
+| `422` | A query parameter failed validation (`limit` outside 1 to 100, negative `offset`, empty or over-long `search`, malformed UUID). |
+
+---
+
+## GET /connections
+
+Search and list connections across the platform, newest first. It never returns the connection URL, credentials or certificates.
+
+### Frontend intent
+
+Use it on the admin connection finder. Link each row to `GET /connections/{connection_id}`. Filter by `workspace_id` to list one workspace's connections.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `search` | string | No | 1 to 100 chars | Matches connection `name` |
+| `workspace_id` | UUID | No | | Only this workspace's connections |
+| `is_active` | boolean | No | | Filter by active flag |
+| `limit` | integer | No | 1 to 100, default 50 | Page size |
+| `offset` | integer | No | Min 0, default 0 | Pagination offset |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "connections": [
+    {
+      "id": "uuid",
+      "name": "prod",
+      "workspace_id": "uuid",
+      "cloud_provider": "aws_rds",
+      "status": "active",
+      "lifecycle_state": "ready",
+      "is_active": true,
+      "created_at": "2026-06-02T09:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `connections[].status` | string | `active`, `sleeping`, `unreachable` or `degraded` |
+| `connections[].lifecycle_state` | string | `ready` or `baseline_required` |
+| `total` | integer | Matches across all pages |
+
+### Backend behavior
+
+- Ordered by `created_at` descending, then `id`.
+- `search` is a case-insensitive substring match. `%`, `_` and `\` are escaped, so they match themselves. A search runs a sequential scan, so keep it for support lookups, not for polling.
+- Only list columns are selected; the encrypted URL and CA bundle are not read into the response.
+- Includes inactive connections unless `is_active` is set.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid token. |
+| `403` | Caller is not a superadmin. |
+| `422` | A query parameter failed validation (`limit` outside 1 to 100, negative `offset`, empty or over-long `search`, malformed UUID). |
+
+---
+
+## GET /migrations
+
+Search and list migration records across the platform, newest first. SQL bodies are not returned; use `GET /migrations/{migration_id}` for one record.
+
+### Frontend intent
+
+Use it to find a migration by version or label, or to browse a connection's history during support. Link each row to `GET /migrations/{migration_id}`.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `search` | string | No | 1 to 100 chars | Matches `version` or `label` |
+| `workspace_id` | UUID | No | | Only this workspace |
+| `connection_id` | UUID | No | | Only this connection |
+| `applied` | boolean | No | | `true` for applied, `false` for pending |
+| `limit` | integer | No | 1 to 100, default 50 | Page size |
+| `offset` | integer | No | Min 0, default 0 | Pagination offset |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "migrations": [
+    {
+      "id": "uuid",
+      "workspace_id": "uuid",
+      "connection_id": "uuid",
+      "version": "20261119120000",
+      "label": "add orders",
+      "status": "pending",
+      "applied": false,
+      "is_baseline": false,
+      "created_at": "2026-11-19T12:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `migrations[].status` | string | The same value as `status` on the migration detail: `rolled_back` when it was rolled back, otherwise its execution status |
+| `total` | integer | Matches across all pages |
+
+### Backend behavior
+
+- Ordered by `created_at` descending, then `id`.
+- `search` is a case-insensitive substring match. `%`, `_` and `\` are escaped, so they match themselves. A search runs a sequential scan, so keep it for support lookups, not for polling.
+- `up_sql`, `down_sql` and errors are not part of the list item.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid token. |
+| `403` | Caller is not a superadmin. |
+| `422` | A query parameter failed validation (`limit` outside 1 to 100, negative `offset`, empty or over-long `search`, malformed UUID). |
+
+---
+
+## GET /workspaces/{workspace_id}
+
+Get details for any workspace, including who owns it.
+
+### Frontend intent
+
+Used on the admin workspace detail page. Staff see the owner, with a link to `/admin/users/{owner.user_id}`, so transfers, billing questions and support requests do not start with searching users one by one. `GET /admin/workspaces` stays lean and does not include the owner.
 
 ### Authentication
 
@@ -844,12 +1062,40 @@ Status: `200`
 ```json
 {
   "id": "uuid",
-  "name": "Acme Corp",
+  "name": "Acme Data",
   "is_active": true,
   "tier": "team",
-  "created_at": "2025-01-01T00:00:00Z"
+  "created_at": "2026-06-01T12:00:00+00:00",
+  "owner": {
+    "user_id": "uuid",
+    "full_name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "is_active": true
+  },
+  "owner_status": "ok",
+  "member_count": 12,
+  "member_limit": 50
 }
 ```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `owner` | object or `null` | The workspace's owner. `null` only when the workspace has no member with the `owner` role at all, which the console should flag as a problem. |
+| `owner_status` | string | `ok`, `owner_inactive` (the owner's account is off) or `no_owner` (nobody holds the role). Branch on this instead of inferring it from `owner`. |
+| `owner.is_active` | boolean | `false` when the owner's account is deactivated or deleted. Check it: an inactive owner is also a problem. |
+| `member_count` | integer | Members whose accounts are active. Pending invites are not counted. |
+| `member_limit` | integer or `null` | The tier's `workspace_members` allowance. `null` if the tier has none. |
+
+### Backend behavior
+
+- The owner is the oldest-joined member with the `owner` role, preferring one whose account is active. If the only owner's account is deactivated or deleted, that owner is still returned with `is_active: false` so staff can see the problem. A deleted account shows its anonymised email.
+- Only the owner is returned. Other members are counted, not listed.
+- The response includes the owner's email, so every call is written to the audit log as `admin.workspace_viewed` with the superadmin and the workspace id. It is recorded at platform level and does not appear in the workspace's own audit log.
+
+### Frontend behavior
+
+- Show `member_count` against `member_limit`. If `member_count` is at or above the limit, flag it.
+- Flag any `owner_status` other than `ok`, and offer "Restore owner" through `POST /workspaces/{workspace_id}/transfer`.
 
 ### Status Codes
 
@@ -862,7 +1108,83 @@ Status: `200`
 
 ---
 
-## DELETE /admin/workspaces/{workspace_id}
+## PATCH /workspaces/{workspace_id}/subdomain
+
+Set or re-allocate a workspace's subdomain on the customer's behalf. This is the only way to change a subdomain after it was first set: workspace owners can set it once and are then told to contact support.
+
+### Frontend intent
+
+Used from the operator console when a customer asks support to change their subdomain, for example after a rebrand.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Backend behavior
+
+- Locks the workspace row, so two operators cannot race.
+- `subdomain: null` re-allocates from the workspace name with the same allocator billing uses. A string is sanitized (lower-case letters, digits and hyphens, 3 to 48 characters).
+- Reserved labels (`www`, `api`, `admin`, `login`, `status`, `calyphant` and others) and labels another workspace already holds are refused with `400`.
+- There is no tier check: support can set one on any workspace.
+- The old label is released. Nothing redirects it, so links using it stop working.
+- Writes an `admin.workspace_subdomain_update` audit entry with the old and new label and the `reason`.
+- Rate limited to 30 requests per minute.
+
+### Request
+
+Path parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `workspace_id` | UUID string | Yes | Active workspace. |
+
+Body:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `subdomain` | string or `null` | No | 3 to 48 characters | `null` or omitted allocates from the name. |
+| `reason` | string | Yes | 3 to 500 characters | Stored in the audit log. |
+
+```json
+{
+  "subdomain": "acme-studio",
+  "reason": "Customer rebranded, ticket 4821"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "subdomain": "acme-studio",
+  "previous_subdomain": "acme"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | UUID string | The workspace changed. |
+| `subdomain` | string | The label now in use. |
+| `previous_subdomain` | string or `null` | The label it replaced, `null` if there was none. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | The subdomain was changed. |
+| `400` | The label is invalid after sanitizing, reserved, or already used. `detail` says which. |
+| `401` | Authorization header is missing, expired, invalid or revoked. |
+| `403` | Caller is not a superadmin. |
+| `404` | Workspace does not exist or is inactive. |
+| `422` | `reason` is missing or outside 3 to 500 characters, or `subdomain` is outside 3 to 48 characters. |
+| `429` | Rate limit exceeded. |
+
+---
+
+## DELETE /workspaces/{workspace_id}
 
 Force-delete a workspace regardless of ownership.
 
@@ -928,7 +1250,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## POST /admin/workspaces/{workspace_id}/transfer
+## POST /workspaces/{workspace_id}/transfer
 
 Transfer workspace ownership to another user.
 
@@ -962,24 +1284,38 @@ Status: `200`
 {
   "workspace_id": "uuid",
   "new_owner_id": "uuid",
-  "new_owner_email": "newowner@example.com"
+  "new_owner_email": "newowner@example.com",
+  "previous_owner": {
+    "user_id": "uuid",
+    "full_name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "is_active": true
+  },
+  "restored": false
 }
 ```
 
+| Field | Type | Notes |
+| --- | --- | --- |
+| `previous_owner` | object or `null` | The owner before the call, so staff can confirm who lost the role. `null` when the workspace had no owner. |
+| `restored` | boolean | `true` when the workspace had no owner and the new owner was simply promoted. |
+
 ### Backend behavior
 
+- **Doubles as the repair for an ownerless workspace.** If nobody holds the owner role there is no one to demote, so the new owner is promoted and `restored` is `true`. The audit action is then `admin.workspace_owner_restored`.
+- The new owner must already be a member of the workspace and have an active account. Otherwise `400`.
 - **Resolves live owner** via `select(WorkspaceMember.user_id where role=="owner")` falling back to `Workspace.created_by` — not just `created_by` (which is stale after a prior transfer).
 - Returns `400` if `new_owner_id` is already the live workspace owner.
 - Returns `404` if the workspace or the new owner user does not exist.
 - Delegates to the teams service `transfer_workspace_ownership` with the live `current_owner_id`.
-- Written to the audit log as `admin.workspace_ownership_transferred`.
+- Written to the audit log as `admin.workspace_ownership_transferred`, or `admin.workspace_owner_restored` for a repair.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
 | `200` | Ownership transferred. |
-| `400` | `new_owner_id` is already the owner. |
+| `400` | `new_owner_id` is already the owner, is not a member of the workspace, or has an inactive account. |
 | `404` | Workspace or new owner user not found. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
@@ -990,7 +1326,7 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
-## GET /admin/workspaces/{workspace_id}/export
+## GET /workspaces/{workspace_id}/export
 
 Export all data for a workspace (GDPR compliance).
 
@@ -1090,7 +1426,7 @@ Status: `200`
 
 ---
 
-## GET /admin/workspaces/{workspace_id}/ai-credits
+## GET /workspaces/{workspace_id}/ai-credits
 
 Get the AI credit balance breakdown for a workspace.
 
@@ -1137,7 +1473,7 @@ Status: `200`
 
 ---
 
-## POST /admin/workspaces/{workspace_id}/ai-credits/grant
+## POST /workspaces/{workspace_id}/ai-credits/grant
 
 Grant AI credits to a workspace.
 
@@ -1173,9 +1509,21 @@ Status: `201`
 {
   "grant_id": "uuid",
   "quantity_granted": 10000,
-  "expires_at": null
+  "expires_at": null,
+  "workspace": {
+    "id": "uuid",
+    "name": "Acme Data",
+    "owner": {
+      "user_id": "uuid",
+      "full_name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "is_active": true
+    }
+  }
 }
 ```
+
+`workspace` names the workspace and its owner (`null` if it has none), so staff can confirm they credited the right one.
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -1183,6 +1531,7 @@ Status: `201`
 
 ### Backend behavior
 
+- Stored as a `manual_adjustment` grant (the only operator type the table accepts). It is counted in the workspace balance and spent after the monthly allocation and before paid refills.
 - Written to the audit log as `admin.ai_credit_grant`.
 
 ### Status Codes
@@ -1198,7 +1547,7 @@ Status: `201`
 
 ---
 
-## POST /admin/workspaces/{workspace_id}/ai-credits/deduct
+## POST /workspaces/{workspace_id}/ai-credits/deduct
 
 Deduct AI credits from a workspace.
 
@@ -1234,13 +1583,26 @@ Status: `201`
 {
   "grant_id": "uuid",
   "quantity_deducted": 5000,
-  "new_balance": 62000
+  "new_balance": 62000,
+  "workspace": {
+    "id": "uuid",
+    "name": "Acme Data",
+    "owner": {
+      "user_id": "uuid",
+      "full_name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "is_active": true
+    }
+  }
 }
 ```
 
+`workspace` names the workspace and its owner (`null` if it has none), so staff can confirm they debited the right one.
+
 ### Backend behavior
 
-- Returns `400` if the workspace has insufficient credits.
+- Spends the workspace's unexpired grants (any type, soonest expiry first) under a row lock, one usage ledger entry per grant touched. Returns `400` if the balance is below `quantity`, and spends nothing.
+- `grant_id` is the first grant debited.
 - Written to the audit log as `admin.ai_credit_deduct`.
 
 ### Status Codes
@@ -1255,7 +1617,7 @@ Status: `201`
 
 ---
 
-## GET /admin/workspaces/{workspace_id}/subscription
+## GET /workspaces/{workspace_id}/subscription
 
 Get the active subscription for a workspace.
 
@@ -1303,7 +1665,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/workspaces/{workspace_id}/subscription
+## DELETE /workspaces/{workspace_id}/subscription
 
 Cancel a workspace's subscription immediately.
 
@@ -1352,7 +1714,7 @@ Status: `204` — no body.
 
 ---
 
-## GET /admin/connections/{connection_id}
+## GET /connections/{connection_id}
 
 Get details for any connection.
 
@@ -1377,6 +1739,9 @@ Status: `200`
   "id": "uuid",
   "name": "prod-db",
   "type": "postgres",
+  "cloud_provider": "aws_rds",
+  "status": "active",
+  "lifecycle_state": "ready",
   "is_active": true,
   "workspace_id": "uuid",
   "created_by_user_id": "uuid",
@@ -1386,6 +1751,10 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
+| `type` | string | Always `"postgres"`. |
+| `cloud_provider` | string | Hosting provider, for example `aws_rds` or `unknown`. |
+| `status` | string | `active`, `sleeping`, `unreachable` or `degraded`. |
+| `lifecycle_state` | string | `ready` or `baseline_required`. |
 | `created_by_user_id` | UUID string \| null | null if the creator is unknown. |
 | `created_at` | ISO 8601 UTC string \| null | null if not recorded. |
 
@@ -1400,7 +1769,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/connections/{connection_id}
+## DELETE /connections/{connection_id}
 
 Delete any connection.
 
@@ -1456,7 +1825,7 @@ Status: `200`
 
 ---
 
-## POST /admin/connections/{connection_id}/unlock
+## POST /connections/{connection_id}/unlock
 
 Force-release the migration lock on a stuck connection.
 
@@ -1500,7 +1869,7 @@ Status: `200`
 
 ---
 
-## GET /admin/migrations/{migration_id}
+## GET /migrations/{migration_id}
 
 Get details for any migration record.
 
@@ -1566,7 +1935,7 @@ Status: `200`
 
 ---
 
-## POST /admin/migrations/{migration_id}/rollback
+## POST /migrations/{migration_id}/rollback
 
 Mark an informational migration record as rolled back without executing SQL.
 
@@ -1632,7 +2001,7 @@ Status: `200`
 
 ---
 
-## POST /admin/migrations/{migration_id}/force-apply
+## POST /migrations/{migration_id}/force-apply
 
 Force-apply a migration that was blocked.
 
@@ -1688,7 +2057,7 @@ Status: `200`
 
 ---
 
-## GET /admin/invoices
+## GET /invoices
 
 List all invoices across all workspaces.
 
@@ -1744,7 +2113,7 @@ Status: `200`
 
 ---
 
-## GET /admin/invoices/{invoice_id}
+## GET /invoices/{invoice_id}
 
 Get details for a specific invoice.
 
@@ -1792,7 +2161,7 @@ Status: `200`
 
 ---
 
-## GET /admin/payments
+## GET /payments
 
 List all payments across all workspaces.
 
@@ -1847,7 +2216,7 @@ Status: `200`
 
 ---
 
-## GET /admin/payments/{payment_id}
+## GET /payments/{payment_id}
 
 Get details for a specific payment.
 
@@ -1896,7 +2265,7 @@ Status: `200`
 
 ---
 
-## POST /admin/payments/{payment_id}/refund
+## POST /payments/{payment_id}/refund
 
 Issue a manual refund for a payment via the payment provider.
 
@@ -1962,7 +2331,7 @@ Status: `200`
 
 ---
 
-## GET /admin/audit
+## GET /audit
 
 Query the platform-wide audit log.
 
@@ -2029,7 +2398,7 @@ Status: `200`
 
 ---
 
-## GET /admin/stats
+## GET /stats
 
 Get platform-wide usage statistics.
 
@@ -2086,7 +2455,7 @@ Status: `200`
 
 ---
 
-## GET /admin/diagnostics
+## GET /diagnostics
 
 Run all diagnostic checks and return a summary.
 
@@ -2151,7 +2520,7 @@ Available check IDs: `database_connectivity`, `redis_connectivity`, `pg_dump_run
 
 ---
 
-## GET /admin/diagnostics/{check_id}
+## GET /diagnostics/{check_id}
 
 Run a single diagnostic check by ID.
 
@@ -2203,7 +2572,7 @@ Status: `200`
 
 ---
 
-## POST /admin/flags
+## POST /flags
 
 Set a user-level feature flag override.
 
@@ -2264,7 +2633,7 @@ Status: `200`
 
 ---
 
-## DELETE /admin/flags/{flag_name}/{target_user_id}
+## DELETE /flags/{flag_name}/{target_user_id}
 
 Remove a user-level feature flag override.
 
@@ -2308,7 +2677,7 @@ Status: `200`
 
 ---
 
-## GET /admin/system-flags/{flag_name}
+## GET /system-flags/{flag_name}
 
 Get the current value of a system-wide feature flag.
 
@@ -2353,7 +2722,7 @@ Status: `200`
 
 ---
 
-## POST /admin/system-flags
+## POST /system-flags
 
 Set a system-wide feature flag.
 
@@ -2409,7 +2778,7 @@ Status: `201`
 
 ---
 
-## POST /admin/system-flags/list
+## POST /system-flags/list
 
 Bulk-retrieve values for multiple system flags.
 
@@ -2460,7 +2829,7 @@ Flags that have never been set return `enabled: false`. The response order match
 
 ---
 
-## POST /admin/users/{user_id}/rate-limits
+## POST /users/{user_id}/rate-limits
 
 Set a rate limit override for a user on a specific endpoint pattern.
 
@@ -2522,7 +2891,7 @@ Status: `201`
 
 ---
 
-## DELETE /admin/users/{user_id}/rate-limits/{endpoint_pattern}
+## DELETE /users/{user_id}/rate-limits/{endpoint_pattern}
 
 Remove a rate limit override for a user.
 
@@ -2564,7 +2933,7 @@ Status: `200`
 
 ---
 
-## POST /admin/users/bulk/ban
+## POST /users/bulk/ban
 
 Ban multiple users at once.
 
@@ -2629,7 +2998,7 @@ Status: `200`
 
 ---
 
-## GET /admin/system-settings/{key}
+## GET /system-settings/{key}
 
 Get a system-wide setting value from Redis.
 
@@ -2676,7 +3045,7 @@ Status: `200`
 
 ---
 
-## POST /admin/system-settings/{key}
+## POST /system-settings/{key}
 
 Set a system-wide setting value in Redis.
 
@@ -2732,7 +3101,7 @@ Status: `201`
 
 ---
 
-## POST /admin/extensions/recalculate
+## POST /extensions/recalculate
 
 Recalculate the extension catalogue.
 
@@ -2798,6 +3167,37 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-20 NON-BREAKING
+
+**Added**
+- Ownership guard, flag and repair: hard-deleting the only owner of an active workspace is refused; workspace detail returns `owner_status`; `GET /admin/workspaces?needs_owner=true` lists workspaces with no active owner; `POST /workspaces/{id}/transfer` restores an ownerless workspace and returns `previous_owner` and `restored`.
+- AI credit grant and deduction responses include `workspace` (name and owner).
+- `GET /admin/workspaces/{workspace_id}` returns `owner` (`user_id`, `full_name`, `email`, `is_active`), `member_count` and `member_limit`. The read is now audited as `admin.workspace_viewed`.
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Impersonation sessions are read-only. The `impersonated_by` claim was recorded but never enforced, so an impersonation token could delete the account or log the user out everywhere. Any non-read request with such a token now returns `403 IMPERSONATION_READ_ONLY`, and every request made with it is logged.
+
+**Added**
+- `PATCH /admin/workspaces/{id}/subdomain` changes a customer's subdomain (support only), with a required reason and an audit entry.
+
+**Fixed**
+- `POST /admin/workspaces/{id}/ai-credits/grant` was rejected by the database for every call: it used grant values the table's CHECK constraints do not allow. It now stores a `manual_adjustment` grant, which is counted in the balance and spent.
+
+**Fixed**
+- `GET /admin/connections/{id}` always returned `500` (it read a `type` attribute connections do not have). `type` is now the constant `"postgres"`, and `cloud_provider`, `status` and `lifecycle_state` are added.
+
+**Added**
+- `GET /admin/workspaces`, `GET /admin/connections` and `GET /admin/migrations`: search, filter and paginate (limit 1 to 100). Superadmin only. Connection and migration lists never include URLs, certificates or SQL bodies.
+
+**Fixed**
+- `POST /admin/workspaces/{id}/ai-credits/deduct` always failed with `500` once the workspace existed (it called a missing balance helper and tried to insert a negative grant). It now debits existing grants.
+
+**Changed**
+- `POST /admin/workspaces/{id}/transfer` declares its `404`.
+- All 43 routes now declare a response schema (`Admin*Response` components), so OpenAPI codegen gets typed clients. Wire shapes are unchanged.
 ### 2026-09-24 NON-BREAKING (compliance hardening)
 
 **Fixed**

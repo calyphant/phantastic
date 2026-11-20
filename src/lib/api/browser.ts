@@ -1,7 +1,9 @@
 import { createApiClient, type Client } from "./client";
 import { toApiError } from "./errors";
-import { createProxyFetch } from "./proxy-fetch";
-import { ACCOUNT, WORKSPACE_HEADER, type Scope } from "./scope";
+import { newIdempotencyKey } from "./idempotency";
+import { SESSION_ENDED, createProxyFetch } from "./proxy-fetch";
+import { ACCOUNT, WORKSPACE_HEADER, scopeKey, type Scope } from "./scope";
+import { isFresh, refreshSession } from "./session-refresh";
 
 type Listener = () => void;
 const sessionEndedListeners = new Set<Listener>();
@@ -14,9 +16,11 @@ export function onSessionEnded(listener: Listener): () => void {
 
 const notifyEnded = () => sessionEndedListeners.forEach((listener) => listener());
 
-const proxyFetch = createProxyFetch(notifyEnded);
+const proxyFetch = createProxyFetch({ onEnd: notifyEnded, isFresh, refresh: refreshSession });
 
 const clients = new Map<string, Client>();
+/** The scopes this tab has called with, which are the ones worth keeping fresh. */
+const used = new Map<string, Scope>();
 
 /**
  * The signed-in client for the browser. It is same-origin, so the generated `/api/v1/...` routes
@@ -24,15 +28,16 @@ const clients = new Map<string, Client>();
  * The browser never sees a token (C10).
  */
 export function browserClient(scope: Scope = ACCOUNT): Client {
-  const key = scope.kind === "account" ? "account" : scope.workspaceId;
+  const key = scopeKey(scope);
   let client = clients.get(key);
   if (!client) {
+    used.set(key, scope);
     client = createApiClient({
       baseUrl: globalThis.location?.origin ?? "",
       fetch: (input, init) => {
         const request = new Request(input, init);
         if (scope.kind === "workspace") request.headers.set(WORKSPACE_HEADER, scope.workspaceId);
-        return proxyFetch(request);
+        return proxyFetch(request, scope);
       },
     });
     clients.set(key, client);
@@ -58,13 +63,73 @@ export async function signIn(body: { email: string; password: string }): Promise
   if (!response.ok) throw toApiError(await response.json().catch(() => null), response);
 }
 
-/** Choose the workspace this browser works in: the server swaps in a workspace-scoped token. */
+/**
+ * Get a workspace-scoped token for the workspace this tab is about to work in. It throws when the
+ * backend refuses (not a member, session over).
+ */
 export async function enterWorkspace(workspaceId: string): Promise<void> {
-  const response = await post("/api/session/workspace", { workspace_id: workspaceId });
+  let response: Response;
+  try {
+    response = await refreshSession({ kind: "workspace", workspaceId });
+  } catch {
+    throw toApiError(null);
+  }
   if (!response.ok) throw toApiError(await response.json().catch(() => null), response);
+}
+
+/**
+ * Refresh this tab's tokens when it comes back into view, before the person clicks anything. A
+ * navigation's server `load` refreshes on its own, outside the cross-tab lock, so the less often
+ * it finds a stale token the better. Returns the teardown.
+ */
+export function keepSessionFresh(): () => void {
+  const onVisible = () => {
+    if (document.visibilityState !== "visible") return;
+    for (const scope of used.values()) {
+      if (isFresh(scope)) continue;
+      void refreshSession(scope)
+        .then(async (response) => {
+          const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+          if (response.status === 401 && body?.code === SESSION_ENDED) notifyEnded();
+        })
+        // Offline on return is not news: the next call reports it.
+        .catch(() => undefined);
+    }
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  return () => document.removeEventListener("visibilitychange", onVisible);
+}
+
+/** What opening a share link gave this browser. */
+export interface ShareAccess {
+  workspaceId: string;
+  /** `member` when the signed-in person already belongs to the workspace; otherwise a read-only guest. */
+  access: "guest" | "member";
+  /** When guest access ends, or `null` when it has no end or the person is a member. */
+  expiresAt: string | null;
+}
+
+/**
+ * Open a public share link. Our server redeems it and keeps the guest session in an httpOnly
+ * cookie; the browser never holds it. Pass the same `idempotencyKey` when retrying one attempt, so
+ * the retry does not consume another use of the link (C49).
+ */
+export async function openShareLink(
+  token: string,
+  idempotencyKey: string = newIdempotencyKey()
+): Promise<ShareAccess> {
+  const response = await post("/api/session/share", { token, idempotency_key: idempotencyKey });
+  const body = (await response.json().catch(() => null)) as {
+    workspace_id: string;
+    access: ShareAccess["access"];
+    expires_at: string | null;
+  } | null;
+  if (!response.ok || !body) throw toApiError(body, response);
+  return { workspaceId: body.workspace_id, access: body.access, expiresAt: body.expires_at };
 }
 
 export async function signOut(): Promise<void> {
   await post("/api/session/logout").catch(() => undefined);
+  used.clear();
   notifyEnded();
 }

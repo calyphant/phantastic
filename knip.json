@@ -5,7 +5,12 @@
     "src/lib/api/generated/**": ["exports", "types"],
     "tsconfig.json": ["unlisted"]
   },
-  "ignoreFiles": ["src/lib/api/generated/**", "src/lib/components/ui/**", "src/lib/utils.ts"],
+  "ignoreFiles": [
+    "src/lib/api/generated/**",
+    "src/lib/components/ui/**",
+    "src/lib/utils.ts",
+    ".trail/**"
+  ],
   "ignoreDependencies": [
     "@internationalized/date",
     "@tanstack/svelte-query",

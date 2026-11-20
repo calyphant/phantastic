@@ -749,8 +749,14 @@ The response is a list of plans with their normalized codes, prices, entitlement
 - `checkout_supported` is computed server-side and is true for plans that can be purchased via the checkout endpoints (currently `team` and `business`).
 - This endpoint does not call payment providers or return user-specific billing state.
 
+### Status Codes
 
-## GET /billing/me/{workspace_id}
+| Code | When |
+| --- | --- |
+| `200` | Canonical plan list retrieved successfully. |
+| `500` | Internal server error. |
+
+## GET /me/{workspace_id}
 
 Returns a workspace's current plan tier plus its active subscription and resolved entitlements in one call — the "what tier is this workspace, and what does it get" endpoint.
 
@@ -827,7 +833,7 @@ Status: `200`
 | `404` | `workspace_id` does not exist, or the caller is not an active member of it (membership check fails closed, so this is indistinguishable from a genuinely missing workspace). |
 
 
-## GET /billing/limits/{workspace_id}
+## GET /limits/{workspace_id}
 
 Returns a workspace's resolved entitlement limits and enabled features without subscription lifecycle detail — the lightweight counterpart to `GET /billing/me/{workspace_id}`.
 
@@ -3071,6 +3077,13 @@ Status: `200`
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Workspace slot allocation retrieved successfully. |
+| `401` | Authentication required. |
+
 ## POST /workspace-slots/checkout
 
 Initiates a Flutterwave card charge for one additional workspace slot. The product is fixed: one `extra_workspace_slot` per request.
@@ -3246,6 +3259,13 @@ Status: `200`
 `30/minute` per user. Applies to the `GET` route only. Exceeding the limit returns `429 Too Many Requests`.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Workspace slot ledger retrieved successfully. |
+| `401` | Authentication required. |
 
 ## GET /invoices
 
@@ -3506,7 +3526,8 @@ Status: `200`
 | `monthly_remaining` | `int` | Credits from plan-level monthly allocation. No expiry; renewed each billing period. |
 | `paid_refill_remaining` | `int` | Credits from one-time paid refills. Expires 90 days after purchase. |
 | `rollover_remaining` | `int` | Credits rolled over from unused monthly allocation. Expires with the parent grant. |
-| `total_remaining` | `int` | Always equals `monthly_remaining + paid_refill_remaining + rollover_remaining`. A 500 is returned if this invariant is violated. |
+| `manual_adjustment_remaining` | `int` | Credits from grants made by Calyphant support. Spent after the monthly allocation and before paid refills; may carry an expiry. `0` when none. |
+| `total_remaining` | `int` | Always equals `monthly_remaining + paid_refill_remaining + rollover_remaining + manual_adjustment_remaining`. A 500 is returned if this invariant is violated. |
 
 ```json
 {
@@ -3514,13 +3535,14 @@ Status: `200`
   "monthly_remaining": 450,
   "paid_refill_remaining": 3200,
   "rollover_remaining": 0,
+  "manual_adjustment_remaining": 0,
   "total_remaining": 3650
 }
 ```
 
 ### Backend behavior
 
-- Loads all active grants via `get_active_grants` (filters out fully consumed and expired grants).
+- Loads all active grants via `get_active_grants` (filters out fully consumed and expired grants). Operator grants (`manual_adjustment`) are included here and in spending, and hidden only from the grant history route.
 - Computes each bucket by iterating grants and accumulating `quantity_remaining` by `grant_type`.
 - Runs an invariant check: `bucket_total` must equal the sum of individual grant quantities. If they diverge (a future code bug), raises `balance_calculation_invariant_violated` (500).
 - **No DB-level aggregation**: all grant rows are loaded into Python memory. Performance degrades linearly with the number of active grants — acceptable for now but worth noting.
@@ -3530,6 +3552,15 @@ Status: `200`
 `GET /workspace/{workspace_id}/ai-credits` is not separately rate-limited. The router-level read limiter applies.
 
 ---
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | AI credit balances retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
 
 ## POST /workspace/{workspace_id}/ai-credits/refills/checkout
 
@@ -3738,6 +3769,16 @@ Status: `200`
 
 ---
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Credit grants page retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
+| `422` | Invalid pagination cursor. |
+
 ## GET /workspace/{workspace_id}/ai-credits/usage
 
 Returns paginated AI credit usage ledger entries for a workspace, ordered newest-first. Each entry represents one atomic debit of credits from one grant. Used to show credit consumption history.
@@ -3826,8 +3867,17 @@ Rollout controls are lightweight feature-gating records used to enable, disable,
 
 `key` must be one of: `ai_refill_checkout`, `checkout`, `subscription_checkout`, `webhook_fulfillment`, `workspace_slot_checkout`. `scope_type` is `global`, `workspace`, or `user`; use `scope_id` to target the chosen scope when applicable. `mode` values are `enabled`, `disabled`, `sales_only`, `maintenance` (see catalog availability semantics).
 
+### Status Codes
 
-## GET /billing/rollout-controls
+| Code | When |
+| --- | --- |
+| `200` | Credit usage page retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
+| `422` | Invalid pagination cursor or status filter. |
+
+## GET /rollout-controls
 
 Lists rollout controls across all keys/scopes, paginated.
 
@@ -3903,9 +3953,13 @@ Status: `200`
 | `403` | Caller is not a superadmin (`operator_required`). |
 
 
-## GET /billing/rollout-controls/{key}
+## GET /rollout-controls/{key}
 
 Fetches a single rollout control by key and scope.
+
+### Frontend intent
+
+Call from the operator admin console to inspect the active rollout flag and maintenance mode for a specific product flow.
 
 ### Authentication
 
@@ -3928,7 +3982,33 @@ Query parameters:
 
 ### Response
 
-Status: `200`. Same item shape as one entry in `GET /billing/rollout-controls`'s `items` array.
+Status: `200`
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "key": "checkout",
+  "scope_type": "global",
+  "scope_id": null,
+  "enabled": true,
+  "mode": "enabled",
+  "is_active": true,
+  "starts_at": null,
+  "expires_at": null,
+  "reason": "Re-enabled after incident INC-142 resolved",
+  "ticket_ref": "INC-142",
+  "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+  "created_at": "2026-05-01T00:00:00+00:00",
+  "updated_at": "2026-06-10T12:00:00+00:00"
+}
+```
+
+Same item shape as one entry in `GET /billing/rollout-controls`'s `items` array.
+
+### Backend behavior
+
+- Confirms caller has superadmin privileges (`operator_required`).
+- Queries `rollout_controls` table by key and scope. Returns 404 if not found.
 
 ### Status Codes
 
@@ -3940,9 +4020,13 @@ Status: `200`. Same item shape as one entry in `GET /billing/rollout-controls`'s
 | `404` | No control exists for this `key`+`scope_type`+`scope_id` combination (`rollout_control_not_found`). |
 
 
-## GET /billing/rollout-controls/{key}/audit
+## GET /rollout-controls/{key}/audit
 
 Lists audit records for a rollout control — who changed it, when, and what changed.
+
+### Frontend intent
+
+Call when viewing the audit log in the operator admin console to see historical modifications to a rollout gate.
 
 ### Authentication
 
@@ -4017,7 +4101,7 @@ Status: `200`
 | `403` | Caller is not a superadmin (`operator_required`). |
 
 
-## POST /billing/rollout-controls
+## POST /rollout-controls
 
 Creates a rollout control. Idempotent on `(key, scope_type, scope_id)` — creating a control that already exists returns the existing record rather than erroring.
 
@@ -4027,7 +4111,7 @@ Bearer token required. Caller must have `is_superadmin = true`.
 
 ### Request
 
-Body:
+Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -4040,9 +4124,41 @@ Body:
 | `ticket_ref` | string | No | — | Associated ticket reference. |
 | `starts_at` / `expires_at` | ISO-8601 string | No | — | Optional activation window. |
 
+```json
+{
+  "key": "checkout",
+  "scope_type": "global",
+  "enabled": true,
+  "mode": "enabled",
+  "reason": "Enable checkout globally",
+  "ticket_ref": "OPS-101"
+}
+```
+
 ### Response
 
-- `201` with the created control (same shape as `GET /billing/rollout-controls/{key}`) when no control existed for this `(key, scope_type, scope_id)`.
+Status: `201` (or `200` if existing record returned)
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "key": "checkout",
+  "scope_type": "global",
+  "scope_id": null,
+  "enabled": true,
+  "mode": "enabled",
+  "is_active": true,
+  "starts_at": null,
+  "expires_at": null,
+  "reason": "Enable checkout globally",
+  "ticket_ref": "OPS-101",
+  "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+  "created_at": "2026-06-10T12:00:00+00:00",
+  "updated_at": "2026-06-10T12:00:00+00:00"
+}
+```
+
+- `201` with the created control when no control existed for this `(key, scope_type, scope_id)`.
 - `200` with the existing control when one already exists — no new record is created and no audit entry is written for this call.
 
 ### Backend behavior
@@ -4062,7 +4178,7 @@ Body:
 | `422` | Validation failure (e.g. invalid `key`, `reason` too short/long). |
 
 
-## PATCH /billing/rollout-controls/{key}
+## PATCH /rollout-controls/{key}
 
 Updates an existing rollout control's enabled state, mode, or metadata.
 
@@ -4097,9 +4213,38 @@ Body (all fields optional — only supplied fields change):
 
 Extra/unknown body fields are rejected (`extra="forbid"`).
 
+```json
+{
+  "enabled": false,
+  "mode": "maintenance",
+  "reason": "Temporary gateway maintenance"
+}
+```
+
 ### Response
 
-Status: `200`. Updated control, same shape as `GET /billing/rollout-controls/{key}`.
+Status: `200`
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "key": "checkout",
+  "scope_type": "global",
+  "scope_id": null,
+  "enabled": false,
+  "mode": "maintenance",
+  "is_active": true,
+  "starts_at": null,
+  "expires_at": null,
+  "reason": "Temporary gateway maintenance",
+  "ticket_ref": null,
+  "updated_by": "9c1a2b3d-4e5f-6789-abcd-ef0123456789",
+  "created_at": "2026-06-10T12:00:00+00:00",
+  "updated_at": "2026-06-10T12:05:00+00:00"
+}
+```
+
+Updated control, same shape as `GET /billing/rollout-controls/{key}`.
 
 ### Backend behavior
 
@@ -4123,6 +4268,8 @@ Status: `200`. Updated control, same shape as `GET /billing/rollout-controls/{ke
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-19 | Contract | No | `POST /webhooks/flutterwave` declares its `{status}` acknowledgement (`ok`, or `accepted` with `202`). Wire shape unchanged. |
+| 2026-11-19 | Added | No | `GET /workspaces/{id}/ai-credits` gains `manual_adjustment_remaining`, and `total_remaining` includes it. Credits granted by support were never counted or spent before; they now are, after the monthly allocation and before paid refills. |
 | 2026-07-08 | Added / Fixed | No | **Added:** `POST /checkout/{checkout_intent_id}/authorize` — submits a pending PIN, OTP, or AVS (address verification) authorization step for an in-progress card charge. **Added:** `pending_authorization` field (`string \| null`, one of `pin`/`otp`/`avs`) on `POST /checkout`'s response — non-null when the card issuer requires this extra step before the charge can complete; `payment_link` stays null until it's submitted. **Fixed:** the 3DS/redirect flow on `POST /checkout` was silently broken in production — the backend checked `next_action.type` against the strings `"redirect"`/`"3ds_redirect"`, but Flutterwave's v4 API actually sends `"redirect_url"` (with the URL nested at `redirect_url.url`); every 3DS-requiring charge was hitting an unhandled-type error instead of returning a working `payment_link`. Also fixed: cards requiring PIN, OTP, or AVS previously hit the same unhandled-type error unconditionally — those auth models are now handled via the new `pending_authorization` field and `/authorize` route instead of failing every time. **Added:** `checkout_intent_not_found` (404) and `checkout_authorization_mismatch` (409) error codes. **Frontend migration:** check `pending_authorization` before `payment_link` on every `POST /checkout` response; when set, collect the matching field from the user and call the new `/authorize` route (see its section for the full request/response shape) — repeat until both `payment_link` and `pending_authorization` are null and `status` is terminal, since a PIN submission commonly chains directly into a new `pending_authorization: "otp"` rather than resolving immediately. No action needed for existing `payment_link`-only redirect handling — that path now actually works correctly for the first time. |
 | 2026-07-08 | Changed | Yes | **Changed (breaking):** `GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf` and `GET /invoices/{invoice_id}/pdf` response schema changed from `{"pdf_url": string \| null}` to `{"pdf_url": string \| null, "status": string, "invoice_pdf_id": uuid \| null}`. These routes now actively **generate** the invoice PDF on-demand (idempotently reusing a still-fresh generation, falling back to background completion + email when generation is slow) instead of reading a field that was never populated by anything — every prior call to these routes always returned `pdf_url: null`. **Added:** `billing_profile_incomplete` (400) and `invoice_pdf_generation_failed` (500) error codes; both routes now switched from the shared `RATE_LIMIT_BILLING_PAYMENT_INSTRUMENT` rate limit to a dedicated `RATE_LIMIT_BILLING_INVOICE_PDF` setting (same default value today, 10/minute, but independently configurable going forward). **Frontend migration:** stop checking only `pdf_url` for truthiness — branch on `status` (`pending`/`ready`/`failed`) first; `pdf_url` is a short-lived presigned URL (1 hour) valid only when `status` is `ready`, not a permanent link — re-request the route for a fresh one rather than caching it; handle `400 billing_profile_incomplete` by directing the user to complete the workspace/personal billing profile (see the two entries below). |
 | 2026-07-08 | Added | No | **Added:** invoice PDF generation pipeline. PDFs are rendered from a WeasyPrint/Jinja2 template using the relevant billing account's legal/tax profile and the invoice's line items, uploaded to object storage, and kept for 14 days before being evicted by a scheduled cleanup sweep (regenerated on next request past that point). Generation is triggered automatically right after a payment is fulfilled (fire-and-forget — never blocks or can roll back the payment itself) and is also available on-demand via the two `.../pdf` routes documented below. No route contract changed in this entry by itself — see the following (2026-07-08, Changed) entry for the route-level schema change that exposes this pipeline to callers. **Frontend migration:** none required by this entry alone. |

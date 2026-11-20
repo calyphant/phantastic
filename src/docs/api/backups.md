@@ -44,6 +44,8 @@ All routes require `Authorization: Bearer <access_token>`. There are no public o
 | `POST /restore-sessions/{id}/snapshot-ack` | *(none)* | No role check beyond workspace membership — see route notes |
 | `POST /restore-sessions/{id}/simulate-rewind` | admin | Dry-run only, no writes |
 | `POST /restore-sessions/{id}/abort` | editor | Legal from any non-terminal state |
+| `GET /restore-sessions/{id}` | editor | Read one session; other workspaces get `404` |
+| `GET /{connection_id}/restore-sessions` | editor | List a connection's sessions, `open=true` by default |
 | `POST /import` | editor | Import a locally held `.calyph` file back in |
 | `POST /{connection_id}/{backup_id}/restore` | admin | Restore backup (legacy phase 1/phase 2 path) |
 | `GET /restore/{job_id}/status` | viewer | Poll restore job (workspace-scoped) |
@@ -589,6 +591,7 @@ Status: `201 Created`
 ```json
 {
   "id": "uuid",
+  "connection_id": "uuid",
   "source_backup_id": "uuid",
   "strategy": "diff_and_reconcile",
   "state": "proposed",
@@ -853,6 +856,7 @@ Status: `200`
 ```json
 {
   "id": "uuid",
+  "connection_id": "uuid",
   "source_backup_id": "uuid",
   "strategy": "rewind_then_restore",
   "state": "snapshot_staged",
@@ -1229,6 +1233,122 @@ Same `RestoreSessionResponse` shape as session creation, with `state: "aborted"`
 
 ---
 
+
+## GET /restore-sessions/{restore_session_id}
+
+Read one `RestoreSession`. Use it to resume the restore flow after a page reload or a second tab.
+
+### Authentication
+
+Bearer token required. Minimum role: **editor**.
+
+### Request
+
+No request body.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `restore_session_id` | path UUID | Must belong to the caller's workspace |
+
+### Backend behavior
+
+1. Role check (editor minimum), then a lookup filtered by both the session id and the caller's workspace id.
+2. A session from another workspace is indistinguishable from a missing one: both return `404`.
+3. Read-only. It never advances the state machine and writes nothing.
+
+### Frontend intent
+
+Call it when the restore screen mounts with a stored `restore_session_id`, or after a reload, to learn the current `state` and decide which step to render. Poll it, or listen for the `backup_progress` socket event, while the state is `applying`.
+
+### Response
+
+Status: `200`. Same `RestoreSessionResponse` shape as session creation, including `connection_id`.
+
+```json
+{
+  "id": "uuid",
+  "connection_id": "uuid",
+  "source_backup_id": "uuid",
+  "strategy": "handpick",
+  "state": "applying",
+  "proposal_fingerprint": "9f2c1a5e...",
+  "choices": {},
+  "failure_code": null,
+  "failure_detail": null,
+  "created_at": "2026-11-19T10:00:00+00:00",
+  "updated_at": "2026-11-19T10:02:00+00:00",
+  "completed_at": null
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Session returned |
+| `400` | User has no workspace |
+| `403` | Insufficient role |
+| `404` | No session with this id in the caller's workspace (another workspace's id is indistinguishable from a missing one) |
+
+---
+
+## GET /{connection_id}/restore-sessions
+
+List a connection's `RestoreSession` records, newest first.
+
+### Frontend intent
+
+Call when the backups screen opens to offer "Resume restore" for any session that has not finished. With the default `open=true`, `committed`, `aborted` and `aborted_snapshot_expired` sessions are hidden; `recovery_required` stays visible because it still needs a human.
+
+### Authentication
+
+Bearer token required. Minimum role: **editor**.
+
+### Request
+
+| Param | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `connection_id` | path UUID | | Must belong to the caller's workspace |
+| `open` | query boolean | `true` | `false` returns every session including finished ones |
+| `limit` | query integer | `20` | 1 to 100 |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "sessions": [
+    {
+      "id": "uuid",
+      "connection_id": "uuid",
+      "source_backup_id": "uuid",
+      "strategy": "handpick",
+      "state": "preflighted",
+      "proposal_fingerprint": "9f2c1a5e...",
+      "choices": {},
+      "failure_code": null,
+      "failure_detail": null,
+      "created_at": "2026-11-19T10:00:00+00:00",
+      "updated_at": "2026-11-19T10:01:00+00:00",
+      "completed_at": null
+    }
+  ]
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | List returned (empty list when nothing matches) |
+| `400` | User has no workspace |
+| `403` | Insufficient role |
+| `404` | Connection not found in this workspace |
+| `422` | `limit` out of range |
+
+---
+
 ## POST /{connection_id}/{backup_id}/restore
 
 Start a restore operation. Runs as a background job. The restore protocol has two phases.
@@ -1402,6 +1522,14 @@ Poll a restore job's progress.
 ### Frontend intent
 
 Poll every 3-5 seconds after initiating a restore. Stop polling when `status` is `COMPLETED` or `FAILED`. Display `result` on success, `error` on failure.
+
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameter `job_id` (UUID string).
 
 ### Response
 
@@ -1583,9 +1711,17 @@ Call when user confirms backup deletion. On success (204), remove the row from t
 
 Bearer token required. Minimum role: **admin**.
 
+### Request
+
+No query parameters or request body. Path parameters: `connection_id` (UUID) and `backup_id` (UUID).
+
 ### Response
 
 Status: `204 No Content` on success. No response body. On `502`, the response carries a `detail` string naming how many parts failed.
+
+```txt
+(empty body)
+```
 
 ### Backend behavior
 
@@ -1680,6 +1816,14 @@ Read the backup schedule for a connection.
 
 Call on schedule settings page load. If 404, show "No schedule configured" with a create button.
 
+### Authentication
+
+Bearer token required.
+
+### Request
+
+No query parameters or request body. Path parameter `connection_id` (UUID).
+
 ### Response
 
 Status: `200`
@@ -1725,9 +1869,17 @@ Call when user disables or removes the schedule. On 204, update the UI to show n
 
 Bearer token required. Minimum role: **admin**.
 
+### Request
+
+No query parameters or request body. Path parameter `connection_id` (UUID).
+
 ### Response
 
 Status: `204 No Content`
+
+```txt
+(empty body)
+```
 
 ### Status Codes
 
@@ -1769,6 +1921,10 @@ Show the workspace's current storage settings on the backups admin screen. `enab
 ### Authentication
 
 Bearer token required. Minimum role: **admin**.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -1911,6 +2067,22 @@ Body: `application/json`
 
 Status: `200`. Bare `current_storage` object (not enveloped) — same shape as `current_storage` on `GET /storage` (`domains/backups/storage_config.py:rotate_storage_credentials:484` returns `_storage_config_response` directly), with `validated_at` refreshed and `access_key_configured: true` (no `access_key_id`/`secret_access_key` ever returned).
 
+```json
+{
+  "provider": "aws_s3",
+  "region": "us-east-1",
+  "bucket": "my-backup-bucket",
+  "endpoint": null,
+  "force_path_style": false,
+  "verify_ssl": true,
+  "access_key_configured": true,
+  "capabilities": {
+    "supports_multipart": true
+  },
+  "validated_at": "2026-06-27T12:00:00Z"
+}
+```
+
 ### Backend behavior
 
 Re-runs the capability probe with the new credentials against the current row's location. On success, updates `access_key_id`, `secret_access_key_encrypted`, `capabilities`, and `validated_at` in place. On probe failure, the row is unchanged — `422` with the failure reason.
@@ -1938,6 +2110,10 @@ Show as a "Disable BYO-S3" confirmation on the current-config panel. State plain
 ### Authentication
 
 Bearer token required. Minimum role: **admin**.
+
+### Request
+
+No query parameters or request body.
 
 ### Response
 
@@ -2025,6 +2201,10 @@ Two stat panels side by side: "Calyphant-managed (counts toward your plan)" and 
 
 Bearer token required. Minimum role: **admin**.
 
+### Request
+
+No query parameters or request body.
+
 ### Response
 
 Status: `200`
@@ -2097,6 +2277,10 @@ Show a health-history strip on the backup detail view. The most recent `lite` ro
 ### Authentication
 
 Bearer token required. Minimum role: **viewer**.
+
+### Request
+
+No query parameters or request body. Path parameters: `connection_id` (UUID) and `backup_id` (UUID).
 
 ### Response
 
@@ -2237,8 +2421,125 @@ When a backup runs, the worker checks whether the connected database role can SE
 
 ---
 
+
+
+---
+
+## POST /{connection_id}/{backup_id}/recreate-tables
+
+Recreate tables that exist in a backup but were dropped from the live database, as a governed migration. Run this before starting a restore that reports `RESTORE_TABLE_MISSING_LIVE`.
+
+### Frontend intent
+
+Call when a restore proposal or validation returns `RESTORE_TABLE_MISSING_LIVE`, indicating that target tables must be recreated before data restoration can proceed.
+
+### Authentication
+
+Bearer token required. Minimum role: **admin**.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The target database connection. |
+| `backup_id` | UUID | Yes | Valid UUID | The source backup containing table schemas. |
+
+Body: `application/json`
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `tables` | array of strings | Yes | — | Table names to recreate. |
+| `dry_run` | boolean | No | `false` | When true, returns the plan without executing DDL. |
+| `apply_mode` | string enum | No | `"now"` | Mode: `"now"`, `"pending"`, or `"manual"`. |
+| `base_schema_epoch` | integer or null | No | `null` | Base schema epoch for stale plan detection. |
+| `confirmed` | boolean | No | `false` | Set to true when confirming a plan. |
+| `confirm_token` | string or null | No | `null` | Token issued when plan requires confirmation. |
+
+```json
+{
+  "tables": ["users", "orders"],
+  "dry_run": false,
+  "apply_mode": "now"
+}
+```
+
+### Response
+
+Status: `200`
+
+Returns a `SchemaChangeResult` with the generated DDL statements and migration plan.
+
+```json
+{
+  "status": "applied",
+  "code": null,
+  "message": null,
+  "migration_id": "9b1d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "migration_version": "20261114170000_recreate_tables",
+  "migration_label": "Recreate dropped tables from backup",
+  "parent_id": null,
+  "series_id": null,
+  "sql": [
+    "CREATE TABLE public.users (id serial PRIMARY KEY, email text NOT NULL)"
+  ],
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "create"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "requires_confirmation": false,
+  "extensions_required": [],
+  "applied": true,
+  "schema_epoch": 45,
+  "object_schema_epochs": [],
+  "current_schema_epoch": 45,
+  "client_schema_epoch": null
+}
+```
+
+### Backend behavior
+
+- Reads the `.calyph` backup schema snapshot and verifies all requested tables exist in the backup.
+- Verifies that target tables are currently absent from the live target database schema.
+- Synthesizes `CREATE TABLE` statements with matching column definitions, primary keys, and constraints.
+- Registers a governed migration plan and applies it if `apply_mode="now"` and `dry_run=false`.
+
+### Frontend behavior
+
+- Prompt the user with the SQL preview before confirming recreation if `requires_confirmation` is true.
+- After successful application, proceed with the restore flow.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Table recreation plan registered and/or applied. |
+| `400` | Backup is not in `.calyph` format or workspace missing. |
+| `401` | Missing or invalid token. |
+| `403` | Caller lacks admin role or connection is read-only. |
+| `404` | Connection or backup not found. |
+| `422` | One or more tables cannot be recreated or request body validation failed. |
+
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Fixed**
+- `POST /restore-sessions/{id}/preflight`, `POST /restore-sessions/{id}/start` (`{job_id}`) and `POST /import` (`{backup_id}`) declare typed response models. Wire shapes are unchanged.
+
+**Added**
+- Workspace socket event `restore_session_progress` on every restore session create and state change.
+- Workspace socket events `backup_progress` (create, running, completed, failed) and `drill_progress` (queued, running, passed, failed). See `sse-pubsub-websocket.md`.
+- `GET /restore-sessions/{id}` and `GET /{connection_id}/restore-sessions` (editor; `open=true` and `limit` 20 by default) so a restore survives a page reload. `RestoreSessionResponse` gains `connection_id` on every route that returns it.
+
+**Changed**
+- All backup, schedule, health, drill and storage-config routes now declare response schemas; the download link also declares its gzip alternative. Wire shapes are unchanged.
 ### 2026-09-24 — NON-BREAKING (additive, per principle.md Safety Before Speed + State Must Be Legible)
 
 **Added — new route**

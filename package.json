@@ -29,7 +29,8 @@
     "lint:i18n": "eslint --config ./eslint.paraglide.config.mjs .",
     "api:generate": "openapi-ts",
     "api:check": "openapi-ts && git diff --exit-code -- src/lib/api/generated",
-    "knip": "knip"
+    "knip": "knip",
+    "routes:check": "node scripts/check-route-ledger.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

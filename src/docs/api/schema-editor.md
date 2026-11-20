@@ -115,11 +115,27 @@ Every DDL endpoint returns this shape:
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `dry_run` | boolean | No | `false` | Preview-only mode. Does not mutate the database. |
-| `apply_mode` | string or null | No | `null` | `"now"`, `"pending"`, `"review_required"`, `"background"`, or null. |
+| `apply_mode` | string or null | No | `null` | `"now"`, `"pending"`, `"review_required"`, `"background"`, `"queued"`, or null. See Apply modes below. |
 | `base_schema_epoch` | integer or null | No | `null` | Client-observed epoch for staleness detection. Must be >= 0. |
 | `confirmed` | boolean | No | `false` | Set true when resubmitting with a confirmation token. |
 | `confirm_token` | string or null | No | `null` | One-time token from a previous unconfirmed call. |
 | `save_as_migration` | boolean or null | No | `null` | Legacy compatibility. `true` maps to pending mode on every mutating route whose body accepts the field, so a pending migration is always created instead of the change running directly. |
+
+#### Apply modes
+
+Any explicit `apply_mode` registers the change as a migration. The mode decides what happens to it next:
+
+| `apply_mode` | What happens | Response `status` |
+| --- | --- | --- |
+| `now` | The migration is registered and applied before the response returns. A change that needs confirmation is held until it is confirmed. | `applied`, or `blocked`, `failed` or `needs-review` when it cannot proceed |
+| `pending` | The migration is registered and left pending. Nothing runs. Apply it later from the migration routes (`apply`, `apply-all`). | `pending` |
+| `review_required` | The migration is registered and held for review (`code: REVIEW_REQUIRED`). It needs approval before it can be applied. | `needs-review` |
+| `background` | The migration is registered and a worker applies it. It takes the connection's apply lock first. If the lock is free the response is `applying`; if another apply holds it, the change waits and the response is `queued` with `BACKGROUND_APPLY_DEFERRED`. If preflight fails it is `blocked`, and if the job cannot be queued it is `failed` with `BACKGROUND_APPLY_ENQUEUE_FAILED`. | `applying`, `queued`, `blocked` or `failed` |
+| `queued` | The migration is registered and set aside for a person to apply later (it is marked `queued_for_manual_apply`). Nothing applies it automatically; it can be applied from the migration routes like a pending one. | `queued` |
+
+`null` means no explicit request. The route then uses its default: `save_as_migration: true` becomes `pending`, `save_as_migration: false` runs the change directly, and policy routes can be forced to `review_required` when the server is configured to require review for policy changes. `dry_run: true` never registers anything, whatever the mode.
+
+`pending` and `queued` behave the same on the server: both leave an ordinary unapplied migration, and `apply-all` includes it. They differ only in the response `status` and in the marker stored on the migration (`queued_apply.state = queued_for_manual_apply`), which nothing in the backend reads. Use `queued` when the UI wants to show the change as set aside rather than waiting.
 
 ### Error Response Shape (Permission Guard)
 
@@ -691,6 +707,8 @@ Status: `200`
 
 Full single-table detail including columns, indexes, foreign keys, check constraints, RLS status, policies with visual metadata, schema epochs, pending changes, and projection banner.
 
+The response is the typed `TableDetailResponse` schema in OpenAPI, so generated clients get the column fields (`type_kind`, `base_type`, the `element_*` modifiers, `generated`, `identity`) as precise types. `type_kind` is the enum `base | domain | enum | composite | range | other` and is `null` when it could not be read. `pending_schema_changes` and `projection_banner` are free-form objects owned by the migrations domain.
+
 ### Frontend intent
 
 Call when the user expands a table in the sidebar or navigates to a table detail page.
@@ -798,7 +816,8 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `name` | string | Table name. |
-| `columns` | array | Full column definitions. |
+| `columns` | array | Full column definitions. See [Column object](#column-object). |
+| `display_column` | string \| null | Column foreign key dropdowns show for this table's rows, set via `PUT /tables/{connection_id}/display-columns`. |
 | `indexes` | array | Index definitions. |
 | `foreign_keys` | array | Foreign key definitions. |
 | `check_constraints` | array | Check constraint definitions. |
@@ -810,6 +829,65 @@ Status: `200`
 | `pending_schema_changes` | array | Pending migration summaries for this table. |
 | `projection_banner` | object | Pending projection impact summary. |
 | `projected_stale_schema_decision` | object | Staleness decision including projection context. |
+
+#### Column object
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `name` | string | Column name. |
+| `data_type` | string | `format_type()` output with modifiers, e.g. `character varying(255)`, `numeric(10,2)`, `timestamp(3) with time zone`, `integer[]`. Enum and domain columns show the type name; types outside the search path are schema-qualified (`other.color`). |
+| `nullable` | boolean | `false` when the column is `NOT NULL`. |
+| `default` | string \| null | Default expression text, e.g. `'none'::text` or `nextval('t_id_seq'::regclass)`. Always `null` for identity and generated columns. |
+| `is_primary_key` | boolean | Part of the primary key. |
+| `type_kind` | `"base"` \| `"domain"` \| `"enum"` \| `"composite"` \| `"range"` \| `"other"` \| null | What kind of type the column holds, for choosing an editor without parsing `data_type`. For an array column it describes the element type (`is_array` is separate). `"other"` covers multiranges and pseudo-types. `null` means it could not be read; it is never guessed. |
+| `base_type` | string \| null | The type the values are encoded as ([Value encoding](tables.md#value-encoding)). A domain column resolves through any chain of domains to its underlying base type, with modifiers (`character varying(50)`, `integer`). Every other column repeats its own type: `data_type`, or the element type for an array. `null` only when a domain's base could not be read. Enum and composite columns keep their qualified name. |
+| `identity` | `"always"` \| `"by_default"` \| null | `GENERATED ALWAYS AS IDENTITY` or `GENERATED BY DEFAULT AS IDENTITY`. |
+| `generated` | `"stored"` \| `"virtual"` \| null | `GENERATED ALWAYS AS (expr) STORED`, or `... VIRTUAL` (PostgreSQL 18). |
+| `generation_expression` | string \| null | The `expr` of a generated column, e.g. `(x * 2)`. |
+| `is_updatable` | boolean | `false` when a direct insert or update of this column cannot succeed: identity `always`, generated, or any column of a materialized view or a view Postgres cannot write through. Hide or disable these cells in row editors. |
+| `character_maximum_length` | integer \| null | Declared length of `varchar(n)` / `char(n)` columns, and of domains over them. `null` for unbounded text and for array columns (see `element_character_maximum_length`). |
+| `numeric_precision` | integer \| null | `information_schema` semantics: declared precision for `numeric(p,s)` (`null` when unconstrained); bit precision for integers (16, 32, 64) and floats (24, 53). `null` for array columns (see `element_numeric_precision`). |
+| `numeric_scale` | integer \| null | Declared scale for `numeric(p,s)`; `0` for integers; `null` when unconstrained or not numeric. |
+| `datetime_precision` | integer \| null | Fractional-second digits for `timestamp`, `timestamptz`, `time`, `timetz` and `interval` columns: the declared `(p)`, or `6` when undeclared. `null` for other types. Use it to format and validate input, e.g. `timestamp(3)` holds milliseconds. |
+| `is_array` | boolean | `data_type` ends in `[]`. |
+| `element_type` | string \| null | Element type of an array column, with its modifiers (`character varying(255)`, `numeric(10,2)`). |
+| `element_character_maximum_length` | integer \| null | For an array column, the declared length of its `varchar(n)` / `char(n)` elements (a domain element resolves to its base type). `null` for non-array columns and for unbounded elements. |
+| `element_numeric_precision` | integer \| null | For an array column, `numeric_precision` of its elements (`numeric(10,2)[]` gives `10`; `integer[]` gives `32`). `null` for non-array columns. |
+| `element_numeric_scale` | integer \| null | For an array column, `numeric_scale` of its elements. `null` for non-array columns. |
+| `element_datetime_precision` | integer \| null | For an array column, `datetime_precision` of its elements (`timestamp(3)[]` gives `3`). `null` for non-array columns. |
+| `comment` | string \| null | Column comment. |
+
+Example: a domain column and an array column.
+
+```json
+{
+  "name": "qty",
+  "data_type": "public.posint",
+  "type_kind": "domain",
+  "base_type": "integer",
+  "is_array": false,
+  "element_type": null,
+  "character_maximum_length": null,
+  "numeric_precision": 32,
+  "numeric_scale": 0,
+  "element_numeric_precision": null
+}
+```
+
+```json
+{
+  "name": "prices",
+  "data_type": "numeric(10,2)[]",
+  "type_kind": "base",
+  "base_type": "numeric(10,2)",
+  "is_array": true,
+  "element_type": "numeric(10,2)",
+  "numeric_precision": null,
+  "numeric_scale": null,
+  "element_numeric_precision": 10,
+  "element_numeric_scale": 2
+}
+```
 
 ### Backend behavior
 
@@ -1129,6 +1207,30 @@ Status: `200`
 
 Same shape as `GET /{connection_id}/projected` with `live_state` scoped to the single table and `pending_projected_state` containing the projected table state.
 
+```json
+{
+  "table_name": "users",
+  "schema_name": "public",
+  "live_state": {
+    "name": "users",
+    "schema_name": "public",
+    "columns": [
+      {"name": "id", "data_type": "integer", "nullable": false},
+      {"name": "email", "data_type": "text", "nullable": false}
+    ]
+  },
+  "pending_projected_state": {
+    "name": "users",
+    "schema_name": "public",
+    "columns": [
+      {"name": "id", "data_type": "integer", "nullable": false},
+      {"name": "email", "data_type": "text", "nullable": false},
+      {"name": "avatar_url", "data_type": "text", "nullable": true}
+    ]
+  }
+}
+```
+
 ### Backend behavior
 
 - Introspects the full schema and the single table.
@@ -1266,6 +1368,23 @@ Status: `200`
 
 Returns a single constraint object (same shape as items in the list endpoint).
 
+```json
+{
+  "name": "users_pkey",
+  "type": "p",
+  "table_name": "users",
+  "schema_name": "public",
+  "columns": ["id"],
+  "definition": "PRIMARY KEY (id)",
+  "foreign_table_name": null,
+  "foreign_columns": null,
+  "on_delete": null,
+  "on_update": null,
+  "is_deferrable": false,
+  "is_deferred": false
+}
+```
+
 ### Backend behavior
 
 - Queries pg_constraint filtered by name.
@@ -1376,6 +1495,20 @@ Query parameters:
 Status: `200`
 
 Returns a single sequence object (same shape as items in the list endpoint).
+
+```json
+{
+  "name": "users_id_seq",
+  "schema_name": "public",
+  "data_type": "bigint",
+  "start_value": 1,
+  "minimum_value": 1,
+  "maximum_value": 9223372036854775807,
+  "increment": 1,
+  "cycle": false,
+  "last_value": 42
+}
+```
 
 ### Status Codes
 
@@ -1765,7 +1898,7 @@ Query parameters:
 | `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema. |
 | `cascade` | boolean | No | Defaults to `false` | Drop dependent objects. |
 | `dry_run` | boolean | No | Defaults to `false` | Preview-only mode. |
-| `apply_mode` | string or null | No | — | Registry apply mode. |
+| `apply_mode` | string or null | No | — | Registry apply mode: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes under the common fields. |
 | `base_schema_epoch` | integer or null | No | >= 0 | Client-observed epoch. |
 | `confirmed` | boolean | No | Defaults to `false` | Phase 2 confirmation. |
 | `confirm_token` | string or null | No | — | Token from phase 1. |
@@ -2181,7 +2314,7 @@ Query parameters:
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema. |
 | `dry_run` | boolean | No | Defaults to `false` | Preview-only mode. |
-| `apply_mode` | string or null | No | — | Registry apply mode. |
+| `apply_mode` | string or null | No | — | Registry apply mode: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes under the common fields. |
 | `base_schema_epoch` | integer or null | No | >= 0 | Client-observed epoch. |
 | `confirmed` | boolean | No | Defaults to `false` | Phase 2 confirmation. |
 | `confirm_token` | string or null | No | — | Token from phase 1. |
@@ -2193,6 +2326,24 @@ Status: `200`
 Returns `SqlPreviewResponse`. Risk level:
 - `normal` if the index has zero recorded scans.
 - `risky` if the index has recorded query usage (includes scan count in risk_reasons).
+
+```json
+{
+  "sql": ["DROP INDEX CONCURRENTLY IF EXISTS public.idx_users_email"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": false,
+  "confirm_token": null,
+  "message": "Execution successful.",
+  "affected_objects": [
+    {"type": "index", "schema_name": "public", "name": "idx_users_email", "operation": "drop"}
+  ],
+  "risk_level": "normal",
+  "risk_reasons": []
+}
+```
 
 ### Backend behavior
 
@@ -2966,11 +3117,36 @@ Bearer token required.
 
 Same as `POST .../rls/enable`.
 
+```json
+{
+  "schema_name": "public",
+  "dry_run": false
+}
+```
+
 ### Response
 
 Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+
+```json
+{
+  "sql": ["ALTER TABLE public.users DISABLE ROW LEVEL SECURITY"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": true,
+  "confirm_token": "cf_rls_disable_123",
+  "message": "Security-decreasing operation requires confirmation.",
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
+  ],
+  "risk_level": "security_sensitive",
+  "risk_reasons": ["Disabling row level security allows all roles to bypass security policies."]
+}
+```
 
 ### Backend behavior
 
@@ -3005,11 +3181,36 @@ Bearer token required.
 
 Same as `POST .../rls/enable`.
 
+```json
+{
+  "schema_name": "public",
+  "dry_run": false
+}
+```
+
 ### Response
 
 Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
+
+```json
+{
+  "sql": ["ALTER TABLE public.users FORCE ROW LEVEL SECURITY"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": false,
+  "confirm_token": null,
+  "message": "Execution successful.",
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
+  ],
+  "risk_level": "security_sensitive",
+  "risk_reasons": ["Forcing RLS subjects table owners to table security policies."]
+}
+```
 
 ### Backend behavior
 
@@ -3043,11 +3244,36 @@ Bearer token required.
 
 Same as `POST .../rls/enable`.
 
+```json
+{
+  "schema_name": "public",
+  "dry_run": false
+}
+```
+
 ### Response
 
 Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+
+```json
+{
+  "sql": ["ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY"],
+  "status": "applied",
+  "code": null,
+  "dry_run": false,
+  "error": null,
+  "requires_confirmation": true,
+  "confirm_token": "cf_rls_noforce_123",
+  "message": "Security-decreasing operation requires confirmation.",
+  "affected_objects": [
+    {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
+  ],
+  "risk_level": "security_sensitive",
+  "risk_reasons": ["Removing forced RLS allows table owners to bypass policies."]
+}
+```
 
 ### Backend behavior
 
@@ -4119,7 +4345,99 @@ Status: `200`
 
 ---
 
+
+
+---
+
+## GET /{connection_id}/access-matrix
+
+Per-table RLS, policy, and grant summary with an exposure verdict.
+
+### Frontend intent
+
+Call to render the security access matrix tab or exposure dashboard in the schema editor.
+
+### Authentication
+
+Bearer token required. Any workspace member may view this metadata.
+
+### Request
+
+Path parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `connection_id` | UUID | Yes | Valid UUID | The connection. |
+
+Query parameters:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema to inspect. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "tables": [
+    {
+      "table": "users",
+      "kind": "r",
+      "rls_enabled": true,
+      "rls_forced": false,
+      "rls_known": true,
+      "policy_count": 2,
+      "grants_known": true,
+      "grants": [
+        {"grantee": "authenticated", "privilege": "SELECT", "column": null}
+      ],
+      "exposure": {
+        "level": "ok",
+        "reasons": []
+      }
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "warning": 0,
+    "unknown": 0,
+    "ok": 1
+  }
+}
+```
+
+### Backend behavior
+
+- Introspects the target PostgreSQL schema for table definitions, RLS settings, security policies, and catalog grants.
+- Evaluates exposure risks and computes verdicts (`critical`, `warning`, `unknown`, `ok`) for each table.
+- Aggregates exposure counts into the summary envelope.
+
+### Frontend behavior
+
+- Render exposure summary chips and highlight tables with critical or warning security exposures.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Access matrix returned successfully. |
+| `400` | User has no workspace or parameters invalid. |
+| `401` | Authentication required. |
+| `404` | Connection not found in workspace. |
+
 ## Changelog
+
+### 2026-11-19
+
+**Documentation**
+- `apply_mode` lists all five values (`queued` was missing) and a new Apply modes table says what each one does.
+
+**Changed**
+- `GET /{connection_id}/tables/{table_name}`: the response is now declared as `TableDetailResponse` in OpenAPI (column metadata, epoch objects and `projected_stale_schema_decision` are typed). The wire shape is unchanged.
+- `GET /{connection_id}` (`SchemaSnapshot`), `GET /{connection_id}/tables` (`TableListResponse`), `GET /{connection_id}/projected` (`ProjectedSchemaResponse`) and `GET /{connection_id}/tables/{table_name}/projected` (`ProjectedTableResponse`) are declared the same way, so every table and column the API returns, including `live_state`, carries the typed column fields. The wire shape is unchanged. The projection engine's own structures (`projected_schema`, `pending_projected_state`, `source_mappings`, `warnings` and the like) stay free-form objects.
+- Every other read in this router is declared too: `column-types`, `index-methods`, `policy-capabilities`, `/schemas`, `/schema-epochs`, `/pending-changes` (each item is `PendingSchemaChange`, also used for `pending_schema_changes`), `/constraints`, `/sequences`, `/enums`, `/tables/{table}/policies`, `/grants`, `/access-matrix` and `/referencing-foreign-keys`. The wire shapes are unchanged, including the keys that differ between routes (`schema_name` on sequences, `schema` on enums, `privilege_type` on grants). `projection_banner` and the migration conflict report stay free-form objects.
 
 ### 2026-10-06 (2) — BREAKING
 

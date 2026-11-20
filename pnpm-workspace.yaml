@@ -1,6 +1,11 @@
 packages:
   - .
 
+allowBuilds:
+  esbuild: set this to true or false
+  lefthook: set this to true or false
+  workerd: set this to true or false
+
 onlyBuiltDependencies:
   - "@sentry/cli"
   - esbuild

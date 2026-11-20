@@ -179,6 +179,66 @@ export type AiContextTaskRequest = {
 };
 
 /**
+ * AIContextTaskResponse
+ */
+export type AiContextTaskResponse = {
+  /**
+   * Analysis
+   */
+  analysis: string;
+  /**
+   * Assumptions
+   */
+  assumptions: Array<string>;
+  /**
+   * Confidence
+   */
+  confidence: {
+    [key: string]: unknown;
+  };
+  /**
+   * Contract Version
+   */
+  contract_version: "ai.v1";
+  /**
+   * Evidence
+   */
+  evidence: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Meta
+   */
+  meta: {
+    [key: string]: unknown;
+  };
+  /**
+   * Safety
+   */
+  safety: {
+    [key: string]: unknown;
+  };
+  /**
+   * Suggested Actions
+   */
+  suggested_actions: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Summary
+   */
+  summary: string;
+  /**
+   * Task
+   */
+  task: string;
+  /**
+   * Warnings
+   */
+  warnings: Array<string>;
+};
+
+/**
  * AISafetyPolicy
  */
 export type AiSafetyPolicy = {
@@ -194,6 +254,216 @@ export type AiSafetyPolicy = {
    * Mode
    */
   mode: "read_only_assistant";
+};
+
+/**
+ * AccessMatrixGrant
+ */
+export type AccessMatrixGrant = {
+  /**
+   * Column
+   */
+  column?: string | null;
+  /**
+   * Grantee
+   */
+  grantee: string;
+  /**
+   * Privilege
+   */
+  privilege: string;
+};
+
+/**
+ * AccessMatrixResponse
+ */
+export type AccessMatrixResponse = {
+  summary: AccessMatrixSummary;
+  /**
+   * Tables
+   */
+  tables: Array<AccessMatrixTable>;
+};
+
+/**
+ * AccessMatrixSummary
+ */
+export type AccessMatrixSummary = {
+  /**
+   * Critical
+   */
+  critical: number;
+  /**
+   * Ok
+   */
+  ok: number;
+  /**
+   * Unknown
+   */
+  unknown: number;
+  /**
+   * Warning
+   */
+  warning: number;
+};
+
+/**
+ * AccessMatrixTable
+ */
+export type AccessMatrixTable = {
+  exposure: TableExposure;
+  /**
+   * Grants
+   */
+  grants: Array<AccessMatrixGrant>;
+  /**
+   * Grants Known
+   */
+  grants_known: boolean;
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Policy Count
+   */
+  policy_count: number;
+  /**
+   * Rls Enabled
+   */
+  rls_enabled: boolean;
+  /**
+   * Rls Forced
+   */
+  rls_forced: boolean;
+  /**
+   * Rls Known
+   */
+  rls_known: boolean;
+  /**
+   * Table
+   */
+  table: string;
+};
+
+/**
+ * AccessRequestBody
+ */
+export type AccessRequestBody = {
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AccessRequestListResponse
+ */
+export type AccessRequestListResponse = {
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Requests
+   */
+  requests: Array<AccessRequestView>;
+};
+
+/**
+ * AccessRequestResponse
+ */
+export type AccessRequestResponse = {
+  /**
+   * Code Expires At
+   */
+  code_expires_at: string;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Notified
+   *
+   * Who was emailed, by role and masked address, so support can say which inbox to check.
+   */
+  notified: Array<NotifiedApprover>;
+  /**
+   * Recipient Count
+   *
+   * How many owners and admins were emailed.
+   */
+  recipient_count: number;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
+ * AccessRequestView
+ *
+ * A request as its author sees it. The code is never part of it.
+ */
+export type AccessRequestView = {
+  /**
+   * Approved At
+   */
+  approved_at: string | null;
+  /**
+   * Attempts Remaining
+   *
+   * Wrong codes still allowed. Null once the request is not awaiting a code.
+   */
+  attempts_remaining?: number | null;
+  /**
+   * Code Expires At
+   */
+  code_expires_at: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Revoked At
+   */
+  revoked_at: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -275,9 +545,95 @@ export type ActionPreviewResponse = {
 };
 
 /**
+ * ActionResponse
+ */
+export type ActionResponse = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Case Id
+   */
+  case_id: string;
+  /**
+   * Done
+   */
+  done?: boolean;
+};
+
+/**
  * ActionRisk
  */
 export type ActionRisk = "low" | "medium" | "high";
+
+/**
+ * ActiveLockItem
+ */
+export type ActiveLockItem = {
+  /**
+   * Duration
+   */
+  duration?: number | number | null;
+  /**
+   * Granted
+   */
+  granted?: boolean | null;
+  /**
+   * Locktype
+   */
+  locktype?: string | null;
+  /**
+   * Mode
+   */
+  mode?: string | null;
+  /**
+   * Pid
+   */
+  pid?: number | null;
+  /**
+   * Query
+   */
+  query?: string | null;
+  /**
+   * State
+   */
+  state?: string | null;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
+  /**
+   * Wait Event
+   */
+  wait_event?: string | null;
+  /**
+   * Wait Event Type
+   */
+  wait_event_type?: string | null;
+};
+
+/**
+ * ActiveLocksResponse
+ */
+export type ActiveLocksResponse = {
+  /**
+   * Data
+   */
+  data?: Array<ActiveLockItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
 
 /**
  * AddCheckConstraintBody
@@ -623,6 +979,542 @@ export type AddUniqueConstraintBody = {
 };
 
 /**
+ * AdminAiBalanceResponse
+ */
+export type AdminAiBalanceResponse = {
+  /**
+   * Admin Grant Remaining
+   */
+  admin_grant_remaining: number;
+  /**
+   * Monthly Remaining
+   */
+  monthly_remaining: number;
+  /**
+   * Paid Refill Remaining
+   */
+  paid_refill_remaining: number;
+  /**
+   * Rollover Remaining
+   */
+  rollover_remaining: number;
+  /**
+   * Total Remaining
+   */
+  total_remaining: number;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminApiKeyItem
+ */
+export type AdminApiKeyItem = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Last Used At
+   */
+  last_used_at?: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Preview
+   */
+  preview?: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id?: string | null;
+};
+
+/**
+ * AdminApiKeyListResponse
+ */
+export type AdminApiKeyListResponse = {
+  /**
+   * Api Keys
+   */
+  api_keys: Array<AdminApiKeyItem>;
+};
+
+/**
+ * AdminAuditLogItem
+ */
+export type AdminAuditLogItem = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Diff
+   */
+  diff?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   */
+  ip_address?: string | null;
+  /**
+   * Resource Id
+   */
+  resource_id?: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type?: string | null;
+  /**
+   * User Id
+   */
+  user_id?: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id?: string | null;
+};
+
+/**
+ * AdminAuditLogResponse
+ */
+export type AdminAuditLogResponse = {
+  /**
+   * Logs
+   */
+  logs: Array<AdminAuditLogItem>;
+};
+
+/**
+ * AdminBannedResponse
+ */
+export type AdminBannedResponse = {
+  /**
+   * Banned
+   */
+  banned: boolean;
+};
+
+/**
+ * AdminBulkBanError
+ */
+export type AdminBulkBanError = {
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminBulkBanResponse
+ */
+export type AdminBulkBanResponse = {
+  /**
+   * Banned
+   */
+  banned: Array<string>;
+  /**
+   * Banned Count
+   */
+  banned_count: number;
+  /**
+   * Errors
+   */
+  errors: Array<AdminBulkBanError>;
+};
+
+/**
+ * AdminConnectionDetailResponse
+ */
+export type AdminConnectionDetailResponse = {
+  /**
+   * Cloud Provider
+   */
+  cloud_provider?: string | null;
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Created By User Id
+   */
+  created_by_user_id?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Lifecycle State
+   */
+  lifecycle_state?: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Status
+   */
+  status?: string | null;
+  /**
+   * Type
+   */
+  type: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminConnectionListItem
+ */
+export type AdminConnectionListItem = {
+  /**
+   * Cloud Provider
+   */
+  cloud_provider: string;
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Lifecycle State
+   */
+  lifecycle_state: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminConnectionListResponse
+ */
+export type AdminConnectionListResponse = {
+  /**
+   * Connections
+   */
+  connections: Array<AdminConnectionListItem>;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * AdminConnectionUnlockResponse
+ */
+export type AdminConnectionUnlockResponse = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Unlocked
+   */
+  unlocked: boolean;
+};
+
+/**
+ * AdminCreditDeductionResponse
+ */
+export type AdminCreditDeductionResponse = {
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * New Balance
+   */
+  new_balance: number;
+  /**
+   * Quantity Deducted
+   */
+  quantity_deducted: number;
+  workspace: AdminWorkspaceRef;
+};
+
+/**
+ * AdminCreditGrantResponse
+ */
+export type AdminCreditGrantResponse = {
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Quantity Granted
+   */
+  quantity_granted: number;
+  workspace: AdminWorkspaceRef;
+};
+
+/**
+ * AdminDeletedConnectionResponse
+ */
+export type AdminDeletedConnectionResponse = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Deleted
+   */
+  deleted: boolean;
+};
+
+/**
+ * AdminDeletedUserResponse
+ */
+export type AdminDeletedUserResponse = {
+  /**
+   * Deleted
+   */
+  deleted: boolean;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminDeletedWorkspaceResponse
+ */
+export type AdminDeletedWorkspaceResponse = {
+  /**
+   * Deleted
+   */
+  deleted: boolean;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminExtensionRecalculateResponse
+ */
+export type AdminExtensionRecalculateResponse = {
+  /**
+   * Force Refresh External
+   */
+  force_refresh_external: boolean;
+  /**
+   * Ok
+   */
+  ok: boolean;
+  /**
+   * Refresh Capped At
+   */
+  refresh_capped_at?: number | null;
+  /**
+   * Refreshed
+   */
+  refreshed: number;
+  /**
+   * Seeded Now
+   */
+  seeded_now: number;
+  /**
+   * Total Entries
+   */
+  total_entries: number;
+};
+
+/**
+ * AdminFlagRemovedResponse
+ */
+export type AdminFlagRemovedResponse = {
+  /**
+   * Removed
+   */
+  removed: boolean;
+};
+
+/**
+ * AdminFlagSetResponse
+ */
+export type AdminFlagSetResponse = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Flag
+   */
+  flag: string;
+  /**
+   * Set
+   */
+  set: boolean;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminImpersonationResponse
+ */
+export type AdminImpersonationResponse = {
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Token
+   */
+  token: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminInvoiceDetailResponse
+ */
+export type AdminInvoiceDetailResponse = {
+  /**
+   * Amount Cents
+   */
+  amount_cents: number;
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Currency
+   */
+  currency: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Invoice Number
+   */
+  invoice_number?: string | null;
+  /**
+   * Paid At
+   */
+  paid_at?: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id?: string | null;
+};
+
+/**
+ * AdminInvoiceItem
+ */
+export type AdminInvoiceItem = {
+  /**
+   * Amount Cents
+   */
+  amount_cents: number;
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Currency
+   */
+  currency: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Invoice Number
+   */
+  invoice_number?: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id?: string | null;
+};
+
+/**
+ * AdminInvoiceListResponse
+ */
+export type AdminInvoiceListResponse = {
+  /**
+   * Invoices
+   */
+  invoices: Array<AdminInvoiceItem>;
+};
+
+/**
  * AdminMigrationDetailResponse
  */
 export type AdminMigrationDetailResponse = {
@@ -693,6 +1585,988 @@ export type AdminMigrationDetailResponse = {
 };
 
 /**
+ * AdminMigrationForceApplyResponse
+ */
+export type AdminMigrationForceApplyResponse = {
+  /**
+   * Force Applied
+   */
+  force_applied: boolean;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+};
+
+/**
+ * AdminMigrationListItem
+ */
+export type AdminMigrationListItem = {
+  /**
+   * Applied
+   */
+  applied: boolean;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Baseline
+   */
+  is_baseline: boolean;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Version
+   */
+  version: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminMigrationListResponse
+ */
+export type AdminMigrationListResponse = {
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Migrations
+   */
+  migrations: Array<AdminMigrationListItem>;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * AdminMigrationRollbackResponse
+ */
+export type AdminMigrationRollbackResponse = {
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Rolled Back
+   */
+  rolled_back: boolean;
+  /**
+   * Rolled Back At
+   */
+  rolled_back_at: string;
+};
+
+/**
+ * AdminPaymentDetailResponse
+ */
+export type AdminPaymentDetailResponse = {
+  /**
+   * Amount Cents
+   */
+  amount_cents: number;
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Currency
+   */
+  currency: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Invoice Id
+   */
+  invoice_id?: string | null;
+  /**
+   * Provider
+   */
+  provider?: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id?: string | null;
+};
+
+/**
+ * AdminPaymentItem
+ */
+export type AdminPaymentItem = {
+  /**
+   * Amount Cents
+   */
+  amount_cents: number;
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Currency
+   */
+  currency: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Provider
+   */
+  provider?: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id?: string | null;
+};
+
+/**
+ * AdminPaymentListResponse
+ */
+export type AdminPaymentListResponse = {
+  /**
+   * Payments
+   */
+  payments: Array<AdminPaymentItem>;
+};
+
+/**
+ * AdminPlatformStatsResponse
+ */
+export type AdminPlatformStatsResponse = {
+  /**
+   * Backups
+   */
+  backups: number;
+  /**
+   * Connections
+   */
+  connections: number;
+  /**
+   * Migrations Applied
+   */
+  migrations_applied: number;
+  users: AdminUserStats;
+  workspaces: AdminWorkspaceStats;
+};
+
+/**
+ * AdminRateLimitOverrideResponse
+ */
+export type AdminRateLimitOverrideResponse = {
+  /**
+   * Endpoint
+   */
+  endpoint: string;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Ttl Seconds
+   */
+  ttl_seconds: number;
+  /**
+   * User Id
+   */
+  user_id: string;
+  /**
+   * Window
+   */
+  window: number;
+};
+
+/**
+ * AdminRefundResponse
+ */
+export type AdminRefundResponse = {
+  /**
+   * Amount Cents
+   */
+  amount_cents: number;
+  /**
+   * Payment Id
+   */
+  payment_id: string;
+  /**
+   * Provider Refund Id
+   */
+  provider_refund_id?: string | null;
+  /**
+   * Provider Refund Status
+   */
+  provider_refund_status?: string | null;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Refunded
+   */
+  refunded: boolean;
+};
+
+/**
+ * AdminRemovedResponse
+ */
+export type AdminRemovedResponse = {
+  /**
+   * Removed
+   */
+  removed: boolean;
+};
+
+/**
+ * AdminRevokedResponse
+ */
+export type AdminRevokedResponse = {
+  /**
+   * Revoked
+   */
+  revoked: boolean;
+};
+
+/**
+ * AdminSetSubdomainRequest
+ */
+export type AdminSetSubdomainRequest = {
+  /**
+   * Reason
+   *
+   * Why support is changing it. Kept in the audit log.
+   */
+  reason: string;
+  /**
+   * Subdomain
+   *
+   * New label, or null to allocate one from the workspace name.
+   */
+  subdomain?: string | null;
+};
+
+/**
+ * AdminSubdomainResponse
+ */
+export type AdminSubdomainResponse = {
+  /**
+   * Previous Subdomain
+   */
+  previous_subdomain?: string | null;
+  /**
+   * Subdomain
+   */
+  subdomain: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminSubscriptionResponse
+ */
+export type AdminSubscriptionResponse = {
+  /**
+   * Cancel At Period End
+   */
+  cancel_at_period_end: boolean;
+  /**
+   * Current Period End
+   */
+  current_period_end?: string | null;
+  /**
+   * Current Period Start
+   */
+  current_period_start?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Plan Code
+   */
+  plan_code?: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminSystemFlagItem
+ */
+export type AdminSystemFlagItem = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Flag
+   */
+  flag: string;
+};
+
+/**
+ * AdminSystemFlagResponse
+ */
+export type AdminSystemFlagResponse = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Flag
+   */
+  flag: string;
+  /**
+   * Scope
+   */
+  scope: string;
+  /**
+   * Set
+   */
+  set: boolean;
+};
+
+/**
+ * AdminSystemFlagSetResponse
+ */
+export type AdminSystemFlagSetResponse = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Flag
+   */
+  flag: string;
+  /**
+   * Scope
+   */
+  scope: string;
+};
+
+/**
+ * AdminSystemSettingResponse
+ */
+export type AdminSystemSettingResponse = {
+  /**
+   * Key
+   */
+  key: string;
+  /**
+   * Value
+   */
+  value?: string | null;
+};
+
+/**
+ * AdminSystemSettingSetResponse
+ */
+export type AdminSystemSettingSetResponse = {
+  /**
+   * Key
+   */
+  key: string;
+  /**
+   * Set
+   */
+  set: boolean;
+};
+
+/**
+ * AdminTempUserCreatedResponse
+ */
+export type AdminTempUserCreatedResponse = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Fake Tier
+   */
+  fake_tier: string;
+  /**
+   * Is Temporary
+   */
+  is_temporary: boolean;
+  /**
+   * User Id
+   */
+  user_id: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminTempUserDeletedResponse
+ */
+export type AdminTempUserDeletedResponse = {
+  /**
+   * Deleted
+   */
+  deleted: boolean;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminTempUserItem
+ */
+export type AdminTempUserItem = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Fake Tier
+   */
+  fake_tier?: string | null;
+  /**
+   * Full Name
+   */
+  full_name?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+};
+
+/**
+ * AdminTempUserListResponse
+ */
+export type AdminTempUserListResponse = {
+  /**
+   * Temp Users
+   */
+  temp_users: Array<AdminTempUserItem>;
+};
+
+/**
+ * AdminUserDetailResponse
+ */
+export type AdminUserDetailResponse = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Full Name
+   */
+  full_name?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Is Superadmin
+   */
+  is_superadmin: boolean;
+  /**
+   * Is Verified
+   */
+  is_verified: boolean;
+  /**
+   * Preferences
+   */
+  preferences?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Workspace Memberships
+   */
+  workspace_memberships: Array<AdminWorkspaceMembership>;
+};
+
+/**
+ * AdminUserExportIdentity
+ */
+export type AdminUserExportIdentity = {
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Full Name
+   */
+  full_name?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Verified
+   */
+  is_verified: boolean;
+};
+
+/**
+ * AdminUserExportResponse
+ */
+export type AdminUserExportResponse = {
+  /**
+   * Audit Logs
+   */
+  audit_logs: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Connections
+   */
+  connections: Array<{
+    [key: string]: unknown;
+  }>;
+  user: AdminUserExportIdentity;
+  /**
+   * Workspaces
+   */
+  workspaces: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * AdminUserItem
+ */
+export type AdminUserItem = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Full Name
+   */
+  full_name?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Is Superadmin
+   */
+  is_superadmin: boolean;
+  /**
+   * Is Verified
+   */
+  is_verified: boolean;
+};
+
+/**
+ * AdminUserListResponse
+ */
+export type AdminUserListResponse = {
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Users
+   */
+  users: Array<AdminUserItem>;
+};
+
+/**
+ * AdminUserStats
+ */
+export type AdminUserStats = {
+  /**
+   * New Last 30 Days
+   */
+  new_last_30_days: number;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * AdminVerifiedResponse
+ */
+export type AdminVerifiedResponse = {
+  /**
+   * Verified
+   */
+  verified: boolean;
+};
+
+/**
+ * AdminWorkspaceDetailResponse
+ */
+export type AdminWorkspaceDetailResponse = {
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Member Count
+   */
+  member_count: number;
+  /**
+   * Member Limit
+   */
+  member_limit?: number | null;
+  /**
+   * Name
+   */
+  name: string;
+  owner?: AdminWorkspaceOwner | null;
+  /**
+   * Owner Status
+   */
+  owner_status: "ok" | "owner_inactive" | "no_owner";
+  /**
+   * Tier
+   */
+  tier?: string | null;
+};
+
+/**
+ * AdminWorkspaceExportIdentity
+ */
+export type AdminWorkspaceExportIdentity = {
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Tier
+   */
+  tier?: string | null;
+};
+
+/**
+ * AdminWorkspaceExportResponse
+ */
+export type AdminWorkspaceExportResponse = {
+  /**
+   * Audit Logs
+   */
+  audit_logs: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Audit Logs Truncated
+   */
+  audit_logs_truncated?: boolean | null;
+  /**
+   * Backups
+   */
+  backups?: Array<{
+    [key: string]: unknown;
+  }> | null;
+  /**
+   * Connections
+   */
+  connections: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Invoices
+   */
+  invoices?: Array<{
+    [key: string]: unknown;
+  }> | null;
+  /**
+   * Notifications
+   */
+  notifications?: Array<{
+    [key: string]: unknown;
+  }> | null;
+  /**
+   * Payments
+   */
+  payments?: Array<{
+    [key: string]: unknown;
+  }> | null;
+  workspace: AdminWorkspaceExportIdentity;
+};
+
+/**
+ * AdminWorkspaceListItem
+ */
+export type AdminWorkspaceListItem = {
+  /**
+   * Created At
+   */
+  created_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Tier
+   */
+  tier?: string | null;
+};
+
+/**
+ * AdminWorkspaceListResponse
+ */
+export type AdminWorkspaceListResponse = {
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Workspaces
+   */
+  workspaces: Array<AdminWorkspaceListItem>;
+};
+
+/**
+ * AdminWorkspaceMembership
+ */
+export type AdminWorkspaceMembership = {
+  /**
+   * Billing Tier
+   */
+  billing_tier?: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdminWorkspaceOwner
+ */
+export type AdminWorkspaceOwner = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Full Name
+   */
+  full_name?: string | null;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminWorkspaceRef
+ *
+ * A workspace's name and owner, so staff can confirm they acted on the right one.
+ */
+export type AdminWorkspaceRef = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  owner?: AdminWorkspaceOwner | null;
+};
+
+/**
+ * AdminWorkspaceStats
+ */
+export type AdminWorkspaceStats = {
+  /**
+   * By Tier
+   */
+  by_tier: {
+    [key: string]: number;
+  };
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * AdminWorkspaceTransferResponse
+ */
+export type AdminWorkspaceTransferResponse = {
+  /**
+   * New Owner Email
+   */
+  new_owner_email: string;
+  /**
+   * New Owner Id
+   */
+  new_owner_id: string;
+  previous_owner?: AdminWorkspaceOwner | null;
+  /**
+   * Restored
+   */
+  restored?: boolean;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * AdoptDriftRequest
+ */
+export type AdoptDriftRequest = {
+  /**
+   * Custom Sql
+   *
+   * Optional custom DDL override representing the drift.
+   */
+  custom_sql?: string | null;
+  /**
+   * Label
+   *
+   * Custom label for the adopted drift migration.
+   */
+  label?: string | null;
+};
+
+/**
+ * AdoptDriftResponse
+ */
+export type AdoptDriftResponse = {
+  /**
+   * Drift Operations Count
+   */
+  drift_operations_count?: number;
+  /**
+   * Message
+   */
+  message: string;
+  migration?: MigrationResponse | null;
+  /**
+   * Status
+   */
+  status: "adopted" | "no_drift";
+};
+
+/**
  * AffectedObject
  *
  * A target object impacted by a schema-change plan.
@@ -725,10 +2599,16 @@ export type AffectedObject = {
  *
  * Current AI credit balance for a workspace, broken down by grant type.
  *
- * ``total_remaining`` is always equal to ``monthly_remaining + paid_refill_remaining + rollover_remaining``.
+ * ``total_remaining`` is always equal to ``monthly_remaining + paid_refill_remaining + rollover_remaining + manual_adjustment_remaining``.
  * Grants that are expired or fully depleted are excluded from all buckets.
  */
 export type AiCreditBalanceResponse = {
+  /**
+   * Manual Adjustment Remaining
+   *
+   * Credits remaining from grants made by Calyphant support. Spent after the monthly allocation and before paid refills; may carry an expiry.
+   */
+  manual_adjustment_remaining?: number;
   /**
    * Monthly Remaining
    *
@@ -750,7 +2630,7 @@ export type AiCreditBalanceResponse = {
   /**
    * Total Remaining
    *
-   * Sum of all active credit buckets. Equal to monthly_remaining + paid_refill_remaining + rollover_remaining.
+   * Sum of all active credit buckets. Equal to monthly_remaining + paid_refill_remaining + rollover_remaining + manual_adjustment_remaining.
    */
   total_remaining: number;
   /**
@@ -901,6 +2781,65 @@ export type AiCreditRefillCheckoutRequest = {
 };
 
 /**
+ * AiOptimizeResponse
+ */
+export type AiOptimizeResponse = {
+  /**
+   * Model Used
+   */
+  model_used?: string | null;
+  suggestions: AiOptimizeSuggestions;
+};
+
+/**
+ * AiOptimizeSuggestions
+ */
+export type AiOptimizeSuggestions = {
+  /**
+   * Indexes
+   */
+  indexes: Array<unknown>;
+  /**
+   * Rewrites
+   */
+  rewrites: Array<unknown>;
+  /**
+   * Warnings
+   */
+  warnings: Array<unknown>;
+};
+
+/**
+ * AiQuotaResponse
+ */
+export type AiQuotaResponse = {
+  /**
+   * Daily Limit
+   */
+  daily_limit: number;
+  /**
+   * Remaining
+   */
+  remaining: number;
+  /**
+   * Resets At
+   */
+  resets_at: string;
+  /**
+   * Tier
+   */
+  tier: string;
+  /**
+   * Unlimited
+   */
+  unlimited: boolean;
+  /**
+   * Used Today
+   */
+  used_today: number;
+};
+
+/**
  * AiSqlMigrationRequest
  */
 export type AiSqlMigrationRequest = {
@@ -922,6 +2861,82 @@ export type AiSqlMigrationRequest = {
    * Sql
    */
   sql: string;
+};
+
+/**
+ * AiSqlMigrationResponse
+ */
+export type AiSqlMigrationResponse = {
+  /**
+   * Advisory Conflict Explanation
+   */
+  advisory_conflict_explanation?: string | null;
+  /**
+   * Advisory Only
+   */
+  advisory_only?: boolean;
+  /**
+   * Conflict Report
+   */
+  conflict_report?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Generated By
+   */
+  generated_by: string;
+  /**
+   * Has Conflict
+   */
+  has_conflict: boolean;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Parent Id
+   */
+  parent_id?: string | null;
+  /**
+   * Parser Fallback Objects
+   */
+  parser_fallback_objects?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Series Id
+   */
+  series_id?: string | null;
+  /**
+   * Syntax Valid
+   */
+  syntax_valid: boolean | null;
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
+ * AiStatusResponse
+ */
+export type AiStatusResponse = {
+  /**
+   * Available
+   */
+  available: boolean;
+  /**
+   * Default Model
+   */
+  default_model: string;
+  /**
+   * Thinking Model
+   */
+  thinking_model: string;
 };
 
 /**
@@ -1230,9 +3245,147 @@ export type AlterSequenceBody = {
 };
 
 /**
+ * ApiKeyCreatedResponse
+ */
+export type ApiKeyCreatedResponse = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Key
+   */
+  key: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Preview
+   */
+  preview: string;
+  /**
+   * Scope
+   */
+  scope: string;
+  /**
+   * Warning
+   */
+  warning: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApiKeyItem
+ */
+export type ApiKeyItem = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Used At
+   */
+  last_used_at?: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Preview
+   */
+  preview: string;
+  /**
+   * Scope
+   */
+  scope: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApiKeyListResponse
+ */
+export type ApiKeyListResponse = {
+  /**
+   * Api Keys
+   */
+  api_keys: Array<ApiKeyItem>;
+};
+
+/**
+ * AppliedRecommendationResponse
+ *
+ * Applied, or created and pending; a failed syntax check returns `error` and applied false.
+ */
+export type AppliedRecommendationResponse = {
+  /**
+   * Applied
+   */
+  applied: boolean;
+  /**
+   * Apply Error
+   */
+  apply_error?: string | null;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Label
+   */
+  label?: string | null;
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Sql
+   */
+  sql?: string | null;
+  /**
+   * Syntax Valid
+   */
+  syntax_valid: boolean;
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
  * ApplyAllRequest
  */
 export type ApplyAllRequest = {
+  /**
+   * Async Apply
+   *
+   * Whether to execute the migration in background Taskiq worker.
+   */
+  async_apply?: boolean;
+  /**
+   * Auto Backup
+   *
+   * When true, automatically creates a snapshot backup before executing the migration(s).
+   */
+  auto_backup?: boolean;
   /**
    * Backup Id
    *
@@ -1272,9 +3425,59 @@ export type ApplyAllRequest = {
 };
 
 /**
+ * ApplyLeaseView
+ */
+export type ApplyLeaseView = {
+  /**
+   * Age Seconds
+   *
+   * Null when the start time is unreadable.
+   */
+  age_seconds?: number | null;
+  /**
+   * Held
+   */
+  held: boolean;
+  /**
+   * Renewing
+   *
+   * True while the holder is renewing the lease. Null when it could not be determined.
+   */
+  renewing?: boolean | null;
+};
+
+/**
+ * ApplyLockDetail
+ *
+ * `detail` of a `409` with code APPLY_LOCK_CONTENTION: a migration is applying, so DDL is paused.
+ */
+export type ApplyLockDetail = {
+  /**
+   * Code
+   */
+  code: "APPLY_LOCK_CONTENTION";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
  * ApplyMigrationRequest
  */
 export type ApplyMigrationRequest = {
+  /**
+   * Async Apply
+   *
+   * Whether to execute the migration in background Taskiq worker.
+   */
+  async_apply?: boolean;
+  /**
+   * Auto Backup
+   *
+   * When true, automatically creates a snapshot backup before executing the migration(s).
+   */
+  auto_backup?: boolean;
   /**
    * Backup Id
    *
@@ -1324,6 +3527,18 @@ export type ApplyMode = "now" | "pending" | "review_required" | "background" | "
  * ApplyPromotionRunRequest
  */
 export type ApplyPromotionRunRequest = {
+  /**
+   * Async Apply
+   *
+   * Whether to execute the migration in background Taskiq worker.
+   */
+  async_apply?: boolean;
+  /**
+   * Auto Backup
+   *
+   * When true, automatically creates a snapshot backup before executing the migration(s).
+   */
+  auto_backup?: boolean;
   /**
    * Backup Id
    *
@@ -1425,7 +3640,7 @@ export type ApplyStatusResponse = {
 /**
  * ApplyWindowCreateRequest
  *
- * Create one same-day apply window; Step 1 rejects overnight windows by contract and DB constraint.
+ * Create one apply window; supports same-day and overnight windows.
  */
 export type ApplyWindowCreateRequest = {
   /**
@@ -1584,7 +3799,7 @@ export type ApplyWindowSortField = "created_at" | "updated_at" | "name" | "timez
 /**
  * ApplyWindowUpdateRequest
  *
- * Update one same-day apply window; Step 1 rejects overnight windows by contract and DB constraint.
+ * Update one apply window; supports same-day and overnight windows.
  */
 export type ApplyWindowUpdateRequest = {
   /**
@@ -1922,6 +4137,86 @@ export type ApprovalStatusResponse = {
 };
 
 /**
+ * ArchivedResponse
+ */
+export type ArchivedResponse = {
+  /**
+   * Archived
+   */
+  archived: boolean;
+};
+
+/**
+ * AuditEntryResponse
+ */
+export type AuditEntryResponse = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Actor Id
+   */
+  actor_id?: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Diff
+   */
+  diff?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Meta
+   */
+  meta?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Resource Id
+   */
+  resource_id?: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type?: string | null;
+};
+
+/**
+ * AuditListResponse
+ */
+export type AuditListResponse = {
+  /**
+   * Entries
+   */
+  entries: Array<AuditEntryResponse>;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+};
+
+/**
+ * AuthMessageResponse
+ */
+export type AuthMessageResponse = {
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
  * AutoMigrateRequest
  */
 export type AutoMigrateRequest = {
@@ -2027,6 +4322,438 @@ export type AvsAddressFields = {
    * State
    */
   state: string;
+};
+
+/**
+ * BackupCreatedResponse
+ */
+export type BackupCreatedResponse = {
+  /**
+   * Head Migration Id
+   */
+  head_migration_id?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Part Count
+   */
+  part_count: number;
+  /**
+   * Schema Order Index
+   */
+  schema_order_index: number;
+  /**
+   * Schema Version
+   */
+  schema_version?: string | null;
+  /**
+   * Series Id
+   */
+  series_id?: string | null;
+  /**
+   * Size Bytes
+   */
+  size_bytes?: number | null;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
+ * BackupDetailResponse
+ */
+export type BackupDetailResponse = {
+  /**
+   * Completed At
+   */
+  completed_at?: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Format
+   */
+  format: string;
+  /**
+   * Head Migration Id
+   */
+  head_migration_id?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Part Count
+   */
+  part_count: number;
+  /**
+   * Pg Version
+   */
+  pg_version?: string | null;
+  /**
+   * Privilege Warnings
+   */
+  privilege_warnings: Array<unknown>;
+  /**
+   * Row Count Total
+   */
+  row_count_total?: number | null;
+  /**
+   * Schema Fingerprint
+   */
+  schema_fingerprint?: string | null;
+  /**
+   * Schema Order Index
+   */
+  schema_order_index: number;
+  /**
+   * Schema Version
+   */
+  schema_version?: string | null;
+  /**
+   * Sealed At
+   */
+  sealed_at?: string | null;
+  /**
+   * Series Id
+   */
+  series_id?: string | null;
+  /**
+   * Size Bytes
+   */
+  size_bytes?: number | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Storage Id
+   */
+  storage_id?: string | null;
+  /**
+   * Table Count
+   */
+  table_count?: number | null;
+  /**
+   * Total Rows
+   */
+  total_rows?: number | null;
+  /**
+   * Unreachable Since
+   */
+  unreachable_since?: string | null;
+};
+
+/**
+ * BackupDiffMeta
+ */
+export type BackupDiffMeta = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Part Count
+   */
+  part_count: number;
+  /**
+   * Schema Order Index
+   */
+  schema_order_index: number;
+  /**
+   * Schema Version
+   */
+  schema_version?: string | null;
+};
+
+/**
+ * BackupDiffResponse
+ *
+ * Which of the index fields is set depends on how the diff was computed (migration range or embedded schema).
+ */
+export type BackupDiffResponse = {
+  backup_a: BackupDiffMeta;
+  backup_b: BackupDiffMeta;
+  /**
+   * Changes
+   */
+  changes: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Diff Source
+   */
+  diff_source: string;
+  /**
+   * Down Sql
+   */
+  down_sql?: string | null;
+  /**
+   * From Index
+   */
+  from_index?: number | null;
+  /**
+   * From Order Index
+   */
+  from_order_index?: number | null;
+  /**
+   * From Version
+   */
+  from_version?: string | null;
+  /**
+   * Has Destructive Changes
+   */
+  has_destructive_changes: boolean;
+  /**
+   * Migration Count
+   */
+  migration_count?: number | null;
+  /**
+   * Note
+   */
+  note?: string | null;
+  /**
+   * Summary
+   */
+  summary: string;
+  /**
+   * To Index
+   */
+  to_index?: number | null;
+  /**
+   * To Order Index
+   */
+  to_order_index?: number | null;
+  /**
+   * To Version
+   */
+  to_version?: string | null;
+  /**
+   * Up Sql
+   */
+  up_sql: string;
+};
+
+/**
+ * BackupDownloadLink
+ *
+ * JSON form of a download. A backup on storage without presigned URLs streams the file instead.
+ */
+export type BackupDownloadLink = {
+  /**
+   * Expires In
+   */
+  expires_in: number;
+  /**
+   * Part
+   */
+  part: number;
+  /**
+   * Total Parts
+   */
+  total_parts: number;
+  /**
+   * Url
+   */
+  url: string;
+};
+
+/**
+ * BackupDrillQueued
+ */
+export type BackupDrillQueued = {
+  /**
+   * Backup Id
+   */
+  backup_id: string;
+  /**
+   * Status
+   */
+  status: "queued";
+};
+
+/**
+ * BackupHealthCheckItem
+ */
+export type BackupHealthCheckItem = {
+  /**
+   * Caveat
+   */
+  caveat?: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Details
+   */
+  details: {
+    [key: string]: unknown;
+  };
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Outcome
+   */
+  outcome: string;
+};
+
+/**
+ * BackupHealthResponse
+ */
+export type BackupHealthResponse = {
+  /**
+   * Checks
+   */
+  checks: Array<BackupHealthCheckItem>;
+  /**
+   * Drill Reason
+   */
+  drill_reason?: string | null;
+  /**
+   * Drill Supported
+   */
+  drill_supported: boolean;
+  /**
+   * Unreachable Since
+   */
+  unreachable_since?: string | null;
+};
+
+/**
+ * BackupImportedResponse
+ */
+export type BackupImportedResponse = {
+  /**
+   * Backup Id
+   */
+  backup_id: string;
+};
+
+/**
+ * BackupListItem
+ */
+export type BackupListItem = {
+  /**
+   * Completed At
+   */
+  completed_at?: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Format
+   */
+  format: string;
+  /**
+   * Head Migration Id
+   */
+  head_migration_id?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Part Count
+   */
+  part_count: number;
+  /**
+   * Privilege Warnings
+   */
+  privilege_warnings: Array<unknown>;
+  /**
+   * Schema Fingerprint
+   */
+  schema_fingerprint?: string | null;
+  /**
+   * Schema Order Index
+   */
+  schema_order_index: number;
+  /**
+   * Schema Version
+   */
+  schema_version?: string | null;
+  /**
+   * Sealed At
+   */
+  sealed_at?: string | null;
+  /**
+   * Series Id
+   */
+  series_id?: string | null;
+  /**
+   * Size Bytes
+   */
+  size_bytes?: number | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Total Rows
+   */
+  total_rows?: number | null;
+  /**
+   * Unreachable Since
+   */
+  unreachable_since?: string | null;
+};
+
+/**
+ * BackupListResponse
+ */
+export type BackupListResponse = {
+  /**
+   * Backups
+   */
+  backups: Array<BackupListItem>;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Total
+   */
+  total: number;
 };
 
 /**
@@ -2185,6 +4912,74 @@ export type BillingMeResponse = {
 };
 
 /**
+ * BloatItem
+ */
+export type BloatItem = {
+  /**
+   * Bloat Ratio Pct
+   */
+  bloat_ratio_pct?: number | number | null;
+  /**
+   * Last Autoanalyze
+   */
+  last_autoanalyze?: string | null;
+  /**
+   * Last Autovacuum
+   */
+  last_autovacuum?: string | null;
+  /**
+   * N Dead Tup
+   */
+  n_dead_tup?: number | number | null;
+  /**
+   * N Live Tup
+   */
+  n_live_tup?: number | number | null;
+  /**
+   * Schemaname
+   */
+  schemaname: string;
+  /**
+   * Tablename
+   */
+  tablename: string;
+  /**
+   * Total Bytes
+   */
+  total_bytes: number | number;
+  /**
+   * Total Size
+   */
+  total_size: string;
+};
+
+/**
+ * BloatResponse
+ */
+export type BloatResponse = {
+  /**
+   * Data
+   */
+  data?: Array<BloatItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+  /**
+   * Toast
+   */
+  toast?: Array<ToastBloatItem>;
+};
+
+/**
  * Body_diff_live_against_calyph_api_v1_schema__connection_id__diff_against_calyph_post
  */
 export type BodyDiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost = {
@@ -2244,6 +5039,8 @@ export type BulkBanRequest = {
 
 /**
  * BulkDeleteRequest
+ *
+ * Rows to delete: one key column with `pk_values`, or whole keys in `pks` (composite primary keys).
  */
 export type BulkDeleteRequest = {
   /**
@@ -2278,16 +5075,115 @@ export type BulkDeleteRequest = {
   confirmed?: boolean;
   /**
    * Pk Column
+   *
+   * Key column, with pk_values.
    */
-  pk_column: string;
+  pk_column?: string | null;
   /**
    * Pk Values
    */
-  pk_values: Array<unknown>;
+  pk_values?: Array<unknown> | null;
+  /**
+   * Pks
+   *
+   * Keys to delete, each naming every primary key column. Use for composite keys.
+   */
+  pks?: Array<{
+    [key: string]: unknown;
+  }> | null;
+};
+
+/**
+ * BulkDeleteResponse
+ */
+export type BulkDeleteResponse = {
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   */
+  confirmed: boolean;
+  /**
+   * Deleted
+   */
+  deleted?: number | null;
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Sample Pks
+   */
+  sample_pks?: Array<unknown> | null;
+  /**
+   * Would Delete
+   */
+  would_delete?: number | null;
+};
+
+/**
+ * BulkUpdateConflict
+ */
+export type BulkUpdateConflict = {
+  /**
+   * Actual
+   */
+  actual?: unknown;
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Expected
+   */
+  expected?: unknown;
+};
+
+/**
+ * BulkUpdatePreviewItem
+ */
+export type BulkUpdatePreviewItem = {
+  /**
+   * Changes
+   */
+  changes: {
+    [key: string]: {
+      [key: string]: unknown;
+    };
+  };
+  /**
+   * Current
+   */
+  current?: {
+    [key: string]: unknown;
+  } | null;
+  lock_holder?: LockHolder | null;
+  /**
+   * Pk
+   */
+  pk: unknown;
+  /**
+   * Proposed
+   */
+  proposed: {
+    [key: string]: unknown;
+  };
+  /**
+   * Stale Conflicts
+   */
+  stale_conflicts: Array<BulkUpdateConflict>;
+  /**
+   * Status
+   */
+  status: "would_update" | "not_found" | "locked" | "stale";
 };
 
 /**
  * BulkUpdateRequest
+ *
+ * Rows to update. Each row carries its key column(s) inline next to the values to write.
  */
 export type BulkUpdateRequest = {
   /**
@@ -2318,14 +5214,136 @@ export type BulkUpdateRequest = {
   confirmed?: boolean;
   /**
    * Pk Column
+   *
+   * Key column of a single-column key.
    */
-  pk_column: string;
+  pk_column?: string | null;
+  /**
+   * Pk Columns
+   *
+   * Key columns of a composite primary key; every row must carry all of them.
+   */
+  pk_columns?: Array<string> | null;
   /**
    * Rows
    */
   rows: Array<{
     [key: string]: unknown;
   }>;
+};
+
+/**
+ * BulkUpdateResponse
+ *
+ * The preview (`confirmed` false, with `preview` and `summary`) or the result (`updated` and `results`).
+ */
+export type BulkUpdateResponse = {
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   */
+  confirmed?: boolean | null;
+  /**
+   * Preview
+   */
+  preview?: Array<BulkUpdatePreviewItem> | null;
+  /**
+   * Results
+   */
+  results?: Array<BulkUpdateResultItem> | null;
+  summary?: BulkUpdateSummary | null;
+  /**
+   * Updated
+   */
+  updated?: number | null;
+};
+
+/**
+ * BulkUpdateResultItem
+ */
+export type BulkUpdateResultItem = {
+  /**
+   * Pk
+   */
+  pk: unknown;
+  /**
+   * Status
+   */
+  status: "updated" | "not_found";
+};
+
+/**
+ * BulkUpdateSummary
+ */
+export type BulkUpdateSummary = {
+  /**
+   * Locked
+   */
+  locked: number;
+  /**
+   * Not Found
+   */
+  not_found: number;
+  /**
+   * Stale
+   */
+  stale: number;
+  /**
+   * Would Update
+   */
+  would_update: number;
+};
+
+/**
+ * CacheStats
+ */
+export type CacheStats = {
+  /**
+   * Heap Hit
+   */
+  heap_hit?: number | number | null;
+  /**
+   * Heap Read
+   */
+  heap_read?: number | number | null;
+  /**
+   * Idx Hit
+   */
+  idx_hit?: number | number | null;
+  /**
+   * Idx Read
+   */
+  idx_read?: number | number | null;
+  /**
+   * Index Cache Hit Ratio
+   */
+  index_cache_hit_ratio?: number | number | null;
+  /**
+   * Table Cache Hit Ratio
+   */
+  table_cache_hit_ratio?: number | number | null;
+};
+
+/**
+ * CacheStatsResponse
+ */
+export type CacheStatsResponse = {
+  data?: CacheStats | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
 };
 
 /**
@@ -2336,6 +5354,24 @@ export type CancelRequest = {
    * Pid
    *
    * Backend PID from the 'meta' SSE event.
+   */
+  pid: number;
+};
+
+/**
+ * CancelResponse
+ */
+export type CancelResponse = {
+  /**
+   * Cancelled
+   */
+  cancelled: boolean;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Pid
    */
   pid: number;
 };
@@ -2381,6 +5417,120 @@ export type CardFields = {
 };
 
 /**
+ * CaseListResponse
+ */
+export type CaseListResponse = {
+  /**
+   * Cases
+   */
+  cases: Array<CaseResponse>;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+};
+
+/**
+ * CaseResponse
+ */
+export type CaseResponse = {
+  /**
+   * Case Id
+   */
+  case_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * The case's latest email change, or null if there is none.
+   */
+  email_change?: EmailChangeResponse | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+  /**
+   * Verification Method
+   */
+  verification_method: string | null;
+  /**
+   * Verified
+   */
+  verified: boolean;
+  /**
+   * Verified At
+   */
+  verified_at: string | null;
+};
+
+/**
+ * CategoryScore
+ */
+export type CategoryScore = {
+  /**
+   * Category
+   */
+  category: string;
+  /**
+   * Metric Count
+   */
+  metric_count: number;
+  /**
+   * Score
+   */
+  score: number;
+  status: MetricStatus;
+};
+
+/**
+ * ChangeKind
+ */
+export type ChangeKind =
+  | "table_added"
+  | "table_dropped"
+  | "column_added"
+  | "column_dropped"
+  | "column_modified"
+  | "column_type_changed"
+  | "column_renamed"
+  | "index_added"
+  | "index_dropped"
+  | "constraint_added"
+  | "constraint_modified"
+  | "constraint_dropped"
+  | "extension_added"
+  | "extension_dropped"
+  | "enum_added"
+  | "enum_modified"
+  | "enum_dropped"
+  | "sequence_added"
+  | "sequence_dropped"
+  | "foreign_key_added"
+  | "foreign_key_dropped"
+  | "foreign_key_modified"
+  | "vector_dimension_changed"
+  | "column_not_null_added"
+  | "column_not_null_dropped"
+  | "column_default_changed"
+  | "primary_key_changed"
+  | "index_modified"
+  | "enum_value_added"
+  | "enum_value_removed";
+
+/**
  * ChangePasswordRequest
  */
 export type ChangePasswordRequest = {
@@ -2399,6 +5549,20 @@ export type ChangePasswordRequest = {
  */
 export type ChangeRoleRequest = {
   role: WorkspaceRole;
+};
+
+/**
+ * CheckConstraintInfo
+ */
+export type CheckConstraintInfo = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Sqltext
+   */
+  sqltext: string;
 };
 
 /**
@@ -2563,6 +5727,63 @@ export type CheckoutResponse = {
 };
 
 /**
+ * CheckpointResponse
+ */
+export type CheckpointResponse = {
+  data?: CheckpointStats | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
+ * CheckpointStats
+ */
+export type CheckpointStats = {
+  /**
+   * Buffers Backend
+   */
+  buffers_backend?: number | number | null;
+  /**
+   * Buffers Checkpoint
+   */
+  buffers_checkpoint?: number | number | null;
+  /**
+   * Buffers Clean
+   */
+  buffers_clean?: number | number | null;
+  /**
+   * Checkpoint Sync Seconds
+   */
+  checkpoint_sync_seconds?: number | number | null;
+  /**
+   * Checkpoint Write Seconds
+   */
+  checkpoint_write_seconds?: number | number | null;
+  /**
+   * Checkpoints Req
+   */
+  checkpoints_req?: number | number | null;
+  /**
+   * Checkpoints Timed
+   */
+  checkpoints_timed?: number | number | null;
+  /**
+   * Requested Checkpoint Pct
+   */
+  requested_checkpoint_pct?: number | number | null;
+};
+
+/**
  * CloudProvider
  */
 export type CloudProvider =
@@ -2625,6 +5846,188 @@ export type ColumnDefinition = {
    * Vector Dimensions
    */
   vector_dimensions?: number | null;
+};
+
+/**
+ * ColumnInfo
+ */
+export type ColumnInfo = {
+  /**
+   * Base Type
+   */
+  base_type?: string | null;
+  /**
+   * Character Maximum Length
+   */
+  character_maximum_length?: number | null;
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Datetime Precision
+   */
+  datetime_precision?: number | null;
+  /**
+   * Default
+   */
+  default: string | null;
+  /**
+   * Element Character Maximum Length
+   */
+  element_character_maximum_length?: number | null;
+  /**
+   * Element Datetime Precision
+   */
+  element_datetime_precision?: number | null;
+  /**
+   * Element Numeric Precision
+   */
+  element_numeric_precision?: number | null;
+  /**
+   * Element Numeric Scale
+   */
+  element_numeric_scale?: number | null;
+  /**
+   * Element Type
+   */
+  element_type?: string | null;
+  /**
+   * Generated
+   */
+  generated?: "stored" | "virtual" | null;
+  /**
+   * Generation Expression
+   */
+  generation_expression?: string | null;
+  /**
+   * Identity
+   */
+  identity?: "always" | "by_default" | null;
+  /**
+   * Is Array
+   */
+  is_array?: boolean;
+  /**
+   * Is Primary Key
+   */
+  is_primary_key?: boolean;
+  /**
+   * Is Updatable
+   */
+  is_updatable?: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Nullable
+   */
+  nullable: boolean;
+  /**
+   * Numeric Precision
+   */
+  numeric_precision?: number | null;
+  /**
+   * Numeric Scale
+   */
+  numeric_scale?: number | null;
+  /**
+   * Type Kind
+   */
+  type_kind?: "base" | "domain" | "enum" | "composite" | "range" | "other" | null;
+};
+
+/**
+ * ColumnTypeCatalogue
+ */
+export type ColumnTypeCatalogue = {
+  /**
+   * Column Types
+   */
+  column_types: Array<ColumnTypeEntry>;
+};
+
+/**
+ * ColumnTypeEntry
+ */
+export type ColumnTypeEntry = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Note
+   */
+  note?: string | null;
+  /**
+   * Requires Extension
+   */
+  requires_extension?: string | null;
+  /**
+   * Smart Defaults
+   */
+  smart_defaults: Array<SmartDefault>;
+  /**
+   * Type
+   */
+  type: string;
+  /**
+   * Vector Dimension Presets
+   */
+  vector_dimension_presets?: {
+    [key: string]: number;
+  } | null;
+  /**
+   * Vector Dimensions Max
+   */
+  vector_dimensions_max?: number | null;
+  /**
+   * Vector Dimensions Min
+   */
+  vector_dimensions_min?: number | null;
+};
+
+/**
+ * ConfirmationDetail
+ *
+ * `detail` of a `409` whose code is CONFIRMATION_REQUIRED or CONFIRMATION_INVALID.
+ */
+export type ConfirmationDetail = {
+  /**
+   * Code
+   */
+  code: "CONFIRMATION_REQUIRED" | "CONFIRMATION_INVALID";
+  /**
+   * Confirm Token
+   *
+   * Single-use token. Resend the same SQL with it as `confirm_token`.
+   */
+  confirm_token: string;
+  /**
+   * Expires In Seconds
+   */
+  expires_in_seconds: number;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Risk Level
+   */
+  risk_level: string;
+  /**
+   * Risk Reasons
+   */
+  risk_reasons: Array<string>;
+  /**
+   * Statement Class
+   */
+  statement_class: "write" | "ddl" | "unknown";
 };
 
 /**
@@ -2857,9 +6260,205 @@ export type ConnectionResponse = {
 };
 
 /**
+ * ConnectionStats
+ */
+export type ConnectionStats = {
+  /**
+   * Active
+   */
+  active?: number | number | null;
+  /**
+   * Idle
+   */
+  idle?: number | number | null;
+  /**
+   * Idle In Transaction
+   */
+  idle_in_transaction?: number | number | null;
+  /**
+   * Max Connections
+   */
+  max_connections?: number | number | null;
+  /**
+   * Sessions Total
+   */
+  sessions_total?: number | number | null;
+  /**
+   * Total
+   */
+  total?: number | number | null;
+  /**
+   * Waiting On Lock
+   */
+  waiting_on_lock?: number | number | null;
+};
+
+/**
+ * ConnectionStatsResponse
+ */
+export type ConnectionStatsResponse = {
+  data?: ConnectionStats | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
  * ConnectionStatus
  */
 export type ConnectionStatus = "active" | "sleeping" | "unreachable" | "degraded";
+
+/**
+ * ConstraintInfo
+ *
+ * Unified constraint descriptor for the GET /constraints endpoint.
+ * Covers all constraint types: foreign key, check, and unique.
+ */
+export type ConstraintInfo = {
+  /**
+   * Columns
+   */
+  columns?: Array<string> | null;
+  /**
+   * Deferrable
+   */
+  deferrable?: boolean | null;
+  /**
+   * Deferred
+   */
+  deferred?: boolean | null;
+  /**
+   * Definition Sql
+   */
+  definition_sql: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * On Delete
+   */
+  on_delete?: string | null;
+  /**
+   * On Update
+   */
+  on_update?: string | null;
+  /**
+   * Referred Columns
+   */
+  referred_columns?: Array<string> | null;
+  /**
+   * Referred Schema
+   */
+  referred_schema?: string | null;
+  /**
+   * Referred Table
+   */
+  referred_table?: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Type
+   */
+  type: string;
+};
+
+/**
+ * ConstraintListResponse
+ */
+export type ConstraintListResponse = {
+  /**
+   * Constraints
+   */
+  constraints: Array<ConstraintInfo>;
+};
+
+/**
+ * ConstraintViolationDetail
+ *
+ * Body of `detail` for a write that broke a database constraint (see Constraint violations in the API docs).
+ */
+export type ConstraintViolationDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "CHECK_VIOLATION"
+    | "NOT_NULL_VIOLATION"
+    | "VALUE_TOO_LONG"
+    | "UNIQUE_VIOLATION"
+    | "EXCLUSION_VIOLATION"
+    | "VALUE_OUT_OF_RANGE"
+    | "INVALID_INPUT_SYNTAX";
+  /**
+   * Columns
+   *
+   * Columns involved in constraint order. null means they could not be determined; [] means none.
+   */
+  columns?: Array<string> | null;
+  /**
+   * Constraint
+   *
+   * Constraint name; null when the database names none.
+   */
+  constraint?: string | null;
+  /**
+   * Domain
+   *
+   * Only on a check that belongs to a domain type.
+   */
+  domain?: string | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Pk
+   *
+   * Only on bulk update: the key of the row that failed, as sent.
+   */
+  pk?: unknown;
+  /**
+   * Table
+   */
+  table: string;
+};
+
+/**
+ * ConstraintViolationResponse
+ *
+ * The envelope of a constraint violation: `code` repeats `detail.code`, and `error` is its message.
+ */
+export type ConstraintViolationResponse = {
+  /**
+   * Code
+   */
+  code: string;
+  detail: ConstraintViolationDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
 
 /**
  * CreateApiKeyRequest
@@ -3447,6 +7046,42 @@ export type CreateWorkspaceRequest = {
 };
 
 /**
+ * DataTableItem
+ */
+export type DataTableItem = {
+  /**
+   * Column Count
+   */
+  column_count: number | number;
+  /**
+   * Row Estimate
+   */
+  row_estimate?: number | number | null;
+  /**
+   * Size
+   */
+  size?: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Table Type
+   */
+  table_type: string;
+};
+
+/**
+ * DataTableListResponse
+ */
+export type DataTableListResponse = {
+  /**
+   * Tables
+   */
+  tables: Array<DataTableItem>;
+};
+
+/**
  * DeductCreditsRequest
  */
 export type DeductCreditsRequest = {
@@ -3477,6 +7112,100 @@ export type DeleteConnectionRequest = {
 };
 
 /**
+ * DeleteMigrationSeriesResponse
+ */
+export type DeleteMigrationSeriesResponse = {
+  /**
+   * Series Id
+   */
+  series_id: string;
+  /**
+   * Series Name
+   */
+  series_name: string;
+  /**
+   * Status
+   */
+  status: "deleted";
+};
+
+/**
+ * DeleteRowByKeyRequest
+ */
+export type DeleteRowByKeyRequest = {
+  /**
+   * Base Object Epochs
+   *
+   * Optional client-observed durable object epochs for table/object scopes.
+   */
+  base_object_epochs?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Base Table Epoch
+   *
+   * Client-observed durable table/object schema epoch for this table. When supplied, stale row-write checks compare it with connection_schema_epochs before falling back to legacy migration metadata.
+   */
+  base_table_epoch?: number | null;
+  /**
+   * Cascade
+   */
+  cascade?: boolean;
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * false (default): preview the row and receive a confirm_token. true: execute with that token.
+   */
+  confirmed?: boolean;
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+};
+
+/**
+ * DeleteRowResponse
+ *
+ * `confirmed` false is the preview: nothing is deleted, and a row found comes with `confirm_token`.
+ */
+export type DeleteRowResponse = {
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   */
+  confirmed: boolean;
+  /**
+   * Deleted
+   */
+  deleted?: boolean | null;
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Row
+   */
+  row?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+/**
  * DescribeRequest
  */
 export type DescribeRequest = {
@@ -3486,6 +7215,42 @@ export type DescribeRequest = {
    * A SELECT query whose result columns should be described. The query is never executed — only its result type metadata is resolved.
    */
   sql: string;
+};
+
+/**
+ * DescribeResponse
+ */
+export type DescribeResponse = {
+  /**
+   * Columns
+   */
+  columns: Array<DescribedColumn>;
+  /**
+   * Error
+   */
+  error?: string | null;
+};
+
+/**
+ * DescribedColumn
+ */
+export type DescribedColumn = {
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Nullable
+   */
+  nullable: boolean;
+  /**
+   * Pg Type
+   */
+  pg_type: string;
 };
 
 /**
@@ -3514,6 +7279,37 @@ export type DiagnosticCheckResult = {
    * Status
    */
   status: "success" | "warning" | "info" | "error";
+};
+
+/**
+ * DiagnosticFinding
+ */
+export type DiagnosticFinding = {
+  /**
+   * Actions
+   */
+  actions?: Array<RemediationAction>;
+  /**
+   * Detail
+   */
+  detail: string;
+  /**
+   * Metric
+   */
+  metric: string;
+  /**
+   * Remediation
+   */
+  remediation?: string | null;
+  /**
+   * Sql Hint
+   */
+  sql_hint?: string | null;
+  status: MetricStatus;
+  /**
+   * Title
+   */
+  title: string;
 };
 
 /**
@@ -3713,6 +7509,44 @@ export type DiffRequestPayload = {
 };
 
 /**
+ * DiffResponse
+ */
+export type DiffResponse = {
+  /**
+   * Changes
+   */
+  changes: Array<SchemaChangeResponse>;
+  /**
+   * Diff Source
+   */
+  diff_source?: string;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Has Destructive Changes
+   */
+  has_destructive_changes: boolean;
+  /**
+   * Source Label
+   */
+  source_label: string;
+  /**
+   * Sql
+   */
+  sql: string;
+  /**
+   * Summary
+   */
+  summary: string;
+  /**
+   * Target Label
+   */
+  target_label: string;
+};
+
+/**
  * DisableRequest
  */
 export type DisableRequest = {
@@ -3741,6 +7575,80 @@ export type DisableRequest = {
    * Extension Dependencies
    */
   extension_dependencies?: Array<string>;
+};
+
+/**
+ * DisplayColumnRequest
+ */
+export type DisplayColumnRequest = {
+  /**
+   * Column
+   *
+   * Column a foreign key dropdown should show for rows of this table. null clears it.
+   */
+  column: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
+ * DisplayColumnSet
+ */
+export type DisplayColumnSet = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Display Column
+   */
+  display_column?: string | null;
+  /**
+   * Table
+   */
+  table: string;
+};
+
+/**
+ * DisplayColumnsMap
+ */
+export type DisplayColumnsMap = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Display Columns
+   */
+  display_columns: {
+    [key: string]: string;
+  };
+};
+
+/**
+ * DriftStatusResponse
+ *
+ * Out-of-band schema change state for the connection, from the scheduled drift scan.
+ */
+export type DriftStatusResponse = {
+  /**
+   * Detected At
+   *
+   * When the scan found drift that has not been adopted. Null when none is outstanding.
+   */
+  detected_at?: string | null;
+  /**
+   * Last Scan At
+   *
+   * When the connection was last scanned. Null until the first scan: unknown, not clean.
+   */
+  last_scan_at?: string | null;
 };
 
 /**
@@ -3982,6 +7890,16 @@ export type DropSequenceBody = {
 };
 
 /**
+ * EmailChangeBody
+ */
+export type EmailChangeBody = {
+  /**
+   * New Email
+   */
+  new_email: string;
+};
+
+/**
  * EmailChangeConfirmRequest
  */
 export type EmailChangeConfirmRequest = {
@@ -3989,6 +7907,26 @@ export type EmailChangeConfirmRequest = {
    * Token
    */
   token: string;
+};
+
+/**
+ * EmailChangeListResponse
+ */
+export type EmailChangeListResponse = {
+  /**
+   * Changes
+   */
+  changes: Array<EmailChangeResponse>;
+};
+
+/**
+ * EmailChangeOutcome
+ */
+export type EmailChangeOutcome = {
+  /**
+   * Status
+   */
+  status: string;
 };
 
 /**
@@ -4003,6 +7941,52 @@ export type EmailChangeRequest = {
    * New Email
    */
   new_email: string;
+};
+
+/**
+ * EmailChangeResponse
+ */
+export type EmailChangeResponse = {
+  /**
+   * Applied At
+   */
+  applied_at: string | null;
+  /**
+   * Apply After
+   */
+  apply_after: string | null;
+  /**
+   * Approved By
+   */
+  approved_by: string | null;
+  /**
+   * Cancelled At
+   */
+  cancelled_at: string | null;
+  /**
+   * Case Id
+   */
+  case_id: string;
+  /**
+   * Change Id
+   */
+  change_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * New Email Masked
+   */
+  new_email_masked: string;
+  /**
+   * Requested By
+   */
+  requested_by: string;
+  /**
+   * Status
+   */
+  status: "awaiting_approval" | "held" | "applied" | "cancelled" | "failed";
 };
 
 /**
@@ -4045,6 +8029,112 @@ export type EnableRequest = {
 };
 
 /**
+ * EnumInfo
+ */
+export type EnumInfo = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Values
+   */
+  values: Array<string>;
+};
+
+/**
+ * EnumListResponse
+ */
+export type EnumListResponse = {
+  /**
+   * Enums
+   */
+  enums: Array<EnumResponse>;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * EnumResponse
+ */
+export type EnumResponse = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Values
+   */
+  values: Array<string>;
+};
+
+/**
+ * ErrorEnvelope
+ *
+ * The body of every error response: the standard Calyphant envelope.
+ */
+export type ErrorEnvelope = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Detail
+   */
+  detail?: unknown;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
+ * EventChainBreak
+ */
+export type EventChainBreak = {
+  /**
+   * Code
+   */
+  code: "HASH_MISMATCH" | "BROKEN_LINK";
+  /**
+   * Event Id
+   */
+  event_id: string;
+};
+
+/**
+ * EventChainVerification
+ */
+export type EventChainVerification = {
+  /**
+   * Breaks
+   */
+  breaks: Array<EventChainBreak>;
+  /**
+   * Events Checked
+   */
+  events_checked: number;
+  /**
+   * Verified
+   */
+  verified: boolean;
+};
+
+/**
  * ExecuteRequest
  */
 export type ExecuteRequest = {
@@ -4063,6 +8153,44 @@ export type ExecuteRequest = {
 };
 
 /**
+ * ExecuteResponse
+ *
+ * A failed statement is a 200 with `error` set; the other fields are then empty.
+ */
+export type ExecuteResponse = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Duration Ms
+   */
+  duration_ms: number;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Error Code
+   */
+  error_code?: "RLS_VIOLATION" | "MISSING_GRANT" | "READ_ONLY_SESSION" | null;
+  /**
+   * Row Count
+   */
+  row_count: number;
+  /**
+   * Rows
+   */
+  rows: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Truncated
+   */
+  truncated: boolean;
+};
+
+/**
  * ExplainAiRequest
  */
 export type ExplainAiRequest = {
@@ -4074,6 +8202,26 @@ export type ExplainAiRequest = {
    * Use Thinking Model
    */
   use_thinking_model?: boolean;
+};
+
+/**
+ * ExplainAiResponse
+ */
+export type ExplainAiResponse = {
+  /**
+   * Explanation
+   */
+  explanation: string;
+  /**
+   * Model
+   */
+  model: string;
+  /**
+   * Payload
+   */
+  payload: {
+    [key: string]: unknown;
+  };
 };
 
 /**
@@ -4139,6 +8287,24 @@ export type ExplainRequest = {
 };
 
 /**
+ * ExplainResponse
+ */
+export type ExplainResponse = {
+  /**
+   * Analyzed
+   */
+  analyzed: boolean;
+  /**
+   * Plan
+   */
+  plan: unknown;
+  /**
+   * Text Plan
+   */
+  text_plan?: string | null;
+};
+
+/**
  * ExplainSqlRequest
  */
 export type ExplainSqlRequest = {
@@ -4152,6 +8318,144 @@ export type ExplainSqlRequest = {
    * If true, uses the advanced reasoning model. Burns 3x quota.
    */
   use_thinking_model?: boolean;
+};
+
+/**
+ * ExportCheckConstraint
+ */
+export type ExportCheckConstraint = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Sqltext
+   */
+  sqltext: string;
+};
+
+/**
+ * ExportColumn
+ */
+export type ExportColumn = {
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Default
+   */
+  default?: string | null;
+  /**
+   * Element Type
+   */
+  element_type?: string | null;
+  /**
+   * Generated
+   */
+  generated?: "stored" | "virtual" | null;
+  /**
+   * Generation Expression
+   */
+  generation_expression?: string | null;
+  /**
+   * Is Array
+   */
+  is_array?: boolean;
+  /**
+   * Is Primary Key
+   */
+  is_primary_key?: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Nullable
+   */
+  nullable: boolean;
+};
+
+/**
+ * ExportForeignKey
+ */
+export type ExportForeignKey = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name?: string | null;
+  /**
+   * On Delete
+   */
+  on_delete?: string | null;
+  /**
+   * On Update
+   */
+  on_update?: string | null;
+  /**
+   * Referred Columns
+   */
+  referred_columns: Array<string>;
+  /**
+   * Referred Schema
+   */
+  referred_schema?: string | null;
+  /**
+   * Referred Table
+   */
+  referred_table: string;
+};
+
+/**
+ * ExportIndex
+ */
+export type ExportIndex = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Method
+   */
+  method: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Partial
+   */
+  partial: boolean;
+  /**
+   * Predicate
+   */
+  predicate?: string | null;
+  /**
+   * Unique
+   */
+  unique: boolean;
+};
+
+/**
+ * ExposureFinding
+ */
+export type ExposureFinding = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
 };
 
 /**
@@ -4417,9 +8721,83 @@ export type ForeignKeyDefinition = {
 };
 
 /**
+ * ForeignKeyInfo
+ */
+export type ForeignKeyInfo = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * On Delete
+   */
+  on_delete?: string | null;
+  /**
+   * On Update
+   */
+  on_update?: string | null;
+  /**
+   * Ref Columns
+   */
+  ref_columns: Array<string>;
+  /**
+   * Ref Schema
+   */
+  ref_schema: string | null;
+  /**
+   * Ref Table
+   */
+  ref_table: string;
+};
+
+/**
+ * GaugeMetric
+ */
+export type GaugeMetric = {
+  /**
+   * Display
+   */
+  display: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Range Max
+   */
+  range_max?: number;
+  /**
+   * Range Min
+   */
+  range_min?: number;
+  status: MetricStatus;
+  /**
+   * Threshold Critical
+   */
+  threshold_critical?: number | null;
+  /**
+   * Threshold Warning
+   */
+  threshold_warning?: number | null;
+  /**
+   * Unit
+   */
+  unit: string;
+  /**
+   * Value
+   */
+  value: number | null;
+};
+
+/**
  * GovernancePolicyReadResponse
  */
 export type GovernancePolicyReadResponse = {
+  drift?: DriftStatusResponse;
   effective_policy: GovernancePolicyResponse | null;
   policy: GovernancePolicyResponse | null;
   requested_scope: GovernancePolicyScope;
@@ -4545,6 +8923,10 @@ export type GovernancePolicyResponse = {
    * Rewind Requires Reversible Only
    */
   rewind_requires_reversible_only?: boolean;
+  /**
+   * Rollback To Allowed
+   */
+  rollback_to_allowed?: boolean;
   scope_kind: GovernancePolicyScopeKind;
   /**
    * Self Approval Allowed
@@ -4706,6 +9088,10 @@ export type GovernancePolicyUpdateRequest = {
    */
   rewind_requires_reversible_only?: boolean | null;
   /**
+   * Rollback To Allowed
+   */
+  rollback_to_allowed?: boolean | null;
+  /**
    * Self Approval Allowed
    */
   self_approval_allowed?: boolean | null;
@@ -4777,6 +9163,33 @@ export type GrantCreditsRequest = {
    * Reason for granting credits
    */
   reason: string;
+};
+
+/**
+ * GrantInfo
+ *
+ * One privilege on a table (or a single column) held by a role.
+ *
+ * ``grantee`` is the literal role name, with ``PUBLIC`` for the implicit
+ * all-roles grant. ``column`` is None for table-level privileges.
+ */
+export type GrantInfo = {
+  /**
+   * Column
+   */
+  column?: string | null;
+  /**
+   * Grantee
+   */
+  grantee: string;
+  /**
+   * Is Grantable
+   */
+  is_grantable?: boolean;
+  /**
+   * Privilege
+   */
+  privilege: string;
 };
 
 /**
@@ -4880,6 +9293,85 @@ export type HardDeleteUserRequest = {
 };
 
 /**
+ * HealthReport
+ */
+export type HealthReport = {
+  /**
+   * Category Scores
+   */
+  category_scores: Array<CategoryScore>;
+  /**
+   * Collected At
+   */
+  collected_at: string;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Counters
+   */
+  counters?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Findings
+   */
+  findings: Array<DiagnosticFinding>;
+  /**
+   * Gauges
+   */
+  gauges: Array<GaugeMetric>;
+  overall_status: MetricStatus;
+  /**
+   * Partial
+   */
+  partial?: boolean;
+  /**
+   * Pg Version
+   */
+  pg_version?: string | null;
+  /**
+   * Score
+   */
+  score: number;
+  /**
+   * Status Counts
+   */
+  status_counts: {
+    [key: string]: number;
+  };
+  /**
+   * Total Bytes
+   */
+  total_bytes?: number | null;
+};
+
+/**
+ * HealthResponse
+ */
+export type HealthResponse = {
+  /**
+   * Env
+   */
+  env: string;
+  /**
+   * Status
+   */
+  status: "ok";
+};
+
+/**
+ * HeartbeatAck
+ */
+export type HeartbeatAck = {
+  /**
+   * Status
+   */
+  status: "acknowledged";
+};
+
+/**
  * HistoryDiffRequest
  */
 export type HistoryDiffRequest = {
@@ -4947,6 +9439,38 @@ export type HistoryDiffResponse = {
    * Up Sql
    */
   up_sql: string;
+};
+
+/**
+ * HistoryResponse
+ */
+export type HistoryResponse = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Hours
+   */
+  hours: number;
+  /**
+   * Snapshots
+   */
+  snapshots: Array<SnapshotSummary>;
+  /**
+   * Trend
+   */
+  trend: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Truncated
+   */
+  truncated?: boolean;
 };
 
 /**
@@ -5040,6 +9564,42 @@ export type ImportChunkRequest = {
 };
 
 /**
+ * ImportChunkResponse
+ */
+export type ImportChunkResponse = {
+  /**
+   * Chunk Index
+   */
+  chunk_index: number;
+  /**
+   * Inserted
+   */
+  inserted: number;
+  /**
+   * Status
+   */
+  status: "accepted";
+};
+
+/**
+ * ImportCompleteResponse
+ */
+export type ImportCompleteResponse = {
+  /**
+   * Import Session Id
+   */
+  import_session_id?: string | null;
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Status
+   */
+  status: "completed" | "already_completed";
+};
+
+/**
  * ImportCreateTableRequest
  */
 export type ImportCreateTableRequest = {
@@ -5076,6 +9636,27 @@ export type ImportCreateTableRequest = {
    * Table Name
    */
   table_name: string;
+};
+
+/**
+ * ImportEpochMetadata
+ */
+export type ImportEpochMetadata = {
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<TableEpochRow>;
+  /**
+   * Pending Schema Changes
+   */
+  pending_schema_changes: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  schema_epochs: TableSchemaEpochs;
 };
 
 /**
@@ -5129,6 +9710,81 @@ export type ImportInitRequest = {
 };
 
 /**
+ * ImportInitResponse
+ *
+ * `ready_for_chunks` carries an `import_session_id`; `schema_changes_required` lists what to register first.
+ */
+export type ImportInitResponse = {
+  /**
+   * Chunk Size Limit
+   */
+  chunk_size_limit: number;
+  /**
+   * Import Session Id
+   */
+  import_session_id?: string | null;
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Optional Schema Changes
+   */
+  optional_schema_changes: Array<ImportSchemaPlanOffer>;
+  /**
+   * Required Schema Changes
+   */
+  required_schema_changes: Array<ImportSchemaPlanOffer>;
+  schema_epoch_metadata?: ImportEpochMetadata | null;
+  /**
+   * Status
+   */
+  status: "ready_for_chunks" | "schema_changes_required";
+};
+
+/**
+ * ImportSchemaPlanOffer
+ */
+export type ImportSchemaPlanOffer = {
+  /**
+   * Affected Objects
+   */
+  affected_objects?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Blocking
+   */
+  blocking: boolean;
+  /**
+   * Can Register
+   */
+  can_register: boolean;
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Missing Column Definitions
+   */
+  missing_column_definitions?: Array<string>;
+  /**
+   * Registration
+   */
+  registration?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Sql
+   */
+  sql?: Array<string>;
+};
+
+/**
  * IndexDefinition
  */
 export type IndexDefinition = {
@@ -5168,6 +9824,176 @@ export type IndexDefinition = {
    * Vector M
    */
   vector_m?: number | null;
+};
+
+/**
+ * IndexInfo
+ */
+export type IndexInfo = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Expression
+   */
+  expression?: string | null;
+  /**
+   * Is Expression
+   */
+  is_expression?: boolean;
+  /**
+   * Method
+   */
+  method?: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Partial
+   */
+  partial?: boolean;
+  /**
+   * Predicate
+   */
+  predicate?: string | null;
+  /**
+   * Unique
+   */
+  unique: boolean;
+};
+
+/**
+ * IndexMethodCatalogue
+ */
+export type IndexMethodCatalogue = {
+  /**
+   * Index Methods
+   */
+  index_methods: Array<IndexMethodEntry>;
+};
+
+/**
+ * IndexMethodEntry
+ */
+export type IndexMethodEntry = {
+  /**
+   * Description
+   */
+  description: string;
+  /**
+   * Method
+   */
+  method: string;
+  /**
+   * Requires Extension
+   */
+  requires_extension?: string | null;
+  /**
+   * With Options
+   */
+  with_options: Array<string>;
+};
+
+/**
+ * IndexRecommendationsResponse
+ */
+export type IndexRecommendationsResponse = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Note
+   */
+  note: string;
+  /**
+   * Recommendation Count
+   */
+  recommendation_count: number;
+  /**
+   * Recommendations
+   */
+  recommendations: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Schema
+   */
+  schema: string;
+};
+
+/**
+ * IndexStatItem
+ */
+export type IndexStatItem = {
+  /**
+   * Index Name
+   */
+  index_name: string;
+  /**
+   * Is Primary
+   */
+  is_primary: boolean;
+  /**
+   * Is Unique
+   */
+  is_unique: boolean;
+  /**
+   * Is Unused
+   */
+  is_unused: boolean;
+  /**
+   * Is Valid
+   */
+  is_valid: boolean;
+  /**
+   * Scans
+   */
+  scans?: number | number | null;
+  /**
+   * Size
+   */
+  size: string;
+  /**
+   * Size Bytes
+   */
+  size_bytes: number | number;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Tuples Fetched
+   */
+  tuples_fetched?: number | number | null;
+  /**
+   * Tuples Read
+   */
+  tuples_read?: number | number | null;
+};
+
+/**
+ * IndexStatsResponse
+ */
+export type IndexStatsResponse = {
+  /**
+   * Data
+   */
+  data?: Array<IndexStatItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
 };
 
 /**
@@ -5215,6 +10041,38 @@ export type InstalledExtensionListResponse = {
 };
 
 /**
+ * InviteAcceptedResponse
+ */
+export type InviteAcceptedResponse = {
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * InviteCreatedResponse
+ */
+export type InviteCreatedResponse = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Token
+   */
+  token: string;
+};
+
+/**
  * InviteRequest
  */
 export type InviteRequest = {
@@ -5223,6 +10081,24 @@ export type InviteRequest = {
    */
   email: string;
   role?: WorkspaceRole;
+};
+
+/**
+ * InviteResentResponse
+ */
+export type InviteResentResponse = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Id
+   */
+  id: string;
 };
 
 /**
@@ -5364,6 +10240,128 @@ export type ListSystemFlagsRequest = {
 };
 
 /**
+ * LockClaimResponse
+ *
+ * `redis_available` false means the lock service is down and the claim was not recorded.
+ */
+export type LockClaimResponse = {
+  /**
+   * Conflict
+   */
+  conflict: boolean;
+  holder?: LockHolder | null;
+  /**
+   * Lock Key
+   */
+  lock_key: string;
+  /**
+   * Pk Value
+   */
+  pk_value: string;
+  /**
+   * Redis Available
+   */
+  redis_available: boolean;
+  /**
+   * Ttl
+   */
+  ttl: number;
+};
+
+/**
+ * LockHeartbeatRequest
+ *
+ * Body of the renew and release lock routes: the row by its full key, by the
+ * canonical lock key a claim returned, or both. At least one is required.
+ */
+export type LockHeartbeatRequest = {
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Pk Value
+   *
+   * The `pk_value` the claim returned (see Lock keys). When sent, the lock is looked up under it directly, without reading the key columns from the customer database. Alone, it acts only on the caller's own lock and does not validate the key against the table.
+   */
+  pk_value?: string | null;
+};
+
+/**
+ * LockHolder
+ */
+export type LockHolder = {
+  /**
+   * Claimed At
+   */
+  claimed_at?: string | null;
+  /**
+   * Pk Value
+   */
+  pk_value?: string | null;
+  /**
+   * Ttl
+   */
+  ttl?: number | null;
+  /**
+   * User Email
+   */
+  user_email?: string | null;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * LockListResponse
+ */
+export type LockListResponse = {
+  /**
+   * Locks
+   */
+  locks: Array<LockHolder>;
+};
+
+/**
+ * LockReleasedResponse
+ */
+export type LockReleasedResponse = {
+  /**
+   * Released
+   */
+  released: boolean;
+};
+
+/**
+ * LockRenewedResponse
+ */
+export type LockRenewedResponse = {
+  /**
+   * Renewed
+   */
+  renewed: boolean;
+};
+
+/**
+ * LockRowByKeyRequest
+ */
+export type LockRowByKeyRequest = {
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+};
+
+/**
  * LoginRequest
  */
 export type LoginRequest = {
@@ -5388,6 +10386,186 @@ export type LogoutRequest = {
 };
 
 /**
+ * LongTxnItem
+ */
+export type LongTxnItem = {
+  /**
+   * Application Name
+   */
+  application_name?: string | null;
+  /**
+   * Pid
+   */
+  pid?: number | null;
+  /**
+   * Query
+   */
+  query?: string | null;
+  /**
+   * Query Duration Seconds
+   */
+  query_duration_seconds?: number | number | null;
+  /**
+   * State
+   */
+  state?: string | null;
+  /**
+   * Txn Duration Seconds
+   */
+  txn_duration_seconds?: number | number | null;
+  /**
+   * Usename
+   */
+  usename?: string | null;
+  /**
+   * Wait Event
+   */
+  wait_event?: string | null;
+  /**
+   * Wait Event Type
+   */
+  wait_event_type?: string | null;
+};
+
+/**
+ * LongTxnResponse
+ */
+export type LongTxnResponse = {
+  /**
+   * Data
+   */
+  data?: Array<LongTxnItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
+ * MemberRoleUpdatedResponse
+ */
+export type MemberRoleUpdatedResponse = {
+  /**
+   * Updated
+   */
+  updated: boolean;
+};
+
+/**
+ * MergeConflictItem
+ */
+export type MergeConflictItem = {
+  /**
+   * Conflict Id
+   */
+  conflict_id: string;
+  /**
+   * Is Destructive
+   */
+  is_destructive: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Severity
+   */
+  severity: string;
+  /**
+   * Source Migrations
+   */
+  source_migrations?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Suggested Strategies
+   */
+  suggested_strategies?: Array<string>;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Target Migrations
+   */
+  target_migrations?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Type
+   */
+  type: string;
+};
+
+/**
+ * MergeConflictResolution
+ */
+export type MergeConflictResolution = {
+  /**
+   * Conflict Id
+   */
+  conflict_id: string;
+  /**
+   * Custom Sql
+   *
+   * Custom SQL DDL for resolution.
+   */
+  custom_sql?: string | null;
+  /**
+   * Strategy
+   *
+   * Resolution strategy for the conflict.
+   */
+  strategy: "rebase" | "squash" | "rename" | "accept" | "custom_sql";
+  /**
+   * Target Object Rename
+   */
+  target_object_rename?: string | null;
+};
+
+/**
+ * MergeConflictsResponse
+ */
+export type MergeConflictsResponse = {
+  /**
+   * Can Merge
+   */
+  can_merge: boolean;
+  /**
+   * Conflicts
+   */
+  conflicts?: Array<MergeConflictItem>;
+  /**
+   * Merge Status
+   */
+  merge_status: string;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Target Series Id
+   */
+  target_series_id: string;
+  /**
+   * Total Conflicts
+   */
+  total_conflicts?: number;
+};
+
+/**
  * MergeMigrationSeriesRequest
  */
 export type MergeMigrationSeriesRequest = {
@@ -5400,6 +10578,12 @@ export type MergeMigrationSeriesRequest = {
    */
   mode?: string;
   /**
+   * Resolutions
+   *
+   * Optional conflict resolutions mapping conflict_id to resolution strategy.
+   */
+  resolutions?: Array<MergeConflictResolution> | null;
+  /**
    * Squash Label
    */
   squash_label?: string | null;
@@ -5407,6 +10591,55 @@ export type MergeMigrationSeriesRequest = {
    * Target Series Id
    */
   target_series_id: string;
+};
+
+/**
+ * MetricStatus
+ */
+export type MetricStatus = "healthy" | "warning" | "critical" | "unknown";
+
+/**
+ * MigrationApplyQueuedResponse
+ */
+export type MigrationApplyQueuedResponse = {
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Status
+   */
+  status: "applying";
+  /**
+   * Task Id
+   */
+  task_id: string;
+};
+
+/**
+ * MigrationBatchApplyQueuedResponse
+ */
+export type MigrationBatchApplyQueuedResponse = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   */
+  status: "applying";
+  /**
+   * Task Id
+   */
+  task_id: string;
 };
 
 /**
@@ -5607,6 +10840,20 @@ export type MigrationEventResponse = {
  * MigrationEventSortField
  */
 export type MigrationEventSortField = "created_at" | "event_type";
+
+/**
+ * MigrationExportResponse
+ */
+export type MigrationExportResponse = {
+  /**
+   * Content
+   */
+  content: string;
+  /**
+   * Filename
+   */
+  filename: string;
+};
 
 /**
  * MigrationGovernanceErrorCode
@@ -6462,6 +11709,84 @@ export type MigrationSeriesTreeResponse = {
 };
 
 /**
+ * MonitoringOverview
+ *
+ * Database summary. A role without pg_monitor gets only the size, version and counts.
+ */
+export type MonitoringOverview = {
+  /**
+   * Active Connections
+   */
+  active_connections?: number | number | null;
+  /**
+   * Cache Hit Ratio
+   */
+  cache_hit_ratio?: number | number | null;
+  /**
+   * Database Name
+   */
+  database_name?: string | null;
+  /**
+   * Indexes
+   */
+  indexes?: number | number | null;
+  /**
+   * Max Connections
+   */
+  max_connections?: number | number | null;
+  /**
+   * Monitoring Available
+   */
+  monitoring_available?: boolean | null;
+  /**
+   * Pg Version
+   */
+  pg_version?: string | null;
+  /**
+   * Restricted Features
+   */
+  restricted_features?: Array<string> | null;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+  /**
+   * Tables
+   */
+  tables?: number | number | null;
+  /**
+   * Total Bytes
+   */
+  total_bytes?: number | number | null;
+  /**
+   * Total Connections
+   */
+  total_connections?: number | number | null;
+  /**
+   * Total Size
+   */
+  total_size?: string | null;
+};
+
+/**
+ * MxidTableItem
+ */
+export type MxidTableItem = {
+  /**
+   * Mxid Age
+   */
+  mxid_age?: number | number | null;
+  /**
+   * Schemaname
+   */
+  schemaname: string;
+  /**
+   * Tablename
+   */
+  tablename: string;
+};
+
+/**
  * NlToSqlRequest
  */
 export type NlToSqlRequest = {
@@ -6919,6 +12244,76 @@ export type NotificationResponse = {
 };
 
 /**
+ * NotifiedApprover
+ */
+export type NotifiedApprover = {
+  /**
+   * Email Masked
+   *
+   * For example a***@e***.com. Never the full address.
+   */
+  email_masked: string;
+  /**
+   * Role
+   */
+  role: "owner" | "admin";
+};
+
+/**
+ * OnboardingResponse
+ */
+export type OnboardingResponse = {
+  /**
+   * Complete
+   */
+  complete: boolean;
+  /**
+   * Completed At
+   */
+  completed_at?: string | null;
+  /**
+   * Next Step
+   */
+  next_step?: "name" | "connection" | null;
+  /**
+   * Steps
+   */
+  steps: Array<OnboardingStep>;
+};
+
+/**
+ * OnboardingStep
+ */
+export type OnboardingStep = {
+  /**
+   * Done
+   */
+  done: boolean;
+  /**
+   * Key
+   */
+  key: "name" | "connection";
+};
+
+/**
+ * OpenCaseBody
+ */
+export type OpenCaseBody = {
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
  * OptimizeRequest
  */
 export type OptimizeRequest = {
@@ -6932,6 +12327,24 @@ export type OptimizeRequest = {
    * If true, uses the advanced reasoning model. Burns 3x quota.
    */
   use_thinking_model?: boolean;
+};
+
+/**
+ * OwnershipTransferredResponse
+ */
+export type OwnershipTransferredResponse = {
+  /**
+   * New Owner
+   */
+  new_owner: string;
+  /**
+   * Transferred
+   */
+  transferred: boolean;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -7158,6 +12571,201 @@ export type PaymentResponse = {
 };
 
 /**
+ * PendingChangesResponse
+ */
+export type PendingChangesResponse = {
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   */
+  object_type: string;
+  /**
+   * Pending
+   */
+  pending: Array<PendingSchemaChange>;
+  /**
+   * Projection Banner
+   */
+  projection_banner?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * PendingConflict
+ *
+ * One conflict of a pending migration. The report's own keys (code, severity, ...) pass through.
+ */
+export type PendingConflict = {
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Label
+   */
+  migration_label: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string;
+  [key: string]: unknown;
+};
+
+/**
+ * PendingConflictsResponse
+ */
+export type PendingConflictsResponse = {
+  /**
+   * Conflicted Count
+   */
+  conflicted_count: number;
+  /**
+   * Conflicts
+   */
+  conflicts: Array<PendingConflict>;
+  /**
+   * Divergent Head Versions
+   */
+  divergent_head_versions: Array<string>;
+  /**
+   * Has Divergent Heads
+   */
+  has_divergent_heads: boolean;
+  /**
+   * Pending Count
+   */
+  pending_count: number;
+  /**
+   * Resolution Options
+   */
+  resolution_options: Array<"accept" | "rebase" | "skip" | "squash">;
+  /**
+   * Summary
+   */
+  summary: string;
+};
+
+/**
+ * PendingInviteItem
+ */
+export type PendingInviteItem = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Invited By
+   */
+  invited_by: string;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Status
+   */
+  status: "pending" | "expired";
+};
+
+/**
+ * PendingInviteListResponse
+ */
+export type PendingInviteListResponse = {
+  /**
+   * Invites
+   */
+  invites: Array<PendingInviteItem>;
+};
+
+/**
+ * PendingSchemaChange
+ *
+ * Summary of one unapplied migration that touches an object.
+ */
+export type PendingSchemaChange = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Conflict Codes
+   */
+  conflict_codes?: Array<string>;
+  /**
+   * Conflict Options
+   */
+  conflict_options?: Array<unknown>;
+  /**
+   * Conflict Severity
+   */
+  conflict_severity?: string | null;
+  /**
+   * Conflicts
+   */
+  conflicts?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Risk Level
+   */
+  risk_level: string;
+  /**
+   * Source Action
+   */
+  source_action?: string | null;
+  /**
+   * Source Domain
+   */
+  source_domain?: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "blocked_conflict" | "blocked_validation" | "failed";
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
  * PinRequest
  */
 export type PinRequest = {
@@ -7165,6 +12773,16 @@ export type PinRequest = {
    * Pin State
    */
   pin_state: boolean;
+};
+
+/**
+ * PinStateResponse
+ */
+export type PinStateResponse = {
+  /**
+   * Is Pinned
+   */
+  is_pinned: boolean;
 };
 
 /**
@@ -7249,6 +12867,50 @@ export type PlatformAvatarResponse = {
 };
 
 /**
+ * PolicyCapabilities
+ */
+export type PolicyCapabilities = {
+  /**
+   * Expression Operators
+   */
+  expression_operators: Array<string>;
+  /**
+   * Features
+   */
+  features: {
+    [key: string]: boolean;
+  };
+  /**
+   * Limits
+   */
+  limits: {
+    [key: string]: number;
+  };
+  /**
+   * Operand Kinds
+   */
+  operand_kinds: Array<string>;
+  /**
+   * Policy Commands
+   */
+  policy_commands: Array<string>;
+  /**
+   * Policy Modes
+   */
+  policy_modes: Array<string>;
+  /**
+   * Routes
+   */
+  routes: {
+    [key: string]: string;
+  };
+  /**
+   * Security Decreasing Operations Require Confirmation
+   */
+  security_decreasing_operations_require_confirmation: Array<string>;
+};
+
+/**
  * PolicyCommand
  */
 export type PolicyCommand = "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
@@ -7293,6 +12955,73 @@ export type PolicyExpression = {
  */
 export type PolicyExpressionOperator =
   "AND" | "OR" | "NOT" | "=" | "!=" | ">" | ">=" | "<" | "<=" | "IS NULL" | "IS NOT NULL" | "IN";
+
+/**
+ * PolicyInfo
+ */
+export type PolicyInfo = {
+  /**
+   * Command
+   */
+  command: string;
+  /**
+   * Editable Visual
+   */
+  editable_visual?: boolean;
+  /**
+   * Metadata Sql Hash
+   */
+  metadata_sql_hash?: string | null;
+  /**
+   * Metadata Updated At
+   */
+  metadata_updated_at?: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Permissive
+   */
+  permissive: string;
+  /**
+   * Policy Ast
+   */
+  policy_ast?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Roles
+   */
+  roles?: Array<string>;
+  /**
+   * Source
+   */
+  source?: string;
+  /**
+   * Using
+   */
+  using?: string | null;
+  /**
+   * With Check
+   */
+  with_check?: string | null;
+};
+
+/**
+ * PolicyListResponse
+ */
+export type PolicyListResponse = {
+  /**
+   * Policies
+   */
+  policies: Array<PolicyInfo>;
+  rls: RlsInfo;
+  /**
+   * Total
+   */
+  total: number;
+};
 
 /**
  * PolicyMode
@@ -7347,6 +13076,43 @@ export type PreferencesResponse = {
    * Theme
    */
   theme: "light" | "dark" | "system";
+};
+
+/**
+ * PrimaryKeyResponse
+ */
+export type PrimaryKeyResponse = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Display Column
+   */
+  display_column?: string | null;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<TableEpochRow>;
+  /**
+   * Pending Schema Changes
+   */
+  pending_schema_changes: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Pk Column
+   */
+  pk_column?: string | null;
+  /**
+   * Pk Columns
+   */
+  pk_columns: Array<string>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  schema_epochs: TableSchemaEpochs;
 };
 
 /**
@@ -7590,6 +13356,266 @@ export type ProductResponse = {
    * Provider Support
    */
   provider_support?: Array<string>;
+};
+
+/**
+ * ProjectedSchemaResponse
+ */
+export type ProjectedSchemaResponse = {
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch: number;
+  /**
+   * Base Schema Epoch Used
+   */
+  base_schema_epoch_used: number;
+  /**
+   * Contract
+   */
+  contract: "projected_schema.v1";
+  /**
+   * Dependency Graph
+   */
+  dependency_graph: {
+    [key: string]: unknown;
+  };
+  live_state: SchemaSnapshot;
+  /**
+   * Ordered Migrations Included
+   */
+  ordered_migrations_included: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Pending Head Migration Used
+   */
+  pending_head_migration_used?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Pending Projected State
+   */
+  pending_projected_state?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Projected Schema
+   */
+  projected_schema: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Projection Completeness
+   */
+  projection_completeness: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projection Confidence
+   */
+  projection_confidence: string;
+  /**
+   * Simulation Errors
+   */
+  simulation_errors: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Source Mappings
+   */
+  source_mappings: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Unsupported Or Uncertain State
+   */
+  unsupported_or_uncertain_state: boolean;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Validation Summary
+   */
+  validation_summary: {
+    [key: string]: unknown;
+  };
+  /**
+   * Warnings
+   */
+  warnings: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * ProjectedStaleSchemaDecision
+ */
+export type ProjectedStaleSchemaDecision = {
+  /**
+   * Client Schema Epoch
+   */
+  client_schema_epoch?: number | null;
+  /**
+   * Contract
+   */
+  contract: "projected_stale_schema_decision.v1";
+  /**
+   * Current Schema Epoch
+   */
+  current_schema_epoch: number;
+  /**
+   * Decision
+   */
+  decision: "fresh_live_schema" | "stale_live_schema" | "valid_against_pending_projection";
+  /**
+   * Fallback
+   */
+  fallback?: "live_schema_epoch" | null;
+  /**
+   * Pending Head Migration
+   */
+  pending_head_migration?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker?: string | null;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Projection Confidence
+   */
+  projection_confidence: string;
+  /**
+   * Stale Relative To Live
+   */
+  stale_relative_to_live: boolean;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Valid Against Pending Projection
+   */
+  valid_against_pending_projection: boolean;
+};
+
+/**
+ * ProjectedTableResponse
+ */
+export type ProjectedTableResponse = {
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch: number;
+  /**
+   * Base Schema Epoch Used
+   */
+  base_schema_epoch_used: number;
+  /**
+   * Contract
+   */
+  contract: "projected_schema.v1";
+  /**
+   * Dependency Graph
+   */
+  dependency_graph: {
+    [key: string]: unknown;
+  };
+  live_state: TableInfo;
+  /**
+   * Ordered Migrations Included
+   */
+  ordered_migrations_included: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Pending Head Migration Used
+   */
+  pending_head_migration_used?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Pending Projected State
+   */
+  pending_projected_state?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Projected Schema
+   */
+  projected_schema: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Projection Completeness
+   */
+  projection_completeness: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projection Confidence
+   */
+  projection_confidence: string;
+  /**
+   * Simulation Errors
+   */
+  simulation_errors: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Source Mappings
+   */
+  source_mappings: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Unsupported Or Uncertain State
+   */
+  unsupported_or_uncertain_state: boolean;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Validation Summary
+   */
+  validation_summary: {
+    [key: string]: unknown;
+  };
+  /**
+   * Warnings
+   */
+  warnings: Array<{
+    [key: string]: unknown;
+  }>;
 };
 
 /**
@@ -7871,6 +13897,84 @@ export type PurchaseIntentResponse = {
 };
 
 /**
+ * PurgedCountResponse
+ */
+export type PurgedCountResponse = {
+  /**
+   * Purged
+   */
+  purged: number;
+};
+
+/**
+ * QueryConflictResponse
+ *
+ * Error envelope of the `409` an execute or EXPLAIN ANALYZE can return.
+ */
+export type QueryConflictResponse = {
+  /**
+   * Code
+   */
+  code: "CONFIRMATION_REQUIRED" | "CONFIRMATION_INVALID" | "APPLY_LOCK_CONTENTION";
+  /**
+   * Detail
+   */
+  detail: ConfirmationDetail | ApplyLockDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
+ * QueryHistoryItem
+ */
+export type QueryHistoryItem = {
+  /**
+   * Duration Ms
+   */
+  duration_ms?: number | null;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Executed At
+   */
+  executed_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Row Count
+   */
+  row_count?: number | null;
+  /**
+   * Sql
+   */
+  sql: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * QueryHistoryResponse
+ */
+export type QueryHistoryResponse = {
+  /**
+   * History
+   */
+  history: Array<QueryHistoryItem>;
+};
+
+/**
  * RateLimitOverrideRequest
  */
 export type RateLimitOverrideRequest = {
@@ -7898,6 +14002,42 @@ export type RateLimitOverrideRequest = {
    * TTL in seconds
    */
   ttl_seconds?: number;
+};
+
+/**
+ * ReadStateResponse
+ */
+export type ReadStateResponse = {
+  /**
+   * Read
+   */
+  read: boolean;
+};
+
+/**
+ * ReadinessResponse
+ *
+ * `degraded` (HTTP 503) when a dependency check failed; the failure is in `checks`.
+ */
+export type ReadinessResponse = {
+  /**
+   * Checks
+   */
+  checks: {
+    [key: string]: string;
+  };
+  /**
+   * Environment
+   */
+  environment: string;
+  /**
+   * Status
+   */
+  status: "ok" | "degraded";
+  /**
+   * Version
+   */
+  version: string;
 };
 
 /**
@@ -7931,6 +14071,24 @@ export type RecalculateExtensionsRequest = {
 };
 
 /**
+ * RecreateSkippedItem
+ */
+export type RecreateSkippedItem = {
+  /**
+   * Item
+   */
+  item: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Table
+   */
+  table: string;
+};
+
+/**
  * RecreateTablesRequest
  */
 export type RecreateTablesRequest = {
@@ -7961,6 +14119,39 @@ export type RecreateTablesRequest = {
 };
 
 /**
+ * RecreateTablesResponse
+ *
+ * The plan, and after a confirmed run the governed migration it registered in `result`.
+ */
+export type RecreateTablesResponse = {
+  /**
+   * Dry Run
+   */
+  dry_run?: boolean;
+  /**
+   * Recreated
+   */
+  recreated: Array<string>;
+  result?: SchemaChangeResult | null;
+  /**
+   * Risk Level
+   */
+  risk_level: string;
+  /**
+   * Risk Reasons
+   */
+  risk_reasons: Array<string>;
+  /**
+   * Skipped
+   */
+  skipped: Array<RecreateSkippedItem>;
+  /**
+   * Sql
+   */
+  sql: Array<string>;
+};
+
+/**
  * RedeemShareLinkRequest
  */
 export type RedeemShareLinkRequest = {
@@ -7968,6 +14159,56 @@ export type RedeemShareLinkRequest = {
    * Guest Session Token
    */
   guest_session_token?: string | null;
+};
+
+/**
+ * ReferencingForeignKeyInfo
+ *
+ * A foreign key on another (child) table that points at the queried table.
+ */
+export type ReferencingForeignKeyInfo = {
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * On Delete
+   */
+  on_delete?: string | null;
+  /**
+   * On Update
+   */
+  on_update?: string | null;
+  /**
+   * Referencing Columns
+   */
+  referencing_columns: Array<string>;
+  /**
+   * Referencing Schema
+   */
+  referencing_schema: string;
+  /**
+   * Referencing Table
+   */
+  referencing_table: string;
+  /**
+   * Referred Columns
+   */
+  referred_columns: Array<string>;
+};
+
+/**
+ * ReferencingForeignKeysResponse
+ */
+export type ReferencingForeignKeysResponse = {
+  /**
+   * Referencing Foreign Keys
+   */
+  referencing_foreign_keys: Array<ReferencingForeignKeyInfo>;
+  /**
+   * Total
+   */
+  total: number;
 };
 
 /**
@@ -8012,6 +14253,20 @@ export type RegisterRequest = {
    * Password
    */
   password: string;
+};
+
+/**
+ * RegistrationAcceptedResponse
+ */
+export type RegistrationAcceptedResponse = {
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Requires Verification
+   */
+  requires_verification: boolean;
 };
 
 /**
@@ -8290,6 +14545,16 @@ export type RenameTableBody = {
 };
 
 /**
+ * RenameWorkspaceRequest
+ */
+export type RenameWorkspaceRequest = {
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
  * ReonboardBaselineRequest
  */
 export type ReonboardBaselineRequest = {
@@ -8297,6 +14562,74 @@ export type ReonboardBaselineRequest = {
    * Reason
    */
   reason: string;
+};
+
+/**
+ * ReplicaItem
+ */
+export type ReplicaItem = {
+  /**
+   * Application Name
+   */
+  application_name?: string | null;
+  /**
+   * Client Addr
+   */
+  client_addr?: string | null;
+  /**
+   * Flush Lag Seconds
+   */
+  flush_lag_seconds?: number | number | null;
+  /**
+   * Flush Lsn
+   */
+  flush_lsn?: string | null;
+  /**
+   * Replay Lag Seconds
+   */
+  replay_lag_seconds?: number | number | null;
+  /**
+   * Replay Lsn
+   */
+  replay_lsn?: string | null;
+  /**
+   * Sent Lsn
+   */
+  sent_lsn?: string | null;
+  /**
+   * State
+   */
+  state?: string | null;
+  /**
+   * Write Lag Seconds
+   */
+  write_lag_seconds?: number | number | null;
+  /**
+   * Write Lsn
+   */
+  write_lsn?: string | null;
+};
+
+/**
+ * ReplicationResponse
+ */
+export type ReplicationResponse = {
+  /**
+   * Data
+   */
+  data?: Array<ReplicaItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
 };
 
 /**
@@ -8365,6 +14698,16 @@ export type RestoreExecutionRequest = {
    * Selected Tables
    */
   selected_tables?: Array<string> | null;
+};
+
+/**
+ * RestoreJobQueuedResponse
+ */
+export type RestoreJobQueuedResponse = {
+  /**
+   * Job Id
+   */
+  job_id: string;
 };
 
 /**
@@ -8560,6 +14903,16 @@ export type RestoreSchemaDeltaTableFingerprint = {
 };
 
 /**
+ * RestoreSessionListResponse
+ */
+export type RestoreSessionListResponse = {
+  /**
+   * Sessions
+   */
+  sessions: Array<RestoreSessionResponse>;
+};
+
+/**
  * RestoreSessionResponse
  */
 export type RestoreSessionResponse = {
@@ -8573,6 +14926,10 @@ export type RestoreSessionResponse = {
    * Completed At
    */
   completed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
   /**
    * Created At
    */
@@ -8609,6 +14966,16 @@ export type RestoreSessionResponse = {
    * Updated At
    */
   updated_at: string;
+};
+
+/**
+ * RestoredResponse
+ */
+export type RestoredResponse = {
+  /**
+   * Restored
+   */
+  restored: boolean;
 };
 
 /**
@@ -8666,9 +15033,109 @@ export type RevokePrivilegeBody = {
 };
 
 /**
+ * RewindApplyRequest
+ */
+export type RewindApplyRequest = {
+  /**
+   * Auto Backup
+   */
+  auto_backup?: boolean;
+  /**
+   * Backup Id
+   */
+  backup_id?: string | null;
+  /**
+   * Confirm Token
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   */
+  confirmed?: boolean;
+  /**
+   * Idempotency Key
+   */
+  idempotency_key?: string | null;
+  /**
+   * Reason
+   *
+   * Explicit reason for compensating rewind.
+   */
+  reason: string;
+  /**
+   * Target Migration Id
+   *
+   * Target migration milestone to rewind to.
+   */
+  target_migration_id: string;
+};
+
+/**
  * RewindApprovalRoleMinimum
  */
 export type RewindApprovalRoleMinimum = "editor" | "admin" | "owner";
+
+/**
+ * RewindPlanRequest
+ */
+export type RewindPlanRequest = {
+  /**
+   * Target Migration Id
+   *
+   * Target migration milestone to rewind to.
+   */
+  target_migration_id: string;
+};
+
+/**
+ * RewindPlanResponse
+ */
+export type RewindPlanResponse = {
+  /**
+   * Combined Sql
+   */
+  combined_sql: string;
+  /**
+   * Hops
+   */
+  hops: number;
+  /**
+   * Live Head Migration Id
+   */
+  live_head_migration_id: string;
+  /**
+   * Migration Ids
+   */
+  migration_ids: Array<string>;
+  /**
+   * Requires Snapshot
+   */
+  requires_snapshot: boolean;
+  /**
+   * Reversibility
+   */
+  reversibility: string;
+  /**
+   * Risk Level
+   */
+  risk_level: string;
+  /**
+   * Risk Reasons
+   */
+  risk_reasons: Array<string>;
+  /**
+   * Sql
+   */
+  sql: Array<string>;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string;
+  /**
+   * Versions
+   */
+  versions: Array<string>;
+};
 
 /**
  * RewindSimulationResponse
@@ -8742,6 +15209,74 @@ export type RlsBody = {
    * Schema Name
    */
   schema_name?: string;
+};
+
+/**
+ * RlsInfo
+ */
+export type RlsInfo = {
+  /**
+   * Enabled
+   */
+  enabled?: boolean;
+  /**
+   * Forced
+   */
+  forced?: boolean;
+  /**
+   * Known
+   */
+  known?: boolean;
+};
+
+/**
+ * RollbackSimulationResponse
+ */
+export type RollbackSimulationResponse = {
+  /**
+   * Data Loss Estimate
+   */
+  data_loss_estimate: {
+    [key: string]: unknown;
+  };
+  /**
+   * Dropped Objects
+   */
+  dropped_objects?: Array<string>;
+  /**
+   * Hops
+   */
+  hops: number;
+  /**
+   * Live Head Migration Id
+   */
+  live_head_migration_id: string;
+  /**
+   * Projected Schema
+   */
+  projected_schema: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Reason Codes
+   */
+  reason_codes: Array<string>;
+  /**
+   * Requires Snapshot
+   */
+  requires_snapshot: boolean;
+  /**
+   * Restored Objects
+   */
+  restored_objects?: Array<string>;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string;
 };
 
 /**
@@ -8992,6 +15527,34 @@ export type RotateCredentialsRequest = {
 };
 
 /**
+ * RowsPageResponse
+ */
+export type RowsPageResponse = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
+  /**
+   * Rows
+   */
+  rows: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
  * SaveQueryRequest
  */
 export type SaveQueryRequest = {
@@ -9015,6 +15578,308 @@ export type SaveQueryRequest = {
    * Tags
    */
   tags?: Array<string>;
+};
+
+/**
+ * SavedQueryCreated
+ */
+export type SavedQueryCreated = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SavedQueryItem
+ */
+export type SavedQueryItem = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Description
+   */
+  description?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Is Public
+   */
+  is_public: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Sql
+   */
+  sql: string;
+  /**
+   * Tags
+   */
+  tags: Array<unknown>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SavedQueryListResponse
+ */
+export type SavedQueryListResponse = {
+  /**
+   * Saved
+   */
+  saved: Array<SavedQueryItem>;
+};
+
+/**
+ * ScheduleResponse
+ */
+export type ScheduleResponse = {
+  /**
+   * Cron
+   */
+  cron: string;
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Format
+   */
+  format: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label Template
+   */
+  label_template: string;
+  /**
+   * Last Backup Id
+   */
+  last_backup_id?: string | null;
+  /**
+   * Last Run
+   */
+  last_run?: string | null;
+  /**
+   * Next Run
+   */
+  next_run?: string | null;
+  /**
+   * Schema Only
+   */
+  schema_only: boolean;
+};
+
+/**
+ * ScheduleSavedResponse
+ */
+export type ScheduleSavedResponse = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Cron
+   */
+  cron: string;
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Next Run
+   */
+  next_run?: string | null;
+};
+
+/**
+ * SchemaChangeApplyResponse
+ *
+ * What a governed schema-change route returns, as a dry-run preview or after registration.
+ */
+export type SchemaChangeApplyResponse = {
+  /**
+   * Affected Objects
+   */
+  affected_objects?: Array<AffectedObject>;
+  /**
+   * Applied
+   */
+  applied?: boolean;
+  /**
+   * Client Schema Epoch
+   */
+  client_schema_epoch?: number | null;
+  /**
+   * Code
+   */
+  code?: string | null;
+  /**
+   * Conflicts
+   */
+  conflicts?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Current Schema Epoch
+   */
+  current_schema_epoch?: number | null;
+  /**
+   * Dry Run
+   */
+  dry_run: boolean;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Extensions Required
+   */
+  extensions_required?: Array<string>;
+  /**
+   * External Capture Id
+   */
+  external_capture_id?: string | null;
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id?: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label?: string | null;
+  /**
+   * Migration Version
+   */
+  migration_version?: string | null;
+  /**
+   * Next Actions
+   */
+  next_actions?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Parent Id
+   */
+  parent_id?: string | null;
+  /**
+   * Requires Confirmation
+   */
+  requires_confirmation?: boolean;
+  risk_level: RiskLevel;
+  /**
+   * Risk Reasons
+   */
+  risk_reasons?: Array<string>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch?: number | null;
+  /**
+   * Series Id
+   */
+  series_id?: string | null;
+  /**
+   * Sql
+   */
+  sql: Array<string>;
+  /**
+   * Status
+   */
+  status?: string | null;
+  /**
+   * Warnings
+   */
+  warnings?: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * SchemaChangeDryRun
+ *
+ * A dry run that only previews the SQL; nothing is registered.
+ */
+export type SchemaChangeDryRun = {
+  /**
+   * Dry Run
+   */
+  dry_run: true;
+  /**
+   * Error
+   */
+  error?: null;
+  /**
+   * Sql
+   */
+  sql: Array<string>;
+  /**
+   * Status
+   */
+  status?: null;
+};
+
+/**
+ * SchemaChangeResponse
+ */
+export type SchemaChangeResponse = {
+  /**
+   * Detail
+   */
+  detail?: string | null;
+  /**
+   * Is Destructive
+   */
+  is_destructive?: boolean;
+  kind: ChangeKind;
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   */
+  object_type: string;
+  /**
+   * Sql
+   */
+  sql?: string | null;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
 };
 
 /**
@@ -9123,6 +15988,151 @@ export type SchemaChangeResult = {
 };
 
 /**
+ * SchemaEpochRow
+ *
+ * Durable epoch of one schema object. A missing row is reported as epoch 0.
+ */
+export type SchemaEpochRow = {
+  /**
+   * Epoch
+   */
+  epoch: number;
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   */
+  object_type: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
+ * SchemaEpochsMetadata
+ */
+export type SchemaEpochsMetadata = {
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<SchemaEpochRow>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
+};
+
+/**
+ * SchemaEpochsResponse
+ *
+ * Epochs, plus the stale-schema decision when `base_schema_epoch` was sent.
+ */
+export type SchemaEpochsResponse = {
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<SchemaEpochRow>;
+  projected_stale_schema_decision?: ProjectedStaleSchemaDecision | null;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
+};
+
+/**
+ * SchemaListResponse
+ */
+export type SchemaListResponse = {
+  /**
+   * Schemas
+   */
+  schemas: Array<string>;
+};
+
+/**
+ * SchemaSnapshot
+ *
+ * Full structural snapshot of a database at a point in time.
+ */
+export type SchemaSnapshot = {
+  /**
+   * Database
+   */
+  database: string;
+  /**
+   * Enums
+   */
+  enums: Array<EnumInfo>;
+  /**
+   * Extensions
+   */
+  extensions: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Pg Version
+   */
+  pg_version: string;
+  /**
+   * Schemas
+   */
+  schemas: Array<string>;
+  /**
+   * Sequences
+   */
+  sequences: Array<SequenceInfo>;
+  /**
+   * Tables
+   */
+  tables: Array<TableInfo>;
+  /**
+   * Unreadable Entities
+   */
+  unreadable_entities?: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * SensitiveColumnsMap
+ */
+export type SensitiveColumnsMap = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Sensitive Columns
+   */
+  sensitive_columns: {
+    [key: string]: Array<string>;
+  };
+};
+
+/**
  * SensitiveColumnsRequest
  */
 export type SensitiveColumnsRequest = {
@@ -9140,6 +16150,292 @@ export type SensitiveColumnsRequest = {
    * Table Name
    */
   table_name: string;
+};
+
+/**
+ * SensitiveColumnsSet
+ */
+export type SensitiveColumnsSet = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Display Column Cleared
+   */
+  display_column_cleared: boolean;
+  /**
+   * Sensitive Columns
+   */
+  sensitive_columns: Array<string>;
+  /**
+   * Table
+   */
+  table: string;
+};
+
+/**
+ * SeqScanItem
+ */
+export type SeqScanItem = {
+  /**
+   * Idx Scan
+   */
+  idx_scan?: number | number | null;
+  /**
+   * Idx Tup Fetch
+   */
+  idx_tup_fetch?: number | number | null;
+  /**
+   * N Live Tup
+   */
+  n_live_tup?: number | number | null;
+  /**
+   * Schemaname
+   */
+  schemaname: string;
+  /**
+   * Seq Scan
+   */
+  seq_scan?: number | number | null;
+  /**
+   * Seq Scan Ratio Pct
+   */
+  seq_scan_ratio_pct?: number | number | null;
+  /**
+   * Seq Tup Read
+   */
+  seq_tup_read?: number | number | null;
+  /**
+   * Tablename
+   */
+  tablename: string;
+};
+
+/**
+ * SeqScanResponse
+ */
+export type SeqScanResponse = {
+  /**
+   * Data
+   */
+  data?: Array<SeqScanItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
+ * SequenceInfo
+ */
+export type SequenceInfo = {
+  /**
+   * Cycle
+   */
+  cycle: boolean;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Increment
+   */
+  increment: number;
+  /**
+   * Max Value
+   */
+  max_value: number;
+  /**
+   * Min Value
+   */
+  min_value: number;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Start
+   */
+  start: number;
+};
+
+/**
+ * SequenceListResponse
+ */
+export type SequenceListResponse = {
+  /**
+   * Sequences
+   */
+  sequences: Array<SequenceResponse>;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * SequenceResponse
+ */
+export type SequenceResponse = {
+  /**
+   * Cycle
+   */
+  cycle: boolean;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Increment
+   */
+  increment: number;
+  /**
+   * Max Value
+   */
+  max_value: number;
+  /**
+   * Min Value
+   */
+  min_value: number;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Start
+   */
+  start: number;
+};
+
+/**
+ * SeriesSimulationResponse
+ */
+export type SeriesSimulationResponse = {
+  /**
+   * Base Schema Epoch Used
+   */
+  base_schema_epoch_used: number;
+  /**
+   * Contract
+   */
+  contract: "migration_series_simulation.v1";
+  /**
+   * Dependency Graph
+   */
+  dependency_graph: {
+    [key: string]: unknown;
+  };
+  /**
+   * Live State
+   */
+  live_state: {
+    [key: string]: number;
+  };
+  /**
+   * Ordered Migrations Included
+   */
+  ordered_migrations_included: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Pending Head Migration Used
+   */
+  pending_head_migration_used?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Pending Projected State
+   */
+  pending_projected_state: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Projection Completeness
+   */
+  projection_completeness: {
+    [key: string]: unknown;
+  };
+  /**
+   * Projection Confidence
+   */
+  projection_confidence: string;
+  /**
+   * Simulation Errors
+   */
+  simulation_errors: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Source Mappings
+   */
+  source_mappings: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Unsupported Or Uncertain State
+   */
+  unsupported_or_uncertain_state: boolean;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Validation Summary
+   */
+  validation_summary: {
+    [key: string]: unknown;
+  };
+  /**
+   * Warnings
+   */
+  warnings: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * ServiceIdentity
+ */
+export type ServiceIdentity = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Tagline
+   */
+  tagline: string;
+  /**
+   * Version
+   */
+  version: string;
 };
 
 /**
@@ -9217,6 +16513,147 @@ export type SetSystemSettingRequest = {
 };
 
 /**
+ * ShareLinkListResponse
+ */
+export type ShareLinkListResponse = {
+  /**
+   * Share Links
+   */
+  share_links: Array<ShareLinkResponse>;
+};
+
+/**
+ * ShareLinkRedemption
+ */
+export type ShareLinkRedemption = {
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Idempotency Key
+   */
+  idempotency_key?: string | null;
+  /**
+   * Idempotent Replay
+   */
+  idempotent_replay: boolean;
+  /**
+   * Redeemed At
+   */
+  redeemed_at: string;
+  /**
+   * Resumed Session
+   */
+  resumed_session: boolean;
+};
+
+/**
+ * ShareLinkRedemptionResponse
+ */
+export type ShareLinkRedemptionResponse = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Guest Session Token
+   */
+  guest_session_token: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Max Uses
+   */
+  max_uses?: number | null;
+  redemption: ShareLinkRedemption;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Share Url
+   */
+  share_url: string;
+  /**
+   * Token
+   */
+  token: string;
+  /**
+   * Token Type
+   */
+  token_type: "bearer";
+  /**
+   * Use Count
+   */
+  use_count: number;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ShareLinkResponse
+ */
+export type ShareLinkResponse = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Expires At
+   */
+  expires_at?: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Max Uses
+   */
+  max_uses?: number | null;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Share Url
+   */
+  share_url: string;
+  /**
+   * Token
+   */
+  token: string;
+  /**
+   * Use Count
+   */
+  use_count: number;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
  * SimulateMigrationSeriesRequest
  */
 export type SimulateMigrationSeriesRequest = {
@@ -9236,6 +16673,88 @@ export type SimulateMigrationSeriesRequest = {
    * Target Kind
    */
   target_kind?: "schema" | "table" | "column" | "index" | "enum_type" | "extension" | null;
+};
+
+/**
+ * SlowQueriesResponse
+ */
+export type SlowQueriesResponse = {
+  /**
+   * Data
+   */
+  data?: Array<SlowQueryItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
+ * SlowQueryItem
+ */
+export type SlowQueryItem = {
+  /**
+   * Avg Ms
+   */
+  avg_ms?: number | number | null;
+  /**
+   * Cache Hit Pct
+   */
+  cache_hit_pct?: number | number | null;
+  /**
+   * Calls
+   */
+  calls?: number | number | null;
+  /**
+   * Max Ms
+   */
+  max_ms?: number | number | null;
+  /**
+   * Min Ms
+   */
+  min_ms?: number | number | null;
+  /**
+   * Query
+   */
+  query?: string | null;
+  /**
+   * Rows
+   */
+  rows?: number | number | null;
+  /**
+   * Shared Blks Hit
+   */
+  shared_blks_hit?: number | number | null;
+  /**
+   * Shared Blks Read
+   */
+  shared_blks_read?: number | number | null;
+  /**
+   * Total Ms
+   */
+  total_ms?: number | number | null;
+};
+
+/**
+ * SmartDefault
+ */
+export type SmartDefault = {
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Value
+   */
+  value: string;
 };
 
 /**
@@ -9276,6 +16795,29 @@ export type SnapshotResponse = {
    * Table Count
    */
   table_count: number;
+};
+
+/**
+ * SnapshotSummary
+ */
+export type SnapshotSummary = {
+  /**
+   * Collected At
+   */
+  collected_at: string;
+  /**
+   * Finding Count
+   */
+  finding_count: number;
+  /**
+   * Id
+   */
+  id: string;
+  overall_status: MetricStatus;
+  /**
+   * Score
+   */
+  score: number;
 };
 
 /**
@@ -9500,9 +17042,150 @@ export type StorageConfigRequest = {
 };
 
 /**
+ * StorageConfigResponse
+ */
+export type StorageConfigResponse = {
+  /**
+   * Access Key Configured
+   */
+  access_key_configured: boolean;
+  /**
+   * Bucket
+   */
+  bucket: string;
+  /**
+   * Capabilities
+   */
+  capabilities?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Endpoint
+   */
+  endpoint?: string | null;
+  /**
+   * Force Path Style
+   */
+  force_path_style: boolean;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Provider
+   */
+  provider: string;
+  /**
+   * Region
+   */
+  region?: string | null;
+  /**
+   * Retired At
+   */
+  retired_at?: string | null;
+  /**
+   * Validated At
+   */
+  validated_at?: string | null;
+  /**
+   * Verify Ssl
+   */
+  verify_ssl: boolean;
+};
+
+/**
+ * StorageConfigState
+ */
+export type StorageConfigState = {
+  current_storage?: StorageConfigResponse | null;
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Storage Limit Bytes
+   */
+  storage_limit_bytes?: number | null;
+};
+
+/**
+ * StorageDisabledResponse
+ */
+export type StorageDisabledResponse = {
+  /**
+   * Enabled
+   */
+  enabled: false;
+};
+
+/**
  * StorageLimitRequest
  */
 export type StorageLimitRequest = {
+  /**
+   * Storage Limit Bytes
+   */
+  storage_limit_bytes?: number | null;
+};
+
+/**
+ * StorageLimitResponse
+ */
+export type StorageLimitResponse = {
+  /**
+   * Message
+   */
+  message?: string | null;
+  /**
+   * Over Limit
+   */
+  over_limit: boolean;
+  /**
+   * Storage Limit Bytes
+   */
+  storage_limit_bytes?: number | null;
+  /**
+   * Warning
+   */
+  warning?: string | null;
+};
+
+/**
+ * StoragePoolUsage
+ */
+export type StoragePoolUsage = {
+  /**
+   * Backup Count
+   */
+  backup_count: number;
+  /**
+   * Newest
+   */
+  newest?: string | null;
+  /**
+   * Oldest
+   */
+  oldest?: string | null;
+  /**
+   * Total Bytes
+   */
+  total_bytes: number;
+};
+
+/**
+ * StorageSummaryResponse
+ */
+export type StorageSummaryResponse = {
+  calyphant: StoragePoolUsage;
+  external: StoragePoolUsage;
+  /**
+   * Over Limit
+   */
+  over_limit: boolean;
   /**
    * Storage Limit Bytes
    */
@@ -9521,6 +17204,20 @@ export type StreamRequest = {
    * Sql
    */
   sql: string;
+};
+
+/**
+ * SubdomainUpdatedResponse
+ */
+export type SubdomainUpdatedResponse = {
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+  /**
+   * Updated
+   */
+  updated: boolean;
 };
 
 /**
@@ -9617,6 +17314,382 @@ export type SubscriptionResponse = {
 };
 
 /**
+ * SummaryApprovalItem
+ */
+export type SummaryApprovalItem = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+};
+
+/**
+ * SummaryAttentionItem
+ */
+export type SummaryAttentionItem = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Reason
+   */
+  reason: "unreachable" | "degraded" | "baseline_required";
+};
+
+/**
+ * SummaryConnectionsAttention
+ */
+export type SummaryConnectionsAttention = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<SummaryAttentionItem>;
+};
+
+/**
+ * SummaryFailedBackupItem
+ */
+export type SummaryFailedBackupItem = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+};
+
+/**
+ * SummaryFailedBackups
+ */
+export type SummaryFailedBackups = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<SummaryFailedBackupItem>;
+  /**
+   * Window Days
+   */
+  window_days: number;
+};
+
+/**
+ * SummaryPendingApprovals
+ */
+export type SummaryPendingApprovals = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<SummaryApprovalItem>;
+};
+
+/**
+ * SupportActionResult
+ */
+export type SupportActionResult = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Changed
+   *
+   * False when there was nothing to do. Repeating an action is safe.
+   */
+  changed: boolean;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Count
+   *
+   * How many leases or slots were released.
+   */
+  count?: number;
+};
+
+/**
+ * SupportBackupList
+ */
+export type SupportBackupList = {
+  /**
+   * Backups
+   */
+  backups: Array<SupportBackupView>;
+  /**
+   * Restores
+   */
+  restores: Array<SupportRestoreView>;
+};
+
+/**
+ * SupportBackupView
+ */
+export type SupportBackupView = {
+  /**
+   * Backup Id
+   */
+  backup_id: string;
+  /**
+   * Completed At
+   */
+  completed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Has Error
+   */
+  has_error: boolean;
+  /**
+   * Size Bytes
+   */
+  size_bytes: number | null;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
+ * SupportConnectionList
+ */
+export type SupportConnectionList = {
+  /**
+   * Connections
+   */
+  connections: Array<SupportConnectionView>;
+};
+
+/**
+ * SupportConnectionView
+ */
+export type SupportConnectionView = {
+  /**
+   * Null when the lease store could not be read.
+   */
+  apply_lease?: ApplyLeaseView | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Has Error
+   */
+  has_error: boolean;
+  /**
+   * Import Slots In Use
+   *
+   * Null when the import slot store could not be read.
+   */
+  import_slots_in_use?: number | null;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Last Connected At
+   */
+  last_connected_at: string | null;
+  /**
+   * Lifecycle State
+   */
+  lifecycle_state: string;
+  /**
+   * Status
+   */
+  status: string;
+};
+
+/**
+ * SupportMigrationList
+ */
+export type SupportMigrationList = {
+  /**
+   * Migrations
+   */
+  migrations: Array<SupportMigrationView>;
+};
+
+/**
+ * SupportMigrationView
+ */
+export type SupportMigrationView = {
+  /**
+   * Applied
+   */
+  applied: boolean;
+  /**
+   * Applied At
+   */
+  applied_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Has Error
+   */
+  has_error: boolean;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Rolled Back At
+   */
+  rolled_back_at: string | null;
+};
+
+/**
+ * SupportRestoreView
+ */
+export type SupportRestoreView = {
+  /**
+   * Completed At
+   */
+  completed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Failure Code
+   */
+  failure_code: string | null;
+  /**
+   * Restore Id
+   */
+  restore_id: string;
+  /**
+   * State
+   */
+  state: string;
+  /**
+   * Updated At
+   */
+  updated_at: string;
+};
+
+/**
+ * SupportSessionOpenedResponse
+ */
+export type SupportSessionOpenedResponse = {
+  /**
+   * Access Token
+   *
+   * Bearer token for /support/session* only. Shown once.
+   */
+  access_token: string;
+  /**
+   * Approved At
+   */
+  approved_at: string | null;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Revoked At
+   */
+  revoked_at: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Token Type
+   */
+  token_type?: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SupportSessionResponse
+ */
+export type SupportSessionResponse = {
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Seconds Remaining
+   */
+  seconds_remaining: number;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
  * SwitchSslModeRequest
  */
 export type SwitchSslModeRequest = {
@@ -9624,6 +17697,34 @@ export type SwitchSslModeRequest = {
    * Sslmode
    */
   sslmode: string;
+};
+
+/**
+ * TableBlueprint
+ *
+ * One row of the sidebar table list. Columns are deliberately absent: see GET .../tables/{table}.
+ */
+export type TableBlueprint = {
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Kind
+   */
+  kind: "table" | "view" | "materialized_view";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate?: number | null;
+  /**
+   * Schema
+   */
+  schema: string;
 };
 
 /**
@@ -9639,6 +17740,441 @@ export type TableCheckConstraintDefinition = {
    * Name
    */
   name: string;
+};
+
+/**
+ * TableDetailResponse
+ *
+ * A table as introspected, plus the editor's epoch and pending-change context.
+ */
+export type TableDetailResponse = {
+  /**
+   * Check Constraints
+   */
+  check_constraints?: Array<CheckConstraintInfo>;
+  /**
+   * Columns
+   */
+  columns?: Array<ColumnInfo>;
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Display Column
+   */
+  display_column?: string | null;
+  /**
+   * Foreign Keys
+   */
+  foreign_keys?: Array<ForeignKeyInfo>;
+  /**
+   * Grants
+   */
+  grants?: Array<GrantInfo>;
+  /**
+   * Grants Known
+   */
+  grants_known?: boolean;
+  /**
+   * Indexes
+   */
+  indexes?: Array<IndexInfo>;
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<SchemaEpochRow>;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Pending Schema Changes
+   */
+  pending_schema_changes: Array<PendingSchemaChange>;
+  /**
+   * Policies
+   */
+  policies?: Array<PolicyInfo>;
+  /**
+   * Policy Count
+   */
+  policy_count?: number;
+  /**
+   * Primary Key
+   */
+  primary_key?: Array<string>;
+  projected_stale_schema_decision: ProjectedStaleSchemaDecision;
+  /**
+   * Projection Banner
+   */
+  projection_banner?: {
+    [key: string]: unknown;
+  } | null;
+  rls?: RlsInfo;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate?: number | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  schema_epochs: SchemaEpochsMetadata;
+  /**
+   * Unique Constraints
+   */
+  unique_constraints?: Array<unknown>;
+  /**
+   * View Definition
+   */
+  view_definition?: string | null;
+};
+
+/**
+ * TableEpochRow
+ */
+export type TableEpochRow = {
+  /**
+   * Epoch
+   */
+  epoch: number;
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   */
+  object_type: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
+ * TableExportResponse
+ *
+ * DDL for one table plus the same structure as data.
+ */
+export type TableExportResponse = {
+  /**
+   * Check Constraints
+   */
+  check_constraints: Array<ExportCheckConstraint>;
+  /**
+   * Columns
+   */
+  columns: Array<ExportColumn>;
+  /**
+   * Foreign Keys
+   */
+  foreign_keys: Array<ExportForeignKey>;
+  /**
+   * Indexes
+   */
+  indexes: Array<ExportIndex>;
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Primary Key
+   */
+  primary_key: Array<string>;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate?: number | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Sql
+   */
+  sql: string;
+  /**
+   * Table
+   */
+  table: string;
+  /**
+   * Unique Constraints
+   */
+  unique_constraints: Array<unknown>;
+};
+
+/**
+ * TableExposure
+ */
+export type TableExposure = {
+  /**
+   * Exposed Roles
+   */
+  exposed_roles: Array<string>;
+  /**
+   * Findings
+   */
+  findings: Array<ExposureFinding>;
+  /**
+   * Level
+   */
+  level: "ok" | "warning" | "critical" | "unknown";
+};
+
+/**
+ * TableInfo
+ */
+export type TableInfo = {
+  /**
+   * Check Constraints
+   */
+  check_constraints?: Array<CheckConstraintInfo>;
+  /**
+   * Columns
+   */
+  columns?: Array<ColumnInfo>;
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Foreign Keys
+   */
+  foreign_keys?: Array<ForeignKeyInfo>;
+  /**
+   * Grants
+   */
+  grants?: Array<GrantInfo>;
+  /**
+   * Grants Known
+   */
+  grants_known?: boolean;
+  /**
+   * Indexes
+   */
+  indexes?: Array<IndexInfo>;
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Policies
+   */
+  policies?: Array<PolicyInfo>;
+  /**
+   * Policy Count
+   */
+  policy_count?: number;
+  /**
+   * Primary Key
+   */
+  primary_key?: Array<string>;
+  rls?: RlsInfo;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate?: number | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Unique Constraints
+   */
+  unique_constraints?: Array<unknown>;
+  /**
+   * View Definition
+   */
+  view_definition?: string | null;
+};
+
+/**
+ * TableListResponse
+ */
+export type TableListResponse = {
+  /**
+   * Pending Schema Changes
+   */
+  pending_schema_changes: Array<PendingSchemaChange>;
+  /**
+   * Projection Banner
+   */
+  projection_banner?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Tables
+   */
+  tables: Array<TableBlueprint>;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * TableSchemaEpochs
+ */
+export type TableSchemaEpochs = {
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<TableEpochRow>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
+};
+
+/**
+ * TableSizeItem
+ */
+export type TableSizeItem = {
+  /**
+   * Has Indexes
+   */
+  has_indexes: boolean;
+  /**
+   * Index Size
+   */
+  index_size: string;
+  /**
+   * Row Estimate
+   */
+  row_estimate: number | number;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Table Size
+   */
+  table_size: string;
+  /**
+   * Total Bytes
+   */
+  total_bytes: number | number;
+  /**
+   * Total Size
+   */
+  total_size: string;
+  /**
+   * Xid Age
+   */
+  xid_age?: number | number | null;
+};
+
+/**
+ * TableSizesResponse
+ */
+export type TableSizesResponse = {
+  /**
+   * Data
+   */
+  data?: Array<TableSizeItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
+ * TempFileResponse
+ */
+export type TempFileResponse = {
+  data?: TempFileStats | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
+ * TempFileStats
+ */
+export type TempFileStats = {
+  /**
+   * Blk Read Time
+   */
+  blk_read_time?: number | number | null;
+  /**
+   * Blk Write Time
+   */
+  blk_write_time?: number | number | null;
+  /**
+   * Conflicts
+   */
+  conflicts?: number | number | null;
+  /**
+   * Deadlocks
+   */
+  deadlocks?: number | number | null;
+  /**
+   * Temp Bytes
+   */
+  temp_bytes?: number | number | null;
+  /**
+   * Temp Files
+   */
+  temp_files?: number | number | null;
+  /**
+   * Temp Size
+   */
+  temp_size?: string | null;
+  /**
+   * Uptime Seconds
+   */
+  uptime_seconds?: number | number | null;
 };
 
 /**
@@ -9715,6 +18251,50 @@ export type TestConnectionResponse = {
 };
 
 /**
+ * ToastBloatItem
+ */
+export type ToastBloatItem = {
+  /**
+   * Owner Schema
+   */
+  owner_schema: string;
+  /**
+   * Owner Table
+   */
+  owner_table: string;
+  /**
+   * Toast Bloat Ratio Pct
+   */
+  toast_bloat_ratio_pct?: number | number | null;
+  /**
+   * Toast Bytes
+   */
+  toast_bytes: number | number;
+  /**
+   * Toast Dead Tup
+   */
+  toast_dead_tup?: number | number | null;
+  /**
+   * Toast Live Tup
+   */
+  toast_live_tup?: number | number | null;
+  /**
+   * Toast Schema
+   */
+  toast_schema: string;
+};
+
+/**
+ * TokenBody
+ */
+export type TokenBody = {
+  /**
+   * Token
+   */
+  token: string;
+};
+
+/**
  * TokenResponse
  */
 export type TokenResponse = {
@@ -9755,6 +18335,90 @@ export type TransferWorkspaceRequest = {
 };
 
 /**
+ * UndoRowByKeyRequest
+ */
+export type UndoRowByKeyRequest = {
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+};
+
+/**
+ * UndoRowByKeyResponse
+ */
+export type UndoRowByKeyResponse = {
+  /**
+   * Pk
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+  /**
+   * Restored Row
+   */
+  restored_row: {
+    [key: string]: unknown;
+  };
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Skipped Columns
+   */
+  skipped_columns: Array<string>;
+  /**
+   * Table
+   */
+  table: string;
+  /**
+   * Undone
+   */
+  undone: boolean;
+};
+
+/**
+ * UndoRowResponse
+ */
+export type UndoRowResponse = {
+  /**
+   * Pk Column
+   */
+  pk_column: string;
+  /**
+   * Pk Value
+   */
+  pk_value: string;
+  /**
+   * Restored Row
+   */
+  restored_row: {
+    [key: string]: unknown;
+  };
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Skipped Columns
+   */
+  skipped_columns: Array<string>;
+  /**
+   * Table
+   */
+  table: string;
+  /**
+   * Undone
+   */
+  undone: boolean;
+};
+
+/**
  * UniqueConstraintDefinition
  */
 export type UniqueConstraintDefinition = {
@@ -9766,6 +18430,16 @@ export type UniqueConstraintDefinition = {
    * Name
    */
   name: string;
+};
+
+/**
+ * UnreadCountResponse
+ */
+export type UnreadCountResponse = {
+  /**
+   * Unread
+   */
+  unread: number;
 };
 
 /**
@@ -9831,6 +18505,52 @@ export type UpdateProfileRequest = {
    * Platform Avatar Slug
    */
   platform_avatar_slug?: string;
+};
+
+/**
+ * UpdateRowByKeyRequest
+ */
+export type UpdateRowByKeyRequest = {
+  /**
+   * Base Object Epochs
+   *
+   * Optional client-observed durable object epochs for table/object scopes.
+   */
+  base_object_epochs?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Base Table Epoch
+   *
+   * Client-observed durable table/object schema epoch for this table. When supplied, stale row-write checks compare it with connection_schema_epochs before falling back to legacy migration metadata.
+   */
+  base_table_epoch?: number | null;
+  /**
+   * Data
+   */
+  data: {
+    [key: string]: unknown;
+  };
+  /**
+   * Pk
+   *
+   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
+   */
+  pk: {
+    [key: string]: unknown;
+  };
+  /**
+   * Row Version
+   *
+   * Snapshot of column values the client last read for this row. When supplied, the server verifies no column changed since the snapshot was taken before writing. Omit only for programmatic / internal callers.
+   */
+  row_version?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /**
@@ -9907,6 +18627,16 @@ export type UpdateWorkspaceSecurityPolicyRequest = {
    * When true, every connection in this workspace must use sslmode=verify-full. Enables Layer-3 hard enforcement.
    */
   require_verify_full_on_connections?: boolean | null;
+};
+
+/**
+ * UpdatedCountResponse
+ */
+export type UpdatedCountResponse = {
+  /**
+   * Updated
+   */
+  updated: number;
 };
 
 /**
@@ -10064,6 +18794,10 @@ export type UserResponse = {
    */
   id: string;
   /**
+   * Is Superadmin
+   */
+  is_superadmin?: boolean;
+  /**
    * Is Verified
    */
   is_verified: boolean;
@@ -10087,6 +18821,82 @@ export type UserResponse = {
    * Workspace Slots Total
    */
   workspace_slots_total: number;
+};
+
+/**
+ * VacuumItem
+ */
+export type VacuumItem = {
+  /**
+   * Autoanalyze Count
+   */
+  autoanalyze_count?: number | number | null;
+  /**
+   * Autovacuum Count
+   */
+  autovacuum_count?: number | number | null;
+  /**
+   * Dead Ratio Pct
+   */
+  dead_ratio_pct?: number | number | null;
+  /**
+   * Last Analyze
+   */
+  last_analyze?: string | null;
+  /**
+   * Last Autoanalyze
+   */
+  last_autoanalyze?: string | null;
+  /**
+   * Last Autovacuum
+   */
+  last_autovacuum?: string | null;
+  /**
+   * Last Vacuum
+   */
+  last_vacuum?: string | null;
+  /**
+   * N Dead Tup
+   */
+  n_dead_tup?: number | number | null;
+  /**
+   * N Live Tup
+   */
+  n_live_tup?: number | number | null;
+  /**
+   * Schemaname
+   */
+  schemaname: string;
+  /**
+   * Tablename
+   */
+  tablename: string;
+  /**
+   * Vacuum Count
+   */
+  vacuum_count?: number | number | null;
+};
+
+/**
+ * VacuumResponse
+ */
+export type VacuumResponse = {
+  /**
+   * Data
+   */
+  data?: Array<VacuumItem> | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
 };
 
 /**
@@ -10142,6 +18952,32 @@ export type ValidationError = {
 };
 
 /**
+ * VerificationBody
+ */
+export type VerificationBody = {
+  /**
+   * Method
+   */
+  method: "government_id" | "video_call" | "billing_record" | "other";
+  /**
+   * Note
+   *
+   * What was checked and how it matched. Do not paste document contents.
+   */
+  note: string;
+};
+
+/**
+ * VerifyCodeBody
+ */
+export type VerifyCodeBody = {
+  /**
+   * Code
+   */
+  code: string;
+};
+
+/**
  * VerifyEmailRequest
  */
 export type VerifyEmailRequest = {
@@ -10149,6 +18985,16 @@ export type VerifyEmailRequest = {
    * Token
    */
   token: string;
+};
+
+/**
+ * WebhookAckResponse
+ */
+export type WebhookAckResponse = {
+  /**
+   * Status
+   */
+  status: "ok" | "accepted";
 };
 
 /**
@@ -10166,6 +19012,32 @@ export type WorkspaceCaBundleResponse = {
 };
 
 /**
+ * WorkspaceCreatedResponse
+ */
+export type WorkspaceCreatedResponse = {
+  /**
+   * Billing Tier
+   */
+  billing_tier: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+};
+
+/**
  * WorkspaceDefaultSchemaResponse
  */
 export type WorkspaceDefaultSchemaResponse = {
@@ -10180,9 +19052,233 @@ export type WorkspaceDefaultSchemaResponse = {
 };
 
 /**
+ * WorkspaceListResponse
+ */
+export type WorkspaceListResponse = {
+  /**
+   * Workspaces
+   */
+  workspaces: Array<WorkspaceSummary>;
+};
+
+/**
+ * WorkspaceLookupResponse
+ */
+export type WorkspaceLookupResponse = {
+  /**
+   * Billing Tier
+   */
+  billing_tier: string;
+  /**
+   * Canonical
+   */
+  canonical: boolean;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+};
+
+/**
+ * WorkspaceMemberItem
+ */
+export type WorkspaceMemberItem = {
+  /**
+   * Avatar Url
+   */
+  avatar_url?: string | null;
+  /**
+   * Email
+   */
+  email?: string | null;
+  /**
+   * Joined At
+   */
+  joined_at: string;
+  /**
+   * Name
+   */
+  name?: string | null;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * WorkspaceMemberListResponse
+ */
+export type WorkspaceMemberListResponse = {
+  /**
+   * Members
+   */
+  members: Array<WorkspaceMemberItem>;
+};
+
+/**
+ * WorkspaceOverview
+ */
+export type WorkspaceOverview = {
+  /**
+   * Admin Count
+   */
+  admin_count: number;
+  /**
+   * Backups By Status
+   */
+  backups_by_status: {
+    [key: string]: number;
+  };
+  /**
+   * Billing Tier
+   */
+  billing_tier: string;
+  /**
+   * Connection Count
+   */
+  connection_count: number;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * Member Count
+   */
+  member_count: number;
+  /**
+   * Migrations Applied
+   */
+  migrations_applied: number;
+  /**
+   * Migrations Pending
+   */
+  migrations_pending: number;
+  /**
+   * Owner Count
+   */
+  owner_count: number;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * WorkspaceRenamedResponse
+ */
+export type WorkspaceRenamedResponse = {
+  /**
+   * Changed
+   */
+  changed: boolean;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+};
+
+/**
+ * WorkspaceResolveResponse
+ */
+export type WorkspaceResolveResponse = {
+  /**
+   * Redirect Url
+   */
+  redirect_url?: string | null;
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
  * WorkspaceRole
  */
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
+
+/**
+ * WorkspaceSecurityPolicy
+ */
+export type WorkspaceSecurityPolicy = {
+  /**
+   * Ca Bundle Fingerprint
+   */
+  ca_bundle_fingerprint?: string | null;
+  /**
+   * Require Ca Bundle Pinned
+   */
+  require_ca_bundle_pinned: boolean;
+  /**
+   * Require Verify Full On Connections
+   */
+  require_verify_full_on_connections: boolean;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * WorkspaceSecurityPolicyUpdate
+ */
+export type WorkspaceSecurityPolicyUpdate = {
+  /**
+   * Ca Bundle Fingerprint
+   */
+  ca_bundle_fingerprint?: string | null;
+  /**
+   * Changed Fields
+   */
+  changed_fields: Array<string>;
+  /**
+   * Require Ca Bundle Pinned
+   */
+  require_ca_bundle_pinned: boolean;
+  /**
+   * Require Verify Full On Connections
+   */
+  require_verify_full_on_connections: boolean;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
 
 /**
  * WorkspaceSlotBalanceResponse
@@ -10268,6 +19364,132 @@ export type WorkspaceSlotLedgerResponse = {
 };
 
 /**
+ * WorkspaceSubdomainLookupResponse
+ */
+export type WorkspaceSubdomainLookupResponse = {
+  /**
+   * Billing Tier
+   */
+  billing_tier: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+};
+
+/**
+ * WorkspaceSummary
+ */
+export type WorkspaceSummary = {
+  /**
+   * Billing Tier
+   */
+  billing_tier: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Role
+   */
+  role: string;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Subdomain
+   */
+  subdomain?: string | null;
+};
+
+/**
+ * WorkspaceSummaryResponse
+ */
+export type WorkspaceSummaryResponse = {
+  connections_needing_attention: SummaryConnectionsAttention;
+  failed_backups: SummaryFailedBackups;
+  pending_approvals: SummaryPendingApprovals;
+};
+
+/**
+ * XidData
+ */
+export type XidData = {
+  /**
+   * Datname
+   */
+  datname?: string | null;
+  /**
+   * Mxid Age
+   */
+  mxid_age?: number | number | null;
+  /**
+   * Mxid Percent Used
+   */
+  mxid_percent_used?: number | number | null;
+  /**
+   * Mxid Tables
+   */
+  mxid_tables?: Array<MxidTableItem>;
+  /**
+   * Xid Age
+   */
+  xid_age?: number | number | null;
+  /**
+   * Xid Percent Used
+   */
+  xid_percent_used?: number | number | null;
+  /**
+   * Xids Remaining
+   */
+  xids_remaining?: number | number | null;
+};
+
+/**
+ * XidResponse
+ */
+export type XidResponse = {
+  data?: XidData | null;
+  /**
+   * Required Role
+   */
+  required_role?: string | null;
+  /**
+   * Restricted
+   */
+  restricted: boolean;
+  /**
+   * Restriction Message
+   */
+  restriction_message?: string | null;
+};
+
+/**
  * RollbackMigrationRequest
  */
 export type DomainsAdminRouterRollbackMigrationRequest = {
@@ -10305,6 +19527,90 @@ export type DomainsMigrationsRouterRollbackMigrationRequest = {
   reason: string;
 };
 
+/**
+ * GrantListResponse
+ */
+export type DomainsSchemaRouterEditorGrantListResponse = {
+  /**
+   * Grants
+   */
+  grants: Array<DomainsSchemaRouterEditorGrantResponse>;
+  /**
+   * Grants Known
+   */
+  grants_known: boolean;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * GrantResponse
+ */
+export type DomainsSchemaRouterEditorGrantResponse = {
+  /**
+   * Column
+   */
+  column?: string | null;
+  /**
+   * Grantee
+   */
+  grantee: string;
+  /**
+   * Is Grantable
+   */
+  is_grantable: boolean;
+  /**
+   * Privilege Type
+   */
+  privilege_type: string;
+};
+
+/**
+ * GrantListResponse
+ */
+export type DomainsSupportRouterGrantListResponse = {
+  /**
+   * Grants
+   */
+  grants: Array<DomainsSupportRouterGrantResponse>;
+};
+
+/**
+ * GrantResponse
+ */
+export type DomainsSupportRouterGrantResponse = {
+  /**
+   * Approved At
+   */
+  approved_at: string | null;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Revoked At
+   */
+  revoked_at: string | null;
+  /**
+   * Status
+   */
+  status: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
 export type RootGetData = {
   body?: never;
   path?: never;
@@ -10312,12 +19618,23 @@ export type RootGetData = {
   url: "/";
 };
 
+export type RootGetErrors = {
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RootGetError = RootGetErrors[keyof RootGetErrors];
+
 export type RootGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ServiceIdentity;
 };
+
+export type RootGetResponse = RootGetResponses[keyof RootGetResponses];
 
 export type AuditLogApiV1AdminAuditGetData = {
   body?: never;
@@ -10364,6 +19681,10 @@ export type AuditLogApiV1AdminAuditGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AuditLogApiV1AdminAuditGetError =
@@ -10373,8 +19694,73 @@ export type AuditLogApiV1AdminAuditGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminAuditLogResponse;
 };
+
+export type AuditLogApiV1AdminAuditGetResponse =
+  AuditLogApiV1AdminAuditGetResponses[keyof AuditLogApiV1AdminAuditGetResponses];
+
+export type ListConnectionsApiV1AdminConnectionsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Search
+     *
+     * Case-insensitive substring; % and _ are literal
+     */
+    search?: string | null;
+    /**
+     * Workspace Id
+     */
+    workspace_id?: string | null;
+    /**
+     * Is Active
+     */
+    is_active?: boolean | null;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/admin/connections";
+};
+
+export type ListConnectionsApiV1AdminConnectionsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Super admin access required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListConnectionsApiV1AdminConnectionsGetError =
+  ListConnectionsApiV1AdminConnectionsGetErrors[keyof ListConnectionsApiV1AdminConnectionsGetErrors];
+
+export type ListConnectionsApiV1AdminConnectionsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdminConnectionListResponse;
+};
+
+export type ListConnectionsApiV1AdminConnectionsGetResponse =
+  ListConnectionsApiV1AdminConnectionsGetResponses[keyof ListConnectionsApiV1AdminConnectionsGetResponses];
 
 export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteData = {
   body: DeleteConnectionRequest;
@@ -10418,8 +19804,11 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminDeletedConnectionResponse;
 };
+
+export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteResponse =
+  DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteResponses[keyof DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteResponses];
 
 export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetData = {
   body?: never;
@@ -10446,6 +19835,10 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetError =
@@ -10455,8 +19848,11 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminConnectionDetailResponse;
 };
+
+export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetResponse =
+  GetConnectionDetailApiV1AdminConnectionsConnectionIdGetResponses[keyof GetConnectionDetailApiV1AdminConnectionsConnectionIdGetResponses];
 
 export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostData = {
   body?: never;
@@ -10483,6 +19879,10 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostError =
@@ -10492,8 +19892,11 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostResp
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminConnectionUnlockResponse;
 };
+
+export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostResponse =
+  ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostResponses[keyof ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostResponses];
 
 export type DiagnosticsOverviewApiV1AdminDiagnosticsGetData = {
   body?: never;
@@ -10587,6 +19990,10 @@ export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostError =
@@ -10596,8 +20003,11 @@ export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResp
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminExtensionRecalculateResponse;
 };
+
+export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponse =
+  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses[keyof RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses];
 
 export type SetFeatureFlagApiV1AdminFlagsPostData = {
   body: FlagOverrideRequest;
@@ -10619,6 +20029,10 @@ export type SetFeatureFlagApiV1AdminFlagsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetFeatureFlagApiV1AdminFlagsPostError =
@@ -10628,8 +20042,11 @@ export type SetFeatureFlagApiV1AdminFlagsPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminFlagSetResponse;
 };
+
+export type SetFeatureFlagApiV1AdminFlagsPostResponse =
+  SetFeatureFlagApiV1AdminFlagsPostResponses[keyof SetFeatureFlagApiV1AdminFlagsPostResponses];
 
 export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteData = {
   body?: never;
@@ -10656,6 +20073,10 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteError =
@@ -10665,8 +20086,11 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteResponses 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminFlagRemovedResponse;
 };
+
+export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteResponse =
+  RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteResponses[keyof RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteResponses];
 
 export type ListAllInvoicesApiV1AdminInvoicesGetData = {
   body?: never;
@@ -10693,6 +20117,10 @@ export type ListAllInvoicesApiV1AdminInvoicesGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListAllInvoicesApiV1AdminInvoicesGetError =
@@ -10702,8 +20130,11 @@ export type ListAllInvoicesApiV1AdminInvoicesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminInvoiceListResponse;
 };
+
+export type ListAllInvoicesApiV1AdminInvoicesGetResponse =
+  ListAllInvoicesApiV1AdminInvoicesGetResponses[keyof ListAllInvoicesApiV1AdminInvoicesGetResponses];
 
 export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetData = {
   body?: never;
@@ -10730,6 +20161,10 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetError =
@@ -10739,8 +20174,77 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminInvoiceDetailResponse;
 };
+
+export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetResponse =
+  GetInvoiceApiV1AdminInvoicesInvoiceIdGetResponses[keyof GetInvoiceApiV1AdminInvoicesInvoiceIdGetResponses];
+
+export type ListMigrationsApiV1AdminMigrationsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Search
+     *
+     * Case-insensitive substring; % and _ are literal
+     */
+    search?: string | null;
+    /**
+     * Workspace Id
+     */
+    workspace_id?: string | null;
+    /**
+     * Connection Id
+     */
+    connection_id?: string | null;
+    /**
+     * Applied
+     */
+    applied?: boolean | null;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/admin/migrations";
+};
+
+export type ListMigrationsApiV1AdminMigrationsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Super admin access required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListMigrationsApiV1AdminMigrationsGetError =
+  ListMigrationsApiV1AdminMigrationsGetErrors[keyof ListMigrationsApiV1AdminMigrationsGetErrors];
+
+export type ListMigrationsApiV1AdminMigrationsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdminMigrationListResponse;
+};
+
+export type ListMigrationsApiV1AdminMigrationsGetResponse =
+  ListMigrationsApiV1AdminMigrationsGetResponses[keyof ListMigrationsApiV1AdminMigrationsGetResponses];
 
 export type GetMigrationApiV1AdminMigrationsMigrationIdGetData = {
   body?: never;
@@ -10767,6 +20271,10 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationApiV1AdminMigrationsMigrationIdGetError =
@@ -10824,8 +20332,11 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostResp
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminMigrationForceApplyResponse;
 };
+
+export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostResponse =
+  ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostResponses[keyof ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostResponses];
 
 export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostData = {
   body: DomainsAdminRouterRollbackMigrationRequest;
@@ -10856,6 +20367,10 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors =
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostError =
@@ -10865,8 +20380,11 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostResponse
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminMigrationRollbackResponse;
 };
+
+export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostResponse =
+  RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostResponses[keyof RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostResponses];
 
 export type ListAllPaymentsApiV1AdminPaymentsGetData = {
   body?: never;
@@ -10893,6 +20411,10 @@ export type ListAllPaymentsApiV1AdminPaymentsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListAllPaymentsApiV1AdminPaymentsGetError =
@@ -10902,8 +20424,11 @@ export type ListAllPaymentsApiV1AdminPaymentsGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminPaymentListResponse;
 };
+
+export type ListAllPaymentsApiV1AdminPaymentsGetResponse =
+  ListAllPaymentsApiV1AdminPaymentsGetResponses[keyof ListAllPaymentsApiV1AdminPaymentsGetResponses];
 
 export type GetPaymentApiV1AdminPaymentsPaymentIdGetData = {
   body?: never;
@@ -10930,6 +20455,10 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetPaymentApiV1AdminPaymentsPaymentIdGetError =
@@ -10939,8 +20468,11 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminPaymentDetailResponse;
 };
+
+export type GetPaymentApiV1AdminPaymentsPaymentIdGetResponse =
+  GetPaymentApiV1AdminPaymentsPaymentIdGetResponses[keyof GetPaymentApiV1AdminPaymentsPaymentIdGetResponses];
 
 export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostData = {
   body: RefundPaymentRequest;
@@ -10971,6 +20503,10 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostError =
@@ -10980,8 +20516,11 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminRefundResponse;
 };
+
+export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostResponse =
+  RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostResponses[keyof RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostResponses];
 
 export type PlatformStatsApiV1AdminStatsGetData = {
   body?: never;
@@ -10995,14 +20534,24 @@ export type PlatformStatsApiV1AdminStatsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type PlatformStatsApiV1AdminStatsGetError =
+  PlatformStatsApiV1AdminStatsGetErrors[keyof PlatformStatsApiV1AdminStatsGetErrors];
 
 export type PlatformStatsApiV1AdminStatsGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminPlatformStatsResponse;
 };
+
+export type PlatformStatsApiV1AdminStatsGetResponse =
+  PlatformStatsApiV1AdminStatsGetResponses[keyof PlatformStatsApiV1AdminStatsGetResponses];
 
 export type SetSystemFlagApiV1AdminSystemFlagsPostData = {
   body: SetSystemFlagRequest;
@@ -11024,6 +20573,10 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetSystemFlagApiV1AdminSystemFlagsPostError =
@@ -11033,8 +20586,11 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: AdminSystemFlagSetResponse;
 };
+
+export type SetSystemFlagApiV1AdminSystemFlagsPostResponse =
+  SetSystemFlagApiV1AdminSystemFlagsPostResponses[keyof SetSystemFlagApiV1AdminSystemFlagsPostResponses];
 
 export type ListSystemFlagsApiV1AdminSystemFlagsListPostData = {
   body: ListSystemFlagsRequest;
@@ -11056,6 +20612,10 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListSystemFlagsApiV1AdminSystemFlagsListPostError =
@@ -11063,10 +20623,15 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostError =
 
 export type ListSystemFlagsApiV1AdminSystemFlagsListPostResponses = {
   /**
+   * Response List System Flags Api V1 Admin System Flags List Post
+   *
    * Successful Response
    */
-  200: unknown;
+  200: Array<AdminSystemFlagItem>;
 };
+
+export type ListSystemFlagsApiV1AdminSystemFlagsListPostResponse =
+  ListSystemFlagsApiV1AdminSystemFlagsListPostResponses[keyof ListSystemFlagsApiV1AdminSystemFlagsListPostResponses];
 
 export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetData = {
   body?: never;
@@ -11089,6 +20654,10 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetError =
@@ -11098,8 +20667,11 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminSystemFlagResponse;
 };
+
+export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetResponse =
+  GetSystemFlagApiV1AdminSystemFlagsFlagNameGetResponses[keyof GetSystemFlagApiV1AdminSystemFlagsFlagNameGetResponses];
 
 export type GetSystemSettingApiV1AdminSystemSettingsKeyGetData = {
   body?: never;
@@ -11126,6 +20698,10 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetSystemSettingApiV1AdminSystemSettingsKeyGetError =
@@ -11135,8 +20711,11 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminSystemSettingResponse;
 };
+
+export type GetSystemSettingApiV1AdminSystemSettingsKeyGetResponse =
+  GetSystemSettingApiV1AdminSystemSettingsKeyGetResponses[keyof GetSystemSettingApiV1AdminSystemSettingsKeyGetResponses];
 
 export type SetSystemSettingApiV1AdminSystemSettingsKeyPostData = {
   body: SetSystemSettingRequest;
@@ -11163,6 +20742,10 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetSystemSettingApiV1AdminSystemSettingsKeyPostError =
@@ -11172,8 +20755,11 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: AdminSystemSettingSetResponse;
 };
+
+export type SetSystemSettingApiV1AdminSystemSettingsKeyPostResponse =
+  SetSystemSettingApiV1AdminSystemSettingsKeyPostResponses[keyof SetSystemSettingApiV1AdminSystemSettingsKeyPostResponses];
 
 export type ListTempUsersApiV1AdminTempUsersGetData = {
   body?: never;
@@ -11200,6 +20786,10 @@ export type ListTempUsersApiV1AdminTempUsersGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListTempUsersApiV1AdminTempUsersGetError =
@@ -11209,8 +20799,11 @@ export type ListTempUsersApiV1AdminTempUsersGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminTempUserListResponse;
 };
+
+export type ListTempUsersApiV1AdminTempUsersGetResponse =
+  ListTempUsersApiV1AdminTempUsersGetResponses[keyof ListTempUsersApiV1AdminTempUsersGetResponses];
 
 export type CreateTempUserApiV1AdminTempUsersPostData = {
   body: CreateTempUserRequest;
@@ -11245,8 +20838,11 @@ export type CreateTempUserApiV1AdminTempUsersPostResponses = {
   /**
    * Temporary user created
    */
-  201: unknown;
+  201: AdminTempUserCreatedResponse;
 };
+
+export type CreateTempUserApiV1AdminTempUsersPostResponse =
+  CreateTempUserApiV1AdminTempUsersPostResponses[keyof CreateTempUserApiV1AdminTempUsersPostResponses];
 
 export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteData = {
   body?: never;
@@ -11273,6 +20869,10 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteError =
@@ -11282,8 +20882,11 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminTempUserDeletedResponse;
 };
+
+export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteResponse =
+  DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteResponses[keyof DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteResponses];
 
 export type ListUsersApiV1AdminUsersGetData = {
   body?: never;
@@ -11318,6 +20921,10 @@ export type ListUsersApiV1AdminUsersGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListUsersApiV1AdminUsersGetError =
@@ -11327,8 +20934,11 @@ export type ListUsersApiV1AdminUsersGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminUserListResponse;
 };
+
+export type ListUsersApiV1AdminUsersGetResponse =
+  ListUsersApiV1AdminUsersGetResponses[keyof ListUsersApiV1AdminUsersGetResponses];
 
 export type BulkBanUsersApiV1AdminUsersBulkBanPostData = {
   body: BulkBanRequest;
@@ -11363,8 +20973,11 @@ export type BulkBanUsersApiV1AdminUsersBulkBanPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminBulkBanResponse;
 };
+
+export type BulkBanUsersApiV1AdminUsersBulkBanPostResponse =
+  BulkBanUsersApiV1AdminUsersBulkBanPostResponses[keyof BulkBanUsersApiV1AdminUsersBulkBanPostResponses];
 
 export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteData = {
   body: HardDeleteUserRequest;
@@ -11380,7 +20993,7 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteData = {
 
 export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
   /**
-   * Cannot delete yourself or superadmin
+   * Cannot delete yourself or a superadmin, or the user is the only owner of an active workspace
    */
   400: unknown;
   /**
@@ -11408,8 +21021,11 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminDeletedUserResponse;
 };
+
+export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteResponse =
+  HardDeleteUserApiV1AdminUsersTargetUserIdDeleteResponses[keyof HardDeleteUserApiV1AdminUsersTargetUserIdDeleteResponses];
 
 export type GetUserDetailApiV1AdminUsersTargetUserIdGetData = {
   body?: never;
@@ -11436,6 +21052,10 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetUserDetailApiV1AdminUsersTargetUserIdGetError =
@@ -11445,8 +21065,11 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminUserDetailResponse;
 };
+
+export type GetUserDetailApiV1AdminUsersTargetUserIdGetResponse =
+  GetUserDetailApiV1AdminUsersTargetUserIdGetResponses[keyof GetUserDetailApiV1AdminUsersTargetUserIdGetResponses];
 
 export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetData = {
   body?: never;
@@ -11469,6 +21092,10 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetError =
@@ -11478,8 +21105,11 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminApiKeyListResponse;
 };
+
+export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetResponse =
+  ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetResponses[keyof ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetResponses];
 
 export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteData = {
   body?: never;
@@ -11510,6 +21140,10 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteError =
@@ -11519,8 +21153,11 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteRespons
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminRevokedResponse;
 };
+
+export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteResponse =
+  RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteResponses[keyof RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteResponses];
 
 export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchData = {
   body: BanRequest;
@@ -11551,6 +21188,10 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchError =
@@ -11560,8 +21201,11 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminBannedResponse;
 };
+
+export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchResponse =
+  BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchResponses[keyof BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchResponses];
 
 export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostData = {
   body?: never;
@@ -11592,14 +21236,24 @@ export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors = {
    * Validation error
    */
   422: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostError =
+  ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors[keyof ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors];
 
 export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostResponses = {
   /**
    * Impersonation token generated
    */
-  200: unknown;
+  200: AdminImpersonationResponse;
 };
+
+export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostResponse =
+  ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostResponses[keyof ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostResponses];
 
 export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchData = {
   body?: never;
@@ -11626,6 +21280,10 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchError =
@@ -11635,8 +21293,11 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminVerifiedResponse;
 };
+
+export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchResponse =
+  VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchResponses[keyof VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchResponses];
 
 export type ExportUserDataApiV1AdminUsersUserIdExportGetData = {
   body?: never;
@@ -11663,6 +21324,10 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ExportUserDataApiV1AdminUsersUserIdExportGetError =
@@ -11672,8 +21337,11 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminUserExportResponse;
 };
+
+export type ExportUserDataApiV1AdminUsersUserIdExportGetResponse =
+  ExportUserDataApiV1AdminUsersUserIdExportGetResponses[keyof ExportUserDataApiV1AdminUsersUserIdExportGetResponses];
 
 export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostData = {
   body: RateLimitOverrideRequest;
@@ -11700,6 +21368,10 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostError =
@@ -11709,8 +21381,11 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: AdminRateLimitOverrideResponse;
 };
+
+export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostResponse =
+  SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostResponses[keyof SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostResponses];
 
 export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDeleteData = {
   body?: never;
@@ -11741,6 +21416,10 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDeleteError =
@@ -11750,8 +21429,75 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminRemovedResponse;
 };
+
+export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDeleteResponse =
+  RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDeleteResponses[keyof RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDeleteResponses];
+
+export type ListWorkspacesApiV1AdminWorkspacesGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Search
+     *
+     * Case-insensitive substring; % and _ are literal
+     */
+    search?: string | null;
+    /**
+     * Is Active
+     */
+    is_active?: boolean | null;
+    /**
+     * Needs Owner
+     *
+     * Only active workspaces with no active owner.
+     */
+    needs_owner?: boolean;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/admin/workspaces";
+};
+
+export type ListWorkspacesApiV1AdminWorkspacesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Super admin access required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListWorkspacesApiV1AdminWorkspacesGetError =
+  ListWorkspacesApiV1AdminWorkspacesGetErrors[keyof ListWorkspacesApiV1AdminWorkspacesGetErrors];
+
+export type ListWorkspacesApiV1AdminWorkspacesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdminWorkspaceListResponse;
+};
+
+export type ListWorkspacesApiV1AdminWorkspacesGetResponse =
+  ListWorkspacesApiV1AdminWorkspacesGetResponses[keyof ListWorkspacesApiV1AdminWorkspacesGetResponses];
 
 export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteData = {
   body: ForceDeleteWorkspaceRequest;
@@ -11795,8 +21541,11 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteResponses =
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminDeletedWorkspaceResponse;
 };
+
+export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteResponse =
+  ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteResponses[keyof ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteResponses];
 
 export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetData = {
   body?: never;
@@ -11823,6 +21572,10 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetError =
@@ -11832,8 +21585,11 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminWorkspaceDetailResponse;
 };
+
+export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetResponse =
+  GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetResponses[keyof GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetResponses];
 
 export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetData = {
   body?: never;
@@ -11860,6 +21616,10 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetError =
@@ -11869,8 +21629,11 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetResp
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminAiBalanceResponse;
 };
+
+export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetResponse =
+  GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetResponses[keyof GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetResponses];
 
 export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostData = {
   body: DeductCreditsRequest;
@@ -11901,6 +21664,10 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostError =
@@ -11910,8 +21677,11 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostRes
   /**
    * Successful Response
    */
-  201: unknown;
+  201: AdminCreditDeductionResponse;
 };
+
+export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostResponse =
+  DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostResponses[keyof DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostResponses];
 
 export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostData = {
   body: GrantCreditsRequest;
@@ -11942,6 +21712,10 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError =
@@ -11951,8 +21725,11 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostRespo
   /**
    * Successful Response
    */
-  201: unknown;
+  201: AdminCreditGrantResponse;
 };
+
+export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostResponse =
+  GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostResponses[keyof GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostResponses];
 
 export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetData = {
   body?: never;
@@ -11979,6 +21756,10 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetError =
@@ -11988,8 +21769,59 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetResponses
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminWorkspaceExportResponse;
 };
+
+export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetResponse =
+  ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetResponses[keyof ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetResponses];
+
+export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchData = {
+  body: AdminSetSubdomainRequest;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+  };
+  query?: never;
+  url: "/api/v1/admin/workspaces/{workspace_id}/subdomain";
+};
+
+export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchErrors = {
+  /**
+   * Invalid, reserved or already used subdomain
+   */
+  400: unknown;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Workspace not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchError =
+  SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchErrors[keyof SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchErrors];
+
+export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdminSubdomainResponse;
+};
+
+export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchResponse =
+  SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchResponses[keyof SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchResponses];
 
 export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteData = {
   body: CancelSubscriptionRequest;
@@ -12016,6 +21848,10 @@ export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteError =
@@ -12056,6 +21892,10 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetError =
@@ -12065,8 +21905,11 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetRespons
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminSubscriptionResponse;
 };
+
+export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetResponse =
+  GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetResponses[keyof GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetResponses];
 
 export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostData = {
   body: TransferWorkspaceRequest;
@@ -12090,9 +21933,17 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors =
    */
   401: unknown;
   /**
+   * Workspace or new owner not found
+   */
+  404: unknown;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostError =
@@ -12102,8 +21953,11 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostResponse
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AdminWorkspaceTransferResponse;
 };
+
+export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostResponse =
+  TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostResponses[keyof TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostResponses];
 
 export type ListAllChatSessionsApiV1AiChatSessionsGetData = {
   body?: never;
@@ -12257,10 +22111,6 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
-  /**
-   * AI chat is disabled for this deployment.
-   */
-  503: unknown;
 };
 
 export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostError =
@@ -12268,10 +22118,13 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostError =
 
 export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponses = {
   /**
-   * Successful Response
+   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
    */
-  200: unknown;
+  200: string;
 };
+
+export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponse =
+  PostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponses[keyof PostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponses];
 
 export type GetQuotaStatusApiV1AiQuotaGetData = {
   body?: never;
@@ -12298,8 +22151,11 @@ export type GetQuotaStatusApiV1AiQuotaGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AiQuotaResponse;
 };
+
+export type GetQuotaStatusApiV1AiQuotaGetResponse =
+  GetQuotaStatusApiV1AiQuotaGetResponses[keyof GetQuotaStatusApiV1AiQuotaGetResponses];
 
 export type GetAiStatusApiV1AiStatusGetData = {
   body?: never;
@@ -12322,8 +22178,11 @@ export type GetAiStatusApiV1AiStatusGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AiStatusResponse;
 };
+
+export type GetAiStatusApiV1AiStatusGetResponse =
+  GetAiStatusApiV1AiStatusGetResponses[keyof GetAiStatusApiV1AiStatusGetResponses];
 
 export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetData = {
   body?: never;
@@ -12453,10 +22312,13 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostError =
 
 export type ExplainSqlApiV1AiConnectionIdExplainPostResponses = {
   /**
-   * Successful Response
+   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
    */
-  200: unknown;
+  200: string;
 };
+
+export type ExplainSqlApiV1AiConnectionIdExplainPostResponse =
+  ExplainSqlApiV1AiConnectionIdExplainPostResponses[keyof ExplainSqlApiV1AiConnectionIdExplainPostResponses];
 
 export type OptimizeQueryApiV1AiConnectionIdOptimizePostData = {
   body: OptimizeRequest;
@@ -12496,8 +22358,11 @@ export type OptimizeQueryApiV1AiConnectionIdOptimizePostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AiOptimizeResponse;
 };
+
+export type OptimizeQueryApiV1AiConnectionIdOptimizePostResponse =
+  OptimizeQueryApiV1AiConnectionIdOptimizePostResponses[keyof OptimizeQueryApiV1AiConnectionIdOptimizePostResponses];
 
 export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostData = {
   body: AiStructuredSchemaChangeRequest;
@@ -12524,6 +22389,10 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostError =
@@ -12531,10 +22400,15 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
 
 export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostResponses = {
   /**
+   * Response Register Ai Structured Schema Change Api V1 Ai  Connection Id  Schema Change Post
+   *
    * Successful Response
    */
-  200: unknown;
+  200: SchemaChangeResult | SchemaChangeDryRun;
 };
+
+export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostResponse =
+  RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostResponses[keyof RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostResponses];
 
 export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostData = {
   body: NlToSqlRequest;
@@ -12572,10 +22446,13 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostError =
 
 export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponses = {
   /**
-   * Successful Response
+   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
    */
-  200: unknown;
+  200: string;
 };
+
+export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponse =
+  StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponses[keyof StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponses];
 
 export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostData = {
   body: AiSqlMigrationRequest;
@@ -12602,6 +22479,10 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostError =
@@ -12611,8 +22492,11 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostResponses =
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AiSqlMigrationResponse;
 };
+
+export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostResponse =
+  RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostResponses[keyof RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostResponses];
 
 export type RunAiTaskApiV1AiConnectionIdTaskPostData = {
   body: AiContextTaskRequest;
@@ -12652,8 +22536,11 @@ export type RunAiTaskApiV1AiConnectionIdTaskPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AiContextTaskResponse;
 };
+
+export type RunAiTaskApiV1AiConnectionIdTaskPostResponse =
+  RunAiTaskApiV1AiConnectionIdTaskPostResponses[keyof RunAiTaskApiV1AiConnectionIdTaskPostResponses];
 
 export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostData = {
   body: AiContextTaskRequest;
@@ -12691,10 +22578,13 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostError =
 
 export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponses = {
   /**
-   * Successful Response
+   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
    */
-  200: unknown;
+  200: string;
 };
+
+export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponse =
+  RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponses[keyof RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponses];
 
 export type ListWorkspaceAuditApiV1AuditGetData = {
   body?: never;
@@ -12736,9 +22626,17 @@ export type ListWorkspaceAuditApiV1AuditGetErrors = {
    */
   401: unknown;
   /**
+   * Workspace context, admin scope and owner or admin role required
+   */
+  403: unknown;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListWorkspaceAuditApiV1AuditGetError =
@@ -12746,13 +22644,9 @@ export type ListWorkspaceAuditApiV1AuditGetError =
 
 export type ListWorkspaceAuditApiV1AuditGetResponses = {
   /**
-   * Response List Workspace Audit Api V1 Audit Get
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: unknown;
-  };
+  200: AuditListResponse;
 };
 
 export type ListWorkspaceAuditApiV1AuditGetResponse =
@@ -12834,8 +22728,11 @@ export type RequestEmailChangeApiV1AuthChangeEmailRequestPostResponses = {
   /**
    * Successful Response
    */
-  202: unknown;
+  202: AuthMessageResponse;
 };
+
+export type RequestEmailChangeApiV1AuthChangeEmailRequestPostResponse =
+  RequestEmailChangeApiV1AuthChangeEmailRequestPostResponses[keyof RequestEmailChangeApiV1AuthChangeEmailRequestPostResponses];
 
 export type ChangePasswordApiV1AuthChangePasswordPostData = {
   body: ChangePasswordRequest;
@@ -12986,6 +22883,10 @@ export type LogoutApiV1AuthLogoutPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type LogoutApiV1AuthLogoutPostError =
@@ -13013,7 +22914,14 @@ export type LogoutAllApiV1AuthLogoutAllPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type LogoutAllApiV1AuthLogoutAllPostError =
+  LogoutAllApiV1AuthLogoutAllPostErrors[keyof LogoutAllApiV1AuthLogoutAllPostErrors];
 
 export type LogoutAllApiV1AuthLogoutAllPostResponses = {
   /**
@@ -13045,6 +22953,10 @@ export type RefreshTokensApiV1AuthRefreshPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RefreshTokensApiV1AuthRefreshPostError =
@@ -13093,8 +23005,11 @@ export type RegisterApiV1AuthRegisterPostResponses = {
   /**
    * Successful Response
    */
-  202: unknown;
+  202: RegistrationAcceptedResponse;
 };
+
+export type RegisterApiV1AuthRegisterPostResponse =
+  RegisterApiV1AuthRegisterPostResponses[keyof RegisterApiV1AuthRegisterPostResponses];
 
 export type ResendVerificationApiV1AuthResendVerificationPostData = {
   body: ResendVerificationRequest;
@@ -13129,8 +23044,11 @@ export type ResendVerificationApiV1AuthResendVerificationPostResponses = {
   /**
    * Successful Response
    */
-  202: unknown;
+  202: AuthMessageResponse;
 };
+
+export type ResendVerificationApiV1AuthResendVerificationPostResponse =
+  ResendVerificationApiV1AuthResendVerificationPostResponses[keyof ResendVerificationApiV1AuthResendVerificationPostResponses];
 
 export type ResetPasswordApiV1AuthResetPasswordPostData = {
   body: PasswordResetConfirm;
@@ -13234,6 +23152,10 @@ export type ImportSignedBackupApiV1BackupsImportPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ImportSignedBackupApiV1BackupsImportPostError =
@@ -13241,17 +23163,57 @@ export type ImportSignedBackupApiV1BackupsImportPostError =
 
 export type ImportSignedBackupApiV1BackupsImportPostResponses = {
   /**
-   * Response Import Signed Backup Api V1 Backups Import Post
-   *
    * Successful Response
    */
-  201: {
-    [key: string]: string;
-  };
+  201: BackupImportedResponse;
 };
 
 export type ImportSignedBackupApiV1BackupsImportPostResponse =
   ImportSignedBackupApiV1BackupsImportPostResponses[keyof ImportSignedBackupApiV1BackupsImportPostResponses];
+
+export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Restore Session Id
+     */
+    restore_session_id: string;
+  };
+  query?: never;
+  url: "/api/v1/backups/restore-sessions/{restore_session_id}";
+};
+
+export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Restore session not found in this workspace
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetError =
+  GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetErrors[keyof GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetErrors];
+
+export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: RestoreSessionResponse;
+};
+
+export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetResponse =
+  GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetResponses[keyof GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetResponses];
 
 export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdAbortPostData = {
   body?: never;
@@ -13275,6 +23237,10 @@ export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdAbortPostError =
@@ -13314,6 +23280,10 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdPreflightPostError =
@@ -13322,13 +23292,9 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
 export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdPreflightPostResponses =
   {
     /**
-     * Response Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
-     *
      * Successful Response
      */
-    202: {
-      [key: string]: string;
-    };
+    202: RestoreJobQueuedResponse;
   };
 
 export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdPreflightPostResponse =
@@ -13357,6 +23323,10 @@ export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSim
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSimulateRewindPostError =
@@ -13396,6 +23366,10 @@ export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotPostError =
@@ -13439,6 +23413,10 @@ export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRest
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotAckPostError =
@@ -13481,6 +23459,10 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdStartPostError =
@@ -13489,13 +23471,9 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
 export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdStartPostResponses =
   {
     /**
-     * Response Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
-     *
      * Successful Response
      */
-    202: {
-      [key: string]: string;
-    };
+    202: RestoreJobQueuedResponse;
   };
 
 export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdStartPostResponse =
@@ -13526,6 +23504,10 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetError =
@@ -13553,14 +23535,24 @@ export type DisableStorageConfigApiV1BackupsStorageDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type DisableStorageConfigApiV1BackupsStorageDeleteError =
+  DisableStorageConfigApiV1BackupsStorageDeleteErrors[keyof DisableStorageConfigApiV1BackupsStorageDeleteErrors];
 
 export type DisableStorageConfigApiV1BackupsStorageDeleteResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: StorageDisabledResponse;
 };
+
+export type DisableStorageConfigApiV1BackupsStorageDeleteResponse =
+  DisableStorageConfigApiV1BackupsStorageDeleteResponses[keyof DisableStorageConfigApiV1BackupsStorageDeleteResponses];
 
 export type GetStorageConfigApiV1BackupsStorageGetData = {
   body?: never;
@@ -13574,14 +23566,24 @@ export type GetStorageConfigApiV1BackupsStorageGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type GetStorageConfigApiV1BackupsStorageGetError =
+  GetStorageConfigApiV1BackupsStorageGetErrors[keyof GetStorageConfigApiV1BackupsStorageGetErrors];
 
 export type GetStorageConfigApiV1BackupsStorageGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: StorageConfigState;
 };
+
+export type GetStorageConfigApiV1BackupsStorageGetResponse =
+  GetStorageConfigApiV1BackupsStorageGetResponses[keyof GetStorageConfigApiV1BackupsStorageGetResponses];
 
 export type SetStorageConfigApiV1BackupsStoragePutData = {
   body: StorageConfigRequest;
@@ -13603,6 +23605,10 @@ export type SetStorageConfigApiV1BackupsStoragePutErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetStorageConfigApiV1BackupsStoragePutError =
@@ -13612,8 +23618,11 @@ export type SetStorageConfigApiV1BackupsStoragePutResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: StorageConfigResponse;
 };
+
+export type SetStorageConfigApiV1BackupsStoragePutResponse =
+  SetStorageConfigApiV1BackupsStoragePutResponses[keyof SetStorageConfigApiV1BackupsStoragePutResponses];
 
 export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchData = {
   body: RotateCredentialsRequest;
@@ -13635,6 +23644,10 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors = 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchError =
@@ -13644,8 +23657,11 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchResponses
   /**
    * Successful Response
    */
-  200: unknown;
+  200: StorageConfigResponse;
 };
+
+export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchResponse =
+  RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchResponses[keyof RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchResponses];
 
 export type SetStorageLimitApiV1BackupsStorageLimitPatchData = {
   body: StorageLimitRequest;
@@ -13667,6 +23683,10 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetStorageLimitApiV1BackupsStorageLimitPatchError =
@@ -13676,8 +23696,11 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: StorageLimitResponse;
 };
+
+export type SetStorageLimitApiV1BackupsStorageLimitPatchResponse =
+  SetStorageLimitApiV1BackupsStorageLimitPatchResponses[keyof SetStorageLimitApiV1BackupsStorageLimitPatchResponses];
 
 export type GetStorageSummaryApiV1BackupsStorageSummaryGetData = {
   body?: never;
@@ -13691,14 +23714,24 @@ export type GetStorageSummaryApiV1BackupsStorageSummaryGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type GetStorageSummaryApiV1BackupsStorageSummaryGetError =
+  GetStorageSummaryApiV1BackupsStorageSummaryGetErrors[keyof GetStorageSummaryApiV1BackupsStorageSummaryGetErrors];
 
 export type GetStorageSummaryApiV1BackupsStorageSummaryGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: StorageSummaryResponse;
 };
+
+export type GetStorageSummaryApiV1BackupsStorageSummaryGetResponse =
+  GetStorageSummaryApiV1BackupsStorageSummaryGetResponses[keyof GetStorageSummaryApiV1BackupsStorageSummaryGetResponses];
 
 export type ListBackupsApiV1BackupsConnectionIdGetData = {
   body?: never;
@@ -13730,6 +23763,10 @@ export type ListBackupsApiV1BackupsConnectionIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListBackupsApiV1BackupsConnectionIdGetError =
@@ -13739,8 +23776,11 @@ export type ListBackupsApiV1BackupsConnectionIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BackupListResponse;
 };
+
+export type ListBackupsApiV1BackupsConnectionIdGetResponse =
+  ListBackupsApiV1BackupsConnectionIdGetResponses[keyof ListBackupsApiV1BackupsConnectionIdGetResponses];
 
 export type CreateBackupEndpointApiV1BackupsConnectionIdPostData = {
   body: CreateBackupRequest;
@@ -13767,6 +23807,10 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateBackupEndpointApiV1BackupsConnectionIdPostError =
@@ -13776,8 +23820,11 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostResponses = {
   /**
    * Successful Response
    */
-  202: unknown;
+  202: BackupCreatedResponse;
 };
+
+export type CreateBackupEndpointApiV1BackupsConnectionIdPostResponse =
+  CreateBackupEndpointApiV1BackupsConnectionIdPostResponses[keyof CreateBackupEndpointApiV1BackupsConnectionIdPostResponses];
 
 export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostData = {
   body: DiffBackupsRequest;
@@ -13804,6 +23851,10 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostError =
@@ -13813,8 +23864,66 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BackupDiffResponse;
 };
+
+export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostResponse =
+  DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostResponses[keyof DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostResponses];
+
+export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: {
+    /**
+     * Open
+     *
+     * Only sessions that have not reached a terminal state.
+     */
+    open?: boolean;
+    /**
+     * Limit
+     */
+    limit?: number;
+  };
+  url: "/api/v1/backups/{connection_id}/restore-sessions";
+};
+
+export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Connection not found in this workspace
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetError =
+  ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetErrors[keyof ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetErrors];
+
+export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: RestoreSessionListResponse;
+};
+
+export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetResponse =
+  ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetResponses[keyof ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetResponses];
 
 export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteData = {
   body?: never;
@@ -13837,6 +23946,10 @@ export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteError =
@@ -13873,6 +23986,10 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetScheduleApiV1BackupsConnectionIdScheduleGetError =
@@ -13882,8 +23999,11 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ScheduleResponse;
 };
+
+export type GetScheduleApiV1BackupsConnectionIdScheduleGetResponse =
+  GetScheduleApiV1BackupsConnectionIdScheduleGetResponses[keyof GetScheduleApiV1BackupsConnectionIdScheduleGetResponses];
 
 export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostData = {
   body: CreateScheduleRequest;
@@ -13910,6 +24030,10 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostError =
@@ -13919,8 +24043,11 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostResponses 
   /**
    * Successful Response
    */
-  201: unknown;
+  201: ScheduleSavedResponse;
 };
+
+export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostResponse =
+  CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostResponses[keyof CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostResponses];
 
 export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteData = {
   body?: never;
@@ -13947,6 +24074,10 @@ export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteError =
@@ -13987,6 +24118,10 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetBackupApiV1BackupsConnectionIdBackupIdGetError =
@@ -13996,8 +24131,11 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BackupDetailResponse;
 };
+
+export type GetBackupApiV1BackupsConnectionIdBackupIdGetResponse =
+  GetBackupApiV1BackupsConnectionIdBackupIdGetResponses[keyof GetBackupApiV1BackupsConnectionIdBackupIdGetResponses];
 
 export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetData = {
   body?: never;
@@ -14031,6 +24169,10 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetError =
@@ -14038,10 +24180,13 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetError =
 
 export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetResponses = {
   /**
-   * Successful Response
+   * A presigned URL as JSON, or the part streamed as gzip when the storage has no presigned downloads.
    */
-  200: unknown;
+  200: BackupDownloadLink;
 };
+
+export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetResponse =
+  DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetResponses[keyof DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetResponses];
 
 export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetData = {
   body?: never;
@@ -14068,6 +24213,10 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetError =
@@ -14077,8 +24226,11 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetResponses = 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BackupHealthResponse;
 };
+
+export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetResponse =
+  GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetResponses[keyof GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetResponses];
 
 export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostData = {
   body?: never;
@@ -14105,6 +24257,10 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostError =
@@ -14114,8 +24270,11 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
   /**
    * Successful Response
    */
-  202: unknown;
+  202: BackupDrillQueued;
 };
+
+export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostResponse =
+  TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostResponses[keyof TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostResponses];
 
 export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostData =
   {
@@ -14148,6 +24307,10 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostError =
@@ -14158,8 +24321,11 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
     /**
      * Successful Response
      */
-    200: unknown;
+    200: RecreateTablesResponse;
   };
+
+export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostResponse =
+  RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostResponses[keyof RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostResponses];
 
 export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostData = {
   body: RestoreRequest;
@@ -14190,6 +24356,10 @@ export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostError =
@@ -14235,6 +24405,10 @@ export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestorePropos
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestoreProposalPostError =
@@ -14280,6 +24454,10 @@ export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreS
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreSessionsPostError =
@@ -14600,6 +24778,10 @@ export type LimitsApiV1BillingLimitsWorkspaceIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type LimitsApiV1BillingLimitsWorkspaceIdGetError =
@@ -14636,6 +24818,10 @@ export type BillingMeApiV1BillingMeWorkspaceIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type BillingMeApiV1BillingMeWorkspaceIdGetError =
@@ -14837,7 +25023,14 @@ export type PlansApiV1BillingPlansGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type PlansApiV1BillingPlansGetError =
+  PlansApiV1BillingPlansGetErrors[keyof PlansApiV1BillingPlansGetErrors];
 
 export type PlansApiV1BillingPlansGetResponses = {
   /**
@@ -14863,7 +25056,14 @@ export type ProductsApiV1BillingProductsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ProductsApiV1BillingProductsGetError =
+  ProductsApiV1BillingProductsGetErrors[keyof ProductsApiV1BillingProductsGetErrors];
 
 export type ProductsApiV1BillingProductsGetResponses = {
   /**
@@ -14906,6 +25106,10 @@ export type ProductApiV1BillingProductsProductTypeProductCodeGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ProductApiV1BillingProductsProductTypeProductCodeGetError =
@@ -15283,13 +25487,13 @@ export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostError =
 
 export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostResponses = {
   /**
-   * Response Flutterwave Webhook Api V1 Billing Webhooks Flutterwave Post
-   *
    * Successful Response
    */
-  200: {
-    [key: string]: string;
-  };
+  200: WebhookAckResponse;
+  /**
+   * Event received, still processing
+   */
+  202: WebhookAckResponse;
 };
 
 export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostResponse =
@@ -15307,7 +25511,14 @@ export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetError =
+  WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors[keyof WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors];
 
 export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetResponses = {
   /**
@@ -15412,6 +25623,10 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetError =
@@ -15457,6 +25672,10 @@ export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetError =
@@ -15551,6 +25770,10 @@ export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetError =
@@ -16182,6 +26405,10 @@ export type ListConnectionsApiV1ConnectionsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListConnectionsApiV1ConnectionsGetError =
@@ -16217,6 +26444,10 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateConnectionApiV1ConnectionsPostError =
@@ -16231,6 +26462,41 @@ export type CreateConnectionApiV1ConnectionsPostResponses = {
 
 export type CreateConnectionApiV1ConnectionsPostResponse =
   CreateConnectionApiV1ConnectionsPostResponses[keyof CreateConnectionApiV1ConnectionsPostResponses];
+
+export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/connections/summary";
+};
+
+export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Share-link guests cannot read the workspace summary
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetError =
+  GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors[keyof GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors];
+
+export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: WorkspaceSummaryResponse;
+};
+
+export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetResponse =
+  GetWorkspaceSummaryApiV1ConnectionsSummaryGetResponses[keyof GetWorkspaceSummaryApiV1ConnectionsSummaryGetResponses];
 
 export type TestConnectionApiV1ConnectionsTestPostData = {
   body: TestConnectionRequest;
@@ -16252,6 +26518,10 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type TestConnectionApiV1ConnectionsTestPostError =
@@ -16288,6 +26558,10 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteError =
@@ -16324,6 +26598,10 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetConnectionApiV1ConnectionsConnectionIdGetError =
@@ -16364,6 +26642,10 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateConnectionApiV1ConnectionsConnectionIdPatchError =
@@ -16404,6 +26686,10 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonboardPostError =
@@ -16441,6 +26727,10 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPostError =
@@ -16477,6 +26767,10 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteError =
@@ -16517,6 +26811,10 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostError =
@@ -16553,6 +26851,10 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPostError =
@@ -16562,8 +26864,11 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
   /**
    * Successful Response
    */
-  202: unknown;
+  202: HeartbeatAck;
 };
+
+export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPostResponse =
+  ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPostResponses[keyof ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPostResponses];
 
 export type PingConnectionApiV1ConnectionsConnectionIdPingPostData = {
   body?: never;
@@ -16586,6 +26891,10 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type PingConnectionApiV1ConnectionsConnectionIdPingPostError =
@@ -16622,6 +26931,10 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostError =
@@ -16662,6 +26975,10 @@ export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostError =
@@ -16698,6 +27015,10 @@ export type ListAllExtensionsApiV1ExtensionsConnectionIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListAllExtensionsApiV1ExtensionsConnectionIdGetError =
@@ -16738,6 +27059,10 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type EnableApiV1ExtensionsConnectionIdEnablePostError =
@@ -16747,8 +27072,11 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: SchemaChangeApplyResponse;
 };
+
+export type EnableApiV1ExtensionsConnectionIdEnablePostResponse =
+  EnableApiV1ExtensionsConnectionIdEnablePostResponses[keyof EnableApiV1ExtensionsConnectionIdEnablePostResponses];
 
 export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetData = {
   body?: never;
@@ -16771,6 +27099,10 @@ export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetError =
@@ -16827,6 +27159,10 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteError =
@@ -16836,8 +27172,11 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SchemaChangeApplyResponse;
 };
+
+export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteResponse =
+  DisableApiV1ExtensionsConnectionIdExtensionNameDeleteResponses[keyof DisableApiV1ExtensionsConnectionIdExtensionNameDeleteResponses];
 
 export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetData = {
   body?: never;
@@ -16866,6 +27205,10 @@ export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetError =
@@ -16909,6 +27252,10 @@ export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetErrors = {
    * Conflict
    */
   409: MigrationGovernanceErrorResponse;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetError =
@@ -16956,6 +27303,10 @@ export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostError =
@@ -17008,6 +27359,10 @@ export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDe
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteError =
@@ -17060,6 +27415,10 @@ export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPa
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPatchError =
@@ -17112,6 +27471,10 @@ export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetErrors =
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetError =
@@ -17164,6 +27527,10 @@ export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPostError =
@@ -17216,6 +27583,10 @@ export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGe
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGetError =
@@ -17268,6 +27639,10 @@ export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPo
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPostError =
@@ -17320,6 +27695,10 @@ export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCh
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCheckPostError =
@@ -17372,6 +27751,10 @@ export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPo
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPostError =
@@ -17427,6 +27810,10 @@ export type ListMigrationsApiV1MigrationsConnectionIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationsApiV1MigrationsConnectionIdGetError =
@@ -17469,6 +27856,10 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateMigrationApiV1MigrationsConnectionIdPostError =
@@ -17521,6 +27912,10 @@ export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagno
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagnosticsGetError =
@@ -17545,7 +27940,14 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostData = {
      */
     connection_id: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * Async Apply
+     *
+     * Whether to execute the migration in background Taskiq worker.
+     */
+    async_apply?: boolean;
+  };
   url: "/api/v1/migrations/{connection_id}/apply-all";
 };
 
@@ -17562,6 +27964,10 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostError =
@@ -17574,6 +27980,10 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostResponses = {
    * Successful Response
    */
   200: Array<MigrationResponse> | Array<SchemaChangeResult>;
+  /**
+   * Batch migrations queued for asynchronous execution.
+   */
+  202: MigrationBatchApplyQueuedResponse;
 };
 
 export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostResponse =
@@ -17600,6 +28010,10 @@ export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetError =
@@ -17675,6 +28089,10 @@ export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetError =
@@ -17727,6 +28145,10 @@ export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPos
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPostError =
@@ -17784,6 +28206,10 @@ export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDeleteError =
@@ -17841,6 +28267,10 @@ export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdPatchError =
@@ -17929,6 +28359,10 @@ export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequ
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequestsGetError =
@@ -17965,6 +28399,10 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetError =
@@ -17974,8 +28412,55 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetResponses 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PendingConflictsResponse;
 };
+
+export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetResponse =
+  GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetResponses[keyof GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetResponses];
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostData = {
+  body: AdoptDriftRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/drift/adopt";
+};
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostError =
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors[keyof AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors];
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: AdoptDriftResponse;
+};
+
+export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponse =
+  AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses[keyof AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostResponses];
 
 export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetData = {
   body?: never;
@@ -18045,6 +28530,10 @@ export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetErr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetError =
@@ -18097,6 +28586,10 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGetError =
@@ -18106,8 +28599,11 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
   /**
    * Successful Response
    */
-  200: unknown;
+  200: EventChainVerification;
 };
+
+export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGetResponse =
+  VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGetResponses[keyof VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGetResponses];
 
 export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventIdRetentionPatchData =
   {
@@ -18152,6 +28648,10 @@ export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventI
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventIdRetentionPatchError =
@@ -18236,6 +28736,10 @@ export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetErr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetError =
@@ -18294,6 +28798,10 @@ export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudit
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAuditIdRetentionPatchError =
@@ -18356,6 +28864,10 @@ export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyGetError =
@@ -18413,6 +28925,10 @@ export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutError =
@@ -18496,6 +29012,10 @@ export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGe
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGetError =
@@ -18548,6 +29068,10 @@ export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsC
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsClaimPostError =
@@ -18603,6 +29127,10 @@ export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificatio
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificationsDispatchPostError =
@@ -18662,6 +29190,10 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdCancelPostError =
@@ -18721,6 +29253,10 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdDeadLetterPostError =
@@ -18780,6 +29316,10 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificationsNotificationIdFailedPostError =
@@ -18839,6 +29379,10 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostError =
@@ -18898,6 +29442,10 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostError =
@@ -18913,6 +29461,236 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
 
 export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponse =
   MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponses[keyof MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponses];
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostData = {
+  body: RewindApplyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rewind-apply";
+};
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostError =
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors[keyof ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors];
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: MigrationResponse;
+};
+
+export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponse =
+  ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses[keyof ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostResponses];
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostData = {
+  body: RewindPlanRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rewind-plan";
+};
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError =
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors[keyof PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostErrors];
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: RewindPlanResponse;
+};
+
+export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponse =
+  PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses[keyof PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostResponses];
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostData = {
+  body: RewindPlanRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rewind-plan/simulate";
+};
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostError =
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors[keyof SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostErrors];
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: RollbackSimulationResponse;
+};
+
+export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponse =
+  SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses[keyof SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostResponses];
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostData = {
+  body: DomainsMigrationsRouterRollbackMigrationRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Target Migration Id
+     */
+    target_migration_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}";
+};
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostError =
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors[keyof RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors];
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses =
+  {
+    /**
+     * Response Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+     *
+     * Successful Response
+     */
+    200: Array<MigrationResponse>;
+  };
+
+export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponse =
+  RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses[keyof RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostResponses];
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostData =
+  {
+    body?: never;
+    path: {
+      /**
+       * Connection Id
+       */
+      connection_id: string;
+      /**
+       * Target Migration Id
+       */
+      target_migration_id: string;
+    };
+    query?: never;
+    url: "/api/v1/migrations/{connection_id}/rollback-to/{target_migration_id}/simulate";
+  };
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors =
+  {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
+  };
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostError =
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors[keyof SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostErrors];
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: RollbackSimulationResponse;
+  };
+
+export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponse =
+  SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses[keyof SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostResponses];
 
 export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetData = {
   body?: never;
@@ -18958,6 +29736,10 @@ export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetError =
@@ -19010,6 +29792,10 @@ export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostError =
@@ -19069,6 +29855,10 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetError =
@@ -19083,6 +29873,66 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetRespon
 
 export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetResponse =
   GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetResponses[keyof GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetResponses];
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Series Id
+     */
+    series_id: string;
+  };
+  query?: never;
+  url: "/api/v1/migrations/{connection_id}/series/{series_id}";
+};
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors = {
+  /**
+   * Bad Request
+   */
+  400: MigrationGovernanceErrorResponse;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Forbidden
+   */
+  403: MigrationGovernanceErrorResponse;
+  /**
+   * Not Found
+   */
+  404: MigrationGovernanceErrorResponse;
+  /**
+   * Conflict
+   */
+  409: MigrationGovernanceErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteError =
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors[keyof DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteErrors];
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  200: DeleteMigrationSeriesResponse;
+};
+
+export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponse =
+  DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses[keyof DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteResponses];
 
 export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetData = {
   body?: never;
@@ -19109,6 +29959,10 @@ export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetError =
@@ -19165,6 +30019,10 @@ export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchError =
@@ -19226,6 +30084,10 @@ export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActi
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActivatePostError =
@@ -19286,6 +30148,10 @@ export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchi
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePostError =
@@ -19345,6 +30211,10 @@ export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdResto
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdRestorePostError =
@@ -19389,6 +30259,10 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePostError =
@@ -19399,8 +30273,11 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
     /**
      * Successful Response
      */
-    200: unknown;
+    200: SeriesSimulationResponse;
   };
+
+export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePostResponse =
+  SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePostResponses[keyof SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePostResponses];
 
 export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetData =
   {
@@ -19433,6 +30310,10 @@ export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetError =
@@ -19490,6 +30371,10 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostError =
@@ -19505,6 +30390,73 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
 
 export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostResponse =
   MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostResponses[keyof MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostResponses];
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetData =
+  {
+    body?: never;
+    path: {
+      /**
+       * Connection Id
+       */
+      connection_id: string;
+      /**
+       * Source Series Id
+       */
+      source_series_id: string;
+      /**
+       * Target Series Id
+       */
+      target_series_id: string;
+    };
+    query?: never;
+    url: "/api/v1/migrations/{connection_id}/series/{source_series_id}/merge-conflicts/{target_series_id}";
+  };
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors =
+  {
+    /**
+     * Bad Request
+     */
+    400: MigrationGovernanceErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: MigrationGovernanceErrorResponse;
+    /**
+     * Not Found
+     */
+    404: MigrationGovernanceErrorResponse;
+    /**
+     * Conflict
+     */
+    409: MigrationGovernanceErrorResponse;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
+  };
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetError =
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors[keyof GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetErrors];
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: MergeConflictsResponse;
+  };
+
+export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponse =
+  GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses[keyof GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetResponses];
 
 export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostData = {
   body: RebaseMigrationSeriesRequest;
@@ -19547,6 +30499,10 @@ export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostError =
@@ -19588,6 +30544,10 @@ export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostError =
@@ -19628,6 +30588,10 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteError =
@@ -19668,6 +30632,10 @@ export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetError =
@@ -19695,7 +30663,14 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostData = 
      */
     migration_id: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * Async Apply
+     *
+     * Whether to execute the migration in background Taskiq worker.
+     */
+    async_apply?: boolean;
+  };
   url: "/api/v1/migrations/{connection_id}/{migration_id}/apply";
 };
 
@@ -19712,6 +30687,10 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostError =
@@ -19724,6 +30703,10 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostRespons
    * Successful Response
    */
   200: MigrationResponse | SchemaChangeResult;
+  /**
+   * Migration queued for asynchronous execution.
+   */
+  202: MigrationApplyQueuedResponse;
 };
 
 export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostResponse =
@@ -19772,6 +30755,10 @@ export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPostError =
@@ -19850,6 +30837,10 @@ export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdA
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdApprovalCommentsGetError =
@@ -19909,6 +30900,10 @@ export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationId
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationIdApprovalCommentsPostError =
@@ -19968,6 +30963,10 @@ export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalRequestsPostError =
@@ -20027,6 +31026,10 @@ export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdA
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdApprovalReviewsPostError =
@@ -20086,6 +31089,10 @@ export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdAppr
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdApprovalStatusGetError =
@@ -20148,6 +31155,10 @@ export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfli
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConflictDiffGetError =
@@ -20207,6 +31218,10 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExplainConflictsPostError =
@@ -20248,6 +31263,10 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetError =
@@ -20257,8 +31276,11 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetRespon
   /**
    * Successful Response
    */
-  200: unknown;
+  200: MigrationExportResponse;
 };
+
+export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetResponse =
+  ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetResponses[keyof ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetResponses];
 
 export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostData = {
   body: ResolveConflictRequest;
@@ -20289,6 +31311,10 @@ export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostError =
@@ -20335,6 +31361,10 @@ export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostError =
@@ -20391,6 +31421,10 @@ export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostError =
@@ -20449,6 +31483,10 @@ export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggest
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggestRenameResolutionPostError =
@@ -20508,6 +31546,10 @@ export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPro
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPromotionRunsPostError =
@@ -20563,8 +31605,11 @@ export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BloatResponse;
 };
+
+export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetResponse =
+  BloatEstimatesApiV1MonitoringConnectionIdBloatGetResponses[keyof BloatEstimatesApiV1MonitoringConnectionIdBloatGetResponses];
 
 export type CacheStatsApiV1MonitoringConnectionIdCacheGetData = {
   body?: never;
@@ -20600,8 +31645,11 @@ export type CacheStatsApiV1MonitoringConnectionIdCacheGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: CacheStatsResponse;
 };
+
+export type CacheStatsApiV1MonitoringConnectionIdCacheGetResponse =
+  CacheStatsApiV1MonitoringConnectionIdCacheGetResponses[keyof CacheStatsApiV1MonitoringConnectionIdCacheGetResponses];
 
 export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetData = {
   body?: never;
@@ -20637,8 +31685,11 @@ export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetResponses = 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: CheckpointResponse;
 };
+
+export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetResponse =
+  CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetResponses[keyof CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetResponses];
 
 export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetData = {
   body?: never;
@@ -20674,8 +31725,11 @@ export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetResponses = 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ConnectionStatsResponse;
 };
+
+export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetResponse =
+  ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetResponses[keyof ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetResponses];
 
 export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActionsExecutePostData = {
   body: ActionExecuteRequest;
@@ -20708,6 +31762,18 @@ export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActions
      * Authentication required
      */
     401: unknown;
+    /**
+     * Plan too low, role below editor, or read-only connection (code READ_ONLY_CONNECTION)
+     */
+    403: unknown;
+    /**
+     * Connection, metric or action not found
+     */
+    404: unknown;
+    /**
+     * Action requires confirm=true
+     */
+    409: unknown;
     /**
      * Validation Error
      */
@@ -20822,8 +31888,11 @@ export type HealthReportApiV1MonitoringConnectionIdHealthReportGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: HealthReport;
 };
+
+export type HealthReportApiV1MonitoringConnectionIdHealthReportGetResponse =
+  HealthReportApiV1MonitoringConnectionIdHealthReportGetResponses[keyof HealthReportApiV1MonitoringConnectionIdHealthReportGetResponses];
 
 export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetData = {
   body?: never;
@@ -20864,8 +31933,11 @@ export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: HistoryResponse;
 };
+
+export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetResponse =
+  SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetResponses[keyof SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetResponses];
 
 export type IndexStatsApiV1MonitoringConnectionIdIndexesGetData = {
   body?: never;
@@ -20906,8 +31978,11 @@ export type IndexStatsApiV1MonitoringConnectionIdIndexesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: IndexStatsResponse;
 };
+
+export type IndexStatsApiV1MonitoringConnectionIdIndexesGetResponse =
+  IndexStatsApiV1MonitoringConnectionIdIndexesGetResponses[keyof IndexStatsApiV1MonitoringConnectionIdIndexesGetResponses];
 
 export type ActiveLocksApiV1MonitoringConnectionIdLocksGetData = {
   body?: never;
@@ -20943,8 +32018,11 @@ export type ActiveLocksApiV1MonitoringConnectionIdLocksGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ActiveLocksResponse;
 };
+
+export type ActiveLocksApiV1MonitoringConnectionIdLocksGetResponse =
+  ActiveLocksApiV1MonitoringConnectionIdLocksGetResponses[keyof ActiveLocksApiV1MonitoringConnectionIdLocksGetResponses];
 
 export type OverviewApiV1MonitoringConnectionIdOverviewGetData = {
   body?: never;
@@ -20980,8 +32058,11 @@ export type OverviewApiV1MonitoringConnectionIdOverviewGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: MonitoringOverview;
 };
+
+export type OverviewApiV1MonitoringConnectionIdOverviewGetResponse =
+  OverviewApiV1MonitoringConnectionIdOverviewGetResponses[keyof OverviewApiV1MonitoringConnectionIdOverviewGetResponses];
 
 export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetData = {
   body?: never;
@@ -21026,8 +32107,11 @@ export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SlowQueriesResponse;
 };
+
+export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetResponse =
+  SlowQueriesApiV1MonitoringConnectionIdQueriesGetResponses[keyof SlowQueriesApiV1MonitoringConnectionIdQueriesGetResponses];
 
 export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPostData = {
   body?: never;
@@ -21072,8 +32156,11 @@ export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPos
   /**
    * Successful Response
    */
-  200: unknown;
+  200: IndexRecommendationsResponse;
 };
+
+export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPostResponse =
+  GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPostResponses[keyof GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPostResponses];
 
 export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostData = {
   body: ApplyRecommendationRequest;
@@ -21113,8 +32200,11 @@ export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPo
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AppliedRecommendationResponse;
 };
+
+export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostResponse =
+  ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostResponses[keyof ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostResponses];
 
 export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetData = {
   body?: never;
@@ -21150,8 +32240,11 @@ export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ReplicationResponse;
 };
+
+export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetResponse =
+  ReplicationLagApiV1MonitoringConnectionIdReplicationGetResponses[keyof ReplicationLagApiV1MonitoringConnectionIdReplicationGetResponses];
 
 export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetData = {
   body?: never;
@@ -21192,8 +32285,11 @@ export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SeqScanResponse;
 };
+
+export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetResponse =
+  SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetResponses[keyof SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetResponses];
 
 export type TableSizesApiV1MonitoringConnectionIdTablesGetData = {
   body?: never;
@@ -21234,8 +32330,11 @@ export type TableSizesApiV1MonitoringConnectionIdTablesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: TableSizesResponse;
 };
+
+export type TableSizesApiV1MonitoringConnectionIdTablesGetResponse =
+  TableSizesApiV1MonitoringConnectionIdTablesGetResponses[keyof TableSizesApiV1MonitoringConnectionIdTablesGetResponses];
 
 export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetData = {
   body?: never;
@@ -21271,8 +32370,11 @@ export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: TempFileResponse;
 };
+
+export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetResponse =
+  TempFileUsageApiV1MonitoringConnectionIdTempFilesGetResponses[keyof TempFileUsageApiV1MonitoringConnectionIdTempFilesGetResponses];
 
 export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetData = {
   body?: never;
@@ -21308,8 +32410,11 @@ export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetResponses =
   /**
    * Successful Response
    */
-  200: unknown;
+  200: LongTxnResponse;
 };
+
+export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetResponse =
+  LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetResponses[keyof LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetResponses];
 
 export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetData = {
   body?: never;
@@ -21350,8 +32455,11 @@ export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: VacuumResponse;
 };
+
+export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetResponse =
+  VacuumHealthApiV1MonitoringConnectionIdVacuumGetResponses[keyof VacuumHealthApiV1MonitoringConnectionIdVacuumGetResponses];
 
 export type XidWraparoundApiV1MonitoringConnectionIdXidGetData = {
   body?: never;
@@ -21387,8 +32495,11 @@ export type XidWraparoundApiV1MonitoringConnectionIdXidGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: XidResponse;
 };
+
+export type XidWraparoundApiV1MonitoringConnectionIdXidGetResponse =
+  XidWraparoundApiV1MonitoringConnectionIdXidGetResponses[keyof XidWraparoundApiV1MonitoringConnectionIdXidGetResponses];
 
 export type ListUserNotificationsApiV1NotificationsGetData = {
   body?: never;
@@ -21431,6 +32542,10 @@ export type ListUserNotificationsApiV1NotificationsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListUserNotificationsApiV1NotificationsGetError =
@@ -21469,6 +32584,10 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchError =
@@ -21478,8 +32597,11 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: UpdatedCountResponse;
 };
+
+export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchResponse =
+  MarkAllNotificationsReadApiV1NotificationsReadAllPatchResponses[keyof MarkAllNotificationsReadApiV1NotificationsReadAllPatchResponses];
 
 export type EmptyNotificationTrashApiV1NotificationsTrashDeleteData = {
   body?: never;
@@ -21493,14 +32615,24 @@ export type EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type EmptyNotificationTrashApiV1NotificationsTrashDeleteError =
+  EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors[keyof EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors];
 
 export type EmptyNotificationTrashApiV1NotificationsTrashDeleteResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PurgedCountResponse;
 };
+
+export type EmptyNotificationTrashApiV1NotificationsTrashDeleteResponse =
+  EmptyNotificationTrashApiV1NotificationsTrashDeleteResponses[keyof EmptyNotificationTrashApiV1NotificationsTrashDeleteResponses];
 
 export type GetUnreadCountApiV1NotificationsUnreadCountGetData = {
   body?: never;
@@ -21514,14 +32646,24 @@ export type GetUnreadCountApiV1NotificationsUnreadCountGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type GetUnreadCountApiV1NotificationsUnreadCountGetError =
+  GetUnreadCountApiV1NotificationsUnreadCountGetErrors[keyof GetUnreadCountApiV1NotificationsUnreadCountGetErrors];
 
 export type GetUnreadCountApiV1NotificationsUnreadCountGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: UnreadCountResponse;
 };
+
+export type GetUnreadCountApiV1NotificationsUnreadCountGetResponse =
+  GetUnreadCountApiV1NotificationsUnreadCountGetResponses[keyof GetUnreadCountApiV1NotificationsUnreadCountGetResponses];
 
 export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteData = {
   body?: never;
@@ -21548,6 +32690,10 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteError =
@@ -21557,8 +32703,11 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteResp
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ArchivedResponse;
 };
+
+export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteResponse =
+  SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteResponses[keyof SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteResponses];
 
 export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDeleteData = {
   body?: never;
@@ -21581,6 +32730,10 @@ export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDeleteError =
@@ -21621,6 +32774,10 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchError =
@@ -21630,8 +32787,11 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchRespons
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PinStateResponse;
 };
+
+export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchResponse =
+  ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchResponses[keyof ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchResponses];
 
 export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchData = {
   body?: never;
@@ -21654,6 +32814,10 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchError =
@@ -21663,8 +32827,11 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchRespons
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ReadStateResponse;
 };
+
+export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchResponse =
+  MarkNotificationReadApiV1NotificationsNotificationIdReadPatchResponses[keyof MarkNotificationReadApiV1NotificationsNotificationIdReadPatchResponses];
 
 export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchData = {
   body?: never;
@@ -21687,6 +32854,10 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchError =
@@ -21696,8 +32867,11 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchR
   /**
    * Successful Response
    */
-  200: unknown;
+  200: RestoredResponse;
 };
+
+export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchResponse =
+  RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchResponses[keyof RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchResponses];
 
 export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchData = {
   body?: never;
@@ -21720,6 +32894,10 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchErr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchError =
@@ -21729,8 +32907,11 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchRes
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ReadStateResponse;
 };
+
+export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchResponse =
+  MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchResponses[keyof MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchResponses];
 
 export type CancelQueryApiV1QueryConnectionIdCancelPostData = {
   body: CancelRequest;
@@ -21757,6 +32938,10 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CancelQueryApiV1QueryConnectionIdCancelPostError =
@@ -21766,8 +32951,11 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: CancelResponse;
 };
+
+export type CancelQueryApiV1QueryConnectionIdCancelPostResponse =
+  CancelQueryApiV1QueryConnectionIdCancelPostResponses[keyof CancelQueryApiV1QueryConnectionIdCancelPostResponses];
 
 export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostData = {
   body: DescribeRequest;
@@ -21794,6 +32982,10 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostError =
@@ -21803,8 +32995,11 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: DescribeResponse;
 };
+
+export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostResponse =
+  DescribeResultColumnsApiV1QueryConnectionIdDescribePostResponses[keyof DescribeResultColumnsApiV1QueryConnectionIdDescribePostResponses];
 
 export type ExecuteQueryApiV1QueryConnectionIdExecutePostData = {
   body: ExecuteRequest;
@@ -21828,9 +33023,29 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
    */
   401: unknown;
   /**
+   * Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope.
+   */
+  403: unknown;
+  /**
+   * Connection not found in this workspace.
+   */
+  404: unknown;
+  /**
+   * Confirmation needed (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID) or DDL paused (APPLY_LOCK_CONTENTION).
+   */
+  409: QueryConflictResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * CONFIRMATION_UNAVAILABLE (Redis down, risky SQL fails closed) or the database could not execute.
+   */
+  503: unknown;
 };
 
 export type ExecuteQueryApiV1QueryConnectionIdExecutePostError =
@@ -21840,8 +33055,11 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ExecuteResponse;
 };
+
+export type ExecuteQueryApiV1QueryConnectionIdExecutePostResponse =
+  ExecuteQueryApiV1QueryConnectionIdExecutePostResponses[keyof ExecuteQueryApiV1QueryConnectionIdExecutePostResponses];
 
 export type ExplainQueryApiV1QueryConnectionIdExplainPostData = {
   body: ExplainRequest;
@@ -21865,9 +33083,29 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
    */
   401: unknown;
   /**
+   * Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope.
+   */
+  403: unknown;
+  /**
+   * Connection not found in this workspace.
+   */
+  404: unknown;
+  /**
+   * Confirmation needed (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID) or DDL paused (APPLY_LOCK_CONTENTION).
+   */
+  409: QueryConflictResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * CONFIRMATION_UNAVAILABLE (Redis down, risky SQL fails closed) or the database could not execute.
+   */
+  503: unknown;
 };
 
 export type ExplainQueryApiV1QueryConnectionIdExplainPostError =
@@ -21877,8 +33115,11 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ExplainResponse;
 };
+
+export type ExplainQueryApiV1QueryConnectionIdExplainPostResponse =
+  ExplainQueryApiV1QueryConnectionIdExplainPostResponses[keyof ExplainQueryApiV1QueryConnectionIdExplainPostResponses];
 
 export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostData = {
   body: ExplainAiRequest;
@@ -21905,6 +33146,10 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostError =
@@ -21914,8 +33159,11 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ExplainAiResponse;
 };
+
+export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostResponse =
+  ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostResponses[keyof ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostResponses];
 
 export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteData = {
   body?: never;
@@ -21938,6 +33186,10 @@ export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteError =
@@ -21983,6 +33235,10 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetHistoryApiV1QueryConnectionIdHistoryGetError =
@@ -21992,8 +33248,11 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: QueryHistoryResponse;
 };
+
+export type GetHistoryApiV1QueryConnectionIdHistoryGetResponse =
+  GetHistoryApiV1QueryConnectionIdHistoryGetResponses[keyof GetHistoryApiV1QueryConnectionIdHistoryGetResponses];
 
 export type ListSavedApiV1QueryConnectionIdSavedGetData = {
   body?: never;
@@ -22016,6 +33275,10 @@ export type ListSavedApiV1QueryConnectionIdSavedGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListSavedApiV1QueryConnectionIdSavedGetError =
@@ -22025,8 +33288,11 @@ export type ListSavedApiV1QueryConnectionIdSavedGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SavedQueryListResponse;
 };
+
+export type ListSavedApiV1QueryConnectionIdSavedGetResponse =
+  ListSavedApiV1QueryConnectionIdSavedGetResponses[keyof ListSavedApiV1QueryConnectionIdSavedGetResponses];
 
 export type SaveQueryApiV1QueryConnectionIdSavedPostData = {
   body: SaveQueryRequest;
@@ -22053,6 +33319,10 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SaveQueryApiV1QueryConnectionIdSavedPostError =
@@ -22062,8 +33332,11 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: SavedQueryCreated;
 };
+
+export type SaveQueryApiV1QueryConnectionIdSavedPostResponse =
+  SaveQueryApiV1QueryConnectionIdSavedPostResponses[keyof SaveQueryApiV1QueryConnectionIdSavedPostResponses];
 
 export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteData = {
   body?: never;
@@ -22090,6 +33363,10 @@ export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteError =
@@ -22141,10 +33418,13 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostError =
 
 export type StreamQueryApiV1QueryConnectionIdStreamPostResponses = {
   /**
-   * Successful Response
+   * Server-Sent Events. Each `data:` line is JSON with a `type` of meta (carries the backend pid), rows, done or error; `: heartbeat` comment lines keep the connection open.
    */
-  200: unknown;
+  200: string;
 };
+
+export type StreamQueryApiV1QueryConnectionIdStreamPostResponse =
+  StreamQueryApiV1QueryConnectionIdStreamPostResponses[keyof StreamQueryApiV1QueryConnectionIdStreamPostResponses];
 
 export type ListColumnTypesApiV1SchemaColumnTypesGetData = {
   body?: never;
@@ -22158,14 +33438,24 @@ export type ListColumnTypesApiV1SchemaColumnTypesGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ListColumnTypesApiV1SchemaColumnTypesGetError =
+  ListColumnTypesApiV1SchemaColumnTypesGetErrors[keyof ListColumnTypesApiV1SchemaColumnTypesGetErrors];
 
 export type ListColumnTypesApiV1SchemaColumnTypesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ColumnTypeCatalogue;
 };
+
+export type ListColumnTypesApiV1SchemaColumnTypesGetResponse =
+  ListColumnTypesApiV1SchemaColumnTypesGetResponses[keyof ListColumnTypesApiV1SchemaColumnTypesGetResponses];
 
 export type RequestSchemaDiffApiV1SchemaDiffPostData = {
   body: DiffRequestPayload;
@@ -22231,6 +33521,10 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetError =
@@ -22258,14 +33552,24 @@ export type ListIndexMethodsApiV1SchemaIndexMethodsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ListIndexMethodsApiV1SchemaIndexMethodsGetError =
+  ListIndexMethodsApiV1SchemaIndexMethodsGetErrors[keyof ListIndexMethodsApiV1SchemaIndexMethodsGetErrors];
 
 export type ListIndexMethodsApiV1SchemaIndexMethodsGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: IndexMethodCatalogue;
 };
+
+export type ListIndexMethodsApiV1SchemaIndexMethodsGetResponse =
+  ListIndexMethodsApiV1SchemaIndexMethodsGetResponses[keyof ListIndexMethodsApiV1SchemaIndexMethodsGetResponses];
 
 export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetData = {
   body?: never;
@@ -22279,14 +33583,24 @@ export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetError =
+  ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetErrors[keyof ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetErrors];
 
 export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PolicyCapabilities;
 };
+
+export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetResponse =
+  ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetResponses[keyof ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetResponses];
 
 export type GetFullSnapshotApiV1SchemaConnectionIdGetData = {
   body?: never;
@@ -22314,6 +33628,10 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetFullSnapshotApiV1SchemaConnectionIdGetError =
@@ -22323,8 +33641,11 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SchemaSnapshot;
 };
+
+export type GetFullSnapshotApiV1SchemaConnectionIdGetResponse =
+  GetFullSnapshotApiV1SchemaConnectionIdGetResponses[keyof GetFullSnapshotApiV1SchemaConnectionIdGetResponses];
 
 export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetData = {
   body?: never;
@@ -22352,6 +33673,10 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetError =
@@ -22361,8 +33686,11 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: AccessMatrixResponse;
 };
+
+export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetResponse =
+  GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetResponses[keyof GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetResponses];
 
 export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostData = {
   body: AutoMigrateRequest;
@@ -22389,6 +33717,10 @@ export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostError =
@@ -22429,6 +33761,10 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropColumnApiV1SchemaConnectionIdColumnsDeleteError =
@@ -22469,6 +33805,10 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AlterColumnApiV1SchemaConnectionIdColumnsPatchError =
@@ -22509,6 +33849,10 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AddColumnApiV1SchemaConnectionIdColumnsPostError =
@@ -22554,6 +33898,10 @@ export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetError =
@@ -22563,8 +33911,11 @@ export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ConstraintListResponse;
 };
+
+export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetResponse =
+  ListConstraintsApiV1SchemaConnectionIdConstraintsGetResponses[keyof ListConstraintsApiV1SchemaConnectionIdConstraintsGetResponses];
 
 export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostData = {
   body: AddCheckConstraintBody;
@@ -22591,6 +33942,10 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostError =
@@ -22631,6 +33986,10 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostError =
@@ -22675,6 +34034,10 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePutError =
@@ -22719,6 +34082,10 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatchError =
@@ -22760,6 +34127,10 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostError =
@@ -22800,6 +34171,10 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError =
@@ -22844,6 +34219,10 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDeleteError =
@@ -22893,6 +34272,10 @@ export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetError =
@@ -22902,8 +34285,11 @@ export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetResp
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ConstraintInfo;
 };
+
+export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetResponse =
+  GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetResponses[keyof GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetResponses];
 
 export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostData = {
   body: DiffRequest;
@@ -22930,6 +34316,10 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostError =
@@ -22939,8 +34329,11 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: DiffResponse;
 };
+
+export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostResponse =
+  DiffLiveSchemasApiV1SchemaConnectionIdDiffPostResponses[keyof DiffLiveSchemasApiV1SchemaConnectionIdDiffPostResponses];
 
 export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostData = {
   body: BodyDiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost;
@@ -22967,6 +34360,10 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostError =
@@ -23007,6 +34404,10 @@ export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostErrors = 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostError =
@@ -23047,6 +34448,10 @@ export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostErrors = 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostError =
@@ -23088,6 +34493,10 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListEnumsApiV1SchemaConnectionIdEnumsGetError =
@@ -23097,8 +34506,11 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: EnumListResponse;
 };
+
+export type ListEnumsApiV1SchemaConnectionIdEnumsGetResponse =
+  ListEnumsApiV1SchemaConnectionIdEnumsGetResponses[keyof ListEnumsApiV1SchemaConnectionIdEnumsGetResponses];
 
 export type CreateEnumApiV1SchemaConnectionIdEnumsPostData = {
   body: CreateEnumBody;
@@ -23125,6 +34537,10 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateEnumApiV1SchemaConnectionIdEnumsPostError =
@@ -23169,6 +34585,10 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteError =
@@ -23213,6 +34633,10 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchError =
@@ -23257,6 +34681,10 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostError =
@@ -23306,6 +34734,10 @@ export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteEr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteError =
@@ -23347,6 +34779,10 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetError =
@@ -23354,10 +34790,13 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetError =
 
 export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetResponses = {
   /**
-   * Successful Response
+   * The schema as SQL, as a file download. Counts are in the X-Export-Database and X-Export-Stats-Tables, -Views, -MatViews and -Enums headers.
    */
-  200: unknown;
+  200: string;
 };
+
+export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetResponse =
+  ExportSchemaSqlApiV1SchemaConnectionIdExportGetResponses[keyof ExportSchemaSqlApiV1SchemaConnectionIdExportGetResponses];
 
 export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteData = {
   body: RevokePrivilegeBody;
@@ -23384,6 +34823,10 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteError =
@@ -23424,6 +34867,10 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostError =
@@ -23464,6 +34911,10 @@ export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostError =
@@ -23504,6 +34955,10 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateIndexApiV1SchemaConnectionIdIndexesPostError =
@@ -23571,6 +35026,10 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteError =
@@ -23615,6 +35074,10 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchError =
@@ -23668,6 +35131,10 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetError =
@@ -23677,8 +35144,11 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetR
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PendingChangesResponse;
 };
+
+export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetResponse =
+  ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetResponses[keyof ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetResponses];
 
 export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetData = {
   body?: never;
@@ -23710,6 +35180,10 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetError =
@@ -23719,8 +35193,11 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ProjectedSchemaResponse;
 };
+
+export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponse =
+  GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses[keyof GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses];
 
 export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetData = {
   body?: never;
@@ -23760,6 +35237,10 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetError =
@@ -23769,8 +35250,11 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SchemaEpochsResponse;
 };
+
+export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetResponse =
+  GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetResponses[keyof GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetResponses];
 
 export type ListSchemasApiV1SchemaConnectionIdSchemasGetData = {
   body?: never;
@@ -23793,6 +35277,10 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListSchemasApiV1SchemaConnectionIdSchemasGetError =
@@ -23802,8 +35290,11 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SchemaListResponse;
 };
+
+export type ListSchemasApiV1SchemaConnectionIdSchemasGetResponse =
+  ListSchemasApiV1SchemaConnectionIdSchemasGetResponses[keyof ListSchemasApiV1SchemaConnectionIdSchemasGetResponses];
 
 export type ListSequencesApiV1SchemaConnectionIdSequencesGetData = {
   body?: never;
@@ -23831,6 +35322,10 @@ export type ListSequencesApiV1SchemaConnectionIdSequencesGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListSequencesApiV1SchemaConnectionIdSequencesGetError =
@@ -23840,8 +35335,11 @@ export type ListSequencesApiV1SchemaConnectionIdSequencesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SequenceListResponse;
 };
+
+export type ListSequencesApiV1SchemaConnectionIdSequencesGetResponse =
+  ListSequencesApiV1SchemaConnectionIdSequencesGetResponses[keyof ListSequencesApiV1SchemaConnectionIdSequencesGetResponses];
 
 export type CreateSequenceApiV1SchemaConnectionIdSequencesPostData = {
   body: CreateSequenceBody;
@@ -23868,6 +35366,10 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateSequenceApiV1SchemaConnectionIdSequencesPostError =
@@ -23912,6 +35414,10 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteError =
@@ -23957,6 +35463,10 @@ export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetError =
@@ -23966,8 +35476,11 @@ export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetResponses 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SequenceResponse;
 };
+
+export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetResponse =
+  GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetResponses[keyof GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetResponses];
 
 export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchData = {
   body: AlterSequenceBody;
@@ -24003,6 +35516,10 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchError =
@@ -24044,6 +35561,10 @@ export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostError =
@@ -24085,6 +35606,10 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListTablesApiV1SchemaConnectionIdTablesGetError =
@@ -24094,8 +35619,11 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: TableListResponse;
 };
+
+export type ListTablesApiV1SchemaConnectionIdTablesGetResponse =
+  ListTablesApiV1SchemaConnectionIdTablesGetResponses[keyof ListTablesApiV1SchemaConnectionIdTablesGetResponses];
 
 export type CreateTableApiV1SchemaConnectionIdTablesPostData = {
   body: CreateTableBody;
@@ -24126,6 +35654,10 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateTableApiV1SchemaConnectionIdTablesPostError =
@@ -24197,6 +35729,10 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteError =
@@ -24242,6 +35778,10 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetTableApiV1SchemaConnectionIdTablesTableNameGetError =
@@ -24251,8 +35791,11 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: TableDetailResponse;
 };
+
+export type GetTableApiV1SchemaConnectionIdTablesTableNameGetResponse =
+  GetTableApiV1SchemaConnectionIdTablesTableNameGetResponses[keyof GetTableApiV1SchemaConnectionIdTablesTableNameGetResponses];
 
 export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumnNamePutData = {
   body: AlterColumnBody;
@@ -24287,6 +35830,10 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumnNamePutError =
@@ -24337,6 +35884,10 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutError =
@@ -24382,6 +35933,10 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError =
@@ -24441,6 +35996,10 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetError =
@@ -24450,8 +36009,11 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetR
   /**
    * Successful Response
    */
-  200: unknown;
+  200: TableExportResponse;
 };
+
+export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetResponse =
+  ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetResponses[keyof ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetResponses];
 
 export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetData = {
   body?: never;
@@ -24483,6 +36045,10 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetError =
@@ -24492,8 +36058,11 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetRespon
   /**
    * Successful Response
    */
-  200: unknown;
+  200: DomainsSchemaRouterEditorGrantListResponse;
 };
+
+export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetResponse =
+  ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetResponses[keyof ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetResponses];
 
 export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetData = {
   body?: never;
@@ -24525,6 +36094,10 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetEr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetError =
@@ -24534,8 +36107,11 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetRe
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PolicyListResponse;
 };
+
+export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetResponse =
+  ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetResponses[keyof ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetResponses];
 
 export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostData = {
   body: CreatePolicyBody;
@@ -24570,6 +36146,10 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostError =
@@ -24622,6 +36202,10 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDeleteError =
@@ -24674,6 +36258,10 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatchError =
@@ -24723,6 +36311,10 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetError =
@@ -24732,8 +36324,11 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetR
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ProjectedTableResponse;
 };
+
+export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetResponse =
+  GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetResponses[keyof GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetResponses];
 
 export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetData =
   {
@@ -24767,6 +36362,10 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetError =
@@ -24777,8 +36376,11 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
     /**
      * Successful Response
      */
-    200: unknown;
+    200: ReferencingForeignKeysResponse;
   };
+
+export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetResponse =
+  ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetResponses[keyof ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetResponses];
 
 export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchData = {
   body: RenameTableBody;
@@ -24809,6 +36411,10 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchError =
@@ -24857,6 +36463,10 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostError =
@@ -24905,6 +36515,10 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostError =
@@ -24953,6 +36567,10 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostError =
@@ -25001,6 +36619,10 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostError =
@@ -25015,6 +36637,1177 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostRespon
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses[keyof NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses];
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Workspace Id
+     */
+    workspace_id?: string | null;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/support/access-requests";
+};
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetError =
+  ListAccessRequestsApiV1SupportAccessRequestsGetErrors[keyof ListAccessRequestsApiV1SupportAccessRequestsGetErrors];
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRequestListResponse;
+};
+
+export type ListAccessRequestsApiV1SupportAccessRequestsGetResponse =
+  ListAccessRequestsApiV1SupportAccessRequestsGetResponses[keyof ListAccessRequestsApiV1SupportAccessRequestsGetResponses];
+
+export type RequestAccessApiV1SupportAccessRequestsPostData = {
+  body: AccessRequestBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/access-requests";
+};
+
+export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Workspace not found
+   */
+  404: unknown;
+  /**
+   * No active owner or admin can approve, or a session is already active
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RequestAccessApiV1SupportAccessRequestsPostError =
+  RequestAccessApiV1SupportAccessRequestsPostErrors[keyof RequestAccessApiV1SupportAccessRequestsPostErrors];
+
+export type RequestAccessApiV1SupportAccessRequestsPostResponses = {
+  /**
+   * Successful Response
+   */
+  202: AccessRequestResponse;
+};
+
+export type RequestAccessApiV1SupportAccessRequestsPostResponse =
+  RequestAccessApiV1SupportAccessRequestsPostResponses[keyof RequestAccessApiV1SupportAccessRequestsPostResponses];
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Grant Id
+     */
+    grant_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/access-requests/{grant_id}";
+};
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Request not found, or not yours
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetError =
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors[keyof ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors];
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRequestView;
+};
+
+export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponse =
+  ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses[keyof ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetResponses];
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostData = {
+  body: VerifyCodeBody;
+  path: {
+    /**
+     * Grant Id
+     */
+    grant_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/access-requests/{grant_id}/verify";
+};
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the code is not correct
+   */
+  403: unknown;
+  /**
+   * Request not found
+   */
+  404: unknown;
+  /**
+   * Request is no longer awaiting a code
+   */
+  409: unknown;
+  /**
+   * The code has expired
+   */
+  410: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Too many wrong codes
+   */
+  429: unknown;
+};
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostError =
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors[keyof VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors];
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportSessionOpenedResponse;
+};
+
+export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponse =
+  VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses[keyof VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostResponses];
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Status
+     */
+    status?: "open" | "closed" | null;
+    /**
+     * User Id
+     *
+     * Only cases for this account.
+     */
+    user_id?: string | null;
+    /**
+     * Awaiting My Approval
+     */
+    awaiting_my_approval?: boolean;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/api/v1/support/account-recovery/cases";
+};
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetError =
+  ListCasesApiV1SupportAccountRecoveryCasesGetErrors[keyof ListCasesApiV1SupportAccountRecoveryCasesGetErrors];
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseListResponse;
+};
+
+export type ListCasesApiV1SupportAccountRecoveryCasesGetResponse =
+  ListCasesApiV1SupportAccountRecoveryCasesGetResponses[keyof ListCasesApiV1SupportAccountRecoveryCasesGetResponses];
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostData = {
+  body: OpenCaseBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases";
+};
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required, or the account cannot be recovered
+   */
+  403: unknown;
+  /**
+   * User not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostError =
+  OpenCaseApiV1SupportAccountRecoveryCasesPostErrors[keyof OpenCaseApiV1SupportAccountRecoveryCasesPostErrors];
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostResponses = {
+  /**
+   * Successful Response
+   */
+  201: CaseResponse;
+};
+
+export type OpenCaseApiV1SupportAccountRecoveryCasesPostResponse =
+  OpenCaseApiV1SupportAccountRecoveryCasesPostResponses[keyof OpenCaseApiV1SupportAccountRecoveryCasesPostResponses];
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}";
+};
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetError =
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors[keyof GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors];
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseResponse;
+};
+
+export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponse =
+  GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses[keyof GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetResponses];
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/close";
+};
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostError =
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors[keyof CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors];
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseResponse;
+};
+
+export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponse =
+  CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses[keyof CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostResponses];
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes";
+};
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetError =
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors[keyof ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetErrors];
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: EmailChangeListResponse;
+};
+
+export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponse =
+  ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses[keyof ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetResponses];
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostData = {
+  body: EmailChangeBody;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes";
+};
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Invalid email
+   */
+  422: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostError =
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors[keyof RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostErrors];
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses = {
+  /**
+   * Successful Response
+   */
+  201: EmailChangeResponse;
+};
+
+export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponse =
+  RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses[keyof RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostResponses];
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Change Id
+     */
+    change_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}";
+};
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case or email change not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetError =
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors[keyof ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetErrors];
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: EmailChangeResponse;
+  };
+
+export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponse =
+  ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses[keyof ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetResponses];
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostData =
+  {
+    body?: never;
+    path: {
+      /**
+       * Case Id
+       */
+      case_id: string;
+      /**
+       * Change Id
+       */
+      change_id: string;
+    };
+    query?: never;
+    url: "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}/approve";
+  };
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors =
+  {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * A different superadmin must approve
+     */
+    403: unknown;
+    /**
+     * Case not found
+     */
+    404: unknown;
+    /**
+     * Identity not verified or verification expired, or case closed
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
+    /**
+     * The owner could not be notified
+     */
+    503: unknown;
+  };
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostError =
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors[keyof ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostErrors];
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: EmailChangeResponse;
+  };
+
+export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponse =
+  ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses[keyof ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostResponses];
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/password-reset";
+};
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * The reset link could not be sent
+   */
+  503: unknown;
+};
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostError =
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors[keyof SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostErrors];
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: ActionResponse;
+};
+
+export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponse =
+  SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses[keyof SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostResponses];
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostData = {
+  body?: never;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/revoke-sessions";
+};
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostError =
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors[keyof RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostErrors];
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: ActionResponse;
+};
+
+export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponse =
+  RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses[keyof RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostResponses];
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostData = {
+  body: VerificationBody;
+  path: {
+    /**
+     * Case Id
+     */
+    case_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/account-recovery/cases/{case_id}/verification";
+};
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Superadmin access required
+   */
+  403: unknown;
+  /**
+   * Case not found
+   */
+  404: unknown;
+  /**
+   * Identity not verified or verification expired, or case closed
+   */
+  409: unknown;
+  /**
+   * Invalid body
+   */
+  422: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostError =
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors[keyof RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors];
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: CaseResponse;
+};
+
+export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponse =
+  RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses[keyof RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses];
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostData = {
+  body: TokenBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/account-recovery/email-changes/apply-now";
+};
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors = {
+  /**
+   * Invalid, expired or already used link
+   */
+  400: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Too many attempts
+   */
+  429: unknown;
+  /**
+   * Temporarily unavailable
+   */
+  503: unknown;
+};
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostError =
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors[keyof ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostErrors];
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: EmailChangeOutcome;
+};
+
+export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponse =
+  ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses[keyof ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostResponses];
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostData = {
+  body: TokenBody;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/account-recovery/email-changes/cancel";
+};
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors = {
+  /**
+   * Invalid, expired or already used link
+   */
+  400: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Too many attempts
+   */
+  429: unknown;
+  /**
+   * Temporarily unavailable
+   */
+  503: unknown;
+};
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostError =
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors[keyof CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostErrors];
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: EmailChangeOutcome;
+};
+
+export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponse =
+  CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses[keyof CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostResponses];
+
+export type GetSessionApiV1SupportSessionGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session";
+};
+
+export type GetSessionApiV1SupportSessionGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetSessionApiV1SupportSessionGetError =
+  GetSessionApiV1SupportSessionGetErrors[keyof GetSessionApiV1SupportSessionGetErrors];
+
+export type GetSessionApiV1SupportSessionGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportSessionResponse;
+};
+
+export type GetSessionApiV1SupportSessionGetResponse =
+  GetSessionApiV1SupportSessionGetResponses[keyof GetSessionApiV1SupportSessionGetResponses];
+
+export type ListBackupsApiV1SupportSessionBackupsGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/backups";
+};
+
+export type ListBackupsApiV1SupportSessionBackupsGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListBackupsApiV1SupportSessionBackupsGetError =
+  ListBackupsApiV1SupportSessionBackupsGetErrors[keyof ListBackupsApiV1SupportSessionBackupsGetErrors];
+
+export type ListBackupsApiV1SupportSessionBackupsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportBackupList;
+};
+
+export type ListBackupsApiV1SupportSessionBackupsGetResponse =
+  ListBackupsApiV1SupportSessionBackupsGetResponses[keyof ListBackupsApiV1SupportSessionBackupsGetResponses];
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/connections";
+};
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetError =
+  ListConnectionsApiV1SupportSessionConnectionsGetErrors[keyof ListConnectionsApiV1SupportSessionConnectionsGetErrors];
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportConnectionList;
+};
+
+export type ListConnectionsApiV1SupportSessionConnectionsGetResponse =
+  ListConnectionsApiV1SupportSessionConnectionsGetResponses[keyof ListConnectionsApiV1SupportSessionConnectionsGetResponses];
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/session/connections/{connection_id}/free-import-slots";
+};
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Connection not found in this session's workspace
+   */
+  404: unknown;
+  /**
+   * The lease is held by a running migration, or every import slot is live
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * The lease store could not be reached
+   */
+  503: unknown;
+};
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostError =
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors[keyof FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostErrors];
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: SupportActionResult;
+  };
+
+export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponse =
+  FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses[keyof FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostResponses];
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/support/session/connections/{connection_id}/release-apply-lease";
+};
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors =
+  {
+    /**
+     * Support session missing, invalid or ended
+     */
+    401: unknown;
+    /**
+     * Connection not found in this session's workspace
+     */
+    404: unknown;
+    /**
+     * The lease is held by a running migration, or every import slot is live
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
+    /**
+     * The lease store could not be reached
+     */
+    503: unknown;
+  };
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostError =
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors[keyof ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostErrors];
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: SupportActionResult;
+  };
+
+export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponse =
+  ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses[keyof ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostResponses];
+
+export type EndSessionApiV1SupportSessionEndPostData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/end";
+};
+
+export type EndSessionApiV1SupportSessionEndPostErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type EndSessionApiV1SupportSessionEndPostError =
+  EndSessionApiV1SupportSessionEndPostErrors[keyof EndSessionApiV1SupportSessionEndPostErrors];
+
+export type EndSessionApiV1SupportSessionEndPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: DomainsSupportRouterGrantResponse;
+};
+
+export type EndSessionApiV1SupportSessionEndPostResponse =
+  EndSessionApiV1SupportSessionEndPostResponses[keyof EndSessionApiV1SupportSessionEndPostResponses];
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/migrations";
+};
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetError =
+  ListMigrationsApiV1SupportSessionMigrationsGetErrors[keyof ListMigrationsApiV1SupportSessionMigrationsGetErrors];
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: SupportMigrationList;
+};
+
+export type ListMigrationsApiV1SupportSessionMigrationsGetResponse =
+  ListMigrationsApiV1SupportSessionMigrationsGetResponses[keyof ListMigrationsApiV1SupportSessionMigrationsGetResponses];
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/support/session/workspace";
+};
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors = {
+  /**
+   * Support session missing, invalid or ended
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetError =
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors[keyof GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors];
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: WorkspaceOverview;
+};
+
+export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponse =
+  GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses[keyof GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetResponses];
 
 export type ListTablesApiV1TablesConnectionIdGetData = {
   body?: never;
@@ -25055,8 +37848,95 @@ export type ListTablesApiV1TablesConnectionIdGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: DataTableListResponse;
 };
+
+export type ListTablesApiV1TablesConnectionIdGetResponse =
+  ListTablesApiV1TablesConnectionIdGetResponses[keyof ListTablesApiV1TablesConnectionIdGetResponses];
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/tables/{connection_id}/display-columns";
+};
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetError =
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors[keyof GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors];
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DisplayColumnsMap;
+};
+
+export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponse =
+  GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses[keyof GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetResponses];
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutData = {
+  body: DisplayColumnRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/tables/{connection_id}/display-columns";
+};
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutError =
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors[keyof SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors];
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses = {
+  /**
+   * Successful Response
+   */
+  200: DisplayColumnSet;
+};
+
+export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponse =
+  SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses[keyof SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutResponses];
 
 export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostData = {
   body: ImportChunkRequest;
@@ -25096,8 +37976,11 @@ export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostResponses = 
   /**
    * Successful Response
    */
-  202: unknown;
+  202: ImportChunkResponse;
 };
+
+export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostResponse =
+  ProcessImportChunkApiV1TablesConnectionIdImportChunkPostResponses[keyof ProcessImportChunkApiV1TablesConnectionIdImportChunkPostResponses];
 
 export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostData = {
   body?: never;
@@ -25140,8 +38023,11 @@ export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostRespon
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ImportCompleteResponse;
 };
+
+export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostResponse =
+  CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostResponses[keyof CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostResponses];
 
 export type InitChunkedImportApiV1TablesConnectionIdImportInitPostData = {
   body: ImportInitRequest;
@@ -25181,8 +38067,11 @@ export type InitChunkedImportApiV1TablesConnectionIdImportInitPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ImportInitResponse;
 };
+
+export type InitChunkedImportApiV1TablesConnectionIdImportInitPostResponse =
+  InitChunkedImportApiV1TablesConnectionIdImportInitPostResponses[keyof InitChunkedImportApiV1TablesConnectionIdImportInitPostResponses];
 
 export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostData = {
   body: ImportAddMissingColumnsRequest;
@@ -25222,10 +38111,15 @@ export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissing
 export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostResponses =
   {
     /**
+     * Response Import Add Missing Columns Api V1 Tables  Connection Id  Import Schema Add Missing Columns Post
+     *
      * Successful Response
      */
-    200: unknown;
+    200: SchemaChangeResult | SchemaChangeDryRun;
   };
+
+export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostResponse =
+  ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostResponses[keyof ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostResponses];
 
 export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostData =
   {
@@ -25266,10 +38160,15 @@ export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPost
 export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostResponses =
   {
     /**
+     * Response Import Add Post Import Indexes Api V1 Tables  Connection Id  Import Schema Add Post Import Indexes Post
+     *
      * Successful Response
      */
-    200: unknown;
+    200: SchemaChangeResult | SchemaChangeDryRun;
   };
+
+export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostResponse =
+  ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostResponses[keyof ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostResponses];
 
 export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostData = {
   body: ImportCreateTableRequest;
@@ -25307,10 +38206,15 @@ export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePo
 
 export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostResponses = {
   /**
+   * Response Import Create New Table Api V1 Tables  Connection Id  Import Schema Create Table Post
+   *
    * Successful Response
    */
-  200: unknown;
+  200: SchemaChangeResult | SchemaChangeDryRun;
 };
+
+export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostResponse =
+  ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostResponses[keyof ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostResponses];
 
 export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGetData = {
   body?: never;
@@ -25346,8 +38250,11 @@ export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGe
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SensitiveColumnsMap;
 };
+
+export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGetResponse =
+  GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGetResponses[keyof GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGetResponses];
 
 export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutData = {
   body: SensitiveColumnsRequest;
@@ -25387,8 +38294,11 @@ export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutRespons
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SensitiveColumnsSet;
 };
+
+export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutResponse =
+  SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutResponses[keyof SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutResponses];
 
 export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetData = {
   body?: never;
@@ -25435,10 +38345,13 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetError =
 
 export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetResponses = {
   /**
-   * Successful Response
+   * The rows as a CSV download. `X-Export-Row-Limit` is the cap applied; `X-Export-Truncated-At` is set only when the requested limit was lowered.
    */
-  200: unknown;
+  200: string;
 };
+
+export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetResponse =
+  ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetResponses[keyof ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetResponses];
 
 export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetData = {
   body?: never;
@@ -25485,10 +38398,15 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetError =
 
 export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetResponses = {
   /**
-   * Successful Response
+   * The rows as a JSON array download. `X-Export-Row-Limit` is the cap applied; `X-Export-Truncated-At` is set only when the requested limit was lowered.
    */
-  200: unknown;
+  200: Array<{
+    [key: string]: unknown;
+  }>;
 };
+
+export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetResponse =
+  ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetResponses[keyof ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetResponses];
 
 export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetData = {
   body?: never;
@@ -25533,8 +38451,11 @@ export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetResponse
   /**
    * Successful Response
    */
-  200: unknown;
+  200: LockListResponse;
 };
+
+export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetResponse =
+  ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetResponses[keyof ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetResponses];
 
 export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetData = {
   body?: never;
@@ -25579,8 +38500,74 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: PrimaryKeyResponse;
 };
+
+export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetResponse =
+  GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetResponses[keyof GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetResponses];
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchData = {
+  body: UpdateRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows";
+};
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
+   */
+  409: unknown;
+  /**
+   * Response 422 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   */
+  422: ConstraintViolationResponse | ErrorEnvelope;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError =
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors[keyof UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors];
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses = {
+  /**
+   * Response Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * Successful Response
+   */
+  200: {
+    [key: string]: unknown;
+  };
+};
+
+export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponse =
+  UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses[keyof UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchResponses];
 
 export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostData = {
   body: InsertRowRequest;
@@ -25613,9 +38600,15 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
    */
   401: unknown;
   /**
-   * Validation Error
+   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
-  422: HttpValidationError;
+  409: unknown;
+  /**
+   * Response 422 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   */
+  422: ConstraintViolationResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -25627,10 +38620,17 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostError =
 
 export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostResponses = {
   /**
+   * Response Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
    * Successful Response
    */
-  201: unknown;
+  201: {
+    [key: string]: unknown;
+  };
 };
+
+export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostResponse =
+  InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostResponses[keyof InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostResponses];
 
 export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePostData = {
   body: BulkDeleteRequest;
@@ -25679,8 +38679,11 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BulkDeleteResponse;
 };
+
+export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePostResponse =
+  BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePostResponses[keyof BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePostResponses];
 
 export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePostData = {
   body: BulkUpdateRequest;
@@ -25713,9 +38716,15 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
    */
   401: unknown;
   /**
-   * Validation Error
+   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
-  422: HttpValidationError;
+  409: unknown;
+  /**
+   * Response 422 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   */
+  422: ConstraintViolationResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -25729,8 +38738,231 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
   /**
    * Successful Response
    */
-  200: unknown;
+  200: BulkUpdateResponse;
 };
+
+export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePostResponse =
+  BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePostResponses[keyof BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePostResponses];
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostData = {
+  body: DeleteRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/delete";
+};
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostError =
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors[keyof DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors];
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: DeleteRowResponse;
+};
+
+export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponse =
+  DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses[keyof DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostResponses];
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteData = {
+  body: LockHeartbeatRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock";
+};
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
+   */
+  503: unknown;
+};
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteError =
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors[keyof ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors];
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  200: LockReleasedResponse;
+};
+
+export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponse =
+  ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses[keyof ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteResponses];
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostData = {
+  body: LockRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock";
+};
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostError =
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors[keyof ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors];
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: LockClaimResponse;
+};
+
+export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponse =
+  ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses[keyof ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostResponses];
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutData = {
+  body: LockHeartbeatRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/lock";
+};
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
+   */
+  503: unknown;
+};
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutError =
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors[keyof RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors];
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses = {
+  /**
+   * Successful Response
+   */
+  200: LockRenewedResponse;
+};
+
+export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponse =
+  RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses[keyof RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutResponses];
 
 export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostData = {
   body: FetchRowsRequest;
@@ -25779,8 +39011,70 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostRespon
   /**
    * Successful Response
    */
-  200: unknown;
+  200: RowsPageResponse;
 };
+
+export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponse =
+  FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponses[keyof FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponses];
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData = {
+  body: UndoRowByKeyRequest;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+  };
+  url: "/api/v1/tables/{connection_id}/{table_name}/rows/undo";
+};
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
+   */
+  409: unknown;
+  /**
+   * Response 422 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   */
+  422: ConstraintViolationResponse | ErrorEnvelope;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostError =
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors[keyof UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors];
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: UndoRowByKeyResponse;
+};
+
+export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponse =
+  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses[keyof UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses];
 
 export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteData = {
   body?: never;
@@ -25857,8 +39151,11 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteRe
   /**
    * Successful Response
    */
-  200: unknown;
+  200: DeleteRowResponse;
 };
+
+export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteResponse =
+  DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteResponses[keyof DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteResponses];
 
 export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchData = {
   body: UpdateRowRequest;
@@ -25899,9 +39196,15 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
    */
   401: unknown;
   /**
-   * Validation Error
+   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
-  422: HttpValidationError;
+  409: unknown;
+  /**
+   * Response 422 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   */
+  422: ConstraintViolationResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -25913,10 +39216,17 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
 
 export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchResponses = {
   /**
+   * Response Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
    * Successful Response
    */
-  200: unknown;
+  200: {
+    [key: string]: unknown;
+  };
 };
+
+export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchResponse =
+  UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchResponses[keyof UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchResponses];
 
 export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteData = {
   body?: never;
@@ -25939,6 +39249,10 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
      * Schema Name
      */
     schema_name?: string;
+    /**
+     * Pk Column
+     */
+    pk_column?: string;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock";
 };
@@ -25956,6 +39270,10 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
+   */
+  503: unknown;
 };
 
 export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteError =
@@ -25965,8 +39283,11 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
   /**
    * Successful Response
    */
-  200: unknown;
+  200: LockReleasedResponse;
 };
+
+export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteResponse =
+  ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteResponses[keyof ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteResponses];
 
 export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostData = {
   body?: never;
@@ -25989,6 +39310,10 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
      * Schema Name
      */
     schema_name?: string;
+    /**
+     * Pk Column
+     */
+    pk_column?: string;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock";
 };
@@ -26015,8 +39340,11 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
   /**
    * Successful Response
    */
-  200: unknown;
+  200: LockClaimResponse;
 };
+
+export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostResponse =
+  ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostResponses[keyof ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostResponses];
 
 export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutData = {
   body?: never;
@@ -26039,6 +39367,10 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
      * Schema Name
      */
     schema_name?: string;
+    /**
+     * Pk Column
+     */
+    pk_column?: string;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock";
 };
@@ -26056,6 +39388,10 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
+   */
+  503: unknown;
 };
 
 export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutError =
@@ -26065,8 +39401,11 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
   /**
    * Successful Response
    */
-  200: unknown;
+  200: LockRenewedResponse;
 };
+
+export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponse =
+  RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponses[keyof RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponses];
 
 export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostData = {
   body?: never;
@@ -26103,9 +39442,15 @@ export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndo
    */
   401: unknown;
   /**
-   * Validation Error
+   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
-  422: HttpValidationError;
+  409: unknown;
+  /**
+   * Response 422 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   */
+  422: ConstraintViolationResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -26119,8 +39464,11 @@ export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndo
   /**
    * Successful Response
    */
-  200: unknown;
+  200: UndoRowResponse;
 };
+
+export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponse =
+  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses[keyof UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses];
 
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetData = {
   body?: never;
@@ -26163,10 +39511,13 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetError =
 
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponses = {
   /**
-   * Successful Response
+   * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true}` at the end, or `{error}` if the stream broke.
    */
-  200: unknown;
+  200: string;
 };
+
+export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponse =
+  StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponses[keyof StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponses];
 
 export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostData = {
   body?: never;
@@ -26189,6 +39540,10 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostError =
@@ -26198,8 +39553,11 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: InviteAcceptedResponse;
 };
+
+export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostResponse =
+  AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostResponses[keyof AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostResponses];
 
 export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostData = {
   /**
@@ -26239,6 +39597,10 @@ export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostError =
@@ -26248,8 +39610,11 @@ export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostResponses = 
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ShareLinkRedemptionResponse;
 };
+
+export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostResponse =
+  RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostResponses[keyof RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostResponses];
 
 export type ListWorkspacesApiV1TeamsWorkspacesGetData = {
   body?: never;
@@ -26267,14 +39632,24 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetErrors = {
    * Interactive account access token required
    */
   403: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ListWorkspacesApiV1TeamsWorkspacesGetError =
+  ListWorkspacesApiV1TeamsWorkspacesGetErrors[keyof ListWorkspacesApiV1TeamsWorkspacesGetErrors];
 
 export type ListWorkspacesApiV1TeamsWorkspacesGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: WorkspaceListResponse;
 };
+
+export type ListWorkspacesApiV1TeamsWorkspacesGetResponse =
+  ListWorkspacesApiV1TeamsWorkspacesGetResponses[keyof ListWorkspacesApiV1TeamsWorkspacesGetResponses];
 
 export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostData = {
   body: CreateWorkspaceRequest;
@@ -26300,6 +39675,10 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostError =
@@ -26309,8 +39688,107 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: WorkspaceCreatedResponse;
 };
+
+export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostResponse =
+  CreateWorkspaceEndpointApiV1TeamsWorkspacesPostResponses[keyof CreateWorkspaceEndpointApiV1TeamsWorkspacesPostResponses];
+
+export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetData = {
+  body?: never;
+  path: {
+    /**
+     * Slug
+     */
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/teams/workspaces/by-slug/{slug}";
+};
+
+export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Interactive account access token required
+   */
+  403: unknown;
+  /**
+   * No workspace with this key that the caller belongs to
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetError =
+  LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors[keyof LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors];
+
+export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: WorkspaceLookupResponse;
+};
+
+export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetResponse =
+  LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetResponses[keyof LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetResponses];
+
+export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetData = {
+  body?: never;
+  path: {
+    /**
+     * Label
+     */
+    label: string;
+  };
+  query?: never;
+  url: "/api/v1/teams/workspaces/by-subdomain/{label}";
+};
+
+export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Interactive account access token required
+   */
+  403: unknown;
+  /**
+   * No workspace with this subdomain that the caller belongs to
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetError =
+  LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErrors[keyof LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErrors];
+
+export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: WorkspaceSubdomainLookupResponse;
+};
+
+export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetResponse =
+  LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetResponses[keyof LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetResponses];
 
 export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteData = {
   body?: never;
@@ -26333,6 +39811,10 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteErrors =
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteError =
@@ -26347,6 +39829,62 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteResponse
 
 export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteResponse =
   DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteResponses[keyof DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteResponses];
+
+export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchData = {
+  body: RenameWorkspaceRequest;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+  };
+  query?: never;
+  url: "/api/v1/teams/workspaces/{workspace_id}";
+};
+
+export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
+  /**
+   * Malformed request body (not valid JSON)
+   */
+  400: HttpValidationError;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Admin or owner role required
+   */
+  403: unknown;
+  /**
+   * Workspace not found
+   */
+  404: unknown;
+  /**
+   * Slug conflict, retry
+   */
+  409: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchError =
+  RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors[keyof RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors];
+
+export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchResponses = {
+  /**
+   * Successful Response
+   */
+  200: WorkspaceRenamedResponse;
+};
+
+export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchResponse =
+  RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchResponses[keyof RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchResponses];
 
 export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBundleDeleteData = {
   body?: never;
@@ -26369,6 +39907,10 @@ export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBundleDeleteError =
@@ -26410,6 +39952,10 @@ export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBundlePostError =
@@ -26446,6 +39992,10 @@ export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchem
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchemaGetError =
@@ -26486,6 +40036,10 @@ export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSc
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchemaPatchError =
@@ -26527,6 +40081,10 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostError =
@@ -26536,8 +40094,160 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: InviteCreatedResponse;
 };
+
+export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostResponse =
+  InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostResponses[keyof InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostResponses];
+
+export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+  };
+  query?: never;
+  url: "/api/v1/teams/workspaces/{workspace_id}/invites";
+};
+
+export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetError =
+  ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors[keyof ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors];
+
+export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: PendingInviteListResponse;
+};
+
+export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetResponse =
+  ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetResponses[keyof ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetResponses];
+
+export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+    /**
+     * Invite Id
+     */
+    invite_id: string;
+  };
+  query?: never;
+  url: "/api/v1/teams/workspaces/{workspace_id}/invites/{invite_id}";
+};
+
+export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Not an admin, or the invite's role is not below yours
+   */
+  403: unknown;
+  /**
+   * Invite not found, already accepted or already revoked
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteError =
+  RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteErrors[keyof RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteErrors];
+
+export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  204: void;
+};
+
+export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteResponse =
+  RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteResponses[keyof RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteResponses];
+
+export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+    /**
+     * Invite Id
+     */
+    invite_id: string;
+  };
+  query?: never;
+  url: "/api/v1/teams/workspaces/{workspace_id}/invites/{invite_id}/resend";
+};
+
+export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Not an admin, or the invite's role is not below yours
+   */
+  403: unknown;
+  /**
+   * Invite not found, already accepted or revoked
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Invite rate limit reached
+   */
+  429: unknown;
+  /**
+   * Rate limiter unavailable
+   */
+  503: unknown;
+};
+
+export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostError =
+  ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostErrors[keyof ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostErrors];
+
+export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostResponses =
+  {
+    /**
+     * Successful Response
+     */
+    200: InviteResentResponse;
+  };
+
+export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostResponse =
+  ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostResponses[keyof ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostResponses];
 
 export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteData = {
   body?: never;
@@ -26560,6 +40270,10 @@ export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteErro
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteError =
@@ -26596,6 +40310,10 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetErrors 
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetError =
@@ -26605,8 +40323,11 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetRespons
   /**
    * Successful Response
    */
-  200: unknown;
+  200: WorkspaceMemberListResponse;
 };
+
+export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetResponse =
+  ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetResponses[keyof ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetResponses];
 
 export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdDeleteData = {
   body?: never;
@@ -26633,6 +40354,10 @@ export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUse
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdDeleteError =
@@ -26678,6 +40403,10 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPatchError =
@@ -26687,8 +40416,11 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
   /**
    * Successful Response
    */
-  200: unknown;
+  200: MemberRoleUpdatedResponse;
 };
+
+export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPatchResponse =
+  UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPatchResponses[keyof UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPatchResponses];
 
 export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetData = {
   body?: never;
@@ -26711,6 +40443,10 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetEr
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetError =
@@ -26720,8 +40456,11 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetRe
   /**
    * Successful Response
    */
-  200: unknown;
+  200: WorkspaceResolveResponse;
 };
+
+export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetResponse =
+  ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetResponses[keyof ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetResponses];
 
 export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetData = {
   body?: never;
@@ -26744,6 +40483,10 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetError =
@@ -26753,8 +40496,11 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
   /**
    * Successful Response
    */
-  200: unknown;
+  200: WorkspaceSecurityPolicy;
 };
+
+export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetResponse =
+  GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetResponses[keyof GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetResponses];
 
 export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatchData = {
   body: UpdateWorkspaceSecurityPolicyRequest;
@@ -26782,6 +40528,10 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatchError =
@@ -26792,8 +40542,11 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
     /**
      * Successful Response
      */
-    200: unknown;
+    200: WorkspaceSecurityPolicyUpdate;
   };
+
+export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatchResponse =
+  UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatchResponses[keyof UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatchResponses];
 
 export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetData = {
   body?: never;
@@ -26816,6 +40569,10 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetE
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetError =
@@ -26825,8 +40582,11 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetR
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ShareLinkListResponse;
 };
+
+export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetResponse =
+  ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetResponses[keyof ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetResponses];
 
 export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostData = {
   body: CreateShareLinkRequest;
@@ -26853,6 +40613,10 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostError =
@@ -26862,8 +40626,11 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
   /**
    * Successful Response
    */
-  201: unknown;
+  201: ShareLinkResponse;
 };
+
+export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostResponse =
+  CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostResponses[keyof CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostResponses];
 
 export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenDeleteData = {
   body?: never;
@@ -26890,6 +40657,10 @@ export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenDeleteError =
@@ -26942,6 +40713,10 @@ export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: HttpValidationError;
   };
 
 export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenRedeemPostError =
@@ -26952,8 +40727,11 @@ export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
     /**
      * Successful Response
      */
-    200: unknown;
+    200: ShareLinkRedemptionResponse;
   };
+
+export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenRedeemPostResponse =
+  RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenRedeemPostResponses[keyof RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenRedeemPostResponses];
 
 export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatchData = {
   body: UpdateSubdomainRequest;
@@ -26980,6 +40758,10 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatchError =
@@ -26989,8 +40771,11 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
   /**
    * Successful Response
    */
-  200: unknown;
+  200: SubdomainUpdatedResponse;
 };
+
+export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatchResponse =
+  UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatchResponses[keyof UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatchResponses];
 
 export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostData = {
   body: TransferOwnershipRequest;
@@ -27017,6 +40802,10 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostError =
@@ -27026,8 +40815,11 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
   /**
    * Successful Response
    */
-  200: unknown;
+  200: OwnershipTransferredResponse;
 };
+
+export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostResponse =
+  TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostResponses[keyof TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostResponses];
 
 export type GetAvatarOptionsApiV1UsersAvatarOptionsGetData = {
   body?: never;
@@ -27041,7 +40833,14 @@ export type GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type GetAvatarOptionsApiV1UsersAvatarOptionsGetError =
+  GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors[keyof GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors];
 
 export type GetAvatarOptionsApiV1UsersAvatarOptionsGetResponses = {
   /**
@@ -27065,7 +40864,14 @@ export type DeleteAccountApiV1UsersMeDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type DeleteAccountApiV1UsersMeDeleteError =
+  DeleteAccountApiV1UsersMeDeleteErrors[keyof DeleteAccountApiV1UsersMeDeleteErrors];
 
 export type DeleteAccountApiV1UsersMeDeleteResponses = {
   /**
@@ -27089,7 +40895,14 @@ export type GetCurrentUserProfileApiV1UsersMeGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type GetCurrentUserProfileApiV1UsersMeGetError =
+  GetCurrentUserProfileApiV1UsersMeGetErrors[keyof GetCurrentUserProfileApiV1UsersMeGetErrors];
 
 export type GetCurrentUserProfileApiV1UsersMeGetResponses = {
   /**
@@ -27121,6 +40934,10 @@ export type UpdateUserProfileApiV1UsersMePatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateUserProfileApiV1UsersMePatchError =
@@ -27148,14 +40965,24 @@ export type ListUserApiKeysApiV1UsersMeApiKeysGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type ListUserApiKeysApiV1UsersMeApiKeysGetError =
+  ListUserApiKeysApiV1UsersMeApiKeysGetErrors[keyof ListUserApiKeysApiV1UsersMeApiKeysGetErrors];
 
 export type ListUserApiKeysApiV1UsersMeApiKeysGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ApiKeyListResponse;
 };
+
+export type ListUserApiKeysApiV1UsersMeApiKeysGetResponse =
+  ListUserApiKeysApiV1UsersMeApiKeysGetResponses[keyof ListUserApiKeysApiV1UsersMeApiKeysGetResponses];
 
 export type CreateUserApiKeyApiV1UsersMeApiKeysPostData = {
   body: CreateApiKeyRequest;
@@ -27177,6 +41004,10 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type CreateUserApiKeyApiV1UsersMeApiKeysPostError =
@@ -27186,8 +41017,11 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostResponses = {
   /**
    * Successful Response
    */
-  201: unknown;
+  201: ApiKeyCreatedResponse;
 };
+
+export type CreateUserApiKeyApiV1UsersMeApiKeysPostResponse =
+  CreateUserApiKeyApiV1UsersMeApiKeysPostResponses[keyof CreateUserApiKeyApiV1UsersMeApiKeysPostResponses];
 
 export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteData = {
   body?: never;
@@ -27210,6 +41044,10 @@ export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteError =
@@ -27237,7 +41075,14 @@ export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteError =
+  DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors[keyof DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors];
 
 export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteResponses = {
   /**
@@ -27269,6 +41114,10 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UploadCustomAvatarApiV1UsersMeAvatarPostError =
@@ -27284,6 +41133,76 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostResponses = {
 export type UploadCustomAvatarApiV1UsersMeAvatarPostResponse =
   UploadCustomAvatarApiV1UsersMeAvatarPostResponses[keyof UploadCustomAvatarApiV1UsersMeAvatarPostResponses];
 
+export type GetMyOnboardingApiV1UsersMeOnboardingGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/users/me/onboarding";
+};
+
+export type GetMyOnboardingApiV1UsersMeOnboardingGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type GetMyOnboardingApiV1UsersMeOnboardingGetError =
+  GetMyOnboardingApiV1UsersMeOnboardingGetErrors[keyof GetMyOnboardingApiV1UsersMeOnboardingGetErrors];
+
+export type GetMyOnboardingApiV1UsersMeOnboardingGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: OnboardingResponse;
+};
+
+export type GetMyOnboardingApiV1UsersMeOnboardingGetResponse =
+  GetMyOnboardingApiV1UsersMeOnboardingGetResponses[keyof GetMyOnboardingApiV1UsersMeOnboardingGetResponses];
+
+export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/users/me/onboarding/complete";
+};
+
+export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * User not found
+   */
+  404: unknown;
+  /**
+   * A required step is not done; detail.code is ONBOARDING_INCOMPLETE
+   */
+  409: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostError =
+  CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors[keyof CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors];
+
+export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: OnboardingResponse;
+};
+
+export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostResponse =
+  CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostResponses[keyof CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostResponses];
+
 export type GetUserPreferencesApiV1UsersMePreferencesGetData = {
   body?: never;
   path?: never;
@@ -27296,7 +41215,14 @@ export type GetUserPreferencesApiV1UsersMePreferencesGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
+
+export type GetUserPreferencesApiV1UsersMePreferencesGetError =
+  GetUserPreferencesApiV1UsersMePreferencesGetErrors[keyof GetUserPreferencesApiV1UsersMePreferencesGetErrors];
 
 export type GetUserPreferencesApiV1UsersMePreferencesGetResponses = {
   /**
@@ -27328,6 +41254,10 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchErrors = {
    * Validation Error
    */
   422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
 };
 
 export type UpdateUserPreferencesApiV1UsersMePreferencesPatchError =
@@ -27343,6 +41273,102 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchResponses = {
 export type UpdateUserPreferencesApiV1UsersMePreferencesPatchResponse =
   UpdateUserPreferencesApiV1UsersMePreferencesPatchResponses[keyof UpdateUserPreferencesApiV1UsersMePreferencesPatchResponses];
 
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+  };
+  query?: never;
+  url: "/api/v1/workspaces/{workspace_id}/support-access";
+};
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Owner or admin role required
+   */
+  403: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetError =
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors[keyof ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors];
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DomainsSupportRouterGrantListResponse;
+};
+
+export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponse =
+  ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses[keyof ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetResponses];
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostData = {
+  body?: never;
+  path: {
+    /**
+     * Workspace Id
+     */
+    workspace_id: string;
+    /**
+     * Grant Id
+     */
+    grant_id: string;
+  };
+  query?: never;
+  url: "/api/v1/workspaces/{workspace_id}/support-access/{grant_id}/revoke";
+};
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Owner or admin role required
+   */
+  403: unknown;
+  /**
+   * Request not found
+   */
+  404: unknown;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostError =
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors[keyof RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostErrors];
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses = {
+  /**
+   * Successful Response
+   */
+  200: DomainsSupportRouterGrantResponse;
+};
+
+export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponse =
+  RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses[keyof RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostResponses];
+
 export type HealthCheckHealthGetData = {
   body?: never;
   path?: never;
@@ -27350,12 +41376,25 @@ export type HealthCheckHealthGetData = {
   url: "/health";
 };
 
+export type HealthCheckHealthGetErrors = {
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type HealthCheckHealthGetError =
+  HealthCheckHealthGetErrors[keyof HealthCheckHealthGetErrors];
+
 export type HealthCheckHealthGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: HealthResponse;
 };
+
+export type HealthCheckHealthGetResponse =
+  HealthCheckHealthGetResponses[keyof HealthCheckHealthGetResponses];
 
 export type ReadinessCheckHealthReadyGetData = {
   body?: never;
@@ -27364,12 +41403,29 @@ export type ReadinessCheckHealthReadyGetData = {
   url: "/health/ready";
 };
 
+export type ReadinessCheckHealthReadyGetErrors = {
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * A dependency check failed.
+   */
+  503: ReadinessResponse;
+};
+
+export type ReadinessCheckHealthReadyGetError =
+  ReadinessCheckHealthReadyGetErrors[keyof ReadinessCheckHealthReadyGetErrors];
+
 export type ReadinessCheckHealthReadyGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ReadinessResponse;
 };
+
+export type ReadinessCheckHealthReadyGetResponse =
+  ReadinessCheckHealthReadyGetResponses[keyof ReadinessCheckHealthReadyGetResponses];
 
 export type ReadinessCheckReadyGetData = {
   body?: never;
@@ -27378,9 +41434,26 @@ export type ReadinessCheckReadyGetData = {
   url: "/ready";
 };
 
+export type ReadinessCheckReadyGetErrors = {
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * A dependency check failed.
+   */
+  503: ReadinessResponse;
+};
+
+export type ReadinessCheckReadyGetError =
+  ReadinessCheckReadyGetErrors[keyof ReadinessCheckReadyGetErrors];
+
 export type ReadinessCheckReadyGetResponses = {
   /**
    * Successful Response
    */
-  200: unknown;
+  200: ReadinessResponse;
 };
+
+export type ReadinessCheckReadyGetResponse =
+  ReadinessCheckReadyGetResponses[keyof ReadinessCheckReadyGetResponses];

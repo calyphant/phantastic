@@ -522,6 +522,74 @@ Status: `200`
 
 ---
 
+## GET /summary
+
+One call for the workspace home. It replaces a per-connection fan-out for the "pending approvals", "failed backups" and "needs attention" cards.
+
+### Authentication
+
+Bearer token scoped to a workspace. Any member role may read it. Share-link guests get `403`.
+
+### Request
+
+No request body, no query parameters. The workspace comes from the token.
+
+### Backend behavior
+
+1. Runs six queries in total (a count and a capped list for each card), whatever the number of connections.
+2. Only active connections of the caller's workspace count; a deleted connection never contributes.
+3. Read-only. A failed query returns an error, never zeros.
+
+### Frontend intent
+
+Call it once when the workspace home mounts and again on `migration_*`, `backup_progress` and `connection_lifecycle_changed` socket events (debounced). Do not call the per-connection routes for these cards.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "pending_approvals": {
+    "count": 23,
+    "items": [
+      { "id": "uuid", "connection_id": "uuid", "migration_id": "uuid", "created_at": "2026-11-19T10:00:00+00:00" }
+    ]
+  },
+  "failed_backups": {
+    "count": 2,
+    "window_days": 7,
+    "items": [{ "id": "uuid", "connection_id": "uuid", "created_at": "2026-11-18T03:00:00+00:00" }]
+  },
+  "connections_needing_attention": {
+    "count": 3,
+    "items": [{ "id": "uuid", "name": "prod", "reason": "unreachable" }]
+  }
+}
+```
+
+### Definitions
+
+| Card | What counts |
+| --- | --- |
+| `pending_approvals` | Migration approval requests with status `pending` that have not expired, on active connections in this workspace |
+| `failed_backups` | Backups with status `failed` created in the last `window_days` (7) days, on active connections |
+| `connections_needing_attention` | Active connections whose status is `unreachable` or `degraded`, or whose lifecycle state is `baseline_required`. `reason` is `unreachable`, `degraded` or `baseline_required`, in that priority when more than one applies. `sleeping` is not attention |
+
+`count` is exact. `items` is capped at 20, newest first, so show "and N more" when `count > items.length`. A real zero is `{ "count": 0, "items": [] }`; a failed read is an error, never zeros.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Summary returned |
+| `401` | Missing, expired or invalid token |
+| `403` | No workspace context, or a share-link guest |
+
+Declared before `GET /{connection_id}`, so `summary` is never parsed as an id.
+
+---
+
 ## GET /{connection_id}
 
 Get a single connection by ID.
@@ -547,6 +615,39 @@ Path parameters:
 Status: `200`
 
 Returns a full `ConnectionResponse` (same shape as the create response).
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host.example.internal",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "ready",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "ready",
+    "is_ready": true,
+    "retry_available": false,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+```
 
 ### Backend behavior
 
@@ -645,7 +746,11 @@ Path parameters:
 
 Status: `204`
 
-No response body.
+No body returned. On success, the connection is soft-deleted and credentials scrubbed.
+
+```txt
+(empty body)
+```
 
 ### Backend behavior
 
@@ -796,7 +901,40 @@ No request body.
 
 Status: `200`
 
-Returns the updated `ConnectionResponse` with fresh metadata. If the refresh test fails, the connection status is set to `unreachable` but the response is still 200 — inspect `status` to determine the outcome.
+Returns the updated `ConnectionResponse` with fresh metadata.
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host.example.internal",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "ready",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "ready",
+    "is_ready": true,
+    "retry_available": false,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+``` If the refresh test fails, the connection status is set to `unreachable` but the response is still 200 — inspect `status` to determine the outcome.
 
 ### Backend behavior
 
@@ -936,7 +1074,40 @@ No request body.
 
 Status: `200`
 
-Returns the updated `ConnectionResponse` with `baseline_state` reflecting the retry outcome.
+Returns the updated `ConnectionResponse` with fresh `baseline_state`.
+
+```json
+{
+  "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "name": "Production DB",
+  "slug": "production-db",
+  "host": "host.example.internal",
+  "port": 5432,
+  "database": "db",
+  "pg_version": "PostgreSQL 16.1",
+  "cloud_provider": "unknown",
+  "status": "active",
+  "lifecycle_state": "ready",
+  "last_connected_at": "2026-06-27T12:00:00+00:00",
+  "keep_alive_enabled": false,
+  "keep_alive_interval_seconds": 300,
+  "default_schema": "public",
+  "capabilities": {},
+  "baseline_state": {
+    "lifecycle_state": "ready",
+    "is_ready": true,
+    "retry_available": false,
+    "last_attempt_status": "valid_snapshot",
+    "last_error_code": null,
+    "last_error": null,
+    "migration_id": "abc123",
+    "migration_version": "v1"
+  },
+  "ca_bundle_fingerprint": null,
+  "created_at": "2026-06-27T12:00:00+00:00"
+}
+```
 
 ### Backend behavior
 
@@ -1099,6 +1270,10 @@ Bearer token required. Share-link guests are rejected with 403. Requires workspa
 
 Show a "Remove pinned CA" affordance in the connection detail view when `ca_bundle_fingerprint` is populated and the current user is the workspace owner. Confirm before firing — trust falls back to system + `EXTRA_CA_BUNDLE_PATH` + shipped provider bundle after this call.
 
+### Request
+
+No query parameters or request body. Path parameter `connection_id` (UUID).
+
 ### Backend behavior
 
 - No-op when the connection has no bundle — returns `200` with `ca_bundle_fingerprint: null`, no audit line.
@@ -1216,6 +1391,15 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Added**
+- Workspace socket event `connection_lifecycle_changed` when a connection's `status` or `lifecycle_state` changes. See `sse-pubsub-websocket.md`.
+- `GET /connections/summary`: pending approvals, failed backups (7 days) and connections needing attention in one call, exact counts plus up to 20 ids each.
+
+**Changed**
+- The heartbeat route declares a response schema. Wire shapes are unchanged.
 ### 2026-09-21 — NON-BREAKING
 
 #### Fixed

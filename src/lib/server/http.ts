@@ -9,7 +9,13 @@ export function sameOrigin(request: Request, url: URL): boolean {
   return request.headers.get("origin") === url.origin;
 }
 
-const envelope = (code: string, error: string) => ({ code, error, detail: null, request_id: null });
+/** An error body of ours in the backend's envelope, so the browser parses both the same way. */
+export const envelope = (code: string, error: string) => ({
+  code,
+  error,
+  detail: null,
+  request_id: null,
+});
 
 export const forbiddenOrigin = (): Response =>
   json(envelope("forbidden_origin", "Cross-site request"), { status: 403 });

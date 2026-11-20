@@ -704,11 +704,19 @@ Status: `201`
 
 ## GET /{connection_id}/chat/sessions
 
-List caller's live chat sessions for this connection, newest first.
+List caller's live chat sessions for a specific connection, ordered newest first.
+
+### Frontend intent
+
+Call when opening the AI assistant side-panel for a database connection to restore recent chat sessions or show history.
 
 ### Authentication
 
-Bearer token required. Connection must belong to workspace.
+Bearer token required. Caller must belong to the active workspace, and the connection must belong to that workspace.
+
+### Request
+
+Path parameter: `connection_id` (UUID). No query parameters or request body.
 
 ### Response
 
@@ -716,59 +724,258 @@ Status: `200`
 
 ```json
 {
-  "sessions": [{"session_id":"uuid", "connection_id":"uuid", "turns":[…], "updated_at":"…"}],
-  "total": 2
+  "sessions": [
+    {
+      "session_id": "sess_01j7bc9k8e7a6b5c4d3e2f1a0b",
+      "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+      "connection_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+      "user_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+      "scope": {
+        "tables": ["users", "orders"],
+        "connection_name": "production-pg"
+      },
+      "turns": [
+        {
+          "role": "user",
+          "text": "Find active customers with more than 5 orders",
+          "ts": "2026-11-14T17:00:00Z"
+        },
+        {
+          "role": "model",
+          "text": "SELECT u.id, u.email, COUNT(o.id) ...",
+          "ts": "2026-11-14T17:00:02Z"
+        }
+      ],
+      "created_at": "2026-11-14T17:00:00Z",
+      "updated_at": "2026-11-14T17:00:02Z"
+    }
+  ],
+  "total": 1
 }
 ```
 
-Pipeline `MGET` 1 RTT, prunes dead ids via `EXISTS` pipeline.
+| Field | Type | Notes |
+| --- | --- | --- |
+| `sessions` | array | List of `AIChatSessionResponse` objects. |
+| `total` | integer | Total active sessions returned. |
+
+### Backend behavior
+
+- Validates connection belongs to the caller's active workspace.
+- Reads session indices from Redis for `(workspace_id, user_id, connection_id)`.
+- Fetches session details via pipeline `MGET` in 1 RTT and prunes expired session IDs.
+
+### Frontend behavior
+
+- Display the session list in chronological order.
+- Select a session to load full message history into the conversation view.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | Always |
-| `403` | Connection not in workspace |
-| `503` | Chat disabled |
+| `200` | Chat sessions retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Connection does not belong to the active workspace. |
+| `503` | AI chat feature is disabled for this deployment. |
+
+---
 
 ## GET /chat/sessions
 
-List all caller's live sessions in workspace (across connections), newest first. Same as above without `connection_id` filter.
+List all caller's live chat sessions across all database connections in the active workspace, newest first.
 
-### Status Codes
+### Frontend intent
 
-| Code | When |
-| --- | --- |
-| `200` | Always |
-| `503` | Chat disabled |
+Call on the global workspace AI dashboard or command palette to show all recent assistant interactions.
 
-## GET /chat/sessions/{session_id}
+### Authentication
 
-Fetch single session owned by caller, including full message history. Private to creator — other user/workspace gets `404` (not `403`). A session under another connection in the same workspace is still readable — connection is not an auth boundary here.
+Bearer token required with active workspace membership.
+
+### Request
+
+No path parameters, query parameters, or request body.
 
 ### Response
 
-Status: `200` — same shape as `POST /{connection_id}/chat/sessions` (`session_id`, `workspace_id`, `connection_id`, `user_id`, `scope`, `turns`, `created_at`, `updated_at`), with `turns` as `{role: "user" | "model", text, ts}` objects in chronological order.
+Status: `200`
+
+```json
+{
+  "sessions": [
+    {
+      "session_id": "sess_01j7bc9k8e7a6b5c4d3e2f1a0b",
+      "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+      "connection_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+      "user_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+      "scope": {
+        "tables": ["users", "orders"],
+        "connection_name": "production-pg"
+      },
+      "turns": [
+        {
+          "role": "user",
+          "text": "Find active customers with more than 5 orders",
+          "ts": "2026-11-14T17:00:00Z"
+        }
+      ],
+      "created_at": "2026-11-14T17:00:00Z",
+      "updated_at": "2026-11-14T17:00:02Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `sessions` | array | List of `AIChatSessionResponse` objects across all workspace connections. |
+| `total` | integer | Total active sessions returned. |
+
+### Backend behavior
+
+- Reads all user session IDs in the current workspace from Redis.
+- Filters and loads active session JSON blocks via Redis pipeline.
+- Automatically cleans up expired session pointers.
+
+### Frontend behavior
+
+- Render session items with their connection badge and last updated timestamp.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | Found |
-| `404` | Not found / not yours / expired |
-| `503` | Chat disabled |
+| `200` | Chat sessions retrieved successfully. |
+| `401` | Authentication required. |
+| `503` | AI chat feature is disabled. |
+
+---
+
+## GET /chat/sessions/{session_id}
+
+Fetch a single AI chat session owned by the caller, including its full message history.
+
+### Frontend intent
+
+Call when clicking on a specific chat session to open its conversation history.
+
+### Authentication
+
+Bearer token required. Private to creator — access by another user returns `404` (not `403`) to prevent session enumeration.
+
+### Request
+
+Path parameter: `session_id` (string). No query parameters or request body.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "session_id": "sess_01j7bc9k8e7a6b5c4d3e2f1a0b",
+  "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+  "connection_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "user_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
+  "scope": {
+    "tables": ["users", "orders"],
+    "connection_name": "production-pg"
+  },
+  "turns": [
+    {
+      "role": "user",
+      "text": "Show monthly signup counts for 2026",
+      "ts": "2026-11-14T17:05:00Z"
+    },
+    {
+      "role": "model",
+      "text": "SELECT DATE_TRUNC('month', created_at) AS m, COUNT(*) ...",
+      "ts": "2026-11-14T17:05:03Z"
+    }
+  ],
+  "created_at": "2026-11-14T17:05:00Z",
+  "updated_at": "2026-11-14T17:05:03Z"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `session_id` | string | Unique chat session identifier. |
+| `workspace_id` | string | UUID of workspace where session was initiated. |
+| `connection_id` | string | UUID of the attached database connection. |
+| `user_id` | string | UUID of the user who owns the session. |
+| `scope` | object | Initial schema and context snapshot locked to this session. |
+| `turns` | array | Chronological message turns (`role`, `text`, `ts`). |
+| `created_at` | string | ISO 8601 timestamp. |
+| `updated_at` | string | ISO 8601 timestamp. |
+
+### Backend behavior
+
+- Reads session from Redis key `chat:{workspace_id}:{user_id}:{session_id}`.
+- If missing or belonging to another user, raises `404`.
+
+### Frontend behavior
+
+- Render full chat bubbles for each turn.
+- Enable chat input field for subsequent `POST /turn` requests.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Chat session found and returned. |
+| `401` | Authentication required. |
+| `404` | Session not found, expired, or belongs to another user. |
+| `503` | AI chat feature is disabled. |
+
+---
 
 ## DELETE /chat/sessions/{session_id}
 
-Delete owned session and remove from per-user index. Deleting a missing session returns `404` (not idempotent).
+Delete an owned AI chat session and purge its message history.
+
+### Frontend intent
+
+Call when the user chooses "Clear conversation" or "Delete chat".
+
+### Authentication
+
+Bearer token required. Private to the creator of the session.
+
+### Request
+
+Path parameter: `session_id` (string). No query parameters or request body.
+
+### Response
+
+Status: `204 No Content`
+
+No response body.
+
+```txt
+(empty body)
+```
+
+### Backend behavior
+
+- Confirms ownership of `session_id`.
+- Deletes session data key from Redis and removes `session_id` from the user's active session set.
+- If session does not exist, returns `404` (deletion is not idempotent).
+
+### Frontend behavior
+
+- Remove session from the UI sidebar and reset the active chat view.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `204` | Deleted |
-| `404` | Not found |
-| `503` | Chat disabled |
+| `204` | Session deleted successfully. |
+| `401` | Authentication required. |
+| `404` | Session not found or belongs to another user. |
+| `503` | AI chat feature is disabled. |
 
 ## POST /chat/sessions/{session_id}/turn
 
@@ -993,6 +1200,11 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Status, quota, optimize, schema-change and SQL-migration routes declare response schemas; the four streaming routes declare `text/event-stream`. Wire shapes are unchanged.
 ### 2026-10-13 — Contract audit (BREAKING)
 
 **Fixed**

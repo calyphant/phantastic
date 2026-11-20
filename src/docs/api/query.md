@@ -30,8 +30,8 @@ All compute-heavy routes (execute, stream, explain, describe) enforce server-sid
 | Tier | Timeout | Max Rows | Notes |
 | --- | --- | --- | --- |
 | Explorer | 60s | 50,000 | Free tier |
-| Builder | 300s | 5,000,000 | Paid tier |
-| Scale | 600s | 20,000,000 | Growth tier |
+| Team | 300s | 5,000,000 | Paid tier |
+| Business | 600s | 20,000,000 | Paid tier |
 | Enterprise | 1,200s | 100,000,000 | Custom overrides possible |
 | Flagged (Penalty Box) | 5s | 100 | Abuse-triggered, permanent |
 
@@ -68,7 +68,8 @@ Body: `application/json`
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `sql` | string | Yes | 1–100,000 chars | The SQL statement to execute. |
-| `requested_limit` | integer | No | 1–50,000, default 100 | The frontend's desired row limit. The server clamps this to the user's entitlement — the actual limit is `min(requested_limit, tier_max_rows)`. |
+| `requested_limit` | integer | No | 1–50,000, default 100 | The frontend's desired row limit. The server clamps this to the user's entitlement — the actual limit is `min(requested_limit, tier_max_rows)`, so `execute` never returns more than 50,000 rows whatever the plan allows. |
+| `confirm_token` | string | No | Up to 128 chars | Single-use token from a `409 CONFIRMATION_REQUIRED` response, sent back with the same SQL. See Write rules and confirmation. |
 
 ```json
 {
@@ -105,6 +106,56 @@ The response is always 200 even when the query itself fails. Check the `error` f
 | `truncated` | boolean | True if the result set exceeded the effective row limit. The server applied a server-side LIMIT — the full result was never loaded into memory. |
 | `duration_ms` | integer | Wall-clock execution time in milliseconds. |
 | `error` | string or null | Null on success. Human-readable error message on failure (syntax error, table not found, timeout, privilege error, etc). |
+| `error_code` | string or null | Set only when the failure has its own fix, otherwise `null`: `MISSING_GRANT` (the connected role lacks a privilege), `RLS_VIOLATION` (a row-level security policy blocked the statement), or `READ_ONLY_SESSION` (a statement classified as a read tried to modify data). |
+
+### Write rules and confirmation
+
+Every statement is parsed and put in one class. In a script of several statements the strictest class wins.
+
+| Class | What it is | Who may run it |
+| --- | --- | --- |
+| `read` | `SELECT`, `SHOW`, and `EXPLAIN` without `ANALYZE` (a `SELECT` with `INTO`, a row lock or a writing CTE is not a read). | Any workspace member with read scope. Runs in a read-only session, so the database itself refuses a write that slipped through (`READ_ONLY_SESSION`). |
+| `write` | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY`. | Owner, admin or editor, with write scope, on a writable connection. |
+| `ddl` | Any other parsed statement (`CREATE`, `ALTER`, `DROP`, `GRANT`, `TRUNCATE`, `DO`, ...). | Same as `write`. |
+| `unknown` | SQL that cannot be parsed. | Same as `write`. |
+
+Checks run in this order, before anything touches the database. Each failure is an error response, not a `200` with `error`:
+
+1. Not owner, admin or editor, or missing write scope: `403 QUERY_WRITE_FORBIDDEN`.
+2. Connection missing: `404`. Connection role is read-only: `403 CONNECTION_READ_ONLY`.
+3. A `ddl` statement while a migration is applying on the connection: `409 APPLY_LOCK_CONTENTION`.
+4. Confirmation (below).
+
+**When a confirmation is needed.** Every `ddl` and `unknown` statement, and any `write` that classifies as risky, destructive or security-sensitive. In practice that means `DELETE` or `UPDATE` without a `WHERE`, `TRUNCATE`, `DROP`, `DO` blocks, `ALTER TABLE ... DROP COLUMN` or a type change, row-level-security changes, and broad `GRANT`s. An `INSERT`, or an `UPDATE` or `DELETE` that has a `WHERE`, runs without confirmation. Unparseable SQL is treated as risky.
+
+**How it works.**
+
+1. Send the statement without `confirm_token`. The server answers `409` and does not run it. The body is the standard error envelope; the token is in `detail`:
+
+```json
+{
+  "error": "This statement changes schema, access or many rows. Resend it with the confirm_token to proceed.",
+  "code": "CONFIRMATION_REQUIRED",
+  "detail": {
+    "code": "CONFIRMATION_REQUIRED",
+    "message": "This statement changes schema, access or many rows. Resend it with the confirm_token to proceed.",
+    "confirm_token": "Kc3v...",
+    "expires_in_seconds": 300,
+    "statement_class": "write",
+    "risk_level": "destructive",
+    "risk_reasons": ["DeleteStmt classified destructive"]
+  },
+  "request_id": "..."
+}
+```
+
+2. Show the user `risk_level` and `risk_reasons`. If they confirm, send the same `sql` again with `confirm_token` set to `detail.confirm_token`. The statement then runs and the response is the usual `200`.
+
+The token is single-use and lives 300 seconds. It is bound to the user, the connection and the exact SQL text (leading and trailing whitespace ignored). If the token is expired, already used, or the SQL changed, the server burns it and returns `409` with `code: "CONFIRMATION_INVALID"` and a fresh `confirm_token` in `detail`, so the client can ask again. It is held in Redis; when Redis is down, risky statements fail closed with `503 CONFIRMATION_UNAVAILABLE`.
+
+`execute` is not the only entry point: `explain` with `analyze: true` runs the statement for real, so it takes the same `confirm_token` and returns the same `409`.
+
+Every non-read statement that gets past these checks is written to the audit log as `query.execute` with the statement class, risk level, a SHA-256 of the SQL and the first 200 characters. A `409` that asks for confirmation is not audited, because nothing ran.
 
 ### Backend behavior
 
@@ -129,10 +180,11 @@ The response is always 200 even when the query itself fails. Check the `error` f
 | Code | When |
 | --- | --- |
 | `200 OK` | Query executed (check `error` field for success vs failure). |
-| `403 Forbidden` | User validation failed or no workspace context. |
+| `403 Forbidden` | No workspace context, user validation failed, `QUERY_WRITE_FORBIDDEN`, or `CONNECTION_READ_ONLY`. |
 | `404 Not Found` | Connection not found in this workspace. |
+| `409 Conflict` | `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID` (the token is in `detail.confirm_token`), or `APPLY_LOCK_CONTENTION`. |
 | `422 Unprocessable Entity` | Request body validation failed. |
-| `503 Service Unavailable` | Connection pool failure. |
+| `503 Service Unavailable` | `CONFIRMATION_UNAVAILABLE`, or a connection pool failure. |
 
 ---
 
@@ -351,6 +403,7 @@ Body: `application/json`
 | `sql` | string | Yes | 1–100,000 chars | The SQL statement to explain. Send the raw query — do NOT prepend `EXPLAIN`. |
 | `analyze` | boolean | No | default false | If true, actually executes the query (inside a rolled-back transaction) to collect real timing data. |
 | `buffers` | boolean | No | default false | If true and `analyze` is true, includes buffer usage statistics. Ignored if `analyze` is false. |
+| `confirm_token` | string | No | Up to 128 chars | Only used with `analyze: true`, which runs the statement and so goes through the write rules and confirmation described on `execute`. |
 
 ```json
 {
@@ -399,10 +452,11 @@ Status: `200`
 | --- | --- |
 | `200 OK` | Plan generated successfully. |
 | `400 Bad Request` | Input validation failed (empty SQL, pre-wrapped EXPLAIN, multiple statements, or EXPLAIN execution error). |
-| `403 Forbidden` | No workspace context. |
+| `403 Forbidden` | No workspace context, or (with `analyze: true`) the write rules refuse the statement. |
 | `404 Not Found` | Connection not found. |
+| `409 Conflict` | With `analyze: true`: `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID` or `APPLY_LOCK_CONTENTION`, as on `execute`. |
 | `422 Unprocessable Entity` | Request body validation failed. |
-| `503 Service Unavailable` | Database unreachable. |
+| `503 Service Unavailable` | Database unreachable, or `CONFIRMATION_UNAVAILABLE`. |
 
 ---
 
@@ -651,6 +705,10 @@ No request body. The connection is identified by path parameter.
 
 Status: `204 No Content` — empty body.
 
+```txt
+(empty body)
+```
+
 ### Backend behavior
 
 - Deletes all `QueryHistoryRecord` rows matching the requesting user, workspace, and connection.
@@ -833,6 +891,10 @@ No request body. The query is identified by path parameters `connection_id` and 
 
 Status: `204 No Content` — empty body.
 
+```txt
+(empty body)
+```
+
 ### Backend behavior
 
 - Verifies that the saved query exists, belongs to the correct workspace and connection, AND was created by the requesting user.
@@ -855,6 +917,14 @@ Status: `204 No Content` — empty body.
 
 ## Changelog
 
+
+### 2026-11-19 NON-BREAKING
+
+**Documentation**
+- The tier table names Team and Business (it said Builder and Scale). Documented the write rules, the confirmation flow and `confirm_token`, `error_code`, and the `403`/`409`/`503` responses of `execute` and `explain`. The OpenAPI spec now declares them, and `error_code` is an enum.
+
+**Changed**
+- Execute, cancel, explain, describe, history and saved-query routes declare response schemas; the stream route declares `text/event-stream`. Wire shapes are unchanged.
 ### 2026-06-27 BREAKING
 
 **Changed**

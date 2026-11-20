@@ -587,6 +587,8 @@ Status: `200`
       "data_type": "uuid",
       "nullable": false,
       "default": "gen_random_uuid()",
+      "generated": null,
+      "generation_expression": null,
       "is_primary_key": true,
       "is_array": false,
       "element_type": null,
@@ -632,7 +634,7 @@ Status: `200`
 | `kind` | string | `"table"` or `"partitioned_table"`. |
 | `row_count_estimate` | integer or null | Approximate row count from pg_class. |
 | `sql` | string | Full DDL text including comments, CREATE TABLE, constraints, and indexes. |
-| `columns` | array | Structured column manifest. Each entry has `name`, `data_type`, `nullable`, `default`, `is_primary_key`, `is_array`, `element_type`, and `comment`. |
+| `columns` | array | Structured column manifest. Each entry has `name`, `data_type`, `nullable`, `default`, `generated`, `generation_expression`, `is_primary_key`, `is_array`, `element_type`, and `comment`. `default` is `null` for generated columns; their expression is in `generation_expression`, and the `sql` DDL renders them as `GENERATED ALWAYS AS (expr) STORED`, or `... VIRTUAL` for a virtual column (PostgreSQL 18). `generated` is `"stored"`, `"virtual"` or `null`. |
 | `primary_key` | array | List of column names forming the primary key. |
 | `indexes` | array | List of indexes. Each has `name`, `columns`, `unique`, `method`, `partial`, and `predicate`. |
 | `foreign_keys` | array | List of foreign keys. Each has `name`, `columns`, `referred_schema`, `referred_table`, `referred_columns`, `on_delete`, and `on_update`. |
@@ -984,6 +986,11 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 ---
 
 ## Changelog
+
+### 2026-11-19
+
+**Changed**
+- `POST /{connection_id}/diff` (`DiffResponse`, with `changes[].kind` as an enum), `GET /{connection_id}/tables/{table_name}/export` (`TableExportResponse`) and `GET /{connection_id}/export` (declared as an `application/sql` download) now have response schemas in OpenAPI. The wire shapes are unchanged.
 
 ### 2026-10-06 — BREAKING
 

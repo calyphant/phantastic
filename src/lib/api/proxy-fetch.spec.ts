@@ -1,34 +1,115 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProxyFetch } from "./proxy-fetch";
+import { REFRESH_REQUIRED, SESSION_ENDED, createProxyFetch } from "./proxy-fetch";
+import { ACCOUNT } from "./scope";
 
 const reply = (status: number, body: unknown = null) =>
   new Response(body === null ? null : JSON.stringify(body), { status });
 
+const request = (init?: RequestInit) => new Request("https://app.test/api/v1/users/me", init);
+
+function setup(fresh = true, refresh = () => Promise.resolve(reply(204))) {
+  const hooks = { onEnd: vi.fn(), isFresh: vi.fn(() => fresh), refresh: vi.fn(refresh) };
+  return { hooks, proxyFetch: createProxyFetch(hooks) };
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("createProxyFetch", () => {
-  it("passes a normal response through without ending the session", async () => {
+  it("passes a normal response through without refreshing or ending the session", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(200)));
-    const onEnd = vi.fn();
-    const response = await createProxyFetch(onEnd)(new Request("https://app.test/api/v1/users/me"));
+    const { hooks, proxyFetch } = setup();
+    const response = await proxyFetch(request(), ACCOUNT);
     expect(response.status).toBe(200);
-    expect(onEnd).not.toHaveBeenCalled();
+    expect(hooks.refresh).not.toHaveBeenCalled();
+    expect(hooks.onEnd).not.toHaveBeenCalled();
+  });
+
+  it("refreshes first when the token is not known to be fresh", async () => {
+    const order: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        order.push("call");
+        return reply(200);
+      })
+    );
+    const { proxyFetch } = setup(false, async () => {
+      order.push("refresh");
+      return reply(204);
+    });
+    await proxyFetch(request(), ACCOUNT);
+    expect(order).toEqual(["refresh", "call"]);
+  });
+
+  it("still sends the call when the early refresh fails", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(200));
+    vi.stubGlobal("fetch", fetchMock);
+    const { proxyFetch } = setup(false, () => Promise.reject(new TypeError("offline")));
+    expect((await proxyFetch(request(), ACCOUNT)).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes and sends the call again, body included, when the proxy asks for a refresh", async () => {
+    const bodies: string[] = [];
+    const fetchMock = vi.fn(async (input: Request) => {
+      bodies.push(await input.text());
+      return bodies.length === 1 ? reply(401, { code: REFRESH_REQUIRED }) : reply(200);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { hooks, proxyFetch } = setup();
+    const response = await proxyFetch(request({ method: "POST", body: "payload" }), ACCOUNT);
+    expect(response.status).toBe(200);
+    expect(hooks.refresh).toHaveBeenCalledOnce();
+    expect(bodies).toEqual(["payload", "payload"]);
+  });
+
+  it("asks for a refresh once only", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async () => reply(401, { code: REFRESH_REQUIRED }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { hooks, proxyFetch } = setup();
+    const response = await proxyFetch(request(), ACCOUNT);
+    expect(response.status).toBe(401);
+    expect(hooks.refresh).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers with the refusal and ends the session when the refresh says it is over", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(401, { code: REFRESH_REQUIRED }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { hooks, proxyFetch } = setup(true, async () => reply(401, { code: SESSION_ENDED }));
+    const response = await proxyFetch(request(), ACCOUNT);
+    expect(((await response.json()) as { code: string }).code).toBe(SESSION_ENDED);
+    expect(hooks.onEnd).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("answers with the refusal, session intact, when the workspace cannot be entered", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(401, { code: REFRESH_REQUIRED })));
+    const { hooks, proxyFetch } = setup(true, async () =>
+      reply(403, { code: "workspace_unavailable" })
+    );
+    const response = await proxyFetch(request(), ACCOUNT);
+    expect(response.status).toBe(403);
+    expect(hooks.onEnd).not.toHaveBeenCalled();
   });
 
   it("ends the session on session_ended and does not retry", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(reply(401, { code: "session_ended" }));
+    const fetchMock = vi.fn().mockResolvedValue(reply(401, { code: SESSION_ENDED }));
     vi.stubGlobal("fetch", fetchMock);
-    const onEnd = vi.fn();
-    const response = await createProxyFetch(onEnd)(new Request("https://app.test/api/v1/users/me"));
+    const { hooks, proxyFetch } = setup();
+    const response = await proxyFetch(request(), ACCOUNT);
     expect(response.status).toBe(401);
-    expect(onEnd).toHaveBeenCalledOnce();
+    expect(hooks.onEnd).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("leaves other 401s to the caller", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(401, { code: "invalid_credentials" })));
-    const onEnd = vi.fn();
-    await createProxyFetch(onEnd)(new Request("https://app.test/x"));
-    expect(onEnd).not.toHaveBeenCalled();
+    const { hooks, proxyFetch } = setup();
+    await proxyFetch(request(), ACCOUNT);
+    expect(hooks.onEnd).not.toHaveBeenCalled();
+    expect(hooks.refresh).not.toHaveBeenCalled();
   });
 });

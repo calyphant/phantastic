@@ -14,6 +14,8 @@ export default defineConfig(
       ".svelte-kit/**",
       ".wrangler/**",
       "test-results/**",
+      // Agent tooling, not app code.
+      ".trail/**",
     ],
   },
   js.configs.recommended,
