@@ -395,9 +395,15 @@ export type AccessRequestResponse = {
    */
   grant_id: string;
   /**
+   * Notified
+   *
+   * Who was emailed, by role and masked address, so support can say which inbox to check.
+   */
+  notified: Array<NotifiedApprover>;
+  /**
    * Recipient Count
    *
-   * How many owners and admins were emailed. Addresses are never returned.
+   * How many owners and admins were emailed.
    */
   recipient_count: number;
   /**
@@ -1282,6 +1288,7 @@ export type AdminCreditDeductionResponse = {
    * Quantity Deducted
    */
   quantity_deducted: number;
+  workspace: AdminWorkspaceRef;
 };
 
 /**
@@ -1300,6 +1307,7 @@ export type AdminCreditGrantResponse = {
    * Quantity Granted
    */
   quantity_granted: number;
+  workspace: AdminWorkspaceRef;
 };
 
 /**
@@ -2278,9 +2286,22 @@ export type AdminWorkspaceDetailResponse = {
    */
   is_active: boolean;
   /**
+   * Member Count
+   */
+  member_count: number;
+  /**
+   * Member Limit
+   */
+  member_limit?: number | null;
+  /**
    * Name
    */
   name: string;
+  owner?: AdminWorkspaceOwner | null;
+  /**
+   * Owner Status
+   */
+  owner_status: "ok" | "owner_inactive" | "no_owner";
   /**
    * Tier
    */
@@ -2431,6 +2452,45 @@ export type AdminWorkspaceMembership = {
 };
 
 /**
+ * AdminWorkspaceOwner
+ */
+export type AdminWorkspaceOwner = {
+  /**
+   * Email
+   */
+  email: string;
+  /**
+   * Full Name
+   */
+  full_name?: string | null;
+  /**
+   * Is Active
+   */
+  is_active: boolean;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * AdminWorkspaceRef
+ *
+ * A workspace's name and owner, so staff can confirm they acted on the right one.
+ */
+export type AdminWorkspaceRef = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  owner?: AdminWorkspaceOwner | null;
+};
+
+/**
  * AdminWorkspaceStats
  */
 export type AdminWorkspaceStats = {
@@ -2458,6 +2518,11 @@ export type AdminWorkspaceTransferResponse = {
    * New Owner Id
    */
   new_owner_id: string;
+  previous_owner?: AdminWorkspaceOwner | null;
+  /**
+   * Restored
+   */
+  restored?: boolean;
   /**
    * Workspace Id
    */
@@ -12179,6 +12244,22 @@ export type NotificationResponse = {
 };
 
 /**
+ * NotifiedApprover
+ */
+export type NotifiedApprover = {
+  /**
+   * Email Masked
+   *
+   * For example a***@e***.com. Never the full address.
+   */
+  email_masked: string;
+  /**
+   * Role
+   */
+  role: "owner" | "admin";
+};
+
+/**
  * OnboardingResponse
  */
 export type OnboardingResponse = {
@@ -20912,7 +20993,7 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteData = {
 
 export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
   /**
-   * Cannot delete yourself or superadmin
+   * Cannot delete yourself or a superadmin, or the user is the only owner of an active workspace
    */
   400: unknown;
   /**
@@ -21368,6 +21449,12 @@ export type ListWorkspacesApiV1AdminWorkspacesGetData = {
      * Is Active
      */
     is_active?: boolean | null;
+    /**
+     * Needs Owner
+     *
+     * Only active workspaces with no active owner.
+     */
+    needs_owner?: boolean;
     /**
      * Limit
      */
@@ -37544,7 +37631,7 @@ export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportS
    */
   404: unknown;
   /**
-   * The lease is held by a running migration, or its state is unknown
+   * The lease is held by a running migration, or every import slot is live
    */
   409: unknown;
   /**
@@ -37598,7 +37685,7 @@ export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseAp
      */
     404: unknown;
     /**
-     * The lease is held by a running migration, or its state is unknown
+     * The lease is held by a running migration, or every import slot is live
      */
     409: unknown;
     /**

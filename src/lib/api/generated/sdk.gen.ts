@@ -11389,7 +11389,7 @@ export const listConnectionsApiV1SupportSessionConnectionsGet = <
 /**
  * Free Import Slots
  *
- * Free the import concurrency slots on a connection. Row metering is untouched. Safe to repeat.
+ * Free import slots whose session no longer exists. Live slots are never freed. Safe to repeat.
  */
 export const freeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPost = <
   ThrowOnError extends boolean = false,

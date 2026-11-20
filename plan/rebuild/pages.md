@@ -90,18 +90,23 @@ Every connection page has the AI panel and the connection banners (read-only, ba
 
 ### Admin (`/admin`, superadmin)
 
-| Page                                                      | Load                                 | Client                                                | Plan                       |
-| --------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------- | -------------------------- |
-| `/admin`                                                  | stats, diagnostics, approvals count  | re-run checks, Go to id                               | [admin.md](./admin.md)     |
-| `/admin/users`, `/admin/users/[userId]`                   | user search, user detail             | ban, verify, impersonate, keys, flags, Start recovery | [admin.md](./admin.md)     |
-| `/admin/workspaces`, `/admin/workspaces/[workspaceId]`    | finder, detail                       | subscription, credits, subdomain, request support     | [admin.md](./admin.md)     |
-| `/admin/connections`, `/admin/connections/[connectionId]` | finder, detail                       | release lock, delete                                  | [admin.md](./admin.md)     |
-| `/admin/migrations`, `/admin/migrations/[migrationId]`    | finder, detail                       | mark rolled back, force apply                         | [admin.md](./admin.md)     |
-| `/admin/support`                                          | my access requests                   | request, enter code                                   | [support.md](./support.md) |
-| `/admin/support/session`                                  | session (support cookie)             | panels, two fix actions, end                          | [support.md](./support.md) |
-| `/admin/recovery`, `/admin/recovery/[caseId]`             | cases, awaiting my approval; case    | verify, actions, approve, close                       | [support.md](./support.md) |
-| `/admin/billing`                                          | invoices, payments, rollout controls | refund, rollout edits                                 | [admin.md](./admin.md)     |
-| `/admin/flags`, `/admin/settings`, `/admin/audit`         | flags, settings, audit               | set, filter                                           | [admin.md](./admin.md)     |
+The full tree and its reasoning are in [admin.md](./admin.md). Detail tabs are real URLs.
+
+| Page                                                           | Load                                        | Client                                                      | Plan                       |
+| -------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------- | -------------------------- |
+| `/admin` (Overview)                                            | queues, stats, failing checks               | Go to id                                                    | [admin.md](./admin.md)     |
+| `/admin/people/users`, `.../temporary`                         | user search; demo users                     | bulk ban; create, delete demo users                         | [admin.md](./admin.md)     |
+| `/admin/people/users/[userId]` and its tabs                    | user detail; keys, limits, recovery, export | ban, verify, impersonate, Start recovery, delete            | [admin.md](./admin.md)     |
+| `/admin/tenants/workspaces`, `/[workspaceId]` and its tabs     | finder (needs an owner); detail with owner  | transfer, Restore owner, subdomain, credits, cancel, delete | [admin.md](./admin.md)     |
+| `/admin/tenants/connections`, `/[connectionId]`                | finder; detail; its migrations              | release lock, delete                                        | [admin.md](./admin.md)     |
+| `/admin/tenants/migrations`, `/[migrationId]`                  | finder; record                              | mark rolled back, force apply                               | [admin.md](./admin.md)     |
+| `/admin/support/access`, `/new`, `/[grantId]`                  | my requests; one request                    | file, enter code                                            | [support.md](./support.md) |
+| `/admin/support/session` and its pages (own layout)            | session (support cookie)                    | two fix actions, end                                        | [support.md](./support.md) |
+| `/admin/support/recovery`, `/[caseId]` and its tabs            | queues; case with latest change             | verify, actions, approve, close                             | [support.md](./support.md) |
+| `/admin/billing/invoices`, `/payments`, `/rollout` and details | lists and details                           | refund, rollout edits                                       | [admin.md](./admin.md)     |
+| `/admin/platform/health`, `/[checkId]`                         | diagnostics                                 | re-run                                                      | [admin.md](./admin.md)     |
+| `/admin/platform/flags`, `/settings`, `/extensions`            | flags, settings                             | set, recalculate                                            | [admin.md](./admin.md)     |
+| `/admin/audit`                                                 | platform audit                              | filters                                                     | [admin.md](./admin.md)     |
 
 ## Folders without a page
 
@@ -249,14 +254,16 @@ Each task is one change that ends with its checks green (`pnpm check`, `pnpm lin
 
 ### Phase 10: staff
 
-| #    | Task                                                             | Done when                                                                    |
-| ---- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 10.1 | Admin dashboard, finders and detail pages                        | E2E; non-staff get 404                                                       |
-| 10.2 | Impersonation start and stop with the read-only banner           | Tests: write controls hidden; 403 IMPERSONATION_READ_ONLY handled            |
-| 10.3 | Support requests, code entry and the session view                | Tests: token only in the cookie; `SUPPORT_SESSION_ENDED` returns to requests |
-| 10.4 | Account recovery cases, verification, actions, approval worklist | Tests: proposer never sees Approve; actions disabled after 24 hours          |
-| 10.5 | Recovery email pages                                             | E2E: no POST on load; one message for INVALID_TOKEN                          |
-| 10.6 | Admin billing, flags, settings, audit                            | E2E                                                                          |
+| #     | Task                                                                                                                       | Done when                                                                            |
+| ----- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 10.1  | Admin layout with grouped sidebar, Overview queues, Go to id, and the redirects                                            | E2E; non-staff get 404; each group folder redirects                                  |
+| 10.1a | People: users, temporary users, user detail and its tabs                                                                   | E2E per tab; delete blocked for a sole owner lists the workspaces                    |
+| 10.1b | Tenants: finders, workspace detail with owner, Restore owner, billing tab, filtered tabs; connection and migration details | Tests: `owner_status` banners; `restored` answer; credits answer shows the workspace |
+| 10.2  | Impersonation start and stop with the read-only banner                                                                     | Tests: write controls hidden; 403 IMPERSONATION_READ_ONLY handled                    |
+| 10.3  | Support requests, code entry and the session view                                                                          | Tests: token only in the cookie; `SUPPORT_SESSION_ENDED` returns to requests         |
+| 10.4  | Account recovery cases, verification, actions, approval worklist                                                           | Tests: proposer never sees Approve; actions disabled after 24 hours                  |
+| 10.5  | Recovery email pages                                                                                                       | E2E: no POST on load; one message for INVALID_TOKEN                                  |
+| 10.6  | Billing (invoices, payments, rollout) and Platform (health, flags, settings, extensions), audit                            | E2E                                                                                  |
 
 ### Phase 11: whole-console checks
 

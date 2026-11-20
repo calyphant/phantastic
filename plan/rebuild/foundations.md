@@ -34,13 +34,13 @@ Every feature has the same four layers (A2 to A4, C30). The folders below are th
 
 Desktop first, usable on phone, efficient on tablet, as decided. Navigation is Cloudflare-style: the sidebar swaps when entering a connection.
 
-| Level      | Layout                                                | Sidebar                                                                                                              |
-| ---------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Account    | `src/routes/(account)/+layout`                        | Workspaces, Notifications, Account (profile, security, preferences, API keys, billing)                               |
-| Workspace  | `src/routes/w/[workspaceId]/+layout`                  | Home (board), Connections, Members, Share links, Audit, Settings                                                     |
-| Connection | `src/routes/w/[workspaceId]/c/[connectionId]/+layout` | "Back to workspace", connection switcher, Overview, Tables, Schema, Query, Migrations, Backups, Monitoring, Settings |
-| Admin      | `src/routes/admin/+layout`                            | Dashboard, Users, Workspaces, Connections, Migrations, Support, Recovery, Billing, Flags, Settings, Audit            |
-| Public     | `src/routes/(public)/+layout`                         | None: login, register, verification, reset, invite, share, the recovery email pages                                  |
+| Level      | Layout                                                | Sidebar                                                                                                                                                                                                                                                                   |
+| ---------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account    | `src/routes/(account)/+layout`                        | Workspaces, Notifications, Account (profile, security, preferences, API keys, billing)                                                                                                                                                                                    |
+| Workspace  | `src/routes/w/[workspaceId]/+layout`                  | Home (board), Connections, Members, Share links, Audit, Settings                                                                                                                                                                                                          |
+| Connection | `src/routes/w/[workspaceId]/c/[connectionId]/+layout` | "Back to workspace", connection switcher, Overview, Tables, Schema, Query, Migrations, Backups, Monitoring, Settings                                                                                                                                                      |
+| Admin      | `src/routes/admin/+layout`                            | Overview; People (Users); Tenants (Workspaces, Connections, Migrations); Support (Access, Session, Recovery); Billing (Invoices, Payments, Rollout); Platform (Health, Flags, Settings, Extensions); Audit. The support session has its own layout that swaps the sidebar |
+| Public     | `src/routes/(public)/+layout`                         | None: login, register, verification, reset, invite, share, the recovery email pages                                                                                                                                                                                       |
 
 - **Rail**: the sidebar collapses to an icon rail (state per viewer in `localStorage`, read in try/catch). Below the tablet breakpoint it becomes a drawer opened from the header.
 - **Header**: breadcrumb (workspace, connection, section, object), workspace switcher, connection switcher inside a connection, notifications bell, account menu (theme, sign out, Admin link when `is_superadmin`).
@@ -179,7 +179,7 @@ Public pages (recovery email links, invite, share, verification, reset) use `pub
 | `w/[workspaceId]`        | Valid UUID; workspace token from refresh, else 403 to `/workspaces` with a notice; guest session allowed |
 | `w/.../c/[connectionId]` | Connection read; 404 to the workspace's connections with a notice                                        |
 | `admin`                  | `is_superadmin`, else 404 (the area is not revealed)                                                     |
-| `admin/support/session`  | A live support cookie, else back to `/admin/support`                                                     |
+| `admin/support/session`  | A live support cookie, else back to `/admin/support/access`                                              |
 
 ## F14. Copy and locale
 
