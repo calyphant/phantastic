@@ -1491,8 +1491,9 @@ Body: `application/json`
 - Introspects the target table's columns, types, enum values, and array element types.
 - If the table is missing: requires `column_definitions` to register a `create_table` migration.
 - If columns are missing: requires `column_definitions` to register an `add_missing_columns` migration.
-- Initializes a Redis-backed import session with concurrent import limits and row metering.
-- Session expires after 1 hour if not completed.
+- Initializes a Redis-backed import session and takes one of the plan's concurrent import slots. A slot held by a session that has expired is freed first, so an abandoned import does not block a new one. Over the limit returns `429`.
+- The session expires 1 hour after init. Chunks do not extend it.
+- There is no resume. After expiry, call init again for a new session; the rows already imported into the table still count against the row cap (see `POST /import/chunk`), and the client must send only the rows it has not yet sent. Add up the `inserted` values of the chunks that were accepted to know how many that is.
 
 ### Status Codes
 
@@ -1539,7 +1540,8 @@ Status: `202`
 ### Backend behavior
 
 - Validates session ownership (connection_id + workspace_id).
-- Enforces tier-based row limits per import job (402 if exceeded).
+- Enforces the plan's row cap (`max_import_rows_per_job`) with a meter kept per workspace, connection and target table. It counts every row imported into that table over one hour, whichever session sent it, so ending a session or letting it expire does not reset it. The window starts at the first counted chunk and is not extended. A chunk that would pass the cap is refused whole with `402` and counts for nothing; a chunk that fails in the database gives its rows back.
+- `chunk_index` is only echoed back. The server does not check order or repeats, and re-sending a chunk inserts its rows again.
 - Type-coerces each cell value to the target column's PostgreSQL type.
 - Executes `executemany()` inside a single transaction.
 - Catches FK violations and surfaces them as structured 409s.
@@ -1550,7 +1552,7 @@ Status: `202`
 | --- | --- |
 | `202` | Chunk accepted and inserted. |
 | `400` | Invalid session, type coercion failure, or invalid column names. |
-| `402` | Tier row limit exceeded. Stop sending chunks and prompt upgrade. |
+| `402` | The plan's row cap for this table in the current hour is exceeded, counting all sessions. Stop sending chunks and prompt upgrade. |
 | `403` | Caller lacks owner/admin/editor role, the connection is read-only, or the session belongs to a different connection/workspace. |
 | `404` | Session expired or invalid. |
 | `409` | FK violation in chunk data, or schema migrations still required. |
@@ -1565,7 +1567,7 @@ Finalize or cancel an import session.
 
 ### Frontend intent
 
-Call when all chunks have been sent, or when the user cancels the import. Frees the concurrent import slot immediately instead of waiting for the 1-hour TTL expiry.
+Call when all chunks have been sent, or when the user cancels the import. Frees the concurrent import slot immediately. It does not reset the row meter: rows already imported into the table keep counting for the rest of the hour.
 
 ### Authentication
 
@@ -1595,11 +1597,13 @@ If already expired/completed:
 {"status": "already_completed", "message": "Session already expired or completed."}
 ```
 
+The slot is released in this case too, so completing an expired session frees its concurrent import slot.
+
 ### Backend behavior
 
 - Uses an atomic Redis Lua script to check ownership and delete the session key in a single round-trip.
-- Removes the session from the active imports set.
-- Deletes the row counter key.
+- Removes the session from the active imports set, also when the session key has already expired.
+- Leaves the row meter alone: it belongs to the table and expires on its own after an hour.
 
 ### Status Codes
 
@@ -2266,6 +2270,8 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | Date | Type | Breaking | Change |
 |---|---|---|---|
+| 2026-11-20 | Fixed | No | The import row cap is metered per workspace, connection and table over one hour instead of per session, so a new or expired session no longer resets it. A `402` now means the cap for that table is used up across sessions. |
+| 2026-11-20 | Fixed | No | `POST /import/complete` on an expired session, and `POST /import/init`, now free concurrency slots held by expired sessions; before, the slot stayed taken until its 1-hour expiry. |
 | 2026-11-19 | Contract | No | Remaining list, row page, lock, delete, bulk update, undo, epoch, primary key, import and column-setting routes declare response schemas; stream and CSV export declare their content types. Wire shapes unchanged. |
 | 2026-11-19 | Fixed | No | Empty arrays of multirange columns read as `[]` (they were the string `"{}"`). |
 | 2026-11-19 | Added | No | `rows/bulk-delete` accepts `pks` (whole keys) and `rows/bulk-update` accepts `pk_columns`, so tables with a composite primary key can be edited and deleted in bulk. A key that does not name exactly the primary key columns is `422 PK_MISMATCH`. Single-column requests are unchanged. |
