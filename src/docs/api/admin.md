@@ -467,7 +467,7 @@ Generate a short-lived impersonation token to act as another user.
 
 ### Frontend intent
 
-Used by support staff to debug user-specific issues by logging in as that user. The returned token is used in place of a normal access token.
+Used by support staff to see what a user sees at the account level (their profile, workspace list and onboarding state) when debugging a report. The returned token is used in place of a normal access token. The session is read-only: any `POST`, `PUT`, `PATCH` or `DELETE` made with it is refused.
 
 ### Authentication
 
@@ -497,13 +497,17 @@ Status: `200`
 ### Backend behavior
 
 - Blocked if the target user is a superadmin.
-- The token carries `impersonated_by: <admin_user_id>` in its claims.
+- The token carries `impersonated_by: <admin_user_id>` in its claims, and it is account-level (`workspace_id: null`), so it cannot reach any workspace's data.
+- Authentication reads the claim on every request. An impersonated session may only use `GET`, `HEAD` and `OPTIONS`; anything else returns `403` with `code: IMPERSONATION_READ_ONLY`. This covers account deletion, logout-everywhere and profile changes, on every route, with no per-route opt-in. A malformed `impersonated_by` claim is a `401`, not a normal session.
+- Every request made with the token is logged as `impersonation.request` with the admin id, the user id, the method and the path.
 - TTL is `IMPERSONATION_TOKEN_EXPIRE_MINUTES` (default 15 minutes) from `core/config.py:135` — no longer `min(JWT_ACCESS_TOKEN_EXPIRE_MINUTES, 15)`. Changing the platform JWT expiry does not silently change impersonation TTL.
 - Written to the audit log as `admin.user_impersonated`.
+- Impersonation is account-level and read-only. To help with a workspace, support uses an owner-approved support session instead, and to fix an account it uses account recovery. See `support.md`.
 
 ### Frontend behavior
 
 - Do not store this token in long-lived storage. Use it for a single session.
+- Show a persistent "viewing as <user>, read-only" banner. A write attempt returns `403 IMPERSONATION_READ_ONLY`; do not offer write actions in this mode.
 - The impersonation session will expire in at most 15 minutes — inform the support user.
 
 ### Status Codes
@@ -3097,6 +3101,9 @@ Status: `200`
 
 
 ### 2026-11-19 NON-BREAKING
+
+**Changed**
+- Impersonation sessions are read-only. The `impersonated_by` claim was recorded but never enforced, so an impersonation token could delete the account or log the user out everywhere. Any non-read request with such a token now returns `403 IMPERSONATION_READ_ONLY`, and every request made with it is logged.
 
 **Added**
 - `PATCH /admin/workspaces/{id}/subdomain` changes a customer's subdomain (support only), with a required reason and an audit entry.

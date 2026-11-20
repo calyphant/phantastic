@@ -503,6 +503,66 @@
         "title": "AccessMatrixTable",
         "type": "object"
       },
+      "AccessRequestBody": {
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 64,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9._#-]+$",
+            "title": "Ticket",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "ticket",
+          "reason"
+        ],
+        "title": "AccessRequestBody",
+        "type": "object"
+      },
+      "AccessRequestResponse": {
+        "properties": {
+          "code_expires_at": {
+            "format": "date-time",
+            "title": "Code Expires At",
+            "type": "string"
+          },
+          "grant_id": {
+            "format": "uuid",
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "recipient_count": {
+            "description": "How many owners and admins were emailed. Addresses are never returned.",
+            "title": "Recipient Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant_id",
+          "status",
+          "code_expires_at",
+          "recipient_count"
+        ],
+        "title": "AccessRequestResponse",
+        "type": "object"
+      },
       "ActionExecuteRequest": {
         "properties": {
           "action_kind": {
@@ -621,6 +681,30 @@
           "actions"
         ],
         "title": "ActionPreviewResponse",
+        "type": "object"
+      },
+      "ActionResponse": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "done": {
+            "default": true,
+            "title": "Done",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id",
+          "action"
+        ],
+        "title": "ActionResponse",
         "type": "object"
       },
       "ActionRisk": {
@@ -5211,6 +5295,43 @@
         "title": "ApplyAllRequest",
         "type": "object"
       },
+      "ApplyLeaseView": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the start time is unreadable.",
+            "title": "Age Seconds"
+          },
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "renewing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True while the holder is renewing the lease. Null when it could not be determined.",
+            "title": "Renewing"
+          }
+        },
+        "required": [
+          "held"
+        ],
+        "title": "ApplyLeaseView",
+        "type": "object"
+      },
       "ApplyLockDetail": {
         "description": "`detail` of a `409` with code APPLY_LOCK_CONTENTION: a migration is applying, so DDL is paused.",
         "properties": {
@@ -8945,6 +9066,72 @@
           "cvv"
         ],
         "title": "CardFields",
+        "type": "object"
+      },
+      "CaseResponse": {
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "verification_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Method"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "case_id",
+          "user_id",
+          "ticket",
+          "status",
+          "verified",
+          "verified_at",
+          "verification_method",
+          "created_at"
+        ],
+        "title": "CaseResponse",
         "type": "object"
       },
       "CategoryScore": {
@@ -13259,6 +13446,20 @@
         "title": "DropSequenceBody",
         "type": "object"
       },
+      "EmailChangeBody": {
+        "properties": {
+          "new_email": {
+            "format": "email",
+            "title": "New Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_email"
+        ],
+        "title": "EmailChangeBody",
+        "type": "object"
+      },
       "EmailChangeConfirmRequest": {
         "properties": {
           "token": {
@@ -13273,6 +13474,19 @@
           "token"
         ],
         "title": "EmailChangeConfirmRequest",
+        "type": "object"
+      },
+      "EmailChangeOutcome": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "EmailChangeOutcome",
         "type": "object"
       },
       "EmailChangeRequest": {
@@ -13295,6 +13509,68 @@
           "new_email"
         ],
         "title": "EmailChangeRequest",
+        "type": "object"
+      },
+      "EmailChangeResponse": {
+        "properties": {
+          "apply_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply After"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "change_id": {
+            "format": "uuid",
+            "title": "Change Id",
+            "type": "string"
+          },
+          "new_email_masked": {
+            "title": "New Email Masked",
+            "type": "string"
+          },
+          "requested_by": {
+            "format": "uuid",
+            "title": "Requested By",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "case_id",
+          "status",
+          "new_email_masked",
+          "requested_by",
+          "approved_by",
+          "apply_after"
+        ],
+        "title": "EmailChangeResponse",
         "type": "object"
       },
       "EnableRequest": {
@@ -15572,32 +15848,6 @@
         "title": "GrantInfo",
         "type": "object"
       },
-      "GrantListResponse": {
-        "properties": {
-          "grants": {
-            "items": {
-              "$ref": "#/components/schemas/GrantResponse"
-            },
-            "title": "Grants",
-            "type": "array"
-          },
-          "grants_known": {
-            "title": "Grants Known",
-            "type": "boolean"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "grants",
-          "total",
-          "grants_known"
-        ],
-        "title": "GrantListResponse",
-        "type": "object"
-      },
       "GrantPrivilegeBody": {
         "properties": {
           "apply_mode": {
@@ -15688,40 +15938,6 @@
           "privilege"
         ],
         "title": "GrantPrivilegeBody",
-        "type": "object"
-      },
-      "GrantResponse": {
-        "properties": {
-          "column": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Column"
-          },
-          "grantee": {
-            "title": "Grantee",
-            "type": "string"
-          },
-          "is_grantable": {
-            "title": "Is Grantable",
-            "type": "boolean"
-          },
-          "privilege_type": {
-            "title": "Privilege Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "grantee",
-          "privilege_type",
-          "is_grantable"
-        ],
-        "title": "GrantResponse",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -21112,6 +21328,35 @@
           "done"
         ],
         "title": "OnboardingStep",
+        "type": "object"
+      },
+      "OpenCaseBody": {
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 64,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9._#-]+$",
+            "title": "Ticket",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "ticket",
+          "reason"
+        ],
+        "title": "OpenCaseBody",
         "type": "object"
       },
       "OptimizeRequest": {
@@ -30226,6 +30471,464 @@
         "title": "SummaryPendingApprovals",
         "type": "object"
       },
+      "SupportActionResult": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "changed": {
+            "description": "False when there was nothing to do. Repeating an action is safe.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "count": {
+            "default": 0,
+            "description": "How many leases or slots were released.",
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "connection_id",
+          "changed"
+        ],
+        "title": "SupportActionResult",
+        "type": "object"
+      },
+      "SupportBackupList": {
+        "properties": {
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/SupportBackupView"
+            },
+            "title": "Backups",
+            "type": "array"
+          },
+          "restores": {
+            "items": {
+              "$ref": "#/components/schemas/SupportRestoreView"
+            },
+            "title": "Restores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "backups",
+          "restores"
+        ],
+        "title": "SupportBackupList",
+        "type": "object"
+      },
+      "SupportBackupView": {
+        "properties": {
+          "backup_id": {
+            "format": "uuid",
+            "title": "Backup Id",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "has_error": {
+            "title": "Has Error",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backup_id",
+          "connection_id",
+          "status",
+          "size_bytes",
+          "created_at",
+          "completed_at",
+          "has_error"
+        ],
+        "title": "SupportBackupView",
+        "type": "object"
+      },
+      "SupportConnectionList": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/SupportConnectionView"
+            },
+            "title": "Connections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "title": "SupportConnectionList",
+        "type": "object"
+      },
+      "SupportConnectionView": {
+        "properties": {
+          "apply_lease": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyLeaseView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the lease store could not be read."
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "has_error": {
+            "title": "Has Error",
+            "type": "boolean"
+          },
+          "import_slots_in_use": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the import slot store could not be read.",
+            "title": "Import Slots In Use"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_connected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Connected At"
+          },
+          "lifecycle_state": {
+            "title": "Lifecycle State",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "status",
+          "lifecycle_state",
+          "is_active",
+          "created_at",
+          "last_connected_at",
+          "has_error"
+        ],
+        "title": "SupportConnectionView",
+        "type": "object"
+      },
+      "SupportMigrationList": {
+        "properties": {
+          "migrations": {
+            "items": {
+              "$ref": "#/components/schemas/SupportMigrationView"
+            },
+            "title": "Migrations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "migrations"
+        ],
+        "title": "SupportMigrationList",
+        "type": "object"
+      },
+      "SupportMigrationView": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "has_error": {
+            "title": "Has Error",
+            "type": "boolean"
+          },
+          "migration_id": {
+            "format": "uuid",
+            "title": "Migration Id",
+            "type": "string"
+          },
+          "rolled_back_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolled Back At"
+          }
+        },
+        "required": [
+          "migration_id",
+          "connection_id",
+          "applied",
+          "applied_at",
+          "rolled_back_at",
+          "has_error"
+        ],
+        "title": "SupportMigrationView",
+        "type": "object"
+      },
+      "SupportRestoreView": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "restore_id": {
+            "format": "uuid",
+            "title": "Restore Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "restore_id",
+          "connection_id",
+          "state",
+          "failure_code",
+          "created_at",
+          "updated_at",
+          "completed_at"
+        ],
+        "title": "SupportRestoreView",
+        "type": "object"
+      },
+      "SupportSessionOpenedResponse": {
+        "properties": {
+          "access_token": {
+            "description": "Bearer token for /support/session/* only. Shown once.",
+            "title": "Access Token",
+            "type": "string"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "grant_id": {
+            "format": "uuid",
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant_id",
+          "workspace_id",
+          "ticket",
+          "status",
+          "approved_at",
+          "expires_at",
+          "revoked_at",
+          "access_token"
+        ],
+        "title": "SupportSessionOpenedResponse",
+        "type": "object"
+      },
+      "SupportSessionResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "grant_id": {
+            "format": "uuid",
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "seconds_remaining": {
+            "title": "Seconds Remaining",
+            "type": "integer"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant_id",
+          "workspace_id",
+          "ticket",
+          "expires_at",
+          "seconds_remaining"
+        ],
+        "title": "SupportSessionResponse",
+        "type": "object"
+      },
       "SwitchSslModeRequest": {
         "properties": {
           "sslmode": {
@@ -31395,6 +32098,21 @@
         "title": "ToastBloatItem",
         "type": "object"
       },
+      "TokenBody": {
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenBody",
+        "type": "object"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -32482,6 +33200,49 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VerificationBody": {
+        "properties": {
+          "method": {
+            "enum": [
+              "government_id",
+              "video_call",
+              "billing_record",
+              "other"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "note": {
+            "description": "What was checked and how it matched. Do not paste document contents.",
+            "maxLength": 2000,
+            "minLength": 20,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "note"
+        ],
+        "title": "VerificationBody",
+        "type": "object"
+      },
+      "VerifyCodeBody": {
+        "properties": {
+          "code": {
+            "maxLength": 8,
+            "minLength": 8,
+            "pattern": "^[0-9]+$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "VerifyCodeBody",
+        "type": "object"
+      },
       "VerifyEmailRequest": {
         "properties": {
           "token": {
@@ -32739,6 +33500,68 @@
           "members"
         ],
         "title": "WorkspaceMemberListResponse",
+        "type": "object"
+      },
+      "WorkspaceOverview": {
+        "properties": {
+          "admin_count": {
+            "title": "Admin Count",
+            "type": "integer"
+          },
+          "backups_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Backups By Status",
+            "type": "object"
+          },
+          "billing_tier": {
+            "title": "Billing Tier",
+            "type": "string"
+          },
+          "connection_count": {
+            "title": "Connection Count",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "migrations_applied": {
+            "title": "Migrations Applied",
+            "type": "integer"
+          },
+          "migrations_pending": {
+            "title": "Migrations Pending",
+            "type": "integer"
+          },
+          "owner_count": {
+            "title": "Owner Count",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "is_active",
+          "billing_tier",
+          "member_count",
+          "owner_count",
+          "admin_count",
+          "connection_count",
+          "migrations_applied",
+          "migrations_pending",
+          "backups_by_status"
+        ],
+        "title": "WorkspaceOverview",
         "type": "object"
       },
       "WorkspaceRenamedResponse": {
@@ -33353,6 +34176,151 @@
           "reason"
         ],
         "title": "RollbackMigrationRequest",
+        "type": "object"
+      },
+      "domains__schema__router__editor__GrantListResponse": {
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/domains__schema__router__editor__GrantResponse"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "grants_known": {
+            "title": "Grants Known",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grants",
+          "total",
+          "grants_known"
+        ],
+        "title": "GrantListResponse",
+        "type": "object"
+      },
+      "domains__schema__router__editor__GrantResponse": {
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "grantee": {
+            "title": "Grantee",
+            "type": "string"
+          },
+          "is_grantable": {
+            "title": "Is Grantable",
+            "type": "boolean"
+          },
+          "privilege_type": {
+            "title": "Privilege Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grantee",
+          "privilege_type",
+          "is_grantable"
+        ],
+        "title": "GrantResponse",
+        "type": "object"
+      },
+      "domains__support__router__GrantListResponse": {
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/domains__support__router__GrantResponse"
+            },
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "grants"
+        ],
+        "title": "GrantListResponse",
+        "type": "object"
+      },
+      "domains__support__router__GrantResponse": {
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "grant_id": {
+            "format": "uuid",
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "title": "Ticket",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant_id",
+          "workspace_id",
+          "ticket",
+          "status",
+          "approved_at",
+          "expires_at",
+          "revoked_at"
+        ],
+        "title": "GrantResponse",
         "type": "object"
       }
     },
@@ -62224,7 +63192,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GrantListResponse"
+                  "$ref": "#/components/schemas/domains__schema__router__editor__GrantListResponse"
                 }
               }
             },
@@ -63285,6 +64253,1265 @@
         "summary": "No Force Rls",
         "tags": [
           "schema-editor"
+        ]
+      }
+    },
+    "/api/v1/support/access-requests": {
+      "post": {
+        "description": "Ask a workspace for support access. A one-time code is emailed to its owners and admins.",
+        "operationId": "request_access_api_v1_support_access_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required, or the code is not correct"
+          },
+          "404": {
+            "description": "Workspace not found"
+          },
+          "409": {
+            "description": "No active owner or admin can approve, or a session is already active"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Access",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/access-requests/{grant_id}/verify": {
+      "post": {
+        "description": "Enter the emailed code to open a support session. The code works once.",
+        "operationId": "verify_access_code_api_v1_support_access_requests__grant_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Grant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyCodeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportSessionOpenedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required, or the code is not correct"
+          },
+          "404": {
+            "description": "Request not found"
+          },
+          "409": {
+            "description": "Request is no longer awaiting a code"
+          },
+          "410": {
+            "description": "The code has expired"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many wrong codes"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify Access Code",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases": {
+      "post": {
+        "description": "Open a recovery case for an account. Nothing can be done until identity is verified.",
+        "operationId": "open_case_api_v1_support_account_recovery_cases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenCaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required, or the account cannot be recovered"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Case",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}": {
+      "get": {
+        "description": "Read a recovery case.",
+        "operationId": "get_case_api_v1_support_account_recovery_cases__case_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Case",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}/close": {
+      "post": {
+        "description": "Close a recovery case. A closed case allows no further actions.",
+        "operationId": "close_case_api_v1_support_account_recovery_cases__case_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Case",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}/email-changes": {
+      "post": {
+        "description": "Propose a new email for the account. A different superadmin must approve it.",
+        "operationId": "request_email_change_api_v1_support_account_recovery_cases__case_id__email_changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "409": {
+            "description": "Identity not verified or verification expired, or case closed"
+          },
+          "422": {
+            "description": "Invalid email"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Email Change",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}/email-changes/{change_id}/approve": {
+      "post": {
+        "description": "Approve an email change as a second superadmin. The change then waits out the hold period unless the owner cancels it or applies it from the email.",
+        "operationId": "approve_email_change_api_v1_support_account_recovery_cases__case_id__email_changes__change_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "A different superadmin must approve"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "409": {
+            "description": "Identity not verified or verification expired, or case closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "The owner could not be notified"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Email Change",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}/password-reset": {
+      "post": {
+        "description": "Email a password reset link to the address on the account. It must be a verified address.",
+        "operationId": "send_password_reset_api_v1_support_account_recovery_cases__case_id__password_reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "409": {
+            "description": "Identity not verified or verification expired, or case closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "The reset link could not be sent"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Password Reset",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}/revoke-sessions": {
+      "post": {
+        "description": "Sign the account out everywhere. Existing access and refresh tokens stop working.",
+        "operationId": "revoke_sessions_api_v1_support_account_recovery_cases__case_id__revoke_sessions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "409": {
+            "description": "Identity not verified or verification expired, or case closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Sessions",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/cases/{case_id}/verification": {
+      "post": {
+        "description": "Record that the account owner's identity was verified, and how.",
+        "operationId": "record_verification_api_v1_support_account_recovery_cases__case_id__verification_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Superadmin access required"
+          },
+          "404": {
+            "description": "Case not found"
+          },
+          "409": {
+            "description": "Identity not verified or verification expired, or case closed"
+          },
+          "422": {
+            "description": "Invalid body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Verification",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/email-changes/apply-now": {
+      "post": {
+        "description": "Apply a pending account email change at once, from the link in the email. No sign-in needed.",
+        "operationId": "apply_email_change_now_api_v1_support_account_recovery_email_changes_apply_now_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid, expired or already used link"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "summary": "Apply Email Change Now",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/account-recovery/email-changes/cancel": {
+      "post": {
+        "description": "Cancel a pending account email change from the link in the email. No sign-in needed.",
+        "operationId": "cancel_email_change_api_v1_support_account_recovery_email_changes_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid, expired or already used link"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "summary": "Cancel Email Change",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session": {
+      "get": {
+        "description": "Describe the current support session. Fails with 401 once the grant ends.",
+        "operationId": "get_session_api_v1_support_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Session",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/backups": {
+      "get": {
+        "description": "Backup and restore states for the session's workspace. No labels, keys or error text.",
+        "operationId": "list_backups_api_v1_support_session_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportBackupList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Backups",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/connections": {
+      "get": {
+        "description": "Connection states for the session's workspace, with apply lease and import slot state. Never returns names, hosts, URLs or certificates.",
+        "operationId": "list_connections_api_v1_support_session_connections_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportConnectionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Connections",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/connections/{connection_id}/free-import-slots": {
+      "post": {
+        "description": "Free the import concurrency slots on a connection. Row metering is untouched. Safe to repeat.",
+        "operationId": "free_import_slots_api_v1_support_session_connections__connection_id__free_import_slots_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "404": {
+            "description": "Connection not found in this session's workspace"
+          },
+          "409": {
+            "description": "The lease is held by a running migration, or its state is unknown"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "The lease store could not be reached"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Free Import Slots",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/connections/{connection_id}/release-apply-lease": {
+      "post": {
+        "description": "Release a migration apply lease that no running migration is renewing. Refused while the lease is live. Safe to repeat.",
+        "operationId": "release_apply_lease_api_v1_support_session_connections__connection_id__release_apply_lease_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "404": {
+            "description": "Connection not found in this session's workspace"
+          },
+          "409": {
+            "description": "The lease is held by a running migration, or its state is unknown"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "The lease store could not be reached"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Release Apply Lease",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/end": {
+      "post": {
+        "description": "End this support session now. The grant cannot be reopened; ask again for a new code.",
+        "operationId": "end_session_api_v1_support_session_end_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/domains__support__router__GrantResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "End Session",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/migrations": {
+      "get": {
+        "description": "Migration states for the session's workspace. No versions, labels or SQL.",
+        "operationId": "list_migrations_api_v1_support_session_migrations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportMigrationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Migrations",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/support/session/workspace": {
+      "get": {
+        "description": "Counts and states for the session's workspace. No names, emails or schema details.",
+        "operationId": "get_workspace_overview_api_v1_support_session_workspace_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Support session missing, invalid or ended"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Workspace Overview",
+        "tags": [
+          "support"
         ]
       }
     },
@@ -69113,6 +71340,149 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/support-access": {
+      "get": {
+        "description": "List support access requests for this workspace, newest first. Codes are never shown.",
+        "operationId": "list_support_access_api_v1_workspaces__workspace_id__support_access_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/domains__support__router__GrantListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Owner or admin role required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Support Access",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/support-access/{grant_id}/revoke": {
+      "post": {
+        "description": "End a support request or session immediately. Safe to call twice.",
+        "operationId": "revoke_support_access_api_v1_workspaces__workspace_id__support_access__grant_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Grant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/domains__support__router__GrantResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Owner or admin role required"
+          },
+          "404": {
+            "description": "Request not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Support Access",
+        "tags": [
+          "support"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "description": "Basic health check endpoint",
@@ -69184,6 +71554,72 @@
         "summary": "Readiness Check",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/internal/sync/apply-due-account-email-changes": {
+      "post": {
+        "description": "Apply support-driven account email changes whose hold has elapsed.",
+        "operationId": "pull_apply_due_account_email_changes_internal_sync_apply_due_account_email_changes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Task-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Task-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
+          }
+        },
+        "summary": "Pull Apply Due Account Email Changes",
+        "tags": [
+          "internal"
         ]
       }
     },
@@ -70502,6 +72938,72 @@
           }
         },
         "summary": "Pull Monitoring Snapshots",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/sync/notify-ended-support-sessions": {
+      "post": {
+        "description": "Email workspace owners about support sessions that ended without a notice.",
+        "operationId": "pull_notify_ended_support_sessions_internal_sync_notify_ended_support_sessions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Task-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Task-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid X-Task-Secret header"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Service Unavailable — TASK_PULL_SECRET is not configured on instance"
+          }
+        },
+        "summary": "Pull Notify Ended Support Sessions",
         "tags": [
           "internal"
         ]
