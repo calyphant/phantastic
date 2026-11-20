@@ -103,6 +103,21 @@ Every connection page has the AI panel and the connection banners (read-only, ba
 | `/admin/billing`                                          | invoices, payments, rollout controls | refund, rollout edits                                 | [admin.md](./admin.md)     |
 | `/admin/flags`, `/admin/settings`, `/admin/audit`         | flags, settings, audit               | set, filter                                           | [admin.md](./admin.md)     |
 
+## Folders without a page
+
+A path segment that is only a folder redirects instead of showing an empty page:
+
+| Path                                                      | Redirects to                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `/account`                                                | `/account/profile`                                                       |
+| `/w`                                                      | `/workspaces`                                                            |
+| `/w/[ws]/settings`                                        | `/w/[ws]/settings/general`                                               |
+| `/w/[ws]/c`                                               | `/w/[ws]/connections`                                                    |
+| `/c/[c]/schema`                                           | `/c/[c]/schema/[schema]` for the workspace default schema, else `public` |
+| `/c/[c]/tables/[schema]`                                  | `/c/[c]/tables?schema=[schema]`                                          |
+| `/c/[c]/backups/[backupId]`                               | `/c/[c]/backups?backup=[backupId]` (the backup drawer)                   |
+| `/change-email`, `/invite`, `/share`, `/account-recovery` | `/login`                                                                 |
+
 ## Build order
 
 Each task is one change that ends with its checks green (`pnpm check`, `pnpm lint`, `pnpm test:unit`, and e2e where a page is touched). "Done when" names the test that proves it. Areas build on the foundations; inside an area, reads come before writes and writes before flows.
