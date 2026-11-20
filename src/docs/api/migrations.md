@@ -725,7 +725,7 @@ Returns a `MigrationResponse` with `applied: true`.
 | Code | When |
 | --- | --- |
 | `200` | Applied synchronously and successfully. |
-| `202` | Queued for background apply (when `async_apply=true`). Returns task_id. |
+| `202` | Queued for background apply (when `async_apply=true`). Body: `{"status": "applying", "task_id": "...", "migration_id": "...", "message": "..."}`. |
 | `400` | Validation failure. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or migration not found. |
@@ -1384,7 +1384,7 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 | Code | When |
 | --- | --- |
 | `200` | All pending applied synchronously. |
-| `202` | Queued for background batch apply (when `async_apply=true`). Returns task_id. |
+| `202` | Queued for background batch apply (when `async_apply=true`). Body: `{"status": "applying", "task_id": "...", "count": 3, "message": "..."}`. |
 | `400` | Validation failure. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection not found. |
@@ -6357,7 +6357,12 @@ Status: `200`
 
 ## Changelog
 
+
+
 ### 2026-11-19 NON-BREAKING
+
+**Fixed**
+- The `202` responses of `POST /{connection_id}/{migration_id}/apply` and `POST /{connection_id}/apply-all` are now declared in the OpenAPI spec (`status`, `task_id`, `migration_id` or `count`, `message`). The old example showed `"status": "queued"`, which the API never returned.
 
 **Added**
 - Workspace socket event `migration_apply_started`.
@@ -6367,7 +6372,6 @@ Status: `200`
 **Fixed (docs)**
 - Overnight apply windows are accepted; only identical start and end are rejected.
 - `GET .../apply-status` is no longer documented as a poll target.
-
 ### 2026-11-19 NON-BREAKING
 
 **Changed**

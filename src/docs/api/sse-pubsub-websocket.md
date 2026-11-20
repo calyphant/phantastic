@@ -122,6 +122,17 @@ Beyond the kill events, the workspace socket carries these events. All use the e
 | governance events | `type: "governance_event"`, `event` (the specific type, for example `approval_approved`), `connection_id`, `migration_id`, `actor_id`, `data`, `event_id` | Approvals, comments, apply windows, policy changes, series and promotion operations, and `external_drift_detected`. Match on `event`; `governance_event` is the value of `type`. |
 | `ui_toast` | `entity_id` (the user), `meta`: `title`, `body`, `kind`, `priority` | An in-app notification for a user in this workspace. Account-level notifications have no workspace and are not sent. |
 | `member_joined` | `entity_id`, `role` | A member joined. |
+| `connection_lifecycle_changed` | `entity_id` and `connection_id` (the connection), `status` (`active`, `sleeping`, `unreachable` or `degraded`), `lifecycle_state` (`ready` or `baseline_required`), `emitted_at` | A connection's `status` or `lifecycle_state` changed and the change committed: keep-alive and ping results, baseline attempts and reonboarding. Sent only on a real change, never on creation or a rollback. Both fields always carry the current values. Refetch the connection; do not trust the frame as the full record. |
+| `backup_progress` | `entity_id` and `backup_id`, `connection_id`, `status` (`pending`, `running`, `completed` or `failed`), `emitted_at` | A backup was created or moved to a new state. Error text is not included; read the backup for it. |
+| `restore_session_progress` | `entity_id` and `restore_session_id`, `connection_id`, `state` (any `RestoreSession` state, from `proposed` to `committed`, `aborted` or `recovery_required`), `emitted_at` | A restore session was created or moved to a new state, after the change committed. A rolled-back change sends nothing. Refetch `GET /backups/restore-sessions/{id}` for detail and failure fields. |
+| `drill_progress` | `entity_id` and `backup_id`, `connection_id`, `state` (`queued`, `running`, `passed` or `failed`), `emitted_at` | A full restore drill was queued, started, or finished. Details are in the backup's health history. |
+| `workspace_updated` | `entity_id` (the workspace id), `emitted_at` | The workspace was renamed (`PATCH /teams/workspaces/{id}`), after the change committed. Refetch the workspace; the name and slug may both have changed. |
+
+Notes for these four events:
+
+- They are refresh signals sent at most once per 250 ms per `entity_id`, so two states of the same backup inside one window collapse to the latest. Treat the newest frame as current and refetch for detail.
+- Payloads carry ids and short state labels only: no names, error messages, connection strings or row data.
+- Delivery is best effort. A missed event is repaired by the next fetch, so keep a slow fallback refresh.
 
 ### Server-Side Kill Switch Events
 
@@ -461,6 +472,12 @@ Presence is fail-open: if Redis is down, the lock endpoints return success witho
 ---
 
 ## Changelog
+
+### 2026-11-19
+
+#### Added
+
+- Workspace events `connection_lifecycle_changed`, `backup_progress`, `drill_progress`, `restore_session_progress` and `workspace_updated` (see Domain Events). Ids and state labels only; best effort.
 
 ### 2026-06-28
 

@@ -328,6 +328,117 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
 
 ---
 
+#### GET /me/onboarding
+
+Report which onboarding steps are done. Nothing is stored for this: every field is derived from the account and its workspaces at request time.
+
+### Frontend intent
+
+Drive the first-run screen. Show the name field (with the avatar picker beside it) while `next_step` is `name`, then the "connect a database" step while it is `connection`. When `complete` is `true`, show the Done button.
+
+### Authentication
+
+Accepts a JWT access token or a valid Calyphant API key; share-link guest sessions are rejected.
+
+### Backend behavior
+
+- `name` is done when `full_name` is not blank, not `Deleted User`, and not the signup placeholder `User` followed by 12 hex characters. Signup uses that placeholder when no name was supplied.
+- `connection` is done when the user belongs to at least one active workspace (any role) that has at least one active connection. The user's personal workspace is created at signup, so it is not a step.
+- The avatar is not a step. Signup already assigns every user one platform avatar, chosen pseudo-randomly from the user id. Use `GET /avatar-options` and `PATCH /me` with `platform_avatar_slug` to change it.
+- `next_step` is the first step that is not done, in the order `name`, `connection`, or `null` when none is left.
+- `completed_at` is when the Done button was accepted, `null` until then. It is independent of `complete`: a user can be `complete` before pressing Done.
+
+### Request
+
+No query parameters or request body.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "steps": [
+    { "key": "name", "done": true },
+    { "key": "connection", "done": false }
+  ],
+  "complete": false,
+  "next_step": "connection",
+  "completed_at": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `steps` | array | Always `name` then `connection`. |
+| `steps[].key` | `"name"` or `"connection"` | Step identifier. |
+| `steps[].done` | boolean | Whether the step's condition holds right now. |
+| `complete` | boolean | `true` when every step is done. |
+| `next_step` | `"name"`, `"connection"` or `null` | First step not done. |
+| `completed_at` | ISO 8601 string or `null` | Set by `POST /me/onboarding/complete`. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | State returned. |
+| `401` | Authorization header is missing, expired, invalid, revoked or inactive. |
+| `403` | Caller is a share-link guest. |
+| `404` | The account no longer exists. |
+
+---
+
+#### POST /me/onboarding/complete
+
+The Done button. Records that the user finished onboarding.
+
+### Frontend intent
+
+Call it when the user presses Done on the last step. If it returns `409`, send the user to the step in `detail.next_step`. Repeating the call is safe.
+
+### Authentication
+
+Accepts a JWT access token or a valid Calyphant API key; share-link guest sessions are rejected.
+
+### Backend behavior
+
+- Re-derives the steps and refuses with `409` unless every one is done, so a client cannot mark a step done that is not.
+- On the first accepted call sets `onboarded` to `true` and stamps `onboarded_at` and `onboarding_completed_at` with the same time. `onboarding_started_at` is left as it is.
+- Later calls change nothing and return the original `completed_at`.
+- Does not create anything and sends no email.
+
+### Request
+
+No path parameters, query parameters or request body.
+
+### Response
+
+Status: `200`, same shape as `GET /me/onboarding` with `complete: true` and `completed_at` set.
+
+```json
+{
+  "steps": [
+    { "key": "name", "done": true },
+    { "key": "connection", "done": true }
+  ],
+  "complete": true,
+  "next_step": null,
+  "completed_at": "2026-11-19T22:10:00+00:00"
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Onboarding is recorded, or was already. |
+| `401` | Authorization header is missing, expired, invalid, revoked or inactive. |
+| `403` | Caller is a share-link guest. |
+| `404` | The account no longer exists. |
+| `409` | A step is not done. `detail` is `{"code": "ONBOARDING_INCOMPLETE", "next_step": "name" or "connection"}`. |
+
+---
+
 #### GET /avatar-options
 
 List active platform-owned illustration avatars the user can choose as their fallback or active avatar.
@@ -1039,6 +1150,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-19 | Added | No | `GET /me/onboarding` and `POST /me/onboarding/complete`. Onboarding is derived from a chosen name and a connection in a workspace the user belongs to; the Done button stamps `onboarded`, `onboarded_at` and `onboarding_completed_at`. |
 | 2026-09-14 | Contract | No | `DELETE /me` now returns `409` and blocks deletion when the caller is the sole active owner of one or more active workspaces, mirroring the existing sole-owner block on `DELETE /workspaces/{workspace_id}/leave` in the Teams domain. |
 | 2026-06-02 | Documentation | No | Documented `GET /me` request behavior, response shape, status codes, error response shapes, frontend contract, and domain behavior. |
 | 2026-06-02 | Contract | No | Documented and enforced `DELETE /me` as an interactive-access-token-only account deletion route. |

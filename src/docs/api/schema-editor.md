@@ -115,11 +115,27 @@ Every DDL endpoint returns this shape:
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `dry_run` | boolean | No | `false` | Preview-only mode. Does not mutate the database. |
-| `apply_mode` | string or null | No | `null` | `"now"`, `"pending"`, `"review_required"`, `"background"`, or null. |
+| `apply_mode` | string or null | No | `null` | `"now"`, `"pending"`, `"review_required"`, `"background"`, `"queued"`, or null. See Apply modes below. |
 | `base_schema_epoch` | integer or null | No | `null` | Client-observed epoch for staleness detection. Must be >= 0. |
 | `confirmed` | boolean | No | `false` | Set true when resubmitting with a confirmation token. |
 | `confirm_token` | string or null | No | `null` | One-time token from a previous unconfirmed call. |
 | `save_as_migration` | boolean or null | No | `null` | Legacy compatibility. `true` maps to pending mode on every mutating route whose body accepts the field, so a pending migration is always created instead of the change running directly. |
+
+#### Apply modes
+
+Any explicit `apply_mode` registers the change as a migration. The mode decides what happens to it next:
+
+| `apply_mode` | What happens | Response `status` |
+| --- | --- | --- |
+| `now` | The migration is registered and applied before the response returns. A change that needs confirmation is held until it is confirmed. | `applied`, or `blocked`, `failed` or `needs-review` when it cannot proceed |
+| `pending` | The migration is registered and left pending. Nothing runs. Apply it later from the migration routes (`apply`, `apply-all`). | `pending` |
+| `review_required` | The migration is registered and held for review (`code: REVIEW_REQUIRED`). It needs approval before it can be applied. | `needs-review` |
+| `background` | The migration is registered and a worker applies it. It takes the connection's apply lock first. If the lock is free the response is `applying`; if another apply holds it, the change waits and the response is `queued` with `BACKGROUND_APPLY_DEFERRED`. If preflight fails it is `blocked`, and if the job cannot be queued it is `failed` with `BACKGROUND_APPLY_ENQUEUE_FAILED`. | `applying`, `queued`, `blocked` or `failed` |
+| `queued` | The migration is registered and set aside for a person to apply later (it is marked `queued_for_manual_apply`). Nothing applies it automatically; it can be applied from the migration routes like a pending one. | `queued` |
+
+`null` means no explicit request. The route then uses its default: `save_as_migration: true` becomes `pending`, `save_as_migration: false` runs the change directly, and policy routes can be forced to `review_required` when the server is configured to require review for policy changes. `dry_run: true` never registers anything, whatever the mode.
+
+`pending` and `queued` behave the same on the server: both leave an ordinary unapplied migration, and `apply-all` includes it. They differ only in the response `status` and in the marker stored on the migration (`queued_apply.state = queued_for_manual_apply`), which nothing in the backend reads. Use `queued` when the UI wants to show the change as set aside rather than waiting.
 
 ### Error Response Shape (Permission Guard)
 
@@ -1882,7 +1898,7 @@ Query parameters:
 | `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema. |
 | `cascade` | boolean | No | Defaults to `false` | Drop dependent objects. |
 | `dry_run` | boolean | No | Defaults to `false` | Preview-only mode. |
-| `apply_mode` | string or null | No | — | Registry apply mode. |
+| `apply_mode` | string or null | No | — | Registry apply mode: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes under the common fields. |
 | `base_schema_epoch` | integer or null | No | >= 0 | Client-observed epoch. |
 | `confirmed` | boolean | No | Defaults to `false` | Phase 2 confirmation. |
 | `confirm_token` | string or null | No | — | Token from phase 1. |
@@ -2298,7 +2314,7 @@ Query parameters:
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema. |
 | `dry_run` | boolean | No | Defaults to `false` | Preview-only mode. |
-| `apply_mode` | string or null | No | — | Registry apply mode. |
+| `apply_mode` | string or null | No | — | Registry apply mode: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes under the common fields. |
 | `base_schema_epoch` | integer or null | No | >= 0 | Client-observed epoch. |
 | `confirmed` | boolean | No | Defaults to `false` | Phase 2 confirmation. |
 | `confirm_token` | string or null | No | — | Token from phase 1. |
@@ -4414,6 +4430,9 @@ Status: `200`
 ## Changelog
 
 ### 2026-11-19
+
+**Documentation**
+- `apply_mode` lists all five values (`queued` was missing) and a new Apply modes table says what each one does.
 
 **Changed**
 - `GET /{connection_id}/tables/{table_name}`: the response is now declared as `TableDetailResponse` in OpenAPI (column metadata, epoch objects and `projected_stale_schema_decision` are typed). The wire shape is unchanged.

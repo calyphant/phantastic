@@ -3526,7 +3526,8 @@ Status: `200`
 | `monthly_remaining` | `int` | Credits from plan-level monthly allocation. No expiry; renewed each billing period. |
 | `paid_refill_remaining` | `int` | Credits from one-time paid refills. Expires 90 days after purchase. |
 | `rollover_remaining` | `int` | Credits rolled over from unused monthly allocation. Expires with the parent grant. |
-| `total_remaining` | `int` | Always equals `monthly_remaining + paid_refill_remaining + rollover_remaining`. A 500 is returned if this invariant is violated. |
+| `manual_adjustment_remaining` | `int` | Credits from grants made by Calyphant support. Spent after the monthly allocation and before paid refills; may carry an expiry. `0` when none. |
+| `total_remaining` | `int` | Always equals `monthly_remaining + paid_refill_remaining + rollover_remaining + manual_adjustment_remaining`. A 500 is returned if this invariant is violated. |
 
 ```json
 {
@@ -3534,13 +3535,14 @@ Status: `200`
   "monthly_remaining": 450,
   "paid_refill_remaining": 3200,
   "rollover_remaining": 0,
+  "manual_adjustment_remaining": 0,
   "total_remaining": 3650
 }
 ```
 
 ### Backend behavior
 
-- Loads all active grants via `get_active_grants` (filters out fully consumed and expired grants).
+- Loads all active grants via `get_active_grants` (filters out fully consumed and expired grants). Operator grants (`manual_adjustment`) are included here and in spending, and hidden only from the grant history route.
 - Computes each bucket by iterating grants and accumulating `quantity_remaining` by `grant_type`.
 - Runs an invariant check: `bucket_total` must equal the sum of individual grant quantities. If they diverge (a future code bug), raises `balance_calculation_invariant_violated` (500).
 - **No DB-level aggregation**: all grant rows are loaded into Python memory. Performance degrades linearly with the number of active grants — acceptable for now but worth noting.
@@ -4266,6 +4268,8 @@ Updated control, same shape as `GET /billing/rollout-controls/{key}`.
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-19 | Contract | No | `POST /webhooks/flutterwave` declares its `{status}` acknowledgement (`ok`, or `accepted` with `202`). Wire shape unchanged. |
+| 2026-11-19 | Added | No | `GET /workspaces/{id}/ai-credits` gains `manual_adjustment_remaining`, and `total_remaining` includes it. Credits granted by support were never counted or spent before; they now are, after the monthly allocation and before paid refills. |
 | 2026-07-08 | Added / Fixed | No | **Added:** `POST /checkout/{checkout_intent_id}/authorize` — submits a pending PIN, OTP, or AVS (address verification) authorization step for an in-progress card charge. **Added:** `pending_authorization` field (`string \| null`, one of `pin`/`otp`/`avs`) on `POST /checkout`'s response — non-null when the card issuer requires this extra step before the charge can complete; `payment_link` stays null until it's submitted. **Fixed:** the 3DS/redirect flow on `POST /checkout` was silently broken in production — the backend checked `next_action.type` against the strings `"redirect"`/`"3ds_redirect"`, but Flutterwave's v4 API actually sends `"redirect_url"` (with the URL nested at `redirect_url.url`); every 3DS-requiring charge was hitting an unhandled-type error instead of returning a working `payment_link`. Also fixed: cards requiring PIN, OTP, or AVS previously hit the same unhandled-type error unconditionally — those auth models are now handled via the new `pending_authorization` field and `/authorize` route instead of failing every time. **Added:** `checkout_intent_not_found` (404) and `checkout_authorization_mismatch` (409) error codes. **Frontend migration:** check `pending_authorization` before `payment_link` on every `POST /checkout` response; when set, collect the matching field from the user and call the new `/authorize` route (see its section for the full request/response shape) — repeat until both `payment_link` and `pending_authorization` are null and `status` is terminal, since a PIN submission commonly chains directly into a new `pending_authorization: "otp"` rather than resolving immediately. No action needed for existing `payment_link`-only redirect handling — that path now actually works correctly for the first time. |
 | 2026-07-08 | Changed | Yes | **Changed (breaking):** `GET /workspace/{workspace_id}/invoices/{invoice_id}/pdf` and `GET /invoices/{invoice_id}/pdf` response schema changed from `{"pdf_url": string \| null}` to `{"pdf_url": string \| null, "status": string, "invoice_pdf_id": uuid \| null}`. These routes now actively **generate** the invoice PDF on-demand (idempotently reusing a still-fresh generation, falling back to background completion + email when generation is slow) instead of reading a field that was never populated by anything — every prior call to these routes always returned `pdf_url: null`. **Added:** `billing_profile_incomplete` (400) and `invoice_pdf_generation_failed` (500) error codes; both routes now switched from the shared `RATE_LIMIT_BILLING_PAYMENT_INSTRUMENT` rate limit to a dedicated `RATE_LIMIT_BILLING_INVOICE_PDF` setting (same default value today, 10/minute, but independently configurable going forward). **Frontend migration:** stop checking only `pdf_url` for truthiness — branch on `status` (`pending`/`ready`/`failed`) first; `pdf_url` is a short-lived presigned URL (1 hour) valid only when `status` is `ready`, not a permanent link — re-request the route for a fresh one rather than caching it; handle `400 billing_profile_incomplete` by directing the user to complete the workspace/personal billing profile (see the two entries below). |
 | 2026-07-08 | Added | No | **Added:** invoice PDF generation pipeline. PDFs are rendered from a WeasyPrint/Jinja2 template using the relevant billing account's legal/tax profile and the invoice's line items, uploaded to object storage, and kept for 14 days before being evicted by a scheduled cleanup sweep (regenerated on next request past that point). Generation is triggered automatically right after a payment is fulfilled (fire-and-forget — never blocks or can roll back the payment itself) and is also available on-demand via the two `.../pdf` routes documented below. No route contract changed in this entry by itself — see the following (2026-07-08, Changed) entry for the route-level schema change that exposes this pipeline to callers. **Frontend migration:** none required by this entry alone. |

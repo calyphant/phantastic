@@ -44,6 +44,8 @@ All routes require `Authorization: Bearer <access_token>`. There are no public o
 | `POST /restore-sessions/{id}/snapshot-ack` | *(none)* | No role check beyond workspace membership — see route notes |
 | `POST /restore-sessions/{id}/simulate-rewind` | admin | Dry-run only, no writes |
 | `POST /restore-sessions/{id}/abort` | editor | Legal from any non-terminal state |
+| `GET /restore-sessions/{id}` | editor | Read one session; other workspaces get `404` |
+| `GET /{connection_id}/restore-sessions` | editor | List a connection's sessions, `open=true` by default |
 | `POST /import` | editor | Import a locally held `.calyph` file back in |
 | `POST /{connection_id}/{backup_id}/restore` | admin | Restore backup (legacy phase 1/phase 2 path) |
 | `GET /restore/{job_id}/status` | viewer | Poll restore job (workspace-scoped) |
@@ -589,6 +591,7 @@ Status: `201 Created`
 ```json
 {
   "id": "uuid",
+  "connection_id": "uuid",
   "source_backup_id": "uuid",
   "strategy": "diff_and_reconcile",
   "state": "proposed",
@@ -853,6 +856,7 @@ Status: `200`
 ```json
 {
   "id": "uuid",
+  "connection_id": "uuid",
   "source_backup_id": "uuid",
   "strategy": "rewind_then_restore",
   "state": "snapshot_staged",
@@ -1226,6 +1230,122 @@ Same `RestoreSessionResponse` shape as session creation, with `state: "aborted"`
 ### Error Codes
 
 `RESTORE_SESSION_TRANSITION_INVALID` (409) — see **Restore Session Error Codes** above.
+
+---
+
+
+## GET /restore-sessions/{restore_session_id}
+
+Read one `RestoreSession`. Use it to resume the restore flow after a page reload or a second tab.
+
+### Authentication
+
+Bearer token required. Minimum role: **editor**.
+
+### Request
+
+No request body.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `restore_session_id` | path UUID | Must belong to the caller's workspace |
+
+### Backend behavior
+
+1. Role check (editor minimum), then a lookup filtered by both the session id and the caller's workspace id.
+2. A session from another workspace is indistinguishable from a missing one: both return `404`.
+3. Read-only. It never advances the state machine and writes nothing.
+
+### Frontend intent
+
+Call it when the restore screen mounts with a stored `restore_session_id`, or after a reload, to learn the current `state` and decide which step to render. Poll it, or listen for the `backup_progress` socket event, while the state is `applying`.
+
+### Response
+
+Status: `200`. Same `RestoreSessionResponse` shape as session creation, including `connection_id`.
+
+```json
+{
+  "id": "uuid",
+  "connection_id": "uuid",
+  "source_backup_id": "uuid",
+  "strategy": "handpick",
+  "state": "applying",
+  "proposal_fingerprint": "9f2c1a5e...",
+  "choices": {},
+  "failure_code": null,
+  "failure_detail": null,
+  "created_at": "2026-11-19T10:00:00+00:00",
+  "updated_at": "2026-11-19T10:02:00+00:00",
+  "completed_at": null
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Session returned |
+| `400` | User has no workspace |
+| `403` | Insufficient role |
+| `404` | No session with this id in the caller's workspace (another workspace's id is indistinguishable from a missing one) |
+
+---
+
+## GET /{connection_id}/restore-sessions
+
+List a connection's `RestoreSession` records, newest first.
+
+### Frontend intent
+
+Call when the backups screen opens to offer "Resume restore" for any session that has not finished. With the default `open=true`, `committed`, `aborted` and `aborted_snapshot_expired` sessions are hidden; `recovery_required` stays visible because it still needs a human.
+
+### Authentication
+
+Bearer token required. Minimum role: **editor**.
+
+### Request
+
+| Param | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `connection_id` | path UUID | | Must belong to the caller's workspace |
+| `open` | query boolean | `true` | `false` returns every session including finished ones |
+| `limit` | query integer | `20` | 1 to 100 |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "sessions": [
+    {
+      "id": "uuid",
+      "connection_id": "uuid",
+      "source_backup_id": "uuid",
+      "strategy": "handpick",
+      "state": "preflighted",
+      "proposal_fingerprint": "9f2c1a5e...",
+      "choices": {},
+      "failure_code": null,
+      "failure_detail": null,
+      "created_at": "2026-11-19T10:00:00+00:00",
+      "updated_at": "2026-11-19T10:01:00+00:00",
+      "completed_at": null
+    }
+  ]
+}
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | List returned (empty list when nothing matches) |
+| `400` | User has no workspace |
+| `403` | Insufficient role |
+| `404` | Connection not found in this workspace |
+| `422` | `limit` out of range |
 
 ---
 
@@ -2409,6 +2529,14 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 
 
 ### 2026-11-19 NON-BREAKING
+
+**Fixed**
+- `POST /restore-sessions/{id}/preflight`, `POST /restore-sessions/{id}/start` (`{job_id}`) and `POST /import` (`{backup_id}`) declare typed response models. Wire shapes are unchanged.
+
+**Added**
+- Workspace socket event `restore_session_progress` on every restore session create and state change.
+- Workspace socket events `backup_progress` (create, running, completed, failed) and `drill_progress` (queued, running, passed, failed). See `sse-pubsub-websocket.md`.
+- `GET /restore-sessions/{id}` and `GET /{connection_id}/restore-sessions` (editor; `open=true` and `limit` 20 by default) so a restore survives a page reload. `RestoreSessionResponse` gains `connection_id` on every route that returns it.
 
 **Changed**
 - All backup, schedule, health, drill and storage-config routes now declare response schemas; the download link also declares its gzip alternative. Wire shapes are unchanged.

@@ -1422,6 +1422,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 
 ### Backend behavior (execute)
 
+0. Requires workspace role editor, admin or owner and a connection whose privilege probe says it is writable, like every other write route. `preview` stays open to any member because it never mutates.
 1. Rebuilds the action list server-side from live collector data (never trusts client-supplied SQL — only `action_kind` is accepted).
 2. Unknown `action_kind` for the metric returns 404. Diagnose-only kinds (`diagnose_*`) return `executed: false` without touching the target.
 3. `requires_confirm` without `confirm: true` returns 409.
@@ -1435,7 +1436,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 | Code | When |
 | --- | --- |
 | `200` | Previewed action returned (`executed` true/false — check the flag) |
-| `403` | Plan is below Business, share-link token, or insufficient target-DB privileges |
+| `403` | Plan is below Business, share-link token, workspace role below editor, read-only connection (`detail.code: READ_ONLY_CONNECTION`), or insufficient target-DB privileges |
 | `404` | Connection not found, unknown `metric`, or `action_kind` not available for the metric |
 | `409` | Action requires `confirm: true` |
 | `422` | Request body failed validation |
@@ -1453,4 +1454,5 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 | 2026-10-04 | Added | No | Finding actions: `GET .../findings/{metric}/actions/preview` (20/min) and `POST .../actions/execute` (10/min), Business-gated. Findings now include an `actions` array with risk/reversibility/confirm metadata; `sql_hint` identifiers are pre-filled. Empty radar categories score `0/unknown` (was `100/unknown`); Maintenance holds XID only (dead-tuple deduped). `queries`/`recommendations` validate `min_ms >= 0`, `limit 1-100`. AI recommendations are item-validated with generic 500s; `recommendations/apply` auto-derives `down_sql` and maps blocked/infra errors to 404/409/500. |
 | 2026-06-29 | Fixed | No | Corrected rate limits: `transactions` is 30/min (was grouped at 20/min), `locks` added to 20/min group. Documented that `recommendations/apply` has no rate limit. Fixed error codes to reflect actual implementation: most errors return `HTTP_ERROR` code, only `INSUFFICIENT_PRIVILEGES` and `APPLY_LOCK_CONTENTION` use structured codes. Added missing `RATE_LIMITED` (429) and `VALIDATION_ERROR` (422) error codes. Added missing 404/503 status codes to `history` and `recommendations` endpoints. Documented the different response shape when `syntax_valid` is false on `recommendations/apply`. |
 | 2026-06-27 | Added | No | Full domain rewrite: 7 new collectors, health evaluator, tier gating, historical snapshots, AI recommendations |
+| 2026-11-19 | Fixed | No | `POST .../actions/execute` now requires editor or above and refuses read-only connections with `403` and `detail.code: READ_ONLY_CONNECTION`. Previously any member of a Business workspace could run it. `preview` is unchanged. |
 | 2026-11-19 | Contract | No | Collector, recommendation, health and history routes declare response schemas. Wire shapes unchanged. |

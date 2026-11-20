@@ -821,6 +821,218 @@ Frontend should branch on HTTP status only for this route.
 
 ---
 
+## GET /workspaces
+
+Search and list workspaces across the platform, newest first.
+
+### Frontend intent
+
+Use it on the admin workspace finder so staff can reach a workspace without already knowing its id. Link each row to `GET /workspaces/{workspace_id}`.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `search` | string | No | 1 to 100 chars | Matches workspace `name` or `slug` |
+| `is_active` | boolean | No | | Filter by active flag |
+| `limit` | integer | No | 1 to 100, default 50 | Page size |
+| `offset` | integer | No | Min 0, default 0 | Pagination offset |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "workspaces": [
+    {
+      "id": "uuid",
+      "name": "Acme",
+      "slug": "acme",
+      "tier": "team",
+      "is_active": true,
+      "created_at": "2026-06-01T12:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `workspaces` | array | Page of workspace summaries |
+| `total` | integer | Matches across all pages |
+| `limit`, `offset` | integer | The values applied |
+
+### Backend behavior
+
+- Ordered by `created_at` descending, then `id`, so pages do not shift.
+- `search` is a case-insensitive substring match. `%`, `_` and `\` are escaped, so they match themselves. A search runs a sequential scan, so keep it for support lookups, not for polling.
+- Includes inactive (soft-deleted) workspaces unless `is_active` is set.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid token. |
+| `403` | Caller is not a superadmin. |
+| `422` | A query parameter failed validation (`limit` outside 1 to 100, negative `offset`, empty or over-long `search`, malformed UUID). |
+
+---
+
+## GET /connections
+
+Search and list connections across the platform, newest first. It never returns the connection URL, credentials or certificates.
+
+### Frontend intent
+
+Use it on the admin connection finder. Link each row to `GET /connections/{connection_id}`. Filter by `workspace_id` to list one workspace's connections.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `search` | string | No | 1 to 100 chars | Matches connection `name` |
+| `workspace_id` | UUID | No | | Only this workspace's connections |
+| `is_active` | boolean | No | | Filter by active flag |
+| `limit` | integer | No | 1 to 100, default 50 | Page size |
+| `offset` | integer | No | Min 0, default 0 | Pagination offset |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "connections": [
+    {
+      "id": "uuid",
+      "name": "prod",
+      "workspace_id": "uuid",
+      "cloud_provider": "aws_rds",
+      "status": "active",
+      "lifecycle_state": "ready",
+      "is_active": true,
+      "created_at": "2026-06-02T09:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `connections[].status` | string | `active`, `sleeping`, `unreachable` or `degraded` |
+| `connections[].lifecycle_state` | string | `ready` or `baseline_required` |
+| `total` | integer | Matches across all pages |
+
+### Backend behavior
+
+- Ordered by `created_at` descending, then `id`.
+- `search` is a case-insensitive substring match. `%`, `_` and `\` are escaped, so they match themselves. A search runs a sequential scan, so keep it for support lookups, not for polling.
+- Only list columns are selected; the encrypted URL and CA bundle are not read into the response.
+- Includes inactive connections unless `is_active` is set.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid token. |
+| `403` | Caller is not a superadmin. |
+| `422` | A query parameter failed validation (`limit` outside 1 to 100, negative `offset`, empty or over-long `search`, malformed UUID). |
+
+---
+
+## GET /migrations
+
+Search and list migration records across the platform, newest first. SQL bodies are not returned; use `GET /migrations/{migration_id}` for one record.
+
+### Frontend intent
+
+Use it to find a migration by version or label, or to browse a connection's history during support. Link each row to `GET /migrations/{migration_id}`.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Request
+
+Query parameters:
+
+| Parameter | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `search` | string | No | 1 to 100 chars | Matches `version` or `label` |
+| `workspace_id` | UUID | No | | Only this workspace |
+| `connection_id` | UUID | No | | Only this connection |
+| `applied` | boolean | No | | `true` for applied, `false` for pending |
+| `limit` | integer | No | 1 to 100, default 50 | Page size |
+| `offset` | integer | No | Min 0, default 0 | Pagination offset |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "migrations": [
+    {
+      "id": "uuid",
+      "workspace_id": "uuid",
+      "connection_id": "uuid",
+      "version": "20261119120000",
+      "label": "add orders",
+      "status": "pending",
+      "applied": false,
+      "is_baseline": false,
+      "created_at": "2026-11-19T12:00:00+00:00"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `migrations[].status` | string | The same value as `status` on the migration detail: `rolled_back` when it was rolled back, otherwise its execution status |
+| `total` | integer | Matches across all pages |
+
+### Backend behavior
+
+- Ordered by `created_at` descending, then `id`.
+- `search` is a case-insensitive substring match. `%`, `_` and `\` are escaped, so they match themselves. A search runs a sequential scan, so keep it for support lookups, not for polling.
+- `up_sql`, `down_sql` and errors are not part of the list item.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Success. |
+| `401` | Missing or invalid token. |
+| `403` | Caller is not a superadmin. |
+| `422` | A query parameter failed validation (`limit` outside 1 to 100, negative `offset`, empty or over-long `search`, malformed UUID). |
+
+---
+
 ## GET /workspaces/{workspace_id}
 
 Get details for any workspace.
@@ -859,6 +1071,82 @@ Status: `200`
 | `404` | Workspace does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+
+---
+
+## PATCH /workspaces/{workspace_id}/subdomain
+
+Set or re-allocate a workspace's subdomain on the customer's behalf. This is the only way to change a subdomain after it was first set: workspace owners can set it once and are then told to contact support.
+
+### Frontend intent
+
+Used from the operator console when a customer asks support to change their subdomain, for example after a rebrand.
+
+### Authentication
+
+Bearer token, superadmin only.
+
+### Backend behavior
+
+- Locks the workspace row, so two operators cannot race.
+- `subdomain: null` re-allocates from the workspace name with the same allocator billing uses. A string is sanitized (lower-case letters, digits and hyphens, 3 to 48 characters).
+- Reserved labels (`www`, `api`, `admin`, `login`, `status`, `calyphant` and others) and labels another workspace already holds are refused with `400`.
+- There is no tier check: support can set one on any workspace.
+- The old label is released. Nothing redirects it, so links using it stop working.
+- Writes an `admin.workspace_subdomain_update` audit entry with the old and new label and the `reason`.
+- Rate limited to 30 requests per minute.
+
+### Request
+
+Path parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `workspace_id` | UUID string | Yes | Active workspace. |
+
+Body:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `subdomain` | string or `null` | No | 3 to 48 characters | `null` or omitted allocates from the name. |
+| `reason` | string | Yes | 3 to 500 characters | Stored in the audit log. |
+
+```json
+{
+  "subdomain": "acme-studio",
+  "reason": "Customer rebranded, ticket 4821"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "subdomain": "acme-studio",
+  "previous_subdomain": "acme"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | UUID string | The workspace changed. |
+| `subdomain` | string | The label now in use. |
+| `previous_subdomain` | string or `null` | The label it replaced, `null` if there was none. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | The subdomain was changed. |
+| `400` | The label is invalid after sanitizing, reserved, or already used. `detail` says which. |
+| `401` | Authorization header is missing, expired, invalid or revoked. |
+| `403` | Caller is not a superadmin. |
+| `404` | Workspace does not exist or is inactive. |
+| `422` | `reason` is missing or outside 3 to 500 characters, or `subdomain` is outside 3 to 48 characters. |
+| `429` | Rate limit exceeded. |
 
 ---
 
@@ -1183,6 +1471,7 @@ Status: `201`
 
 ### Backend behavior
 
+- Stored as a `manual_adjustment` grant (the only operator type the table accepts). It is counted in the workspace balance and spent after the monthly allocation and before paid refills.
 - Written to the audit log as `admin.ai_credit_grant`.
 
 ### Status Codes
@@ -1378,6 +1667,9 @@ Status: `200`
   "id": "uuid",
   "name": "prod-db",
   "type": "postgres",
+  "cloud_provider": "aws_rds",
+  "status": "active",
+  "lifecycle_state": "ready",
   "is_active": true,
   "workspace_id": "uuid",
   "created_by_user_id": "uuid",
@@ -1387,6 +1679,10 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
+| `type` | string | Always `"postgres"`. |
+| `cloud_provider` | string | Hosting provider, for example `aws_rds` or `unknown`. |
+| `status` | string | `active`, `sleeping`, `unreachable` or `degraded`. |
+| `lifecycle_state` | string | `ready` or `baseline_required`. |
 | `created_by_user_id` | UUID string \| null | null if the creator is unknown. |
 | `created_at` | ISO 8601 UTC string \| null | null if not recorded. |
 
@@ -2801,6 +3097,18 @@ Status: `200`
 
 
 ### 2026-11-19 NON-BREAKING
+
+**Added**
+- `PATCH /admin/workspaces/{id}/subdomain` changes a customer's subdomain (support only), with a required reason and an audit entry.
+
+**Fixed**
+- `POST /admin/workspaces/{id}/ai-credits/grant` was rejected by the database for every call: it used grant values the table's CHECK constraints do not allow. It now stores a `manual_adjustment` grant, which is counted in the balance and spent.
+
+**Fixed**
+- `GET /admin/connections/{id}` always returned `500` (it read a `type` attribute connections do not have). `type` is now the constant `"postgres"`, and `cloud_provider`, `status` and `lifecycle_state` are added.
+
+**Added**
+- `GET /admin/workspaces`, `GET /admin/connections` and `GET /admin/migrations`: search, filter and paginate (limit 1 to 100). Superadmin only. Connection and migration lists never include URLs, certificates or SQL bodies.
 
 **Fixed**
 - `POST /admin/workspaces/{id}/ai-credits/deduct` always failed with `500` once the workspace existed (it called a missing balance helper and tried to insert a negative grant). It now debits existing grants.

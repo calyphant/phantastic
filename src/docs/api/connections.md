@@ -522,6 +522,74 @@ Status: `200`
 
 ---
 
+## GET /summary
+
+One call for the workspace home. It replaces a per-connection fan-out for the "pending approvals", "failed backups" and "needs attention" cards.
+
+### Authentication
+
+Bearer token scoped to a workspace. Any member role may read it. Share-link guests get `403`.
+
+### Request
+
+No request body, no query parameters. The workspace comes from the token.
+
+### Backend behavior
+
+1. Runs six queries in total (a count and a capped list for each card), whatever the number of connections.
+2. Only active connections of the caller's workspace count; a deleted connection never contributes.
+3. Read-only. A failed query returns an error, never zeros.
+
+### Frontend intent
+
+Call it once when the workspace home mounts and again on `migration_*`, `backup_progress` and `connection_lifecycle_changed` socket events (debounced). Do not call the per-connection routes for these cards.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "pending_approvals": {
+    "count": 23,
+    "items": [
+      { "id": "uuid", "connection_id": "uuid", "migration_id": "uuid", "created_at": "2026-11-19T10:00:00+00:00" }
+    ]
+  },
+  "failed_backups": {
+    "count": 2,
+    "window_days": 7,
+    "items": [{ "id": "uuid", "connection_id": "uuid", "created_at": "2026-11-18T03:00:00+00:00" }]
+  },
+  "connections_needing_attention": {
+    "count": 3,
+    "items": [{ "id": "uuid", "name": "prod", "reason": "unreachable" }]
+  }
+}
+```
+
+### Definitions
+
+| Card | What counts |
+| --- | --- |
+| `pending_approvals` | Migration approval requests with status `pending` that have not expired, on active connections in this workspace |
+| `failed_backups` | Backups with status `failed` created in the last `window_days` (7) days, on active connections |
+| `connections_needing_attention` | Active connections whose status is `unreachable` or `degraded`, or whose lifecycle state is `baseline_required`. `reason` is `unreachable`, `degraded` or `baseline_required`, in that priority when more than one applies. `sleeping` is not attention |
+
+`count` is exact. `items` is capped at 20, newest first, so show "and N more" when `count > items.length`. A real zero is `{ "count": 0, "items": [] }`; a failed read is an error, never zeros.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Summary returned |
+| `401` | Missing, expired or invalid token |
+| `403` | No workspace context, or a share-link guest |
+
+Declared before `GET /{connection_id}`, so `summary` is never parsed as an id.
+
+---
+
 ## GET /{connection_id}
 
 Get a single connection by ID.
@@ -1325,6 +1393,10 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 
 
 ### 2026-11-19 NON-BREAKING
+
+**Added**
+- Workspace socket event `connection_lifecycle_changed` when a connection's `status` or `lifecycle_state` changes. See `sse-pubsub-websocket.md`.
+- `GET /connections/summary`: pending approvals, failed backups (7 days) and connections needing attention in one call, exact counts plus up to 20 ids each.
 
 **Changed**
 - The heartbeat route declares a response schema. Wire shapes are unchanged.

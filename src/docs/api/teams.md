@@ -228,6 +228,218 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
+## GET /workspaces/by-slug/{slug}
+
+Resolve a workspace URL slug to its workspace. Only the key at the end of the slug identifies the workspace. The name text in front of it is cosmetic.
+
+### Backend behavior
+
+- Requires an interactive account access token that is not scoped to a workspace, the same credential `GET /workspaces` requires.
+- A slug looks like `acme-data-a1b2c3d4`: name text, a hyphen, then an 8 character lowercase hex key. The backend reads the key and ignores the name text.
+- Right key with an old or wrong name text resolves, and `canonical` is `false` so the frontend can redirect to `slug`.
+- Right name text with a wrong key does not resolve.
+- Only workspaces the caller is an active member of, and that are active, can resolve. A missing key, a key that belongs to someone else's workspace, a malformed slug and a wrong key all return the same `404`, so the route cannot be used to find out whether a workspace exists.
+- Finding the workspace grants no access. Every workspace route still checks membership and role.
+- Uses the `ix_workspaces_slug_key` index on the last 8 characters of the slug.
+
+### Request
+
+Path parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `slug` | string | Yes | The slug from a workspace URL, for example `acme-data-a1b2c3d4`. Not validated beyond its trailing key. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "name": "Acme Data",
+  "slug": "acme-data-a1b2c3d4",
+  "canonical": true,
+  "subdomain": "acme",
+  "billing_tier": "team",
+  "role": "admin"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID string | Workspace id. Use it for every other workspace route. |
+| `name` | string | Current display name. |
+| `slug` | string | Current canonical slug. |
+| `canonical` | boolean | `true` when the requested slug equals `slug`. `false` means the URL is stale and should be replaced with `slug`. |
+| `subdomain` | string or `null` | Current subdomain, `null` below Team tier or when none was allocated. |
+| `billing_tier` | string | Workspace billing tier. |
+| `role` | string | The caller's role in the workspace. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | The key matches an active workspace the caller belongs to. |
+| `401` | Authorization header is missing, expired, invalid, revoked, inactive, or otherwise fails shared auth. |
+| `403` | Credential is a workspace-scoped token, an API key or a share-link guest. |
+| `404` | No active workspace with this key that the caller belongs to. The body is always `"Workspace not found."`. |
+| `422` | Never from the slug itself; a malformed slug is a `404`. |
+| `503` | JWT authentication cannot validate current auth state because the database is not ready. |
+
+### Frontend intent
+
+- Call this when a page loads a URL such as `/w/{slug}`, then use `id` for all later requests.
+- When `canonical` is `false`, replace the address bar with `slug` without reloading.
+- On `404`, show a "workspace not found" page. Do not tell the user whether the workspace exists.
+
+---
+
+## GET /workspaces/by-subdomain/{label}
+
+Resolve the subdomain a browser is on, such as `acme` from `acme.<app domain>`, to its workspace. This is the call a Sentry-style subdomain app makes on load.
+
+### Backend behavior
+
+- Requires an interactive account access token that is not scoped to a workspace, the same credential `GET /workspaces` requires. A browser with no session gets `401` and should go to login first, then call this.
+- The label is lower-cased. A label that is not a valid DNS label (letters, digits and hyphens, 1 to 48 characters, no leading or trailing hyphen) or is reserved returns `404`.
+- Only an active workspace the caller belongs to resolves. An unknown label, someone else's label and an invalid label all return the same `404`, so the route cannot be used to find out which subdomains are taken.
+- Finding the workspace grants no access. Every workspace route still checks membership and role.
+- This route does not create DNS. The hostname must already reach the frontend; see Frontend intent.
+
+### Request
+
+Path parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | string | Yes | The first DNS label of the host, for example `acme`. |
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "name": "Acme Data",
+  "slug": "acme-data-a1b2c3d4",
+  "subdomain": "acme",
+  "billing_tier": "team",
+  "role": "admin"
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID string | Workspace id. Use it for every other workspace route. |
+| `name` | string | Current display name. |
+| `slug` | string | Current canonical slug. |
+| `subdomain` | string | The stored label. |
+| `billing_tier` | string | Workspace billing tier. |
+| `role` | string | The caller's role in the workspace. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | The label belongs to an active workspace the caller is in. |
+| `401` | Authorization header is missing, expired, invalid, revoked, inactive, or otherwise fails shared auth. |
+| `403` | Credential is a workspace-scoped token, an API key or a share-link guest. |
+| `404` | No such workspace for this caller. The body is always `"Workspace not found."`. |
+| `503` | JWT authentication cannot validate current auth state because the database is not ready. |
+
+### Frontend intent
+
+Subdomains need setup outside this API. Calyphant never writes DNS.
+
+1. In the DNS zone, add one wildcard record, `*.<app domain>`, pointing at the frontend host (in Cloudflare, a proxied `CNAME` or the Pages custom domain `*.<app domain>`). Add it once; no per-workspace record is created.
+2. On load, read the first label of `location.hostname`. If it is the bare app host or `www`, show the normal app. Otherwise call this route with the label.
+3. On `401`, send the user to login on the main host and come back. On `404`, show "workspace not found" and offer the main app.
+4. Use the returned `id` for all later calls, and the session issued for that workspace.
+
+Subdomains exist only on Team tier and above. Allocation and changes are covered by `PATCH /workspaces/{workspace_id}/subdomain`.
+
+---
+
+## PATCH /workspaces/{workspace_id}
+
+Rename a workspace. The slug's name text follows the new name. The slug key and the subdomain never change.
+
+### Backend behavior
+
+- Requires admin or owner role on the requested workspace, and a token scoped to that workspace.
+- Trims the name and rejects a blank one.
+- Rebuilds the slug as the new name text plus the existing 8 character key, so `acme-data-a1b2c3d4` becomes `new-name-a1b2c3d4`. Old links keep resolving through `GET /workspaces/by-slug/{slug}`, which reports them as not canonical.
+- A name with no usable characters falls back to `workspace` for the slug text.
+- The subdomain is not touched. It is a separate, globally unique label changed only by `PATCH /workspaces/{workspace_id}/subdomain`.
+- Renaming to the current name changes nothing and returns `changed: false`.
+- Broadcasts `workspace_updated` to the workspace socket after the commit. The event carries ids only, so the frontend refetches.
+- Writes a `workspace.renamed` log line with the actor and the old and new name lengths, not the names.
+
+### Request
+
+Path parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `workspace_id` | UUID string | Yes | Must match the credential's workspace scope. |
+
+Body:
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | Yes | 1 to 120 characters, not blank after trimming | New display name. |
+
+```json
+{
+  "name": "Acme Studio"
+}
+```
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "name": "Acme Studio",
+  "slug": "acme-studio-a1b2c3d4",
+  "subdomain": "acme",
+  "changed": true
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID string | Workspace id. |
+| `name` | string | Stored name after trimming. |
+| `slug` | string | New canonical slug. Replace the address bar with it. |
+| `subdomain` | string or `null` | Unchanged. |
+| `changed` | boolean | `false` when the name was already this value. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | The rename committed, or the name was already this value. |
+| `401` | Authorization header is missing, expired, invalid, revoked, inactive, or otherwise fails shared auth. |
+| `403` | Credential is not scoped to this workspace, is a share-link guest, or the caller is not an active admin or owner. |
+| `404` | Workspace does not exist or is inactive. |
+| `409` | The database rejected the new slug. Retry. |
+| `422` | `name` is missing, empty, blank, longer than 120 characters, or `workspace_id` is not a UUID. |
+| `503` | JWT authentication cannot validate current auth state because the database is not ready. |
+
+### Frontend intent
+
+- Show the rename action to admins and owners only.
+- Use the returned `slug` to update the URL. Old URLs still work.
+- Tell the user the subdomain does not change with the name and is edited separately.
+- Other open tabs get `workspace_updated` and should refetch the workspace.
+
+---
+
 ## GET /workspaces/{workspace_id}/resolve
 
 Read the workspace's current subdomain routing target. This route is pure read: it never allocates, changes, or commits a subdomain.
@@ -320,10 +532,12 @@ Set or auto-allocate the workspace subdomain. This is the only Teams route that 
 
 - Requires owner role on the requested workspace.
 - Requires the workspace billing tier to be `team`, `business`, or `enterprise`.
+- A workspace that already has a subdomain cannot change it here: the route returns `403` with `detail.code = "SUBDOMAIN_LOCKED"`. Support changes it through `PATCH /admin/workspaces/{id}/subdomain`. The owner sets it once because links to the old label would break.
 - Accepts `subdomain: null` to auto-allocate a DNS-safe subdomain from the workspace name; names that sanitize below 3 characters fall back to `workspace` before collision handling.
 - Accepts `subdomain: string` to set a caller-provided subdomain only when the sanitized label remains valid.
 - Sanitization lowercases, replaces non-`a-z0-9-` characters with `-`, collapses repeated hyphens, trims edge hyphens, and guarantees the persisted label is 3–48 characters, intentionally below the DNS 63-character label ceiling.
 - Auto-allocation checks existing workspace subdomains and appends a numeric suffix on collision while preserving the 3–48 character product invariant. Billing tier upgrades use the same allocator when a newly upgraded workspace has no subdomain yet.
+- Rejects reserved labels such as `www`, `api`, `admin`, `login`, `status` and `calyphant` with `422`, and auto-allocation skips them, so a workspace cannot take a host that looks like the product itself.
 - Commits the selected subdomain before returning.
 
 ### Request
@@ -378,10 +592,10 @@ Status: `200`
 | --- | --- |
 | `200` | Owner credential is valid, workspace is active and eligible, and subdomain update commits. |
 | `401` | Authorization header is missing, expired, invalid, revoked, inactive, or otherwise fails shared auth. |
-| `403` | Credential is not scoped to this workspace, is not an active owner, is a share-link guest, or workspace tier does not allow subdomains. |
+| `403` | Credential is not scoped to this workspace, is not an active owner, is a share-link guest, workspace tier does not allow subdomains, or the workspace already has a subdomain (`SUBDOMAIN_LOCKED`). |
 | `404` | Workspace does not exist or is inactive after owner validation succeeds. |
 | `409` | Database rejects the selected subdomain, usually because a concurrent request took the same unique subdomain. |
-| `422` | `workspace_id` is not a valid UUID, `subdomain` is not `null` and fails raw string validation, or the sanitized custom label is shorter than 3 characters. |
+| `422` | `workspace_id` is not a valid UUID, `subdomain` is not `null` and fails raw string validation, the sanitized custom label is shorter than 3 characters, or the label is reserved. |
 | `500` | API-key authentication cannot validate current key state because the database is not ready. |
 | `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
 
@@ -396,13 +610,14 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `403` | `"Not a member of this active workspace."` | User is not an active member of this workspace. |
 | `403` | `"Requires owner role."` | User is a member but not owner. |
 | `403` | `"Subdomains are available on Team tier and above."` | Workspace tier is below subdomain eligibility. |
+| `403` | `{"code": "SUBDOMAIN_LOCKED", "message": "..."}` | The workspace already has a subdomain. Show "contact support to change it". |
 | `404` | `"Workspace not found."` | Workspace is missing or inactive after access validation. |
 | `409` | String starting with `"Subdomain unavailable:"` | Persistence rejected the subdomain. |
 | `422` | FastAPI validation error array, or `"Subdomain must contain at least 3 valid characters after sanitization."` | Path/body validation fails, or a custom subdomain sanitizes to an invalid label. |
 
 ### Frontend intent
 
-- Show this action only to workspace owners.
+- Show this action only to workspace owners, and only while the workspace has no subdomain. Once one is set, show "contact support to change it" instead.
 - Use `{ "subdomain": null }` when the owner chooses automatic allocation.
 - Use `GET /workspaces/{workspace_id}/resolve` after mutation if the UI needs the full redirect URL.
 - On `409`, prompt the owner to try a different custom subdomain or retry auto-allocation.
@@ -822,8 +1037,10 @@ List active membership rows for an active workspace. This is a workspace-scoped 
 - Rejects account-scoped tokens and credentials scoped to another workspace.
 - Verifies the workspace is still active before returning members, including for share-link guest sessions.
 - Returns membership rows for the active workspace only, and only for members whose account is still active — a member who has soft-deleted their own account (`DELETE /users/me`) no longer appears in this list even though their membership row still exists.
-- Exposes each member's current display name (`name`, resolved from `User.full_name`) and role. Members are referenced by name in the workspace.
-- Does not expose member emails, avatars, profile fields, invite state, or API-key state.
+- Exposes each member's current display name (`name`, resolved from `User.full_name`), role, avatar and, for owners and admins only, email. Members are referenced by name in the workspace.
+- `email` is `null` unless the caller's workspace role is owner or admin. Editors, viewers and share-link guests always get `null`. `null` means "not visible to you", not "the member has no email".
+- `avatar_url` is resolved like `/users/me`: the member's active custom upload if there is one, otherwise their platform avatar. `null` only when no avatar can be resolved.
+- Does not expose profile fields beyond these, invite state, or API-key state.
 - Does not mutate workspace state, membership state, auth versions, share links, API keys, or notification state.
 
 ### Request
@@ -848,6 +1065,8 @@ Status: `200`
     {
       "user_id": "cdb8a289-10f2-47b2-a0f8-1194b7260a1d",
       "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "avatar_url": "https://cdn.example.com/avatars/ada.png",
       "role": "owner",
       "joined_at": "2026-06-01T12:00:00+00:00"
     }
@@ -860,6 +1079,8 @@ Status: `200`
 | `members` | array | Membership rows for the active workspace. |
 | `members[].user_id` | UUID string | Member account id (stable key). |
 | `members[].name` | string | Member's current display name, resolved from `User.full_name`. Members are referenced by this name. Mutating the user's `full_name` updates this everywhere — it is never duplicated onto `workspace_members`. |
+| `members[].email` | string or null | Member's account email. Present only when the caller is an owner or admin; `null` for every other caller. |
+| `members[].avatar_url` | string or null | Effective avatar URL, the same value `/users/me` returns as `avatar_url`. |
 | `members[].role` | string | Workspace role: `owner`, `admin`, `editor`, or `viewer`. |
 | `members[].joined_at` | ISO 8601 datetime string | Time the membership row was created. |
 
@@ -990,6 +1211,153 @@ Teams routes do not currently expose a stable application error-code enum. The f
 
 ---
 
+## GET /workspaces/{workspace_id}/invites
+
+List invites that are neither accepted nor revoked, newest first, so an admin can see what is outstanding. Capped at 200 rows.
+
+### Authentication
+
+Bearer token scoped to the workspace. Minimum role: **admin**.
+
+### Request
+
+No request body, no query parameters.
+
+### Backend behavior
+
+Reads invites for this workspace that are unaccepted and unrevoked, newest first, at most 200. `status` is `expired` when `expires_at` has passed. Read-only.
+
+### Frontend intent
+
+Render a "Pending invites" table with Resend and Revoke actions. Offer only Resend on `expired` rows, and hide actions for roles at or above the viewer's own role, since the server refuses them.
+
+### Response
+
+Status: `200`
+
+```json
+{
+  "invites": [
+    {
+      "id": "uuid",
+      "email": "new.person@example.com",
+      "role": "editor",
+      "invited_by": "uuid",
+      "status": "pending",
+      "created_at": "2026-11-19T10:00:00+00:00",
+      "expires_at": "2026-11-26T10:00:00+00:00"
+    }
+  ]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string (UUID) | Use it for resend and revoke |
+| `status` | `"pending"` or `"expired"` | `expired` invites stay in the list so they can be resent |
+
+The invite token is never returned here. It exists only in the email and in the `POST /workspaces/{id}/invite` response.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | List returned (possibly empty) |
+| `403` | Not scoped to this workspace, not a member, or below admin |
+| `422` | Invalid workspace UUID |
+
+---
+
+## POST /workspaces/{workspace_id}/invites/{invite_id}/resend
+
+Replace the invite's token, restart its 7 day window and email the new link. The previous link stops working at once.
+
+### Authentication
+
+Bearer token scoped to the workspace. Minimum role: **admin**, and the invite's role must be below the caller's role (an admin cannot resend an admin invite).
+
+### Request
+
+No request body.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | path UUID | Must match the token's workspace |
+| `invite_id` | path UUID | An `id` from the invite list |
+
+### Backend behavior
+
+1. Locks the invite row, requires it to be unaccepted and unrevoked (expired is fine).
+2. Applies the same per-workspace, per-user hourly invite rate limit as `POST /workspaces/{id}/invite`, before touching the invite.
+3. Rotates the token, sets `expires_at` to now plus 7 days, commits, then enqueues the email. Email failure is non-fatal, as on create.
+
+### Response
+
+Status: `200`
+
+```json
+{ "id": "uuid", "email": "new.person@example.com", "expires_at": "2026-11-26T10:00:00+00:00" }
+```
+
+The new token is not returned. It is only delivered by email.
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Invite re-sent |
+| `403` | Not an admin, or the invite's role is not below the caller's |
+| `404` | Workspace inactive, or invite not found, already accepted or revoked (another workspace's invite id is indistinguishable) |
+| `429` | Invite rate limit exceeded |
+| `503` | Rate limiter unavailable (fails closed) |
+
+---
+
+## DELETE /workspaces/{workspace_id}/invites/{invite_id}
+
+Revoke a pending invite. The row is kept with `revoked_at` set, and its token is refused on acceptance from then on.
+
+### Authentication
+
+Bearer token scoped to the workspace. Minimum role: **admin**, and the invite's role must be below the caller's role.
+
+### Request
+
+No request body.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | path UUID | Must match the token's workspace |
+| `invite_id` | path UUID | An `id` from the invite list |
+
+### Backend behavior
+
+1. Locks the invite row and requires it to be unaccepted and not already revoked.
+2. Refuses with `403` when the invite's role is not below the caller's role.
+3. Sets `revoked_at`; the row is kept for the record. The token is refused on acceptance from then on, exactly like an unknown token.
+
+### Response
+
+Status: `204` with no body.
+
+```http
+HTTP/1.1 204 No Content
+```
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `204` | Invite revoked |
+| `403` | Not an admin, or the invite's role is not below the caller's |
+| `404` | Invite not found, already accepted, or already revoked (a repeat call is `404`, not `204`) |
+
+### Frontend behavior
+
+Remove the row on `204` and on `404`; both mean the invite is no longer pending.
+
+---
+
 ## POST /invites/{token}/accept
 
 Accept a workspace invitation for the authenticated account user. This is an account-level membership mutation because the invite token determines the target workspace.
@@ -1000,7 +1368,7 @@ Accept a workspace invitation for the authenticated account user. This is an acc
 - Rejects workspace-scoped API keys and workspace-scoped JWTs because invite acceptance changes account membership and must not be controlled by a credential scoped to some existing workspace.
 - Rejects share-link guest sessions because guests are not account users.
 - Does not accept a request body.
-- Requires the invite token to exist, be unaccepted, be unexpired, and belong to the authenticated account email.
+- Requires the invite token to exist, be unaccepted, be unrevoked, be unexpired, and belong to the authenticated account email. A revoked invite or a token replaced by a resend is refused with the same `400 Invite not found or already accepted.` as an unknown token.
 - Requires the invite workspace to still exist and be active before creating membership.
 - Rejects users who are already active members of the invite workspace.
 - Enforces the workspace member limit before creating membership.
@@ -2016,6 +2384,14 @@ Some events close affected sockets instead of only delivering a message:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-19 | Contract | Yes | `PATCH /workspaces/{id}/subdomain` is refused with `403 SUBDOMAIN_LOCKED` once the workspace has a subdomain. Owners can set it once; support changes it afterwards. |
+| 2026-11-19 | Added | No | `GET /workspaces/by-subdomain/{label}` resolves the subdomain a browser is on to its workspace, for members only, with one `404` for every miss. Documents the wildcard DNS record the frontend host needs. |
+| 2026-11-19 | Contract | No | Reserved subdomain labels (`www`, `api`, `admin`, `login`, `status`, `calyphant` and others) are refused on `PATCH .../subdomain` with `422` and skipped by auto-allocation. |
+| 2026-11-19 | Added | No | `GET /workspaces/by-slug/{slug}` resolves a slug by its trailing 8 hex key only. A stale name text still resolves with `canonical: false`; a right name with a wrong key, a non-member and a malformed slug all return the same `404`. New index `ix_workspaces_slug_key`. |
+| 2026-11-19 | Added | No | `PATCH /workspaces/{id}` renames a workspace (admin or owner). The slug name text follows the name; the key and the subdomain never change. Broadcasts `workspace_updated`. |
+| 2026-11-19 | Fixed | No | A workspace name with no usable characters now gets the slug text `workspace` instead of a slug starting with a hyphen, and new slug keys are checked for uniqueness before use. |
+| 2026-11-19 | Added | No | `GET /workspaces/{id}/members` items gain `avatar_url` and `email`. `email` is returned to owners and admins and is `null` for editors, viewers and share-link guests. |
+| 2026-11-19 | Added | No | Pending invites: `GET /workspaces/{id}/invites`, `POST /workspaces/{id}/invites/{invite_id}/resend` (rotates the token, restarts the 7 day window) and `DELETE /workspaces/{id}/invites/{invite_id}` (revokes). All admin-only. Accepting a revoked or replaced token returns the same `400` as an unknown token. New column `workspace_invites.revoked_at`. |
 | 2026-10-06 | Docs | No | Added missing `GET /workspaces/{workspace_id}/default-schema` (viewer minimum) and `PATCH /workspaces/{workspace_id}/default-schema` (owner-only, `null` clears, no-op on unchanged value) sections. Added the missing Status Codes table to `GET /workspaces/{workspace_id}/security-policy`. Added WebSocket close code `1009` (oversized frame) with reconnect guidance. Removed the unreachable `422` row from `POST /invites/{token}/accept` (`token` is an unconstrained string). Clarified the workspace-scoped redeem route ignores (not rejects) a JSON body, and documented self-transfer as a version-bumping no-op. |
 | 2026-09-14 | Contract | No | `POST /workspaces` now enforces the caller's purchased `workspace_slots_total` before creating a workspace, returning `403` with a slot-limit detail when `active_owned_workspace_count >= workspace_slots_total`. |
 | 2026-09-14 | Contract | No | `DELETE /workspaces/{workspace_id}` now also sets `deleted_at` and rewrites `slug`/clears `subdomain` on soft-delete, freeing both unique fields for reuse by a future workspace. |

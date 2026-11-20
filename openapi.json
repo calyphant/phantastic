@@ -1671,6 +1671,17 @@
       },
       "AdminConnectionDetailResponse": {
         "properties": {
+          "cloud_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Provider"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -1701,9 +1712,31 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "lifecycle_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifecycle State"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "type": {
             "title": "Type",
@@ -1722,6 +1755,91 @@
           "workspace_id"
         ],
         "title": "AdminConnectionDetailResponse",
+        "type": "object"
+      },
+      "AdminConnectionListItem": {
+        "properties": {
+          "cloud_provider": {
+            "title": "Cloud Provider",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "lifecycle_state": {
+            "title": "Lifecycle State",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "cloud_provider",
+          "status",
+          "lifecycle_state",
+          "is_active"
+        ],
+        "title": "AdminConnectionListItem",
+        "type": "object"
+      },
+      "AdminConnectionListResponse": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/AdminConnectionListItem"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connections",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminConnectionListResponse",
         "type": "object"
       },
       "AdminConnectionUnlockResponse": {
@@ -2232,6 +2350,90 @@
         "title": "AdminMigrationForceApplyResponse",
         "type": "object"
       },
+      "AdminMigrationListItem": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_baseline": {
+            "title": "Is Baseline",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "connection_id",
+          "version",
+          "label",
+          "status",
+          "applied",
+          "is_baseline",
+          "created_at"
+        ],
+        "title": "AdminMigrationListItem",
+        "type": "object"
+      },
+      "AdminMigrationListResponse": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "migrations": {
+            "items": {
+              "$ref": "#/components/schemas/AdminMigrationListItem"
+            },
+            "title": "Migrations",
+            "type": "array"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "migrations",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminMigrationListResponse",
+        "type": "object"
+      },
       "AdminMigrationRollbackResponse": {
         "properties": {
           "migration_id": {
@@ -2542,6 +2744,65 @@
           "revoked"
         ],
         "title": "AdminRevokedResponse",
+        "type": "object"
+      },
+      "AdminSetSubdomainRequest": {
+        "properties": {
+          "reason": {
+            "description": "Why support is changing it. Kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "subdomain": {
+            "anyOf": [
+              {
+                "maxLength": 48,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New label, or null to allocate one from the workspace name.",
+            "title": "Subdomain"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AdminSetSubdomainRequest",
+        "type": "object"
+      },
+      "AdminSubdomainResponse": {
+        "properties": {
+          "previous_subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Subdomain"
+          },
+          "subdomain": {
+            "title": "Subdomain",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "subdomain"
+        ],
+        "title": "AdminSubdomainResponse",
         "type": "object"
       },
       "AdminSubscriptionResponse": {
@@ -3294,6 +3555,87 @@
         "title": "AdminWorkspaceExportResponse",
         "type": "object"
       },
+      "AdminWorkspaceListItem": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "is_active"
+        ],
+        "title": "AdminWorkspaceListItem",
+        "type": "object"
+      },
+      "AdminWorkspaceListResponse": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "workspaces": {
+            "items": {
+              "$ref": "#/components/schemas/AdminWorkspaceListItem"
+            },
+            "title": "Workspaces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "workspaces",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminWorkspaceListResponse",
+        "type": "object"
+      },
       "AdminWorkspaceMembership": {
         "properties": {
           "billing_tier": {
@@ -3488,8 +3830,14 @@
         "type": "object"
       },
       "AiCreditBalanceResponse": {
-        "description": "Current AI credit balance for a workspace, broken down by grant type.\n\n``total_remaining`` is always equal to ``monthly_remaining + paid_refill_remaining + rollover_remaining``.\nGrants that are expired or fully depleted are excluded from all buckets.",
+        "description": "Current AI credit balance for a workspace, broken down by grant type.\n\n``total_remaining`` is always equal to ``monthly_remaining + paid_refill_remaining + rollover_remaining + manual_adjustment_remaining``.\nGrants that are expired or fully depleted are excluded from all buckets.",
         "properties": {
+          "manual_adjustment_remaining": {
+            "default": 0,
+            "description": "Credits remaining from grants made by Calyphant support. Spent after the monthly allocation and before paid refills; may carry an expiry.",
+            "title": "Manual Adjustment Remaining",
+            "type": "integer"
+          },
           "monthly_remaining": {
             "description": "Credits remaining from plan-level monthly allocation grants. These have no expiry and are renewed each billing period.",
             "title": "Monthly Remaining",
@@ -3506,7 +3854,7 @@
             "type": "integer"
           },
           "total_remaining": {
-            "description": "Sum of all active credit buckets. Equal to monthly_remaining + paid_refill_remaining + rollover_remaining.",
+            "description": "Sum of all active credit buckets. Equal to monthly_remaining + paid_refill_remaining + rollover_remaining + manual_adjustment_remaining.",
             "title": "Total Remaining",
             "type": "integer"
           },
@@ -4863,6 +5211,26 @@
         "title": "ApplyAllRequest",
         "type": "object"
       },
+      "ApplyLockDetail": {
+        "description": "`detail` of a `409` with code APPLY_LOCK_CONTENTION: a migration is applying, so DDL is paused.",
+        "properties": {
+          "code": {
+            "const": "APPLY_LOCK_CONTENTION",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ApplyLockDetail",
+        "type": "object"
+      },
       "ApplyMigrationRequest": {
         "properties": {
           "async_apply": {
@@ -6139,6 +6507,112 @@
         "title": "ArchivedResponse",
         "type": "object"
       },
+      "AuditEntryResponse": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "diff": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Type"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "created_at"
+        ],
+        "title": "AuditEntryResponse",
+        "type": "object"
+      },
+      "AuditListResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryResponse"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "limit",
+          "offset"
+        ],
+        "title": "AuditListResponse",
+        "type": "object"
+      },
       "AuthMessageResponse": {
         "properties": {
           "message": {
@@ -6950,6 +7424,19 @@
           "drill_supported"
         ],
         "title": "BackupHealthResponse",
+        "type": "object"
+      },
+      "BackupImportedResponse": {
+        "properties": {
+          "backup_id": {
+            "title": "Backup Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backup_id"
+        ],
+        "title": "BackupImportedResponse",
         "type": "object"
       },
       "BackupListItem": {
@@ -9427,6 +9914,63 @@
           "smart_defaults"
         ],
         "title": "ColumnTypeEntry",
+        "type": "object"
+      },
+      "ConfirmationDetail": {
+        "description": "`detail` of a `409` whose code is CONFIRMATION_REQUIRED or CONFIRMATION_INVALID.",
+        "properties": {
+          "code": {
+            "enum": [
+              "CONFIRMATION_REQUIRED",
+              "CONFIRMATION_INVALID"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "confirm_token": {
+            "description": "Single-use token. Resend the same SQL with it as `confirm_token`.",
+            "title": "Confirm Token",
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "risk_level": {
+            "title": "Risk Level",
+            "type": "string"
+          },
+          "risk_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risk Reasons",
+            "type": "array"
+          },
+          "statement_class": {
+            "enum": [
+              "write",
+              "ddl",
+              "unknown"
+            ],
+            "title": "Statement Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "confirm_token",
+          "expires_in_seconds",
+          "statement_class",
+          "risk_level",
+          "risk_reasons"
+        ],
+        "title": "ConfirmationDetail",
         "type": "object"
       },
       "ConflictDiffResponse": {
@@ -13041,6 +13585,11 @@
           "error_code": {
             "anyOf": [
               {
+                "enum": [
+                  "RLS_VIOLATION",
+                  "MISSING_GRANT",
+                  "READ_ONLY_SESSION"
+                ],
                 "type": "string"
               },
               {
@@ -16641,6 +17190,29 @@
         "title": "InviteRequest",
         "type": "object"
       },
+      "InviteResentResponse": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "expires_at"
+        ],
+        "title": "InviteResentResponse",
+        "type": "object"
+      },
       "InvoicePdfResponse": {
         "properties": {
           "invoice_pdf_id": {
@@ -17513,6 +18085,64 @@
         ],
         "title": "MetricStatus",
         "type": "string"
+      },
+      "MigrationApplyQueuedResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "migration_id": {
+            "title": "Migration Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "applying",
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "task_id",
+          "migration_id",
+          "message"
+        ],
+        "title": "MigrationApplyQueuedResponse",
+        "type": "object"
+      },
+      "MigrationBatchApplyQueuedResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "applying",
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "task_id",
+          "count",
+          "message"
+        ],
+        "title": "MigrationBatchApplyQueuedResponse",
+        "type": "object"
       },
       "MigrationEnvironmentCreateRequest": {
         "properties": {
@@ -20415,6 +21045,75 @@
         "title": "NotificationResponse",
         "type": "object"
       },
+      "OnboardingResponse": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "enum": [
+                  "name",
+                  "connection"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps",
+          "complete"
+        ],
+        "title": "OnboardingResponse",
+        "type": "object"
+      },
+      "OnboardingStep": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "key": {
+            "enum": [
+              "name",
+              "connection"
+            ],
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "done"
+        ],
+        "title": "OnboardingStep",
+        "type": "object"
+      },
       "OptimizeRequest": {
         "properties": {
           "sql": {
@@ -21089,6 +21788,69 @@
           "summary"
         ],
         "title": "PendingConflictsResponse",
+        "type": "object"
+      },
+      "PendingInviteItem": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "invited_by": {
+            "title": "Invited By",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "invited_by",
+          "status",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "PendingInviteItem",
+        "type": "object"
+      },
+      "PendingInviteListResponse": {
+        "properties": {
+          "invites": {
+            "items": {
+              "$ref": "#/components/schemas/PendingInviteItem"
+            },
+            "title": "Invites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invites"
+        ],
+        "title": "PendingInviteListResponse",
         "type": "object"
       },
       "PendingSchemaChange": {
@@ -23007,6 +23769,42 @@
         "title": "PromotionRunResponse",
         "type": "object"
       },
+      "PullEnvelope": {
+        "description": "Every pulled job answers in this envelope; ``data`` is that job's own result.",
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "job",
+          "duration_ms",
+          "timestamp",
+          "data"
+        ],
+        "title": "PullEnvelope",
+        "type": "object"
+      },
       "PurchaseIntentCreateResponse": {
         "properties": {
           "created_at": {
@@ -23192,6 +23990,53 @@
           "purged"
         ],
         "title": "PurgedCountResponse",
+        "type": "object"
+      },
+      "QueryConflictResponse": {
+        "description": "Error envelope of the `409` an execute or EXPLAIN ANALYZE can return.",
+        "properties": {
+          "code": {
+            "enum": [
+              "CONFIRMATION_REQUIRED",
+              "CONFIRMATION_INVALID",
+              "APPLY_LOCK_CONTENTION"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmationDetail"
+              },
+              {
+                "$ref": "#/components/schemas/ApplyLockDetail"
+              }
+            ],
+            "title": "Detail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "QueryConflictResponse",
         "type": "object"
       },
       "QueryHistoryItem": {
@@ -24202,6 +25047,21 @@
         "title": "RenameTableBody",
         "type": "object"
       },
+      "RenameWorkspaceRequest": {
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RenameWorkspaceRequest",
+        "type": "object"
+      },
       "ReonboardBaselineRequest": {
         "properties": {
           "reason": {
@@ -24524,6 +25384,19 @@
           }
         },
         "title": "RestoreExecutionRequest",
+        "type": "object"
+      },
+      "RestoreJobQueuedResponse": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "RestoreJobQueuedResponse",
         "type": "object"
       },
       "RestoreJobResponse": {
@@ -24888,6 +25761,22 @@
         "title": "RestoreSchemaDeltaTableFingerprint",
         "type": "object"
       },
+      "RestoreSessionListResponse": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreSessionResponse"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "title": "RestoreSessionListResponse",
+        "type": "object"
+      },
       "RestoreSessionResponse": {
         "properties": {
           "choices": {
@@ -24906,6 +25795,11 @@
               }
             ],
             "title": "Completed At"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -24969,6 +25863,7 @@
         },
         "required": [
           "id",
+          "connection_id",
           "source_backup_id",
           "strategy",
           "state",
@@ -29178,6 +30073,159 @@
         "title": "SubscriptionResponse",
         "type": "object"
       },
+      "SummaryApprovalItem": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "migration_id": {
+            "format": "uuid",
+            "title": "Migration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "connection_id",
+          "migration_id",
+          "created_at"
+        ],
+        "title": "SummaryApprovalItem",
+        "type": "object"
+      },
+      "SummaryAttentionItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unreachable",
+              "degraded",
+              "baseline_required"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "reason"
+        ],
+        "title": "SummaryAttentionItem",
+        "type": "object"
+      },
+      "SummaryConnectionsAttention": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryAttentionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "SummaryConnectionsAttention",
+        "type": "object"
+      },
+      "SummaryFailedBackupItem": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "connection_id",
+          "created_at"
+        ],
+        "title": "SummaryFailedBackupItem",
+        "type": "object"
+      },
+      "SummaryFailedBackups": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryFailedBackupItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "window_days",
+          "items"
+        ],
+        "title": "SummaryFailedBackups",
+        "type": "object"
+      },
+      "SummaryPendingApprovals": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryApprovalItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "SummaryPendingApprovals",
+        "type": "object"
+      },
       "SwitchSslModeRequest": {
         "properties": {
           "sslmode": {
@@ -31450,6 +32498,23 @@
         "title": "VerifyEmailRequest",
         "type": "object"
       },
+      "WebhookAckResponse": {
+        "properties": {
+          "status": {
+            "enum": [
+              "ok",
+              "accepted"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "WebhookAckResponse",
+        "type": "object"
+      },
       "WorkspaceCaBundleResponse": {
         "properties": {
           "ca_bundle_fingerprint": {
@@ -31555,8 +32620,79 @@
         "title": "WorkspaceListResponse",
         "type": "object"
       },
+      "WorkspaceLookupResponse": {
+        "properties": {
+          "billing_tier": {
+            "title": "Billing Tier",
+            "type": "string"
+          },
+          "canonical": {
+            "title": "Canonical",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subdomain"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "billing_tier",
+          "role",
+          "canonical"
+        ],
+        "title": "WorkspaceLookupResponse",
+        "type": "object"
+      },
       "WorkspaceMemberItem": {
         "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "joined_at": {
             "title": "Joined At",
             "type": "string"
@@ -31603,6 +32739,45 @@
           "members"
         ],
         "title": "WorkspaceMemberListResponse",
+        "type": "object"
+      },
+      "WorkspaceRenamedResponse": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subdomain"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "changed"
+        ],
+        "title": "WorkspaceRenamedResponse",
         "type": "object"
       },
       "WorkspaceResolveResponse": {
@@ -31854,6 +33029,50 @@
         "title": "WorkspaceSlotLedgerResponse",
         "type": "object"
       },
+      "WorkspaceSubdomainLookupResponse": {
+        "properties": {
+          "billing_tier": {
+            "title": "Billing Tier",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subdomain"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "billing_tier",
+          "role"
+        ],
+        "title": "WorkspaceSubdomainLookupResponse",
+        "type": "object"
+      },
       "WorkspaceSummary": {
         "properties": {
           "billing_tier": {
@@ -31901,6 +33120,26 @@
           "created_at"
         ],
         "title": "WorkspaceSummary",
+        "type": "object"
+      },
+      "WorkspaceSummaryResponse": {
+        "properties": {
+          "connections_needing_attention": {
+            "$ref": "#/components/schemas/SummaryConnectionsAttention"
+          },
+          "failed_backups": {
+            "$ref": "#/components/schemas/SummaryFailedBackups"
+          },
+          "pending_approvals": {
+            "$ref": "#/components/schemas/SummaryPendingApprovals"
+          }
+        },
+        "required": [
+          "pending_approvals",
+          "failed_backups",
+          "connections_needing_attention"
+        ],
+        "title": "WorkspaceSummaryResponse",
         "type": "object"
       },
       "XidData": {
@@ -32294,6 +33533,137 @@
           }
         ],
         "summary": "Audit Log",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/connections": {
+      "get": {
+        "description": "Search and list connections, newest first. Matches name. Never returns connection URLs or certificates.",
+        "operationId": "list_connections_api_v1_admin_connections_get",
+        "parameters": [
+          {
+            "description": "Case-insensitive substring; % and _ are literal",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive substring; % and _ are literal",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConnectionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Super admin access required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Connections",
         "tags": [
           "admin"
         ]
@@ -32947,6 +34317,154 @@
           }
         ],
         "summary": "Get Invoice",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/migrations": {
+      "get": {
+        "description": "Search and list migration records, newest first. Matches version or label. SQL bodies are not returned.",
+        "operationId": "list_migrations_api_v1_admin_migrations_get",
+        "parameters": [
+          {
+            "description": "Case-insensitive substring; % and _ are literal",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive substring; % and _ are literal",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "connection_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Connection Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "applied",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Applied"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMigrationListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Super admin access required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Migrations",
         "tags": [
           "admin"
         ]
@@ -34878,6 +36396,120 @@
         ]
       }
     },
+    "/api/v1/admin/workspaces": {
+      "get": {
+        "description": "Search and list workspaces, newest first. Matches name or slug.",
+        "operationId": "list_workspaces_api_v1_admin_workspaces_get",
+        "parameters": [
+          {
+            "description": "Case-insensitive substring; % and _ are literal",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive substring; % and _ are literal",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWorkspaceListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Super admin access required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Workspaces",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/workspaces/{workspace_id}": {
       "delete": {
         "description": "Force delete workspace",
@@ -35326,6 +36958,84 @@
         ]
       }
     },
+    "/api/v1/admin/workspaces/{workspace_id}/subdomain": {
+      "patch": {
+        "description": "Set or re-allocate a workspace subdomain. Customers cannot change theirs once set.",
+        "operationId": "set_workspace_subdomain_api_v1_admin_workspaces__workspace_id__subdomain_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSetSubdomainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSubdomainResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid, reserved or already used subdomain"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Workspace not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Workspace Subdomain",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/workspaces/{workspace_id}/subscription": {
       "delete": {
         "description": "Cancel workspace subscription",
@@ -35739,9 +37449,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/event-stream": {
                 "schema": {
                   "type": "string"
@@ -36044,9 +37751,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/event-stream": {
                 "schema": {
                   "type": "string"
@@ -36301,9 +38005,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/event-stream": {
                 "schema": {
                   "type": "string"
@@ -36550,9 +38251,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/event-stream": {
                 "schema": {
                   "type": "string"
@@ -36710,9 +38408,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response List Workspace Audit Api V1 Audit Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuditListResponse"
                 }
               }
             },
@@ -36720,6 +38416,9 @@
           },
           "401": {
             "description": "Authentication required"
+          },
+          "403": {
+            "description": "Workspace context, admin scope and owner or admin role required"
           },
           "422": {
             "content": {
@@ -37438,11 +39137,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Import Signed Backup Api V1 Backups Import Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/BackupImportedResponse"
                 }
               }
             },
@@ -37488,6 +39183,71 @@
           }
         ],
         "summary": "Import Signed Backup",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/api/v1/backups/restore-sessions/{restore_session_id}": {
+      "get": {
+        "description": "Read one RestoreSession so a reloaded page can resume it. Requires editor, like the other session routes.",
+        "operationId": "get_restore_session_endpoint_api_v1_backups_restore_sessions__restore_session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restore_session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restore Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Restore session not found in this workspace"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Restore Session Endpoint",
         "tags": [
           "backups"
         ]
@@ -37576,11 +39336,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RestoreJobQueuedResponse"
                 }
               }
             },
@@ -37858,11 +39614,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RestoreJobQueuedResponse"
                 }
               }
             },
@@ -38551,6 +40303,95 @@
           }
         ],
         "summary": "Diff Backups Endpoint",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/api/v1/backups/{connection_id}/restore-sessions": {
+      "get": {
+        "description": "List a connection's RestoreSessions, newest first. open=true (default) hides committed and aborted sessions. Requires editor.",
+        "operationId": "list_restore_sessions_endpoint_api_v1_backups__connection_id__restore_sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only sessions that have not reached a terminal state.",
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Only sessions that have not reached a terminal state.",
+              "title": "Open",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreSessionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Connection not found in this workspace"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Restore Sessions Endpoint",
         "tags": [
           "backups"
         ]
@@ -39353,7 +41194,11 @@
                   "$ref": "#/components/schemas/RestoreProposalResponse"
                 }
               },
-              "text/plain": {}
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             },
             "description": "Successful Response"
           },
@@ -41087,15 +42932,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Flutterwave Webhook Api V1 Billing Webhooks Flutterwave Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WebhookAckResponse"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAckResponse"
+                }
+              }
+            },
+            "description": "Event received, still processing"
           },
           "401": {
             "description": "Authentication required"
@@ -42771,6 +44622,49 @@
           }
         ],
         "summary": "Create Connection",
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/v1/connections/summary": {
+      "get": {
+        "description": "One call for the workspace home: pending migration approvals, failed backups in the last 7 days and connections that need attention. Counts are exact; each list is capped at 20, newest first.",
+        "operationId": "get_workspace_summary_api_v1_connections_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Share-link guests cannot read the workspace summary"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Workspace Summary",
         "tags": [
           "connections"
         ]
@@ -45380,9 +47274,8 @@
           "202": {
             "content": {
               "application/json": {
-                "example": {
-                  "status": "queued",
-                  "task_id": "..."
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationBatchApplyQueuedResponse"
                 }
               }
             },
@@ -50877,9 +52770,8 @@
           "202": {
             "content": {
               "application/json": {
-                "example": {
-                  "status": "queued",
-                  "task_id": "..."
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationApplyQueuedResponse"
                 }
               }
             },
@@ -52841,7 +54733,7 @@
     },
     "/api/v1/monitoring/{connection_id}/findings/{metric}/actions/execute": {
       "post": {
-        "description": "Execute a previewed remediation action with explicit confirm for risky kinds.",
+        "description": "Execute a previewed remediation action with explicit confirm for risky kinds. Requires editor or above and a writable connection.",
         "operationId": "execute_finding_action_api_v1_monitoring__connection_id__findings__metric__actions_execute_post",
         "parameters": [
           {
@@ -52907,6 +54799,15 @@
           },
           "401": {
             "description": "Authentication required"
+          },
+          "403": {
+            "description": "Plan too low, role below editor, or read-only connection (code READ_ONLY_CONNECTION)"
+          },
+          "404": {
+            "description": "Connection, metric or action not found"
+          },
+          "409": {
+            "description": "Action requires confirm=true"
           },
           "422": {
             "content": {
@@ -54960,6 +56861,22 @@
           "401": {
             "description": "Authentication required"
           },
+          "403": {
+            "description": "Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope."
+          },
+          "404": {
+            "description": "Connection not found in this workspace."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryConflictResponse"
+                }
+              }
+            },
+            "description": "Confirmation needed (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID) or DDL paused (APPLY_LOCK_CONTENTION)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -54979,6 +56896,9 @@
               }
             },
             "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "CONFIRMATION_UNAVAILABLE (Redis down, risky SQL fails closed) or the database could not execute."
           }
         },
         "security": [
@@ -55042,6 +56962,22 @@
           "401": {
             "description": "Authentication required"
           },
+          "403": {
+            "description": "Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope."
+          },
+          "404": {
+            "description": "Connection not found in this workspace."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryConflictResponse"
+                }
+              }
+            },
+            "description": "Confirmation needed (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID) or DDL paused (APPLY_LOCK_CONTENTION)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -55061,6 +56997,9 @@
               }
             },
             "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "CONFIRMATION_UNAVAILABLE (Redis down, risky SQL fails closed) or the database could not execute."
           }
         },
         "security": [
@@ -55530,9 +57469,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/event-stream": {
                 "schema": {
                   "type": "string"
@@ -57948,9 +59884,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "application/sql": {
                 "schema": {
                   "type": "string"
@@ -62271,9 +64204,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/csv": {
                 "schema": {
                   "type": "string"
@@ -64435,9 +66365,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/event-stream": {
                 "schema": {
                   "type": "string"
@@ -64759,6 +66686,140 @@
         ]
       }
     },
+    "/api/v1/teams/workspaces/by-slug/{slug}": {
+      "get": {
+        "description": "Resolve a workspace from its slug. Only the trailing 8 hex key identifies it.",
+        "operationId": "lookup_workspace_by_slug_api_v1_teams_workspaces_by_slug__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceLookupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Interactive account access token required"
+          },
+          "404": {
+            "description": "No workspace with this key that the caller belongs to"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lookup Workspace By Slug",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/workspaces/by-subdomain/{label}": {
+      "get": {
+        "description": "Resolve the subdomain a browser is on (acme.<app domain>) to its workspace.",
+        "operationId": "lookup_workspace_by_subdomain_api_v1_teams_workspaces_by_subdomain__label__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "title": "Label",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSubdomainLookupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Interactive account access token required"
+          },
+          "404": {
+            "description": "No workspace with this subdomain that the caller belongs to"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lookup Workspace By Subdomain",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
     "/api/v1/teams/workspaces/{workspace_id}": {
       "delete": {
         "description": "Delete Workspaces ...",
@@ -64809,6 +66870,95 @@
           }
         ],
         "summary": "Delete Workspace Endpoint",
+        "tags": [
+          "teams"
+        ]
+      },
+      "patch": {
+        "description": "Rename a workspace. The slug's name text follows; its 8 hex key and the subdomain never change.",
+        "operationId": "rename_workspace_api_v1_teams_workspaces__workspace_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRenamedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Malformed request body (not valid JSON)"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin or owner role required"
+          },
+          "404": {
+            "description": "Workspace not found"
+          },
+          "409": {
+            "description": "Slug conflict, retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rename Workspace",
         "tags": [
           "teams"
         ]
@@ -65175,6 +67325,213 @@
           }
         ],
         "summary": "Invite Member",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/workspaces/{workspace_id}/invites": {
+      "get": {
+        "description": "List invites that are neither accepted nor revoked, newest first. Expired ones are included so they can be resent. Tokens are never returned. Requires admin.",
+        "operationId": "list_workspace_invites_api_v1_teams_workspaces__workspace_id__invites_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingInviteListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Workspace Invites",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/workspaces/{workspace_id}/invites/{invite_id}": {
+      "delete": {
+        "description": "Revoke a pending invite. Its token is refused from then on. Requires admin.",
+        "operationId": "revoke_workspace_invite_api_v1_teams_workspaces__workspace_id__invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not an admin, or the invite's role is not below yours"
+          },
+          "404": {
+            "description": "Invite not found, already accepted or already revoked"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Workspace Invite",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/workspaces/{workspace_id}/invites/{invite_id}/resend": {
+      "post": {
+        "description": "Rotate the invite token, restart its 7 day window and email the new link. The old token stops working. Requires admin.",
+        "operationId": "resend_workspace_invite_api_v1_teams_workspaces__workspace_id__invites__invite_id__resend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteResentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not an admin, or the invite's role is not below yours"
+          },
+          "404": {
+            "description": "Invite not found, already accepted or revoked"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Invite rate limit reached"
+          },
+          "503": {
+            "description": "Rate limiter unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend Workspace Invite",
         "tags": [
           "teams"
         ]
@@ -66562,6 +68919,92 @@
         ]
       }
     },
+    "/api/v1/users/me/onboarding": {
+      "get": {
+        "description": "Get Me Onboarding",
+        "operationId": "get_my_onboarding_api_v1_users_me_onboarding_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get My Onboarding",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/onboarding/complete": {
+      "post": {
+        "description": "Mark onboarding finished. Refused until every step is done; repeating it changes nothing.",
+        "operationId": "complete_my_onboarding_api_v1_users_me_onboarding_complete_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "User not found"
+          },
+          "409": {
+            "description": "A required step is not done; detail.code is ONBOARDING_INCOMPLETE"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Complete My Onboarding",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/users/me/preferences": {
       "get": {
         "description": "Get Me Preferences",
@@ -66771,9 +69214,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Archive Notifications Lifecycle Internal Sync Archive Notifications Lifecycle Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -66839,9 +69280,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Cleanup Expired Invoice Pdfs Internal Sync Cleanup Expired Invoice Pdfs Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -66907,9 +69346,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Cleanup Migration Retention Records Internal Sync Cleanup Migration Retention Records Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -66975,9 +69412,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Cleanup Monitoring Snapshots Internal Sync Cleanup Monitoring Snapshots Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67043,9 +69478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Cleanup Old Backups Internal Sync Cleanup Old Backups Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67111,9 +69544,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Clear Stale Migration Operation Leases Internal Sync Clear Stale Migration Operation Leases Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67179,9 +69610,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Dispatch Migration Governance Notifications Internal Sync Dispatch Migration Governance Notifications Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67247,9 +69676,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Dispatch Monthly Invoice Digest Internal Sync Dispatch Monthly Invoice Digest Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67315,9 +69742,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Dispatch Notification Outbox Internal Sync Dispatch Notification Outbox Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67383,9 +69808,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Dispatch Scheduled Backups Internal Sync Dispatch Scheduled Backups Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67451,9 +69874,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Drain Slow Queries Internal Sync Drain Slow Queries Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67519,9 +69940,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Enqueue Migration Approval Reminders Internal Sync Enqueue Migration Approval Reminders Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67587,9 +70006,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Expire Invites Internal Sync Expire Invites Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67655,9 +70072,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Expire Migration Approval Requests Internal Sync Expire Migration Approval Requests Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67723,9 +70138,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Expire Staged Restore Snapshots Internal Sync Expire Staged Restore Snapshots Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67791,9 +70204,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Fulfill Pending Plan Transitions Internal Sync Fulfill Pending Plan Transitions Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67859,9 +70270,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Garbage Collect Scratch Schemas Internal Sync Garbage Collect Scratch Schemas Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67927,9 +70336,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Keep Alive Pings Internal Sync Keep Alive Pings Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -67995,9 +70402,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Mark Abandoned Migration Promotion Runs Internal Sync Mark Abandoned Migration Promotion Runs Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68063,9 +70468,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Monitoring Snapshots Internal Sync Monitoring Snapshots Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68131,9 +70534,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Prune Migration Projection Cache Internal Sync Prune Migration Projection Cache Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68199,9 +70600,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Prune Notification Outbox Internal Sync Prune Notification Outbox Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68267,9 +70666,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Reap Zombie Mutations Internal Sync Reap Zombie Mutations Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68335,9 +70732,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Reconcile Storage Quotas Internal Sync Reconcile Storage Quotas Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68403,9 +70798,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Refresh Extension Catalogue Internal Sync Refresh Extension Catalogue Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68471,9 +70864,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Renew Due Subscriptions Internal Sync Renew Due Subscriptions Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68539,9 +70930,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Scan Connection Drift Internal Sync Scan Connection Drift Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68607,9 +70996,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Weekly Backup Health Checks Internal Sync Weekly Backup Health Checks Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },
@@ -68675,9 +71062,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Pull Tasks Internal Tasks Pull Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PullEnvelope"
                 }
               }
             },

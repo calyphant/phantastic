@@ -800,7 +800,7 @@ Body: `application/json`
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), or FK constraint blocks delete. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (no preview count or token is returned). |
-| `422` | `PK_MISMATCH` (`pks` does not name exactly the primary key columns, listed in `expected_columns`) or `NO_PRIMARY_KEY`. Also when both key forms are sent, or the keys name different columns. |
+| `422` | `PK_MISMATCH` (`pks` or `pk_columns` do not name exactly the primary key columns, listed in `expected_columns`) or `NO_PRIMARY_KEY`. Also when both key forms are sent, or the keys name different columns. |
 | `429` | Rate limit exceeded (20/minute). |
 
 ---
@@ -886,8 +886,8 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 | `422` | `MASKED_VALUE_WRITE`: `••••••` sent for a sensitive column in any row. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
-| `422` | `PK_MISMATCH` or `NO_PRIMARY_KEY` for `pk_columns`, which must name exactly the primary key columns. Also when both `pk_column` and `pk_columns` are sent, or neither. |
 | `429` | Rate limit exceeded (20/minute). |
+| `422` | `PK_MISMATCH` or `NO_PRIMARY_KEY` for `pk_columns`, which must name exactly the primary key columns. Also when both `pk_column` and `pk_columns` are sent, or neither. |
 
 ---
 
@@ -1453,7 +1453,7 @@ Body: `application/json`
 | `total_expected_rows` | integer | Yes | >= 1 | Used for progress tracking. |
 | `column_definitions` | array | No | Max 500. | Frontend-inferred column types for table/column creation. |
 | `post_import_indexes` | array | No | Max 50. | Optional indexes to create after import. |
-| `schema_change_apply_mode` | string | No | `pending` | Apply mode for registered migrations. |
+| `schema_change_apply_mode` | string enum | No | `pending` | Apply mode for registered migrations: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes in `schema-editor.md`. |
 | `base_schema_epoch` | integer | No | >= 0 | Stale schema check. |
 | `confirmed` | boolean | No | `false` | Confirmation for schema change registration. |
 | `confirm_token` | string | No | — | Confirmation token for conflict resolution. |
@@ -1781,7 +1781,7 @@ Body: `application/json`
 | `columns` | array of `ColumnDefinition` | Yes | Min 1. | Column specs for the new table. See Column Definition. |
 | `if_not_exists` | boolean | No | Default `false`. | Emit `CREATE TABLE IF NOT EXISTS`. |
 | `dry_run` | boolean | No | Default `false`. | Return the SQL without registering a migration. |
-| `apply_mode` | string enum | No | `now`, `pending`, or `manual`. Default `now`. | Registry apply mode. |
+| `apply_mode` | string enum | No | `now`, `pending`, `review_required`, `background` or `queued`. Default `now`. | Registry apply mode, the same values as the schema editor. `manual` is not a value and returns `422`; to register a change without running it, use `pending`, or `queued` to mark it as set aside for a person to apply. See Apply modes in `schema-editor.md`. |
 | `base_schema_epoch` | integer | No | >= 0. | Stale schema check. |
 | `confirmed` | boolean | No | Default `false`. | Confirmation for conflict resolution. |
 | `confirm_token` | string | No | n/a | Conflict resolution token. |
@@ -1888,7 +1888,7 @@ Body: `application/json`
 | `schema_name` | string | No | Must match identifier regex. Default `public`. | Target schema. |
 | `columns` | array of `ColumnDefinition` | Yes | Min 1. | Columns to add. See Column Definition under `create-table`. |
 | `dry_run` | boolean | No | Default `false`. | Return the SQL without registering a migration. |
-| `apply_mode` | string enum | No | `now`, `pending`, or `manual`. Default `now`. | Registry apply mode. |
+| `apply_mode` | string enum | No | `now`, `pending`, `review_required`, `background` or `queued`. Default `now`. | Registry apply mode, the same values as the schema editor. `manual` is not a value and returns `422`; to register a change without running it, use `pending`, or `queued` to mark it as set aside for a person to apply. See Apply modes in `schema-editor.md`. |
 | `base_schema_epoch` | integer | No | >= 0. | Stale schema check. |
 | `confirmed` | boolean | No | Default `false`. | Confirmation for conflict resolution. |
 | `confirm_token` | string | No | n/a | Conflict resolution token. |
@@ -1968,7 +1968,7 @@ Body: `application/json`
 | `schema_name` | string | No | Must match identifier regex. Default `public`. | Target schema. |
 | `indexes` | array of `IndexDefinition` | Yes | Min 1. | Indexes to create. See Index Definition. |
 | `dry_run` | boolean | No | Default `false`. | Return the SQL without registering a migration. |
-| `apply_mode` | string enum | No | `now`, `pending`, or `manual`. Default `now`. | Registry apply mode. |
+| `apply_mode` | string enum | No | `now`, `pending`, `review_required`, `background` or `queued`. Default `now`. | Registry apply mode, the same values as the schema editor. `manual` is not a value and returns `422`; to register a change without running it, use `pending`, or `queued` to mark it as set aside for a person to apply. See Apply modes in `schema-editor.md`. |
 | `base_schema_epoch` | integer | No | >= 0. | Stale schema check. |
 | `confirmed` | boolean | No | Default `false`. | Confirmation for conflict resolution. |
 | `confirm_token` | string | No | n/a | Conflict resolution token. |
@@ -2263,6 +2263,7 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 
 ### Changelog
 
+| 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | Date | Type | Breaking | Change |
 |---|---|---|---|
 | 2026-11-19 | Contract | No | Remaining list, row page, lock, delete, bulk update, undo, epoch, primary key, import and column-setting routes declare response schemas; stream and CSV export declare their content types. Wire shapes unchanged. |
