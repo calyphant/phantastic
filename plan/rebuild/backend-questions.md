@@ -15,9 +15,9 @@ The state of every question raised while planning. The first 30 were answered by
 
 The three doc fixes are done.
 
-## Still open
+## Declined
 
-10. **Impersonation into a workspace**: let the impersonation route take a `workspace_id`. Until then staff see only a user's account pages. ([admin.md](./admin.md))
+10. **Impersonation into a workspace**: intentionally not built. Entering a user's workspace without the members' permission is a privacy problem and a loophole attackers could use. Impersonation stays account-only. ([admin.md](./admin.md))
 
 ## Bugs reported by the backend, not yet fixed
 

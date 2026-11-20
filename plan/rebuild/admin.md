@@ -33,11 +33,11 @@ Sources: `src/docs/api/admin.md`, the rollout-control section of `billing.md`.
 - "Impersonate" returns a token valid for 15 minutes, carrying `impersonated_by`. Superadmins cannot be impersonated (400).
 - The console keeps it like any other token: a server route stores it in its own httpOnly cookie, separate from the staff member's session, and never hands it to the browser.
 - While it is active, every page shows a fixed banner: "Viewing as {user}, ends in mm:ss", with "Stop". Stopping, or expiry, clears the impersonation cookie and returns to the user's admin page with the staff session intact.
-- The impersonation token is account-scoped with no refresh token, and workspace tokens only come from a refresh, so staff can see the user's account pages but not their workspace pages. The banner says so.
+- Impersonation is account-scoped by design: the token has no refresh token, and workspace tokens only come from a refresh, so staff see the user's account pages and never their workspaces. Entering a customer's workspace without the members' permission would be a privacy breach and a path an attacker could abuse, so the console offers no way around it. The banner says workspaces are not visible.
 
 ## Backend answers
 
 - **Who is staff**: `is_superadmin` on `GET /users/me`, a display hint; the backend enforces it on every admin route.
-- **Impersonation**: account pages only, until the route takes a `workspace_id`.
+- **Impersonation**: account pages only, by design. Workspace impersonation was declined for privacy and security.
 - **Finding things**: users, workspaces, connections and migrations each have a finder. The dashboard keeps a "Go to id" field for pasted ids.
 - **Connection detail**: `GET /admin/connections/{id}` works now and returns `cloud_provider`, `status` and `lifecycle_state`.
