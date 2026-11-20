@@ -10,15 +10,25 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 
 **Run**
 
-- **Run** (`POST .../execute`) with `requested_limit` from the user's preference (`query_limit`), clamped by the server to the plan. Reads need workspace membership. Writes and DDL are accepted for owner, admin and editor; share-link guests get 403 and a read-only connection answers `CONNECTION_READ_ONLY`. DDL, `DELETE` or `UPDATE` without a `WHERE`, and SQL the backend cannot parse need a single-use confirm token: the console shows the statement and the reason, and resends with `confirm_token` (open question 1 asks how the token is delivered). DDL is refused while an apply holds the connection's lock. Writes here bypass migrations and approvals, so the editor shows a permanent notice saying so. A non-null `error` (and `error_code`) is a failed query shown in the results area, not an HTTP failure.
+- **Run** (`POST .../execute`) with `requested_limit` from the user's preference (`query_limit`), clamped by the server to the plan. Reads need workspace membership. Writes and DDL are accepted for owner, admin and editor; share-link guests get 403 and a read-only connection answers `CONNECTION_READ_ONLY`. Every DDL statement, SQL the backend cannot parse, and risky writes (`DELETE` or `UPDATE` without a `WHERE`, `TRUNCATE`, `DROP`, `DO`, broad `GRANT`) need confirmation; see Confirmation below. DDL is refused while an apply holds the connection's lock (`409 APPLY_LOCK_CONTENTION`). Writes here bypass migrations and approvals, so the editor shows a permanent notice saying so. A non-null `error` is a failed query shown in the results area, not an HTTP failure; `error_code` (`RLS_VIOLATION`, `MISSING_GRANT` or `READ_ONLY_SESSION`) adds the fix for that case: the policy that blocked it, the privilege to grant, or "this ran as a read".
 - Results: a virtualised grid from `columns` and `rows`, `row_count` (never `rows.length`), `duration_ms`, and "Showing the first N rows" when `truncated`.
 - Values are shown in the same encodings as the spreadsheet (`bigint` and `numeric` as strings, timestamps as ISO 8601), with the same masking.
 - **Run all rows** (`POST .../stream`, SSE, in a read-only transaction, 5 per minute, no row or byte cap beyond the plan's time limit): `meta` carries the backend `pid`, `chunk` appends rows, `done` ends, and failures arrive as an `error` event after HTTP 200. **Cancel** sends `POST .../cancel` with that `pid` and shows the answer's message. The stream is closed on cancel, page leave and tab close.
 - **Timeouts** count against the user: 20 in one hour flags the account. After a timeout the console says so and suggests narrowing the query.
 
+**Confirmation**
+
+- The first send has no token. A `409 CONFIRMATION_REQUIRED` runs nothing; its `detail` carries `confirm_token`, `expires_in_seconds` (300), `statement_class`, `risk_level` and `risk_reasons`.
+- The confirm dialog shows the SQL, the class, the risk level and reasons, and a countdown. Destructive and security-sensitive statements need a typed confirmation. Confirm resends the exact same SQL with the token.
+- The token is single-use and bound to the user, the connection and the SQL text. Editing the SQL while the dialog is open closes it and drops the token.
+- `409 CONFIRMATION_INVALID` (expired, used or SQL changed) comes with a fresh token: the dialog reopens with it and says the earlier one expired. It never resends on its own.
+- `503 CONFIRMATION_UNAVAILABLE`: risky SQL cannot run right now; reads still work. The error says to try again shortly.
+- `403 QUERY_WRITE_FORBIDDEN` and `403 CONNECTION_READ_ONLY` are shown in the results area with the reason; the Run button stays enabled for reads.
+- The token lives in the dialog's state only, never in history, drafts or the URL.
+
 **Explain**
 
-- **Explain** and **Explain analyze** (`POST .../explain`): a plan tree from the JSON plan with the text plan beside it. "Analyze" runs the query, so it confirms first when the statement is not a read.
+- **Explain** and **Explain analyze** (`POST .../explain`): a plan tree from the JSON plan with the text plan beside it. "Analyze" runs the query, so it goes through the same write rules and takes the same `confirm_token`.
 - **Explain with AI** (`POST .../explain-ai`) opens the AI panel with the answer.
 
 **Chart**: a Chart tab on results. `POST .../describe` returns each column's kind; numeric columns can be values, temporal columns the time axis, categorical columns groups. Chart choices follow the `dataviz` skill.
@@ -55,8 +65,6 @@ One slide-in panel available on every connection page, as decided. It knows whic
 - Query: anyone with access to the connection can run; history is per user; saved queries are shared in the workspace.
 - AI: editor and above for actions that create things (schema change, migration); explain and chat follow the route's own gate.
 
-## Open backend questions
+## Backend answers
 
-1. **How a write asks for confirmation.** `ExecuteRequest` takes `confirm_token`, and `ExecuteResponse` has `error_code` but no token field. When a DDL or unqualified write needs confirmation, what comes back: which `error_code`, and where is the token?
-
-Answered by the backend: which statements the editor may run and for whom (above); the stream has no row or byte cap, is read-only and limited to 5 a minute.
+The confirmation flow (above); which statements the editor may run and for whom; which statements the editor may run and for whom (above); the stream has no row or byte cap, is read-only and limited to 5 a minute.

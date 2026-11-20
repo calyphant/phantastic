@@ -45,8 +45,8 @@ Sources: `src/docs/api/monitoring.md` (tier gating, authorization matrix, privil
 
 - **Apply a recommendation** (`recommendations/apply`): creates a tracked migration and optionally runs it, through the apply flow in [migrations.md](./migrations.md). The dialog shows the SQL.
 - **Finding actions**: `findings/{metric}/actions/preview` lists actions with a risk badge and the SQL. Diagnose-only actions have no button. Actions that need confirmation enable "Run" only after the checkbox. After `execute`, the verification block shows before and after, and the health report is reloaded to show the score change.
-- Both need the Business plan and refuse share-link guests. The backend has no role or read-only check on finding actions, so any member could run them; the console shows "Run" to editors and above on a writable connection, and asks the backend to enforce the same (open question 1).
+- Both need the Business plan and refuse share-link guests. `execute` needs editor or above and refuses read-only connections with `403 READ_ONLY_CONNECTION`; the console shows "Run" only to editors and above on a writable connection. `preview` stays open to every member.
 
-## Open backend questions
+## Backend answers
 
-1. **Role and read-only checks on finding actions.** `findings/{metric}/actions/execute` checks only the plan and share-link guests. Can it require editor or above and refuse read-only connections, like other writes?
+- **Finding actions**: role and read-only checks shipped on `execute`.

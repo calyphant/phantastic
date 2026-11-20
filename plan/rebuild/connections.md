@@ -27,7 +27,7 @@ Sources: `src/docs/api/connections.md`, `CA-BUNDLES.md`, `teams.md` (workspace s
 | `CA_BUNDLE_INVALID_PEM`, `CA_BUNDLE_TOO_LARGE`                                             | Error on the file field                                                                                          |
 
 4. **Save** (`POST /connections`). A 409 is a name clash; a plan limit refusal links to the plans page. On 201 the user lands on the new connection's overview.
-5. **Baseline.** A new connection starts in `baseline_required` while the backend reads its schema. The overview shows progress and turns `ready` when `connection_baseline_ready` arrives (notification and socket refresh), with a bounded check of the connection as a fallback (every few seconds, stopping after about two minutes, then "We'll notify you"). Until `ready`, schema changes and migrations are disabled with that reason.
+5. **Baseline.** A new connection starts in `baseline_required` while the backend reads its schema. The overview shows progress and turns `ready` when `connection_baseline_ready` arrives (notification and socket refresh), and `connection_lifecycle_changed` on the workspace socket refetches the connection. A slow fallback check covers a missed event (every 30 seconds, stopping after about two minutes, then "We'll notify you"). Until `ready`, schema changes and migrations are disabled with that reason.
 
 ## Status and lifecycle
 
@@ -55,9 +55,10 @@ Unknown values render as "Unknown" with no actions (A6).
 ## Realtime
 
 - `connection_capabilities_changed`: refetch the connection (privileges, version, TLS).
+- `connection_lifecycle_changed` (`status`, `lifecycle_state`): refetch the connection, the connection list and the board summary, debounced.
 - Toasts `db_connection_success` and `db_connection_failed`; notifications for baseline events refresh the overview.
 
 ## Backend answers
 
-- **Baseline progress**: no socket event when `lifecycle_state` changes (`connection_capabilities_changed` only fires on migration refresh). The bounded check in step 5 stays.
+- **Baseline progress**: `connection_lifecycle_changed` shipped; the check in step 5 is only a fallback.
 - **Test before save**: `POST /connections` runs the test itself and returns 422 without saving when it fails, so Test is an optional preview.

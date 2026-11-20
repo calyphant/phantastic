@@ -203,10 +203,10 @@ From the workspace socket, filtered by `connection_id`. Payload fields as given 
 | Question                 | Answer                                                                                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Overnight apply windows  | Supported; the guide is right. Only equal start and end, or an unknown time zone, are refused. The changelog line saying otherwise is stale. |
-| Apply status and polling | No socket event for an apply starting. Read `apply-status` on load, focus and reconnect, not on a timer.                                     |
+| Apply status and polling | `migration_apply_started` is on the socket. Read `apply-status` on load, focus and reconnect, not on a timer.                                |
 | Approval updates         | Broadcast as governance events (`type: "governance_event"`, name in `event`).                                                                |
 | Socket event catalogue   | Lifecycle events are in the guide's section 10; the console should also handle the three refresh events, governance events and `ui_toast`.   |
-| Detecting drift          | No readable field; the scan's result reaches the console only as the `external_drift_detected` event, notification and event log entry.      |
+| Detecting drift          | `drift {last_scan_at, detected_at}` on the governance policy read, plus the `external_drift_detected` event.                                 |
 | Rollback-to or rewind    | `rollback_to_allowed` (default true) gates rollback-to; `rewind_allowed` (default false) gates rewind.                                       |
 | Export path              | `GET /migrations/{connection_id}/{migration_id}/export`; the guide is wrong.                                                                 |
 

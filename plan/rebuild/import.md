@@ -17,7 +17,7 @@ file -> target -> mapping -> schema (only when needed) -> upload -> done
 4. **Init** (`POST /tables/{id}/import/init`) with the table, the mapped columns, `total_expected_rows`, `column_definitions` for anything new, the indexes, and `base_schema_epoch`.
    - `ready_for_chunks`: go to upload with the `import_session_id`.
    - `schema_changes_required`: go to the schema step.
-5. **Schema step** (only when needed). Each `required_schema_changes` offer (`create_table`, `add_missing_columns`) runs through the shared schema-change flow: dry-run preview of the SQL and risk, then apply. The import cannot load rows until the change is applied, so the wizard applies with `apply_mode: "now"` when the governance policy allows it; when the policy requires review, the wizard says the import will wait for approval, saves the change as pending, and offers to come back once it is applied. After the change is applied, init is called again with the same body for a session id.
+5. **Schema step** (only when needed). Each `required_schema_changes` offer (`create_table`, `add_missing_columns`) runs through the shared schema-change flow: dry-run preview of the SQL and risk, then apply. The import cannot load rows until the change is applied, so the wizard applies with `apply_mode: "now"` when the governance policy allows it; when the policy requires review, it sends `review_required`, says the import will wait for approval, and offers to come back once it is applied. The values are the shared `ApplyMode`; `manual` does not exist. After the change is applied, init is called again with the same body for a session id.
 6. **Upload.** Rows are sent in chunks (`POST .../import/chunk`) with a running `chunk_index`, in order, one at a time:
    - A chunk holds at most `chunk_size_limit` rows (5,000) **and** stays under the 1 MiB request cap: the wizard measures each chunk's encoded size and splits it further when needed, so wide rows never hit 413.
    - Values are converted to the documented wire forms (`bigint` and `numeric` as strings, ISO 8601 dates and timestamps, base64 for `bytea`, JSON text for `json`).
@@ -31,7 +31,7 @@ file -> target -> mapping -> schema (only when needed) -> upload -> done
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 400 (type coercion, bad column)                   | Stop; show the chunk's row range and the message; the user can fix the mapping and resume from that chunk |
 | 402 (plan row limit)                              | Stop; rows sent so far stay; show the plan limit and a link to plans; call `complete`                     |
-| 404 (session expired, after 1 hour)               | Stop; offer to start a new session and resume from the first chunk not acknowledged                       |
+| 404 (session expired, 1 hour after init)          | Stop; offer a new session that sends only the rows not yet accepted (see Resuming)                        |
 | 409 foreign key violation                         | Stop; show the constraint and row range                                                                   |
 | 409 `IMPORT_SCHEMA_NOT_READY`                     | The schema change is not applied yet; return to the schema step                                           |
 | 413                                               | Should not happen after byte sizing; split the chunk in two and retry once                                |
@@ -40,14 +40,25 @@ file -> target -> mapping -> schema (only when needed) -> upload -> done
 
 Each chunk is one transaction, so a failed chunk inserted nothing and resuming from it does not duplicate rows. Chunks already accepted stay in the table; the done screen says how many.
 
+## Resuming
+
+There is no resume on the server: `init` always makes a new session, and a session lasts 3600 seconds from init whatever the chunks do. The wizard resumes on its own:
+
+- It keeps the sum of `inserted` from every accepted chunk. Those rows are committed and stay in the table.
+- A new session sends only the rows after that count, with `chunk_index` restarting at 0 (the server only echoes it).
+- A chunk with no answer (network loss) is unknown: it may have committed. The wizard does not resend it blindly. It says so and offers to resend only when the table has a unique key, since otherwise a resend duplicates rows.
+- `complete` is not called on an expired session: it frees nothing. The import slot frees itself an hour after init, so a new init may answer 429 for the concurrency limit; the wizard says another import slot is still held and when it frees.
+- The plan's per-import row limit is shown against the whole file, not per session, so splitting a file across sessions is never offered as a way past it.
+- Long imports warn before starting when the file will clearly not fit in an hour at the measured rate.
+
 ## Rules
 
 - **Leaving the page** asks for confirmation while uploading, and cancelling calls `complete` so the slot is freed rather than held for the hour.
-- **One import per tab**; the session id and the last acknowledged chunk are kept in the page so a resumed upload continues from the right place.
+- **One import per tab**; the session id and the count of accepted rows are kept in the page so a resumed upload continues from the right place.
 - **Roles**: editor and above on a writable connection; the button is disabled with the reason otherwise. Plan limits on imported rows are shown on the mapping step when known.
 - **Nothing is guessed silently**: inferred types are suggestions the user sees and can change before anything is created.
 
-## Open backend questions
+## Backend answers
 
-1. **`apply_mode` values for import schema routes.** `tables.md` lists `now`, `pending` and `manual` for `import/schema/create-table` and `add-missing-columns`, with `now` as the default, while `openapi.json` uses the shared `ApplyMode` (`now`, `pending`, `review_required`, `background`, `queued`). The console follows the schema; which is right, and what does `manual` mean if it exists?
-2. **Resuming after an expired session.** After a 404 on a chunk, a new `init` starts a new session. Does the row meter for the plan count rows from the expired session too, and is `chunk_index` expected to restart at 0 in the new session?
+- **`apply_mode`**: the shared `ApplyMode`; `manual` returns 422.
+- **Expired sessions**: no resume; the client tracks accepted rows. Rows from the expired session are not counted on the new session's meter.

@@ -97,57 +97,61 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | Job poller           | backups, restore, schema diff jobs                                             | the job status routes                                                                                      |
 | Workspace socket     | every workspace page                                                           | `GET /api/ws/[workspaceId]` (our route), drives refetches                                                  |
 
-## admin (47)
+## admin (51)
 
-| Operation                                                      | Used in                           | Surface | Note                                                |
-| -------------------------------------------------------------- | --------------------------------- | ------- | --------------------------------------------------- |
-| `GET /admin/audit`                                             | /admin/audit                      | Page    |                                                     |
-| `GET /admin/connections/{connection_id}`                       | /admin/connections/[connectionId] | Page    |                                                     |
-| `DELETE /admin/connections/{connection_id}`                    | /admin/connections/[connectionId] | Dialog  |                                                     |
-| `POST /admin/connections/{connection_id}/unlock`               | /admin/connections/[connectionId] | Dialog  |                                                     |
-| `GET /admin/diagnostics`                                       | /admin                            | Page    |                                                     |
-| `GET /admin/diagnostics/{check_id}`                            | /admin                            | Page    |                                                     |
-| `POST /admin/extensions/recalculate`                           | /admin                            | Dialog  |                                                     |
-| `POST /admin/flags`                                            | /admin/flags                      | Page    |                                                     |
-| `DELETE /admin/flags/{flag_name}/{target_user_id}`             | /admin/flags                      | Page    |                                                     |
-| `GET /admin/invoices`                                          | /admin/billing                    | Page    |                                                     |
-| `GET /admin/invoices/{invoice_id}`                             | /admin/billing                    | Page    |                                                     |
-| `GET /admin/migrations/{migration_id}`                         | /admin/migrations/[migrationId]   | Page    |                                                     |
-| `POST /admin/migrations/{migration_id}/force-apply`            | /admin/migrations/[migrationId]   | Dialog  |                                                     |
-| `POST /admin/migrations/{migration_id}/rollback`               | /admin/migrations/[migrationId]   | Dialog  |                                                     |
-| `GET /admin/payments`                                          | /admin/billing                    | Page    |                                                     |
-| `GET /admin/payments/{payment_id}`                             | /admin/billing                    | Page    |                                                     |
-| `POST /admin/payments/{payment_id}/refund`                     | /admin/billing                    | Dialog  |                                                     |
-| `GET /admin/stats`                                             | /admin                            | Page    |                                                     |
-| `POST /admin/system-flags`                                     | /admin/flags                      | Page    |                                                     |
-| `POST /admin/system-flags/list`                                | /admin/flags                      | Page    |                                                     |
-| `GET /admin/system-flags/{flag_name}`                          | /admin/flags                      | Page    |                                                     |
-| `GET /admin/system-settings/{key}`                             | /admin/settings                   | Page    |                                                     |
-| `POST /admin/system-settings/{key}`                            | /admin/settings                   | Page    |                                                     |
-| `GET /admin/temp-users`                                        | /admin/users                      | Tab     | temp users                                          |
-| `POST /admin/temp-users`                                       | /admin/users                      | Tab     | temp users                                          |
-| `DELETE /admin/temp-users/{temp_user_id}`                      | /admin/users                      | Tab     | temp users                                          |
-| `GET /admin/users`                                             | /admin/users                      | Page    |                                                     |
-| `POST /admin/users/bulk/ban`                                   | /admin/users                      | Dialog  |                                                     |
-| `GET /admin/users/{target_user_id}`                            | /admin/users/[userId]             | Page    |                                                     |
-| `DELETE /admin/users/{target_user_id}`                         | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `GET /admin/users/{target_user_id}/api-keys`                   | /admin/users/[userId]             | Page    |                                                     |
-| `DELETE /admin/users/{target_user_id}/api-keys/{key_id}`       | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `PATCH /admin/users/{target_user_id}/ban`                      | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `POST /admin/users/{target_user_id}/impersonate`               | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `PATCH /admin/users/{target_user_id}/verify`                   | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `GET /admin/users/{user_id}/export`                            | /admin/users/[userId]             | Page    |                                                     |
-| `POST /admin/users/{user_id}/rate-limits`                      | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `DELETE /admin/users/{user_id}/rate-limits/{endpoint_pattern}` | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete |
-| `GET /admin/workspaces/{workspace_id}`                         | /admin/workspaces/[workspaceId]   | Page    |                                                     |
-| `DELETE /admin/workspaces/{workspace_id}`                      | /admin/workspaces/[workspaceId]   | Dialog  |                                                     |
-| `GET /admin/workspaces/{workspace_id}/ai-credits`              | /admin/workspaces/[workspaceId]   | Page    |                                                     |
-| `POST /admin/workspaces/{workspace_id}/ai-credits/deduct`      | /admin/workspaces/[workspaceId]   | Dialog  |                                                     |
-| `POST /admin/workspaces/{workspace_id}/ai-credits/grant`       | /admin/workspaces/[workspaceId]   | Dialog  |                                                     |
-| `GET /admin/workspaces/{workspace_id}/export`                  | /admin/workspaces/[workspaceId]   | Page    |                                                     |
-| `GET /admin/workspaces/{workspace_id}/subscription`            | /admin/workspaces/[workspaceId]   | Page    |                                                     |
-| `DELETE /admin/workspaces/{workspace_id}/subscription`         | /admin/workspaces/[workspaceId]   | Dialog  |                                                     |
-| `POST /admin/workspaces/{workspace_id}/transfer`               | /admin/workspaces/[workspaceId]   | Dialog  |                                                     |
+| Operation                                                      | Used in                           | Surface | Note                                                                     |
+| -------------------------------------------------------------- | --------------------------------- | ------- | ------------------------------------------------------------------------ |
+| `GET /admin/audit`                                             | /admin/audit                      | Page    |                                                                          |
+| `GET /admin/connections`                                       | /admin/connections                | Page    | finder: search, workspace and active filters, paged; no URLs             |
+| `GET /admin/connections/{connection_id}`                       | /admin/connections/[connectionId] | Page    |                                                                          |
+| `DELETE /admin/connections/{connection_id}`                    | /admin/connections/[connectionId] | Dialog  |                                                                          |
+| `POST /admin/connections/{connection_id}/unlock`               | /admin/connections/[connectionId] | Dialog  |                                                                          |
+| `GET /admin/diagnostics`                                       | /admin                            | Page    |                                                                          |
+| `GET /admin/diagnostics/{check_id}`                            | /admin                            | Page    |                                                                          |
+| `POST /admin/extensions/recalculate`                           | /admin                            | Dialog  |                                                                          |
+| `POST /admin/flags`                                            | /admin/flags                      | Page    |                                                                          |
+| `DELETE /admin/flags/{flag_name}/{target_user_id}`             | /admin/flags                      | Page    |                                                                          |
+| `GET /admin/invoices`                                          | /admin/billing                    | Page    |                                                                          |
+| `GET /admin/invoices/{invoice_id}`                             | /admin/billing                    | Page    |                                                                          |
+| `GET /admin/migrations`                                        | /admin/migrations                 | Page    | finder: search, workspace, connection and applied filters, paged; no SQL |
+| `GET /admin/migrations/{migration_id}`                         | /admin/migrations/[migrationId]   | Page    |                                                                          |
+| `POST /admin/migrations/{migration_id}/force-apply`            | /admin/migrations/[migrationId]   | Dialog  |                                                                          |
+| `POST /admin/migrations/{migration_id}/rollback`               | /admin/migrations/[migrationId]   | Dialog  |                                                                          |
+| `GET /admin/payments`                                          | /admin/billing                    | Page    |                                                                          |
+| `GET /admin/payments/{payment_id}`                             | /admin/billing                    | Page    |                                                                          |
+| `POST /admin/payments/{payment_id}/refund`                     | /admin/billing                    | Dialog  |                                                                          |
+| `GET /admin/stats`                                             | /admin                            | Page    |                                                                          |
+| `POST /admin/system-flags`                                     | /admin/flags                      | Page    |                                                                          |
+| `POST /admin/system-flags/list`                                | /admin/flags                      | Page    |                                                                          |
+| `GET /admin/system-flags/{flag_name}`                          | /admin/flags                      | Page    |                                                                          |
+| `GET /admin/system-settings/{key}`                             | /admin/settings                   | Page    |                                                                          |
+| `POST /admin/system-settings/{key}`                            | /admin/settings                   | Page    |                                                                          |
+| `GET /admin/temp-users`                                        | /admin/users                      | Tab     | temp users                                                               |
+| `POST /admin/temp-users`                                       | /admin/users                      | Tab     | temp users                                                               |
+| `DELETE /admin/temp-users/{temp_user_id}`                      | /admin/users                      | Tab     | temp users                                                               |
+| `GET /admin/users`                                             | /admin/users                      | Page    |                                                                          |
+| `POST /admin/users/bulk/ban`                                   | /admin/users                      | Dialog  |                                                                          |
+| `GET /admin/users/{target_user_id}`                            | /admin/users/[userId]             | Page    |                                                                          |
+| `DELETE /admin/users/{target_user_id}`                         | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `GET /admin/users/{target_user_id}/api-keys`                   | /admin/users/[userId]             | Page    |                                                                          |
+| `DELETE /admin/users/{target_user_id}/api-keys/{key_id}`       | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `PATCH /admin/users/{target_user_id}/ban`                      | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `POST /admin/users/{target_user_id}/impersonate`               | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `PATCH /admin/users/{target_user_id}/verify`                   | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `GET /admin/users/{user_id}/export`                            | /admin/users/[userId]             | Page    |                                                                          |
+| `POST /admin/users/{user_id}/rate-limits`                      | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `DELETE /admin/users/{user_id}/rate-limits/{endpoint_pattern}` | /admin/users/[userId]             | Dialog  | ban, verify, impersonate, rate limits, keys, delete                      |
+| `GET /admin/workspaces`                                        | /admin/workspaces                 | Page    | finder: search, active filter, paged                                     |
+| `GET /admin/workspaces/{workspace_id}`                         | /admin/workspaces/[workspaceId]   | Page    |                                                                          |
+| `DELETE /admin/workspaces/{workspace_id}`                      | /admin/workspaces/[workspaceId]   | Dialog  |                                                                          |
+| `GET /admin/workspaces/{workspace_id}/ai-credits`              | /admin/workspaces/[workspaceId]   | Page    |                                                                          |
+| `POST /admin/workspaces/{workspace_id}/ai-credits/deduct`      | /admin/workspaces/[workspaceId]   | Dialog  |                                                                          |
+| `POST /admin/workspaces/{workspace_id}/ai-credits/grant`       | /admin/workspaces/[workspaceId]   | Dialog  |                                                                          |
+| `GET /admin/workspaces/{workspace_id}/export`                  | /admin/workspaces/[workspaceId]   | Page    |                                                                          |
+| `PATCH /admin/workspaces/{workspace_id}/subdomain`             | /admin/workspaces/[workspaceId]   | Dialog  | change subdomain with a required reason; old label stops working         |
+| `GET /admin/workspaces/{workspace_id}/subscription`            | /admin/workspaces/[workspaceId]   | Page    |                                                                          |
+| `DELETE /admin/workspaces/{workspace_id}/subscription`         | /admin/workspaces/[workspaceId]   | Dialog  |                                                                          |
+| `POST /admin/workspaces/{workspace_id}/transfer`               | /admin/workspaces/[workspaceId]   | Dialog  |                                                                          |
 
 ## ai (15)
 
@@ -192,39 +196,41 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /auth/reset-password`       | /reset-password       | Page        |                                                                              |
 | `POST /auth/verify-email`         | /verify-email         | Page        |                                                                              |
 
-## backups (29)
+## backups (31)
 
-| Operation                                                             | Used in                                                      | Surface    | Note                                                       |
-| --------------------------------------------------------------------- | ------------------------------------------------------------ | ---------- | ---------------------------------------------------------- |
-| `POST /backups/import`                                                | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | re-upload a .calyph file under 5 MiB; editor               |
-| `POST /backups/restore-sessions/{restore_session_id}/abort`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Dialog     |                                                            |
-| `POST /backups/restore-sessions/{restore_session_id}/preflight`       | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
-| `POST /backups/restore-sessions/{restore_session_id}/simulate-rewind` | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
-| `POST /backups/restore-sessions/{restore_session_id}/snapshot`        | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
-| `POST /backups/restore-sessions/{restore_session_id}/snapshot-ack`    | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
-| `POST /backups/restore-sessions/{restore_session_id}/start`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; no GET for a session, state lives in the page |
-| `GET /backups/restore/{job_id}/status`                                | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Background | job poller, every 3 to 5 seconds, bounded                  |
-| `GET /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
-| `PUT /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
-| `DELETE /backups/storage`                                             | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
-| `PATCH /backups/storage/credentials`                                  | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
-| `PATCH /backups/storage/limit`                                        | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                     |
-| `GET /backups/storage/summary`                                        | /w/[workspaceId]/settings/backup-storage; board card         | Page       |                                                            |
-| `GET /backups/{connection_id}`                                        | /w/[workspaceId]/c/[connectionId]/backups; board card        | Page       | bounded polling for running jobs                           |
-| `POST /backups/{connection_id}`                                       | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | 409 admission payload with suggested_deletions             |
-| `POST /backups/{connection_id}/diff`                                  | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Tab        |                                                            |
-| `GET /backups/{connection_id}/schedule`                               | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                   |
-| `POST /backups/{connection_id}/schedule`                              | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                   |
-| `DELETE /backups/{connection_id}/schedule`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                   |
-| `GET /backups/{connection_id}/{backup_id}`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Panel      | backup drawer                                              |
-| `DELETE /backups/{connection_id}/{backup_id}`                         | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Dialog     |                                                            |
-| `GET /backups/{connection_id}/{backup_id}/download`                   | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Popover    |                                                            |
-| `GET /backups/{connection_id}/{backup_id}/health`                     | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Card       |                                                            |
-| `POST /backups/{connection_id}/{backup_id}/health/drill`              | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Dialog     |                                                            |
-| `POST /backups/{connection_id}/{backup_id}/recreate-tables`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Panel      | on RESTORE_TABLE_MISSING_LIVE; schema-change flow; admin   |
-| `POST /backups/{connection_id}/{backup_id}/restore`                   | none                                                         | Not used   | legacy two-phase restore dropped; restore sessions only    |
-| `POST /backups/{connection_id}/{backup_id}/restore-proposal`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                               |
-| `POST /backups/{connection_id}/{backup_id}/restore-sessions`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                               |
+| Operation                                                             | Used in                                                      | Surface    | Note                                                     |
+| --------------------------------------------------------------------- | ------------------------------------------------------------ | ---------- | -------------------------------------------------------- |
+| `POST /backups/import`                                                | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | re-upload a .calyph file under 5 MiB; editor             |
+| `GET /backups/restore-sessions/{restore_session_id}`                  | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | resume the wizard after a reload; editor                 |
+| `POST /backups/restore-sessions/{restore_session_id}/abort`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Dialog     |                                                          |
+| `POST /backups/restore-sessions/{restore_session_id}/preflight`       | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; the session is read back with GET on reload |
+| `POST /backups/restore-sessions/{restore_session_id}/simulate-rewind` | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; the session is read back with GET on reload |
+| `POST /backups/restore-sessions/{restore_session_id}/snapshot`        | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; the session is read back with GET on reload |
+| `POST /backups/restore-sessions/{restore_session_id}/snapshot-ack`    | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; the session is read back with GET on reload |
+| `POST /backups/restore-sessions/{restore_session_id}/start`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard step; the session is read back with GET on reload |
+| `GET /backups/restore/{job_id}/status`                                | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Background | job poller, every 3 to 5 seconds, bounded                |
+| `GET /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
+| `PUT /backups/storage`                                                | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
+| `DELETE /backups/storage`                                             | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
+| `PATCH /backups/storage/credentials`                                  | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
+| `PATCH /backups/storage/limit`                                        | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
+| `GET /backups/storage/summary`                                        | /w/[workspaceId]/settings/backup-storage; board card         | Page       |                                                          |
+| `GET /backups/{connection_id}`                                        | /w/[workspaceId]/c/[connectionId]/backups; board card        | Page       | bounded polling for running jobs                         |
+| `POST /backups/{connection_id}`                                       | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | 409 admission payload with suggested_deletions           |
+| `POST /backups/{connection_id}/diff`                                  | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Tab        |                                                          |
+| `GET /backups/{connection_id}/restore-sessions`                       | /w/[workspaceId]/c/[connectionId]/backups                    | Banner     | Resume restore for open sessions; editor                 |
+| `GET /backups/{connection_id}/schedule`                               | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                 |
+| `POST /backups/{connection_id}/schedule`                              | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                 |
+| `DELETE /backups/{connection_id}/schedule`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Tab        | Schedule                                                 |
+| `GET /backups/{connection_id}/{backup_id}`                            | /w/[workspaceId]/c/[connectionId]/backups                    | Panel      | backup drawer                                            |
+| `DELETE /backups/{connection_id}/{backup_id}`                         | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Dialog     |                                                          |
+| `GET /backups/{connection_id}/{backup_id}/download`                   | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Popover    |                                                          |
+| `GET /backups/{connection_id}/{backup_id}/health`                     | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Card       |                                                          |
+| `POST /backups/{connection_id}/{backup_id}/health/drill`              | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Dialog     |                                                          |
+| `POST /backups/{connection_id}/{backup_id}/recreate-tables`           | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Panel      | on RESTORE_TABLE_MISSING_LIVE; schema-change flow; admin |
+| `POST /backups/{connection_id}/{backup_id}/restore`                   | none                                                         | Not used   | legacy two-phase restore dropped; restore sessions only  |
+| `POST /backups/{connection_id}/{backup_id}/restore-proposal`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                             |
+| `POST /backups/{connection_id}/{backup_id}/restore-sessions`          | /w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore | Page       | wizard start                                             |
 
 ## billing (44)
 
@@ -275,24 +281,25 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /billing/workspace/{workspace_id}/subscription/resume`         | /w/[workspaceId]/settings/billing                    | Dialog     |                                                          |
 | `POST /billing/workspace/{workspace_id}/subscription/upgrade`        | /w/[workspaceId]/settings/billing                    | Dialog     |                                                          |
 
-## connections (14)
+## connections (15)
 
-| Operation                                              | Used in                                                                      | Surface    | Note                                                           |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------- |
-| `GET /connections`                                     | /w/[workspaceId]/connections; board; Shell: connection switcher              | Page       |                                                                |
-| `POST /connections`                                    | /w/[workspaceId]/connections/new                                             | Page       | SSL_MODE_UNSPECIFIED and workspace policy codes handled inline |
-| `POST /connections/test`                               | /w/[workspaceId]/connections/new; /w/[workspaceId]/c/[connectionId]/settings | Page       |                                                                |
-| `GET /connections/{connection_id}`                     | /w/[workspaceId]/c/[connectionId] (layout and overview)                      | Page       |                                                                |
-| `PATCH /connections/{connection_id}`                   | /w/[workspaceId]/c/[connectionId]/settings                                   | Page       |                                                                |
-| `DELETE /connections/{connection_id}`                  | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                |
-| `POST /connections/{connection_id}/baseline/reonboard` | /w/[workspaceId]/c/[connectionId] overview                                   | Banner     | baseline_required state                                        |
-| `POST /connections/{connection_id}/baseline/retry`     | /w/[workspaceId]/c/[connectionId] overview                                   | Banner     | baseline_required state                                        |
-| `POST /connections/{connection_id}/ca-bundle`          | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                |
-| `DELETE /connections/{connection_id}/ca-bundle`        | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                |
-| `POST /connections/{connection_id}/heartbeat`          | /w/[workspaceId]/c/[connectionId] layout                                     | Background | every 4 minutes while the tab is visible; silent               |
-| `POST /connections/{connection_id}/ping`               | connection card; /w/[workspaceId]/c/[connectionId] overview                  | Card       |                                                                |
-| `POST /connections/{connection_id}/refresh`            | /w/[workspaceId]/c/[connectionId] overview                                   | Card       | refresh metadata                                               |
-| `POST /connections/{connection_id}/ssl-mode`           | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     | acknowledge sslmode                                            |
+| Operation                                              | Used in                                                                      | Surface    | Note                                                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------- |
+| `GET /connections`                                     | /w/[workspaceId]/connections; board; Shell: connection switcher              | Page       |                                                                                              |
+| `POST /connections`                                    | /w/[workspaceId]/connections/new                                             | Page       | SSL_MODE_UNSPECIFIED and workspace policy codes handled inline                               |
+| `GET /connections/summary`                             | /w/[workspaceId] (board)                                                     | Card       | pending approvals, failed backups, connections needing attention; refetched on socket events |
+| `POST /connections/test`                               | /w/[workspaceId]/connections/new; /w/[workspaceId]/c/[connectionId]/settings | Page       |                                                                                              |
+| `GET /connections/{connection_id}`                     | /w/[workspaceId]/c/[connectionId] (layout and overview)                      | Page       |                                                                                              |
+| `PATCH /connections/{connection_id}`                   | /w/[workspaceId]/c/[connectionId]/settings                                   | Page       |                                                                                              |
+| `DELETE /connections/{connection_id}`                  | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                                              |
+| `POST /connections/{connection_id}/baseline/reonboard` | /w/[workspaceId]/c/[connectionId] overview                                   | Banner     | baseline_required state                                                                      |
+| `POST /connections/{connection_id}/baseline/retry`     | /w/[workspaceId]/c/[connectionId] overview                                   | Banner     | baseline_required state                                                                      |
+| `POST /connections/{connection_id}/ca-bundle`          | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                                              |
+| `DELETE /connections/{connection_id}/ca-bundle`        | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     |                                                                                              |
+| `POST /connections/{connection_id}/heartbeat`          | /w/[workspaceId]/c/[connectionId] layout                                     | Background | every 4 minutes while the tab is visible; silent                                             |
+| `POST /connections/{connection_id}/ping`               | connection card; /w/[workspaceId]/c/[connectionId] overview                  | Card       |                                                                                              |
+| `POST /connections/{connection_id}/refresh`            | /w/[workspaceId]/c/[connectionId] overview                                   | Card       | refresh metadata                                                                             |
+| `POST /connections/{connection_id}/ssl-mode`           | /w/[workspaceId]/c/[connectionId]/settings                                   | Dialog     | acknowledge sslmode                                                                          |
 
 ## extensions (5)
 
@@ -597,35 +604,41 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /tables/{connection_id}/{table_name}/rows/{pk_value}/undo`     | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]                                                                              | Toast      | undo action                                                                             |
 | `GET /tables/{connection_id}/{table_name}/stream`                    | /w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]                                                                              | Page       | load everything (SSE)                                                                   |
 
-## teams (23)
+## teams (29)
 
-| Operation                                                          | Used in                                | Surface  | Note                                                     |
-| ------------------------------------------------------------------ | -------------------------------------- | -------- | -------------------------------------------------------- |
-| `POST /teams/invites/{token}/accept`                               | /invite/[token]                        | Page     | account token                                            |
-| `POST /teams/share-links/{token}/redeem`                           | /share/[token]                         | Page     | through /api/session/share                               |
-| `GET /teams/workspaces`                                            | /workspaces; Shell: workspace switcher | Page     |                                                          |
-| `POST /teams/workspaces`                                           | /workspaces                            | Dialog   |                                                          |
-| `DELETE /teams/workspaces/{workspace_id}`                          | /w/[workspaceId]/settings/general      | Dialog   | owner; typed confirmation                                |
-| `POST /teams/workspaces/{workspace_id}/ca-bundle`                  | /w/[workspaceId]/settings/security     | Dialog   |                                                          |
-| `DELETE /teams/workspaces/{workspace_id}/ca-bundle`                | /w/[workspaceId]/settings/security     | Dialog   |                                                          |
-| `GET /teams/workspaces/{workspace_id}/default-schema`              | /w/[workspaceId]/settings/general      | Page     |                                                          |
-| `PATCH /teams/workspaces/{workspace_id}/default-schema`            | /w/[workspaceId]/settings/general      | Page     |                                                          |
-| `POST /teams/workspaces/{workspace_id}/invite`                     | /w/[workspaceId]/members               | Dialog   |                                                          |
-| `DELETE /teams/workspaces/{workspace_id}/leave`                    | /w/[workspaceId]/settings/general      | Dialog   |                                                          |
-| `GET /teams/workspaces/{workspace_id}/members`                     | /w/[workspaceId]/members; board card   | Page     |                                                          |
-| `PATCH /teams/workspaces/{workspace_id}/members/{target_user_id}`  | /w/[workspaceId]/members               | Popover  | role menu                                                |
-| `DELETE /teams/workspaces/{workspace_id}/members/{target_user_id}` | /w/[workspaceId]/members               | Dialog   |                                                          |
-| `GET /teams/workspaces/{workspace_id}/resolve`                     | /w/[workspaceId]/settings/general      | Page     | shows the current subdomain target; read-only            |
-| `GET /teams/workspaces/{workspace_id}/security-policy`             | /w/[workspaceId]/settings/security     | Page     | owner                                                    |
-| `PATCH /teams/workspaces/{workspace_id}/security-policy`           | /w/[workspaceId]/settings/security     | Page     | owner                                                    |
-| `GET /teams/workspaces/{workspace_id}/share-links`                 | /w/[workspaceId]/share-links           | Page     |                                                          |
-| `POST /teams/workspaces/{workspace_id}/share-links`                | /w/[workspaceId]/share-links           | Dialog   |                                                          |
-| `DELETE /teams/workspaces/{workspace_id}/share-links/{token}`      | /w/[workspaceId]/share-links           | Dialog   |                                                          |
-| `POST /teams/workspaces/{workspace_id}/share-links/{token}/redeem` | none                                   | Not used | compatibility path; the unqualified redeem route is used |
-| `PATCH /teams/workspaces/{workspace_id}/subdomain`                 | /w/[workspaceId]/settings/general      | Page     |                                                          |
-| `POST /teams/workspaces/{workspace_id}/transfer-ownership`         | /w/[workspaceId]/members               | Dialog   | owner                                                    |
+| Operation                                                          | Used in                                | Surface  | Note                                                            |
+| ------------------------------------------------------------------ | -------------------------------------- | -------- | --------------------------------------------------------------- |
+| `POST /teams/invites/{token}/accept`                               | /invite/[token]                        | Page     | account token                                                   |
+| `POST /teams/share-links/{token}/redeem`                           | /share/[token]                         | Page     | through /api/session/share                                      |
+| `GET /teams/workspaces`                                            | /workspaces; Shell: workspace switcher | Page     |                                                                 |
+| `POST /teams/workspaces`                                           | /workspaces                            | Dialog   |                                                                 |
+| `GET /teams/workspaces/by-slug/{slug}`                             | none                                   | Not used | URLs use ids, as decided                                        |
+| `GET /teams/workspaces/by-subdomain/{label}`                       | none                                   | Not used | no subdomain app; URLs use ids, as decided                      |
+| `PATCH /teams/workspaces/{workspace_id}`                           | /w/[workspaceId]/settings/general      | Page     | rename; admin and owner; workspace_updated refetches other tabs |
+| `DELETE /teams/workspaces/{workspace_id}`                          | /w/[workspaceId]/settings/general      | Dialog   | owner; typed confirmation                                       |
+| `POST /teams/workspaces/{workspace_id}/ca-bundle`                  | /w/[workspaceId]/settings/security     | Dialog   |                                                                 |
+| `DELETE /teams/workspaces/{workspace_id}/ca-bundle`                | /w/[workspaceId]/settings/security     | Dialog   |                                                                 |
+| `GET /teams/workspaces/{workspace_id}/default-schema`              | /w/[workspaceId]/settings/general      | Page     |                                                                 |
+| `PATCH /teams/workspaces/{workspace_id}/default-schema`            | /w/[workspaceId]/settings/general      | Page     |                                                                 |
+| `POST /teams/workspaces/{workspace_id}/invite`                     | /w/[workspaceId]/members               | Dialog   |                                                                 |
+| `GET /teams/workspaces/{workspace_id}/invites`                     | /w/[workspaceId]/members               | Tab      | Pending invites; admin                                          |
+| `DELETE /teams/workspaces/{workspace_id}/invites/{invite_id}`      | /w/[workspaceId]/members               | Dialog   | revoke; 204 or 404 both remove the row                          |
+| `POST /teams/workspaces/{workspace_id}/invites/{invite_id}/resend` | /w/[workspaceId]/members               | Popover  | row action; rotates the link, restarts 7 days                   |
+| `DELETE /teams/workspaces/{workspace_id}/leave`                    | /w/[workspaceId]/settings/general      | Dialog   |                                                                 |
+| `GET /teams/workspaces/{workspace_id}/members`                     | /w/[workspaceId]/members; board card   | Page     |                                                                 |
+| `PATCH /teams/workspaces/{workspace_id}/members/{target_user_id}`  | /w/[workspaceId]/members               | Popover  | role menu                                                       |
+| `DELETE /teams/workspaces/{workspace_id}/members/{target_user_id}` | /w/[workspaceId]/members               | Dialog   |                                                                 |
+| `GET /teams/workspaces/{workspace_id}/resolve`                     | /w/[workspaceId]/settings/general      | Page     | shows the current subdomain target; read-only                   |
+| `GET /teams/workspaces/{workspace_id}/security-policy`             | /w/[workspaceId]/settings/security     | Page     | owner                                                           |
+| `PATCH /teams/workspaces/{workspace_id}/security-policy`           | /w/[workspaceId]/settings/security     | Page     | owner                                                           |
+| `GET /teams/workspaces/{workspace_id}/share-links`                 | /w/[workspaceId]/share-links           | Page     |                                                                 |
+| `POST /teams/workspaces/{workspace_id}/share-links`                | /w/[workspaceId]/share-links           | Dialog   |                                                                 |
+| `DELETE /teams/workspaces/{workspace_id}/share-links/{token}`      | /w/[workspaceId]/share-links           | Dialog   |                                                                 |
+| `POST /teams/workspaces/{workspace_id}/share-links/{token}/redeem` | none                                   | Not used | compatibility path; the unqualified redeem route is used        |
+| `PATCH /teams/workspaces/{workspace_id}/subdomain`                 | /w/[workspaceId]/settings/general      | Page     |                                                                 |
+| `POST /teams/workspaces/{workspace_id}/transfer-ownership`         | /w/[workspaceId]/members               | Dialog   | owner                                                           |
 
-## users (11)
+## users (13)
 
 | Operation                            | Used in                                               | Surface | Note                                                                               |
 | ------------------------------------ | ----------------------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
@@ -638,5 +651,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `DELETE /users/me/api-keys/{key_id}` | /account/api-keys; /w/[workspaceId]/settings/api-keys | Dialog  |                                                                                    |
 | `POST /users/me/avatar`              | /account/profile                                      | Popover |                                                                                    |
 | `DELETE /users/me/avatar`            | /account/profile                                      | Popover |                                                                                    |
+| `GET /users/me/onboarding`           | /welcome                                              | Page    | first-run steps: name, then connection                                             |
+| `POST /users/me/onboarding/complete` | /welcome                                              | Page    | Done; 409 sends the user to detail.next_step                                       |
 | `GET /users/me/preferences`          | /account/preferences; Shell: theme                    | Page    |                                                                                    |
 | `PATCH /users/me/preferences`        | /account/preferences; Shell: theme                    | Page    |                                                                                    |

@@ -50,7 +50,9 @@ Restore uses restore sessions only. A session moves through `proposed`, `preflig
 
 Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `RESTORE_LOCK_CONTENTION` (another restore is running), `ENTITLEMENT_EXCEEDED` (plan or policy limit, with the reason) and `REWIND_ANCHOR_REQUIRED` each map to a message and next step.
 
-**The wizard must survive a reload.** The doc says to persist the session `id` immediately and that no route lists or searches sessions. The id goes into the page URL (`?session=`) the moment the session is created, and into the browser's storage for that connection as a fallback, so a reload or a reopened tab finds it. The state is then rebuilt from the next action's answer, since there is no read route (requested from the backend).
+**The wizard survives a reload.** The session id goes into the page URL (`?session=`) the moment the session is created. On load the wizard reads it with `GET /backups/restore-sessions/{id}` and renders the step for its `state`; a `404` means it belongs to another workspace or is gone, and the wizard starts over. The backups page lists open sessions (`GET /backups/{connection_id}/restore-sessions`, `open=true`) and shows a "Resume restore" banner for each, including `recovery_required`, which still needs a person. Both reads need editor.
+
+**Progress.** `restore_session_progress`, `backup_progress` and `drill_progress` on the workspace socket refetch the session, the backup list or the backup's health. They carry ids and state labels only and can be missed, so a slow fallback refresh stays (every 30 seconds while something is running).
 
 ## Backup storage (own bucket)
 
@@ -61,5 +63,5 @@ Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `R
 
 ## Backend answers
 
-- **Reading a restore session**: there is no read route and no list route. The wizard keeps the session id as described; a request for both routes stays open.
-- **Backup and drill progress**: no socket events; the bounded checks stay.
+- **Reading a restore session**: `GET /backups/restore-sessions/{id}` and the per-connection list shipped; the wizard resumes from them.
+- **Backup and drill progress**: `backup_progress`, `drill_progress` and `restore_session_progress` shipped as refresh signals, with a slow fallback refresh.

@@ -1,34 +1,25 @@
 # Questions for the backend
 
-The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19; their answers are applied in the plan files. What is left is below: requests for new backend work, new questions and doc fixes.
+The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19, and questions 15 to 17 on 2026-11-20; every answer is applied in the plan files.
 
 ## Shipped
 
-The four proposals waiting on us were built in 1703d88 and are applied in the plans: composite-key bulk actions (`pks`, `pk_columns`), `rollback_to_allowed` on the governance policy, the `drift` block on the policy read, and `is_superadmin` on `GET /users/me`.
+- **1703d88**: composite-key bulk actions (`pks`, `pk_columns`), `rollback_to_allowed` and the `drift` block on the governance policy, `is_superadmin` on `GET /users/me`.
+- **d667ac7**: restore session read and list (5), role and read-only checks on finding actions (6), pending invites with resend and revoke (7), member email and avatar (8), `GET /connections/summary` (9), admin finders for workspaces, connections and migrations (11), the `connection_lifecycle_changed`, `backup_progress`, `drill_progress`, `restore_session_progress` and `workspace_updated` socket events (12), workspace rename (13), derived onboarding with a Done route (14). It also added workspace slugs, subdomain lookup and a staff route to change a subdomain.
 
-## Requests for new backend work
+## Answered on 2026-11-20
 
-Confirmed gaps. The console works without them, with the interim behaviour in each plan.
+15. **Query confirmation**: a `409 CONFIRMATION_REQUIRED` with the token in `detail`; single-use, 300 seconds, bound to user, connection and SQL. `error_code` is a separate `200` field. ([query-and-ai.md](./query-and-ai.md))
+16. **Import `apply_mode`**: the shared `ApplyMode`; `manual` returns 422. ([import.md](./import.md))
+17. **Expired imports**: no resume; the client tracks accepted rows and sends the rest to a new session. ([import.md](./import.md))
 
-5. **Read and list restore sessions**: `GET /backups/restore-sessions/{id}` and open sessions per connection, so a restore survives a reload. ([backups.md](./backups.md))
-6. **Role and read-only checks on monitoring finding actions**: today any workspace member can run them. ([monitoring.md](./monitoring.md))
-7. **Pending invites**: list, resend and revoke. ([workspace.md](./workspace.md))
-8. **Member email and avatar** in the member list. ([workspace.md](./workspace.md))
-9. **Workspace-level summary** of pending approvals, failed backups and connections needing attention, for the board. ([workspace.md](./workspace.md))
-10. **Impersonation into a workspace**: let the impersonation route take a `workspace_id`. ([admin.md](./admin.md))
-11. **Admin list and search** for workspaces, connections and migrations. ([admin.md](./admin.md))
-12. **Socket events** for connection lifecycle changes and for backup and drill progress. ([connections.md](./connections.md), [backups.md](./backups.md))
-13. **Workspace rename** route, if renaming is intended. ([workspace.md](./workspace.md))
-14. **Something that sets onboarding**, or remove the `onboarded` fields. ([account.md](./account.md))
+The three doc fixes are done.
 
-## New questions
+## Still open
 
-15. **How a query write asks for confirmation.** `ExecuteRequest` takes `confirm_token`, and `ExecuteResponse` has `error_code` but no token field. When DDL or an unqualified write needs confirmation, which `error_code` comes back, and where is the token? ([query-and-ai.md](./query-and-ai.md))
-16. **`apply_mode` on import schema routes.** `tables.md` lists `now`, `pending` and `manual` for `import/schema/create-table` and `add-missing-columns`; `openapi.json` uses the shared `ApplyMode` (`now`, `pending`, `review_required`, `background`, `queued`). Which is right, and what is `manual`? ([import.md](./import.md))
-17. **Resuming an import after the session expires.** Does the plan's row meter count rows from the expired session, and should `chunk_index` restart at 0 in the new session? ([import.md](./import.md))
+10. **Impersonation into a workspace**: let the impersonation route take a `workspace_id`. Until then staff see only a user's account pages. ([admin.md](./admin.md))
 
-## Doc fixes
+## Bugs reported by the backend, not yet fixed
 
-- `schema-editor.md`: the request-field table lists four `apply_mode` values; add `queued` and describe each mode.
-- `query.md`: the tier table still says Builder and Scale; describe the write rules and the confirm token on `execute`.
-- `tables.md`: the import schema routes' `apply_mode` values (question 16).
+- **The import row cap is per session, not per import.** `max_import_rows_per_job` (10,000 on Explorer, 500,000 on Team) resets with every `init`, so a large file can be loaded past the cap across sessions. The console never offers splitting as a way around it. ([import.md](./import.md))
+- **`/import/complete` on an expired session** returns `already_completed` without releasing the concurrency slot, which frees only when its own 1-hour TTL lapses. The wizard tells the user when a new import is blocked by it. ([import.md](./import.md))
