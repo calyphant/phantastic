@@ -147,7 +147,7 @@ Status: `200`
 | `pg_version` | string or null | Human-readable PostgreSQL version string. |
 | `pg_version_num` | integer or null | Numeric version for comparison (e.g. 160001). |
 | `cloud_provider` | string or null | Detected provider from hostname patterns. |
-| `capabilities` | object or null | Installed extensions, feature flags, privilege report, and (when applicable) an `ssl_advisory` block — see below. |
+| `capabilities` | object or null | Closed shape: `has_pgvector`, `has_postgis`, `has_pg_trgm`, `has_uuid_ossp`, `has_pg_stat_statements` (booleans), `extensions` (`name`, `default_version`, `installed_version`), `pg_version_supported`, `pg_major`, `pg_supported_range` (`[min, max]`), `pg_version_warning`, `privileges` and `ssl_advisory`. Keys the test did not reach are `null` (`privileges`, `ssl_advisory`, `pg_version_warning`) or empty. Documents stored before a key existed read as if the test had not reached it. |
 | `was_sleeping` | boolean | True if the provider is known to suspend idle databases and the connection exhibited sleep-like behavior. |
 | `error` | string or null | Human-readable error message on failure. |
 | `effective_sslmode` | string or null | The `sslmode` value that actually connected — `"verify-full"` when the backend picked it because the caller's URL had no sslmode, or the caller's own value verbatim. Present on both success and failure so the SPA can display it and, on failure, know what to fall back from. |
@@ -406,7 +406,7 @@ Returns a full `ConnectionResponse` with `baseline_state` reflecting the automat
 | `keep_alive_enabled` | boolean | Whether background pings are enabled. |
 | `keep_alive_interval_seconds` | integer | Ping interval. |
 | `default_schema` | string | Resolved schema used for baseline and other connection-scoped work. It is never null in a response. |
-| `capabilities` | object | Extensions, privileges, baseline introspection data. |
+| `capabilities` | object | What the last connection test detected, always the same closed shape (see `capabilities` above). Baseline state is in `baseline_state`. Keys other features keep on the stored document (display columns, drift scan, schema epoch) are never returned. |
 | `baseline_state` | object | Structured baseline lifecycle summary. |
 | `ca_bundle_fingerprint` | string or null | SHA-256 hex digest of the pinned per-connection CA bundle, or `null` when no override is set. See `ConnectionResponse Shape Reference` for rendering guidance. |
 | `created_at` | string | ISO timestamp. |

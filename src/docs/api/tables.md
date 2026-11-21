@@ -248,8 +248,8 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `filters` | array of objects | No | Each must have `column` (alphanumeric), `operator`, `value`. | See operators below. |
-| `sort` | array of objects | No | Each must have `column` (alphanumeric), `direction` (`asc`/`desc`). | Applied in order. |
+| `filters` | array of objects | No | Each is `{column, operator, value}`: `column` alphanumeric, `operator` one of the list below (any other is a `422`), `value` any JSON value and omitted for `is_null` and `is_not_null`. No other key is accepted. | See operators below. |
+| `sort` | array of objects | No | Each is `{column, direction}`: `column` alphanumeric, `direction` `asc` (default) or `desc`. No other key is accepted. | Applied in order. |
 | `limit` | integer | No | 1-1000 | Default 100. |
 | `offset` | integer | No | >= 0 | Default 0. |
 | `columns` | array of strings | No | Each must match `^[a-zA-Z0-9_]+$`. | `null` = `SELECT *`. |
@@ -934,7 +934,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Reads the most recent `table_row.update` audit log entry for this row.
+- Reads the most recent `table_row.update` audit log entry for this row, scoped to the caller's workspace and this connection.
 - Re-applies the `before` snapshot as a blind UPDATE (no row_version check).
 - Leaves out the key columns, identity `GENERATED ALWAYS` columns and generated columns (stored or virtual): PostgreSQL computes those, and a generated column is recomputed from the restored values. Identity `BY DEFAULT` and serial columns are restored.
 - Audit snapshots store values in the write form of [Value encoding](#value-encoding) (bytea as base64, numeric as an exact decimal string), so they restore unchanged.
@@ -1481,7 +1481,7 @@ Body: `application/json`
   "chunk_size_limit": 5000,
   "status": "schema_changes_required",
   "message": "Target table is missing. Provide column_definitions...",
-  "required_schema_changes": [{"kind": "create_table", "label": "...", "blocking": true}],
+  "required_schema_changes": [{"kind": "create_table", "label": "...", "sql": ["..."], "affected_objects": [{"type": "table", "schema_name": "public", "table_name": "users", "name": "users", "operation": "create"}], "can_register": true, "blocking": true, "missing_column_definitions": [], "registration": {"status": "pending", "applied": false, "...": "the SchemaChangeResult the registration returned"}}],
   "optional_schema_changes": []
 }
 ```

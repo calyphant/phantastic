@@ -2324,24 +2324,24 @@ Idle connections receive a server ping after roughly 30 seconds without inbound 
 { "type": "ping" }
 ```
 
-Workspace events are JSON-serialized `SignalEvent` payloads:
+Workspace events are the typed `WorkspaceEvent` models published in `openapi.json` (see [sse-pubsub-websocket.md](./sse-pubsub-websocket.md)). For example:
 
 ```json
 {
   "event": "member_left",
   "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
   "entity_id": "8f40e8cf-a45d-45ef-83ee-23bb60fe9c6f",
-  "role": "viewer"
+  "emitted_at": "2026-06-26T12:00:00Z"
 }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `event` | string | Event name, max 64 chars. Examples include `workspace_deleted`, `member_left`, and `share_link_revoked`; other domain events may also be delivered. |
+| `event` | string | Event name. A closed set, listed in the `WorkspaceEvent` schema. |
 | `workspace_id` | UUID string | Workspace whose stream emitted the event. |
-| `entity_id` | string or null | Event-specific entity identifier, max 64 chars. |
-| `role` | string or null | Optional role attached to role/member events, max 32 chars. |
-| Additional fields | any | The signal payload model allows extra fields; frontend must ignore unknown fields unless a specific route/event contract documents them. |
+| `entity_id` | string | Identifier of the thing that changed, 1 to 64 chars. Never null. |
+| `emitted_at` | datetime | When the server built the frame. |
+| Event-specific fields | typed | Each event has its own fixed fields; `member_joined` carries `role`. Unknown fields are not sent. |
 
 **Rate Limiting / Backpressure**
 

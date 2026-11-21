@@ -1134,7 +1134,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `trend` | array | Chart-ready: `t` (ISO timestamp), `score` (0-100), `status`. Use for sparkline/line charts |
+| `trend` | array | Chart-ready points `{t, score, status}`: `t` an ISO-8601 timestamp, `score` 0-100, `status` the same enum as `overall_status`. Use for sparkline/line charts |
 | `truncated` | boolean | True if more snapshots exist than the 200-row limit. Reduce `hours` for full resolution |
 | `count` | integer | Number of snapshots returned |
 
@@ -1203,6 +1203,7 @@ Display recommendations as cards sorted by `impact` (high > medium > low). Each 
 - Rate limited to 3 requests per minute.
 - Gathers slow queries, schema context, existing indexes, and unused indexes from the target database.
 - Sends context to AI provider (Claude) with a structured prompt. Maximum 8 recommendations.
+- Each returned item is the closed `{title (max 60), reason (max 200), impact, sql, table, affected_queries (1 to 5, each max 200)}`.
 - AI output is parsed as JSON and validated item-by-item (required `title`/`reason`/`impact`/`sql`/`table`/`affected_queries`, `impact` in high/medium/low, index-only SQL allowlist, single statement). Invalid items are dropped; invalid JSON returns empty array, does not error.
 - Provider failures return a generic message (backend details are logged server-side, never leaked).
 
@@ -1428,7 +1429,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 3. `requires_confirm` without `confirm: true` returns 409.
 4. Mutating kinds (`vacuum_table`, `vacuum_freeze`, `analyze_table`, `alter_table_autovacuum`, `alter_system`, `cancel_backend`) execute directly on the target with statement timeouts — they cannot go through the migration apply transaction (`VACUUM` and cancel are txn-incompatible). Non-concurrent index DDL continues to use the recommendations/apply migration pipeline.
 5. `CONCURRENTLY` index kinds (`create_index_concurrently`, `drop_index_concurrently`) run through the autocommit executor: exactly one allowlisted statement, 30-minute statement timeout, post-build validity check; the 10s monitoring guard is restored before verification. A `CREATE` that leaves an `INVALID` index returns `executed: true` with a warning in `result` (never reported as success); a build whose index is missing afterwards reports `verification.found: false` with a manual-check warning. Unqualified names fall back to `public` for existence checks. Partition-scoped index work stays manual/diagnose-only. Every execution is audit-logged with workspace, connection, metric, kind, and user (SQL excluded from logs).
-6. Best-effort verification re-check scoped to the metric is included in `verification` (never fails the request).
+6. Best-effort verification re-check scoped to the metric is included in `verification` (never fails the request). It is one closed object: each metric sets its own key (`worst_bloat_ratio_pct`, `open_txn_count`, `connections`, `checkpoints`, `worst_sequence_pct_used`, `mxid_percent_used`, `unindexed_fk_count`, `stale_table_count`, `lock_table_pct`, `max_partitions`) and the index executor sets `index`, `indisvalid`, `found` or `dropped`. Every other key is `null`.
 7. Re-execution with the same idempotency key is safe (direct kinds are idempotent by construction).
 
 ### Status Codes

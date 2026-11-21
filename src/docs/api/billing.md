@@ -739,7 +739,7 @@ The response is a list of plans with their normalized codes, prices, entitlement
 | `tier` | string | Normalized plan tier identifier (same as `plan_code`). |
 | `plan_code` | string | Canonical plan code used when scheduling upgrades/downgrades. |
 | `prices` | object | Price map keyed by currency. Values are minor-unit integers (e.g. cents, kobo). |
-| `limits` | object | Entitlement limits associated with the plan. |
+| `limits` | object | Every plan limit (see **Plan limits** below). |
 | `features` | array | Feature flags enabled for the plan. |
 | `checkout_supported` | boolean | Whether the plan supports direct checkout flows (e.g. `team` and `business`). |
 
@@ -801,10 +801,12 @@ Status: `200`
     "cancelled_at": null
   },
   "entitlements": {
+    "plan_code": "team",
     "tier": "team",
-    "limits": { "connections": 30, "workspace_members": 15 },
+    "status": "active",
+    "limits": { "connections": 30, "workspace_members": 15, "...": "every key of PlanLimits" },
     "features": ["basic_editor", "ai_assist", "team_collab"],
-    "source": "entitlement_snapshot"
+    "source": "subscription"
   }
 }
 ```
@@ -816,13 +818,15 @@ Status: `200`
 | `status` | string | Active subscription status, or `"explorer"` when there is no active subscription row (free tier). |
 | `billing_currency` | string or null | Currency of the active subscription, if any. |
 | `subscription` | object | Same shape as `GET /workspace/{workspace_id}/subscription`'s response — see that section for the full field table. |
-| `entitlements` | object or null | The resolved entitlement snapshot: `tier`, `limits`, `features`, and a `source` marker. |
+| `entitlements` | object | Always present: `plan_code`, `tier`, `status` (`active`), `features`, `limits` (see **Plan limits** below) and `source`, one of `subscription`, `trial`, `enterprise_override`, `manual_adjustment`, `migration`, or `default_explorer` when the workspace has no snapshot. |
 
 ### Backend behavior
 
 - Requires workspace membership via `_require_workspace_member()` — any active member, not just owner/admin.
 - Calls `get_active_subscription()` (same query as `GET /workspace/{workspace_id}/subscription`) and `resolve_workspace_entitlements()`.
 - Logs `billing_me_read` billing event for observability.
+
+**Plan limits.** `limits` is one closed object with the same 29 keys for every plan, each an integer, a boolean, `null` where the plan has no cap, or a small enum: `connections`, `backups`, `backup_retention_days`, `max_backup_storage_bytes`, `max_concurrent_backup_jobs`, `max_monthly_egress_bytes`, `can_schedule_backups`, `min_backup_interval_seconds`, `workspace_members`, `saved_queries`, `ai_requests_per_day`, `streaming_rows`, `query_timeout_seconds`, `export_max_rows`, `max_concurrent_imports`, `max_import_rows_per_job`, `can_rewind`, `rewind_max_hops` (integer or `null`), `rewind_reversibility_min` (`reversible`, `snapshot_required`, `unsafe`), `restore_reconcile_max_severity` (`safe`, `lossy`, `destructive`), `pre_restore_local_only_forced`, `pre_restore_retention_days_max` (integer or `null`), `max_concurrent_restore_jobs`, `handpick_max_tables`, `can_run_shadow_restore`, `can_run_simulation_dry_run` (`none`, `reversible_only`, `any`), `can_emergency_force_rewind`, `can_require_approvals`, and `contact_sales` (`false` unless the plan is sold through sales). A snapshot written before a limit existed reads that limit from the current catalog.
 
 ### Status Codes
 
@@ -870,7 +874,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `tier` | string | Resolved plan tier from `resolve_workspace_entitlements()`. |
-| `limits` | object | Entitlement limits map for the workspace's current tier. |
+| `limits` | object | Every plan limit for the workspace's current tier (see **Plan limits** below). |
 | `features` | array | Feature flags enabled for the workspace's current tier. |
 
 ### Backend behavior
@@ -1342,7 +1346,7 @@ The response returns the durable internal instrument id and reconciliation-safe 
 | `exp_year` | integer or null | Expiry year, if known. |
 | `risk_status` | string | `unreviewed` or `requires_review`. |
 | `created_at` | string | Creation timestamp. |
-| `meta` | object | Approved provider references only. |
+| `meta` | object | Always `provider_payment_method_id`, `provider_session_id`, `provider_event_id`, each a string or `null`. No other key is ever returned. |
 
 ### Backend behavior
 
@@ -1463,7 +1467,7 @@ Returns a paginated list of the user's payment instruments, ordered by creation 
 | `exp_year` | integer or null | Expiry year, if known. |
 | `risk_status` | string | `unreviewed`, `approved`, `blocked`, or `requires_review`. |
 | `created_at` | string | Creation timestamp. |
-| `meta` | object | Approved provider references only. |
+| `meta` | object | Always `provider_payment_method_id`, `provider_session_id`, `provider_event_id`, each a string or `null`. No other key is ever returned. |
 
 ### Backend behavior
 
@@ -1729,7 +1733,7 @@ Returns a paginated list of payments for the workspace, ordered by creation date
 | `status` | string | `pending`, `successful`, `failed`, `refunded`, `partially_refunded`, or `disputed`. |
 | `paid_at` | string or null | Timestamp when payment succeeded. |
 | `created_at` | string | Record creation timestamp. |
-| `meta` | object | Filtered provider metadata. Only allowlisted keys (`provider`, `provider_transaction_id`, `webhook_event_id`) are returned. |
+| `meta` | object | Always `provider`, `provider_transaction_id`, `webhook_event_id`, each a string or `null`. No other key is ever returned. |
 
 ### Backend behavior
 
@@ -3732,7 +3736,7 @@ Status: `200`
 | `expires_at` | `string \| null` | ISO-8601 expiry. `null` for `monthly_allocation` grants (no expiry). `null` for rollover grants that inherit the parent's deadline. |
 | `rollover_deadline_at` | `string \| null` | ISO-8601 deadline for rolling over unused credits. Only applicable to `paid_refill` grants. |
 | `created_at` | `string` | ISO-8601 creation timestamp. |
-| `meta` | `object` | Filtered grant metadata. Only allowlisted keys (`rollover_deadline_at`) are returned. |
+| `meta` | `object` | Always `rollover_deadline_at` (string or `null`). No other key is ever returned. |
 
 **Not returned** (intentionally omitted): `purchase_intent_id`, `invoice_id`, `source`.
 
@@ -3822,7 +3826,7 @@ Status: `200`
 | `source_domain` | `string` | Domain that initiated the operation, e.g. `"ai"`. |
 | `source_id` | `string \| null` | Identifier of the specific operation, e.g. `chat_msg_<id>`. Format depends on `source_domain`. Not stable — do not parse. |
 | `status` | `string` | Always `"settled"` for ledger entries. Other statuses may be added. |
-| `meta` | `object` | Filtered metadata. Only allowlisted keys (`operation`) are returned. |
+| `meta` | `object` | Always `operation` (string or `null`). No other key is ever returned. |
 
 **Not returned** (intentionally omitted): `credit_grant_id` — no endpoint exists to look up a grant by ID.
 

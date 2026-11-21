@@ -514,13 +514,15 @@ Status: `200`
 | `task` | string | Echoes the requested task |
 | `summary` | string | One-line summary (first line of analysis) |
 | `analysis` | string | Full AI-generated analysis |
-| `evidence` | object[] | Context evidence used for the analysis |
+| `evidence` | object[] | Discriminated on `type`: `{"type": "sql", "value": string}` (the SQL, cut to 2000 characters) or `{"type": "context", "value": <governed context>}`. The governed context has the eight context keys above; each is the client value, `"***"` when denylisted, or `null` when absent |
 | `warnings` | string[] | Safety/quality warnings |
 | `assumptions` | string[] | Assumptions the AI made |
-| `suggested_actions` | object[] | Each has `type`, `payload`, `rationale`, `risk_level` |
+| `suggested_actions` | object[] | Discriminated on `type`: `validation_check` (`payload.action` is `run_explain_analyze`, `risk_level` `low`) or `sql_rewrite` (`payload` is `{rewrites: {original, improved, reason}[], indexes: string[]}`, `risk_level` `medium`). Each also has `rationale` |
 | `confidence` | object | `level` (`low`/`medium`/`high`) and `reason` |
-| `safety` | object | `destructive_possible` and `execution_performed` (always `false`) |
-| `meta` | object | Telemetry: model, latency, context size, parity metric key |
+| `safety` | object | `destructive_possible` is `true` when a suggestion contains destructive SQL (the response also carries a warning). `execution_performed` is always `false` |
+| `meta` | object | Always carries all nine keys: `model_used`, `request_id` (empty when no request id header was sent), `latency_ms`, `workspace_id`, `connection_id`, `context_bytes`, `task`, `surface`, `parity_metric_key` |
+
+The `context` request fields stay open JSON objects (the editor decides what it sends). The response is closed: every object above lists all its keys.
 
 ### Backend behavior
 
@@ -1170,7 +1172,7 @@ Status: `200`
 | `conflict_report` | object or null | Detailed conflict report if `has_conflict` is true |
 | `advisory_conflict_explanation` | string or null | Echoed from request — display only |
 | `advisory_only` | boolean | Always `true` — the AI explanation is advisory, not authoritative |
-| `parser_fallback_objects` | object[] | Structured objects extracted from the SQL by the AST parser |
+| `parser_fallback_objects` | object[] | Objects the SQL touches, each `{type, schema_name, table_name, name, operation}`; `type` is `column`, `constraint`, `enum`, `enum_value`, `extension`, `function`, `index`, `table`, `trigger` or `view`, and `operation` is `add`, `alter`, `create`, `delete`, `drop`, `install`, `rename`, `uninstall` or `unknown` |
 | `parent_id` | UUID or null | Parent migration in the series linked list |
 | `series_id` | UUID | Migration series this record belongs to |
 

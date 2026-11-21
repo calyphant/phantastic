@@ -73,7 +73,7 @@ The server responds with:
 {"type": "pong"}
 ```
 
-Any other message type is silently ignored. The client must not send broadcast events, commands, or data payloads over the WebSocket — it is a server-to-client event bus.
+A `{"type": "pong"}` reply to a server heartbeat is also accepted. Every other frame is invalid: it must be a JSON object with exactly a `type` of `ping` or `pong` and no other keys. The server answers an invalid frame with `{"type": "error", "code": "invalid_frame"}` and keeps the socket open. After **5 consecutive** invalid frames it closes with `1008`; any valid frame resets the count. The socket is a server-to-client event bus, so do not send commands or data over it.
 
 ### Server-to-Client Heartbeat
 
@@ -85,27 +85,24 @@ If the server receives no message from the client for **30 seconds**, it sends a
 
 The client should respond with a ping of its own (which the server will pong) to keep the connection alive. If the client does not send any frame within the next 30-second window, the server sends another ping. This cycle continues indefinitely — the server does not close idle connections.
 
-### Event Envelope
+### Typed contract
 
-All server-to-client events (except ping/pong) use this JSON envelope:
+Every frame in both directions is a typed model, published in `openapi.json` under `components.schemas` (OpenAPI cannot describe WebSocket routes, so there is no path entry; see the root `x-websocket` extension for the channel). Generate your client types from these schemas, not from this page:
 
-```json
-{
-  "event": "string",
-  "workspace_id": "uuid",
-  "entity_id": "string | null",
-  "role": "string | null"
-}
-```
+| Schema | Use |
+| --- | --- |
+| `WorkspaceServerMessage` | Everything the server can send: a `WorkspaceEvent` or a control frame (`ServerPingFrame`, `ServerPongFrame`, `ServerErrorFrame`). |
+| `WorkspaceEvent` | Domain events, discriminated on `event`. |
+| `WorkspaceClientFrame` | Everything a client may send, discriminated on `type`. |
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| `event` | string | Event type identifier. Max 64 characters. |
-| `workspace_id` | UUID string | The workspace this event belongs to. Always matches the connected workspace. |
-| `entity_id` | string or null | Context-dependent identifier — user ID, share link ID, row PK, etc. Max 64 characters. |
-| `role` | string or null | Role context when relevant (e.g., on `member_joined`). Max 32 characters. |
+Rules the schemas encode:
 
-Domain-specific events carry additional fields beyond this envelope. For example, row presence events include `connection_id`, `schema`, `table`, `pk_value`, and `holder`. These additional fields are documented in the domain docs for each event type.
+- Every field is always present. "Not applicable" is `null`, never an omitted key.
+- Unknown fields are not allowed, so the types are closed.
+- Every `WorkspaceEvent` has `workspace_id` (always the connected workspace), `entity_id` (non-null, at most 64 characters, the id of the thing that changed) and `emitted_at`. Frames with the same `event` and `entity_id` inside 250 ms collapse to the latest.
+- No field is a free `str`, `dict` or `any`. Closed vocabularies are enums, open registries (error codes, operation names) are bounded patterns.
+- A frame that does not match its schema is not sent. The server logs it as an error.
+- Parse leniently on the client: strip unknown fields and treat an unknown `event` as "refetch", so a newer server never breaks an older client.
 
 ### Domain Events
 
@@ -113,15 +110,15 @@ Beyond the kill events, the workspace socket carries these events. All use the e
 
 | Event | Extra fields | Sent when |
 | --- | --- | --- |
-| `migration_applied` | `connection_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs` | An apply succeeded. |
-| `migration_failed` | `connection_id`, `migration_version`, `migration_label`, `error` | An apply raised. |
-| `migration_rolled_back` | `connection_id`, `migration_version`, `migration_label` | A rollback succeeded; the migration is pending again. |
+| `migration_applied` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs` | An apply succeeded. `entity_id` is the migration id. |
+| `migration_failed` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs`, `error_code` (`INSUFFICIENT_PRIVILEGES` or `APPLY_EXECUTION_FAILED`) | An apply raised. |
+| `migration_rolled_back` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs` | A rollback succeeded; the migration is pending again. |
 | `migration_apply_started` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `migration_status` (`applying`), `emitted_at` | An apply began. Disable Apply for other viewers. |
-| `schema_changed` | `connection_id`, `change_kind`, `object_name`, `table_name` | A schema editor change succeeded. The migration lifecycle also sends `schema_changed` with the fields below. |
+| `schema_changed` | `origin` (`schema_editor` or `migration`), `connection_id`, `change_kind`, `object_name`, `table_name`, plus the migration fields below. | A schema editor change succeeded, or a migration changed the schema. One schema covers both: fields the source does not know are `null`. `entity_id` scopes the change, so unrelated changes in one window do not collapse. |
 | `table_schema_epoch_changed`, `policy_metadata_refresh_required`, `connection_capabilities_changed` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `migration_status`, `schema_epoch`, `object_schema_epochs`, `affected_objects`, `risk_level`, `source_domain`, `source_action`, `refresh_targets`, `emitted_at` | A migration changed something the console should refetch. |
-| governance events | `type: "governance_event"`, `event` (the specific type, for example `approval_approved`), `connection_id`, `migration_id`, `actor_id`, `data`, `event_id` | Approvals, comments, apply windows, policy changes, series and promotion operations, and `external_drift_detected`. Match on `event`; `governance_event` is the value of `type`. |
+| governance events | `type: "governance_event"`, `event` (one of 42 governance event names, for example `migration_approval_approved`), `event_id`, `connection_id`, `migration_id`, `actor_id`, `data` | Approvals, apply windows, policy changes, series and promotion operations, conflicts, and external drift. `entity_id` is `event_id`. `data` is a closed, per-event model of ids, enums, counts and booleans (see the schema named after the event). Free text, names and SQL are never broadcast: read the governance event with `event_id` for its audited payload. |
 | `ui_toast` | `entity_id` (the user), `meta`: `title`, `body`, `kind`, `priority` | An in-app notification for a user in this workspace. Account-level notifications have no workspace and are not sent. |
-| `member_joined` | `entity_id`, `role` | A member joined. |
+| `member_joined` | `entity_id`, `role` (`owner`, `admin`, `editor` or `viewer`) | A member joined. |
 | `connection_lifecycle_changed` | `entity_id` and `connection_id` (the connection), `status` (`active`, `sleeping`, `unreachable` or `degraded`), `lifecycle_state` (`ready` or `baseline_required`), `emitted_at` | A connection's `status` or `lifecycle_state` changed and the change committed: keep-alive and ping results, baseline attempts and reonboarding. Sent only on a real change, never on creation or a rollback. Both fields always carry the current values. Refetch the connection; do not trust the frame as the full record. |
 | `backup_progress` | `entity_id` and `backup_id`, `connection_id`, `status` (`pending`, `running`, `completed` or `failed`), `emitted_at` | A backup was created or moved to a new state. Error text is not included; read the backup for it. |
 | `restore_session_progress` | `entity_id` and `restore_session_id`, `connection_id`, `state` (any `RestoreSession` state, from `proposed` to `committed`, `aborted` or `recovery_required`), `emitted_at` | A restore session was created or moved to a new state, after the change committed. A rolled-back change sends nothing. Refetch `GET /backups/restore-sessions/{id}` for detail and failure fields. |
@@ -442,23 +439,28 @@ The client never connects to the pub/sub bus directly. This section documents th
 
 ### Row Presence Events
 
-Row editing presence is delivered over the same WebSocket channel. These events have additional fields beyond the standard envelope:
+Row editing presence is delivered over the same WebSocket channel:
 
 ```json
 {
   "event": "row_lock_claimed",
   "workspace_id": "uuid",
+  "entity_id": "string, derived from the row",
+  "emitted_at": "2025-01-15T10:30:00Z",
   "connection_id": "uuid",
-  "schema": "public",
-  "table": "users",
+  "schema_name": "public",
+  "table_name": "users",
   "pk_value": "42",
   "holder": {
     "user_id": "uuid",
     "user_email": "alice@example.com",
-    "claimed_at": "2025-01-15T10:30:00Z"
+    "claimed_at": "2025-01-15T10:30:00Z",
+    "pk_value": null
   }
 }
 ```
+
+`row_lock_released` has the same fields without `holder`. `entity_id` is derived from connection, schema, table and primary key, so locks on different rows never collapse into one frame.
 
 | Event | Meaning |
 | --- | --- |

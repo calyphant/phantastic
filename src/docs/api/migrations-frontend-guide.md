@@ -245,6 +245,35 @@ user through fixing them.
 
 ### 5.1 Surface it
 
+### Conflict report shape
+
+`conflict_report` on a migration, `conflicts` on pending-change rows and
+`GET /{connection_id}/conflicts` all use one shape. Generate types from
+`ConflictReportView`.
+
+- `schema_version` is 2 for reports the server built after this contract and 1
+  for older stored documents. Version 1 reports have `null` for anything the
+  document never recorded (`divergent_heads`, `projection_details`, parts of
+  `incoming_object`). Treat `null` as unknown, not as none.
+- Each conflict has `severity` (`info`, `ordering`, `review_required`,
+  `hard_block`) and `code` (a closed list). `LEGACY_UNCLASSIFIED` appears only
+  on version 1 documents.
+- A conflict names the other migration in `pending_migration` (not
+  `blocker_*`) and explains itself in `message` (not `description`).
+- `options` and each conflict's `suggested_actions` use one list of values. The
+  ones that are resolve strategies (`accept`, `rebase`, `skip`, `squash`,
+  `split`, `convert_to_rename`) can be sent to `POST /{id}/resolve`.
+- `conflict_edges[].conflict_type` is gone. Use `code`.
+
+### Schema-change warnings
+
+`warnings` on schema-change responses is a union you narrow on `code`. Each
+code has its own fields: `SCHEMA_CHANGE_CONFLICTS` carries the whole conflict
+report, `RISK_LEVEL` carries `risk_level`, `reasons` and `affected_objects`,
+`CONFIRMATION_CHALLENGE` carries `confirm_token`, `ACTIVE_ROW_EDITS` carries
+the tables and a sample of who is editing. `conflicts` is a list of conflicts,
+never a report.
+
 `GET /migrations/{connection_id}/conflicts` gives you the consolidated
 view — total pending count, conflicted count, and every individual
 conflict with migration id, version, label attached. Render:
@@ -558,13 +587,14 @@ migration events among many other kinds. Documented in
 
 Relevant event names for this domain:
 - `migration_applied` — apply succeeded. Payload: `connection_id`,
-  `migration_version`, `migration_label`, `schema_epoch`,
+  `migration_id`, `migration_version`, `migration_label`, `schema_epoch`,
   `object_schema_epochs`.
-- `migration_failed` — apply raised. Payload: `connection_id`,
-  `migration_version`, `migration_label`, `error`.
+- `migration_failed` — apply raised. Payload: the same fields plus `error_code`
+  (`INSUFFICIENT_PRIVILEGES` or `APPLY_EXECUTION_FAILED`).
 - `migration_rolled_back` — rollback succeeded and the migration
-  returned to `pending`. Payload: `connection_id`, `migration_version`,
-  `migration_label`. Handle this the same way as `migration_applied` —
+  returned to `pending`. Payload: `connection_id`, `migration_id`,
+  `migration_version`, `migration_label`, `schema_epoch`,
+  `object_schema_epochs`. Handle this the same way as `migration_applied` —
   patch the row from the payload; invalidate schema-domain caches for
   the affected objects.
 - `migration_apply_started` — an apply began. Payload: `connection_id`,
@@ -572,10 +602,12 @@ Relevant event names for this domain:
   (`applying`). Disable Apply for other viewers on receipt.
 - Governance events — emitted on approval requests, reviews, comments,
   cancellations and expiry, apply window mutations, policy changes, series
-  and promotion operations, and `external_drift_detected`. The specific type
-  is in `event` (for example `approval_approved`); `type` is the constant
-  `governance_event`. Payload: `connection_id`, `migration_id`, `actor_id`,
-  `data` (structured event payload), `event_id`.
+  and promotion operations, conflicts, and external drift. The specific type
+  is in `event` (for example `migration_approval_approved`); `type` is the
+  constant `governance_event`. Payload: `connection_id`, `migration_id`,
+  `actor_id`, `event_id`, `data` (a closed per-event model of ids, enums and
+  counts). Free text is never broadcast: read the governance event with
+  `event_id` for its audited payload.
 
 Usage:
 - Subscribe once per workspace connection at app startup. Do not open a
@@ -662,3 +694,11 @@ building URLs.
 - [`sse-pubsub-websocket.md`](./sse-pubsub-websocket.md) — the workspace WebSocket this domain broadcasts over.
 - [`connections.md`](./connections.md) — how a connection is created and authorized. Migrations always operate against an existing connection.
 - [`backups.md`](./backups.md) — the backup domain, referenced by governance `backup_requirement` fields.
+
+
+## Governance events, resolutions and snapshots
+
+- `GET /migrations/{connection_id}/events` returns a union on `event_type`. Narrow on it to read `payload`. A row with `event_type: "legacy_unclassified"` carries `recorded_event_type` and the stored payload: show it as recorded.
+- `redacted_fields` now lists the payload paths that were masked. It was always empty before.
+- `conflict_snapshot` on a force-apply audit is a conflict report (same shape as `conflict_report`) or `null`, no longer `{}`. `approval_snapshot` is a typed object or `null`.
+- `POST /explain-conflicts` returns the real advisory fields (`explanation`, `model`, `generated_at`, `safety.can_*`). The old `summary`, `recommended_resolution`, `risk_level` and `concerns` were never sent.
