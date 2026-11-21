@@ -35,5 +35,21 @@
   "command_dialog_description": "Search for a command to run.",
   "sidebar_toggle": "Toggle sidebar",
   "sidebar_title": "Navigation",
-  "sidebar_description": "The navigation menu."
+  "sidebar_description": "The navigation menu.",
+  "role_owner": "Owner",
+  "role_admin": "Admin",
+  "role_editor": "Editor",
+  "role_viewer": "Viewer",
+  "access_guest": "Not available with a share link",
+  "access_role_required": "Needs the {role} role",
+  "access_role_unknown": "Your role could not be confirmed",
+  "access_role_unknown_message": "Reload the page. If this stays, ask a workspace admin to check your membership.",
+  "access_impersonation": "Read-only while viewing as this user",
+  "access_read_only_connection": "This connection's database role is read-only",
+  "access_read_only_connection_message": "Connect with a role that can write to make changes here.",
+  "access_connection_unknown": "The connection's permissions are not known yet",
+  "access_baseline_required": "Waiting for the connection's baseline",
+  "access_baseline_required_message": "Changes are blocked until Calyphant has read the database's schema.",
+  "access_plan_limit": "Your plan's limit is reached",
+  "access_plan_limit_message": "Upgrade the plan or free up capacity to continue."
 }

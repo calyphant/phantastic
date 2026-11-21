@@ -35,3 +35,9 @@ export {
   type ShareAccess,
 } from "./browser";
 export * from "./auth";
+export type {
+  ConnectionLifecycleState,
+  ConnectionResponse,
+  PlanLimits,
+  WorkspaceRole,
+} from "./generated/types.gen";

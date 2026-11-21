@@ -35,5 +35,21 @@
   "command_dialog_description": "Suche nach einem Befehl.",
   "sidebar_toggle": "Seitenleiste ein- oder ausblenden",
   "sidebar_title": "Navigation",
-  "sidebar_description": "Das Navigationsmenü."
+  "sidebar_description": "Das Navigationsmenü.",
+  "role_owner": "Inhaber",
+  "role_admin": "Admin",
+  "role_editor": "Bearbeiter",
+  "role_viewer": "Betrachter",
+  "access_guest": "Mit einem Freigabelink nicht verfügbar",
+  "access_role_required": "Erfordert die Rolle {role}",
+  "access_role_unknown": "Deine Rolle konnte nicht bestätigt werden",
+  "access_role_unknown_message": "Lade die Seite neu. Bleibt das so, bitte einen Admin des Workspace, deine Mitgliedschaft zu prüfen.",
+  "access_impersonation": "Schreibgeschützt, solange du als diese Person ansiehst",
+  "access_read_only_connection": "Die Datenbankrolle dieser Verbindung ist schreibgeschützt",
+  "access_read_only_connection_message": "Verbinde dich mit einer Rolle mit Schreibrechten, um hier etwas zu ändern.",
+  "access_connection_unknown": "Die Berechtigungen der Verbindung sind noch nicht bekannt",
+  "access_baseline_required": "Warte auf die Baseline der Verbindung",
+  "access_baseline_required_message": "Änderungen sind gesperrt, bis Calyphant das Schema der Datenbank gelesen hat.",
+  "access_plan_limit": "Das Limit deines Plans ist erreicht",
+  "access_plan_limit_message": "Wechsle den Plan oder schaffe Kapazität frei, um fortzufahren."
 }

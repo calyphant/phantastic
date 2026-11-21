@@ -100,10 +100,11 @@ What the new contract changed in this plan:
 
 #### 0.4 Access (F2)
 
-19. **Add** `src/lib/domain/access/actions.ts`: the action table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, and the others). Each row has a minimum role and conditions, copied from the Roles table in every area plan, and cites the plan's file next to the row. Roles are the generated `WorkspaceRole`, and the rank table is typed `satisfies Record<WorkspaceRole, number>`, so a new role fails `pnpm check`.
+19. **Add** `src/lib/domain/access/actions.ts`: the action table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, and the others). Each row has a minimum role and conditions, copied from the Roles table in every area plan, and cites the plan's file next to the row. Roles are the generated `WorkspaceRole`, and the rank table is typed `satisfies Record<WorkspaceRole, number>`, so a new role fails `pnpm check`. Plan limits are named by the numeric fields of the generated `PlanLimits` (`PlanLimitKey`). The connections and backups plans have no Roles table, so those rows take their minimum role from the authorization matrices in `src/docs/api/connections.md` and `src/docs/api/backups.md`; baseline gates `schema.change` and the migration writes, because connections.md blocks migration operations while `baseline_required` and every schema change registers a migration.
 20. **Add** `src/lib/domain/access/can.ts`: `can(action, ctx)` returns `{ allowed: true }` or `{ allowed: false, blocker: { code, label, message? }, presentation: "hidden" | "disabled" }` (A8).
     - Guest and role refusals return `hidden`. Read-only, baseline and plan-limit refusals return `disabled`.
-    - A missing role or capability blocks every write (fails closed).
+    - A missing role or capability blocks every write (fails closed). An unrecognised role keeps only viewer-level reads, which every member has, and refuses the rest as `disabled` (`role_unknown`), since a refetch can fix it. A connection without a privilege report is read-only (connections.md), and a context with no connection refuses connection-gated actions as `connection_unknown`.
+    - Checks run guest, impersonation, role, connection, then plan limit, so a viewer is never told to fix a connection. `connectionAccess(connection)` turns a `ConnectionResponse` into the connection input.
 21. **Add** `src/lib/domain/access/can.spec.ts`: a table test of every action against owner, admin, editor, viewer, guest, impersonation, a read-only connection, `baseline_required`, plan limit reached, and an unknown role.
 
 #### 0.6 Query client and keys (F3), before errors so that the error adapter can refetch
