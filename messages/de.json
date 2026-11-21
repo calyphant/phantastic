@@ -132,5 +132,20 @@
   "table_filter": "{label} filtern",
   "table_filter_placeholder": "Filtern",
   "table_select_all": "Alle geladenen Zeilen auswählen",
-  "table_select_row": "Zeile {row} auswählen"
+  "table_select_row": "Zeile {row} auswählen",
+  "locale_switcher_current": "{code}, {language}. Sprache ändern",
+  "table_row_number": "Zeile",
+  "table_rows": [
+    {
+      "declarations": ["input count", "input shown", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} Zeile",
+        "countPlural=other": "{shown} Zeilen"
+      }
+    }
+  ],
+  "table_rows_loaded": "{loaded} von {total} Zeilen geladen",
+  "table_selected": "{count} ausgewählt",
+  "table_sorted_by": "Sortiert nach {column}"
 }

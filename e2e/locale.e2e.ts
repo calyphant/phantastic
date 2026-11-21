@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Open the language popup (labelled in the page's own language) and pick a language. */
+async function chooseLanguage(page: Page, name: string) {
+  await page.getByRole("button", { name: /(Change language|Sprache ändern)$/ }).click();
+  await page.getByRole("menuitem", { name }).click();
+}
 
 test("the page is English by default and the document language says so", async ({ page }) => {
   await page.goto("/");
@@ -10,19 +16,19 @@ test("the switcher moves to the German URL and translates server rendered text",
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Deutsch" }).click();
+  await chooseLanguage(page, "Deutsch");
 
   await expect(page).toHaveURL(/\/de\/?$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page.getByRole("heading", { name: "Hier weiterbauen" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Deutsch" })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: "DE, Deutsch. Sprache ändern" })).toHaveText("DE");
 });
 
 test("a deep link keeps its page when the language changes", async ({ page }) => {
   await page.goto("/about");
-  await page.getByRole("link", { name: "Deutsch" }).click();
+  await chooseLanguage(page, "Deutsch");
   await expect(page).toHaveURL(/\/de\/about\/?$/);
-  await page.getByRole("link", { name: "English" }).click();
+  await chooseLanguage(page, "English");
   await expect(page).toHaveURL(/\/about\/?$/);
   await expect(page).not.toHaveURL(/\/de\//);
 });

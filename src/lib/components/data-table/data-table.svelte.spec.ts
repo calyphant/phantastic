@@ -99,7 +99,7 @@ describe("DataTable", () => {
     const onEndReached = vi.fn();
     const screen = await render(Fixture, { rows: make(100), totalCount: 300, onEndReached });
     expect(onEndReached).not.toHaveBeenCalled();
-    const grid = screen.container.querySelector<HTMLElement>('[role="grid"]')!;
+    const grid = screen.container.querySelector<HTMLElement>('[role="grid"]')!.parentElement!;
     grid.scrollTop = grid.scrollHeight;
     await vi.waitFor(() => expect(onEndReached).toHaveBeenCalledOnce());
     // The header row stays stuck to the top of the scrolled grid.
@@ -111,5 +111,48 @@ describe("DataTable", () => {
     grid.scrollTop = grid.scrollHeight - 50;
     await new Promise((r) => setTimeout(r, 50));
     expect(onEndReached).toHaveBeenCalledOnce();
+  });
+
+  it("numbers rows in a frozen gutter of row headers", async () => {
+    await render(Fixture, { rows: make(5), rowNumbers: true });
+    const headers = page.getByRole("rowheader");
+    await expect.element(headers.first()).toHaveTextContent("1");
+    await expect.element(page.getByRole("columnheader", { name: "Row" })).toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
+  });
+
+  it("resizes a column with Alt and the arrows, and reports the width", async () => {
+    const onColumnResize = vi.fn();
+    await render(Fixture, { rows: make(3), onColumnResize });
+    const name = header("Name");
+    const before = name.element().getBoundingClientRect().width;
+    (name.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{ArrowRight}{/Alt}");
+    expect(onColumnResize).toHaveBeenLastCalledWith("name", 192);
+    expect(name.element().getBoundingClientRect().width).toBeCloseTo(before + 32, 0);
+    await userEvent.keyboard("{Alt>}" + "{ArrowLeft}".repeat(20) + "{/Alt}");
+    expect(onColumnResize).toHaveBeenLastCalledWith("name", 56);
+  });
+
+  it("keeps a frozen column in view while scrolling sideways", async () => {
+    const screen = await render(Fixture, { rows: make(5), wide: true, rowNumbers: true });
+    const scroller = screen.container.querySelector<HTMLElement>('[role="grid"]')!.parentElement!;
+    const cell = page.getByText("table_0", { exact: true }).element().parentElement!;
+    const left = cell.getBoundingClientRect().left;
+    scroller.scrollLeft = 600;
+    await vi.waitFor(() => expect(scroller.scrollLeft).toBeGreaterThan(0));
+    expect(cell.getBoundingClientRect().left).toBeCloseTo(left, 0);
+    // A scrolling column did move.
+    const extra = page.getByText("t0-0", { exact: true }).element();
+    expect(extra.getBoundingClientRect().left).toBeLessThan(left + 400);
+  });
+
+  it("shows the row count, the selection and the sort in the status bar", async () => {
+    await render(Fixture, { rows: make(40), totalCount: 120, selectable: true, statusBar: true });
+    await expect.element(page.getByText("40 of 120 rows loaded")).toBeVisible();
+    await userEvent.click(page.getByRole("checkbox", { name: "Select all loaded rows" }));
+    await expect.element(page.getByText("40 selected")).toBeVisible();
+    await userEvent.click(header("Name"));
+    await expect.element(page.getByText("Sorted by Name")).toBeVisible();
   });
 });

@@ -132,5 +132,20 @@
   "table_filter": "Filter {label}",
   "table_filter_placeholder": "Filter",
   "table_select_all": "Select all loaded rows",
-  "table_select_row": "Select row {row}"
+  "table_select_row": "Select row {row}",
+  "locale_switcher_current": "{code}, {language}. Change language",
+  "table_row_number": "Row",
+  "table_rows": [
+    {
+      "declarations": ["input count", "input shown", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} row",
+        "countPlural=other": "{shown} rows"
+      }
+    }
+  ],
+  "table_rows_loaded": "{loaded} of {total} rows loaded",
+  "table_selected": "{count} selected",
+  "table_sorted_by": "Sorted by {column}"
 }

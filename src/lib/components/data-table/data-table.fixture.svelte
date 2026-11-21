@@ -14,13 +14,28 @@
     onSort,
     onEndReached,
     selectable = false,
+    rowNumbers = false,
+    statusBar = false,
+    wide = false,
+    onColumnResize,
   }: {
     rows: Row[];
     totalCount?: number;
     onSort?: (sort: Sort | null) => void;
     onEndReached?: () => void;
     selectable?: boolean;
+    rowNumbers?: boolean;
+    statusBar?: boolean;
+    /** Ten extra columns, to scroll sideways past a frozen first column. */
+    wide?: boolean;
+    onColumnResize?: (column: string, width: number) => void;
   } = $props();
+
+  const extra = Array.from({ length: 10 }, (_, i) => ({
+    id: `x${i}`,
+    header: `Extra ${i}`,
+    value: (row: Row) => `${row.id}-${i}`,
+  }));
 
   let sort = $state<Sort | null>(null);
   let selected = $state(new Set<string>());
@@ -33,9 +48,13 @@
   label="Tables"
   rowKey={(row) => row.id}
   columns={[
-    { id: "name", header: "Name", value: (row) => row.name, sortable: true },
-    { id: "size", header: "Size", value: (row) => String(row.size) },
+    { id: "name", header: "Name", value: (row) => row.name, sortable: true, frozen: wide },
+    { id: "size", header: "Size", type: "int8", value: (row) => String(row.size), align: "end" },
+    ...(wide ? extra : []),
   ]}
+  {rowNumbers}
+  {statusBar}
+  {onColumnResize}
   {sort}
   onSortChange={(next) => {
     sort = next;
