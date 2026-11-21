@@ -132,7 +132,8 @@ What the new contract changed in this plan:
     - It yields `{ type, data: unknown }`, because the stream event schemas are not published (backend question 31). Each area narrows `data` when it is built.
     - A `type: "error"` event after 200 becomes a thrown `ApiError`, and a stream that ends without `done` or `error` throws a torn-stream error.
     - On abort it cancels the reader (C15; archive entry `unguarded-abort-signal-plumbing.md`). It never reconnects.
-    - Export it from `#lib/api/index.ts`.
+    - Export it from `#lib/api/index.ts`, with `STREAM_TORN` and `STREAM_MALFORMED`.
+    - `data` is the whole parsed event, `type` included. The stream `error` is an `ApiError` with status 200 and the event's `code`; a torn stream is status 0, like a lost request, so `presentError` offers Retry on a read. A non-2xx response is read as the API's envelope. Multi-line `data:` fields and CRLF follow the SSE standard. Abort cancels the reader even while a `read()` is pending, and every exit (done, error, a consumer `break`) cancels and releases it.
 33. **Add** `src/lib/api/sse.spec.ts` using task 6: a split line, heartbeat and padding comments skipped, error after 200, abort mid-stream (the reader is released), a torn stream (it fails, it does not hang), and a `data:` line that is not JSON (it fails with its own error).
 
 #### 0.9 Workspace socket (F5)

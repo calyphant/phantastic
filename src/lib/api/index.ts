@@ -41,3 +41,4 @@ export type {
   PlanLimits,
   WorkspaceRole,
 } from "./generated/types.gen";
+export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";
