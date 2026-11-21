@@ -91,9 +91,11 @@ What the new contract changed in this plan:
 15. **Add** `src/lib/domain/format/quantity.ts`: `formatDuration(ms)`, `formatBytes(n)`, `formatCount(n)` (compact form above 10,000) and `formatMoney(amount, currency, locale)`.
     - Read the amount unit (major or minor) in `src/docs/api/billing.md` before writing `formatMoney`.
     - Done when specs cover 0, negative values, `NaN`, `Infinity`, values above 2^53 passed as strings, and a currency with zero decimals (JPY).
+    - Each formatter also takes the viewer's locale and returns `null` for a value that is not finite. `formatMoney` reads `amount_minor` (minor units, billing.md) and moves the decimal point in the string, so a large amount is not rounded.
 16. **Add** `src/lib/domain/values/encode.ts` with `encodeValue(pgType, input)` for `bigint` and `numeric` (string), `timestamptz` (UTC ISO), `interval` (ISO duration), `bytea` (base64), `json` and `jsonb` (text), arrays, and the `{"$default": true}` sentinel.
     - An input it cannot encode returns `{ ok: false, reason }`; it never throws.
-17. **Add** `src/lib/domain/values/decode.ts` with `decodeValue(pgType, wire)`, its inverse. A masked column decodes to `{ masked: true }`, which no editor can read back as a value.
+    - The input is the editor's cell (`CellInput`: text, a boolean, `null`, `DEFAULT` or an array of these). Type names are reduced by `pg-type.ts` (`int8`, `numeric(10,2)`, `_int4`, `bigint[]`). `json`/`jsonb` is sent as JSON text, which the API parses, because that is the only form in which a string document or a literal `{"$default": true}` survives; the round-trip spec therefore goes through that parse.
+17. **Add** `src/lib/domain/values/decode.ts` with `decodeValue(pgType, wire, { sensitive })`, its inverse. A masked column decodes to `{ masked: true }`, which no editor can read back as a value, and so does the `••••••` placeholder in a column that is not text. A wire value that does not fit its type decodes to `{ unreadable: true }` for the Unknown cell (C43).
 18. **Add** `src/lib/domain/values/values.spec.ts`: round-trip tests so that `decode(encode(x)) === x` for every type in tasks 16 and 17. It covers `numeric` precision past `Number`, negative intervals, a leap second, an empty `bytea`, nested arrays, and NULL versus `$default`.
 
 #### 0.4 Access (F2)
