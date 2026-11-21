@@ -163,6 +163,7 @@ What the new contract changed in this plan:
 41. **Add** `src/lib/features/realtime/poll.svelte.ts`: `createPoll(read, { intervalMs, deadlineMs | maxAttempts })` with `state` of `running`, `done` or `gave-up` (C16).
     - It pauses while `document.hidden` and makes one immediate read on `visibilitychange` back to visible.
     - It aborts the in-flight read on destroy and never starts on the server.
+    - `start()` returns the teardown, for `$effect(() => poll.start())`. `isDone(value)` decides `done`; `restart()` is "check again" with a fresh bound. A 4xx other than 429 ends in a fourth state, `failed`, because asking again gets the same answer; a 5xx, a 429 or a lost request is retried within the bound. A return to view during a read does not start a second one.
 42. **Add** `src/lib/features/realtime/poll.svelte.spec.ts` with fake timers: the deadline reached, the attempt cap reached, a pause while hidden with no reads, a resume with one read, and teardown that cancels the timer and aborts the read.
 
 #### 0.10 Composite components (F11)
