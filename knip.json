@@ -8,7 +8,6 @@
   },
   "ignoreFiles": ["src/lib/api/generated/**", "src/lib/components/ui/**", ".trail/**"],
   "ignoreDependencies": [
-    "@tanstack/svelte-query",
     "@tanstack/svelte-query-devtools",
     "formsnap",
     "runed",

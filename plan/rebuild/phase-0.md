@@ -109,13 +109,14 @@ What the new contract changed in this plan:
 
 #### 0.6 Query client and keys (F3), before errors so that the error adapter can refetch
 
-22. **Add** `src/lib/features/query/client.ts`: `createQueryClient()`, created once per page load in the root layout (never at module scope on the server, C19). Defaults: `mutations.retry: 0` (C14), and read retries skip 4xx answers.
+22. **Add** `src/lib/features/query/client.ts`: `createQueryClient()`, created once per page load in the root layout (never at module scope on the server, C19). Defaults: `mutations.retry: 0` (C14), and read retries skip 4xx answers (`retryRead`: at most two more tries, on a 5xx or a lost request). Queries are `enabled: browser`, so the server renders from `load` data only, with `staleTime` 30 seconds. The root layout wraps the app in `QueryClientProvider`.
 23. **Add** `src/lib/features/query/keys.ts`: `scopedKey(scope, area, resource, ...params)`, typed so that the first element is always `scopeKey(scope)`. Area `keys.ts` files may only build keys with it.
-24. **Add** `src/lib/features/query/seed.ts`: `seedFromLoad(data, serverTime)`, which sets `initialData` and `initialDataUpdatedAt` from the server's timestamp so that data is held once (C3).
-25. **Add** `src/lib/features/query/intent-mutation.svelte.ts`: `createIntentMutation(fn, { idempotent })`. It allows one flight per intent, exposes `pending` for disabling the button, creates one idempotency key per submission (`#lib/api/idempotency.ts`, C49), and never retries.
-26. **Add** `src/lib/features/query/keys.guard.spec.ts`: a node test that scans `src/lib/features/**/*.ts` and fails on any `queryKey:` that is not built with `scopedKey` or an area `keys.ts`.
+24. **Add** `src/lib/features/query/seed.ts`: `seedFromLoad(data, loadedAt)`, which sets `initialData` and `initialDataUpdatedAt` from the server's timestamp so that data is held once (C3). A server clock ahead of the browser's is capped at now, so the data is not kept fresh past its time.
+25. **Add** `src/lib/features/query/intent-mutation.svelte.ts`: `createIntentMutation(fn, { idempotent })`. It allows one flight per intent, exposes `pending` for disabling the button, creates one idempotency key per submission (`#lib/api/idempotency.ts`, C49), and never retries. `submit(vars)` is a new intent (a call while one is in flight returns the same promise); `retry()` resends the failed intent with its key, once, and only when `idempotent` (C14). `pending`, `data` and `error` are set in the same tick as the submit and settle, not from the observer's batched state.
+26. **Add** `src/lib/features/query/keys.guard.spec.ts`: a node test that scans `src/lib/features/**/*.ts` and fails on any `queryKey:` that is not built with `scopedKey` or an area `keys.ts`. It scans `src/routes` too, and `.svelte` files, and checks itself against a sample of good and bad keys.
 27. **Add** `src/lib/features/access/freshness.ts`: when a 403 says that the role changed, invalidate the session role and connection keys of the current scope.
     - Read the 403 code in `src/docs/api/teams.md` first. If the doc names no such code, record it in `backend-questions.md` and stop.
+    - Blocked: teams.md gives role refusals as string `detail` with no code, and the socket has no role-change event. Recorded as backend question 32; the task is not built.
 
 #### 0.5 Errors (F4)
 
