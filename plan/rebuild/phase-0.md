@@ -209,9 +209,9 @@ What the new contract changed in this plan:
 
 #### 0.14 Proxy and session endpoints (F12)
 
-64. **Add** the `support` and `impersonate` cookies to `COOKIES` in `src/lib/server/session.ts`, with `locals.session.supportClient()`. Sign-out clears both through the shared cookie prefix.
+64. **Add** the `support` and `impersonate` cookies to `COOKIES` in `src/lib/server/session.ts`, with `locals.session.supportClient()`. Sign-out clears both through the shared cookie prefix. While a live impersonation cookie is present, `#peek(ACCOUNT)` and `fetchFor(ACCOUNT)` select the impersonation token, so `/users/me` and every account page run as the viewed user (admin.md, `POST /users/{target_user_id}/impersonate`). The token is account-level (`workspace_id: null`): it is never chosen for a workspace scope or a guest session, it is never refreshed (a refused call clears the cookie and returns to the staff session), and workspace entry through `POST /auth/refresh` is refused while it is present, because the staff refresh token would mint a staff workspace token under a "Viewing as" banner. `locals.session.staffClient()` keeps the staff account token for `admin/*` and the stop call.
 65. **Add** `/^admin\//`, `/^support\//` and `/^workspaces\//` to `ALLOWED` in `src/lib/server/proxy-allowlist.ts`.
-66. **Restrict** the proxy in `src/routes/api/v1/[...path]/+server.ts` so that `support/session*` uses only the support cookie's token and is refused without it, and the support token is never attached to any other path.
+66. **Restrict** the proxy in `src/routes/api/v1/[...path]/+server.ts` so that `support/session*` uses only the support cookie's token and is refused without it, and the support token is never attached to any other path. Account-scoped proxy calls go through the same `fetchFor(ACCOUNT)` selection as task 64, so they carry the impersonation token while it is live; `admin/*` and `support/*` always carry the staff token (support.md refuses impersonation tokens there), and workspace-scoped calls never carry it.
 67. **Add** `src/routes/api/session/support/+server.ts`. `POST` verifies the code against the backend and sets the support cookie. `DELETE` ends the session on the backend and clears the cookie. Neither returns the token.
 68. **Add** `src/routes/api/session/impersonate/+server.ts`. `POST` starts impersonation into its own cookie and leaves the staff session's cookies untouched. `DELETE` stops impersonation and clears only that cookie.
 
@@ -250,7 +250,7 @@ What the new contract changed in this plan:
     - Check: no code path reads `COOKIES.support` except `supportClient()`, the proxy branch for `support/session*`, and the `/api/session/support` endpoint.
     - Method: `trail grep "COOKIES.support"`.
 85. **Verify** that impersonation leaves the staff session intact (task 68).
-    - Check: `POST` and `DELETE` on `/api/session/impersonate` write only the impersonation cookie, and `DELETE` restores the staff `locals.session`.
+    - Check: `POST` and `DELETE` on `/api/session/impersonate` write only the impersonation cookie, and `DELETE` restores the staff `locals.session`. While the cookie is live, `client(ACCOUNT)` sends the impersonation token, `staffClient()` and `admin/*` send the staff token, and no workspace scope or guest session ever sends it.
     - Method: trace `session.ts` from the cookie read to `client(scope)`.
 86. **Verify** that every guard in tasks 70 to 73 runs in server `load` and none runs only in the browser, and that `next=` carries a path and never an origin.
     - Method: read each `+layout.server.ts`.
@@ -267,10 +267,10 @@ What the new contract changed in this plan:
 
 ### Validation tasks
 
-91. **Run** `pnpm exec vitest --run src/lib/server` with new cases in `proxy-allowlist.spec.ts` and a new `src/routes/api/v1/[...path]/proxy.spec.ts`.
-    - Input: the support token on `teams/x`, no support cookie on `support/session`, and `admin/users` with an account token.
-    - Expected: refused, refused and allowed.
-    - Validates: 65, 66, 83 and 84.
+91. **Run** `pnpm exec vitest --run src/lib/server src/routes/api/v1` with new cases in `proxy-allowlist.spec.ts`, `session.spec.ts` and a new `src/routes/api/v1/[...path]/proxy.spec.ts`. Both paths are named because Vitest reads each positional argument as a path filter.
+    - Input: the support token on `teams/x`, no support cookie on `support/session`, `admin/users` with an account token, `users/me` while impersonating, `admin/users` while impersonating, and a workspace path while impersonating.
+    - Expected: refused, refused, allowed, sent with the impersonation token, sent with the staff token, and sent without the impersonation token.
+    - Validates: 64, 65, 66, 83, 84 and 85.
 92. **Run** a session endpoint spec for `/api/session/support` and `/api/session/impersonate`.
     - Input: a valid code, a wrong code, `DELETE` without a session, and start then stop impersonation.
     - Expected: the cookie is set, nothing is set and the error passes through, `DELETE` is idempotent, and the staff cookies are unchanged after stop.
