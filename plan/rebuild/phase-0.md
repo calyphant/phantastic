@@ -6,16 +6,37 @@ Ordering follows dependency, not the 0.x numbering: the test harness comes befor
 
 ## Already in place
 
-These are built and are not sliced again: `ApiError` (it already carries `requestId` and `retryAfter`), `fieldErrorsOf`, `nextActionsOf` (`src/lib/api/errors.ts`), `idempotency.ts`, `session-refresh.ts`, `proxy-fetch.ts`, `src/lib/server/session.ts` (`COOKIES`), `proxy-allowlist.ts`, the socket bridge `src/routes/api/ws/[workspaceId]`, and the primitives in `src/lib/components/ui`. Already in `package.json`: `msw`, `svelte-sonner`, `mode-watcher`, `@tanstack/svelte-query`, `@tanstack/svelte-virtual`, the `@codemirror/*` packages, `sveltekit-superforms`, `formsnap`, `zod`, `@internationalized/date` and `@axe-core/playwright`.
+These are built and are not sliced again: `ApiError` (it already carries `requestId` and `retryAfter`), `fieldErrorsOf`, `nextActionsOf` (`src/lib/api/errors.ts`), `idempotency.ts`, `session-refresh.ts`, `proxy-fetch.ts`, `src/lib/server/session.ts` (`COOKIES`), `proxy-allowlist.ts`, the socket bridge `src/routes/api/ws/[workspaceId]`, and the primitives in `src/lib/components/ui`. Already in `package.json`: `msw`, `svelte-sonner`, `mode-watcher`, `@tanstack/svelte-query`, `@tanstack/svelte-virtual`, the `@codemirror/*` packages, `sveltekit-superforms`, `formsnap`, `zod` (now a runtime dependency), `@internationalized/date` and `@axe-core/playwright`.
 
-## Open decisions (settle before the slice that needs them)
+### Contract sync (done before the slices)
 
-| #   | Decision                                                                                                                                                                                                                                                                 | Blocks |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| D1  | `openapi.json` has no socket frame types (`ui_toast` and `schema_changed` do not appear in it). C2 forbids hand-written wire shapes. Proposal: ask the backend to publish the frames in the schema; until then, parse frames with zod at one boundary file (task 34) built from `src/docs/api/sse-pubsub-websocket.md`. | 34     |
-| D2  | `foundations.md` F8 puts the schema-change state machine in `src/lib/features/schema-change`, but the Layers table says state machines belong in `src/lib/domain`. Proposal: pure transitions in `src/lib/domain/schema-change`, the rune view model and panel in `src/lib/features/schema-change`, and correct F8. | 57     |
-| D3  | The header's notifications bell (F1) needs the notifications API, which is task 1.5. Proposal: 0.16 ships the bell with its unread count and a link to `/notifications`, and 1.5 adds the inbox. Otherwise the bell moves to 1.5.                                         | 79     |
-| D4  | Browser validation that mirrors the schema's constraints (F9) needs runtime schemas. The generator runs only `@hey-api/typescript`, `client-fetch` and `sdk`. Proposal: add the `zod` plugin (task 58).                                                                    | 58     |
+`src/lib/api/generated` is regenerated from the `openapi.json` of 0caa8b0 and a2ea03e (closed enums, discriminated unions, socket frames). `openapi-ts.config.ts` now:
+
+- keeps orphan schemas, because the socket frames (`WorkspaceServerMessage`, `WorkspaceEvent`, `WorkspaceClientFrame` and every event under them) have no path;
+- excludes `PullEnvelope`, the one orphan that belongs to an `internal` route;
+- runs the `zod` plugin, which writes `zod.gen.ts`. Its objects drop unknown fields, which is the lenient parse the socket doc asks for.
+
+What the new contract changed in this plan:
+
+| Change in the contract                                                                                                                                | Where it lands                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Socket frames are schemas; parse them leniently, and treat an unknown `event` as "refetch"                                                            | Tasks 34, 37 and 40; F5                                    |
+| Close codes: `4001`, `4003` and `1009` stop; `4009` and `1008` back off from 5 seconds; anything else from 1 second; a fresh token on every reconnect | Tasks 35 and 40; F5                                        |
+| Server `ping` frames are answered with `pong`; `invalid_frame` errors are reported                                                                    | Tasks 35 and 40; F5                                        |
+| Stream events are `data:` lines with a JSON `type`, and `:` comment lines are skipped                                                                 | Tasks 6, 32 and 33; F6                                     |
+| Stream event payloads are not in the schema                                                                                                           | Task 32 yields `data: unknown`; backend question 31        |
+| A submit's confirmation token is in the `CONFIRMATION_CHALLENGE` warning, with `expires_in_seconds`                                                   | Tasks 47, 54, 61 and 95; F8; schema.md                     |
+| `warnings` is a union narrowed on `code`; `status` adds `refresh-needed`; `risk_level` adds `security_sensitive`                                      | Tasks 46, 57 and 61; schema.md                             |
+| Fixed-value fields (roles, statuses, kinds) are enums                                                                                                 | Tasks 19 and 45 switch exhaustively on the generated types |
+
+## Decisions
+
+| #   | Decision                                                                                                                                                                                                                                                                 | Lands in |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| D1  | The socket frames come from the schema, so no frame shape is hand-written (C2).                                                                                                                                                                                          | 34       |
+| D2  | The pure state machine and the offered modes go in `src/lib/domain/schema-change`; the rune view model and the panel go in `src/lib/features/schema-change`. This follows the Layers table, and F8 is corrected to match.                                                | 57 to 62 |
+| D3  | The notifications bell ships with the inbox in task 1.5, not in the 0.16 shell, so the shell never shows a control with nothing behind it (Prime Directive). F1 is corrected to match. Task 79 now builds the mocked API for e2e, which F15 needs and the slices lacked. | 79       |
+| D4  | The generator's `zod` plugin is on. Forms and the socket boundary use the generated schemas.                                                                                                                                                                             | 58       |
 
 ## Task list: 82 slices, 8 verifications and 10 validations, 100 tasks
 
@@ -33,11 +54,12 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
    - Done when an unmocked request fails a test in each project.
 3. **Add** the typed handler builder `handle(operation, resolver)` in `src/lib/testing/api/handlers.ts`, so the resolver's return type is the generated `*Responses` type from `#lib/api/generated/types.gen.ts` (C2).
    - Done when a `// @ts-expect-error` spec shows that a wrong field fails `pnpm check`.
+   - The same file exports `frame<E extends WorkspaceEvent["event"]>(event, fields)`, which builds socket frames typed by the generated `WorkspaceEvent`, for the fake socket in task 5.
 4. **Add** the base fixtures in `src/lib/testing/api/fixtures/`: `users.ts` (signed-in user, superadmin, onboarding incomplete), `teams.ts` (a workspace for each role), and `connections.ts` (read-write, read-only with `capabilities.privileges.is_read_only`, and `baseline_required`). Each is typed against the generated types.
    - Done when each fixture is used by at least one later spec, which knip enforces.
 5. **Add** `src/lib/testing/realtime/fake-socket.ts`: a `WebSocket` stand-in that can `open()`, `play(frame)`, `close(code, reason)` and `failHandshake()`, and records `send` calls.
    - Done when its own spec exercises each method.
-6. **Add** `src/lib/testing/realtime/sse-stream.ts`: `sseResponse(events, { split?, errorAfter?, tearAfter? })`, which returns a `Response` whose `ReadableStream` can split a line across chunks, emit `event: error` after 200, or end mid-event.
+6. **Add** `src/lib/testing/realtime/sse-stream.ts`: `sseResponse(events, { split?, errorAfter?, tearAfter?, heartbeat?, padding? })`. It returns a `Response` whose `ReadableStream` writes each event as a `data: {"type": ...}` line, as SSE Shared Conventions describes. Options can split a line across chunks, send a `{"type": "error"}` event after 200, end mid-event, add `: heartbeat` comments, or add the 4 KB padding comment before the first event.
    - Done when its own spec reads each variant back.
 
 #### 0.1 Primitives (F11)
@@ -72,7 +94,7 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
 
 #### 0.4 Access (F2)
 
-19. **Add** `src/lib/domain/access/actions.ts`: the action table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, and the others). Each row has a minimum role and conditions, copied from the Roles table in every area plan, and cites the plan's file next to the row.
+19. **Add** `src/lib/domain/access/actions.ts`: the action table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, and the others). Each row has a minimum role and conditions, copied from the Roles table in every area plan, and cites the plan's file next to the row. Roles are the generated `WorkspaceRole`, and the rank table is typed `satisfies Record<WorkspaceRole, number>`, so a new role fails `pnpm check`.
 20. **Add** `src/lib/domain/access/can.ts`: `can(action, ctx)` returns `{ allowed: true }` or `{ allowed: false, blocker: { code, label, message? }, presentation: "hidden" | "disabled" }` (A8).
     - Guest and role refusals return `hidden`. Read-only, baseline and plan-limit refusals return `disabled`.
     - A missing role or capability blocks every write (fails closed).
@@ -98,25 +120,30 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
 #### 0.7 SSE reader (F6)
 
 32. **Add** `src/lib/api/sse.ts`: `readSse(response, signal)` returns an `AsyncIterable` of `{ event, data }`.
-    - It parses `event:` and `data:` across chunk boundaries, and turns an `error` event after 200 into a thrown `ApiError`.
+    - It reads `data:` lines across chunk boundaries, parses each as JSON with a `type`, and skips `:` comment lines (heartbeat and padding).
+    - It yields `{ type, data: unknown }`, because the stream event schemas are not published (backend question 31). Each area narrows `data` when it is built.
+    - A `type: "error"` event after 200 becomes a thrown `ApiError`, and a stream that ends without `done` or `error` throws a torn-stream error.
     - On abort it cancels the reader (C15; archive entry `unguarded-abort-signal-plumbing.md`). It never reconnects.
     - Export it from `#lib/api/index.ts`.
-33. **Add** `src/lib/api/sse.spec.ts` using task 6: multi-line `data`, a split line, error after 200, abort mid-stream (the reader is released), and a torn stream (it fails, it does not hang).
+33. **Add** `src/lib/api/sse.spec.ts` using task 6: a split line, heartbeat and padding comments skipped, error after 200, abort mid-stream (the reader is released), a torn stream (it fails, it does not hang), and a `data:` line that is not JSON (it fails with its own error).
 
 #### 0.9 Workspace socket (F5)
 
-34. **Add** `src/lib/api/realtime-frames.ts` (decision D1): zod schemas for every frame type in `src/docs/api/sse-pubsub-websocket.md`, and `parseFrame(raw)`, which returns a typed frame or `{ unknown: type }`. This is the only file that holds frame shapes.
+34. **Add** `src/lib/api/realtime.ts`: `parseServerMessage(raw: string)` returns one of `{ kind: "event", event: WorkspaceEvent }`, `{ kind: "control", frame }` (ping, pong or error), `{ kind: "unknown", event: string }` or `{ kind: "invalid" }`.
+    - Known events are parsed with the generated `zWorkspaceServerMessage`, which drops unknown fields. An `event` name outside the generated union returns `unknown` instead of failing, as the doc asks.
+    - It is exported through `#lib/api/index.ts` with the frame types, so features never import `generated` (lint enforces it).
+    - Done when `realtime.spec.ts` covers a known event with an extra field (parsed, field dropped), an unknown event, a server ping, and malformed JSON.
 35. **Add** `src/lib/features/realtime/socket.svelte.ts`: `WorkspaceSocket`.
     - It connects to `/api/ws/[workspaceId]` after `refreshSession(workspace(id))`.
-    - Backoff is 1, 2, 4 and 8 seconds, then a 30-second cap, each with jitter, and it refreshes before reconnecting after a failed handshake.
-    - Close codes: 4003 ends the session, 4009 refreshes and reconnects, 1008 stops and reports.
+    - Close codes follow F5: `4001`, `4003` and `1009` stop (`4003` ends the workspace session; `4001` and `1009` are reported to Sentry as client bugs). `4009` and `1008` back off 5, 10, 20 and 30 seconds. Any other close backs off 1, 2, 4, 8 and 30 seconds. Each wait has jitter, and every reconnect calls `refreshSession(workspace(id))` first.
+    - It answers a server `ping` with `{"type": "pong"}` and sends no other frame. An `invalid_frame` error is reported.
     - `status` is a `$state` of `connected`, `reconnecting` or `stopped`, with a `reconnectingSince` timestamp for the 5-second banner.
     - It does nothing on the server (C19; archive entry `svelte-ondestroy-runs-during-ssr.md`).
 36. **Add** `src/lib/features/realtime/registry.svelte.ts`: `acquireSocket(workspaceId)` and `release()`, reference-counted, so that a second subscriber reuses the first socket and the last release closes it (C18).
-37. **Add** `src/lib/features/realtime/dispatch.ts`: `subscribe(type, { workspaceId, connectionId? }, handler)`. Every handler drops frames whose `workspace_id` or `connection_id` does not match, the same handler is never registered twice, and unknown types are counted and ignored.
+37. **Add** `src/lib/features/realtime/dispatch.ts`: `subscribe(type, { workspaceId, connectionId? }, handler)`. Every handler drops frames whose `workspace_id` or `connection_id` does not match, the same handler is never registered twice, and an `unknown` result from task 34 is counted and refetches the workspace's live keys through task 38.
 38. **Add** `src/lib/features/realtime/invalidation.ts`: the event-to-keys map from F5. Keys are built with the area `keys.ts` builders and debounced for at least 250 ms per key. Pages never invalidate by hand.
-39. **Add** kill-event handling in `socket.svelte.ts`: `workspace_deleted`, `member_left` for this user, and `share_link_revoked` close the socket, call `DELETE` on the workspace session through `/api/session`, and go to `/workspaces` with a notice (task 63). `ui_toast` goes to the toaster through `toast()`.
-40. **Add** `src/lib/features/realtime/socket.svelte.spec.ts` using task 5: each close code, the backoff sequence with a seeded jitter, the reconnecting status after 5 seconds, duplicate subscribers, cross-workspace frames dropped, debouncing (three events, one invalidation), teardown on release, and no socket on the server.
+39. **Add** kill-event handling in `socket.svelte.ts`: `workspace_deleted`, `member_left` whose `entity_id` is this user, and `share_link_revoked` arrive before the server's `4003` close. They close the socket without reconnecting, call `DELETE` on the workspace session through `/api/session`, and go to `/workspaces` with a notice (task 63). `ui_toast` goes to the toaster through `toast()`.
+40. **Add** `src/lib/features/realtime/socket.svelte.spec.ts` using task 5: every close code in F5 (stop or the right backoff ladder, with a seeded jitter), a refresh before each reconnect, `pong` sent for a server `ping`, an unknown event refetching, the reconnecting status after 5 seconds, duplicate subscribers, cross-workspace frames dropped, debouncing (three events, one invalidation), teardown on release, and no socket on the server.
 
 #### 0.8 Bounded polling (F7)
 
@@ -131,9 +158,9 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
     - `ErrorState` takes the output of `presentError` and shows the `requestId` in a "Details" disclosure (F4).
     - `Unknown` renders the "Unknown" cell with a tooltip (C43).
 44. **Add** `src/lib/components/async-view/AsyncView.svelte`, which takes a query result and snippets for `loading`, `empty`, `success`, `warning`, `blocked` and `error` (C24). The defaults come from task 43, and `blocked` renders an access blocker.
-45. **Add** `src/lib/components/badges/StatusBadge.svelte`, with icon and text for every connection, migration, backup and job state listed in the generated enums. It never relies on colour alone (C29), and an unlisted state renders `Unknown`.
-46. **Add** `src/lib/components/badges/RiskBadge.svelte`, which shows `risk_level` with `risk_reasons` in a hover-card. A missing or unknown level renders as risky (C48).
-47. **Add** `src/lib/components/countdown/Countdown.svelte`, which counts down from the server's `expires_at` and `serverNow` (clock skew corrected), announces through `aria-live="polite"` once a minute, and calls `onExpire` exactly once.
+45. **Add** `src/lib/components/badges/StatusBadge.svelte`, with icon and text for every connection, migration, backup and job state in the generated enums. Each map is typed `satisfies Record<TheEnum, ...>`, so a new value fails `pnpm check`. It never relies on colour alone (C29), and a value from a newer server renders `Unknown` at runtime.
+46. **Add** `src/lib/components/badges/RiskBadge.svelte`, which shows the generated `RiskLevel` (`safe`, `normal`, `risky`, `destructive`, `security_sensitive`) with `risk_reasons` in a hover-card. A missing or unknown level renders as risky (C48).
+47. **Add** `src/lib/components/countdown/Countdown.svelte`, which counts down either to an `expiresAt` from the server (clock skew corrected with `serverNow`) or for an `expiresInSeconds` counted from when the answer arrived (for `CONFIRMATION_CHALLENGE`). It announces through `aria-live="polite"` once a minute, and calls `onExpire` exactly once.
 48. **Add** `src/lib/components/copy-secret/CopySecret.svelte`: masked by default, with reveal and copy. The value is never logged, never put in `title` or `aria-label`, and never sent to Sentry.
 49. **Add** `src/lib/components/code/CodeView.svelte`: a read-only CodeMirror view with SQL highlighting and a theme that follows the colour tokens. The view is created in `$effect` and destroyed in its cleanup.
 50. **Add** `src/lib/components/code/SqlEditor.svelte`: an editable CodeMirror editor with `@codemirror/lang-sql` completion from a `schema` prop and a bindable `value`. The binding must not loop (archive entry `svelte5-competing-effects-revert-bindable-state.md`).
@@ -145,7 +172,7 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
 
 52. **Add** `src/lib/components/confirm/ConfirmDialog.svelte`, which names the target and the consequence, puts the destructive button last, and focuses Cancel first.
 53. **Add** `src/lib/components/typed-confirm/TypedConfirmDialog.svelte`, whose confirm button is enabled only when the input equals `expected` exactly, with no trimming and no case folding.
-54. **Add** `src/lib/features/confirm/confirm-token.svelte.ts` and `ConfirmTokenDialog.svelte`.
+54. **Add** `src/lib/features/confirm/confirm-token.svelte.ts` and `ConfirmTokenDialog.svelte`. For a schema change, the token and `expires_in_seconds` come from the `CONFIRMATION_CHALLENGE` warning of the submit answer (a preview's `confirm_token` is ignored). For a query, they come from the `409 CONFIRMATION_REQUIRED` `detail`.
     - The token is held only in the dialog's `$state` and cleared on input change, on close, and when the `Countdown` from task 47 expires.
     - It is never put in a URL, in storage or in a log (C8, C41). It resends the same body with `confirmed: true` and the token.
 55. **Add** `src/lib/features/risk/RiskView.svelte`, which shows `risk_level`, `risk_reasons` and the SQL in `CodeView`. An unclassified risk is shown as risky (C48).
@@ -155,10 +182,11 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
 
 57. **Add** `src/lib/domain/schema-change/machine.ts` (decision D2), a pure `transition(state, event)` with the states `draft`, `previewing`, `previewed`, `submitting`, `applied`, `pending`, `needs_confirmation`, `blocked`, `failed` and `stale`.
     - An edit after a preview discards the preview and the token.
-    - `STALE_SCHEMA` leads to `stale`, then a re-preview.
+    - `STALE_SCHEMA` and `status: "refresh-needed"` lead to `stale`, then a re-preview.
     - `MIGRATION_REGISTRATION_REQUIRED` resubmits with `apply_mode: "pending"`.
     - `save_as_migration` is never part of any body (CLAUDE.md).
-58. **Add** the `zod` plugin to `openapi-ts.config.ts` (decision D4) and run `pnpm api:generate`, which writes the zod schemas under `src/lib/api/generated`. Re-export the ones forms need through `#lib/api/index.ts`.
+58. **Add** the zod re-exports that forms need to `#lib/api/index.ts` (the plugin is on, decision D4). Add `src/lib/features/forms/schema.ts` with `formSchema(zSchema)`, which adapts a generated zod schema to superforms' `zod4` adapter.
+    - Done when a spec shows a request body's `maxLength` and `pattern` rejected in the browser with no constraint written by hand.
 59. **Add** `src/lib/domain/schema-change/apply-modes.ts`: `offeredModes(preview, policy)` turns `risk_level`, `next_actions` and `review_required_risk_levels` into the modes on offer.
     - When the risk level is listed in `review_required_risk_levels`, `now` and `background` are dropped and `review_required` is offered.
     - `queued` is never offered, and `pending` is labelled "Save for later".
@@ -166,7 +194,7 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
     - The preview sends `dry_run: true`. The submit sends `dry_run: false`, `apply_mode` and `base_schema_epoch`.
     - There is one flight at a time with an `AbortController` that is aborted when the panel closes (archive entry `modal-close-aborts-embedded-async-flight.md`).
     - The flow is disabled before any request when `can("schema.change")` refuses.
-61. **Add** `src/lib/features/schema-change/SchemaChangePanel.svelte`, which renders the preview fields exactly as returned, the mode choice, `ConfirmTokenDialog` (with typed confirmation for destructive changes), the `READ_ONLY_CONNECTION` details, `ENUM_VALUE_DROP_UNSUPPORTED` and field errors.
+61. **Add** `src/lib/features/schema-change/SchemaChangePanel.svelte`, which renders the preview fields exactly as returned, with `warnings` narrowed on `code` (one view per generated warning type, switched exhaustively), the mode choice, `ConfirmTokenDialog` (with typed confirmation for destructive changes), the `READ_ONLY_CONNECTION` details, `ENUM_VALUE_DROP_UNSUPPORTED` and field errors.
 62. **Add** `src/lib/domain/schema-change/machine.spec.ts` and `src/lib/features/schema-change/flow.svelte.spec.ts`: every transition, and one msw case for each row of the Answer table in schema.md.
 
 #### 0.15 prerequisite: notices
@@ -200,7 +228,9 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
     - Every link goes to a page that exists (archive entry `nav-links-to-pages-that-do-not-exist.md`).
 77. **Add** `src/lib/features/shell/banners.svelte.ts` and `BannerRegion.svelte`: one stack ordered by the severity list in F1. Each source registers a banner with `dismissible` set by its cause, and the socket's `reconnecting` banner appears after 5 seconds.
 78. **Add** `src/lib/features/shell/SlidePanelHost.svelte`: one docked panel at a time that pushes the page. Opening a second panel while the first has unsaved changes asks before replacing it. On phones it is a bottom sheet (task 7).
-79. **Add** the notifications bell to `Header.svelte` (decision D3).
+79. **Add** the e2e mocked API (decision D3 frees this slot). `e2e/mock-api/server.ts` is a Node HTTP server that answers with msw's `getResponse(handlers, request)` using the handlers from task 3, started by `webServer` in `playwright.config.ts` with the build's API base pointed at it. `e2e/fixtures/session.ts` signs in through `/api/session/login` against it.
+    - The production build's server `load` calls the API from another process, which the in-process msw from task 2 cannot intercept.
+    - Done when a smoke e2e signs in and reads `GET /users/me` from the mock.
 80. **Add** theme handling with `mode-watcher` in the root layout. It follows the system by default and is overridden by the preference. Pages use tokens only (C27).
 81. **Add** `src/lib/features/shell/title.ts`: `pageTitle(...parts)` returns "Section · Object · Calyphant", and every layout added in tasks 69 to 73 uses it.
 82. **Add** the `<Toaster>` mount and the workspace socket wiring to the workspace layout. The socket is acquired on entry, released on leave, and closed on `pagehide`.
@@ -247,7 +277,7 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
     - Expected: every write is blocked and every read is allowed.
     - Validates: 20 and 87.
 95. **Run** `confirm-token.svelte.spec.ts`.
-    - Input: a token received, then the input edited; a token received, then the dialog closed; a token received, then 15 minutes passed.
+    - Input: a `CONFIRMATION_CHALLENGE` token received, then the input edited; then the dialog closed; then `expires_in_seconds` passed; and a preview answer carrying `confirm_token` (ignored).
     - Expected: the token is cleared each time, and the URL and `localStorage` are unchanged.
     - Validates: 54 and 88.
 96. **Run** `keys.guard.spec.ts` against a fixture file that holds a literal `queryKey: ["x"]`.
@@ -261,10 +291,10 @@ These are built and are not sliced again: `ApiError` (it already carries `reques
     - Validates: 60 and 62.
 99. **Run** shell e2e `e2e/shell.e2e.ts` at 1440, 900 and 390 px with axe.
     - Expected: a rail at 1440 px, a drawer at 900 px and below, the sidebar swapped on entering a connection, a bottom sheet for the panel at 390 px, no horizontal scroll, and axe clean.
-    - Validates: 74 to 82.
-100. **Run** the whole suite: `pnpm check`, `pnpm lint`, `pnpm knip`, `pnpm test:unit`, `pnpm test:e2e`, `pnpm check:i18n` and `pnpm routes:check`.
-     - Expected: all green, and knip reports nothing unused.
-     - Validates: every task.
+    - Validates: 74 to 78 and 80 to 82.
+100.  **Run** the whole suite: `pnpm check`, `pnpm lint`, `pnpm knip`, `pnpm test:unit`, `pnpm test:e2e`, `pnpm check:i18n` and `pnpm routes:check`.
+      - Expected: all green, and knip reports nothing unused.
+      - Validates: every task.
 
 Total: 82 slices, 8 verifications and 10 validations, 100 tasks.
 
