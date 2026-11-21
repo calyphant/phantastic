@@ -3,27 +3,17 @@
   "entry": ["src/hooks*.ts"],
   "ignoreIssues": {
     "src/lib/api/generated/**": ["exports", "types"],
+    "src/lib/components/ui/**": ["exports", "types"],
     "tsconfig.json": ["unlisted"]
   },
-  "ignoreFiles": [
-    "src/lib/api/generated/**",
-    "src/lib/components/ui/**",
-    "src/lib/utils.ts",
-    ".trail/**"
-  ],
+  "ignoreFiles": ["src/lib/api/generated/**", "src/lib/components/ui/**", ".trail/**"],
   "ignoreDependencies": [
-    "@internationalized/date",
     "@tanstack/svelte-query",
     "@tanstack/svelte-query-devtools",
     "formsnap",
     "runed",
     "sveltekit-superforms",
     "@axe-core/playwright",
-    "@lucide/svelte",
-    "bits-ui",
-    "clsx",
-    "tailwind-merge",
-    "tailwind-variants",
     "@codemirror/autocomplete",
     "@codemirror/commands",
     "@codemirror/lang-sql",

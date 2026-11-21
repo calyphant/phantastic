@@ -69,11 +69,12 @@ What the new contract changed in this plan:
 7. **Add** the overlay primitives sheet, popover, tooltip, hover-card and context-menu with `pnpm dlx shadcn-svelte@latest add`, into `src/lib/components/ui/<name>`.
    - Done when one `<name>.svelte.spec.ts` for each opens the primitive, closes it with Escape, checks that focus returns to the trigger, and passes task 1's axe check. The sheet spec covers `side="right"` and `side="bottom"`, which F1 uses for bottom sheets on phones.
 8. **Add** sonner and alert primitives.
-   - Done when the sonner spec shows a toast that has `role="status"` and passes axe, and the alert spec renders the default and destructive variants and passes axe.
+   - Done when the sonner spec shows a toast announced through `aria-live="polite"` (svelte-sonner's mechanism; it sets no `role="status"`) and passes axe once the enter transition settles, and the alert spec renders the default and destructive variants and passes axe.
 9. **Add** the radio-group, toggle-group and pagination primitives.
    - Done when a spec for each covers arrow-key movement and the selected state, and passes axe.
 10. **Add** the command and calendar primitives.
     - Done when the command spec filters by typed text and selects with Enter, and the calendar spec moves by day with the arrow keys and selects with Enter, using `@internationalized/date`.
+    - Two registry defects are fixed in the primitives: `command-list.svelte` wraps its children in `Command.Viewport`, without which the input has no `aria-controls` (axe `aria-required-attr`), and `calendar-header.svelte` renders a `<div>` instead of `<header>`, which becomes a second banner landmark once the date picker portals the calendar to `<body>`.
 11. **Add** `src/lib/components/combobox/Combobox.svelte` composed from popover and command. shadcn-svelte ships it as a recipe, not a registry item.
     - Props: `items`, `value` (bindable), `placeholder`, `label`, `onSearch?` for remote lists.
     - Done when the spec covers keyboard selection, the empty result, and `aria-expanded` and `aria-controls`.
@@ -81,6 +82,7 @@ What the new contract changed in this plan:
     - Done when the spec covers picking, typing, clearing and choosing again (see the archive entry `native-datetime-clear-reselect-desync.md`).
 13. **Add** the sidebar primitive with `shadcn-svelte add sidebar`, including its `#lib/hooks/is-mobile.svelte.ts`.
     - Done when the spec covers expanded, collapsed and mobile drawer states, and passes axe.
+    - The English the registry ships in the slice's primitives (sheet close, pagination, command dialog, sidebar toggle and drawer title) goes through Paraglide messages in `en` and `de`.
 
 #### 0.3 Formatting and values (F10)
 
