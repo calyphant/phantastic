@@ -51,5 +51,21 @@
   "access_baseline_required": "Warte auf die Baseline der Verbindung",
   "access_baseline_required_message": "Änderungen sind gesperrt, bis Calyphant das Schema der Datenbank gelesen hat.",
   "access_plan_limit": "Das Limit deines Plans ist erreicht",
-  "access_plan_limit_message": "Wechsle den Plan oder schaffe Kapazität frei, um fortzufahren."
+  "access_plan_limit_message": "Wechsle den Plan oder schaffe Kapazität frei, um fortzufahren.",
+  "error_session_ended": "Deine Sitzung ist abgelaufen. Melde dich erneut an, um fortzufahren.",
+  "error_forbidden": "Dafür hast du keine Berechtigung.",
+  "error_not_found": "Das gibt es nicht mehr, oder du kannst es nicht sehen.",
+  "error_conflict": "Das wurde geändert, während du gearbeitet hast. Lade neu und versuche es erneut.",
+  "error_too_large": "Zu groß für eine einzelne Anfrage.",
+  "error_invalid": "Einige Werte müssen korrigiert werden.",
+  "error_rate_limited": "Zu viele Anfragen. Versuche es gleich noch einmal.",
+  "error_rate_limited_seconds": "Zu viele Anfragen. Versuche es in {seconds} s erneut.",
+  "error_failed": "Etwas ist schiefgelaufen.",
+  "error_network": "Calyphant ist nicht erreichbar. Prüfe deine Verbindung.",
+  "error_read_only_connection": "Die Datenbankrolle dieser Verbindung ist schreibgeschützt.",
+  "error_impersonation_read_only": "Die Ansicht als diese Person ist schreibgeschützt.",
+  "error_insufficient_role": "Deine Rolle erlaubt das nicht.",
+  "error_entitlement_exceeded": "Dein Plan erlaubt das nicht.",
+  "error_apply_lock_contention": "Gerade wird eine andere Änderung angewendet. Versuche es erneut, wenn sie fertig ist.",
+  "error_connection_not_found": "Diese Verbindung gibt es nicht mehr."
 }

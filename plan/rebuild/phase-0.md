@@ -120,9 +120,9 @@ What the new contract changed in this plan:
 
 #### 0.5 Errors (F4)
 
-28. **Add** `src/lib/features/errors/present.ts`: `presentError(err, messages)` turns an `ApiError` into one of these: `session-ended`, `forbidden` (message and `nextActionsOf`), `not-found`, `conflict`, `too-large`, `fields` (placed with `fieldErrorsOf`, the rest form-level), `rate-limited` (`retryAfter`), or `failed` (retry for reads, keep the draft for mutations). The kinds match the rows of the F4 table.
+28. **Add** `src/lib/features/errors/present.ts`: `presentError(err, messages)` turns an `ApiError` into one of these: `session-ended`, `forbidden` (message and `nextActionsOf`), `not-found`, `conflict`, `too-large`, `fields` (placed with `fieldErrorsOf`, the rest form-level), `rate-limited` (`retryAfter`), or `failed` (retry for reads, keep the draft for mutations). The kinds match the rows of the F4 table. It takes `{ operation: "read" | "mutation", fields? }`: the field names are the request's dotted paths, and anything else goes to `form`. A 4xx outside the table (400, 405) is `failed` without Retry, since asking again gets the same answer. Messages resolve area map, then common map, then the kind's default; the server's own `error` text is never shown.
 29. **Add** `src/lib/features/errors/messages.ts`: the common code-to-message map in Paraglide (`messages/*.json`) and the `AreaMessages` type that each area's `messages.ts` implements. Area maps are written in their own phases.
-30. **Add** `src/lib/features/errors/report.ts`: `reportSwallowed(err, context)` sends errors a view swallows to Sentry through `sentry-scrub.ts` (C47, C8, C9).
+30. **Add** `src/lib/features/errors/report.ts`: `reportSwallowed(err, context)` sends errors a view swallows to Sentry through `sentry-scrub.ts` (C47, C8, C9). `beforeSend` does not scrub exception text, and an `ApiError`'s message can echo row values, so for those only status, code and request id are sent; other errors keep name and stack with URLs redacted.
 31. **Add** `src/lib/features/errors/present.spec.ts`: one case per F4 row, `Retry-After` given in seconds, a 413 without the envelope, a 422 with one placed field and one unplaced field, and an unknown code that falls back to the common message and never shows the raw code.
 
 #### 0.7 SSE reader (F6)

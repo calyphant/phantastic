@@ -51,5 +51,21 @@
   "access_baseline_required": "Waiting for the connection's baseline",
   "access_baseline_required_message": "Changes are blocked until Calyphant has read the database's schema.",
   "access_plan_limit": "Your plan's limit is reached",
-  "access_plan_limit_message": "Upgrade the plan or free up capacity to continue."
+  "access_plan_limit_message": "Upgrade the plan or free up capacity to continue.",
+  "error_session_ended": "Your session ended. Sign in again to continue.",
+  "error_forbidden": "You don't have permission to do this.",
+  "error_not_found": "This no longer exists, or you can't see it.",
+  "error_conflict": "This changed while you were working. Reload and try again.",
+  "error_too_large": "Too large to send in one request.",
+  "error_invalid": "Some values need fixing.",
+  "error_rate_limited": "Too many requests. Try again in a moment.",
+  "error_rate_limited_seconds": "Too many requests. Try again in {seconds} s.",
+  "error_failed": "Something went wrong.",
+  "error_network": "Can't reach Calyphant. Check your connection.",
+  "error_read_only_connection": "This connection's database role is read-only.",
+  "error_impersonation_read_only": "Viewing as this user is read-only.",
+  "error_insufficient_role": "Your role does not allow this.",
+  "error_entitlement_exceeded": "Your plan does not allow this.",
+  "error_apply_lock_contention": "Another change is being applied. Try again when it finishes.",
+  "error_connection_not_found": "This connection no longer exists."
 }
