@@ -195,6 +195,8 @@ What the new contract changed in this plan:
     - It is never put in a URL, in storage or in a log (C8, C41). It resends the same body with `confirmed: true` and the token.
 55. **Add** `src/lib/features/risk/RiskView.svelte`, which shows `risk_level`, `risk_reasons` and the SQL in `CodeView`. An unclassified risk is shown as risky (C48).
 56. **Add** `src/lib/features/billing/limit/PlanLimitPrompt.svelte` and `isPlanLimit(err)`. On a 402 or a plan refusal it shows the limit, the current use, and a link to the plans.
+    - As built: both dialogs sit on the shadcn `alert-dialog` (role `alertdialog`). `ConfirmDialog` runs the work itself through `onConfirm(signal)`, so a second press cannot send it twice, and any close aborts the signal. `TypedConfirmDialog` wraps it and clears the field on every close. `ConfirmTokenDialog` is opened with `ask(challenge)`; `ConfirmTokenHold` gives the token out once through `take`, refuses it after `expires_in_seconds` by the clock as well as by the `Countdown`, and the dialog says when a token expired or was spent rather than leaving a dead button. `inputKey` is the caller's signal that the body changed.
+    - As built: no route types its 402 body, so `PlanLimitPrompt` takes the `PlanLimitKey`, the workspace's `PlanLimits` and the use the caller holds, and shows Unknown for a figure it lacks. Only `billing.manage` gets the plans link, since billing answers 404 to everyone else.
 
 #### 0.12 Schema-change flow (F8, schema.md)
 

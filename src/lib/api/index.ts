@@ -38,6 +38,8 @@ export {
 export * from "./auth";
 export type {
   BackupStatus,
+  ConfirmationChallengeWarning,
+  ConfirmationDetail,
   ConnectionLifecycleState,
   ConnectionResponse,
   ConnectionStatus,
@@ -47,6 +49,8 @@ export type {
   RestoreJobResponse,
   RestoreSessionState,
   RiskLevel,
+  SchemaChangeApplyResponse,
+  SqlPreviewResponse,
   WorkspaceRole,
 } from "./generated/types.gen";
 export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";

@@ -147,5 +147,50 @@
   ],
   "table_rows_loaded": "{loaded} of {total} rows loaded",
   "table_selected": "{count} selected",
-  "table_sorted_by": "Sorted by {column}"
+  "table_sorted_by": "Sorted by {column}",
+  "confirm_cancel": "Cancel",
+  "confirm_type_to_confirm": "Type {expected} to confirm",
+  "confirm_typed_exact": "Type it exactly as shown, including capitals.",
+  "confirm_typed_matches": "That matches.",
+  "confirm_token_expires_in": "This confirmation expires in",
+  "confirm_token_expired": "This confirmation has expired",
+  "confirm_token_expired_hint": "Close this and preview the change again to get a new one.",
+  "confirm_token_spent": "This confirmation was used",
+  "confirm_token_spent_hint": "It didn't go through. Close this and try again.",
+  "risk_view_label": "Risk and SQL",
+  "risk_level_label": "Risk",
+  "risk_sql_label": "SQL to run",
+  "risk_no_sql": "The server returned no SQL for this change.",
+  "limit_ai_requests_per_day": "AI requests per day",
+  "limit_backup_retention_days": "Backup retention",
+  "limit_backups": "Backups",
+  "limit_connections": "Connections",
+  "limit_export_max_rows": "Rows per export",
+  "limit_handpick_max_tables": "Tables per hand-picked restore",
+  "limit_max_backup_storage_bytes": "Backup storage",
+  "limit_max_concurrent_backup_jobs": "Backups running at once",
+  "limit_max_concurrent_imports": "Imports running at once",
+  "limit_max_concurrent_restore_jobs": "Restores running at once",
+  "limit_max_import_rows_per_job": "Rows per import",
+  "limit_max_monthly_egress_bytes": "Download traffic per month",
+  "limit_min_backup_interval_seconds": "Shortest backup interval",
+  "limit_query_timeout_seconds": "Query time limit",
+  "limit_saved_queries": "Saved queries",
+  "limit_streaming_rows": "Streamed rows",
+  "limit_workspace_members": "Workspace members",
+  "limit_days": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} day",
+        "countPlural=other": "{count} days"
+      }
+    }
+  ],
+  "limit_reached_title": "Your plan's limit is reached: {name}",
+  "limit_allowed": "Your plan allows",
+  "limit_in_use": "In use",
+  "limit_see_plans": "Compare plans",
+  "limit_ask_admin": "A workspace owner or admin can change the plan."
 }
