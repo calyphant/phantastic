@@ -1,10 +1,8 @@
 import type { QueryClient } from "@tanstack/svelte-query";
 import { toast } from "svelte-sonner";
 import { browser } from "$app/env";
-import { goto } from "$app/navigation";
-import { resolve } from "$app/paths";
 import { leaveWorkspace, type UiToastMeta } from "#lib/api/index.ts";
-import { NOTICES, type NoticeCode } from "#lib/notices.ts";
+import type { NoticeCode } from "#lib/notices.ts";
 import { createDispatcher, type Dispatcher } from "./dispatch.ts";
 import { createInvalidator, type Invalidator } from "./invalidation.ts";
 import { WorkspaceSocket, type SocketOptions } from "./socket.svelte.ts";
@@ -37,10 +35,14 @@ interface Held {
 // One socket per workspace for the whole tab (C18). Browser only: never filled on the server.
 const held = new Map<string, Held>();
 
+/**
+ * After a kill: clear the workspace's cookies (setting the notice), then load `/workspaces` as a
+ * new document. A full load, not a client navigation, so nothing the tab cached from the
+ * workspace (queries, stores, drafts) outlives the access that let it in.
+ */
 async function leave(workspaceId: string, notice: NoticeCode): Promise<void> {
-  await leaveWorkspace(workspaceId);
-  toast.warning(NOTICES[notice]());
-  await goto(resolve("/workspaces"), { replace: true });
+  await leaveWorkspace(workspaceId, notice);
+  location.replace("/workspaces");
 }
 
 const TOAST_FAILED = /_failed$/;

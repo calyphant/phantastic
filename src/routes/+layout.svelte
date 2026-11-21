@@ -3,15 +3,16 @@
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
   import { onMount } from "svelte";
-  import { Toaster } from "svelte-sonner";
+  import { Toaster, toast } from "svelte-sonner";
   import { keepSessionFresh } from "#lib/api/index.ts";
   import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
   import { createQueryClient } from "#lib/features/query/client.ts";
+  import { NOTICES } from "#lib/notices.ts";
   import { m } from "#paraglide/messages.js";
   import { localizeHref } from "#paraglide/runtime.js";
   import type { LayoutProps } from "./$types";
 
-  let { children }: LayoutProps = $props();
+  let { data, children }: LayoutProps = $props();
 
   // One cache per page load: this script runs per request on the server, so nothing is shared
   // between people (C19).
@@ -19,6 +20,12 @@
 
   // Browser only (C19); the returned teardown removes the listener.
   onMount(keepSessionFresh);
+
+  // A notice is a code set by the server before a redirect, shown once (task 63). The toaster
+  // only exists in the browser, and effects do not run on the server.
+  $effect(() => {
+    if (data.notice) toast.warning(NOTICES[data.notice]());
+  });
 </script>
 
 <ModeWatcher />

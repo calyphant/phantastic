@@ -12,7 +12,7 @@ const ORIGIN = "https://app.test";
 
 function call(
   cookies: Record<string, string>,
-  options: { origin?: string; workspaceId?: string } = {}
+  options: { origin?: string; workspaceId?: string; query?: string } = {}
 ) {
   const jar = new Map(Object.entries(cookies));
   const fake = {
@@ -22,7 +22,7 @@ function call(
     delete: (name: string) => void jar.delete(name),
   } as unknown as Cookies;
   const workspaceId = options.workspaceId ?? WS_A;
-  const url = new URL(`${ORIGIN}/api/session/workspace/${workspaceId}`);
+  const url = new URL(`${ORIGIN}/api/session/workspace/${workspaceId}${options.query ?? ""}`);
   const request = new Request(url, {
     method: "DELETE",
     headers: { origin: options.origin ?? ORIGIN },
@@ -31,6 +31,7 @@ function call(
     request,
     url,
     params: { workspaceId },
+    cookies: fake,
     locals: { session: new Session(fake, fetch) },
   };
   const response = DELETE(event as unknown as Parameters<typeof DELETE>[0]) as Response;
@@ -60,6 +61,15 @@ describe("DELETE /api/session/workspace/[workspaceId]", () => {
         "caly_share_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       ].sort()
     );
+  });
+
+  it("sets the notice the next page shows, and refuses one that is no code", () => {
+    expect(call({}, { query: "?notice=workspace_deleted" }).jar.get("notice")).toBe(
+      "workspace_deleted"
+    );
+    const refused = call(held, { query: "?notice=hello" });
+    expect(refused.response.status).toBe(400);
+    expect(refused.jar.has(workspaceCookie(WS_A))).toBe(true);
   });
 
   it("is idempotent", () => {
