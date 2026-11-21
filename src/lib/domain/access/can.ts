@@ -20,7 +20,7 @@ type BlockerCode =
   | "plan_limit";
 
 /** A structured reason (A8): the code to branch on, a label to show, and more when it helps. */
-interface Blocker {
+export interface Blocker {
   code: BlockerCode;
   label: string;
   message?: string;

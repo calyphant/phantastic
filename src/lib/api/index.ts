@@ -37,9 +37,16 @@ export {
 } from "./browser";
 export * from "./auth";
 export type {
+  BackupStatus,
   ConnectionLifecycleState,
   ConnectionResponse,
+  ConnectionStatus,
+  DiffJobStatus,
+  MigrationResponse,
   PlanLimits,
+  RestoreJobResponse,
+  RestoreSessionState,
+  RiskLevel,
   WorkspaceRole,
 } from "./generated/types.gen";
 export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";

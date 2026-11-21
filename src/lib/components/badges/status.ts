@@ -1,0 +1,132 @@
+import BanIcon from "@lucide/svelte/icons/ban";
+import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
+import CircleDashedIcon from "@lucide/svelte/icons/circle-dashed";
+import CircleDotIcon from "@lucide/svelte/icons/circle-dot";
+import CircleXIcon from "@lucide/svelte/icons/circle-x";
+import ClockIcon from "@lucide/svelte/icons/clock";
+import DownloadIcon from "@lucide/svelte/icons/download";
+import EyeIcon from "@lucide/svelte/icons/eye";
+import GitMergeIcon from "@lucide/svelte/icons/git-merge";
+import HourglassIcon from "@lucide/svelte/icons/hourglass";
+import LayersIcon from "@lucide/svelte/icons/layers";
+import LifeBuoyIcon from "@lucide/svelte/icons/life-buoy";
+import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+import MoonIcon from "@lucide/svelte/icons/moon";
+import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
+import SkipForwardIcon from "@lucide/svelte/icons/skip-forward";
+import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
+import Undo2Icon from "@lucide/svelte/icons/undo-2";
+import UnplugIcon from "@lucide/svelte/icons/unplug";
+import type { Component } from "svelte";
+import type {
+  BackupStatus,
+  ConnectionLifecycleState,
+  ConnectionStatus,
+  DiffJobStatus,
+  MigrationResponse,
+  RestoreJobResponse,
+  RestoreSessionState,
+} from "#lib/api/index.ts";
+import { m } from "#paraglide/messages.js";
+
+// Every state the API names gets an icon and a word, so none relies on colour (C29). Each map
+// `satisfies` the generated enum: a value added to `openapi.json` fails `pnpm check` until it is
+// given a row here.
+
+export type Tone = "neutral" | "progress" | "success" | "warning" | "danger";
+
+export interface StatusEntry {
+  label: () => string;
+  icon: Component;
+  tone: Tone;
+  /** The icon turns, for a state that is still moving. Reduced motion stops it. */
+  spin?: boolean;
+}
+
+type MigrationStatus = NonNullable<MigrationResponse["status"]>;
+type JobStatus = DiffJobStatus | RestoreJobResponse["status"];
+
+const pending: StatusEntry = { label: m.status_pending, icon: ClockIcon, tone: "neutral" };
+const failed: StatusEntry = { label: m.status_failed, icon: CircleXIcon, tone: "danger" };
+const applied: StatusEntry = { label: m.status_applied, icon: CircleCheckIcon, tone: "success" };
+const applying: StatusEntry = {
+  label: m.status_applying,
+  icon: LoaderCircleIcon,
+  tone: "progress",
+  spin: true,
+};
+
+const connection = {
+  active: { label: m.status_active, icon: CircleCheckIcon, tone: "success" },
+  sleeping: { label: m.status_sleeping, icon: MoonIcon, tone: "neutral" },
+  unreachable: { label: m.status_unreachable, icon: UnplugIcon, tone: "danger" },
+  degraded: { label: m.status_degraded, icon: TriangleAlertIcon, tone: "warning" },
+} satisfies Record<ConnectionStatus, StatusEntry>;
+
+const baseline = {
+  baseline_required: { label: m.status_baseline_required, icon: HourglassIcon, tone: "warning" },
+  ready: { label: m.status_ready, icon: CircleCheckIcon, tone: "success" },
+} satisfies Record<ConnectionLifecycleState, StatusEntry>;
+
+const migration = {
+  applied,
+  failed,
+  pending,
+  applying,
+  blocked_validation: { label: m.status_blocked_validation, icon: BanIcon, tone: "danger" },
+  blocked_conflict: { label: m.status_blocked_conflict, icon: GitMergeIcon, tone: "danger" },
+  superseded: { label: m.status_superseded, icon: LayersIcon, tone: "neutral" },
+  skipped: { label: m.status_skipped, icon: SkipForwardIcon, tone: "neutral" },
+  "needs-review": { label: m.status_needs_review, icon: EyeIcon, tone: "warning" },
+} satisfies Record<MigrationStatus, StatusEntry>;
+
+const backup = {
+  pending,
+  failed,
+  running: { label: m.status_running, icon: LoaderCircleIcon, tone: "progress", spin: true },
+  completed: { label: m.status_completed, icon: CircleCheckIcon, tone: "success" },
+  restored: { label: m.status_restored, icon: Undo2Icon, tone: "success" },
+} satisfies Record<BackupStatus, StatusEntry>;
+
+const restore = {
+  applied,
+  applying,
+  proposed: { label: m.status_proposed, icon: CircleDashedIcon, tone: "neutral" },
+  preflighted: { label: m.status_preflighted, icon: ShieldCheckIcon, tone: "neutral" },
+  snapshot_staged: { label: m.status_snapshot_staged, icon: CircleDotIcon, tone: "progress" },
+  snapshot_downloaded: {
+    label: m.status_snapshot_downloaded,
+    icon: DownloadIcon,
+    tone: "progress",
+  },
+  needs_decision: { label: m.status_needs_decision, icon: EyeIcon, tone: "warning" },
+  committed: { label: m.status_committed, icon: CircleCheckIcon, tone: "success" },
+  aborted: { label: m.status_aborted, icon: BanIcon, tone: "neutral" },
+  aborted_snapshot_expired: {
+    label: m.status_aborted_snapshot_expired,
+    icon: BanIcon,
+    tone: "warning",
+  },
+  recovery_required: { label: m.status_recovery_required, icon: LifeBuoyIcon, tone: "danger" },
+} satisfies Record<RestoreSessionState, StatusEntry>;
+
+const job = {
+  PENDING: pending,
+  FAILED: failed,
+  PROCESSING: { label: m.status_processing, icon: LoaderCircleIcon, tone: "progress", spin: true },
+  COMPLETED: { label: m.status_completed, icon: CircleCheckIcon, tone: "success" },
+  TIMEOUT: { label: m.status_timeout, icon: HourglassIcon, tone: "danger" },
+} satisfies Record<JobStatus, StatusEntry>;
+
+const MAPS = { connection, baseline, migration, backup, restore, job } as const;
+
+export type StatusKind = keyof typeof MAPS;
+
+/**
+ * The entry for a state, or `null` for one this build does not know: a newer server can send a
+ * value the generated enum does not have yet, and that is shown as unknown, never guessed.
+ */
+export function statusEntry(kind: StatusKind, value: string): StatusEntry | null {
+  const map: Readonly<Record<string, StatusEntry>> = MAPS[kind];
+  return Object.hasOwn(map, value) ? map[value] : null;
+}
