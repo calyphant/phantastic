@@ -3063,7 +3063,7 @@ Status: `200`
 | `event_retention_days` | integer or null | How long governance events are retained. |
 | `bundle_retention_days` | integer or null | How long promotion bundles are retained. |
 | `ai_advisory_retention_days` | integer or null | How long AI advisory records are retained. |
-| `sql_preview_redaction_policy` | object | Always the same closed shape, each setting `null` for the server default: `redact_all_sql`, `replacement`, `redact_literals`, `literal_replacement`, `max_length` (16 to 2000), `additional_patterns` (up to 50 `{pattern, replacement}` rules, patterns are regular expressions) and `sensitive_keywords` (up to 50). |
+| `sql_preview_redaction_policy` | object | Always the same closed shape, each setting `null` for the server default: `redact_all_sql`, `replacement`, `redact_literals`, `literal_replacement`, `max_length` (16 to 2000), `additional_patterns` (up to 50 `{pattern, replacement}` rules, patterns are regular expressions, and all of a policy's patterns share a 0.1 second budget per snippet) and `sensitive_keywords` (up to 50). A snippet whose patterns exceed that budget is not shown: it is replaced by `replacement` (default `[SQL_REDACTED_BY_POLICY]`). |
 | `rewind_allowed` | boolean | Whether time-travel rewind is permitted for this connection. Defaults to `false`. |
 | `rewind_max_hops` | integer or null | Maximum number of migrations a single rewind can traverse. |
 | `rewind_requires_reversible_only` | boolean | Whether rewind is restricted to migrations that have rollback SQL. Defaults to `true`. |
@@ -3144,7 +3144,7 @@ Body: `application/json`
 | `event_retention_days` | integer | No | 1-3650 | Governance event retention period. |
 | `bundle_retention_days` | integer | No | 1-3650 | Promotion bundle retention period. |
 | `ai_advisory_retention_days` | integer | No | 1-3650 | AI advisory retention period. |
-| `sql_preview_redaction_policy` | object | No | Closed: only the settings listed under the policy response; a pattern that is not a valid regular expression, or any other key, is a `422` | Redaction rules for SQL previews. Older spellings (`redact_all`, `max_snippet_length`, `redaction_token`, `blocked_patterns`) are still read from stored policies but are no longer accepted on write. |
+| `sql_preview_redaction_policy` | object | No | Closed: only the settings listed under the policy response; a pattern that is not a valid regular expression, or any other key, is a `422` | Redaction rules for SQL previews. A snippet whose patterns exceed their time budget is withheld and shown as `replacement` (default `[SQL_REDACTED_BY_POLICY]`). |
 | `rewind_allowed` | boolean | No | — | Whether time-travel rewind is permitted for this connection. |
 | `rewind_max_hops` | integer | No | 1-10000 | Maximum number of migrations a single rewind can traverse. |
 | `rewind_requires_reversible_only` | boolean | No | — | Whether rewind is restricted to migrations that have rollback SQL. |
