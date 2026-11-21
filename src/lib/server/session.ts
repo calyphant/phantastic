@@ -205,6 +205,22 @@ export class Session {
     this.#cookies.delete(expiryCookie(scope), { path: "/" });
   }
 
+  /**
+   * Forget everything this browser holds for one workspace: its token, a guest session, and the
+   * share-link mapping that would resume one. Used after a kill event (`workspace_deleted`,
+   * `member_left`, `share_link_revoked`), when the access that authorised it no longer exists.
+   * The account session and other workspaces are left alone.
+   */
+  leaveWorkspace(workspaceId: string): void {
+    this.#drop(workspace(workspaceId));
+    this.#cookies.delete(guestCookie(workspaceId), { path: "/" });
+    for (const { name, value } of this.#cookies.getAll()) {
+      if (name.startsWith(SHARE_PREFIX) && value === workspaceId) {
+        this.#cookies.delete(name, { path: "/" });
+      }
+    }
+  }
+
   #clear(): void {
     for (const { name } of this.#cookies.getAll()) {
       if (name.startsWith(OWN_PREFIX)) this.#cookies.delete(name, { path: "/" });

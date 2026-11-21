@@ -3,11 +3,11 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Every query key must start with its scope (F3), or two workspaces share a cache entry. A key is
-// accepted only when it is built by `scopedKey(...)` or taken from an area's `keys.ts` export,
-// named `<area>Keys` or `keys`.
+// accepted only when it is built by `scopedKey(...)` or `areaKey(...)`, or taken from an area's
+// `keys.ts` export, named `<area>Keys` or `keys`.
 const ROOTS = ["src/lib/features", "src/routes"];
 const SOURCE = /\.(ts|svelte)$/;
-const ALLOWED = /^(?:scopedKey\(|(?:\w+Keys|keys)\.\w+)/;
+const ALLOWED = /^(?:scopedKey\(|areaKey\(|(?:\w+Keys|keys)\.\w+)/;
 
 function* files(dir: string): Generator<string> {
   let entries;

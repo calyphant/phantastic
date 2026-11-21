@@ -128,6 +128,20 @@ export async function openShareLink(
   return { workspaceId: body.workspace_id, access: body.access, expiresAt: body.expires_at };
 }
 
+/**
+ * Drop this browser's access to one workspace, after the server said it is gone (a kill event on
+ * the workspace socket). Leaves the account session and other workspaces alone. A failure is not
+ * reported: the access is gone on the server either way, and the next call says so.
+ */
+export async function leaveWorkspace(workspaceId: string): Promise<void> {
+  const key = scopeKey({ kind: "workspace", workspaceId });
+  used.delete(key);
+  clients.delete(key);
+  await fetch(`/api/session/workspace/${encodeURIComponent(workspaceId)}`, {
+    method: "DELETE",
+  }).catch(() => undefined);
+}
+
 export async function signOut(): Promise<void> {
   await post("/api/session/logout").catch(() => undefined);
   used.clear();

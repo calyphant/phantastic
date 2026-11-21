@@ -28,6 +28,7 @@ export {
   browserClient,
   enterWorkspace,
   keepSessionFresh,
+  leaveWorkspace,
   onSessionEnded,
   openShareLink,
   signIn,
@@ -42,3 +43,13 @@ export type {
   WorkspaceRole,
 } from "./generated/types.gen";
 export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";
+export {
+  parseServerMessage,
+  PONG,
+  type ParsedServerMessage,
+  type UiToastMeta,
+  type WorkspaceClientFrame,
+  type WorkspaceEvent,
+  type WorkspaceEventName,
+} from "./realtime";
+export { refreshSession } from "./session-refresh";

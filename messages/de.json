@@ -67,5 +67,9 @@
   "error_insufficient_role": "Deine Rolle erlaubt das nicht.",
   "error_entitlement_exceeded": "Dein Plan erlaubt das nicht.",
   "error_apply_lock_contention": "Gerade wird eine andere Änderung angewendet. Versuche es erneut, wenn sie fertig ist.",
-  "error_connection_not_found": "Diese Verbindung gibt es nicht mehr."
+  "error_connection_not_found": "Diese Verbindung gibt es nicht mehr.",
+  "notice_workspace_deleted": "Dieser Workspace wurde gelöscht.",
+  "notice_removed_from_workspace": "Du hast keinen Zugriff mehr auf diesen Workspace.",
+  "notice_share_link_revoked": "Der verwendete Freigabelink wurde widerrufen.",
+  "notice_workspace_access_ended": "Dein Zugriff auf diesen Workspace ist beendet."
 }

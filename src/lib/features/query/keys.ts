@@ -1,7 +1,7 @@
 import { scopeKey, type Scope } from "#lib/api/index.ts";
 
 /** The areas that own query keys, one per feature folder. */
-type Area =
+export type Area =
   | "access"
   | "account"
   | "admin"
@@ -36,4 +36,16 @@ export function scopedKey(
   ...params: KeyParam[]
 ): ScopedKey {
   return [scopeKey(scope), area, resource, ...params] as unknown as ScopedKey;
+}
+
+/**
+ * The prefix of every key one area (or one resource of it) holds in a scope, or with no area,
+ * every key of the scope. Only the realtime invalidation map uses it: an event says which areas
+ * changed, not which variants.
+ */
+export function areaKey(
+  scope: Scope,
+  ...parts: [] | [area: Area] | [area: Area, resource: string]
+): readonly string[] {
+  return [scopeKey(scope), ...parts];
 }
