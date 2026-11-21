@@ -3,6 +3,7 @@ import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { playwright } from "@vitest/browser-playwright";
 import tailwindcss from "@tailwindcss/vite";
+import { msw } from "msw/vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -33,8 +34,12 @@ export default defineConfig({
     projects: [
       {
         extends: "./vite.config.ts",
+        // Serves mockServiceWorker.js to the browser project only; the app build never sees it.
+        plugins: [msw({ mode: "worker-only" })],
         test: {
           name: "client",
+          setupFiles: ["src/lib/testing/api/worker.setup.ts"],
+
           browser: {
             enabled: true,
             // PW_CHROMIUM_PATH points at a pre-installed Chromium in sandboxes that cannot download one.
@@ -51,6 +56,7 @@ export default defineConfig({
         test: {
           name: "server",
           environment: "node",
+          setupFiles: ["src/lib/testing/api/server.setup.ts"],
           include: ["src/**/*.{test,spec}.{js,ts}"],
           exclude: ["src/**/*.svelte.{test,spec}.{js,ts}"],
         },

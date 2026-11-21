@@ -49,15 +49,17 @@ What the new contract changed in this plan:
    - Fix: add `axe-core` as an explicit devDependency and write the helper so that it fails the test and lists each violation's `id` and target.
    - Touches: `package.json`, `src/lib/testing/axe.ts`, `src/lib/testing/axe.svelte.spec.ts`.
    - Done when the spec fails on a button with no name and passes once it has one.
-2. **Add** msw setup for both Vitest projects: `src/lib/testing/api/server.ts` (`setupServer`, node) and `src/lib/testing/api/worker.ts` (`setupWorker`, browser), both with `onUnhandledRequest: "error"`.
-   - Touches: the two files above, plus `setupFiles` in the `client` and `server` projects of `vite.config.ts`.
+2. **Add** msw setup for both Vitest projects: `src/lib/testing/api/server.ts` (`setupServer`, node) and `src/lib/testing/api/worker.ts` (`setupWorker`, browser), started by `server.setup.ts` and `worker.setup.ts`.
+   - msw v3 names the option `onUnhandledFrame`. Both setups pass `failOnUnhandled` from `unhandled.ts`, which refuses the request and fails the test in `afterEach`, because msw's own "error" strategy answers a browser request with a 500 a view could swallow. Same-origin requests outside `/api/` are Vite loading modules and pass through.
+   - The worker is a `globalThis` singleton: Vitest's browser runner loads a setup file and a spec's import of it as two module instances, and msw refuses to patch `WebSocket` twice.
+   - Touches: the files above, `msw/vite` (`worker-only`) and `setupFiles` in the `client` and `server` projects of `vite.config.ts`, and the lint rule, which lets `src/lib/testing` import the generated client (specs reach it through `op` in `handlers.ts`).
    - Done when an unmocked request fails a test in each project.
 3. **Add** the typed handler builder `handle(operation, resolver)` in `src/lib/testing/api/handlers.ts`, so the resolver's return type is the generated `*Responses` type from `#lib/api/generated/types.gen.ts` (C2).
    - Done when a `// @ts-expect-error` spec shows that a wrong field fails `pnpm check`.
    - The same file exports `frame<E extends WorkspaceEvent["event"]>(event, fields)`, which builds socket frames typed by the generated `WorkspaceEvent`, for the fake socket in task 5.
 4. **Add** the base fixtures in `src/lib/testing/api/fixtures/`: `users.ts` (signed-in user, superadmin, onboarding incomplete), `teams.ts` (a workspace for each role), and `connections.ts` (read-write, read-only with `capabilities.privileges.is_read_only`, and `baseline_required`). Each is typed against the generated types.
    - Done when each fixture is used by at least one later spec, which knip enforces.
-5. **Add** `src/lib/testing/realtime/fake-socket.ts`: a `WebSocket` stand-in that can `open()`, `play(frame)`, `close(code, reason)` and `failHandshake()`, and records `send` calls.
+5. **Add** `src/lib/testing/realtime/fake-socket.ts`: a `WebSocket` stand-in that can `open()`, `play(frame)`, `serverClose(code, reason)` and `failHandshake()`, and records `send` calls. `close()` stays the client's standard API and is recorded as `clientClose`; `fakeSockets()` is the factory the socket under test is given.
    - Done when its own spec exercises each method.
 6. **Add** `src/lib/testing/realtime/sse-stream.ts`: `sseResponse(events, { split?, errorAfter?, tearAfter?, heartbeat?, padding? })`. It returns a `Response` whose `ReadableStream` writes each event as a `data: {"type": ...}` line, as SSE Shared Conventions describes. Options can split a line across chunks, send a `{"type": "error"}` event after 200, end mid-event, add `: heartbeat` comments, or add the 4 KB padding comment before the first event.
    - Done when its own spec reads each variant back.

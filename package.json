@@ -49,6 +49,7 @@
     "@types/node": "^26.6.6",
     "@typescript-eslint/parser": "^8.72.2",
     "@vitest/browser-playwright": "^4.1.12",
+    "axe-core": "^4.14.0",
     "bits-ui": "^2.21.0",
     "clsx": "^2.1.1",
     "eslint": "^10.14.0",

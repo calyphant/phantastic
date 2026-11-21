@@ -31,7 +31,7 @@ Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
 - Prettier formatting (double quotes, semicolons). Tailwind classes are auto-sorted.
 - One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/routes/layout.css`. See `design-system`.
 - Comments explain why, not what (`code-comments-and-docstrings`).
-- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, which only `src/lib/api` imports (lint enforces it). Behaviour the schema cannot say (why a route exists, who may call it, error codes, side effects) lives in `src/docs/api/*.md`: read `src/docs/api/README.md`, then the domain doc, before designing against a route. When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
+- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, which only `src/lib/api` and the test harness in `src/lib/testing` import (lint enforces it). Behaviour the schema cannot say (why a route exists, who may call it, error codes, side effects) lives in `src/docs/api/*.md`: read `src/docs/api/README.md`, then the domain doc, before designing against a route. When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
 - Commits follow the `commits` skill. They carry no `Co-Authored-By` and no `Claude-Session` footer, and no AI attribution in PR text. Author and committer are set in `.agents/settings.json`; `scripts/check-attribution.mjs` enforces the rule as a lefthook `commit-msg` hook (message, author, committer) and a `pre-push` hook (every unpushed commit).
 
 ## Data and auth

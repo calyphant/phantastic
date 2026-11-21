@@ -19,7 +19,6 @@
     "runed",
     "sveltekit-superforms",
     "@axe-core/playwright",
-    "msw",
     "@lucide/svelte",
     "bits-ui",
     "clsx",
