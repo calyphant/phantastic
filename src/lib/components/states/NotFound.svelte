@@ -20,7 +20,9 @@
   {#snippet action()}
     {#if href && linkLabel}
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the caller resolves it -->
-      <a {href} class={buttonVariants({ variant: "outline", size: "sm" })}>{linkLabel}</a>
+      <a {href} data-slot="button" class={buttonVariants({ variant: "outline", size: "sm" })}
+        >{linkLabel}</a
+      >
     {/if}
   {/snippet}
 </EmptyState>

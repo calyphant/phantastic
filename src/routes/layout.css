@@ -24,7 +24,8 @@
   /* Text */
   --text-primary: #1a1d23;
   --text-secondary: #5b6472;
-  --text-muted: #8a93a3;
+  /* Muted still holds 4.5:1 on every surface, subtle included (WCAG 1.4.3). */
+  --text-muted: #646b78;
   --text-inverse: #ffffff;
 
   /* Brand */
@@ -40,6 +41,9 @@
   --error: #ef4444;
   --error-subtle: #ef444426;
   --error-border: #ef444440;
+  /* Red that holds 4.5:1 as text on a surface and under inverse text, for danger actions and
+     error copy; `--error` alone is 3.8:1 on white. */
+  --error-strong: #dc2626;
   --warning: #f59e0b;
   --warning-subtle: #f59e0b26;
   --warning-border: #f59e0b40;
@@ -97,7 +101,7 @@
   --muted-foreground: var(--text-muted);
   --accent: var(--brand-subtle);
   --accent-foreground: var(--brand);
-  --destructive: var(--error);
+  --destructive: var(--error-strong);
   --destructive-foreground: var(--text-inverse);
   --input: var(--border);
   --ring: var(--brand);
@@ -125,7 +129,7 @@
 
   --text-primary: #e6eaf0;
   --text-secondary: #a3acb8;
-  --text-muted: #6b7280;
+  --text-muted: #8a93a3;
   --text-inverse: #0b0f14;
 
   --brand: #5b8cff;
@@ -135,6 +139,7 @@
 
   --error: #f87171;
   --error-border: #f8717140;
+  --error-strong: #f87171;
   --warning: #fbbf24;
   --warning-border: #fbbf2440;
   --info: #60a5fa;

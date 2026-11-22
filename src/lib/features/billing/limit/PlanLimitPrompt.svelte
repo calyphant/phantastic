@@ -59,6 +59,7 @@
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- localised above -->
       <a
         href={plansHref}
+        data-slot="button"
         class={buttonVariants({ variant: "outline", size: "sm", class: "justify-self-start" })}
       >
         {m.limit_see_plans()}
