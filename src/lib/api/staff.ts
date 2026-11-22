@@ -1,18 +1,20 @@
 import type { Client } from "./client";
 import {
   endSessionApiV1SupportSessionEndPost,
+  getSessionApiV1SupportSessionGet,
   impersonateUserApiV1AdminUsersTargetUserIdImpersonatePost,
   verifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPost,
 } from "./generated/sdk.gen";
 import type {
   AdminImpersonationResponse,
   SupportSessionOpenedResponse,
+  SupportSessionResponse,
 } from "./generated/types.gen";
 
 // Staff calls whose answers carry a token. Only server code calls these: the token goes into an
 // httpOnly cookie and never reaches the browser (C10).
 
-export type { AdminImpersonationResponse, SupportSessionOpenedResponse };
+export type { AdminImpersonationResponse, SupportSessionOpenedResponse, SupportSessionResponse };
 
 /** `POST /admin/users/{target_user_id}/impersonate`, with the staff member's own token. */
 export async function impersonateUser(
@@ -45,4 +47,10 @@ export async function verifySupportCode(
 /** `POST /support/session/end`, with the support session token. Calling it twice is safe. */
 export async function endSupportSession(client: Client): Promise<void> {
   await endSessionApiV1SupportSessionEndPost({ client, throwOnError: true });
+}
+
+/** `GET /support/session`, with the support session token: the ticket and the time left. */
+export async function getSupportSession(client: Client): Promise<SupportSessionResponse> {
+  const { data } = await getSessionApiV1SupportSessionGet({ client, throwOnError: true });
+  return data;
 }

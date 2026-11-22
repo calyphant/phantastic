@@ -1,4 +1,4 @@
-import { isWorkspaceId, workspace } from "#lib/api/index.ts";
+import { ACCOUNT, isWorkspaceId, listWorkspaces, workspace } from "#lib/api/index.ts";
 import { away, toLogin, unavailable } from "#lib/server/guards.ts";
 import { error } from "@sveltejs/kit";
 import type { LayoutServerLoad } from "./$types";
@@ -20,7 +20,23 @@ export const load: LayoutServerLoad = async ({ locals, params, url, cookies }) =
   if (outcome === "unavailable") unavailable();
   const access = locals.session.workspaceAccess(params.workspaceId);
   if (access === null) unavailable();
-  // A guest has no account, so there is no user to read.
-  const user = access === "member" ? await locals.session.user() : null;
-  return { workspaceId: params.workspaceId, access, user };
+  if (access === "guest") {
+    // A guest holds no account, so there is no user, workspace list or role to read.
+    return { workspaceId: params.workspaceId, access, user: null, name: null, role: null };
+  }
+  // The role decides what the shell offers (F2); the backend still checks every call (C7). The
+  // list is the only read that carries it, and a failure leaves the role unknown, which fails
+  // closed rather than blocking the page.
+  const [user, mine] = await Promise.all([
+    locals.session.user(),
+    listWorkspaces(locals.session.client(ACCOUNT)).catch(() => null),
+  ]);
+  const summary = mine?.find((ws) => ws.id === params.workspaceId) ?? null;
+  return {
+    workspaceId: params.workspaceId,
+    access,
+    user,
+    name: summary?.name ?? null,
+    role: summary?.role ?? null,
+  };
 };

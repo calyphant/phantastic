@@ -7,8 +7,6 @@ import Fixture from "./sidebar.fixture.svelte";
 const panel = () => document.querySelector<HTMLElement>('[data-slot="sidebar"][data-state]');
 
 afterEach(async () => {
-  // The provider remembers the state in a cookie; each test starts expanded.
-  document.cookie = "sidebar_state=; max-age=0; path=/";
   await page.viewport(414, 896);
 });
 

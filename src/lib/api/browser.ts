@@ -160,6 +160,23 @@ export async function leaveWorkspace(workspaceId: string, notice?: string): Prom
   }).catch(() => undefined);
 }
 
+/**
+ * Stop viewing the console as another user. Only the view's cookie goes; the staff session stays.
+ * The caller reloads its data afterwards.
+ */
+export async function stopImpersonation(): Promise<void> {
+  const response = await fetch("/api/session/impersonate", { method: "DELETE" }).catch(() => null);
+  if (!response?.ok)
+    throw toApiError(await response?.json().catch(() => null), response ?? undefined);
+}
+
+/** End the support session this browser holds. Safe when it already ended. */
+export async function closeSupportSession(): Promise<void> {
+  const response = await fetch("/api/session/support", { method: "DELETE" }).catch(() => null);
+  if (!response?.ok)
+    throw toApiError(await response?.json().catch(() => null), response ?? undefined);
+}
+
 export async function signOut(): Promise<void> {
   await post("/api/session/logout").catch(() => undefined);
   used.clear();

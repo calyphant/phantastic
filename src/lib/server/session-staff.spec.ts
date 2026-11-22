@@ -134,7 +134,7 @@ describe("Session: viewing as another user", () => {
     const expiresAt = new Date(Date.now() + 900_000).toISOString();
     session.startImpersonation(viewed, expiresAt);
     expect(jar.get(COOKIES.impersonate)).toBe(viewed);
-    expect(session.impersonation()?.expiresAt).toBeGreaterThan(Date.now() / 1000);
+    expect(Date.parse(session.impersonation()!.expiresAt)).toBeGreaterThan(Date.now());
     session.stopImpersonation();
     expect([...jar.keys()].sort()).toEqual([COOKIES.account, COOKIES.refresh].sort());
   });

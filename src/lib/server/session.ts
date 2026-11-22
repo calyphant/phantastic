@@ -328,14 +328,16 @@ export class Session {
   }
 
   /**
-   * The view in force, for the "Viewing as" banner: when the token ends (epoch seconds). `null`
-   * when the console shows the person's own session, including once the token has run out.
+   * The view in force, for the "Viewing as" banner: when the token ends, with the server's clock so
+   * the browser's countdown corrects its own. `null` when the console shows the person's own
+   * session, including once the token has run out.
    */
-  impersonation(): { expiresAt: number } | null {
+  impersonation(): { expiresAt: string; serverNow: string } | null {
     const state = this.#impersonationState();
     if (state === null || state === "ended") return null;
     const { exp } = claims(state.live);
-    return exp === undefined ? null : { expiresAt: exp };
+    if (exp === undefined) return null;
+    return { expiresAt: new Date(exp * 1000).toISOString(), serverNow: new Date().toISOString() };
   }
 
   /** Whether any impersonation cookie is present, live or spent: workspaces stay closed either way. */

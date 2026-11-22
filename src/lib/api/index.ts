@@ -35,6 +35,7 @@ export { newIdempotencyKey } from "./idempotency";
 export { redeemShareLink, type ShareRedemption } from "./share";
 export {
   browserClient,
+  closeSupportSession,
   enterWorkspace,
   keepSessionFresh,
   leaveWorkspace,
@@ -43,11 +44,13 @@ export {
   openShareLink,
   signIn,
   signOut,
+  stopImpersonation,
   type ShareAccess,
 } from "./browser";
 export * from "./auth";
 export * from "./staff";
-export { getConnection } from "./connections";
+export { getConnection, listConnections, type ConnectionPage } from "./connections";
+export { listWorkspaces, type WorkspaceSummary } from "./teams";
 export type {
   ApplyMode,
   BackupStatus,

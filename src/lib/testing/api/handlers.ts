@@ -69,6 +69,13 @@ function routeOf(operation: Operation): { method: Method; url: string } {
   return route;
 }
 
+/**
+ * Our own refresh endpoint answering "the token is fresh". `browserClient` asks it first when the
+ * browser cannot see a token's expiry, which is always the case in a spec.
+ */
+export const sessionFresh = (): HttpHandler =>
+  http.post("*/api/session/refresh", () => new HttpResponse(null, { status: 204 }));
+
 /** An error answer in the backend's envelope, with an optional `Retry-After` in seconds. */
 export function problem(
   status: number,

@@ -33,6 +33,9 @@
   --brand-hover: #3d6eff;
   --brand-subtle: #4f7cff1a;
   --brand-border: #4f7cff4d;
+  /* Brand that holds 4.5:1 under inverse text and as text on a surface, for primary buttons and
+     links; `--brand` alone is 3.7:1 on white. */
+  --brand-strong: #2f5fe8;
 
   /* State */
   --success: #22c55e;
@@ -93,14 +96,14 @@
   --card-foreground: var(--text-primary);
   --popover: var(--surface);
   --popover-foreground: var(--text-primary);
-  --primary: var(--brand);
+  --primary: var(--brand-strong);
   --primary-foreground: var(--text-inverse);
   --secondary: var(--surface-subtle);
   --secondary-foreground: var(--text-primary);
   --muted: var(--surface-subtle);
   --muted-foreground: var(--text-muted);
   --accent: var(--brand-subtle);
-  --accent-foreground: var(--brand);
+  --accent-foreground: var(--brand-strong);
   --destructive: var(--error-strong);
   --destructive-foreground: var(--text-inverse);
   --input: var(--border);
@@ -112,7 +115,7 @@
   --chart-5: var(--pulse);
   --sidebar: var(--surface);
   --sidebar-foreground: var(--text-primary);
-  --sidebar-primary: var(--brand);
+  --sidebar-primary: var(--brand-strong);
   --sidebar-primary-foreground: var(--text-inverse);
   --sidebar-accent: var(--surface-subtle);
   --sidebar-accent-foreground: var(--text-primary);
@@ -136,6 +139,7 @@
   --brand-hover: #4f7cff;
   --brand-subtle: #5b8cff18;
   --brand-border: #5b8cff4d;
+  --brand-strong: #5b8cff;
 
   --error: #f87171;
   --error-border: #f8717140;

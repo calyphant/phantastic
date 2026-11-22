@@ -164,7 +164,7 @@ describe("w/[workspaceId] guard", () => {
       cookies: { [guestCookie(WS)]: "guest-token" },
     });
     expect(await outcome(() => workspaceLoad(e))).toEqual({
-      data: { workspaceId: WS, access: "guest", user: null },
+      data: { workspaceId: WS, access: "guest", user: null, name: null, role: null },
     });
   });
 

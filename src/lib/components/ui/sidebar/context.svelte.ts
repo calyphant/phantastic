@@ -1,6 +1,6 @@
 import { getContext, setContext } from "svelte";
 import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
-import { SIDEBAR_KEYBOARD_SHORTCUT } from "./constants.js";
+import { SIDEBAR_DRAWER_BREAKPOINT, SIDEBAR_KEYBOARD_SHORTCUT } from "./constants.js";
 
 type Getter<T> = () => T;
 
@@ -30,7 +30,7 @@ class SidebarState {
 
   constructor(props: SidebarStateProps) {
     this.setOpen = props.setOpen;
-    this.#isMobile = new IsMobile();
+    this.#isMobile = new IsMobile(SIDEBAR_DRAWER_BREAKPOINT);
     this.props = props;
   }
 

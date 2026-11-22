@@ -1,0 +1,37 @@
+import { createServer, type IncomingMessage } from "node:http";
+import { getResponse } from "msw";
+import { handlers } from "./handlers.ts";
+
+// A Node HTTP server that answers like the backend, from the msw handlers. Playwright starts it
+// before the app (see `playwright.config.ts`) and the build's `VITE_API_URL` points here.
+
+const PORT = Number(process.env.MOCK_API_PORT ?? 4174);
+
+async function toRequest(incoming: IncomingMessage): Promise<Request> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of incoming) chunks.push(chunk as Buffer);
+  const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(incoming.headers)) {
+    if (typeof value === "string") headers.set(name, value);
+    else if (Array.isArray(value)) for (const v of value) headers.append(name, v);
+  }
+  return new Request(`http://localhost:${PORT}${incoming.url ?? "/"}`, {
+    method: incoming.method,
+    headers,
+    body: incoming.method === "GET" || incoming.method === "HEAD" ? undefined : body,
+  });
+}
+
+createServer(async (incoming, outgoing) => {
+  try {
+    const response =
+      (await getResponse(handlers, await toRequest(incoming))) ??
+      new Response(null, { status: 501 });
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  } catch (error) {
+    outgoing.writeHead(500, { "content-type": "application/json" });
+    outgoing.end(JSON.stringify({ code: "mock_error", error: String(error) }));
+  }
+}).listen(PORT, () => console.log(`mock API on http://localhost:${PORT}`));

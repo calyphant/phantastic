@@ -6,11 +6,8 @@
   import { onMount } from "svelte";
   import { Toaster, toast } from "svelte-sonner";
   import { keepSessionFresh, onImpersonationEnded } from "#lib/api/index.ts";
-  import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
   import { createQueryClient } from "#lib/features/query/client.ts";
   import { NOTICES } from "#lib/notices.ts";
-  import { m } from "#paraglide/messages.js";
-  import { localizeHref } from "#paraglide/runtime.js";
   import type { LayoutProps } from "./$types";
 
   let { data, children }: LayoutProps = $props();
@@ -36,13 +33,7 @@
 <ModeWatcher />
 <Toaster />
 
-<header class="flex items-center justify-between border-b px-4 py-3">
-  <a href={localizeHref("/")} class="font-semibold">{m.app_name()}</a>
-  <LocaleSwitcher />
-</header>
-
+<!-- Each area brings its own frame: the public pages a bare one, signed-in areas the shell. -->
 <QueryClientProvider client={queryClient}>
-  <main class="mx-auto max-w-3xl px-4 py-10">
-    {@render children()}
-  </main>
+  {@render children()}
 </QueryClientProvider>
