@@ -32,10 +32,11 @@ These are built and are not sliced again: the session layer and `/api/session/{l
    - Touches: `src/lib/api/auth.ts`, `src/lib/api/index.ts`, `src/lib/api/auth.spec.ts`.
    - Done when the spec runs each wrapper against msw and a wrong field fails `pnpm check`.
 2. **Add** `src/lib/api/users.ts` wrappers for `updateMe`, `deleteMe`, `getOnboarding`, `completeOnboarding`, `listAvatarOptions`, `uploadAvatar`, `removeAvatar`, `getPreferences`, `updatePreferences`, `listMyApiKeys` and `revokeApiKey`.
-   - `updatePreferences` takes a partial and sends only the keys it is given; it throws before the request on an empty object or a `null` value (the backend rejects both, account.md).
-   - Done when `users.spec.ts` covers each wrapper, the empty patch, and a `null` value.
+   - `updatePreferences` takes the partial and sends `{ "updates": partial }`, as `UpdatePreferencesRequest` requires (`PreferenceUpdates` has `minProperties: 1` and `additionalProperties: false`). It throws before the request on an empty object.
+   - `updateMe` sends `UpdateProfileRequest` (`full_name` and `platform_avatar_slug`, both optional, nothing else). Choosing a platform avatar is this call; only a custom upload is multipart (`uploadAvatar`, field `file`).
+   - Done when `users.spec.ts` covers each wrapper, the empty patch, and the `updates` envelope.
 3. **Add** `src/lib/api/notifications.ts` wrappers for `listNotifications`, `getUnreadCount`, `markRead`, `markUnread`, `setPinned`, `archive`, `restore`, `hardDelete`, `emptyTrash` and `markAllRead`.
-   - `listNotifications` returns `{ items, total, hasMore }` read from `X-Total-Count` and `X-Has-More`. A header that is missing or not a number gives `total: null` and `hasMore: null`, shown as Unknown and treated as "load more until an empty page" (C43).
+   - `listNotifications` returns `{ items, total, hasMore }` read from `X-Total-Count` and `X-Has-More`. `openapi.json` declares no response headers on this route (only `notifications.md` does), so the wrapper reads them from the raw `response` by hand and the generated type does not cover them. A header that is missing or not a number gives `total: null` and `hasMore: null`, shown as Unknown and treated as "load more until an empty page" (C43).
    - Done when `notifications.spec.ts` covers a full page, the last page, and both headers missing.
 4. **Add** `x-total-count` and `x-has-more` to `FORWARD_RESPONSE` in `src/routes/api/v1/[...path]/+server.ts`.
    - Gap: the proxy drops every response header outside its list, so the browser can never read the paging headers.
@@ -53,7 +54,7 @@ These are built and are not sliced again: the session layer and `/api/session/{l
 #### 1.1 Login, register, verify email, forgot and reset password, change-email confirm
 
 10. **Add** `src/routes/(public)/login/+page.server.ts`: a signed-in visitor goes to `safeNext(url.searchParams.get("next")) ?? "/workspaces"` (D5).
-11. **Add** `src/routes/(public)/login/+page.svelte`: a superforms form (SPA mode) over `zLoginRequest`, submitting through `signIn`.
+11. **Add** `src/routes/(public)/login/+page.svelte`: a superforms form (SPA mode) submitting through `signIn`. It checks the email format and a non-empty password only: `LoginRequest` carries `minLength: 8` on the password, and enforcing it here would answer a short wrong password with a field error instead of the single credential message (C11), so the login form does not use `zLoginRequest`'s password limit.
     - One message for every failure, wrong password or unknown account (C11). A 429 shows the wait from `retryAfter`. A 403 `requires_verification` shows "Verify your email" with Resend inline, using the address already typed (D4).
     - One flight (`createIntentMutation`), the button disabled while it runs, the password cleared on failure, and no value logged.
     - On success `goto(next ?? "/workspaces", { invalidateAll: true })`.
@@ -66,7 +67,7 @@ These are built and are not sliced again: the session layer and `/api/session/{l
     - An invalid or expired token shows `ErrorState` with a way to ask for a new link.
     - Done when the browser spec covers each of the three states, and `load` never calls the API.
 14. **Add** `src/routes/(public)/forgot-password/+page.server.ts` and `+page.svelte`: one email field, the same "If an account exists, we sent a link" answer for every address, 429 with the wait.
-15. **Add** `src/routes/(public)/reset-password/+page.server.ts` and `+page.svelte`: the token comes from `?token=` into state and out of the URL (D3), two password fields that must match, and a button that calls `resetPassword`. Success shows "Every session was signed out" with a link to `/login`. A missing or rejected token shows `ErrorState`.
+15. **Add** `src/routes/(public)/reset-password/+page.server.ts` and `+page.svelte`: the token comes from `?token=` into state and out of the URL (D3), two password fields that must match (the match is client-only: `PasswordResetConfirm` is `token` and `new_password`, 8 to 128), and a button that calls `resetPassword`. A token that does not match `^[A-Za-z0-9_-]{1,128}$` shows `ErrorState` without a request. Success shows "Every session was signed out" with a link to `/login`. A missing or rejected token shows `ErrorState`.
     - Done when the spec shows a mismatch blocked in the browser, a 400 for a spent token, and the token absent from `location.href` after load.
 16. **Add** `src/routes/(public)/change-email/confirm/+page.server.ts` and `+page.svelte`: a button that calls `confirmEmailChange` with the token (D2, D3), then the result and a link to `/login`.
 17. **Add** `Referrer-Policy: no-referrer` for the three token pages in `src/hooks.server.ts` (or a `+layout.server.ts` `setHeaders` under `(public)` if the hook has no per-route place).
@@ -76,7 +77,7 @@ These are built and are not sliced again: the session layer and `/api/session/{l
 #### 1.2 `/welcome` and the onboarding redirect
 
 19. **Add** `src/lib/features/account/queries.ts`: `me`, `onboarding` and `preferences` queries on the account scope, each seeded from `load` (`seedFromLoad`) and invalidated through `keys.ts`.
-20. **Add** `src/lib/features/account/AvatarPicker.svelte`: the platform set from `listAvatarOptions`, an upload for JPEG, PNG and WebP, and "Remove custom avatar".
+20. **Add** `src/lib/features/account/AvatarPicker.svelte`: the platform set from `listAvatarOptions`, an upload for JPEG, PNG and WebP, and "Remove custom avatar". Choosing from the platform set calls `updateMe({ platform_avatar_slug })`; the upload is the multipart `POST /users/me/avatar`.
     - The file is checked for type and size (1 MiB) before it is sent, and the refusal says which limit failed. One flight, with an `AbortController` that is aborted on destroy.
     - Used by `/welcome` and `/account/profile`.
     - Done when the browser spec covers choosing, uploading a valid file, an oversize file, a wrong type, and removing, and passes axe.
@@ -109,21 +110,22 @@ These are built and are not sliced again: the session layer and `/api/session/{l
 
 31. **Add** `src/routes/(account)/account/profile/+page.server.ts` and `+page.svelte`: display name over the `PATCH /users/me` body through `createIntentMutation`, and `AvatarPicker` from task 20. Controls are hidden or disabled by `can("account.profile")`. After a save the `me` query and the layout's `user` are refreshed so the header shows the new name.
 32. **Add** `src/routes/(account)/account/security/+page.server.ts` and `+page.svelte`, with three form actions (D1) and two dialogs:
-    - Change password: current, new and confirmation, 8 to 128 characters. The action calls `changePassword` and ends in `storeLogin` with the new tokens. The page says other devices were signed out.
-    - Change email: current password and the new address; the action calls `requestEmailChange`. The page says a link went to the new address and the shown email does not change.
+    - Change password: current (`old_password`), new (`new_password`) and a client-only confirmation, 8 to 128 characters. The action calls `changePassword` and ends in `storeLogin` with the new tokens. The page says other devices were signed out.
+    - Change email: `current_password` (8 to 128) and `new_email` (up to 255); the action calls `requestEmailChange`. The page says a link went to the new address and the shown email does not change.
     - Sign out everywhere: `ConfirmDialog`; the action calls `logoutAll`, clears the session and goes to `/login`.
     - Each control follows `can("account.security")`. A wrong current password is a field error, not a session end.
     - Done when the spec covers each of the three, a 401 `Token has expired.` recovered once, and the impersonation blocker.
 33. **Add** the delete-account dialog to the security page: `TypedConfirmDialog` with the account email as `expected` (exact, no trimming), `DELETE /users/me` through `deleteMe`, and afterwards the session cleared and `/login`.
-    - Read the 409 `detail` in `users.md` first: a sole owner of a workspace is told which workspaces block the delete and where to transfer them (a link shown when `pageExists`).
+    - The 409 (sole active owner of a workspace) carries no list in `openapi.json` or `users.md`, so the dialog names the blocking workspaces from `listWorkspaces` (rows whose `role` is `owner`) and says to transfer or delete them first, with a link when `pageExists`. A 409 with no owned row in the list shows the message without names.
     - `can("account.delete")` refuses it with an API key, a guest or an impersonation (the console never uses the first two).
     - Done when the spec covers the typed mismatch (button disabled), the 409 blocker, success, and a session that is cleared after 204.
-34. **Add** `src/routes/(account)/account/preferences/+page.server.ts` and `+page.svelte`: theme, default schema, default query row limit, auto-save drafts, row counts, and the notification switches (`email`, `in_app`, and the six categories). Read the field list from `GET /users/me/preferences` in `users.md` and the generated type before writing the form.
-    - Submit sends only the changed keys through `updatePreferences`; the button stays disabled with no change, so an empty body or a `null` is never sent.
+34. **Add** `src/routes/(account)/account/preferences/+page.server.ts` and `+page.svelte`: `theme` (`light`, `dark`, `system`), `default_schema` (1 to 63 characters), `auto_save_queries`, `show_row_counts`, and the notification switches (`email`, `in_app`, `security_alerts`, `team_activity`, `schema_migrations`, `backup_alerts`, `billing_alerts`, `platform_updates`).
+    - `query_limit` is in `PreferencesResponse` but not in `PreferenceUpdates`, so it cannot be changed. The page does not show a control for it (no affordance without a backing route), and the gap is recorded in task 45.
+    - Submit sends only the changed keys, inside `updates` (nested `notifications` keys likewise), through `updatePreferences`; the button stays disabled with no change, so an empty `updates` is never sent.
     - Done when the spec shows only changed keys in the body and an unknown key from a newer server kept out of the form and out of the patch.
 35. **Add** `src/lib/features/account/theme.svelte.ts`: applies `theme` from the preferences query with `setMode` or `resetMode` (`system` follows the OS), called from the root layout once the account session exists, and again after the preferences save. The preference wins over a stored local choice from the account menu, and the menu writes the preference when the person picks a theme there.
     - Done when the spec shows `system`, `light` and `dark` applied, and no flash change after a save.
-36. **Add** `src/routes/(account)/account/api-keys/+page.server.ts` and `+page.svelte`: every active key with the workspace it belongs to, a revoke `ConfirmDialog` naming the key and the workspace, and a note that keys are created in workspace settings (a link when `pageExists`). A revoked key leaves the list; no secret is ever shown here.
+36. **Add** `src/routes/(account)/account/api-keys/+page.server.ts` and `+page.svelte`: every active key (`ApiKeyItem`: `name`, `preview`, `scope`, `expires_at`, `last_used_at`, `workspace_id`) with the workspace it belongs to, whose name comes from `listWorkspaces` by `workspace_id` (Unknown for an id not in the list, since the item carries no name), a revoke `ConfirmDialog` naming the key and the workspace, and a note that keys are created in workspace settings (a link when `pageExists`). A revoked key leaves the list; no secret is ever shown here.
     - Done when the spec covers the empty list, a revoke, a 404 for a key already gone (removed, not an error), and the same key shown once.
 37. **Add** `e2e/account.e2e.ts`: the four pages, with an edit saved on each, the delete-account typed confirmation (wrong text blocks, exact text enables), and axe at 390 and 1440 px.
 
@@ -147,7 +149,7 @@ These are built and are not sliced again: the session layer and `/api/session/{l
 44. **Add** `src/routes/(account)/notifications/+page.server.ts` and `+page.svelte`: the tabs All, Unread, Pinned and Archive (D8), the filters for workspace (from the workspace list) and kind, "N notifications" from `total` (Unknown when it is `null`), and "Load more" from `hasMore`. A row shows icon, title, body, time (`formatRelative`), read state and pin; click marks it read and follows `safeHref`.
     - The Pinned tab pages the unfiltered list and stops at the first unpinned row (D8). The Archive tab offers "Delete permanently" per row and "Empty archive", both through `ConfirmDialog`.
     - Done when the spec covers each tab, paging to the last page, an unknown kind rendering, a row with no `action_url`, and a hostile `action_url` with no link.
-45. **Record** two backend questions in `plan/rebuild/backend-questions.md`: whether `include_deleted=true` returns archived rows only or both, and a `pinned` filter on `GET /notifications` (D8).
+45. **Record** three backend questions in `plan/rebuild/backend-questions.md`: whether `include_deleted=true` returns archived rows only or both, a `pinned` filter on `GET /notifications` (D8), and `query_limit` missing from `PreferenceUpdates` although `PreferencesResponse` returns it and account.md says it seeds new queries. Add the declared `X-Total-Count` and `X-Has-More` response headers to `openapi.json` as a fourth.
 46. **Add** `e2e/notifications.e2e.ts`: the bell badge and popover, mark read, archive with Undo, the Archive tab with a permanent delete and Empty archive, paging past 50 rows, and axe at 390 and 1440 px.
 
 #### Closing slices
